@@ -138,6 +138,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -588,6 +590,8 @@
                             "store.locked",
                             "store.unreadable",
                             "store.version-unsupported",
+                            "trigger.refused",
+                            "trigger.unknown",
                             "undo.backup-changed",
                             "undo.backup-missing",
                             "undo.file-changed",
@@ -724,6 +728,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -852,6 +858,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -1040,6 +1048,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -1176,6 +1186,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -1307,6 +1319,8 @@
               "store.locked",
               "store.unreadable",
               "store.version-unsupported",
+              "trigger.refused",
+              "trigger.unknown",
               "undo.backup-changed",
               "undo.backup-missing",
               "undo.file-changed",
@@ -1432,6 +1446,8 @@
               "store.locked",
               "store.unreadable",
               "store.version-unsupported",
+              "trigger.refused",
+              "trigger.unknown",
               "undo.backup-changed",
               "undo.backup-missing",
               "undo.file-changed",
@@ -1536,31 +1552,9 @@
             },
             "required": ["agent", "model", "effort"],
             "additionalProperties": false
-          },
-          "schedulesEnabled": { "type": "boolean" },
-          "automations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "run": { "type": "string" },
-                "enabled": { "type": "boolean" },
-                "on": { "type": "boolean" },
-                "timeOn": { "type": "boolean" },
-                "time": { "type": "string" },
-                "merges": {
-                  "anyOf": [
-                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    { "type": "null" }
-                  ]
-                }
-              },
-              "required": ["run", "enabled", "on", "timeOn", "time", "merges"],
-              "additionalProperties": false
-            }
           }
         },
-        "required": ["repo", "agents", "knownModels", "roles", "verifier", "schedulesEnabled", "automations"],
+        "required": ["repo", "agents", "knownModels", "roles", "verifier"],
         "additionalProperties": false
       },
       "AgentRoleEditInput": {
@@ -1587,37 +1581,6 @@
         },
         "required": ["role", "scope", "candidates"],
         "additionalProperties": false
-      },
-      "AgentScheduleEditInput": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "run": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-              "scope": { "type": "string", "enum": ["user", "local", "project"] },
-              "enabled": { "type": "boolean" },
-              "at": {
-                "type": "string",
-                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
-              }
-            },
-            "required": ["run", "scope", "enabled"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "run": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-              "scope": { "type": "string", "enum": ["user", "local", "project"] },
-              "at": {
-                "type": "string",
-                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
-              }
-            },
-            "required": ["run", "scope", "at"],
-            "additionalProperties": false
-          }
-        ]
       },
       "AttentionThresholdsInput": {
         "type": "object",
@@ -1848,6 +1811,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -2023,6 +1988,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -2204,6 +2171,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -2761,6 +2730,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -2929,6 +2900,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -4519,6 +4492,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -4783,6 +4758,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -5035,6 +5012,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -5195,6 +5174,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -5462,6 +5443,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -5887,6 +5870,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -6575,6 +6560,252 @@
         "required": ["confirm"],
         "additionalProperties": false
       },
+      "TriggerListInput": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": ["string", "null"] },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                "layer": { "type": "string", "enum": ["user", "local", "project"] },
+                "enabled": { "type": "boolean" },
+                "supported": { "type": "boolean" },
+                "unsupportedReason": { "type": ["string", "null"] },
+                "cursor": { "type": ["string", "null"] },
+                "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+                "template": { "type": "string" },
+                "step": { "type": ["string", "null"] },
+                "at": { "type": ["string", "null"] },
+                "filter": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "labels": { "type": "array", "items": { "type": "string" } },
+                        "branches": { "type": "array", "items": { "type": "string" } }
+                      },
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "activeHours": { "type": ["string", "null"] },
+                "maxRunsPerWindow": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+                        "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                      },
+                      "required": ["runs", "minutes"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "layer",
+                "enabled",
+                "supported",
+                "unsupportedReason",
+                "cursor",
+                "trigger",
+                "template",
+                "step",
+                "at",
+                "filter",
+                "activeHours",
+                "maxRunsPerWindow"
+              ]
+            }
+          }
+        },
+        "required": ["repo", "triggers"]
+      },
+      "TriggerEnabledInput": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "enabled": { "type": "boolean", "const": true },
+          "effective": { "type": "boolean" }
+        },
+        "required": ["name", "scope", "enabled", "effective"]
+      },
+      "TriggerDisabledInput": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "enabled": { "type": "boolean", "const": false },
+          "effective": { "type": "boolean" }
+        },
+        "required": ["name", "scope", "enabled", "effective"]
+      },
+      "TriggerTestResultInput": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "repo": { "type": ["string", "null"] },
+          "dryRun": { "type": "boolean", "const": true },
+          "wouldRun": { "type": "boolean" },
+          "reasons": { "type": "array", "items": { "type": "string" } },
+          "readyChecks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+          "template": { "type": "string" },
+          "step": { "type": ["string", "null"] },
+          "cursor": { "type": ["string", "null"] },
+          "supported": { "type": "boolean" },
+          "enabled": { "type": "boolean" }
+        },
+        "required": [
+          "name",
+          "repo",
+          "dryRun",
+          "wouldRun",
+          "reasons",
+          "readyChecks",
+          "trigger",
+          "template",
+          "step",
+          "cursor",
+          "supported",
+          "enabled"
+        ]
+      },
+      "TriggerRunResultInput": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "repo": { "type": "string" },
+          "started": { "type": "boolean" },
+          "runId": { "type": "string" },
+          "template": { "type": "string" },
+          "step": { "type": ["string", "null"] },
+          "cursor": { "type": ["string", "null"] }
+        },
+        "required": ["name", "repo", "started", "runId", "template", "step", "cursor"]
+      },
+      "TriggerToggleBodyInput": {
+        "type": "object",
+        "properties": { "scope": { "type": "string", "enum": ["user", "local", "project"] } },
+        "required": ["scope"],
+        "additionalProperties": false
+      },
+      "TriggerPutBodyInput": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "scope": { "type": "string", "enum": ["user", "local"] },
+              "enabled": { "type": "boolean" },
+              "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+              "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "at": {
+                "type": "string",
+                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "filter": {
+                "type": "object",
+                "properties": {
+                  "labels": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+                    }
+                  },
+                  "branches": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "activeHours": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "maxRunsPerWindow": {
+                "type": "object",
+                "properties": {
+                  "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+                  "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                },
+                "required": ["runs", "minutes"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["scope", "enabled", "trigger", "template"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scope": { "type": "string", "const": "project" },
+              "enabled": { "type": "boolean", "const": false },
+              "at": {
+                "type": "string",
+                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "filter": {
+                "type": "object",
+                "properties": {
+                  "labels": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+                    }
+                  },
+                  "branches": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "activeHours": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "maxRunsPerWindow": {
+                "type": "object",
+                "properties": {
+                  "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+                  "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                },
+                "required": ["runs", "minutes"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["scope"],
+            "additionalProperties": false,
+            "minProperties": 2
+          }
+        ]
+      },
       "FlowListInput": {
         "type": "object",
         "properties": {
@@ -6807,6 +7038,8 @@
                       "store.locked",
                       "store.unreadable",
                       "store.version-unsupported",
+                      "trigger.refused",
+                      "trigger.unknown",
                       "undo.backup-changed",
                       "undo.backup-missing",
                       "undo.file-changed",
@@ -7124,6 +7357,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -7574,6 +7809,8 @@
                             "store.locked",
                             "store.unreadable",
                             "store.version-unsupported",
+                            "trigger.refused",
+                            "trigger.unknown",
                             "undo.backup-changed",
                             "undo.backup-missing",
                             "undo.file-changed",
@@ -7710,6 +7947,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -7838,6 +8077,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -8026,6 +8267,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -8162,6 +8405,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -8293,6 +8538,8 @@
               "store.locked",
               "store.unreadable",
               "store.version-unsupported",
+              "trigger.refused",
+              "trigger.unknown",
               "undo.backup-changed",
               "undo.backup-missing",
               "undo.file-changed",
@@ -8418,6 +8665,8 @@
               "store.locked",
               "store.unreadable",
               "store.version-unsupported",
+              "trigger.refused",
+              "trigger.unknown",
               "undo.backup-changed",
               "undo.backup-missing",
               "undo.file-changed",
@@ -8525,31 +8774,9 @@
             },
             "required": ["agent", "model", "effort"],
             "additionalProperties": false
-          },
-          "schedulesEnabled": { "type": "boolean" },
-          "automations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "run": { "type": "string" },
-                "enabled": { "type": "boolean" },
-                "on": { "type": "boolean" },
-                "timeOn": { "type": "boolean" },
-                "time": { "type": "string" },
-                "merges": {
-                  "anyOf": [
-                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                    { "type": "null" }
-                  ]
-                }
-              },
-              "required": ["run", "enabled", "on", "timeOn", "time", "merges"],
-              "additionalProperties": false
-            }
           }
         },
-        "required": ["repo", "agents", "knownModels", "roles", "verifier", "schedulesEnabled", "automations"],
+        "required": ["repo", "agents", "knownModels", "roles", "verifier"],
         "additionalProperties": false
       },
       "AgentRoleEdit": {
@@ -8576,37 +8803,6 @@
         },
         "required": ["role", "scope", "candidates"],
         "additionalProperties": false
-      },
-      "AgentScheduleEdit": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "run": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-              "scope": { "type": "string", "enum": ["user", "local", "project"] },
-              "enabled": { "type": "boolean" },
-              "at": {
-                "type": "string",
-                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
-              }
-            },
-            "required": ["run", "scope", "enabled"],
-            "additionalProperties": false
-          },
-          {
-            "type": "object",
-            "properties": {
-              "run": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
-              "scope": { "type": "string", "enum": ["user", "local", "project"] },
-              "at": {
-                "type": "string",
-                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
-              }
-            },
-            "required": ["run", "scope", "at"],
-            "additionalProperties": false
-          }
-        ]
       },
       "AttentionThresholds": {
         "type": "object",
@@ -8843,6 +9039,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -9019,6 +9217,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -9200,6 +9400,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -9768,6 +9970,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -9938,6 +10142,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -11611,6 +11817,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -11883,6 +12091,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -12142,6 +12352,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -12303,6 +12515,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -12582,6 +12796,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -13015,6 +13231,8 @@
                     "store.locked",
                     "store.unreadable",
                     "store.version-unsupported",
+                    "trigger.refused",
+                    "trigger.unknown",
                     "undo.backup-changed",
                     "undo.backup-missing",
                     "undo.file-changed",
@@ -13733,6 +13951,258 @@
         "required": ["confirm"],
         "additionalProperties": false
       },
+      "TriggerList": {
+        "type": "object",
+        "properties": {
+          "repo": { "type": ["string", "null"] },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                "layer": { "type": "string", "enum": ["user", "local", "project"] },
+                "enabled": { "type": "boolean" },
+                "supported": { "type": "boolean" },
+                "unsupportedReason": { "type": ["string", "null"] },
+                "cursor": { "type": ["string", "null"] },
+                "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+                "template": { "type": "string" },
+                "step": { "type": ["string", "null"] },
+                "at": { "type": ["string", "null"] },
+                "filter": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "labels": { "type": "array", "items": { "type": "string" } },
+                        "branches": { "type": "array", "items": { "type": "string" } }
+                      },
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "activeHours": { "type": ["string", "null"] },
+                "maxRunsPerWindow": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+                        "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                      },
+                      "required": ["runs", "minutes"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "layer",
+                "enabled",
+                "supported",
+                "unsupportedReason",
+                "cursor",
+                "trigger",
+                "template",
+                "step",
+                "at",
+                "filter",
+                "activeHours",
+                "maxRunsPerWindow"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["repo", "triggers"],
+        "additionalProperties": false
+      },
+      "TriggerEnabled": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "enabled": { "type": "boolean", "const": true },
+          "effective": { "type": "boolean" }
+        },
+        "required": ["name", "scope", "enabled", "effective"],
+        "additionalProperties": false
+      },
+      "TriggerDisabled": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "enabled": { "type": "boolean", "const": false },
+          "effective": { "type": "boolean" }
+        },
+        "required": ["name", "scope", "enabled", "effective"],
+        "additionalProperties": false
+      },
+      "TriggerTestResult": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "repo": { "type": ["string", "null"] },
+          "dryRun": { "type": "boolean", "const": true },
+          "wouldRun": { "type": "boolean" },
+          "reasons": { "type": "array", "items": { "type": "string" } },
+          "readyChecks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+          "template": { "type": "string" },
+          "step": { "type": ["string", "null"] },
+          "cursor": { "type": ["string", "null"] },
+          "supported": { "type": "boolean" },
+          "enabled": { "type": "boolean" }
+        },
+        "required": [
+          "name",
+          "repo",
+          "dryRun",
+          "wouldRun",
+          "reasons",
+          "readyChecks",
+          "trigger",
+          "template",
+          "step",
+          "cursor",
+          "supported",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "TriggerRunResult": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+          "repo": { "type": "string" },
+          "started": { "type": "boolean" },
+          "runId": { "type": "string" },
+          "template": { "type": "string" },
+          "step": { "type": ["string", "null"] },
+          "cursor": { "type": ["string", "null"] }
+        },
+        "required": ["name", "repo", "started", "runId", "template", "step", "cursor"],
+        "additionalProperties": false
+      },
+      "TriggerToggleBody": {
+        "type": "object",
+        "properties": { "scope": { "type": "string", "enum": ["user", "local", "project"] } },
+        "required": ["scope"],
+        "additionalProperties": false
+      },
+      "TriggerPutBody": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "scope": { "type": "string", "enum": ["user", "local"] },
+              "enabled": { "type": "boolean" },
+              "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
+              "template": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "step": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+              "at": {
+                "type": "string",
+                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "filter": {
+                "type": "object",
+                "properties": {
+                  "labels": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+                    }
+                  },
+                  "branches": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "activeHours": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "maxRunsPerWindow": {
+                "type": "object",
+                "properties": {
+                  "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+                  "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                },
+                "required": ["runs", "minutes"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["scope", "enabled", "trigger", "template"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "scope": { "type": "string", "const": "project" },
+              "enabled": { "type": "boolean", "const": false },
+              "at": {
+                "type": "string",
+                "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "filter": {
+                "type": "object",
+                "properties": {
+                  "labels": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+                    }
+                  },
+                  "branches": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "activeHours": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "maxRunsPerWindow": {
+                "type": "object",
+                "properties": {
+                  "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+                  "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                },
+                "required": ["runs", "minutes"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["scope"],
+            "additionalProperties": false,
+            "minProperties": 2
+          }
+        ]
+      },
       "FlowList": {
         "type": "object",
         "properties": {
@@ -13973,6 +14443,8 @@
                       "store.locked",
                       "store.unreadable",
                       "store.version-unsupported",
+                      "trigger.refused",
+                      "trigger.unknown",
                       "undo.backup-changed",
                       "undo.backup-missing",
                       "undo.file-changed",
@@ -14481,12 +14953,8 @@
         }
       }
     },
-    "/api/agents/schedule": {
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentScheduleEditInput" } } }
-        },
+    "/api/triggers": {
+      "get": {
         "parameters": [
           {
             "schema": {
@@ -14502,7 +14970,199 @@
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentSetup" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triggers/{name}/enable": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerToggleBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
+            "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerEnabled" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triggers/{name}/disable": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerToggleBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
+            "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerDisabled" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triggers/{name}": {
+      "put": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerPutBodyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
+            "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triggers/{name}/test": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
+            "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerTestResult" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/triggers/{name}/run": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "clone",
+            "required": false,
+            "description": "The watched repository whose clone the request acts on, from GET /api/watcher/repos."
+          },
+          {
+            "schema": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+            "in": "path",
+            "name": "name",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TriggerRunResult" } } }
           },
           "4XX": {
             "description": "Default Response",
