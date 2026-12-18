@@ -1,4 +1,4 @@
-// A stand-in for the orca CLI, in the reply shapes of Orca 1.4.287: worktree create adds a real git worktree, agent launch the worker's terminal, repo show knows the repositories repo add added, agent list and terminal list print the rows of the state file in $FAKE_ORCA, and every call is logged there.
+// A stand-in for the orca CLI, in the reply shapes of Orca 1.4.287: worktree create adds a real git worktree, worktree show finds one by its path, agent launch the worker's terminal, repo show knows the repositories repo add added, agent list and terminal list print the rows of the state file in $FAKE_ORCA, and every call is logged there.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,6 +32,12 @@ function serve(file) {
       state.worktree = { repo, path, branch: flag('name') };
       state.terminals = [];
       reply({ worktree: { id: `${repoId}::${path}`, repoId, path, branch: `refs/heads/${flag('name')}`, baseRef: flag('base-branch'), isMainWorktree: false }, lineage: null });
+      break;
+    }
+    case 'worktree show': {
+      const path = flag('worktree').slice('path:'.length);
+      state.worktree = { path };
+      reply({ worktree: { id: `${repoId}::${path}`, repoId, path, branch: null, isMainWorktree: false } });
       break;
     }
     case 'agent launch': {
