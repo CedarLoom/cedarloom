@@ -243,7 +243,6 @@ export const MESSAGE_IDS = [
   'ui.flow.waits.totals',
   'ui.flows.active-runs',
   'ui.flows.canvas.branch-steps',
-  'ui.flows.canvas.connect-port',
   'ui.flows.canvas.connecting',
   'ui.flows.canvas.disconnect',
   'ui.flows.canvas.lane-group',
@@ -846,7 +845,6 @@ export interface MessagePlaceholders {
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
   'ui.flows.active-runs': never;
   'ui.flows.canvas.branch-steps': 'count';
-  'ui.flows.canvas.connect-port': 'id';
   'ui.flows.canvas.connecting': 'id';
   'ui.flows.canvas.disconnect': 'from' | 'label' | 'to';
   'ui.flows.canvas.lane-group': 'id';

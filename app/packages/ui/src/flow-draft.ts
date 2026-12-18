@@ -179,31 +179,39 @@ export const reorderStep = (template: FlowTemplate, stepId: string, targetId: st
   if (moved === undefined) return template;
   const rest = template.steps.filter((_, i) => i !== from);
   const at = targetId === null ? rest.length : rest.findIndex((s) => s.id === targetId);
-  if (at === -1) return template;
+  if (at === -1 || at === from) return template;
   rest.splice(at, 0, moved);
   return { ...template, steps: rest };
 };
 
-/** Shifts `stepId` one slot earlier (`-1`) or later (`1`) in `template.steps`. */
-export const shiftStep = (template: FlowTemplate, stepId: string, delta: -1 | 1): FlowTemplate => {
+/** Shifts `stepId` one slot earlier (`-1`) or later (`1`) within `columnIds` (or `template.steps` when omitted). */
+export const shiftStep = (
+  template: FlowTemplate,
+  stepId: string,
+  delta: -1 | 1,
+  columnIds?: readonly string[],
+): FlowTemplate => {
+  const ids = columnIds ?? template.steps.map((s) => s.id);
+  const pos = ids.indexOf(stepId);
+  const neighborId = pos === -1 ? undefined : ids[pos + delta];
+  if (neighborId === undefined) return template;
   const from = template.steps.findIndex((s) => s.id === stepId);
-  const to = from + delta;
-  if (from === -1 || to < 0 || to >= template.steps.length) return template;
+  const to = template.steps.findIndex((s) => s.id === neighborId);
+  if (from === -1 || to === -1) return template;
   const steps = [...template.steps];
-  const [moved] = steps.splice(from, 1);
-  if (moved === undefined) return template;
-  steps.splice(to, 0, moved);
+  const [moved, neighbor] = [steps[from], steps[to]];
+  if (moved === undefined || neighbor === undefined) return template;
+  steps[from] = neighbor;
+  steps[to] = moved;
   return { ...template, steps };
 };
 
-const pickOutcome = (used: ReadonlySet<string>): string => {
-  for (const base of ['ok', 'next']) if (!used.has(base)) return base;
-  let index = 1;
-  while (used.has(`branch-${String(index)}`)) index++;
-  return `branch-${String(index)}`;
-};
+const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
 
-/** Adds a transition from `fromId` to `toId` using the next unused outcome name, ignoring terminals or duplicates. */
+const pickOutcome = (used: ReadonlySet<string>): string | null =>
+  TRANSITION_OUTCOMES.find((name) => !used.has(name)) ?? null;
+
+/** Adds a transition from `fromId` to `toId` using the next unused schema outcome, ignoring terminals, duplicates, or full maps. */
 export const connectStep = (template: FlowTemplate, fromId: string, toId: string): FlowTemplate => {
   const src = template.steps.find((s) => s.id === fromId);
   const dst = template.steps.find((s) => s.id === toId);
@@ -211,7 +219,8 @@ export const connectStep = (template: FlowTemplate, fromId: string, toId: string
   const raw = src['transitions'];
   const current: Record<string, unknown> = isRecord(raw) ? raw : {};
   if (Object.values(current).includes(toId)) return template;
-  return setTransition(template, fromId, pickOutcome(new Set(Object.keys(current))), toId);
+  const outcome = pickOutcome(new Set(Object.keys(current)));
+  return outcome === null ? template : setTransition(template, fromId, outcome, toId);
 };
 
 /** Sets or removes (`target === ''`) a transition on `stepId`. */

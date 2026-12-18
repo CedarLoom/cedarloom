@@ -33,7 +33,7 @@ const PARALLEL_STEPS: FlowStep[] = [
         ],
       },
     ],
-    transitions: { ok: 'fan' },
+    transitions: { ok: 'fan', fail: 'done' },
   },
   {
     id: 'fan',
@@ -56,7 +56,14 @@ const PARALLEL_STEPS: FlowStep[] = [
   DONE,
 ];
 
-const keyEvent = (key: string, altKey = false) => ({ key, altKey, preventDefault: () => undefined });
+const keyEvent = (key: string, mods: { alt?: boolean; ctrl?: boolean; meta?: boolean } = {}) => ({
+  key,
+  altKey: mods.alt ?? false,
+  ctrlKey: mods.ctrl ?? false,
+  metaKey: mods.meta ?? false,
+  preventDefault: () => undefined,
+});
+
 const runAt = (step: string): FlowRun => ({
   runId: `run-${step}`,
   repo: 'acme/app',
@@ -101,25 +108,55 @@ const renderWithMotion = async (matches: boolean, runsMap: Map<string, FlowRun[]
   }
 };
 
-it('flows canvas edit: reorders steps and connects or disconnects transitions in the draft', () => {
+const nodeOf = (byId: ReadonlyMap<string, LayoutNode>, id: string): LayoutNode => {
+  const node = byId.get(id);
+  if (node === undefined) throw new Error(`missing node ${id}`);
+  return node;
+};
+
+it('flows canvas edit: reorders, shifts within a column, and connects valid schema outcomes', () => {
+  expect(reorderStep(TEMPLATE, 'build', 'review')).toBe(TEMPLATE);
   expect(reorderStep(TEMPLATE, 'done', 'review').steps.map((s) => s.id)).toEqual(['build', 'done', 'review']);
   expect(reorderStep(TEMPLATE, 'build', null).steps.map((s) => s.id)).toEqual(['review', 'done', 'build']);
-  expect(shiftStep(TEMPLATE, 'review', -1).steps.map((s) => s.id)).toEqual(['review', 'build', 'done']);
-  expect(shiftStep(TEMPLATE, 'build', -1).steps.map((s) => s.id)).toEqual(['build', 'review', 'done']);
+  expect(shiftStep(TEMPLATE, 'build', 1, ['build', 'done']).steps.map((s) => s.id)).toEqual([
+    'done',
+    'review',
+    'build',
+  ]);
+  expect(shiftStep(TEMPLATE, 'build', -1, ['build', 'done'])).toBe(TEMPLATE);
   const connected = connectStep(TEMPLATE, 'review', 'done');
   expect(connected.steps[1]?.['transitions']).toEqual({ ok: 'done' });
   const second = connectStep(connected, 'review', 'build');
-  expect(second.steps[1]?.['transitions']).toEqual({ ok: 'done', next: 'build' });
+  expect(second.steps[1]?.['transitions']).toEqual({ ok: 'done', fail: 'build' });
   expect(connectStep(connected, 'review', 'done')).toBe(connected);
   expect(connectStep(connected, 'done', 'build')).toBe(connected);
-  expect(setTransition(second, 'review', 'ok', '').steps[1]?.['transitions']).toEqual({ next: 'build' });
+  expect(setTransition(second, 'review', 'ok', '').steps[1]?.['transitions']).toEqual({ fail: 'build' });
 });
 
-it('flows canvas edit: supports pointer drop hit-testing, keyboard shortcuts, and read-only hiding', async () => {
-  const { nodes } = layoutFlow(TEMPLATE.steps, TEMPLATE.entry);
-  const dx = (nodes[1]?.x ?? 0) - (nodes[0]?.x ?? 0);
-  expect(findDropTarget(nodes, { id: 'build', startX: 0, startY: 0, dx: 2, dy: 0 })).toBeNull();
-  expect(findDropTarget(nodes, { id: 'build', startX: 0, startY: 0, dx, dy: 0 })).toBe('review');
+it('flows canvas edit: limits drops to the same rank and handles drop at end of column', () => {
+  const twoRow: FlowStep[] = [
+    { id: 'entry', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'top', fail: 'bot' } },
+    { id: 'top', kind: 'agent', writeAccess: 'read-only', transitions: {} },
+    { id: 'bot', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+  ];
+  const { nodes } = layoutFlow(twoRow, 'entry');
+  const byId = new Map(nodes.map((n) => [n.step.id, n]));
+  const entry = nodeOf(byId, 'entry');
+  const top = nodeOf(byId, 'top');
+  const bot = nodeOf(byId, 'bot');
+  expect(findDropTarget(nodes, { id: 'entry', startX: 0, startY: 0, dx: top.x - entry.x, dy: 0 })).toBeNull();
+  expect(findDropTarget(nodes, { id: 'top', startX: 0, startY: 0, dx: 0, dy: 2 })).toBeNull();
+  expect(findDropTarget(nodes, { id: 'top', startX: 0, startY: 0, dx: 0, dy: bot.y - top.y })).toEqual({
+    highlightId: 'bot',
+    beforeId: null,
+  });
+  expect(findDropTarget(nodes, { id: 'bot', startX: 0, startY: 0, dx: 0, dy: top.y - bot.y })).toEqual({
+    highlightId: 'top',
+    beforeId: 'top',
+  });
+});
+
+it('flows canvas edit: guards Ctrl/Cmd+C, uses Alt+Up/Down, and hides controls when read-only', async () => {
   const log: string[] = [];
   const actions = {
     activate: (id: string) => log.push(`act:${id}`),
@@ -128,14 +165,18 @@ it('flows canvas edit: supports pointer drop hit-testing, keyboard shortcuts, an
     shift: (id: string, delta: -1 | 1) => log.push(`shift:${id}:${String(delta)}`),
   };
   handleStepKey(keyEvent('c'), BUILD, false, actions);
+  handleStepKey(keyEvent('c', { ctrl: true }), BUILD, false, actions);
+  handleStepKey(keyEvent('c', { meta: true }), BUILD, false, actions);
   handleStepKey(keyEvent('c'), DONE, false, actions);
   handleStepKey(keyEvent('Escape'), BUILD, false, actions);
-  handleStepKey(keyEvent('ArrowDown', true), BUILD, false, actions);
-  handleStepKey(keyEvent('ArrowLeft', true), BUILD, false, actions);
+  handleStepKey(keyEvent('ArrowDown', { alt: true }), BUILD, false, actions);
+  handleStepKey(keyEvent('ArrowUp', { alt: true }), BUILD, false, actions);
+  handleStepKey(keyEvent('ArrowLeft', { alt: true }), BUILD, false, actions);
   handleStepKey(keyEvent('c'), BUILD, true, actions);
   expect(log).toEqual(['conn:build', 'cancel', 'shift:build:1', 'shift:build:-1']);
   const editable = await renderDiagram({ readOnly: false, selectedId: 'build' });
   expect(editable).toContain('data-port="build"');
+  expect(editable).toContain('aria-hidden="true"');
   expect(editable).not.toContain('data-port="done"');
   expect(editable).toContain('Disconnect ok from build to review');
   const locked = await renderDiagram({ readOnly: true, selectedId: 'build' });
@@ -143,13 +184,7 @@ it('flows canvas edit: supports pointer drop hit-testing, keyboard shortcuts, an
   expect(locked).not.toContain('Disconnect ok from build to review');
 });
 
-const nodeOf = (byId: ReadonlyMap<string, LayoutNode>, id: string): LayoutNode => {
-  const node = byId.get(id);
-  if (node === undefined) throw new Error(`missing node ${id}`);
-  return node;
-};
-
-it('flows parallel layout: places parallel branches and fanOut targets side by side feeding merge', async () => {
+it('flows parallel layout: places parallel branches and fanOut targets side by side feeding merge with labels', async () => {
   const layout = layoutFlow(PARALLEL_STEPS, 'par');
   const byId = new Map(layout.nodes.map((n) => [n.step.id, n]));
   const lint = nodeOf(byId, 'par/lint');
@@ -164,12 +199,18 @@ it('flows parallel layout: places parallel branches and fanOut targets side by s
   expect([claude.rank, codex.rank, combine.rank]).toEqual([3, 3, 4]);
   expect(claude.x).toBe(codex.x);
   expect(claude.y).not.toBe(codex.y);
-  expect(layout.edges.some((e) => e.virtual && e.from === claude.step.id && e.to === 'combine')).toBe(true);
+  expect(
+    layout.edges.some(
+      (e) => e.from === claude.step.id && e.to === 'combine' && e.label === 'ok' && e.sourceFrom === 'fan',
+    ),
+  ).toBe(true);
+  expect(layout.edges.some((e) => e.from === 'par' && e.to === 'done' && e.label === 'fail')).toBe(true);
   expect(layout.groups.map((g) => g.parentId).toSorted()).toEqual(['fan', 'par']);
-  const html = await renderDiagram({ name: 'Parallel', steps: PARALLEL_STEPS, entry: 'par' });
-  expect(html).toContain('data-group-parent="par"');
+  const html = await renderDiagram({ name: 'Parallel', steps: PARALLEL_STEPS, entry: 'par', readOnly: false });
+  expect(html).toContain('role="img"');
   expect(html).toContain('opus (high)');
   expect(html).toContain('2 steps');
+  expect(html).toContain('Disconnect ok from fan to combine');
 });
 
 it('flows parallel layout: staggers multiple back-edge labels vertically', () => {
@@ -186,17 +227,27 @@ it('flows parallel layout: staggers multiple back-edge labels vertically', () =>
   expect(findings?.labelY).not.toBe(fail?.labelY);
 });
 
-it('flows animation: marks active run paths and disables animation under prefers-reduced-motion', async () => {
+it('flows animation: highlights lane paths end to end and disables animation under prefers-reduced-motion', async () => {
   const runsMap = new Map<string, FlowRun[]>([['review', [runAt('review')]]]);
   const paths = activeRunPaths(TEMPLATE.steps, TEMPLATE.entry, runsMap);
   expect([...paths.activeSteps]).toEqual(['review']);
   expect([...paths.activeEdges]).toEqual(['build:ok:review']);
   const animated = await renderWithMotion(false, runsMap);
   expect(animated).toContain('data-reduced-motion="false"');
-  expect(animated).toContain('data-active="true"');
   expect(animated).toContain('data-animated="true"');
   const reduced = await renderWithMotion(true, runsMap);
   expect(reduced).toContain('data-reduced-motion="true"');
   expect(reduced).toContain('data-active="true"');
   expect(reduced).not.toContain('data-animated="true"');
+
+  const atCombine = await renderDiagram({
+    name: 'Parallel',
+    steps: PARALLEL_STEPS,
+    entry: 'par',
+    runsMap: new Map([['combine', [runAt('combine')]]]),
+  });
+  const virtualMatches = [
+    ...atCombine.matchAll(/data-edge-id="[^"]+::[^"]+" data-virtual="true"[^>]*><path[^>]*data-active="true"/g),
+  ];
+  expect(virtualMatches).toHaveLength(8);
 });

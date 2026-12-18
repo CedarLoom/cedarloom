@@ -216,6 +216,10 @@
   cursor: default;
 }
 
+.flows-node[data-editable="true"] {
+  touch-action: none;
+}
+
 .flows-node[data-dragging="true"] {
   cursor: grabbing;
   opacity: 0.88;
@@ -293,6 +297,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .flows-svg[data-reduced-motion="false"] .flows-edge[data-animated="true"],
+  .flows-svg[data-reduced-motion="false"] .flows-node[data-animated="true"] .flows-node-box,
   .flows-edge,
   .flows-node-box {
     animation: none;

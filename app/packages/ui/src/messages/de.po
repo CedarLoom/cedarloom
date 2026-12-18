@@ -2368,10 +2368,6 @@ msgid "ui.flows.edit.reload"
 msgstr "Neu laden"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.connect-port"
-msgstr "Übergang von {id} verbinden"
-
-#. js-lingui-explicit-id
 msgid "ui.flows.canvas.connecting"
 msgstr "Verbinde von {id}. Zielschritt wählen oder Escape drücken."
 

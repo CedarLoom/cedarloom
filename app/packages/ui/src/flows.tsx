@@ -173,8 +173,10 @@ const FlowTabs = ({
 }): ReactNode => {
   const { template, readOnly } = p.draft;
   const runsMap = runsByStep(p.runs, p.shown?.id ?? template.id);
-  const mutate = (fn: (t: FlowDraft['template']) => FlowDraft['template']): void =>
-    p.onChange({ ...p.draft, template: fn(template), dirty: true });
+  const mutate = (fn: (t: FlowDraft['template']) => FlowDraft['template']): void => {
+    const next = fn(template);
+    if (next !== template) p.onChange({ ...p.draft, template: next, dirty: true });
+  };
   const diagram = (
     <FlowDiagram
       name={template.name}
@@ -186,7 +188,7 @@ const FlowTabs = ({
       readOnly={readOnly}
       onSelect={p.onPickStep}
       onReorderStep={(id, targetId) => mutate((t) => reorderStep(t, id, targetId))}
-      onShiftStep={(id, delta) => mutate((t) => shiftStep(t, id, delta))}
+      onShiftStep={(id, delta, columnIds) => mutate((t) => shiftStep(t, id, delta, columnIds))}
       onConnect={(fromId, toId) => mutate((t) => connectStep(t, fromId, toId))}
       onDisconnect={(fromId, outcome) => mutate((t) => setTransition(t, fromId, outcome, ''))}
     />

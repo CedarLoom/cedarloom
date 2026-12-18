@@ -22,7 +22,7 @@ interface DiagramProps {
   readOnly?: boolean;
   onSelect: (stepId: string) => void;
   onReorderStep?: (stepId: string, targetId: string | null) => void;
-  onShiftStep?: (stepId: string, delta: -1 | 1) => void;
+  onShiftStep?: (stepId: string, delta: -1 | 1, columnIds: readonly string[]) => void;
   onConnect?: (fromId: string, toId: string) => void;
   onDisconnect?: ((fromId: string, outcome: string) => void) | undefined;
 }
@@ -52,6 +52,10 @@ interface NodeViewProps {
   onStartConnect: (stepId: string) => void;
 }
 
+const stepShortcuts = (readOnly: boolean, canConnect: boolean): string | undefined => {
+  if (readOnly) return undefined;
+  return canConnect ? 'c Alt+ArrowUp Alt+ArrowDown' : 'Alt+ArrowUp Alt+ArrowDown';
+};
 const DRAG_THRESHOLD = 6;
 const badgeFill = (attached: boolean): string => (attached ? 'var(--cl-accent)' : 'var(--mantine-color-dimmed)');
 
@@ -135,17 +139,10 @@ const PortHandle = ({
     cx={width}
     cy={height / 2}
     r={6}
-    role="button"
-    tabIndex={0}
-    aria-label={text('ui.flows.canvas.connect-port', { id: stepId })}
+    tabIndex={-1}
+    aria-hidden="true"
     onPointerDown={(e) => e.stopPropagation()}
     onClick={(e) => {
-      e.stopPropagation();
-      onStart(stepId);
-    }}
-    onKeyDown={(e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      e.preventDefault();
       e.stopPropagation();
       onStart(stepId);
     }}
@@ -170,35 +167,38 @@ const LaneNode = ({ node }: { node: LayoutNode }): ReactNode => (
   </g>
 );
 
+const isPastDrag = (offset: { dx: number; dy: number } | null): boolean =>
+  offset !== null && Math.hypot(offset.dx, offset.dy) >= DRAG_THRESHOLD;
+
+const stepLabel = (step: FlowStep, runCount: number, checks: number): string =>
+  text('ui.flows.node-label', { id: step.id, kind: step.kind, runs: runCount, checks });
+
 const StepNode = (p: NodeViewProps): ReactNode => {
   const { node, selected, active, animated, runCount, stepChecks, readOnly, dragOffset } = p;
   const { step, x, y, width, height } = node;
-  const tx = x + (dragOffset?.dx ?? 0);
-  const ty = y + (dragOffset?.dy ?? 0);
-  const label = text('ui.flows.node-label', {
-    id: step.id,
-    kind: step.kind,
-    runs: runCount,
-    checks: stepChecks.length,
-  });
   const canConnect = !readOnly && step.kind !== 'terminal';
   return (
     <g
       className="flows-node"
       data-step-id={step.id}
       data-kind={step.kind}
+      data-editable={String(!readOnly)}
       data-selected={String(selected)}
       data-active={String(active)}
       data-animated={String(animated)}
-      data-dragging={String(dragOffset !== null)}
+      data-dragging={String(isPastDrag(dragOffset))}
       data-drop-target={String(p.dropTarget)}
       data-connecting={String(p.connecting)}
-      transform={`translate(${tx},${ty})`}
+      transform={`translate(${x + (dragOffset?.dx ?? 0)},${y + (dragOffset?.dy ?? 0)})`}
       role="button"
       tabIndex={0}
-      aria-label={label}
+      aria-label={stepLabel(step, runCount, stepChecks.length)}
       aria-pressed={selected}
-      onClick={() => p.onActivateNode(step.id)}
+      aria-keyshortcuts={stepShortcuts(readOnly, canConnect)}
+      onClick={(e) => {
+        e.stopPropagation();
+        p.onActivateNode(step.id);
+      }}
       onKeyDown={(event) => p.onKeyDownNode(event, step)}
       onPointerDown={(event) => p.onPointerDownNode(event, step.id)}
     >
@@ -225,8 +225,15 @@ const edgeInteractiveProps = (edge: LayoutEdge, interactive: boolean, trigger: (
     className: 'flows-edge-group flows-edge-btn',
     role: 'button' as const,
     tabIndex: 0,
-    'aria-label': text('ui.flows.canvas.disconnect', { label: edge.label, from: edge.from, to: edge.to }),
-    onClick: trigger,
+    'aria-label': text('ui.flows.canvas.disconnect', {
+      label: edge.label,
+      from: edge.sourceFrom ?? edge.from,
+      to: edge.to,
+    }),
+    onClick: (e: { stopPropagation: () => void }) => {
+      e.stopPropagation();
+      trigger();
+    },
     onKeyDown: (e: KeyboardEvent<SVGGElement>) => {
       if (!DISCONNECT_KEYS.has(e.key)) return;
       e.preventDefault();
@@ -248,8 +255,9 @@ const EdgeItem = ({
   editable: boolean;
   onDisconnect: ((fromId: string, outcome: string) => void) | undefined;
 }): ReactNode => {
-  const interactive = editable && !edge.virtual && edge.label !== '';
-  const bind = edgeInteractiveProps(edge, interactive, () => onDisconnect?.(edge.from, edge.label));
+  const owner = edge.sourceFrom ?? edge.from;
+  const interactive = editable && (!edge.virtual || edge.sourceFrom !== undefined) && edge.label !== '';
+  const bind = edgeInteractiveProps(edge, interactive, () => onDisconnect?.(owner, edge.label));
   return (
     <g {...bind} data-edge-id={edge.id} data-virtual={String(edge.virtual === true)}>
       {interactive && <path className="flows-edge-hit" d={edge.path} />}
@@ -270,39 +278,63 @@ const EdgeItem = ({
   );
 };
 
-/** Finds the non-virtual target step id under a dragged step's center once past the drag threshold. */
-export const findDropTarget = (nodes: readonly LayoutNode[], drag: DragState | null): string | null => {
-  if (drag === null || Math.hypot(drag.dx, drag.dy) < DRAG_THRESHOLD) return null;
+const inBox = (node: LayoutNode, cx: number, cy: number): boolean =>
+  cx >= node.x && cx <= node.x + node.width && cy >= node.y && cy <= node.y + node.height;
+
+const belowNode = (node: LayoutNode | undefined, dragId: string, cx: number, cy: number): boolean =>
+  node !== undefined &&
+  node.step.id !== dragId &&
+  cx >= node.x &&
+  cx <= node.x + node.width &&
+  cy > node.y + node.height;
+
+const anchorForHit = (col: readonly LayoutNode[], hitIndex: number, dy: number): string | null => {
+  const hit = col[hitIndex];
+  if (hit === undefined) return null;
+  return dy > 0 ? (col[hitIndex + 1]?.step.id ?? null) : hit.step.id;
+};
+
+/** Finds the same-column drop target and `reorderStep` insertion anchor for a dragged step once past the drag threshold. */
+export const findDropTarget = (
+  nodes: readonly LayoutNode[],
+  drag: DragState | null,
+): { highlightId: string; beforeId: string | null } | null => {
+  if (drag === null || !isPastDrag(drag)) return null;
   const src = nodes.find((n) => !n.virtual && n.step.id === drag.id);
   if (src === undefined) return null;
+  const col = nodes.filter((n) => !n.virtual && n.rank === src.rank);
   const cx = src.x + src.width / 2 + drag.dx;
   const cy = src.y + src.height / 2 + drag.dy;
-  const hit = nodes.find(
-    (n) => !n.virtual && n.step.id !== drag.id && cx >= n.x && cx <= n.x + n.width && cy >= n.y && cy <= n.y + n.height,
-  );
-  return hit?.step.id ?? null;
+  const hitIndex = col.findIndex((n) => n.step.id !== drag.id && inBox(n, cx, cy));
+  const hit = col[hitIndex];
+  if (hit !== undefined) return { highlightId: hit.step.id, beforeId: anchorForHit(col, hitIndex, drag.dy) };
+  const last = col.at(-1);
+  return belowNode(last, drag.id, cx, cy) && last !== undefined ? { highlightId: last.step.id, beforeId: null } : null;
 };
 
 const isVirtualEdgeActive = (
   edge: LayoutEdge,
-  activeSteps: ReadonlySet<string>,
   traversedSteps: ReadonlySet<string>,
   parentByLane: ReadonlyMap<string, string>,
 ): boolean => {
-  if (activeSteps.has(edge.from) || traversedSteps.has(edge.to)) return true;
-  const parent = parentByLane.get(edge.to);
-  return parent !== undefined && traversedSteps.has(parent) && activeSteps.has(parent);
+  if (parentByLane.has(edge.to)) return traversedSteps.has(edge.from);
+  const parent = parentByLane.get(edge.from);
+  return parent !== undefined && traversedSteps.has(parent) && traversedSteps.has(edge.to);
 };
 
 const shiftDelta = (key: string): -1 | 1 | null => {
-  if (key === 'ArrowUp' || key === 'ArrowLeft') return -1;
-  if (key === 'ArrowDown' || key === 'ArrowRight') return 1;
-  return null;
+  if (key === 'ArrowUp') return -1;
+  return key === 'ArrowDown' ? 1 : null;
 };
 
-/** Handles keyboard activation, connect (`c`), cancel (`Escape`), and reorder (`Alt+Arrow`) on a step node. */
+type StepKeyEvent = Pick<KeyboardEvent<SVGGElement>, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'preventDefault'>;
+
+const isConnectKey = (event: StepKeyEvent, kind: string): boolean =>
+  !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c' && kind !== 'terminal';
+
+/** Handles keyboard activation, connect (`c`), cancel (`Escape`), and reorder (`Alt+ArrowUp`/`ArrowDown`) on a step node. */
 export const handleStepKey = (
-  event: Pick<KeyboardEvent<SVGGElement>, 'key' | 'altKey' | 'preventDefault'>,
+  event: StepKeyEvent,
   step: FlowStep,
   readOnly: boolean,
   actions: {
@@ -321,7 +353,7 @@ export const handleStepKey = (
     return actions.cancel();
   }
   if (readOnly) return;
-  if (event.key.toLowerCase() === 'c' && step.kind !== 'terminal') {
+  if (isConnectKey(event, step.kind)) {
     event.preventDefault();
     return actions.connect(step.id);
   }
@@ -339,9 +371,10 @@ const useCanvasDrag = (
 ) => {
   const [drag, setDrag] = useState<DragState | null>(null);
   const movedRef = useRef(false);
-  const dropTarget = findDropTarget(nodes, drag);
+  const drop = findDropTarget(nodes, drag);
   const start = (event: PointerEvent<SVGGElement>, stepId: string): void => {
     if (readOnly || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
     movedRef.current = false;
     setDrag({ id: stepId, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0 });
   };
@@ -354,7 +387,7 @@ const useCanvasDrag = (
   };
   const end = (): void => {
     if (drag === null) return;
-    if (dropTarget !== null) onReorderStep?.(drag.id, dropTarget);
+    if (drop !== null) onReorderStep?.(drag.id, drop.beforeId);
     setDrag(null);
   };
   const consumeMoved = (): boolean => {
@@ -362,12 +395,11 @@ const useCanvasDrag = (
     movedRef.current = false;
     return true;
   };
-  return { drag, dropTarget, start, move, end, consumeMoved };
+  return { drag, dropTarget: drop?.highlightId ?? null, start, move, end, consumeMoved };
 };
 
 const DiagramEdges = ({
   edges,
-  activeSteps,
   traversedSteps,
   activeEdges,
   parentByLane,
@@ -376,7 +408,6 @@ const DiagramEdges = ({
   onDisconnect,
 }: {
   edges: readonly LayoutEdge[];
-  activeSteps: ReadonlySet<string>;
   traversedSteps: ReadonlySet<string>;
   activeEdges: ReadonlySet<string>;
   parentByLane: ReadonlyMap<string, string>;
@@ -385,9 +416,7 @@ const DiagramEdges = ({
   onDisconnect: ((fromId: string, outcome: string) => void) | undefined;
 }): ReactNode =>
   edges.map((edge) => {
-    const active = edge.virtual
-      ? isVirtualEdgeActive(edge, activeSteps, traversedSteps, parentByLane)
-      : activeEdges.has(edge.id);
+    const active = edge.virtual ? isVirtualEdgeActive(edge, traversedSteps, parentByLane) : activeEdges.has(edge.id);
     return (
       <EdgeItem
         key={edge.id}
@@ -466,6 +495,9 @@ const ArrowDefs = (): ReactNode => (
 const useDiagramController = (p: DiagramProps, readOnly: boolean, nodes: readonly LayoutNode[]) => {
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
   const drag = useCanvasDrag(readOnly, nodes, p.onReorderStep);
+  useEffect(() => {
+    setConnectingFrom(null);
+  }, [readOnly, p.entry, p.steps]);
   const activate = (stepId: string): void => {
     if (drag.consumeMoved()) return;
     if (!readOnly && connectingFrom !== null) {
@@ -476,13 +508,26 @@ const useDiagramController = (p: DiagramProps, readOnly: boolean, nodes: readonl
     p.onSelect(stepId);
   };
   const toggleConnect = (stepId: string): void => setConnectingFrom((prev) => (prev === stepId ? null : stepId));
-  const keyActions = {
-    activate,
-    connect: toggleConnect,
-    cancel: () => setConnectingFrom(null),
-    shift: (id: string, delta: -1 | 1) => p.onShiftStep?.(id, delta),
+  const cancel = (): void => setConnectingFrom(null);
+  const shift = (id: string, delta: -1 | 1): void => {
+    const rank = nodes.find((n) => !n.virtual && n.step.id === id)?.rank;
+    if (rank === undefined) return;
+    const columnIds = nodes.filter((n) => !n.virtual && n.rank === rank).map((n) => n.step.id);
+    p.onShiftStep?.(id, delta, columnIds);
   };
-  return { connectingFrom, drag, activate, toggleConnect, keyActions };
+  const disconnect = (fromId: string, outcome: string): void => {
+    if (connectingFrom !== null) return cancel();
+    p.onDisconnect?.(fromId, outcome);
+  };
+  return {
+    connectingFrom,
+    drag,
+    activate,
+    toggleConnect,
+    cancel,
+    disconnect,
+    keyActions: { activate, connect: toggleConnect, cancel, shift },
+  };
 };
 
 const GroupRects = ({ groups }: { groups: ReturnType<typeof layoutFlow>['groups'] }): ReactNode =>
@@ -490,6 +535,7 @@ const GroupRects = ({ groups }: { groups: ReturnType<typeof layoutFlow>['groups'
     <rect
       key={g.id}
       className="flows-lane-group"
+      role="img"
       data-group-parent={g.parentId}
       aria-label={text('ui.flows.canvas.lane-group', { id: g.parentId })}
       x={g.x}
@@ -524,13 +570,12 @@ const DiagramContent = ({
       <GroupRects groups={layout.groups} />
       <DiagramEdges
         edges={layout.edges}
-        activeSteps={activeSteps}
         traversedSteps={traversedSteps}
         activeEdges={activeEdges}
         parentByLane={parentByLane}
         reducedMotion={reducedMotion}
         editable={!readOnly}
-        onDisconnect={p.onDisconnect}
+        onDisconnect={ctrl.disconnect}
       />
       <DiagramNodes
         nodes={layout.nodes}
@@ -566,6 +611,7 @@ export const FlowDiagram = (p: DiagramProps): ReactNode => {
         aria-label={text('ui.flows.diagram-label', { name: p.name })}
         data-reduced-motion={String(reducedMotion)}
         data-connecting-from={ctrl.connectingFrom ?? ''}
+        onClick={ctrl.cancel}
         onPointerMove={ctrl.drag.move}
         onPointerUp={ctrl.drag.end}
         onPointerCancel={ctrl.drag.end}

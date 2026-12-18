@@ -26,6 +26,7 @@ export interface LayoutEdge {
   label: string;
   back: boolean;
   virtual?: boolean;
+  sourceFrom?: string | undefined;
   path: string;
   labelX: number;
   labelY: number;
@@ -127,7 +128,7 @@ const lanesOf = (step: FlowStep): LaneSpec[] => {
       const agent = asString(rec, 'agent') || `target-${String(index + 1)}`;
       const model = asString(rec, 'model');
       const effort = asString(rec, 'effort');
-      const subtitle = effort !== '' ? `${model} (${effort})` : model;
+      const subtitle = [model, effort !== '' ? `(${effort})` : ''].filter(Boolean).join(' ');
       return [
         {
           id: `${step.id}:${agent}:${model}:${String(index)}`,
@@ -308,26 +309,39 @@ const joinTargetsOf = (
     const merges = steps.filter((m) => m.kind === 'merge' && stepField(m, 'from') === step.id).map((m) => m.id);
     if (merges.length > 0) return merges;
   }
-  return [
-    ...new Set(
-      transitionsOf(step)
-        .map(([, t]) => t)
-        .filter((t) => (placed.get(t)?.rank ?? -1) > srcRank),
-    ),
-  ];
+  const forward = transitionsOf(step).filter(([, t]) => (placed.get(t)?.rank ?? -1) > srcRank);
+  const primary = forward.find(([label]) => label === 'ok' || label === 'approved') ?? forward[0];
+  return primary === undefined ? [] : [primary[1]];
 };
+
+interface JoinMeta {
+  joins: readonly string[];
+  parentId: string;
+  labels: ReadonlyMap<string, string>;
+  withLabel: boolean;
+}
 
 const laneJoinEdges = (
   ln: LayoutNode,
-  joins: readonly string[],
+  meta: JoinMeta,
   placed: ReadonlyMap<string, LayoutNode>,
   opts: EdgeOpts,
 ): LayoutEdge[] =>
-  joins.flatMap((jt): LayoutEdge[] => {
+  meta.joins.flatMap((jt): LayoutEdge[] => {
     const dst = placed.get(jt);
     if (dst === undefined) return [];
+    const label = meta.withLabel ? (meta.labels.get(jt) ?? '') : '';
+    const sourceFrom = label !== '' ? meta.parentId : undefined;
     return [
-      { id: `${ln.step.id}::${jt}`, from: ln.step.id, to: jt, label: '', virtual: true, ...edgePath(ln, dst, opts) },
+      {
+        id: `${ln.step.id}::${jt}`,
+        from: ln.step.id,
+        to: jt,
+        label,
+        virtual: true,
+        sourceFrom,
+        ...edgePath(ln, dst, opts),
+      },
     ];
   });
 
@@ -335,20 +349,21 @@ const buildLaneEdges = (
   steps: readonly FlowStep[],
   lanesMap: ReadonlyMap<string, LaneSpec[]>,
   placed: ReadonlyMap<string, LayoutNode>,
-  floorY: number,
+  opts: EdgeOpts,
 ): { edges: LayoutEdge[]; bypassed: Set<string> } => {
   const edges: LayoutEdge[] = [];
   const bypassed = new Set<string>();
-  const opts: EdgeOpts = { offset: 0, floorY, backState: { count: 0 } };
   for (const step of steps) {
     const lanes = lanesMap.get(step.id) ?? [];
     const src = placed.get(step.id);
     if (lanes.length === 0 || src === undefined) continue;
     const joins = joinTargetsOf(step, steps, src.rank, placed);
+    const labels = new Map<string, string>();
+    for (const [outcome, target] of transitionsOf(step)) if (!labels.has(target)) labels.set(target, outcome);
     for (const jt of joins) bypassed.add(`${step.id}->${jt}`);
-    for (const lane of lanes) {
+    lanes.forEach((lane, index) => {
       const ln = placed.get(lane.id);
-      if (ln === undefined) continue;
+      if (ln === undefined) return;
       edges.push({
         id: `${step.id}::${lane.id}`,
         from: step.id,
@@ -357,8 +372,9 @@ const buildLaneEdges = (
         virtual: true,
         ...edgePath(src, ln, opts),
       });
-      edges.push(...laneJoinEdges(ln, joins, placed, opts));
-    }
+      const meta: JoinMeta = { joins, parentId: step.id, labels, withLabel: index === 0 };
+      edges.push(...laneJoinEdges(ln, meta, placed, opts));
+    });
   }
   return { edges, bypassed };
 };
@@ -411,8 +427,9 @@ export const layoutFlow = (steps: readonly FlowStep[], entry: string): FlowLayou
   const nodes = placeNodes(steps, assignRanks(steps, entry, lanesMap), lanesMap);
   const placed = new Map(nodes.map((node) => [node.step.id, node]));
   const floorY = Math.max(...nodes.map((n) => n.y + n.height));
-  const { edges: laneEdges, bypassed } = buildLaneEdges(steps, lanesMap, placed, floorY);
-  const ctx = { floorY, backState: { count: 0 }, bypassed };
+  const backState = { count: 0 };
+  const { edges: laneEdges, bypassed } = buildLaneEdges(steps, lanesMap, placed, { offset: 0, floorY, backState });
+  const ctx = { floorY, backState, bypassed };
   const stepEdges = steps.flatMap((step) => {
     const src = placed.get(step.id);
     return src === undefined ? [] : edgesForStep(step, src, placed, ctx);
