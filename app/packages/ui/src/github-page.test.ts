@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  APP_RELEASES_URL,
   bugReportInfo,
   bugReportUrl,
   detectOs,
@@ -50,11 +49,11 @@ describe('github-page URLs and grouping', () => {
 
 describe('release notes and bug reports', () => {
   it('links What is new to the installed version tag or falls back to releases', () => {
-    expect(releaseNotesUrl('0.15.0')).toBe(`${APP_RELEASES_URL}/tag/v0.15.0`);
-    expect(releaseNotesUrl('v0.16.1-rc.1')).toBe(`${APP_RELEASES_URL}/tag/v0.16.1-rc.1`);
-    expect(releaseNotesUrl(null)).toBe(APP_RELEASES_URL);
-    expect(releaseNotesUrl('')).toBe(APP_RELEASES_URL);
-    expect(releaseNotesUrl('dev')).toBe(APP_RELEASES_URL);
+    expect(releaseNotesUrl('0.15.0')).toBe('https://github.com/CedarLoom/cedarloom/releases/tag/v0.15.0');
+    expect(releaseNotesUrl('v0.16.1-rc.1')).toBe('https://github.com/CedarLoom/cedarloom/releases/tag/v0.16.1-rc.1');
+    expect(releaseNotesUrl(null)).toBe('https://github.com/CedarLoom/cedarloom/releases');
+    expect(releaseNotesUrl('')).toBe('https://github.com/CedarLoom/cedarloom/releases');
+    expect(releaseNotesUrl('dev')).toBe('https://github.com/CedarLoom/cedarloom/releases');
   });
 
   it('maps navigator details to a coarse OS name only', () => {

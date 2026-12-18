@@ -181,7 +181,6 @@ jobs:
           name: app-package
           path: ${{ runner.temp }}/app-package/*.tgz
           if-no-files-found: error
-          retention-days: 7
 
   # The packed app to npm by trusted publishing with provenance. Its trusted publisher names this file and the environment npm,
   # whose deployment branch policy keeps other branches from publishing (docs/releasing.md#npm).
