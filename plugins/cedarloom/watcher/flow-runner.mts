@@ -814,9 +814,15 @@ function unbuilt(state: RunState, tree: string): boolean {
   if (base === null || lastPush(state.runId)) return false;
   try { return hookFreeGit(tree)('rev-parse', 'HEAD').trim() === base; } catch { return false; }
 }
-// Whether job's worker may end its run by reporting its issue done: its step still runs, and the run built nothing.
-export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }): boolean {
-  return stepRuns(job) && unbuilt(reduceRun(job.flow.run, readJournal(job.flow.run).events), job.worktree ?? flowWorktree(job.flow.run));
+// Whether job's worker, which ended with status s, may end its run by reporting its issue done: its step still runs, would not fail by
+// its own checks (transitionOf: the git folder, a read-only step's worktree, a review's verdict), and the run built nothing.
+export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pick<Status, 'status' | 'result' | 'reason'>): boolean {
+  if (!stepRuns(job)) return false;
+  const state = reduceRun(job.flow.run, readJournal(job.flow.run).events);
+  const step = agentStepsOf(state).find((p) => samePlace(job, p));
+  if (!step) return false;
+  const judged = transitionOf(state, step, s);
+  return !judged.broken && judged.transition !== 'fail' && unbuilt(state, step.tree);
 }
 
 // The candidates a step runs on: a fanOut target's agent, model and effort; an agent step's own, else those of its modelRole, else of
@@ -840,13 +846,12 @@ function candidatesOf({ step, place }: AgentStep, clone: string, risk: Risk): Ca
 // access, the result file its end reads, and the rules of every worker (ready.mts workerRules). The skill resolves from the repository's
 // clone, as a worker of the run can write the worktree's; a skill of the repository's own comes with its text, which a worker in a
 // sandbox could not read in the clone.
-function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: string, thread: string | null, facts: string): string {
+function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: string, thread: string | null, facts: string, questions: boolean): string {
   const skill = resolveStepSkill(step.skill, { projectRoot: clone });
   const where = step.kind === 'fanOut' ? `as target ${place.target} of ${step.targets.length}, each in a worktree of its own at the run's head` : place.branchPath.length ? `in parallel branch ${place.branchPath.at(-1)}, beside the step's other branches` : "in the run's worktree";
-  // A step outside parallel branches and fanOut targets on an issue decides by ownerAsk, and asks its owner as a build worker does where
-  // a reply continues it (resumeOnReply); it reports its issue done while its run built nothing. Any other works alone.
-  const asks = state.issue !== null && step.kind !== 'fanOut' && !place.branchPath.length;
-  const questions = asks && resolveConfig({ project: clone }).resumeOnReply;
+  // A step outside parallel branches and fanOut targets on an issue decides by ownerAsk, asks its owner as a build worker does where
+  // questions (asksOf) holds, and reports its issue done while its run built nothing. Any other works alone.
+  const asks = topLevel({ state, step, place });
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,
     '',
@@ -876,6 +881,9 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: str
     workerRules(readFileSync(WORKER, 'utf8')),
   ].join('\n');
 }
+
+// Whether p is a step outside parallel branches and fanOut targets, in a run with an issue: one that decides by ownerAsk.
+const topLevel = ({ state, step, place }: Pick<AgentStep, 'state' | 'step' | 'place'>) => state.issue !== null && step.kind !== 'fanOut' && !place.branchPath.length;
 
 // Whether the owner answered the question job, a step's worker, asked on its run's issue: a person's reply (watch.mts replies) after the
 // newest question the watcher (self) posted there, while the repository's resumeOnReply is on. A read that fails is no answer yet.
@@ -1021,7 +1029,12 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { note(poll, at, `${what} waits for its worker: ${message(e)}`, 'warn'); continue; }
     if (!clone) { note(poll, at, `${what} waits for its worker: ${repo} is not watched, or has no clone`); continue; }
     const from = clone;
-    queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} ${what}`, ...(state.issue === null ? {} : { number: state.issue }) }, (hold) => {
+    queue(poll, { repo, work: 'flow', at, title: `flow run ${runId} ${what}`, ...(state.issue === null ? {} : { number: state.issue }) }, (held) => {
+      // A start held keeps the asked worker's slot, which its continue would take.
+      const hold = (...a: Parameters<typeof held>) => {
+        if (asked) poll.running.add(live(asked));
+        return held(...a);
+      };
       const risk = state.risk ?? 'critical';
       const fail = (why: string) => {
         failStep(p, `its worker did not start: ${why}`);
@@ -1038,11 +1051,17 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       if (!room.fits) return hold(`held: ${room.line}`);
       const limit = scopeHeld(poll, repo, false);
       if (limit) return hold(`held: ${limit}`);
-      let text: string;
-      try { text = briefOf(p, from, read.thread, room.candidate && 'usage' in room && room.usage ? configFacts(resolveConfig({ project: from }), room.candidate.agent, room.usage) : ''); } catch (e) { return fail(message(e)); }
+      // A top-level step asks its owner where a reply continues it (resumeOnReply, as answered reads it); the cycle takes its question
+      // as one only then (flow.asks).
+      let text: string, asks: boolean;
+      try {
+        const cfg = resolveConfig({ project: from });
+        asks = topLevel(p) && cfg.resumeOnReply;
+        text = briefOf(p, from, read.thread, room.candidate && 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks);
+      } catch (e) { return fail(message(e)); }
       try {
         recordStart(p);
-        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), worktree: tree, flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review' } }, undefined, room, poll, asked ?? null);
+        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), worktree: tree, flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(asks ? { asks: true as const } : {}) } }, undefined, room, poll, asked ?? null);
         poll.running.add(live(job));
         // The asked worker ends with its continue: one set aside, in startWorker's swap.
         if (asked && !asked.waitedOut) {

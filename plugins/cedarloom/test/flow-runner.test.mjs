@@ -269,7 +269,7 @@ test('flow runner agent step: a poll starts its worker in the run\'s worktree, t
   poll();
   // Its worker starts from the watched clone in the run's worktree, with no base of its own; the job names its step.
   const [build] = jobs();
-  assert.deepEqual([build.worktree, build.flow], [tree, { run: runId, step: 'build', occurrence: 1, kind: 'build' }]);
+  assert.deepEqual([build.worktree, build.flow], [tree, { run: runId, step: 'build', occurrence: 1, kind: 'build', asks: true }]);
   const line = starts().at(-1);
   assert.match(line, new RegExp(`--repo ${watched} .*--worktree ${tree} `));
   assert.doesNotMatch(line, /--base|--merge|--worktrees-beside-clone/);
@@ -290,7 +290,7 @@ test('flow runner agent step: a poll starts its worker in the run\'s worktree, t
   assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['look', 'running']]);
   poll();
   const [look] = jobs();
-  assert.deepEqual([look.worktree, look.flow], [tree, { run: runId, step: 'look', occurrence: 1, kind: 'review' }]);
+  assert.deepEqual([look.worktree, look.flow], [tree, { run: runId, step: 'look', occurrence: 1, kind: 'review', asks: true }]);
   status(look.job, { status: 'done', result: { summary: 'looked', reason: null } });
   poll();
   assert.equal((await advanceFlowRun(runId)).outcome, 'escalated');
@@ -385,6 +385,16 @@ test('flow runner step limit: a step worker at its usage limit continues in the 
     poll();
     poll();
     assert.deepEqual([jobs().filter((j) => j.flow?.run === run && !j.handled).map((j) => j.job), jobs().find((j) => j.job === next.job).capped?.metric], [[next.job], 'minutes']);
+    // Set aside past the wait limit, it still continues once the owner raises its cap. Its stop and the cap in force move back alike.
+    const long = new Date(Date.now() - 1000 * 3_600_000).toISOString();
+    writeFileSync(caps, JSON.stringify({ 'o/r#1': { at: new Date(Date.parse(long) - 60_000).toISOString(), minutes: 1 } }));
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.job === next.job ? { ...j, started: long, begun: long, waited: j.waited.map((w) => ({ ...w, from: long })) } : j))));
+    poll();
+    assert.equal(jobs().find((j) => j.job === next.job).waitedOut, true);
+    writeFileSync(caps, JSON.stringify({ 'o/r#1': { at: new Date().toISOString(), unlimited: true } }));
+    poll();
+    poll();
+    assert.ok(jobs().some((j) => j.flow?.run === run && j.first === job.job && ![job.job, next.job].includes(j.job)), JSON.stringify(jobs()));
     drop(runId, run);
   } finally {
     writeFileSync(config, before);
@@ -425,6 +435,10 @@ test('flow runner step take: a take of a flow run\'s task holds its step, and it
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.job === look.job ? { ...j, started: long, waited: j.waited.map((w) => ({ ...w, from: long })) } : j))));
   poll();
   assert.deepEqual([jobs().find((j) => j.job === look.job).waitedOut, stateOf(asked).steps.find((s) => s.step === 'look').status], [true, 'running']);
+  // Its run's end ends it.
+  stopFlowRun(asked);
+  poll();
+  assert.equal(jobs().some((j) => j.job === look.job && !j.handled), false);
   drop(runId, asked);
 });
 

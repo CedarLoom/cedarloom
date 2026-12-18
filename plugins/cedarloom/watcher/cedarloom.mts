@@ -524,8 +524,9 @@ export function cycle(memory: Memory) {
         }
         continue;
       }
-      // A job set aside holds its pull request or branch but no slot, and is not read until it continues or `stop` ends it.
-      if (job.waitedOut && !job.stopped && !job.closed && !job.stuck) {
+      // A job set aside holds its pull request or branch but no slot, and is not read until it continues or `stop` ends it. A flow run's
+      // step worker that waits for its owner (its question, its usage cap) is read on: its cap and its run's end still reach it below.
+      if (job.waitedOut && !job.stopped && !job.closed && !job.stuck && !(job.flow && (job.asked || job.capped !== undefined))) {
         aside.set(live(job), job);
         continue;
       }
@@ -659,7 +660,7 @@ export function cycle(memory: Memory) {
       // A flow run's step worker the watcher stopped to wait for the owner (its question, its usage cap) keeps that wait until it continues.
       if (!(job.flow && (job.asked || job.capped !== undefined))) polledStatus(job, s.status, now);
       // A worker that waits for its answer past the wait limit is set aside; the follow-up a reply starts continues it (cappedRun).
-      if (s.status === 'needs-you' && job.asked && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) {
+      if (s.status === 'needs-you' && job.asked && !job.waitedOut && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) {
         setAside(job, jobs, cfg.caps.waits);
         if (job.waitedOut) {
           aside.set(live(job), job);
@@ -754,11 +755,10 @@ export function cycle(memory: Memory) {
         }
       }
       // A flow run's step outside parallel branches and fanOut targets, on an issue, ends as a build worker without a pull request does: its
-      // question, where a reply continues it (resumeOnReply), goes to the issue with needs-human, and the step's worker, stopped, holds its
-      // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default ownerAsk allows is posted once its step's
-      // end is recorded; while the step runs and its run built nothing (mayEndDone), a done commit closes the issue at bypass, else goes to
-      // the owner, and ends the run. An asked worker whose step or run ended meanwhile ends with it.
-      let posted: (() => void) | undefined;
+      // question, where its brief offered one (flow.asks), goes to the issue with needs-human, and the step's worker, stopped, holds its
+      // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default ownerAsk allows is posted once; while
+      // the step runs and its run built nothing (mayEndDone), a done commit closes the issue at bypass, else goes to the owner, and ends
+      // the run. An asked worker whose step or run ended meanwhile ends with it.
       if (job.flow && job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime) {
         const n = job.issue, run = job.flow.run, flow = job as Job & { flow: NonNullable<Job['flow']> };
         if (job.asked) {
@@ -782,7 +782,7 @@ export function cycle(memory: Memory) {
           continue;
         }
         const { question, taken } = workerEnd(s, false, () => askOf(job.repo));
-        if (question && cfg.resumeOnReply) {
+        if (question && job.flow.asks) {
           if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
           // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
           ownerLabel(job.repo, n, `${what} ${job.job} of flow run ${run} asked a question`);
@@ -795,10 +795,15 @@ export function cycle(memory: Memory) {
           log(`${job.repo}#${n}: ${what} ${job.job} of flow run ${run} asked a question, labelled ${labelsOf(job.repo).needsHuman}`);
           continue;
         }
-        if (taken) posted = () => defaulted({ repo: job.repo, n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(defaultComment(taken.text, taken.ask))));
+        // Once: a poll that fails to record the step's end below does not post it again.
+        if (taken && !job.defaultPosted) {
+          defaulted({ repo: job.repo, n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(defaultComment(taken.text, taken.ask))));
+          job.defaultPosted = true;
+          writeJobs(jobs);
+        }
         const done = s.status === 'done' ? s.result?.done : undefined;
         let may = false;
-        if (typeof done === 'string') { try { may = mayEndDone(flow); } catch (e) { log(`${job.repo}#${n}: ${what} ${job.job}: its flow run ${run} not read: ${message(e)}`, 'warn'); } }
+        if (typeof done === 'string') { try { may = mayEndDone(flow, s); } catch (e) { log(`${job.repo}#${n}: ${what} ${job.job}: its flow run ${run} not read: ${message(e)}`, 'warn'); } }
         if (typeof done === 'string' && may) {
           const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
           const closed = sha === null ? null : closeDone({ ...job, ready: labelsOf(job.repo).ready }, sha, appBot);
@@ -807,7 +812,15 @@ export function cycle(memory: Memory) {
             continue;
           }
           // The run ends first: a poll that fails after it finds the run ended and records the step's end as any other.
-          try { endFlowRun(run, closed === null ? 'escalated' : 'done', closed ?? `its step's worker reports every done check passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`, { ended: flowEnded }); } catch (e) { log(`${job.repo}#${n}: flow run ${run}: ${message(e)}`, 'warn'); }
+          try { endFlowRun(run, closed === null ? 'escalated' : 'done', closed ?? `its step's worker reports every done check passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`, { ended: flowEnded }); } catch (e) {
+            // Its end not recorded, the job waits for the next poll; an error after it, as a worktree not removed, is only logged.
+            if (openFlowRuns().some((r) => r.runId === run)) {
+              log(`${job.repo}#${n}: flow run ${run} not ended, tried again next poll: ${message(e)}`, 'warn');
+              running.add(live(job));
+              continue;
+            }
+            log(`${job.repo}#${n}: flow run ${run}: ${message(e)}`, 'warn');
+          }
           ended(job, closed === null ? 'question' : 'closed', s);
           job.handled = true;
           writeJobs(jobs);
@@ -825,7 +838,6 @@ export function cycle(memory: Memory) {
           ended(job, end.status === 'done' && !job.stopped && !end.result?.question ? null : outcomeOf(job, end), end);
           job.handled = true;
           writeJobs(jobs);
-          try { posted?.(); } catch (e) { log(`${job.repo}#${job.issue}: ${what} ${job.job}: its default not posted: ${message(e)}`, 'warn'); }
           log(`${job.repo}: ${what} ${job.job} ${end.status}: ${line}`);
         } catch (e) { log(`${job.repo}: ${what} ${job.job} ${end.status}: its step's end not recorded, tried again next poll: ${message(e)}`, 'warn'); }
         continue;
