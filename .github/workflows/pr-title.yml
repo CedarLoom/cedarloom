@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       pull-requests: read
     steps:
       - if: ${{ github.event_name == 'pull_request' }}
@@ -40,3 +41,21 @@ jobs:
           # The title becomes the squash commit and the changelog line: no em dash or emoji (.github/scripts/check.mjs, Forbidden characters).
           subjectPattern: ^[^\u2014\u2300-\u23FF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\uD83C-\uD83E]+$
           subjectPatternError: The title must not contain an em dash or an emoji.
+      # A schema of the CLI's JSON contract removed, or changed beyond new fields and annotations, needs the title marked breaking,
+      # since the release raises the major from it and the squash commit is the title alone; the release pull request holds the
+      # derived contract version (.github/scripts/contract-bump.mjs). Here, as the title changes, not only on a push.
+      # The whole history: the release pull request's derived version reads the last release tag.
+      - if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - if: ${{ github.event_name == 'pull_request' }}
+        name: Contract breaking mark
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: node .github/scripts/contract-bump.mjs HEAD^1 "--title=$TITLE"

@@ -1,28 +1,32 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bumpErrors, effectiveBefore } from './contract-bump.mjs';
+import { contractErrors, derive } from './contract-bump.mjs';
 
 const v = (major, minor) => ({ major, minor });
 const schemas = (entries) => new Map(Object.entries(entries));
 const todo = '{"type":"object","properties":{"steps":{"type":"array"}},"required":["steps"]}';
 const list = '{"type":"array"}';
-const before = { version: v(1, 2), schemas: schemas({ 'todo.schema.json': todo, 'list.schema.json': list }) };
+const released = schemas({ 'todo.schema.json': todo, 'list.schema.json': list });
 
-test('contract bump: a schema that only adds fields, or an added schema, takes one step up, minor or major', () => {
+test('contract derive: new fields or an added schema take the minor, nothing changed keeps the version', () => {
   const changed = schemas({
     'todo.schema.json': '{"$comment":"read by the panel","type":"object","properties":{"steps":{"type":"array"},"at":{"type":"string"}},"required":["at","steps"]}',
     'list.schema.json': list,
   });
   const added = schemas({ 'todo.schema.json': todo, 'list.schema.json': list, 'tasks.schema.json': list });
-  for (const s of [changed, added]) {
-    assert.deepEqual(bumpErrors(before, { version: v(1, 3), schemas: s }), []);
-    assert.deepEqual(bumpErrors(before, { version: v(2, 0), schemas: s }), []);
-    for (const version of [v(1, 2), v(1, 4), v(2, 1), v(1, 1), v(0, 9)]) assert.equal(bumpErrors(before, { version, schemas: s }).length, 1, JSON.stringify(version));
-  }
-  assert.deepEqual(bumpErrors(before, { version: v(1, 2), schemas: changed }), ['cli/contract: todo.schema.json changed: raise contract.json one step from 1.2, to 1.3 for a new document or field, to 2.0 for a break (now 1.2)']);
+  for (const s of [changed, added]) assert.deepEqual(derive(v(1, 2), released, s), v(1, 3));
+  assert.deepEqual(derive(v(1, 2), released, released), v(1, 2));
 });
 
-test('contract bump: a field removed, renamed or retyped, a required name dropped, an enum or a constraint changed takes the major', () => {
+test('contract derive: a default removed, added or changed is an annotation, which takes the minor', () => {
+  const withDefault = (value) => `{"type":"object","properties":{"near":{"type":"integer"${value}}},"required":["near"]}`;
+  const shape = (value) => schemas({ 'thresholds.schema.json': withDefault(value) });
+  for (const [from, to] of [[',"default":5', ''], ['', ',"default":5'], [',"default":5', ',"default":10']]) {
+    assert.deepEqual(derive(v(1, 2), shape(from), shape(to)), v(1, 3), `${from} to ${to}`);
+  }
+});
+
+test('contract derive: a field removed, renamed or retyped, a required name dropped, an enum or a constraint changed, or a removed schema take the major', () => {
   const breaks = [
     '{"type":"object","properties":{},"required":[]}',
     '{"type":"object","properties":{"stepList":{"type":"array"}},"required":["stepList"]}',
@@ -39,39 +43,30 @@ test('contract bump: a field removed, renamed or retyped, a required name droppe
   );
   for (const entry of breaks) {
     const [text, was = todo] = Array.isArray(entry) ? entry : [entry];
-    const from = { version: v(1, 2), schemas: schemas({ 'todo.schema.json': was, 'list.schema.json': list }) };
-    const s = schemas({ 'todo.schema.json': text, 'list.schema.json': list });
-    assert.deepEqual(bumpErrors(from, { version: v(2, 0), schemas: s }), [], text);
-    assert.deepEqual(bumpErrors(from, { version: v(1, 3), schemas: s }), ['cli/contract: todo.schema.json changed more than new fields: a field removed, renamed or retyped, an enum or a constraint changed raises the major, to 2.0 (now 1.3)'], text);
+    assert.deepEqual(derive(v(1, 2), schemas({ 'todo.schema.json': was, 'list.schema.json': list }), schemas({ 'todo.schema.json': text, 'list.schema.json': list })), v(2, 0), text);
   }
+  assert.deepEqual(derive(v(1, 2), released, schemas({ 'todo.schema.json': todo })), v(2, 0));
 });
 
-test('contract bump: a removed schema takes the major', () => {
-  const removed = schemas({ 'todo.schema.json': todo });
-  assert.deepEqual(bumpErrors(before, { version: v(2, 0), schemas: removed }), []);
-  assert.deepEqual(bumpErrors(before, { version: v(1, 3), schemas: removed }), ['cli/contract: list.schema.json removed: a removed document raises the major, to 2.0 (now 1.3)']);
+test('contract check: two pull requests that each add a field keep the version, and only the release pull request moves it to the derived one', () => {
+  const base = { version: v(1, 2), schemas: released };
+  const a = schemas({ 'todo.schema.json': '{"type":"object","properties":{"steps":{"type":"array"},"a":{"type":"string"}},"required":["steps"]}', 'list.schema.json': list });
+  const b = schemas({ 'todo.schema.json': todo, 'list.schema.json': list, 'tasks.schema.json': list });
+  const title = 'feat(cli): a field';
+  for (const s of [a, b]) assert.deepEqual(contractErrors(base, { version: v(1, 2), schemas: s }, v(1, 3), title), []);
+  const release = 'chore(main): release cedarloom v0.49.0';
+  assert.deepEqual(contractErrors(base, { version: v(1, 3), schemas: released }, v(1, 3), release), []);
+  assert.deepEqual(contractErrors(base, { version: v(1, 4), schemas: a }, v(1, 3), title), ['cli/contract/contract.json changes only in the release pull request, which derives it from the schemas: keep 1.2 (now 1.4)']);
+  // A release pull request before its version is written, as release-please leaves it.
+  assert.deepEqual(contractErrors(base, { version: v(1, 2), schemas: a }, v(1, 3), release), ['cli/contract/contract.json: the release pull request takes 1.3, the version its schemas derive from the last release (now 1.2)']);
 });
 
-test('contract bump: the version stays without a schema change, and anything goes before the contract existed', () => {
-  assert.deepEqual(bumpErrors(before, { version: v(1, 2), schemas: before.schemas }), []);
-  assert.deepEqual(bumpErrors(before, { version: v(1, 3), schemas: before.schemas }), ['cli/contract/contract.json moves from 1.2 to 1.3 with no schema changed: keep 1.2']);
-  assert.deepEqual(bumpErrors({ version: null, schemas: new Map() }, { version: v(1, 0), schemas: before.schemas }), []);
-});
-
-test('contract bump: an unbumped base steps back to its parent for the catch-up bump only', () => {
-  const added = schemas({ 'todo.schema.json': todo, 'list.schema.json': list, 'tasks.schema.json': list });
-  const missed = { version: v(1, 2), schemas: added };
-  const caughtUp = { version: v(1, 3), schemas: added };
-  assert.equal(effectiveBefore(missed, before), before);
-  assert.deepEqual(bumpErrors(effectiveBefore(missed, before), caughtUp), []);
-  assert.deepEqual(bumpErrors(effectiveBefore(missed, before), missed), ['cli/contract: tasks.schema.json changed: raise contract.json one step from 1.2, to 1.3 for a new document or field, to 2.0 for a break (now 1.2)']);
-  // Once caught up, the next base has no schema change from missed and stays the baseline.
-  assert.equal(effectiveBefore(caughtUp, missed), caughtUp);
-  assert.equal(effectiveBefore(caughtUp, before), caughtUp);
-  assert.equal(effectiveBefore(missed, null), missed);
-  assert.equal(effectiveBefore(missed, { version: null, schemas: new Map() }), missed);
-  // A base that broke a schema with only a minor bump still demands the major.
-  const broken = { version: v(1, 3), schemas: schemas({ 'todo.schema.json': '{"type":"object","properties":{},"required":[]}', 'list.schema.json': list }) };
-  assert.equal(effectiveBefore(broken, before), before);
-  assert.deepEqual(bumpErrors(effectiveBefore(broken, before), { version: v(2, 0), schemas: broken.schemas }), []);
+test('contract check: a break needs the title marked breaking', () => {
+  const base = { version: v(1, 2), schemas: released };
+  const head = { version: v(1, 2), schemas: schemas({ 'todo.schema.json': todo }) };
+  const error = 'cli/contract: list.schema.json removed, or changed beyond new fields and annotations: the release raises the major, so mark the title breaking, as in feat!:';
+  assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list'), [error]);
+  for (const title of ['feat(cli)!: drop list', 'fix!: drop list']) assert.deepEqual(contractErrors(base, head, v(2, 0), title), [], title);
+  // Without the title, as in a local check, the mark goes unchecked.
+  assert.deepEqual(contractErrors(base, head, v(2, 0), null), []);
 });

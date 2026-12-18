@@ -2,7 +2,6 @@ import {
   type AgentRoleEdit,
   GitHubRepo,
   type ArtifactQuery,
-  type AgentScheduleEdit,
   agentScopeRefusal,
   type AgentSetup,
   agentSetupOf,
@@ -208,7 +207,7 @@ const printedBy = async (exec: Exec, command: Command): Promise<Record<string, s
 };
 
 // The document of a command that prints a whole one only with exit code 0.
-const whole = async <T>(
+export const whole = async <T>(
   exec: Exec,
   command: Command,
   args: readonly string[],
@@ -263,52 +262,6 @@ export const agentRoleSet = async (exec: Exec, edit: AgentRoleEdit): Promise<Ope
   return set.ok ? agentSetup(exec) : set;
 };
 
-// Runs each `[key, value]` through `cedarloom config set` in order, stopping at the first refusal.
-const configSetAll = async (
-  exec: Exec,
-  scope: ConfigScope,
-  writes: readonly [string, string][],
-): Promise<Opened<null>> => {
-  const [first, ...rest] = writes;
-  if (first === undefined) return { ok: true, value: null };
-  const set = await configSet(exec, scope, first[0], first[1]);
-  return set.ok ? configSetAll(exec, scope, rest) : set;
-};
-
-// Keys to write for a scheduled run edit, enabling `time.on` outside project scope when needed so a schedule takes effect.
-const scheduleWrites = (
-  prefix: string,
-  edit: AgentScheduleEdit,
-  current: ConfigShow['schedules']['runs'][string],
-): [string, string][] => {
-  const writes: [string, string][] = [];
-  const enabled = 'enabled' in edit ? edit.enabled : undefined;
-  if (enabled !== undefined) writes.push([`${prefix}.enabled`, String(enabled)]);
-  if (edit.at !== undefined) writes.push([`${prefix}.time.at`, JSON.stringify(edit.at)]);
-  const needsTimeOn =
-    edit.scope !== 'project' && !current.time.on && (edit.at !== undefined || (enabled === true && !current.merges.on));
-  if (needsTimeOn) writes.push([`${prefix}.time.on`, 'true']);
-  return writes;
-};
-
-/**
- * Updates a scheduled run's enabled switch and/or day and time in a config scope through `cedarloom config set`, and
- * answers with the updated agent setup.
- */
-export const agentScheduleSet = async (exec: Exec, edit: AgentScheduleEdit): Promise<Opened<AgentSetup>> => {
-  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
-  if (!shown.ok) return shown;
-  const prefix = `schedules.runs.${edit.run}`;
-  const current = Object.hasOwn(shown.value.schedules.runs, edit.run)
-    ? shown.value.schedules.runs[edit.run]
-    : undefined;
-  if (current === undefined) return { ok: false, refusal: { code: 'setting.unknown', params: { key: prefix } } };
-  const refusal = agentScopeRefusal(shown.value.repo, edit.scope, prefix);
-  if (refusal !== null) return { ok: false, refusal };
-  const set = await configSetAll(exec, edit.scope, scheduleWrites(prefix, edit, current));
-  return set.ok ? agentSetup(exec) : set;
-};
-
 /**
  * Each feature switch with its state, default, the layer that set it, its model use and what a change of it affects, the user
  * config and the repository whose folder `exec` runs in, from `cedarloom config show --json` and `cedarloom config schema --json`.
@@ -327,7 +280,7 @@ export const featureStates = async (exec: Exec): Promise<Opened<FeatureStates>> 
 
 // Sets a key in a config scope with `cedarloom config set`, which writes only a result its loader accepts, keeps the file
 // before as .bak and wakes the watcher; the reason it printed for a refusal, which it exits 1 with.
-const configSet = async (exec: Exec, scope: ConfigScope, key: string, value: string): Promise<Opened<null>> => {
+export const configSet = async (exec: Exec, scope: ConfigScope, key: string, value: string): Promise<Opened<null>> => {
   const args = ['config', 'set', '--scope', scope, key, value];
   const done = await exec('cedarloom', args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
@@ -366,11 +319,11 @@ export const featureSwitch = async (
 /** Reads a cedarloom.json that `cedarloom config show` names; null when it does not exist. */
 export type ConfigRead = (path: string, read: ConfigFileRead) => Promise<Opened<SettingValues | null>>;
 
-const isEntry = (value: JsonValue | undefined): value is SettingValues =>
+export const isEntry = (value: JsonValue | undefined): value is SettingValues =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // The settings of a config file config show names, none where it names none or the file does not exist.
-const settingsAt = async (
+export const settingsAt = async (
   config: ConfigRead,
   path: string | undefined,
   link: boolean,
@@ -442,7 +395,7 @@ export const settingSet = async (
   return set.ok ? settingsRead(exec, config) : set;
 };
 
-/** Home's thresholds from `cedarloom config show --json`, the defaults where the command prints none. */
+/** Home's thresholds as `cedarloom config show --json` prints them under `app`. */
 export const attentionThresholds = (exec: Exec): Promise<Opened<AttentionThresholds>> =>
   whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigThresholds);
 
@@ -805,7 +758,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
   const scoped = tasks.value.filter(({ repo }) => counts(scope, repo));
   const days = flowDays(byDay.value, jobs, scoped);
   // cedarloom prints 0 for a measure without a change it rests on; the view shows none there.
-  const { merges, medianHours: hours, ownerTouchesPerMerge, runs, heldByReason } = total.value;
+  const { merges, medianHours: hours, ownerTouchesPerMerge, fixedAfterRate, runs, heldByReason } = total.value;
   const merged = (value: number): number | null => (merges === 0 ? null : value);
   const owned = (value: number): number | null => (runs.withOwner === 0 ? null : value);
   const medianHours = {
@@ -824,6 +777,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
     value: {
       medianHours,
       ownerTouchesPerMerge: merged(ownerTouchesPerMerge),
+      fixedAfterRate: merged(fixedAfterRate),
       heldByReason,
       days,
       ...(waits === undefined ? {} : { waits }),

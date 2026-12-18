@@ -1,16 +1,8 @@
 import { readFileSync } from 'node:fs';
-import {
-  type AttentionReads,
-  attentionItems,
-  ConfigThresholds,
-  TaskRecords,
-  uptimeOf,
-  usageMeters,
-} from '@cedarloom/core';
+import { type AttentionReads, attentionItems, TaskRecords, uptimeOf, usageMeters } from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import {
   agentRoleSet,
-  agentScheduleSet,
   agentSetup,
   benchAdd,
   benchCandidate,
@@ -136,14 +128,6 @@ describe('the agent setup of cedarloom config show', () => {
     ]);
     expect(read.ok && read.value.verifier).toEqual({ agent: 'claude', model: 'opus', effort: 'high' });
   });
-
-  it('agents automations: a row per scheduled run with its enabled switch, state, time and merge count', async () => {
-    const automations = await agents();
-    expect(automations.ok && automations.value.automations).toEqual([
-      { run: 'maintain', enabled: true, on: true, timeOn: true, time: 'Tue 05:30', merges: null },
-      { run: 'backlog', enabled: false, on: false, timeOn: false, time: 'Thu 04:00', merges: 40 },
-    ]);
-  });
 });
 
 it('agents role edit: writes a role and preserves other review entries through cedarloom config set', async () => {
@@ -231,36 +215,6 @@ it('agents layer pick: writes to user, local or project scope and refuses unavai
       code: 'config.scope',
       params: { key: 'models.build', scope: 'local', reason: 'no_repo', layer: null },
     },
-  });
-});
-
-it('agents schedule edit: writes enabled, time.at and time.on through cedarloom config set', async () => {
-  const show = recorded('config-show.json');
-  const { exec, ran } = fake({
-    'cedarloom config show --json': printed(show),
-    'cedarloom config set --scope user schedules.runs.backlog.enabled true': printed('written\n'),
-    'cedarloom config set --scope user schedules.runs.backlog.time.at "Fri 06:00"': printed('written\n'),
-    'cedarloom config set --scope user schedules.runs.backlog.time.on true': printed('written\n'),
-    'cedarloom config set --scope project schedules.runs.maintain.time.at "2w Mon 05:00"': printed('written\n'),
-  });
-  const backlog = await agentScheduleSet(exec, { run: 'backlog', scope: 'user', enabled: true, at: 'Fri 06:00' });
-  expect(backlog.ok).toBe(true);
-  const projectTime = await agentScheduleSet(exec, { run: 'maintain', scope: 'project', at: '2w Mon 05:00' });
-  expect(projectTime.ok).toBe(true);
-  expect(ran).toEqual([
-    'cedarloom config show --json',
-    'cedarloom config set --scope user schedules.runs.backlog.enabled true',
-    'cedarloom config set --scope user schedules.runs.backlog.time.at "Fri 06:00"',
-    'cedarloom config set --scope user schedules.runs.backlog.time.on true',
-    'cedarloom config show --json',
-    'cedarloom config show --json',
-    'cedarloom config set --scope project schedules.runs.maintain.time.at "2w Mon 05:00"',
-    'cedarloom config show --json',
-  ]);
-  const unknown = await agentScheduleSet(exec, { run: 'missing', scope: 'user', enabled: false });
-  expect(unknown).toEqual({
-    ok: false,
-    refusal: { code: 'setting.unknown', params: { key: 'schedules.runs.missing' } },
   });
 });
 
@@ -1033,6 +987,7 @@ const quiet = {
   medianHours: { claimToPr: 0, prToOwner: 0, ownerToMerge: 0, claimToMerge: 0 },
   ownerTouchesPerMerge: 0,
   reverts: 0,
+  fixedAfterRate: 0,
   runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
 };
 const merging = {
@@ -1044,6 +999,7 @@ const merging = {
   medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
   ownerTouchesPerMerge: 2,
   reverts: 1,
+  fixedAfterRate: 0.5,
   runs: { tasks: 1, jobs: 1, tokensUnread: 0, withOwner: 1 },
 };
 // The window's bounds, each UTC midnight it touches between them.
@@ -1081,18 +1037,20 @@ const flowOf = (
 };
 
 describe('the flow of cedarloom measures and tasks', () => {
-  it('flow tiles: the four median hours and the owner touches per merged change', async () => {
+  it('flow tiles: the four median hours, the owner touches and the fixed-after rate per merged change', async () => {
     const read = await flowOf();
-    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge]).toEqual([
+    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge, read.value.fixedAfterRate]).toEqual([
       { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
       2,
+      0.5,
     ]);
   });
 
   it('flow tiles: none for a measure without a merged change it rests on, where cedarloom prints 0', async () => {
     const read = await flowOf(JSON.stringify(dayOf(BOUNDS[0] ?? '', BOUNDS[8] ?? '')));
-    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge]).toEqual([
+    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge, read.value.fixedAfterRate]).toEqual([
       { claimToPr: null, prToOwner: null, ownerToMerge: null, claimToMerge: null },
+      null,
       null,
     ]);
   });
@@ -1288,13 +1246,13 @@ describe('the mishap log', () => {
   });
 });
 
-// Home's reads with only the thresholds' defaults and the read under test answered.
+// Home's reads with the default thresholds and only the read under test answered.
 const unread: AttentionReads = {
   overview: null,
   setup: null,
   tasks: null,
   steps: null,
-  thresholds: ConfigThresholds.parse({}),
+  thresholds: { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 },
   usage: null,
   runs: null,
   choices: null,

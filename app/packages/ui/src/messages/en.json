@@ -4,17 +4,11 @@
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
     "ui.agents.command-reviewer": ["Command reviewer (read-only)"],
-    "ui.agents.day": ["Day"],
-    "ui.agents.day-group": [
-      ["group", "select", { "weekly": ["Weekly"], "biweekly": ["Every 2 weeks"], "other": ["Monthly"] }]
-    ],
     "ui.agents.effort": ["Effort"],
-    "ui.agents.enabled": ["Enabled"],
     "ui.agents.intro": [
-      "Edit each model role's agents, order, models and effort, and each scheduled run's state and schedule. Changes write through cedarloom config set to the config layer you pick."
+      "Edit each model role's agents, order, models and effort. Changes write through cedarloom config set to the config layer you pick."
     ],
     "ui.agents.layer": ["Set by ", ["layer"]],
-    "ui.agents.merges": ["Merge trigger: every ", ["count"], " merges"],
     "ui.agents.model": ["Model"],
     "ui.agents.move-down": ["Move down"],
     "ui.agents.move-up": ["Move up"],
@@ -22,12 +16,8 @@
     "ui.agents.remove-agent": ["Remove"],
     "ui.agents.reset": ["Reset"],
     "ui.agents.role-saved": ["Saved ", ["role"], " in the ", ["scope"], " config."],
-    "ui.agents.schedule-saved": ["Saved ", ["run"], " in the ", ["scope"], " config."],
-    "ui.agents.schedules-off": ["Scheduled runs are switched off globally (schedules.enabled is false)."],
     "ui.agents.scopes": ["Config layer to write"],
-    "ui.agents.section": [["section", "select", { "roles": ["Model roles"], "other": ["Scheduled runs"] }]],
-    "ui.agents.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
-    "ui.agents.time": ["Time"],
+    "ui.agents.section": ["Model roles"],
     "ui.agents.verifier": ["Derived from the build role; edit build to change it."],
     "ui.artifacts.download": ["Download ", ["name"]],
     "ui.artifacts.open": ["Open"],
@@ -1049,6 +1039,7 @@
           "claimToMerge": ["Median claim to merge"],
           "touches": ["Owner touches"],
           "reverts": ["Reverted"],
+          "fixed_after": ["Fixed after merge"],
           "other": [["tile"]]
         }
       ]

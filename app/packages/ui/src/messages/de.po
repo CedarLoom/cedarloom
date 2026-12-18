@@ -301,15 +301,11 @@ msgstr "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Cl
 
 #. js-lingui-explicit-id
 msgid "ui.agents.intro"
-msgstr "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand sowie für jeden geplanten Lauf Zustand und Zeitplan. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
+msgstr "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.section"
-msgstr "{section, select, roles {Modellrollen} other {Geplante Läufe}}"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.state"
-msgstr "{state, select, on {An} other {Aus}}"
+msgstr "Modellrollen"
 
 #. js-lingui-explicit-id
 msgid "ui.agents.scopes"
@@ -366,34 +362,6 @@ msgstr "Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."
 #. js-lingui-explicit-id
 msgid "ui.agents.command-reviewer"
 msgstr "Befehls-Prüfer (schreibgeschützt)"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.enabled"
-msgstr "Aktiviert"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.day"
-msgstr "Tag"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.day-group"
-msgstr "{group, select, weekly {Wöchentlich} biweekly {Alle 2 Wochen} other {Monatlich}}"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.time"
-msgstr "Uhrzeit"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.merges"
-msgstr "Merge-Auslöser: alle {count} Merges"
-
-#. js-lingui-explicit-id
-msgid "ui.agents.schedules-off"
-msgstr "Geplante Läufe sind global ausgeschaltet (schedules.enabled ist false)."
-
-#. js-lingui-explicit-id
-msgid "ui.agents.schedule-saved"
-msgstr "{run} in der {scope}-Konfiguration gespeichert."
 
 #. js-lingui-explicit-id
 msgid "ui.steps.machine"
@@ -1037,7 +1005,7 @@ msgstr "{total} gesamt: {active} aktiv, {queue} in der Warteschlange, {owner} au
 
 #. js-lingui-explicit-id
 msgid "ui.flow.tile"
-msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} reverts {Zurückgenommen} other {{tile}}}"
+msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} reverts {Zurückgenommen} fixed_after {Nach Merge korrigiert} other {{tile}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flow.from"

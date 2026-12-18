@@ -429,6 +429,25 @@ function resolveAppBot(memory: Memory): string | null | undefined {
   }
 }
 
+// A repository of a watch.owners listing whose poll failed with a new error may be gone (deleted or renamed): its owner is listed again
+// now, unless this poll listed it already, and one the new listing leaves out is dropped from this poll's repositories, so pulls.json
+// loses it. One with a watch entry is kept: its error is a config mistake the owner must see. A listing that fails keeps the last one
+// (watched), so a transient error drops nothing, and an error that repeats waits for the hourly listing.
+function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, repos: [string, string | undefined][], failed: string[]) {
+  const entries = watchEntries(cfg.watch);
+  const owners = new Set(failed.filter((r) => !entries.has(r)).map((r) => r.split('/')[0] ?? ''));
+  const stale = [...owners].flatMap((o) => { const listing = memory.discovered.get(o); return listing && listing.at < listedFrom ? [listing] : []; });
+  if (!stale.length) return repos;
+  for (const listing of stale) listing.at = 0;
+  const still = new Set(watched(cfg, memory).map(([repo]) => repo.toLowerCase()));
+  return repos.filter(([repo]) => {
+    if (still.has(repo.toLowerCase())) return true;
+    log(`${repo}: not listed by its owner any more, dropped from the watcher's state`);
+    memory.seen.delete(repo);
+    return false;
+  });
+}
+
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
@@ -873,9 +892,11 @@ export function cycle(memory: Memory) {
   // This poll's: a `poll` during it counts for the next one.
   const asked = memory.asked === true;
   memory.asked = false;
-  const repos = watched(cfg, memory);
-  for (const k of memory.scoped.keys()) if (!repos.some(([repo]) => repo.toLowerCase() === k)) memory.scoped.delete(k);
-  readHeads(repos, memory);
+  // A listing at or after listedFrom is this poll's own.
+  const listedFrom = Date.now();
+  const listedRepos = watched(cfg, memory);
+  for (const k of memory.scoped.keys()) if (!listedRepos.some(([repo]) => repo.toLowerCase() === k)) memory.scoped.delete(k);
+  readHeads(listedRepos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
   const colabServer = join(colabFolder(process.env), 'server.json');
@@ -884,13 +905,15 @@ export function cycle(memory: Memory) {
   syncColabPool(memory.colabPool, jobs, (j) => running.has(live(j as Job)), existsSync(colabServer));
   // When a Colab job finishes cleanly leaving the server up, clear issuesRead so waiting routine issues are picked on this poll.
   if (endedColab.some(([, s]) => s.status === 'done') && memory.colabPool.session) {
-    for (const [repo] of repos) memory.issuesRead.delete(repo.toLowerCase());
+    for (const [repo] of listedRepos) memory.issuesRead.delete(repo.toLowerCase());
     memory.issuesRead.delete(QUEUE_READ);
   }
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
-  for (const [repo, path] of repos) {
+  // The repositories whose poll failed with an error the last poll did not log for them.
+  const newlyFailed: string[] = [];
+  for (const [repo, path] of listedRepos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
       memory.self ||= ownRepository().login();
@@ -899,9 +922,11 @@ export function cycle(memory: Memory) {
       poll.seen.delete(repo);
     } catch (e) {
       unread.push(repo.toLowerCase());
+      if (poll.seen.get(repo) !== message(e)) newlyFailed.push(repo.toLowerCase());
       note(poll, repo, message(e), 'error');
     }
   }
+  const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   // A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.
   const polled = new Set(repos.map(([repo]) => repo.toLowerCase()));
   for (const repo of new Map(jobs.filter((j) => !polled.has(j.repo.toLowerCase())).map((j) => [j.repo.toLowerCase(), j.repo])).values()) {
@@ -929,7 +954,7 @@ export function cycle(memory: Memory) {
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
-  return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll), machine: host.machine };
+  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine };
 }
 
 // The machine checks (machine.mts), before each poll, on the engine the user config names (containerEngine) and no other: an unused

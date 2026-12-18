@@ -5,40 +5,126 @@
   "type": "object",
   "properties": {
     "repo": {
-      "type": ["string", "null"]
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "triggers": {
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "layer": { "type": "string", "enum": ["user", "local", "project"] },
-          "enabled": { "type": "boolean" },
-          "supported": { "type": "boolean" },
-          "unsupportedReason": { "type": ["string", "null"] },
-          "cursor": { "type": ["string", "null"] },
-          "trigger": { "type": "string", "enum": ["issue.labeled", "pr.merged", "schedule"] },
-          "template": { "type": "string" },
-          "step": { "type": ["string", "null"] },
-          "at": { "type": ["string", "null"] },
-          "filter": {
-            "type": ["object", "null"],
-            "properties": {
-              "labels": { "type": "array", "items": { "type": "string" } },
-              "branches": { "type": "array", "items": { "type": "string" } }
-            },
-            "additionalProperties": false
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$"
           },
-          "activeHours": { "type": ["string", "null"] },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "user",
+              "local",
+              "project"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "supported": {
+            "type": "boolean"
+          },
+          "unsupportedReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trigger": {
+            "type": "string",
+            "enum": [
+              "issue.labeled",
+              "pr.merged",
+              "schedule"
+            ]
+          },
+          "template": {
+            "type": "string"
+          },
+          "step": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "filter": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "labels": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "branches": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "activeHours": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "maxRunsPerWindow": {
-            "type": ["object", "null"],
-            "properties": {
-              "runs": { "type": "integer", "minimum": 1 },
-              "minutes": { "type": "integer", "minimum": 1 }
-            },
-            "required": ["runs", "minutes"],
-            "additionalProperties": false
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "runs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  },
+                  "minutes": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10080
+                  }
+                },
+                "required": [
+                  "runs",
+                  "minutes"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -59,5 +145,8 @@
       }
     }
   },
-  "required": ["repo", "triggers"]
+  "required": [
+    "repo",
+    "triggers"
+  ]
 }

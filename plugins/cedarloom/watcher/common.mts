@@ -594,7 +594,7 @@ const MANY = 50;
 export const watchEntries = (watch: Config['watch']) => new Map([...Object.values(watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(watch.repos)]
   .map(([repo, entry]): [string, [string, string | undefined]] => [repo.toLowerCase(), [repo, entry.path]]));
 // The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
-// start and then hourly, and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
+// start, then hourly and when the poll of one of its repositories fails with a new error (dropUnlisted), and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
 // enabledOf keeps. An owner whose listing fails keeps its last one and is listed again next poll.
 export function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
   let listed = false;
