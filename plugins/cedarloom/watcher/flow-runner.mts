@@ -116,8 +116,11 @@ const targetTree = (runId: string, step: string, occurrence: number, index: numb
 // run recorded at its start and the head's objects fetched from the run's worktree, so a sandboxed worker in it reaches no git folder
 // outside it; else a linked worktree. A side whose worker removed or replaced its .git, or moved its work tree, is refused
 // (FlowValidationError), as git there would find another repository; so is a run worktree whose objects lean on another's (alternates).
+// In a side of its own, git runs with its git folder and work tree set (GIT_DIR, GIT_WORK_TREE), which win over a core.worktree a
+// worker still running there writes between the check and the checkout.
 function placeSide(state: RunState, side: string) {
   const { sandbox, origin } = runStart(state), own = sandbox !== 'none';
+  const sideGit = () => hookFreeGit(side, undefined, undefined, own ? { GIT_DIR: join(side, '.git'), GIT_WORK_TREE: side } : {});
   const runTree = flowWorktree(state.runId), runGit = hookFreeGit(runTree);
   let head = runGit('rev-parse', '--verify', 'HEAD^{commit}').trim();
   const made = lstatSync(join(side, '.git'), { throwIfNoEntry: false });
@@ -126,9 +129,9 @@ function placeSide(state: RunState, side: string) {
     if (!own) { runGit('worktree', 'add', '--detach', side, head); return; }
     if (origin === null) throw new FlowValidationError('the run recorded no origin for its side worktrees');
     runGit('init', '--quiet', side);
-    try { hookFreeGit(side)('remote', 'add', 'origin', origin); } catch (e) { rmSync(side, { recursive: true, force: true }); throw e; }
+    try { sideGit()('remote', 'add', 'origin', origin); } catch (e) { rmSync(side, { recursive: true, force: true }); throw e; }
   } else if (own ? !made.isDirectory() : !made.isFile()) throw new FlowValidationError(`side worktree ${side}: its .git was replaced`);
-  const git = hookFreeGit(side);
+  const git = sideGit();
   if (realpathSync(git('rev-parse', '--show-toplevel').trim()) !== realpathSync(side)) throw new FlowValidationError(`side worktree ${side}: its repository's work tree lies elsewhere`);
   if (own) {
     if (lstatSync(join(runTree, '.git', 'objects', 'info', 'alternates'), { throwIfNoEntry: false })) throw new FlowValidationError("the run's worktree takes objects from another repository (objects/info/alternates)");
@@ -267,11 +270,12 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
 // The steps of state that ended, as advanceFlow replays them: a step that ended without a transition threw.
 const completedOf = (state: RunState): CompletedStep[] => state.steps.filter((s) => s.status !== 'running').map((s) => ({ step: s.step, ...placeOf(s), ...(s.transition !== undefined ? { outcome: s.transition, ...(s.selectedIndex === undefined ? {} : { selectedIndex: s.selectedIndex }) } : { error: s.reason ?? `step ${s.step} failed` }) }));
 
-// Records the start of step at place, unless a start of it there is still open (a poll that stopped while it ran).
-function started(runId: string, step: FlowStep, place: Place) {
+// Records the start of step at place, unless a start of it there is still open (a poll that stopped while it ran); gives whether it did.
+function started(runId: string, step: FlowStep, place: Place): boolean {
   const state = reduceRun(runId, readJournal(runId).events);
-  if (state.steps.findLast((s) => s.step === step.id && atPlace(s, place))?.status === 'running') return;
+  if (state.steps.findLast((s) => s.step === step.id && atPlace(s, place))?.status === 'running') return false;
   appendEvent(runId, { event: 'step.started', step: step.id, kind: step.kind, ...placeFields(place) });
+  return true;
 }
 
 // The args a script's context takes from the run, and the folder to remove after it.
@@ -597,11 +601,10 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
       },
       // Each target in a side worktree of its own, made at the run worktree's head as the target starts and kept until the run ends.
       createWorkspace: (step, _target, index, _branch, occurrence) => targetTree(runId, step.id, occurrence, index),
-      // A target waits for its worker, which the next poll starts in its worktree (queueFlowSteps); a worktree that cannot be made fails
-      // the target.
+      // A target waits for its worker, which the next poll starts in its worktree (queueFlowSteps). Its worktree is made once, as its
+      // start is recorded, never while its worker may run; one that cannot be made fails the target.
       runFanOutTarget: (ctx) => {
-        started(runId, ctx.step, { branchPath: [...ctx.branchPath], target: ctx.index });
-        if (!lstatSync(join(ctx.workspace, '.git'), { throwIfNoEntry: false })) placeSide(reduceRun(runId, readJournal(runId).events), ctx.workspace);
+        if (started(runId, ctx.step, { branchPath: [...ctx.branchPath], target: ctx.index })) placeSide(reduceRun(runId, readJournal(runId).events), ctx.workspace);
         return STEP_PENDING;
       },
       runStep: (ctx) => {
