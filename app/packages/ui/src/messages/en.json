@@ -524,6 +524,7 @@
           "reviewer": ["Reviewer"],
           "verdict": ["Verdict"],
           "freshness": ["Freshness"],
+          "findings": ["Findings"],
           "size": ["Size"],
           "head": ["Head"],
           "other": [["column"]]
@@ -1781,6 +1782,9 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.runs.findings": [
+      ["raised", "select", { "none": [["taken"], " taken"], "other": [["taken"], " of ", ["raised"], " taken"] }]
+    ],
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],

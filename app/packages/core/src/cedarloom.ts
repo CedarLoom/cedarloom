@@ -447,6 +447,9 @@ const TaskWaits = z.object(WAIT_FIELDS);
  * and conflict rounds, its workers' agents and tokens per model and hashed account, its score (null while it runs), each phase's share of its time
  * and tokens, and its waits by cause.
  */
+// Review findings by severity.
+const FindingCounts = z.object({ blocking: z.int(), important: z.int(), minor: z.int() });
+
 export const TaskRecords = z.array(
   z.object({
     repo: RepoName,
@@ -469,7 +472,7 @@ export const TaskRecords = z.array(
     counts: z.object({
       ciRed: z.int(),
       ciGreen: z.int(),
-      findings: z.object({ blocking: z.int(), important: z.int(), minor: z.int() }),
+      findings: FindingCounts,
       followUps: z.int(),
       conflicts: z.int(),
       questions: z.int(),
@@ -1127,6 +1130,9 @@ export const RunShow = z.object({
         verdict: z.string(),
         treeSha: z.string().regex(/^[0-9a-f]{40,64}$/),
         current: z.boolean().nullable(),
+        // What the session took and, where its verdict line says, what the reviewers raised; neither on a void verdict.
+        findings: FindingCounts.optional(),
+        raised: FindingCounts.optional(),
       }),
     ),
     artifacts: z.array(

@@ -151,6 +151,7 @@ export type JournalEventPayload =
       ruleHash: string;
       vendor?: string | undefined;
       findings?: FindingsCount | undefined;
+      raised?: FindingsCount | undefined;
       artifactId?: string | undefined;
       // The step's run time, where a flow point step ran in the watcher (merge.before).
       durationMs?: number | undefined;
@@ -310,6 +311,8 @@ export type VerdictState = {
   recordedAt: string;
   vendor?: string | undefined;
   findings?: FindingsCount | undefined;
+  // What the reviewers raised, of which findings holds what the session took.
+  raised?: FindingsCount | undefined;
   artifactId?: string | undefined;
   durationMs?: number | undefined;
 };
@@ -856,10 +859,10 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       checkOptionalString(raw, 'vendor', true);
       checkOptionalString(raw, 'artifactId', true);
       if (raw['durationMs'] !== undefined && !isNonNegInt(raw['durationMs'])) throw new Error('verdict.recorded.durationMs must be a non-negative integer');
-      if (raw['findings'] !== undefined) {
-        const f = raw['findings'];
-        if (!isObject(f) || !isNonNegInt(f['blocking']) || !isNonNegInt(f['important']) || !isNonNegInt(f['minor'])) {
-          throw new Error('verdict.recorded.findings must hold non-negative integer blocking, important, minor');
+      for (const key of ['findings', 'raised']) {
+        const f = raw[key];
+        if (f !== undefined && (!isObject(f) || !isNonNegInt(f['blocking']) || !isNonNegInt(f['important']) || !isNonNegInt(f['minor']))) {
+          throw new Error(`verdict.recorded.${key} must hold non-negative integer blocking, important, minor`);
         }
       }
       return raw as JournalEvent;
@@ -1165,6 +1168,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         recordedAt: event.at,
         ...(event.vendor !== undefined ? { vendor: event.vendor } : {}),
         ...(event.findings !== undefined ? { findings: { ...event.findings } } : {}),
+        ...(event.raised !== undefined ? { raised: { ...event.raised } } : {}),
         ...(event.artifactId !== undefined ? { artifactId: event.artifactId } : {}),
         ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
       };

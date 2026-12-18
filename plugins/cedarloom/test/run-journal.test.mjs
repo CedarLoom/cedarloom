@@ -163,6 +163,24 @@ test("run journal: the verdicts a job's reviews wrote are recorded at its end, e
   assert.equal(readJournal('review').events.filter((e) => e.event === 'verdict.recorded').length, 0);
 });
 
+test('run journal: verdict recorded raised: a verdict line with raised counts records them beside the taken ones', () => {
+  const worktree = mkdtempSync(join(root, 'wt-r-'));
+  const git = initRepo(worktree);
+  git('checkout', '-qb', 'feature');
+  writeFileSync(join(worktree, 'README.md'), '# P\nchanged\n');
+  git('commit', '-qam', 'change');
+  const review = fileURLToPath(new URL('../skills/workflow/scripts/review.mts', import.meta.url));
+  const home = mkdtempSync(join(root, 'home-'));
+  const verdict = (...args) => spawnSync(process.execPath, [review, 'verdict', 'main', '--risk', 'elevated', '--reviewer', 'opus', ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: home, HOME: home } });
+  assert.equal(verdict('--findings', '0,1,0', '--raised', '1,1,2').status, 0);
+  assert.equal(verdict('--round', '1', '--findings', '0,0,0').status, 0);
+  const r = job('raised', { worktree });
+  runStarted(r, 'build', [r]);
+  assert.ok(quiet(() => runEnded(r, ended('raised'), false)));
+  const recorded = readJournal('raised').events.filter((e) => e.event === 'verdict.recorded');
+  assert.deepEqual(recorded.map((e) => [e.findings, e.raised]), [[{ blocking: 0, important: 1, minor: 0 }, { blocking: 1, important: 1, minor: 2 }], [{ blocking: 0, important: 0, minor: 0 }, undefined]]);
+});
+
 test('run journal: a verdicts file the journal cannot copy leaves the job its end and its tasks.jsonl row', () => {
   const worktree = mkdtempSync(join(root, 'wt-w-'));
   mkdirSync(join(worktree, '.cedarloom', 'verdicts.jsonl'), { recursive: true });
