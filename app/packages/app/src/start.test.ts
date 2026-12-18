@@ -173,15 +173,18 @@ describe('start, resuming the session of the app before', () => {
   );
 });
 
+// A cedarloom that updates to 2.0.0.
+const updating: AppIo['exec'] = () => async (command, args) => {
+  const line = [command, ...args].join(' ');
+  if (line === 'cedarloom update') return { exitCode: 0, stdout: 'updated\n', stderr: '' };
+  if (line === 'cedarloom capabilities --json') return { exitCode: 0, stdout: '{"version":"2.0.0"}', stderr: '' };
+  return null;
+};
+
 describe('start, handing over to the app that follows', () => {
   it('after an update to another version, answers the restart, closes its server and hands the session to the app that follows', async () => {
     const { io, out } = appIo(['--no-open', '--json']);
-    io.exec = () => async (command, args) => {
-      const line = [command, ...args].join(' ');
-      if (line === 'cedarloom update') return { exitCode: 0, stdout: 'updated\n', stderr: '' };
-      if (line === 'cedarloom capabilities --json') return { exitCode: 0, stdout: '{"version":"2.0.0"}', stderr: '' };
-      return null;
-    };
+    io.exec = updating;
     const bin = join(io.home, 'bin', 'cedarloom-app.js');
     io.startedAs = () => ({ execPath: 'node', bin, argv: io.argv, npm: undefined, installed: '2.0.0' });
     const respawned: [string, readonly string[], unknown][] = [];
