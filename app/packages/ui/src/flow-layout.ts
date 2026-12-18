@@ -114,11 +114,13 @@ const cardHeight = (step: FlowStep, outcomes: number, lanes: number, addRow: boo
   return CARD.head + laneBlock + (outcomes + (addRow ? 1 : 0)) * CARD.row + CARD.pad;
 };
 
-const rankedLayout = (cards: readonly PlacedStep[], edges: readonly PlacedEdge[]): void => {
+// dagre breaks cycles in the order nodes were added, so the entry goes first to stay at the left.
+const rankedLayout = (cards: readonly PlacedStep[], edges: readonly PlacedEdge[], entry: string): void => {
   const graph = new Graph();
   graph.setGraph({ rankdir: 'LR', nodesep: GAP.node, ranksep: GAP.rank, marginx: 0, marginy: 0 });
   graph.setDefaultEdgeLabel(() => ({}));
-  for (const card of cards) graph.setNode(card.step.id, { width: card.width, height: card.height });
+  const ordered = cards.toSorted((a, b) => Number(b.step.id === entry) - Number(a.step.id === entry));
+  for (const card of ordered) graph.setNode(card.step.id, { width: card.width, height: card.height });
   for (const edge of edges) if (graph.hasNode(edge.from) && graph.hasNode(edge.to)) graph.setEdge(edge.from, edge.to);
   layout(graph);
   for (const card of cards) {
@@ -147,7 +149,7 @@ const placeTerminalLane = (lane: PlacedStep[], ranked: readonly PlacedStep[], ed
  * Lays a flow template out left to right with dagre, ranking the steps along their main outcomes. Side outcomes into
  * terminal steps take no part in the ranking, and the terminal steps only they reach sit in one lane below the flow.
  */
-export const layoutFlow = (steps: readonly FlowStep[], editable: boolean): FlowLayout => {
+export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: boolean): FlowLayout => {
   const ids = new Set(steps.map((s) => s.id));
   const terminals = new Set(steps.filter((s) => s.kind === 'terminal').map((s) => s.id));
   const cards: PlacedStep[] = steps.map((step) => {
@@ -174,6 +176,7 @@ export const layoutFlow = (steps: readonly FlowStep[], editable: boolean): FlowL
   rankedLayout(
     ranked,
     edges.filter((e) => !e.side),
+    entry,
   );
   placeTerminalLane(cards.filter(inLane), ranked, edges);
   return { steps: cards, edges };
@@ -203,24 +206,22 @@ export const activeRunPaths = (
   steps: readonly FlowStep[],
   entry: string,
   runsMap: ReadonlyMap<string, FlowRun[]>,
-): { activeSteps: Set<string>; traversedSteps: Set<string>; activeEdges: Set<string> } => {
+): { activeSteps: Set<string>; activeEdges: Set<string> } => {
   const parent = bfsParents(steps, entry);
   const activeSteps = new Set<string>();
-  const traversedSteps = new Set<string>();
   const activeEdges = new Set<string>();
   for (const [stepId, list] of runsMap.entries()) {
     if (list.length === 0) continue;
     activeSteps.add(stepId);
     let cursor: string | undefined = stepId;
     while (cursor !== undefined) {
-      traversedSteps.add(cursor);
       const link = parent.get(cursor);
       if (link === undefined) break;
       activeEdges.add(link.edgeId);
       cursor = link.from;
     }
   }
-  return { activeSteps, traversedSteps, activeEdges };
+  return { activeSteps, activeEdges };
 };
 
 const templateRuns = (runs: readonly FlowRun[], templateId: string): FlowRun[] =>

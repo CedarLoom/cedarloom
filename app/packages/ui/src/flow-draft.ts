@@ -172,7 +172,7 @@ export const removeStep = (template: FlowTemplate, stepId: string): FlowTemplate
   return { ...template, entry: template.entry === stepId ? (steps[0]?.id ?? '') : template.entry, steps };
 };
 
-/** Sets or removes (`target === ''`) a transition on `stepId`. */
+/** Sets or removes (`target === ''`) a transition on `stepId`; returns `template` itself when that changes nothing. */
 export const setTransition = (
   template: FlowTemplate,
   stepId: string,
@@ -180,7 +180,9 @@ export const setTransition = (
   target: string,
 ): FlowTemplate => {
   const trimmed = outcome.trim();
-  if (trimmed === '') return template;
+  const transitions = template.steps.find((step) => step.id === stepId)?.['transitions'];
+  const current = isRecord(transitions) ? transitions[trimmed] : undefined;
+  if (trimmed === '' || current === (target === '' ? undefined : target)) return template;
   const steps = template.steps.map((step) => {
     if (step.id !== stepId) return step;
     const raw = step['transitions'];

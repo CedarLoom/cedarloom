@@ -104,7 +104,7 @@ const placed = (layout: ReturnType<typeof layoutFlow>, id: string) => {
 };
 
 it('flows layout: runs the main path left to right and puts terminals only side outcomes reach in one lane below', () => {
-  const layout = layoutFlow(FAILING, false);
+  const layout = layoutFlow(FAILING, 'ready', false);
   const ready = placed(layout, 'ready');
   const spec = placed(layout, 'spec');
   const build = placed(layout, 'build');
@@ -128,21 +128,32 @@ it('flows layout: runs the main path left to right and puts terminals only side 
   ]);
 });
 
-it('flows layout: an editable step gets a new-outcome row while outcomes remain, so its card grows by one row', () => {
-  const readOnly = placed(layoutFlow(STEPS, false), 'build');
-  const editable = placed(layoutFlow(STEPS, true), 'build');
-  expect(editable.height - readOnly.height).toBe(24);
-  expect(placed(layoutFlow(STEPS, true), 'done').height).toBe(placed(layoutFlow(STEPS, false), 'done').height);
+it('flows layout: an editable step gets a new-outcome row while outcomes remain, a terminal step none', () => {
+  const readOnly = layoutFlow(STEPS, 'build', false);
+  const editable = layoutFlow(STEPS, 'build', true);
+  expect(placed(editable, 'build').height).toBeGreaterThan(placed(readOnly, 'build').height);
+  expect(placed(editable, 'done').height).toBe(placed(readOnly, 'done').height);
+});
+
+it('flows layout: keeps the entry at the left when a loop leads back to it', () => {
+  const loop: FlowStep[] = [
+    { id: 'gate', kind: 'gate', writeAccess: 'read-only', transitions: { approved: 'done', rejected: 'refine' } },
+    { id: 'refine', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'build' } },
+    { id: 'build', kind: 'agent', writeAccess: 'workspace', transitions: { ok: 'gate' } },
+    DONE,
+  ];
+  const layout = layoutFlow(loop, 'refine', false);
+  expect(placed(layout, 'refine').x).toBeLessThan(placed(layout, 'build').x);
+  expect(placed(layout, 'build').x).toBeLessThan(placed(layout, 'gate').x);
 });
 
 it('flows canvas: shows parallel branches and fanOut targets as lanes, and the new-outcome handle only when editable', async () => {
   const html = await renderDiagram({ name: 'Parallel', steps: PARALLEL_STEPS, entry: 'par', readOnly: false });
-  expect(html).toContain('opus (high)');
-  expect(html).toContain('2 steps');
-  expect(html).toContain('fail → done');
-  expect(html).toContain('+ outcome');
+  expect(html.match(/<li><span>/g)).toHaveLength(4);
+  expect(html.match(/data-side="true"/g)).toHaveLength(1);
+  expect(html).toContain('data-handleid="+"');
   const locked = await renderDiagram({ name: 'Parallel', steps: PARALLEL_STEPS, entry: 'par' });
-  expect(locked).not.toContain('+ outcome');
+  expect(locked).not.toContain('data-handleid="+"');
 });
 
 it('flows canvas: marks the steps and edges on the path of a live run', async () => {

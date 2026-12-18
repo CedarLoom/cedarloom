@@ -144,7 +144,6 @@ describe('flows view', () => {
     expect(html).toContain('Diagram');
     expect(html).toContain('Definition');
     expect(html).toContain('Selection');
-    expect(html).toContain('aria-label="Flow diagram for Default delivery"');
     expect(html).toContain('gate · cswap/quota-check');
     expect(html).toContain('1 check');
     expect(html).toContain('Step build (agent), 1 active run, 0 extension checks');

@@ -121,7 +121,14 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
       data-selected={String(selected)}
       style={{ width: placed.width, height: placed.height }}
     >
-      <Handle type="target" position={Position.Left} id="in" isConnectable={editable} className="flows-card-in" />
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="in"
+        isConnectable={editable}
+        isConnectableStart={false}
+        className="flows-card-in"
+      />
       {step.kind === 'terminal' && (
         <Handle type="target" position={Position.Top} id={SIDE_HANDLE} isConnectable={false} />
       )}

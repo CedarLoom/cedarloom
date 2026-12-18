@@ -123,9 +123,9 @@ const toEdges = (edges: readonly PlacedEdge[], view: EdgeView, editable: boolean
       targetHandle: edge.side ? SIDE_HANDLE : 'in',
       type: edge.side ? 'default' : 'smoothstep',
       hidden,
-      selected: edge.id === view.selectedEdge,
+      selected: !hidden && edge.id === view.selectedEdge,
       selectable: editable,
-      deletable: editable,
+      deletable: editable && !hidden,
       focusable: editable && !hidden,
       animated: view.activeEdges.has(edge.id),
       className: edgeClass(edge, view),
@@ -138,13 +138,13 @@ const toEdges = (edges: readonly PlacedEdge[], view: EdgeView, editable: boolean
 // selected step in view.
 const openingView = (nodes: readonly StepCardNode[], box: HTMLElement | null): Viewport => {
   const bounds = getNodesBounds([...nodes]);
-  const width = box?.clientWidth ?? 0;
-  const view = getViewportForBounds(bounds, width, box?.clientHeight ?? 0, READABLE_ZOOM, FIT.maxZoom, FIT.padding);
-  if (bounds.width * view.zoom <= width) return view;
+  const { clientWidth: width, clientHeight: height } = box ?? { clientWidth: 0, clientHeight: 0 };
+  const view = getViewportForBounds(bounds, width, height, READABLE_ZOOM, FIT.maxZoom, FIT.padding);
+  if (bounds.width * view.zoom <= width && bounds.height * view.zoom <= height) return view;
   const left = EDGE_INSET - bounds.x * view.zoom;
   const picked = nodes.find((n) => n.selected);
-  const centered = picked && width / 2 - (picked.position.x + (picked.width ?? 0) / 2) * view.zoom;
-  return { zoom: view.zoom, x: Math.min(left, centered ?? left), y: TOP_INSET - bounds.y * view.zoom };
+  const centered = picked ? width / 2 - (picked.position.x + (picked.width ?? 0) / 2) * view.zoom : left;
+  return { zoom: view.zoom, x: Math.min(left, centered), y: TOP_INSET - bounds.y * view.zoom };
 };
 
 const ControlBar = ({ onResetLayout, opening }: { onResetLayout: () => void; opening: () => Viewport }): ReactNode => {
@@ -218,7 +218,9 @@ const pointerOf = (event: MouseEvent | TouchEvent): { clientX: number; clientY: 
 // The finished connection a drag made, from an outcome handle to another step.
 const linkOf = (state: FinalConnectionState): { from: string; outcome: string; to: string } | null => {
   const outcome = state.fromHandle?.id;
-  if (state.isValid !== true || state.fromNode === null || state.toNode === null || !outcome) return null;
+  if (state.isValid !== true || state.fromHandle?.type !== 'source' || state.fromNode === null || state.toNode === null)
+    return null;
+  if (!outcome) return null;
   return { from: state.fromNode.id, outcome, to: state.toNode.id };
 };
 
@@ -237,7 +239,9 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
     for (const change of changes) {
       if (change.type === 'select' && change.selected) setSelectedEdge(change.id);
       if (change.type === 'select' && !change.selected) setSelectedEdge((prev) => (prev === change.id ? null : prev));
-      const removed = change.type === 'remove' ? edges.find((e) => e.id === change.id) : undefined;
+      if (change.type !== 'remove') continue;
+      setSelectedEdge((prev) => (prev === change.id ? null : prev));
+      const removed = edges.find((e) => e.id === change.id);
       if (removed !== undefined) p.onDisconnect(removed.from, removed.outcome);
     }
   };
@@ -268,7 +272,7 @@ const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
  * hovered or selected. Moved steps keep their position for the session; the flow file holds no layout.
  */
 export const FlowDiagram = (p: DiagramProps): ReactNode => {
-  const layout = layoutFlow(p.steps, !p.readOnly);
+  const layout = layoutFlow(p.steps, p.entry, !p.readOnly);
   const ev = useCanvasEvents(p, layout.edges);
   const { activeSteps, activeEdges } = activeRunPaths(p.steps, p.entry, p.runsMap);
   const nodes = toNodes(p, layout.steps, activeSteps);

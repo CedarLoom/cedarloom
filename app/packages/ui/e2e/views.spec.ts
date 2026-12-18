@@ -5021,6 +5021,11 @@ const flowAnswers: Answers = {
 };
 
 const flowCard = (page: Page, id: string): Locator => page.locator(`.react-flow__node[data-id="${id}"]`);
+// The card's outcome handles, by the outcome each starts: `+` is the new-outcome handle.
+const outcomeHandles = (card: Locator): Promise<(string | null)[]> =>
+  card
+    .locator('.flows-card-outcome .react-flow__handle')
+    .evaluateAll((handles) => handles.map((handle) => handle.getAttribute('data-handleid')));
 
 test('flows canvas: a built-in flow opens fitted, groups its side outcomes and draws them on hover', async ({
   page,
@@ -5035,12 +5040,10 @@ test('flows canvas: a built-in flow opens fitted, groups its side outcomes and d
     ),
   );
   await expect(page.locator('.react-flow__minimap')).toBeVisible();
-  await expect(flowCard(page, 'ready').locator('.flows-card-outcome')).toHaveText([
-    'ok',
-    'rejected → refine',
-    'fail → failed',
-  ]);
-  await expect(canvas.getByText('+ outcome')).toHaveCount(0);
+  const ready = flowCard(page, 'ready');
+  expect(await outcomeHandles(ready)).toEqual(['ok', 'rejected', 'fail']);
+  await expect(ready.locator('.flows-card-outcome[data-side="true"]')).toHaveCount(2);
+  await expect(canvas.locator('.react-flow__handle[data-handleid="+"]')).toHaveCount(0);
   // The entry is selected, so its side edges show; another step's show while it is hovered.
   await expect(page.locator('.react-flow__edge[data-id="ready:fail:failed"]')).toHaveCount(1);
   await expect(page.locator('.react-flow__edge[data-id="build:fail:failed"]')).toHaveCount(0);
@@ -5078,12 +5081,12 @@ test('flows canvas: an editable flow connects a new outcome by drag, removes it 
     flowCard(page, 'refine').locator('.flows-card-in'),
   );
   await page.getByRole('menuitem', { name: 'retry' }).click();
-  await expect(build.locator('.flows-card-outcome')).toHaveText(['ok', 'fail → failed', 'retry', '+ outcome']);
+  await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', 'retry', '+']);
   await expect(page.getByRole('button', { name: 'Preview & save' })).toBeEnabled();
   await page.getByRole('button', { name: 'Transition retry from build to refine' }).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Delete');
-  await expect(build.locator('.flows-card-outcome')).toHaveText(['ok', 'fail → failed', '+ outcome']);
+  await expect.poll(() => outcomeHandles(build)).toEqual(['ok', 'fail', '+']);
   const gate = flowCard(page, 'gate');
   const placed = await gate.getAttribute('style');
   await dragBetween(page, gate.locator('.flows-card-title'), page.getByRole('button', { name: 'Reset layout' }));
