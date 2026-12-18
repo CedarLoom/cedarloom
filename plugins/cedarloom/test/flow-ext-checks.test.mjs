@@ -26,7 +26,7 @@ import { dirname } from 'node:path';
 const file = process.argv.at(-1);
 const input = JSON.parse(readFileSync(file, 'utf8'));
 const runner = execFileSync('/bin/ps', ['-ww', '-p', String(process.ppid), '-o', 'command='], { encoding: 'utf8' });
-const text = JSON.stringify({ input, mode: statSync(file).mode & 0o777, folder: statSync(dirname(file)).mode & 0o777, runner, argv: process.argv });
+const text = JSON.stringify({ input, file, mode: statSync(file).mode & 0o777, folder: statSync(dirname(file)).mode & 0o777, runner, argv: process.argv });
 console.log(JSON.stringify({ pass: input.pr === 10, text }));
 `);
   chmodSync(join(repo, 'bin', 'run.mjs'), 0o755);
@@ -69,8 +69,10 @@ test('an ext step keeps point input in a private file and out of both argument l
   const { root, env } = approvedHome();
   const result = runStep('merge.before', { ext: 'merge-ext/licenses' }, { pr: 10, log: 'private-ci-line' }, root, env);
   assert.equal(result.verdict, 'pass', result.text);
-  const { input, mode, folder, runner, argv } = JSON.parse(result.text);
+  const { input, file, mode, folder, runner, argv } = JSON.parse(result.text);
   assert.deepEqual(input, { pr: 10, log: 'private-ci-line' });
+  // In the step's own folder, which runStep removes even after a killed runner.
+  assert.match(file, /\/cedarloom-step-[^/]+\/cedarloom-check-[^/]+\/input\.json$/);
   assert.equal(mode, 0o600);
   assert.equal(folder, 0o700);
   assert.match(runner, /ext\.mts run merge-ext licenses --point merge\.before/);

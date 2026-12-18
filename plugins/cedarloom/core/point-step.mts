@@ -22,7 +22,8 @@ const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));
 // The time an ext step's runner gets beyond its check's timeout to start and verify the extension: the check's own timeout, which kills
 // its process group, ends first.
 const EXT_MARGIN_MS = 15_000;
-// The bytes of changed file names a point's input holds at most (fileList), so the input of every step stays bounded.
+// The bytes of changed file names a point's input holds at most (fileList), so a point's input, these names with its other fields, stays
+// within about 120,000 bytes for every step.
 const MAX_FILES_BYTES = 115_904;
 
 // data: the verdict's whole object, where a point reads more of it (review.findings its raise).
@@ -87,7 +88,9 @@ export function runStep(point: PointName, step: PointStep, input: unknown, cwd: 
       const [id = '', check = ''] = step.ext.split('/');
       file = process.execPath;
       args = [EXT, 'run', id, check, '--point', point];
-      childEnv = { ...own, ...(env['XDG_STATE_HOME'] ? { XDG_STATE_HOME: env['XDG_STATE_HOME'] } : {}) };
+      // Its temporary files, the check's input file among them, go in the step's folder, which the finally below removes even when the
+      // runner was killed.
+      childEnv = { ...own, TMPDIR: gh, ...(env['XDG_STATE_HOME'] ? { XDG_STATE_HOME: env['XDG_STATE_HOME'] } : {}) };
     } else {
       file = program(step.run[0] ?? '', env['PATH']) ?? undefined;
       args = step.run.slice(1);
