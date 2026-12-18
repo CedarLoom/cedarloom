@@ -80,7 +80,7 @@ test('mergeTriggers: off wins in every layer, and a project config only narrows'
 test('validateTrigger: a malformed trigger, or an event the provider does not report, is refused', () => {
   assert.deepEqual(validateTrigger(ready, 'flow.triggers.ready', GITHUB), []);
   assert.deepEqual(validateTrigger(weekly, 'flow.triggers.weekly', GITHUB), []);
-  assert.deepEqual(validateTrigger({ ...merged, filter: { branches: ['main', 'release/1'], labels: ['ship'] } }, 'flow.triggers.merged', GITHUB), []);
+  assert.deepEqual(validateTrigger({ ...merged, filter: { branches: ['main', 'release/1'], labels: ['ship', '\u{1f468}\u200d\u{1f4bb} dev'] } }, 'flow.triggers.merged', GITHUB), []);
   const bad = [
     'on',
     { ...ready, extra: 1 },
@@ -94,6 +94,7 @@ test('validateTrigger: a malformed trigger, or an event the provider does not re
     { ...ready, filter: { labels: [' ready'] } },
     { ...ready, filter: { labels: ['ready\u0085x'] } },
     { ...ready, filter: { labels: ['ready\u202ex'] } },
+    { ...ready, filter: { labels: ['\u200dready'] } },
     { ...ready, filter: { labels: ['ready\u2028x'] } },
     { ...ready, filter: { labels: [7] } },
     { ...ready, filter: { labels: Array.from({ length: 51 }, (_, i) => `l${i}`) } },

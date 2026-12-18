@@ -53,8 +53,9 @@ export function sooner(at: string, than: string): boolean {
 const FIELDS = ['enabled', 'trigger', 'at', 'filter', 'template', 'step', 'activeHours', 'maxRunsPerWindow'];
 const REQUIRED = ['enabled', 'trigger', 'template'] as const;
 const FILTER_KEYS = ['labels', 'branches'] as const;
-// A label or branch name: 1 to 255 characters, no control or format character, no space at either end.
-const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
+// A label or branch name: 1 to 255 characters, no control or format character but the zero-width joiner inside a name (emoji such as
+// U+1F468 U+200D U+1F4BB), no space at either end.
+const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
 const MAX_FILTER = 50;
 const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 
@@ -78,7 +79,7 @@ function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
         const names = filter[key];
         if (names === undefined) continue;
         if (!Array.isArray(names) || names.length < 1 || names.length > MAX_FILTER || !names.every((n) => typeof n === 'string' && FILTER_NAME.test(n)) || new Set(names).size !== names.length) {
-          found.push(`${path}.filter.${key}: must be a list of 1 to ${MAX_FILTER} different names, each 1 to 255 characters without a control or format character or a space at either end`);
+          found.push(`${path}.filter.${key}: must be a list of 1 to ${MAX_FILTER} different names, each 1 to 255 characters without a control or format character (but a zero-width joiner inside it) or a space at either end`);
         }
       }
     }
