@@ -75,22 +75,24 @@ assert.equal(proposed.status, 0, proposed.stderr);
 // The id of an open proposal: proposals file and dismiss each take one.
 const proposal = () => JSON.parse(cli('proposals', 'list', '--json').stdout).proposals.find((p) => p.status === 'open').id;
 
-// Flow templates: a broken user template beside the builtin ones, and a template file that flow validate, preview and save take, whose
-// one agent step runs the core workflow skill, so flow resolve finds it offline.
-mkdirSync(join(home, 'config', 'cedarloom', 'flows'), { recursive: true });
-writeFileSync(join(home, 'config', 'cedarloom', 'flows', 'broken.flow.json'), '{}');
-const flowFile = join(home, 'triage.flow.json');
-writeFileSync(flowFile, JSON.stringify({ schemaVersion: 1, id: 'triage', name: 'Triage', description: 'Triage the backlog.', entry: 'triage', steps: [
+// Flow templates: beside the builtin ones a broken user template and a user template triage, whose one agent step runs the core workflow
+// skill, so flow resolve finds it offline; and a template file of another id, which flow validate, preview and save take.
+const flows = join(home, 'config', 'cedarloom', 'flows');
+mkdirSync(flows, { recursive: true });
+writeFileSync(join(flows, 'broken.flow.json'), '{}');
+const triage = (id) => JSON.stringify({ schemaVersion: 1, id, name: 'Triage', description: 'Triage the backlog.', entry: 'triage', steps: [
   { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'done' } },
   { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
-] }));
+] });
+writeFileSync(join(flows, 'triage.flow.json'), triage('triage'));
+const flowFile = join(home, 'fresh.flow.json');
+writeFileSync(flowFile, triage('fresh'));
 
 // GitHub through the provider: a default branch without cedarloom.json; any other call fails, as offline.
 fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));
 
 // Each schema with the command line whose document it describes, and its exit status: 1 where a GitHub read fails offline and the
-// command prints the rest (todo, overview, status), or a check fails (doctor, and flow list with an invalid template). The flow
-// documents run in order: save writes the user template that resolve reads.
+// command prints the rest (todo, overview, status), or a check fails (doctor, and flow list with an invalid template).
 /** @type {[string, () => string[], number?][]} */
 const DOCUMENTS = [
   ['capabilities', () => ['capabilities', '--json']],
@@ -152,7 +154,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['b3.gate', 'routine', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the schema takes either entry.
-    if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true]]);
+    if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);
     if (name === 'run-show') {
       const { state } = JSON.parse(out.stdout);
       assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);
