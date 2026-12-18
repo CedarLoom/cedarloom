@@ -911,9 +911,10 @@ export function userSuite(name: string, env: Env = process.env): { file: string;
 
 // Writes doc to file once suiteOf accepts it, through a temporary file and a rename (with fresh, a link). The temporary file is in a new folder beside
 // file: a write follows a link, and a repository can place one at any name it can predict.
-function writeSuite(file: string, doc: Doc, fresh = false) {
+function writeSuite(file: string, doc: Doc, scope: Scope, fresh = false) {
   suiteOf(doc, file);
-  mkdirSync(dirname(file), { recursive: true });
+  // A user suite's folder, and the user config folder above it where missing, is its owner's alone, as the user config's is.
+  mkdirSync(dirname(file), { recursive: true, ...(scope === 'user' ? { mode: 0o700 } : {}) });
   const folder = mkdtempSync(`${file}.`);
   try {
     const temporary = join(folder, 'new.json');
@@ -979,7 +980,7 @@ function addTask(ref: string, suite: string, scope: Scope, { dryRun, json }: { d
   if (tasks.some((t) => sameTitle(t, task.title))) throw new Error(`${file}: ${task.title} is in the suite already`);
   const other = tasks.find((t) => isObject(t) && String(t['title']).split('#')[0]!.toLowerCase() !== name.toLowerCase());
   if (other) throw new Error(`${file}: the suite holds tasks of ${escaped(String((other as Doc)['title']).split('#')[0]!)}, not ${name}; add ${task.title} to another suite`);
-  if (!dryRun) writeSuite(file, { ...doc, tasks: [...tasks, task] });
+  if (!dryRun) writeSuite(file, { ...doc, tasks: [...tasks, task] }, scope);
   if (json) return JSON.stringify({ file, task, reason: mergedTasks().get(task.title.toLowerCase())?.why ?? null }, null, 2);
   return [`${dryRun ? 'would add' : 'added'} ${task.title} to ${file}, starting at ${task.startingRepoRefs[0]}, merged at ${task.mergeRef}, graded by ${escaped(task.referencePaths!.join(' ')) || 'no test file of its pull request'}, tags ${escaped(task.tags.join(' ')) || 'none'}; bench run runs its checks as shell commands:`, ...task.successCriteria.map((c) => `  ${escaped(c)}`)].join('\n');
 }
@@ -993,7 +994,7 @@ function removeTask(ref: string, suite: string, scope: Scope, env: Env = process
   const left = tasks.filter((t) => !sameTitle(t, ref));
   if (left.length === tasks.length) throw new Error(`${file}: the suite holds no task ${ref}`);
   if (!left.length) throw new Error(`${file}: ${ref} is the suite's last task; delete the suite file to remove it`);
-  writeSuite(file, { ...doc, tasks: left });
+  writeSuite(file, { ...doc, tasks: left }, scope);
   return `removed ${ref} from ${file}`;
 }
 
@@ -1142,7 +1143,7 @@ function init(env: Env = process.env): string[] {
   const configurations = buildConfigurations(env);
   const tasks = suggest(repo, INIT_TASKS, env).map((s) => s.task);
   if (!tasks.length) throw new Error(`no merged task of ${repo} in the task log is one bench add would take: bench init writes no suite`);
-  writeSuite(file, { name: 'default', configurations, tasks }, true);
+  writeSuite(file, { name: 'default', configurations, tasks }, 'user', true);
   return [
     `wrote ${file} with ${tasks.length} tasks of ${repo}; bench run runs their checks as shell commands:`,
     ...tasks.flatMap((t) => [`  ${t.title}`, ...t.successCriteria.map((c) => `    ${escaped(c)}`)]),

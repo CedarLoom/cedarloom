@@ -120,7 +120,7 @@ node plugins/cedarloom/skills/workflow/scripts/text.mts ready <file> [--red-firs
 
 - Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `question` (the question tool and an item ask, as JSON with both forms), `release`.
 - Each kind opens with its summary: the result, decision or request. Then come what changed and why, the evidence, open points and reference detail.
-- The `comment` and `review` kinds take `agent`: `yes` for a comment posted under the owner's login, which then ends with the agent line.
+- The `comment` and `review` kinds take `agent`: `yes` for a comment posted under the owner's login that the user did not dictate, which then ends with the agent line.
 - `check` skips each line that the template file also holds: that text is the project's. A template with an empty closing line (`Closes #`) needs the text to fill it as `Closes owner/repo#number`, or say `None`.
 - The `pr` kind's `closes` is required: the task's issue as `owner/repo#number`, or `none` for a task without one.
 - The `pr` kind's optional `done` holds one row per Done when item of the task's issue: `met` or `not met`, the item and its evidence, rendered under `## Done when`. With `--issue`, a `pr` fill and `check` exit 1 when the done rows, `done` or the list items of the text's Done when part, are not as many as the issue's Done when items, naming both counts. `--issue` goes with no other command.
@@ -184,7 +184,7 @@ The [watcher](../watcher/index.md) passes workers only issue and pull request te
 
 | Text | How it reaches an agent |
 |---|---|
-| Issue title, body and comments | the watcher writes a build worker's trusted thread into the brief's `Thread:` block in code (`watcher/ready.mts`), counts the comments left out, and starts nothing for an issue whose body's author is not trusted. A body or comment with the line `<!-- cedarloom: agent -->`, which every worker post ends with since agents post under the owner's login, is headed `Agent text` |
+| Issue title, body and comments | the watcher writes a build worker's trusted thread into the brief's `Thread:` block in code (`watcher/ready.mts`), counts the comments left out, and starts nothing for an issue whose body's author is not trusted. A body or comment with the line `<!-- cedarloom: agent -->`, which every agent post ends with since agents post under the owner's login, is headed `Agent text` |
 | Review comments and threads | the watcher passes the trusted ones to the worker it starts for a follow-up |
 | Any other comment or review | not passed: `instructions/worker.md` tells workers to read none themselves |
 

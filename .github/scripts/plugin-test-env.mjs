@@ -1,11 +1,28 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Started from a git hook or `git rebase --exec`, these name the caller's repository: a test's `git -C <fixture>` would then init, configure and commit there.
 for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_PREFIX']) delete process.env[v];
 // A developer's GH_HOST would move every link the repository provider builds and accepts off github.com, the host of the fixtures.
 delete process.env.GH_HOST;
+
+// Node.js 22 keeps no stripped TypeScript in its compile cache (ts-strip-cache.mjs): the test process and every child it starts read it
+// from one cache, a private folder the first test process of a run makes and removes on exit.
+if (process.versions.node.startsWith('22.')) {
+  const hook = fileURLToPath(new URL('ts-strip-cache.mjs', import.meta.url));
+  if (!process.env.CL_TS_STRIP_CACHE) {
+    const cache = mkdtempSync(join(tmpdir(), 'cl-ts-strip-'));
+    process.env.CL_TS_STRIP_CACHE = cache;
+    process.on('exit', () => rmSync(cache, { recursive: true, force: true }));
+  }
+  const option = `--import=${JSON.stringify(hook)}`;
+  if (!process.env.NODE_OPTIONS?.includes(option)) {
+    await import(hook);
+    process.env.NODE_OPTIONS = [process.env.NODE_OPTIONS, option].filter(Boolean).join(' ');
+  }
+}
 
 // Tests leave their mkdtemp folders behind: each test process (and its children) gets its own temp folder, removed on exit.
 const dir = mkdtempSync(join(tmpdir(), 'cl-plugin-test-'));

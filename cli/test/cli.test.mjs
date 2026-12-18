@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, cpSync, existsSync, fchmodSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { edit, parse } from '../src/command.mts';
 import { inProgress } from '../src/cedarloom.mts';
 import { mergeRun } from '../src/todo.mts';
+import { fakeHost, released, setup } from './fixtures.mjs';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -67,6 +68,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['handback', 'o/r#5', '--summary', 'kept the parser', '--push', '--json'], { name: 'handback', task: 'o/r#5', push: true, discard: false, json: true, summary: 'kept the parser' }],
     [['handback', 'o/r#5', '--discard'], { name: 'handback', task: 'o/r#5', push: false, discard: true, json: false }],
     [['handback', 'o/r#5', '--stage', 'review'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false, stage: 'review' }],
+    [['gate', 'approve', 'o/r#5'], { name: 'gate', args: ['approve', 'o/r#5'] }],
+    [['gate', 'reject', 'o/r#5', '--head', 'abc', '--reason', 'not this one', '--json'], { name: 'gate', args: ['reject', 'o/r#5', '--head', 'abc', '--reason', 'not this one'], json: true }],
     [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
     [['answer', 'o/r#5', 'b'], { name: 'answer', target: 'o/r#5', letter: 'B' }],
     [['answer', 'o/r#5', 'A', 'go ahead'], { name: 'answer', target: 'o/r#5', letter: 'A', text: 'go ahead' }],
@@ -117,70 +120,10 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['ext', 'run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'], { name: 'ext', args: ['run', 'sample-ext', 'set-limit', '--row', '"2"', '--input', '80'] }],
     [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['release', 'o/r#5'], ['handback', 'o/r#5', '--summary'], ['handback', 'o/r#5', '--push', '--push'], ['handback', 'o/r#5', '--summary', 'a', '--summary', 'b'], ['handback', 'o/r#5', '--force'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'], ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'], ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--row'], ['ext', 'run', 'a', 'b', '--row', '1', '--row', '2'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
+  for (const argv of [[], ['begin'], ['release', 'o/r#5'], ['handback', 'o/r#5', '--summary'], ['handback', 'o/r#5', '--push', '--push'], ['handback', 'o/r#5', '--summary', 'a', '--summary', 'b'], ['handback', 'o/r#5', '--force'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['gate'], ['gate', 'approve'], ['gate', 'merge', 'o/r#5'], ['gate', 'approve', 'o/r'], ['gate', 'approve', 'o/r#5', 'x'], ['gate', 'approve', 'o/r#5', '--head'], ['gate', 'approve', 'o/r#5', '--reason', 'a', '--reason', 'b'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'], ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'], ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--row'], ['ext', 'run', 'a', 'b', '--row', '1', '--row', '2'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
-
-// A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a user config holding user,
-// and an empty watcher state, where CedarLoom's latest release is v0.0.0 (released); returns a run of the command line.
-function setup(user) {
-  const home = mkdtempSync(join(tmpdir(), 'cli-'));
-  const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } };
-  mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
-  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify(list));
-  const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
-  mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(file, user);
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex'), ...released(home, 'v0.0.0') };
-  delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
-  const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 2 ** 30 });
-  return { home, file, env, cli: Object.assign(run({}), { env: run }) };
-}
-
-// Points setup's install at a plugin folder whose providers/call.mts answers each repository and issue provider call by
-// answer(capability, operation, repo, args, data), data from host.json: a value, an Error as the call's error, undefined as one not
-// faked. It logs each call to calls.log; the rest of the folder links to this repository's plugin. host(data) writes host.json,
-// calls() reads the log.
-function fakeHost(home, answer, data = {}) {
-  const plugin = join(home, 'plugin');
-  const own = join(PLUGINS, 'cedarloom');
-  mkdirSync(join(plugin, 'providers'), { recursive: true });
-  for (const entry of readdirSync(own)) if (entry !== 'providers') symlinkSync(join(own, entry), join(plugin, entry));
-  for (const entry of readdirSync(join(own, 'providers'))) if (entry !== 'call.mts') symlinkSync(join(own, 'providers', entry), join(plugin, 'providers', entry));
-  const file = join(home, 'host.json'), log = join(home, 'calls.log');
-  writeFileSync(join(plugin, 'providers', 'call.mts'), `import { appendFileSync, readFileSync } from 'node:fs';
-const [capability, operation] = process.argv.slice(2);
-const data = JSON.parse(readFileSync(${JSON.stringify(file)}, 'utf8'));
-const answer = ${answer.toString()};
-const answers = JSON.parse(readFileSync(0, 'utf8')).map(({ repo, args }) => {
-  appendFileSync(${JSON.stringify(log)}, JSON.stringify([capability, operation, repo, args]) + '\\n');
-  const value = answer(capability, operation, repo, args, data);
-  return value instanceof Error ? { error: value.message } : value === undefined ? { error: capability + ' ' + operation + ' not faked' } : { value };
-});
-console.log(JSON.stringify(answers));
-`);
-  const list = join(home, 'claude', 'plugins', 'installed_plugins.json');
-  const installed = JSON.parse(readFileSync(list, 'utf8'));
-  installed.plugins['cedarloom@cedarloom'][0].installPath = plugin;
-  writeFileSync(list, JSON.stringify(installed));
-  const host = (d) => writeFileSync(file, JSON.stringify(d));
-  host(data);
-  const calls = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-  return { host, calls };
-}
-
-// The environment in which a fetch of CedarLoom's latest release answers tag, and any other fetch goes out as usual.
-function released(home, tag) {
-  const stub = join(home, `release-${tag}.mjs`);
-  writeFileSync(stub, `const real = globalThis.fetch;
-globalThis.fetch = async (url, init) => {
-  if (!String(url).endsWith('/repos/CedarLoom/cedarloom/releases/latest')) return real(url, init);
-  return new Response(JSON.stringify({ tag_name: ${JSON.stringify(tag)} }));
-};
-`);
-  return { NODE_OPTIONS: `--import=${stub}` };
-}
 
 test('cli: config set writes only what the loader accepts, and names the user config in a refusal', () => {
   const user = '{\n  "maxWorkers": 2\n}\n';
@@ -196,14 +139,23 @@ test('cli: config set writes only what the loader accepts, and names the user co
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', paused: ['acme/site'] } });
 });
 
-test('cli: config set keeps the file it replaces as cedarloom.json.bak with its mode, writes the new file with that mode, none for a new file, and a refused set writes none', () => {
+test('cli: config set keeps the file it replaces as cedarloom.json.bak with its mode, writes the new file with that mode, a new file private in a private folder and without backup, and a refused set writes none', () => {
   const { file, cli } = setup('{}\n');
-  rmSync(file);
+  rmSync(dirname(file), { recursive: true });
   const first = cli('config', 'set', 'maxWorkers', '2');
   assert.equal(first.status, 0, first.stderr);
+  assert.equal(statSync(dirname(file)).mode & 0o777, 0o700);
   assert.equal(existsSync(`${file}.bak`), false);
-  chmodSync(file, 0o604);
-  const replaced = readFileSync(file, 'utf8');
+  // One descriptor reads the new file's mode and text, and sets the mode the next set keeps.
+  const fd = openSync(file, 'r');
+  let replaced;
+  try {
+    assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+    fchmodSync(fd, 0o604);
+    replaced = readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
   const second = cli('config', 'set', 'maxWorkers', '3');
   assert.equal(second.status, 0, second.stderr);
   assert.ok(second.stdout.includes(`${realpathSync(file)}.bak`), second.stdout);
@@ -983,6 +935,22 @@ test('cli: status and status --json print the stored counts while they are fresh
   assert.deepEqual(JSON.parse(json.stdout).counts, stored);
 });
 
+test('cli: status --json exits 1 after a warning with its document whole, the part not read null, and prints none on an error', () => {
+  const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  // No stored counts: the live read fails at gh and warns.
+  const warned = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.equal(warned.status, 1, warned.stderr);
+  assert.match(warned.stderr, /^warning: /m);
+  assert.equal(JSON.parse(warned.stdout).counts, null);
+  writeFileSync(file, '{');
+  const broken = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.notEqual(broken.status, 0);
+  assert.equal(broken.stdout, '');
+});
+
 test('cli: status names bypass while the user config sets it, which config set writes there and refuses for a repository', () => {
   const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
@@ -1522,11 +1490,11 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.calls, [
       'claude plugin marketplace add CedarLoom/cedarloom#v9.11.0',
-      'claude plugin marketplace add CedarLoom/skills#v0.3.0',
+      'claude plugin marketplace add CedarLoom/skills#v0.5.0',
       'claude plugin update cedarloom@cedarloom --scope user',
-      'claude plugin update cl@cedarloom-skills --scope user',
+      'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
       'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
-      'agy plugin install https://github.com/CedarLoom/skills/tree/v0.3.0',
+      'agy plugin install https://github.com/CedarLoom/skills/tree/v0.5.0',
       '',
     ].join('\n'));
   }
@@ -1553,10 +1521,10 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     'codex plugin marketplace add CedarLoom/cedarloom@v9.11.0',
     'codex plugin add cedarloom@cedarloom',
     'codex plugin marketplace remove cedarloom-skills',
-    'codex plugin marketplace add CedarLoom/skills@v0.3.0',
-    'codex plugin add cl@cedarloom-skills',
+    'codex plugin marketplace add CedarLoom/skills@v0.5.0',
+    'codex plugin add cedarloom-skills@cedarloom-skills',
     'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
-    'agy plugin install https://github.com/CedarLoom/skills/tree/v0.3.0',
+    'agy plugin install https://github.com/CedarLoom/skills/tree/v0.5.0',
     '',
   ].join('\n'));
   const agyUpdate = run('antigravity', 'update', noClaude);
@@ -1566,20 +1534,21 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     'codex plugin marketplace add CedarLoom/cedarloom@v9.11.0',
     'codex plugin add cedarloom@cedarloom',
     'codex plugin marketplace remove cedarloom-skills',
-    'codex plugin marketplace add CedarLoom/skills@v0.3.0',
-    'codex plugin add cl@cedarloom-skills',
+    'codex plugin marketplace add CedarLoom/skills@v0.5.0',
+    'codex plugin add cedarloom-skills@cedarloom-skills',
     'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
-    'agy plugin install https://github.com/CedarLoom/skills/tree/v0.3.0',
+    'agy plugin install https://github.com/CedarLoom/skills/tree/v0.5.0',
     '',
   ].join('\n'));
 
   const refused = run('opencode', 'status');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /pluginAgent/);
-  writeFileSync(file, JSON.stringify({ pluginHost: 'codex' }));
-  const old = cli.env({ ...noClaude, CODEX_HOME: codex })('status');
-  assert.equal(old.status, 1);
-  assert.match(old.stderr, /pluginHost in .*: unknown key, set pluginAgent instead/);
+  // Without pluginAgent and Claude Code's install, the refusal names the agent the plugin is installed in.
+  writeFileSync(file, '{}');
+  const elsewhere = cli.env({ ...noClaude, CODEX_HOME: codex })('status');
+  assert.equal(elsewhere.status, 1);
+  assert.match(elsewhere.stderr, /not installed in Claude Code, the plugin agent \(pluginAgent in .*\); it is installed in Codex \("pluginAgent": "codex"\): claude plugin/);
 });
 
 test('cli: update uses marketplace update when Claude extraKnownMarketplaces declares a registered marketplace, and warns on version drift', () => {
@@ -1593,11 +1562,11 @@ test('cli: update uses marketplace update when Claude extraKnownMarketplaces dec
   mkdirSync(skillsMarketDir, { recursive: true });
   writeFileSync(join(marketDir, 'plugins', 'cedarloom', 'core', 'skills-version.json'), JSON.stringify({
     package: '@cedarloom/skills',
-    version: '0.3.0',
-    constraint: '~0.3.0',
+    version: '0.5.0',
+    constraint: '~0.5.0',
     repo: 'CedarLoom/skills',
     marketplace: 'cedarloom-skills',
-    bundle: 'cl',
+    bundle: 'cedarloom-skills',
     skills: ['audit'],
   }));
   const knownFile = join(home, 'claude', 'plugins', 'known_marketplaces.json');
@@ -1635,7 +1604,7 @@ fi
     'claude plugin marketplace update cedarloom',
     'claude plugin marketplace update cedarloom-skills',
     'claude plugin update cedarloom@cedarloom --scope user',
-    'claude plugin update cl@cedarloom-skills --scope user',
+    'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
     '',
   ].join('\n'));
   assert.equal(ok.stderr, '');
@@ -1649,9 +1618,9 @@ fi
   assert.equal(drifted.status, 0, drifted.stderr);
   assert.equal(readFileSync(calls, 'utf8'), [
     'claude plugin marketplace update cedarloom',
-    'claude plugin marketplace add CedarLoom/skills#v0.3.0',
+    'claude plugin marketplace add CedarLoom/skills#v0.5.0',
     'claude plugin update cedarloom@cedarloom --scope user',
-    'claude plugin update cl@cedarloom-skills --scope user',
+    'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
     '',
   ].join('\n'));
   assert.match(drifted.stderr, /skipping optional cedarloom-skills refresh/);
@@ -1728,6 +1697,93 @@ esac
   assert.equal(existsSync(calls), false);
 });
 
+// What npm view @cedarloom/app@>=0.0.0 name version cedarloom --json prints: 0.1.0 names no range, 0.2.0 reads command and later,
+// 0.3.0 only a command no release has, and 0.4.0 only commands below 0.0.1.
+const appVersions = (command) => JSON.stringify([
+  { name: '@cedarloom/app', version: '0.1.0' },
+  { name: '@cedarloom/app', version: '0.2.0', cedarloom: { cli: `>=${command}` } },
+  { name: '@cedarloom/app', version: '0.3.0', cedarloom: { cli: '>=999.0.0' } },
+  { name: '@cedarloom/app', version: '0.4.0', cedarloom: { cli: '>=0.0.0 <0.0.1' } },
+]);
+
+test('cli: update app while release waits: with the plugin and the command at npm\'s version, the app follows the command', () => {
+  const { home, cli } = setup('{}\n');
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const app = join(home, 'global', '@cedarloom', 'app');
+  mkdirSync(app, { recursive: true });
+  writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1 $2" in
+  'view @cedarloom/app@>=0.0.0') echo '${appVersions(VERSION)}';;
+  view*) echo '${VERSION}';;
+  root*) echo '${join(home, 'global')}';;
+  install*) echo "npm $*" >> '${calls}'; printf '{"version":"0.2.0"}' > '${join(app, 'package.json')}';;
+esac
+`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, ...released(home, 'v99.0.0') })('update');
+  assert.equal(out.status, 0, out.stderr);
+  assert.equal(readFileSync(calls, 'utf8'), 'npm install --global @cedarloom/app@0.2.0\n');
+  assert.match(out.stdout, /^@cedarloom\/app: 0\.1\.0 to 0\.2\.0, the newest/m);
+  assert.match(out.stdout, /^v99\.0\.0 waits for npm /m);
+});
+
+test('cli: update installs the newest app whose range holds the command, names a linked one, and goes on when its install fails', () => {
+  const { home, cli } = setup('{}\n');
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const calls = join(home, 'calls');
+  const app = join(home, 'global', '@cedarloom', 'app');
+  mkdirSync(app, { recursive: true });
+  writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+  // npm serves this command's version, or 0.0.0 with FAKE_NPM_BEHIND; it installs the app at 0.2.0, or fails with FAKE_NPM_FAIL.
+  // The command itself is not in the global folder.
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+case "$1 $2" in
+  'view @cedarloom/app@>=0.0.0') [ -z "$FAKE_APP_NONE" ] && echo '${appVersions(VERSION)}' || echo '{"name":"@cedarloom/app","version":"0.1.0"}';;
+  view*) [ -z "$FAKE_NPM_BEHIND" ] && echo '${VERSION}' || echo '0.0.0';;
+  root*) echo '${join(home, 'global')}';;
+  install*) echo "npm $*" >> '${calls}'; [ -z "$FAKE_NPM_FAIL" ] || { echo 'npm error code E404' >&2; exit 1; }; printf '{"version":"0.2.0"}' > '${join(app, 'package.json')}';;
+esac
+`, { mode: 0o755 });
+  const update = (extra = {}) => cli.env({ PATH: `${bin}:/usr/bin:/bin`, ...extra })('update');
+  // No app version on npm names this command in its range: the app stays, and a line says why.
+  const none = update({ FAKE_APP_NONE: '1' });
+  assert.equal(none.status, 0, none.stderr);
+  assert.match(none.stdout, /^@cedarloom\/app stays as it is: no version on npm names cedarloom /m);
+  assert.equal(existsSync(calls), false);
+
+  // The newest app whose range holds the command it runs: 0.2.0, not 0.3.0 or 0.4.0, also while the command stays behind npm.
+  const updated = update({ FAKE_NPM_BEHIND: '1' });
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.equal(readFileSync(calls, 'utf8'), 'npm install --global @cedarloom/app@0.2.0\n');
+  assert.match(updated.stdout, /^@cedarloom\/app: .*\b0\.1\.0\b.*\b0\.2\.0\b/m);
+  assert.match(update().stdout, /^@cedarloom\/app: 0\.2\.0, the newest/m);
+
+  // A failed install warns, and the update goes on to its last step: naming the release that still waits for npm.
+  writeFileSync(join(app, 'package.json'), '{"version":"0.1.0"}');
+  const failed = update({ FAKE_NPM_FAIL: '1', ...released(home, 'v99.0.0') });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /@cedarloom\/app .*0\.2\.0.*\nnpm error code E404/);
+  assert.match(failed.stdout, /v99\.0\.0/);
+
+  rmSync(calls);
+  rmSync(app, { recursive: true });
+  symlinkSync(home, app);
+  const linked = update();
+  assert.equal(linked.status, 0, linked.stderr);
+  assert.match(linked.stdout, /^@cedarloom\/app in npm's global folder is a link and stays as it is$/m);
+  rmSync(app);
+  const absent = update();
+  assert.equal(absent.status, 0, absent.stderr);
+  assert.doesNotMatch(absent.stdout, /@cedarloom\/app/);
+  assert.equal(existsSync(calls), false);
+});
+
 test('cli: update installs the npm version across the CLI and every installed host', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
@@ -1737,8 +1793,8 @@ test('cli: update installs the npm version across the CLI and every installed ho
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '0.1.0'), { recursive: true });
   mkdirSync(join(home, 'global'));
   symlinkSync(fileURLToPath(new URL('../..', import.meta.url)), join(home, 'global', '@cedarloom'));
-  // npm serves 0.4.0 while GitHub already has v0.5.0: update installs v0.4.0 everywhere and never v0.5.0.
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1" = release ]; then echo "v0.5.0"; fi\n', { mode: 0o755 });
+  // npm serves 0.4.0 while GitHub already has v1.0.0: update installs v0.4.0 everywhere and never v1.0.0.
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nif [ "$1" = release ]; then echo "v1.0.0"; fi\n', { mode: 0o755 });
   for (const agent of ['claude', 'codex']) writeFileSync(join(bin, agent), `#!/bin/sh\necho "${agent} $*" >> '${calls}'\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '0.1.0' }])}'; else echo "agy $*" >> '${calls}'; fi
@@ -1754,17 +1810,17 @@ esac
   assert.equal(out.status, 0, out.stderr);
   const log = readFileSync(calls, 'utf8').trim().split('\n');
   assert.equal(log[0], 'npm view @cedarloom/cli version');
-  assert.ok(log.includes('claude plugin marketplace add CedarLoom/skills#v0.3.0'));
+  assert.ok(log.includes('claude plugin marketplace add CedarLoom/skills#v0.5.0'));
   assert.ok(log.includes('claude plugin marketplace add CedarLoom/cedarloom#v0.4.0'));
   assert.ok(log.includes('claude plugin update cedarloom@cedarloom --scope user'));
   assert.ok(log.includes('codex plugin marketplace add CedarLoom/cedarloom@v0.4.0'));
   assert.ok(log.includes('codex plugin add cedarloom@cedarloom'));
-  assert.ok(log.includes('codex plugin marketplace add CedarLoom/skills@v0.3.0'));
-  assert.ok(log.includes('codex plugin add cl@cedarloom-skills'));
+  assert.ok(log.includes('codex plugin marketplace add CedarLoom/skills@v0.5.0'));
+  assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
   assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/v0.4.0/plugins/cedarloom'));
-  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.3.0'));
+  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.5.0'));
   assert.ok(log.includes('npm install --global @cedarloom/cli@0.4.0'));
-  assert.ok(!log.some((l) => l.includes('0.5.0') || l.includes('stable')));
+  assert.ok(!log.some((l) => l.includes('1.0.0') || l.includes('stable')));
 });
 
 test('cli: update waits for npm and installs nothing when a newer release tag is not on npm yet', () => {
@@ -2767,6 +2823,55 @@ test('cli: take open no link: take --open without a session link takes the task 
   assert.match(out.stdout, /\/w\/5/);
 });
 
+test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate on an older head, a --head that is not the gate\'s head and a task one of whose workers ran without a sandbox; approve resolves the open gate', () => {
+  const { home, cli: plain } = setup('{}\n');
+  const [a, b] = ['a'.repeat(40), 'b'.repeat(40)];
+  const dir = join(home, 'state', 'cedarloom', 'watcher');
+  // The owner gate of o/r#9, built for issue 5 by job j1 and followed up by j2, each in sandbox as given, as the watcher writes it
+  // (run-journal.mts ownerGate); gh reads the head from head.txt.
+  const gates = (build, followUp = build, other = 'srt') => {
+    const job = (id, sandbox, over) => ({ job: id, sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 9, started: '2026-12-01T00:00:00Z', handled: true, ...(sandbox ? { sandbox } : {}), ...over });
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('j1', build, {}), job('j2', followUp, { followUp: true }), job('j3', other, { issue: 77, pr: 78, branch: 'feat/77-y' })]));
+    const run = join(dir, 'runs', 'j1.gate');
+    rmSync(run, { recursive: true, force: true });
+    mkdirSync(run, { recursive: true, mode: 0o700 });
+    const at = '2026-12-16T10:00:00.000Z';
+    writeFileSync(join(run, 'journal.jsonl'), [
+      { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', issue: 5, pr: 9, branch: 'feat/5-x', taskKeys: ['o/r#5', 'o/r#9'], jobId: 'j1' },
+      { event: 'gate.opened', gateId: `owner-${a}`, kind: 'owner', headSha: a },
+    ].map((e, i) => `${JSON.stringify({ seq: i + 1, at, ...e })}\n`).join(''), { mode: 0o600 });
+    return () => readFileSync(join(run, 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  };
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\nread -r head < '${join(home, 'head.txt')}'\ncase "$*" in\n  "pr view 9 -R o/r --json "*) echo '{"number":9,"url":"https://github.com/o/r/pull/9","state":"OPEN","author":{"login":"me"},"body":"","headRefName":"feat/5-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","reviewDecision":"","autoMergeRequest":null,"createdAt":"2026-12-16T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
+  const cli = plain.env({ PATH: `${bin}:${process.env.PATH}` });
+  const refused = (r, text) => { assert.equal(r.status, 2, r.stderr); assert.match(r.stderr, text); };
+  writeFileSync(join(home, 'head.txt'), `${a}\n`);
+  gates('srt');
+  refused(cli('gate', 'approve', 'o/r#6'), /no open owner gate/);
+  refused(cli('gate', 'approve', 'o/r#9', '--head', b), new RegExp(`--head ${b} is not the head of its gate, ${a}`));
+  writeFileSync(join(home, 'head.txt'), `${b}\n`);
+  refused(cli('gate', 'approve', 'o/r#5'), new RegExp(`its gate is on ${a}, an older head than ${b}`));
+  writeFileSync(join(home, 'head.txt'), `${a}\n`);
+  gates(undefined);
+  refused(cli('gate', 'approve', 'o/r#5'), /worker j1 ran without a sandbox/);
+  gates('srt', 'none');
+  refused(cli('gate', 'reject', 'o/r#5'), /worker j2 ran without a sandbox/);
+  // A worker of another task outside a sandbox could write this run journal too.
+  let events = gates('srt', 'srt', 'none');
+  refused(cli('gate', 'approve', 'o/r#5'), /worker j3 ran without a sandbox/);
+  assert.equal(events().length, 2);
+  events = gates('srt');
+  refused(cli('gate', 'approve', 'o/r#5', '--head', 'abc'), /--head takes a full commit hash/);
+  const approved = cli('gate', 'approve', 'o/r#5', '--head', a, '--json');
+  assert.equal(approved.status, 0, approved.stderr);
+  assert.deepEqual(JSON.parse(approved.stdout), { task: 'o/r#5', pr: 9, head: a, decision: 'approved' });
+  assert.deepEqual(events().slice(2).map((e) => [e.event, e.decision, e.headSha, e.authenticated]), [['gate.resolved', 'approved', a, true]]);
+  refused(cli('gate', 'reject', 'o/r#5'), /no open owner gate/);
+});
+
 // Stateful fake gh for `cedarloom answer` through the GitHub issue provider: serves GraphQL reads (including backward pagination
 // pages) from items.json and appends each comment gh issue or pr comment posts to both items.json and gh.log so a repeat answer sees the posted comment on its next read.
 function answering(items, viewer = 'owner') {
@@ -3090,13 +3195,16 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
   assert.match(missing.stderr, /no-such-ext is not in the store/);
 });
 
-test('cli: capabilities --json prints active plugin version, features, providers and skills with zero network or model calls, and exits non-zero without an installed plugin', () => {
+test('cli: capabilities --json prints active plugin version, features, providers and skills, names the contract version, with zero network or model calls, and exits non-zero without an installed plugin', () => {
   const { home, env } = setup(JSON.stringify({ features: { away: false, kaizen: true }, providers: { issues: 'linear' } }));
   // Empty PATH and isolated cwd prove zero external CLI, network, model or repo-config calls are needed.
   const runCaps = () => spawnSync(process.execPath, [CLI, 'capabilities', '--json'], { cwd: home, env: { ...env, PATH: '' }, encoding: 'utf8' });
   const ok = runCaps();
   assert.equal(ok.status, 0, ok.stderr);
-  assert.deepEqual(JSON.parse(ok.stdout), {
+  const { contract, ...caps } = JSON.parse(ok.stdout);
+  assert.deepEqual(Object.keys(contract), ['major', 'minor']);
+  assert.ok(Number.isInteger(contract.major) && contract.major >= 1 && Number.isInteger(contract.minor) && contract.minor >= 0, JSON.stringify(contract));
+  assert.deepEqual(caps, {
     active: true,
     version: VERSION,
     features: { rules: true, guard: true, away: false, scores: true, judge: false, bench: false, kaizen: true },
@@ -3363,7 +3471,7 @@ test('cli: skill bridges route issue commands through a configured non-GitHub Is
   }
 });
 
-test('cli: cl skills plugin update and doctor presence detection on Codex, Antigravity and Copilot CLI', () => {
+test('cli: cedarloom-skills plugin update and doctor presence detection on Codex, Antigravity and Copilot CLI', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -3394,14 +3502,14 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
     'skills:missing-bundle:copilot',
   ]);
 
-  // Installing cl clears missing-bundle advice across Codex, Antigravity and Copilot CLI, and update refreshes Copilot CLI too.
-  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom-skills', 'cl', '0.3.0'), { recursive: true });
-  mkdirSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cl'), { recursive: true });
+  // Installing cedarloom-skills clears missing-bundle advice across Codex, Antigravity and Copilot CLI, and update refreshes Copilot CLI too.
+  mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom-skills', 'cedarloom-skills', '0.5.0'), { recursive: true });
+  mkdirSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cedarloom-skills'), { recursive: true });
   const envClean = {
     ...envMissing,
     FAKE_AGY_PLUGINS: JSON.stringify([
       { name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: VERSION },
-      { name: 'cl', path: join(home, 'agy-skills'), version: '0.3.0' },
+      { name: 'cedarloom-skills', path: join(home, 'agy-skills'), version: '0.5.0' },
     ]),
   };
   const docClean = JSON.parse(cli.env(envClean)('doctor', '--json').stdout);
@@ -3410,23 +3518,23 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   const updated = cli.env(envClean)('update');
   assert.equal(updated.status, 0, updated.stderr);
   const log = readFileSync(calls, 'utf8').trim().split('\n');
-  assert.ok(log.includes('codex plugin add cl@cedarloom-skills'));
-  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.3.0'));
+  assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
+  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.5.0'));
   assert.ok(log.includes('copilot plugin marketplace add CedarLoom/skills'));
-  assert.ok(log.includes('copilot plugin install cl@cedarloom-skills'));
+  assert.ok(log.includes('copilot plugin install cedarloom-skills@cedarloom-skills'));
 
-  // Without cl installed on Copilot CLI, update skips Copilot, and a marketplace pin bump on Claude Code resolves the new skills tag before updating cedarloom@cedarloom.
+  // Without cedarloom-skills installed on Copilot CLI, update skips Copilot, and a marketplace pin bump on Claude Code resolves the new skills tag before updating cedarloom@cedarloom.
   rmSync(calls, { force: true });
-  rmSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cl'), { recursive: true, force: true });
+  rmSync(join(copilot, 'installed-plugins', 'cedarloom-skills', 'cedarloom-skills'), { recursive: true, force: true });
   const marketDir = join(home, 'market-cedarloom');
   mkdirSync(join(marketDir, 'plugins', 'cedarloom', 'core'), { recursive: true });
   writeFileSync(join(marketDir, 'plugins', 'cedarloom', 'core', 'skills-version.json'), JSON.stringify({
     package: '@cedarloom/skills',
-    version: '0.3.1',
-    constraint: '~0.3.1',
+    version: '0.5.1',
+    constraint: '~0.5.1',
     repo: 'CedarLoom/skills',
     marketplace: 'cedarloom-skills',
-    bundle: 'cl',
+    bundle: 'cedarloom-skills',
     skills: ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'shape', 'spec'],
   }));
   writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({
@@ -3435,9 +3543,9 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   const updatedBump = cli.env(envClean)('update');
   assert.equal(updatedBump.status, 0, updatedBump.stderr);
   const bumpLog = readFileSync(calls, 'utf8').trim().split('\n');
-  assert.ok(bumpLog.indexOf(`claude plugin marketplace add CedarLoom/cedarloom#v${VERSION}`) < bumpLog.indexOf('claude plugin marketplace add CedarLoom/skills#v0.3.1'));
-  assert.ok(bumpLog.indexOf('claude plugin marketplace add CedarLoom/skills#v0.3.1') < bumpLog.indexOf('claude plugin update cedarloom@cedarloom --scope user'));
-  assert.ok(bumpLog.includes('claude plugin update cl@cedarloom-skills --scope user'));
+  assert.ok(bumpLog.indexOf(`claude plugin marketplace add CedarLoom/cedarloom#v${VERSION}`) < bumpLog.indexOf('claude plugin marketplace add CedarLoom/skills#v0.5.1'));
+  assert.ok(bumpLog.indexOf('claude plugin marketplace add CedarLoom/skills#v0.5.1') < bumpLog.indexOf('claude plugin update cedarloom@cedarloom --scope user'));
+  assert.ok(bumpLog.includes('claude plugin update cedarloom-skills@cedarloom-skills --scope user'));
   assert.ok(!bumpLog.some((l) => l.startsWith('copilot ')));
 });
 

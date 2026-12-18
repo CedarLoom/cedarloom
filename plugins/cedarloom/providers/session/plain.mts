@@ -32,7 +32,7 @@ import { apiBase, appSync, mintInChild, normalizeHost } from '../repository/gith
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 import { VERDICTS } from '../../core/verdict.mts';
-import { POINT_FILES } from '../../core/point-step.mts';
+import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 
 // A worker's job names its agent, the sandbox it runs in and the cswap account slot when isolated; a regenerate job runs regenerate.mts and no agent (script).
 // app: the owner/repo a GitHub App's token was minted for at the start, which a continue mints for alone.
@@ -1169,7 +1169,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
 function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   let account: string | undefined;
-  const excluded = [RESULT, BRIEF, VERDICTS, POINT_FILES];
+  const excluded = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief }) => {
     refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(program(agent(worker.agent).program), inBox(worker, boxed?.box), dir);

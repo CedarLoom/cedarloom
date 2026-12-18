@@ -2,9 +2,10 @@
 // container, the TypeScript check, and the plugin and CLI tests.
 // It prints one line per step, the tail of a failed step's output (in CI each step's whole output), and exits 1 on a failure.
 // actionlint, REUSE and zizmor run in checks.yml only.
-// Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli]
-//   --changed <base>  the core group, and the plugin and CLI tests only when the change since the merge base with <base>
-//                     (commits, uncommitted and untracked files) touches their area.
+// Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract]
+//   --changed <base>  the core group, and the plugin and CLI tests and the CLI contract only when the change since the merge base
+//                     with <base> (commits, uncommitted and untracked files) touches their area; the contract's bump check compares
+//                     with <base>, else with origin/main.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of checks.yml runs.
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
@@ -29,6 +30,8 @@ function tests(...dirs) {
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
   return { argv: node(...testEnv, '--test-reporter=spec', ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
 }
+
+const { values } = parseArgs({ options: { changed: { type: 'string' }, only: { type: 'string' } } });
 
 /** @type {Record<string, [string, unknown[]][]>} */
 const GROUPS = {
@@ -77,11 +80,15 @@ const GROUPS = {
   )]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
   cli: [['CLI tests', [tests('cli/test')]]],
+  // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits its schema, and a schema change bumps
+  // the contract version.
+  contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
 };
 // The area of each test group, as path prefixes; the core group always runs.
 const AREAS = {
-  plugin: ['plugins/', 'extensions/', '.github/scripts/plugin-test-env.mjs'],
-  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs'],
+  plugin: ['plugins/', 'extensions/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
+  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
+  contract: ['cli/', 'plugins/', '.github/scripts/contract', '.github/scripts/main.mjs', 'package.json', 'pnpm-lock.yaml', '.github/scripts/plugin-test-env.mjs', '.github/scripts/ts-strip-cache.mjs'],
 };
 
 function fail(message) {
@@ -119,7 +126,6 @@ function run(commands, out) {
   return { ok: true, text };
 }
 
-const { values } = parseArgs({ options: { changed: { type: 'string' }, only: { type: 'string' } } });
 if (values.only !== undefined && !Object.hasOwn(GROUPS, values.only)) fail(`--only takes one of ${Object.keys(GROUPS).join(', ')}`);
 const files = values.changed === undefined ? null : changedFiles(values.changed);
 let failed = false;

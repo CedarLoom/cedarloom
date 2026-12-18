@@ -89,12 +89,13 @@ function write(c: Command | Command[], planned?: Buffer | null) {
   // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, through a
   // temporary file that must not exist yet, so a link the clone holds there is never followed.
   let target = file;
-  if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
+  if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true, mode: 0o700 }); }
   // config set and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
-  // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private.
+  // The new file keeps that mode too, so a config the user made private (it can hold tokens and a signing key) stays private; a
+  // user config written for the first time is the user's alone, in a folder created for them alone.
   const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
   if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
-  replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode);
+  replaceFile(`${target}.tmp`, target, next, scope === 'project', old?.mode ?? (scope === 'project' ? undefined : 0o600));
   console.log(`written: ${file}`);
   if (backup) console.log(`backup: ${backup}`);
   wake();
@@ -120,11 +121,11 @@ function replaceFile(temporary: string, target: string, data: string | Buffer, e
   }
 }
 
-// Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll. quiet: no line on
-// stdout, which a --json answer holds alone.
-function wake(quiet = false) {
+// Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
+// log: where its line goes, stderr beside a --json answer.
+function wake(log = console.log) {
   if (!pluginInstall()) return;
-  try { const state = String(watcher('poll')['watcher']); if (!quiet) console.log(`watcher: ${state}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
+  try { log(`watcher: ${String(watcher('poll')['watcher'])}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
 }
 
 // Whether the user answers yes in the terminal.
@@ -314,9 +315,9 @@ const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(proc
 // The counts: when they were read, the jobs list shows running, the owner's open steps and the next start.
 type Counts = { at: string; running: number; steps: number; next: string | null };
 
-// The counts read live, and with print their count line. Counts with a step that was not read replace no earlier ones, which then
-// show their age.
-async function liveCounts(print: boolean): Promise<Counts> {
+// The counts read live, and with print their count line; null when a step was not read, as they then undercount. Such counts replace
+// no earlier ones, which then show their age.
+async function liveCounts(print: boolean): Promise<Counts | null> {
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
   const steps = await openSteps((text) => { notRead += 1; warn(text); });
@@ -330,7 +331,7 @@ async function liveCounts(print: boolean): Promise<Counts> {
   else renameSync(own, file);
   if (line && line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
   if (line) process.stdout.write(line.stdout);
-  return summary;
+  return notRead ? null : summary;
 }
 
 // The stored counts while they are younger than STATUS_TTL by their own time, not the file's, which statusline moves when it starts a
@@ -504,7 +505,7 @@ function take(task: string, json: boolean, open: boolean) {
   const at = out.worktree ? `its worktree is ${out.worktree}` : 'its provider names no worktree';
   if (json) console.log(JSON.stringify(out));
   else console.log(`${task}: job ${out.job} taken, its worker stopped; ${at}, yours until \`cedarloom handback ${task}\``);
-  wake(json);
+  wake(json ? console.error : console.log);
   if (!open) return;
   // Under --json, stdout holds the JSON alone.
   if (!out.session?.open) return (json ? console.error : console.log)(`${task}: no session link from its session provider to open; ${at}`);
@@ -518,7 +519,22 @@ function handback(c: Extract<Command, { name: 'handback' }>) {
   const out = watcher<{ task: string; released: true; pushed?: string; reset?: string; branch?: string }>('handback', c.task, ...(c.push ? ['--push'] : []), ...(c.discard ? ['--discard'] : []), ...(c.stage === undefined ? [] : [`--stage=${c.stage}`]), ...(c.summary === undefined ? [] : [`--summary=${c.summary}`]));
   if (c.json) console.log(JSON.stringify(out));
   else console.log(`${c.task}: handed back${out.pushed ? `, ${out.pushed.slice(0, 7)} pushed to ${out.branch}` : out.reset ? `, its worktree reset to ${out.reset.slice(0, 7)} of origin's ${out.branch}` : ''}; the watcher goes on with it from its next poll${c.stage ? ` at ${c.stage}` : ''}`);
-  wake(c.json);
+  wake(c.json ? console.error : console.log);
+}
+
+// Resolves a task's open owner gate through the watcher's gate command and wakes the watcher, so its next poll merges an approved
+// pull request. A refusal exits 2.
+function gate(args: string[], json: boolean) {
+  let out: { task: string; pr: number; head: string; decision: string };
+  try {
+    out = watcher('gate', ...args);
+  } catch (e) {
+    console.error((e as Error).message.trim());
+    process.exitCode = 2;
+    return;
+  }
+  console.log(json ? JSON.stringify(out) : `${out.task}: owner gate of #${out.pr} ${out.decision} at ${out.head}`);
+  wake(json ? console.error : console.log);
 }
 
 // Ends one task's running or waiting job without stopping other workers, records it in tasks.jsonl, and wakes the watcher.
@@ -651,7 +667,9 @@ async function update() {
   const newerWaiting = latest !== null && below(versionOf(version)!, versionOf(latest)!);
   const allAtNpm = VERSION === version && hosts.every((h) => installOf(h)?.version === version);
   if (newerWaiting && allAtNpm) {
-    console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); nothing installed`);
+    // The command stays at npm's version: the app follows the commands its range reads.
+    updateApp(npm, npmGlobalFolder(npm), VERSION);
+    console.log(`v${latest} waits for npm (${PACKAGE} on npm is ${version}); the plugins and the command stay at ${version}`);
     return;
   }
   // Preflight every target host CLI before changing anything, so a missing program never leaves hosts drifted.
@@ -751,7 +769,8 @@ async function update() {
       if (out.status !== 0) throw new Error(`${PLUGIN_AGENTS[host].program} plugin install ${url} failed`);
     }
   }
-  updateCommand(npm, version);
+  const global = npmGlobalFolder(npm);
+  updateApp(npm, global, updateCommand(npm, version, global));
   const copilotBin = onPath('copilot');
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
@@ -792,23 +811,73 @@ function ended(message: string) {
   return false;
 }
 const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
+// The CedarLoom app's npm package, which update keeps current where it is installed globally.
+const APP = '@cedarloom/app';
 
-// Installs this command at the published npm version when it came from npm's global folder, else names the command to run.
-// Neither failure stops the update: the watcher still restarts.
-function updateCommand(npm: string, version: string) {
-  if (version === VERSION) return;
-  const install = ['install', '--global', `${PACKAGE}@${version}`];
+// npm's global folder, empty when npm does not name one.
+function npmGlobalFolder(npm: string) {
   const root = run(npm, ['root', '--global'], LIMITS);
-  const folder = root.status === 0 ? join(root.stdout.trim(), PACKAGE) : '';
+  const folder = root.stdout.trim();
+  return root.status === 0 && isAbsolute(folder) ? folder : '';
+}
+
+// Installs this command at the published npm version when it came from npm's global folder, else names the command to run; returns the
+// version the command is at after it. Neither failure stops the update: the watcher still restarts.
+function updateCommand(npm: string, version: string, global: string): string {
+  if (version === VERSION) return version;
+  const install = ['install', '--global', `${PACKAGE}@${version}`];
+  const folder = global && join(global, PACKAGE);
   // A registry install leaves a folder there; npm link and a folder install leave a link, which an install would replace.
-  const fromNpm = isAbsolute(folder) && lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() === false && real(folder) === real(fileURLToPath(new URL('..', import.meta.url)));
+  const fromNpm = folder !== '' && lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() === false && real(folder) === real(fileURLToPath(new URL('..', import.meta.url)));
   if (!fromNpm) {
-    return console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; to update it: npm ${install.join(' ')}`);
+    console.log(`the cedarloom command ${VERSION} did not come from npm's global folder and stays as it is; to update it: npm ${install.join(' ')}`);
+    return VERSION;
   }
   const out = run(npm, install, NPM_LIMITS);
-  if (out.status === 0) return console.log(`the cedarloom command: updated to ${version}`);
-  if (/\bETARGET\b/.test(out.stderr)) return warn(`the cedarloom command stays at ${VERSION}: npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release; then run: cedarloom update`);
-  warn(`the cedarloom command stays at ${VERSION}: npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
+  if (out.status === 0) {
+    console.log(`the cedarloom command: updated to ${version}`);
+    return version;
+  }
+  if (/\bETARGET\b/.test(out.stderr)) warn(`the cedarloom command stays at ${VERSION}: npm does not serve ${PACKAGE}@${version} yet, it does a few minutes after the release; then run: cedarloom update`);
+  else warn(`the cedarloom command stays at ${VERSION}: npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
+  return VERSION;
+}
+// The newest app version on npm whose range of cedarloom commands it reads, `cedarloom.cli` (`>=x.y.z`, or `>=x.y.z <a.b.c`) in its
+// package.json, holds command; null when none does. A version without that range holds none. The range `>=0.0.0` leaves out
+// prereleases, and `name` beside the fields keeps each row an object: npm reads `@*` as the latest version only, and prints bare
+// versions when the first row holds no other field.
+function fittingApp(npm: string, command: string): string | null {
+  const out = run(npm, ['view', `${APP}@>=0.0.0`, 'name', 'version', 'cedarloom', '--json'], NPM_LIMITS);
+  if (out.status !== 0) throw new Error(`npm view ${APP} failed: ${printable(out.stderr.split('\n')[0] ?? '')}`);
+  const read = JSON.parse(out.stdout) as unknown;
+  const rows = (Array.isArray(read) ? read : [read]) as { version?: unknown; cedarloom?: { cli?: unknown } }[];
+  const held = versionOf(command)!;
+  let newest: string | null = null;
+  for (const { version, cedarloom } of rows) {
+    const [, from, until] = /^>=(\d+\.\d+\.\d+)(?: <(\d+\.\d+\.\d+))?$/.exec(String(cedarloom?.cli ?? '')) ?? [];
+    if (typeof version !== 'string' || from === undefined || below(held, versionOf(from)!) || (until !== undefined && !below(held, versionOf(until)!))) continue;
+    if (newest === null || below(versionOf(newest)!, versionOf(version)!)) newest = version;
+  }
+  return newest;
+}
+// Installs, where npm's global folder holds a registry install of the CedarLoom app, the newest app version whose range holds command,
+// the cedarloom version installed after this update, so the app reads the JSON contract that command prints (cli/README.md#json-contract).
+// A linked app is named with its npm command and stays; a missing one is not installed. A failure warns, and the update goes on.
+function updateApp(npm: string, global: string, command: string) {
+  const folder = global && join(global, APP);
+  const found = folder === '' ? undefined : lstatSync(folder, { throwIfNoEntry: false });
+  if (!found) return;
+  if (!found.isDirectory()) return console.log(`${APP} in npm's global folder is a link and stays as it is`);
+  let target: string | null;
+  try { target = fittingApp(npm, command); } catch (e) { return warn(`${APP} stays as it is: ${(e as Error).message}`); }
+  if (target === null) return console.log(`${APP} stays as it is: no version on npm names cedarloom ${command} in its range of commands it reads`);
+  const install = ['install', '--global', `${APP}@${target}`];
+  const version = () => (readJson(join(folder, 'package.json')) as { version?: unknown } | undefined)?.version;
+  const before = version();
+  if (before === target) return console.log(`${APP}: ${target}, the newest that reads cedarloom ${command}`);
+  const out = run(npm, install, NPM_LIMITS);
+  if (out.status !== 0) return warn(`${APP} stays at ${String(before)}: npm ${install.join(' ')} failed:\n${out.stderr.split('\n').map(printable).join('\n')}`);
+  console.log(`${APP}: ${String(before)} to ${String(version())}, the newest that reads cedarloom ${command}; restart a running app to use it`);
 }
 // A row of the watcher's clean --dry-run: one job folder and what the daily cleanup would do with it.
 type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: string; reason: string };
@@ -1138,6 +1207,7 @@ async function main(c: Command) {
     case 'cap': return cap(c.task, c.value);
     case 'take': return take(c.task, c.json, c.open);
     case 'handback': return handback(c);
+    case 'gate': return gate(c.args, c.json === true);
     case 'cancel': return cancel(c.task);
     case 'ready': return ready(c.issue);
     case 'answer': return answer(c);
@@ -1272,10 +1342,14 @@ async function main(c: Command) {
       return;
     }
     case 'capabilities': {
-      const out = run(process.execPath, [loaderPath(), process.cwd(), '--capabilities'], { stdio: 'inherit', timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true });
+      const out = run(process.execPath, [loaderPath(), process.cwd(), '--capabilities'], { stdio: ['ignore', 'pipe', 'inherit'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true });
+      // The loader's own stderr is inherited; run() fills it only when the loader did not run or was stopped at the timeout.
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
-      return;
+      if (out.status !== 0) return process.stdout.write(out.stdout);
+      // The contract version of the --json documents this command prints, which readers check (cli/README.md).
+      const contract: unknown = JSON.parse(readFileSync(new URL('../contract/contract.json', import.meta.url), 'utf8'));
+      return console.log(JSON.stringify({ ...(JSON.parse(out.stdout) as object), contract }, null, 2));
     }
     case 'config compare': return console.log(JSON.stringify({ rows: (await compare()).rows }, null, 2));
     case 'setup': return setupCommand(c);

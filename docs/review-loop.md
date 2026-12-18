@@ -23,7 +23,7 @@ The flows themselves: [Risk classes and flows](workflow.md).
    - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. On the agents that have one ([Agents](plugins/index.md#agents)), its pass over the code is the built-in code review at level `high`, with a security review for a critical change only; it makes no second pass of its own unless its brief asks for one, as a critical brief does for security. Without an `origin` remote and no range in the brief, it skips the built-in review and makes the pass itself. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. An agent without the plugin's agents briefs a general subagent with the agent's lines.
    - Any other reviewer runs its run line in a new, empty temporary folder that holds the brief and then the diff in `review.txt`. The session runs all of them in one call, `review.mts run`, in the same turn as the subagents ([Reviewers](plugins/index.md#reviewers)). A `command` reviewer's run line pipes `review.txt` into `sh -c` with the command. A Claude Code or Codex candidate's run line gets `review.txt` as its stdin; an Antigravity one reads the file. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
 3. **Cannot run**: a reviewer whose tool is missing or logged out, or whose run exits non-zero or ends without a review, hands over to the next candidate of its grade or list (`review.mts run` again with `--skip '<its candidate>'`, its name as the call printed it, or `--skip <its agent>` for an unnamed default review agent or the whole agent), and the report names the reviewer, its error and who took over. Critical work, or a reviewer with no candidate left, stops the flow: the session asks, naming the reviewer and its error. An unattended worker writes that as its question ([result file](providers/session.md#result-file)).
-   - A vendor at its usage limit never blocks: its candidate hands over to the next one, and a reviewer with none left runs no review. The flow goes on with the reviews that ran, and the pull request body names each skipped reviewer and its reset time.
+   - A vendor at its usage limit, or a model its agent refuses at run time, never blocks: its candidate hands over to the next one, and a reviewer with none left runs no review. The flow goes on with the reviews that ran, and the pull request body names each skipped reviewer and its reason.
 4. **Void**: a review whose context was compacted reports itself void. It reruns as parts, one fresh reviewer per part.
 
 Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude ([Model map](plugins/index.md#model-map)).
@@ -91,7 +91,7 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - A recheck whose context was compacted reports itself void.
 - A verdict or finding it did not verify by running or reading the code carries a confidence.
 - The recheck runs on the verifier ([Model map](plugins/index.md#model-map)).
-- A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
+- With `merge` on, a watcher build worker on elevated or critical work skips this loop: the watcher's review follow-up reviews its pull request once the checks are green. A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model, only on a pull request no review follow-up covers; a critical fix runs the critical flow instead ([Follow-ups](watcher/follow-ups.md#follow-ups)).
 
 ## Verdict freshness
 
@@ -138,4 +138,4 @@ Fails when: a reviewer's login is missing from `trustedAuthors` and `reviewBots.
 - The session reads, answers and resolves review threads through one script ([Review threads](plugins/github.md#review-threads)).
 - It resolves a review bot's thread once it is fixed (the reply names the commit) or answered (the reply gives the evidence).
 - A person's thread stays open for that person.
-- Each reply ends with the agent line, since sessions post under the owner's login.
+- Each reply ends with the agent line, since sessions post under the owner's login. A reply the user dictates goes out without it, through `gh` rather than `threads.mts reply`.

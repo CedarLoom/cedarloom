@@ -15,10 +15,10 @@ const plugin = join(root, 'plugins/cedarloom');
 // Each agent's command prefixes, tools and built-in commands, as PCRE and JavaScript patterns. OpenCode's tools are common words, so
 // they count in code form before "tool"; Antigravity's bare slash commands cannot be told from a path.
 export const NAMES = {
-  claude: ['/cedarloom:', '/cl:', 'AskUserQuestion', 'EnterPlanMode', '/code-review', '/security-review', '/skill-doctor', '/output-style', '(?<![\\w.-])/(?:clear|compact)\\b'],
-  codex: ['\\$cedarloom:', '\\$cl:'],
+  claude: ['/cedarloom:', '/cedarloom-skills:', 'AskUserQuestion', 'EnterPlanMode', '/code-review', '/security-review', '/skill-doctor', '/output-style', '(?<![\\w.-])/(?:clear|compact)\\b'],
+  codex: ['\\$cedarloom:', '\\$cedarloom-skills:'],
   antigravity: ['ask_question', 'run_command', 'invoke_subagent', 'search_web'],
-  opencode: ['@cedarloom-', '@cl-', '`(?:question|shell|subagent|skill|webfetch|websearch)` tool'],
+  opencode: ['@cedarloom-', '@cedarloom-skills-', '`(?:question|shell|subagent|skill|webfetch|websearch)` tool'],
 };
 
 // The files only one agent loads, from the plugin folder.

@@ -1,5 +1,5 @@
 interface:
   display_name: "Setup"
-  short_description: "CedarLoom config, watcher, AGENTS.md, devcontainer"
+  short_description: "Guided setup: config, sandbox, rules, AGENTS.md"
 policy:
   allow_implicit_invocation: false

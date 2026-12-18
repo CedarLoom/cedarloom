@@ -1,0 +1,145 @@
+// The CLI's JSON contract (cli/README.md#json-contract): each --json document the CLI prints on a test state fits its schema in
+// cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a running job with its run journal, a recorded artifact and its pull request's owner gate, a choice,
+// two proposals and log lines, written in the watcher's formats; GitHub answers through a faked provider and a fake gh. Each command runs in a clone of
+// acme/widget.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import { fakeHost, released, setup } from '../../cli/test/fixtures.mjs';
+
+const CONTRACT = new URL('../../cli/contract/', import.meta.url);
+const ajv = new Ajv2020({ allErrors: true });
+addFormats(ajv);
+const schema = (name) => ajv.compile(JSON.parse(readFileSync(new URL(`${name}.schema.json`, CONTRACT), 'utf8')));
+
+// Times within the last day, so every window of a day or more holds them.
+const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const REPO = 'acme/widget';
+const tokens = [{ agent: 'claude', model: 'm', account: null, subagent: false, reviewer: false, input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }];
+const claimed = (issue, at) => ({ event: 'claimed', at, repo: REPO, issue, pr: null });
+const ended = (issue, job, start, exitAt, outcome) => ({ event: 'ended', at: exitAt, repo: REPO, issue, pr: null, job, kind: 'build', start, exitAt, active: 30, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: 'high', tokens, sessions: ['s1'], calls: { failed: 0, repeated: 0 }, version: '0.0.0' });
+const merged = (issue, pr, opened, at) => ({ event: 'closed', at, repo: REPO, issue, pr, state: 'merged', pushed: opened, opened, ci: [{ start: opened, end: at, result: 'green' }], reviews: [{ start: opened, end: at, findings: { blocking: 0, important: 1, minor: 0 } }], questions: 0, owner: [], mergeCommit: 'a'.repeat(40) });
+
+const { home, cli: inHome } = setup(JSON.stringify({ features: { bench: true, judge: true, kaizen: true }, watch: { repos: { [REPO]: {} } } }));
+const clone = join(home, 'widget');
+execFileSync('git', ['init', '-q', clone]);
+execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`]);
+process.chdir(clone);
+// gh answers the issue query of bench add (issue 1, closed by its merged pull request) and files a proposal as issue 90.
+const bin = join(home, 'bin');
+mkdirSync(bin);
+const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S', closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } };
+writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+if (process.argv[2] === 'issue' && process.argv[3] === 'create') { console.log('https://github.com/${REPO}/issues/90'); process.exit(0); }
+const query = process.argv.find((a) => a.startsWith('query='))?.slice(6) ?? '';
+const repository = { nameWithOwner: ${JSON.stringify(REPO)} };
+for (const [, n] of query.matchAll(/i(\\d+): issue/g)) repository['i' + n] = n === '1' ? ${JSON.stringify(issue)} : null;
+console.log(JSON.stringify({ data: { repository } }));
+`, { mode: 0o755 });
+// Offline: a fetch of CedarLoom's latest release answers v0.0.0, any other fetch fails.
+const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}`, ...released(home, 'v0.0.0', true) });
+const watcher = join(home, 'state', 'cedarloom', 'watcher');
+mkdirSync(watcher, { recursive: true });
+const jsonl = (rows) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
+  claimed(1, ago(20)), ended(1, 'b1', ago(20), ago(19), null), merged(1, 10, ago(19), ago(18)),
+  claimed(2, ago(12)), ended(2, 'b2', ago(12), ago(11), 'failed'),
+  claimed(3, ago(2)),
+]));
+writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
+writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'routine' }]));
+// Run b3's journal, as the watcher writes it (core/journal.mts): started, with its build step running, a review verdict and the build's recorded result.
+mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
+writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
+  { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
+  { seq: 2, at: ago(2), event: 'step.started', step: 'build', kind: 'agent' },
+  { seq: 3, at: ago(1), event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'c'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'r1' },
+  { seq: 4, at: ago(1), event: 'artifact.recorded', id: 'art-b3-result', name: 'result.json', kind: 'result', sha256: 'e'.repeat(64), bytes: 18, path: `artifacts/${'e'.repeat(64)}-result.json`, step: 'build' },
+]), { mode: 0o600 });
+// The gate run of b3's pull request (watcher/run-journal.mts ownerGate): no step, an open owner gate at its head.
+const head = 'd'.repeat(40);
+mkdirSync(join(watcher, 'runs', 'b3.gate'), { recursive: true, mode: 0o700 });
+writeFileSync(join(watcher, 'runs', 'b3.gate', 'journal.jsonl'), jsonl([
+  { seq: 1, at: ago(1), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: 30, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3' },
+  { seq: 2, at: ago(1), event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head, summary: 'Waits for the owner.' },
+]), { mode: 0o600 });
+writeFileSync(join(watcher, 'watcher.log'), [`${ago(3)} info ${REPO}#3: claimed`, `${ago(1)} warn ${REPO}#2: checks red`].join('\n') + '\n');
+const input = join(home, 'proposals.json');
+writeFileSync(input, JSON.stringify({ repo: REPO, proposals: [4, 6].map((n) => ({ title: `Merge #${n} and #${n + 1}`, issues: [n, n + 1], why: 'One change.', impact: 'Less triage.', evidence: 'src/a.ts:1', removal: false, body: 'Merge them.' })) }));
+const proposed = cli('backlog', 'propose', input);
+assert.equal(proposed.status, 0, proposed.stderr);
+// The id of an open proposal: proposals file and dismiss each take one.
+const proposal = () => JSON.parse(cli('proposals', 'list', '--json').stdout).proposals.find((p) => p.status === 'open').id;
+
+// GitHub through the provider: a default branch without cedarloom.json; any other call fails, as offline.
+fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));
+
+// Each schema with the command line whose document it describes, and its exit status: 1 where a GitHub read fails offline and the
+// command prints the rest (todo, overview, status), or a check fails (doctor).
+/** @type {[string, () => string[], number?][]} */
+const DOCUMENTS = [
+  ['capabilities', () => ['capabilities', '--json']],
+  ['config-show', () => ['config', 'show', '--json']],
+  ['config-schema', () => ['config', 'schema', '--json']],
+  ['config-compare', () => ['config', 'compare']],
+  ['todo', () => ['todo', '--json'], 1],
+  ['overview', () => ['overview', '--json', '--since', '7d'], 1],
+  ['list', () => ['list', '--json']],
+  ['queue', () => ['queue', '--json']],
+  ['tasks', () => ['tasks', '--json', '--since', '7d']],
+  ['scores', () => ['scores', '--json', '--since', '7d']],
+  ['score-dry-run', () => ['score', `${REPO}#1`, '--dry-run', '--json']],
+  ['improvements', () => ['improvements', '--json', '--since', '7d']],
+  ['proposals-list', () => ['proposals', 'list', '--json']],
+  ['proposals-file', () => ['proposals', 'file', proposal(), '--json']],
+  ['proposals-dismiss', () => ['proposals', 'dismiss', proposal(), '--json']],
+  ['mishaps', () => ['mishaps', '--json']],
+  ['measures', () => ['measures', '--json', '--since', '7d']],
+  ['measures-by', () => ['measures', '--json', '--since', '7d', '--by', 'day']],
+  ['measures-rows', () => ['measures', '--json', '--since', '7d', '--rows']],
+  ['report', () => ['report', '--json', '--since', '7d']],
+  ['doctor', () => ['doctor', '--json'], 1],
+  ['usage', () => ['usage', '--json']],
+  ['status', () => ['status', '--json'], 1],
+  ['resources', () => ['resources', '--json']],
+  ['resources-since', () => ['resources', '--json', '--since', '24h']],
+  ['watch-list', () => ['watch', 'list', '--json']],
+  ['logs', () => ['logs', '--json', '--since', '7d', '--level', 'info', '-n', '50']],
+  ['choices', () => ['choices', '--json', '--since', '7d']],
+  ['bench-list', () => ['bench', 'list', '--json']],
+  ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
+  ['ext-list', () => ['ext', 'list', '--json']],
+  ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
+  ['run-list', () => ['run', 'list', '--json']],
+  ['run-show', () => ['run', 'show', 'b3', '--json']],
+];
+
+test('contract: every schema in cli/contract/ has a document checked here', () => {
+  const schemas = readdirSync(CONTRACT).filter((f) => f.endsWith('.schema.json')).map((f) => f.slice(0, -'.schema.json'.length));
+  assert.deepEqual(new Set(DOCUMENTS.map(([name]) => name)), new Set(schemas));
+});
+
+for (const [name, args, status = 0] of DOCUMENTS) {
+  test(`contract: ${name} fits its schema`, () => {
+    const argv = args();
+    const out = cli(...argv);
+    assert.equal(out.status, status, `cedarloom ${argv.join(' ')}: ${out.stderr}`);
+    assert.notEqual(out.stdout, '', `cedarloom ${argv.join(' ')} printed nothing: ${out.stderr}`);
+    const fits = schema(name);
+    assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
+    // An unreadable journal still fits, with no run, gate or verdict in it to check.
+    if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['b3.gate', 'routine', null, [`owner-${head}`]]]);
+    if (name === 'run-show') {
+      const { state } = JSON.parse(out.stdout);
+      assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);
+      // The schema holds the artifacts readers read: one whose bytes are text fails it.
+      assert.equal(fits({ state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, bytes: String(a.bytes) })) } }), false);
+      // An id follows the run id pattern the app's artifact query takes: one that starts with '-' fails it.
+      assert.equal(fits({ state: { ...state, artifacts: state.artifacts.map((a) => ({ ...a, id: '-a' })) } }), false);
+    }
+  });
+}

@@ -27,12 +27,11 @@ export const MERGE_RISK_FORM = `five lines, in this order, each \`<label>: <rati
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING = /^#{1,6}[ \t]+(.*?)[ \t#]*$/;
 
-// The merge risk lines of a body: the lines of its last Merge risk section (a heading outside code; HTML comments left out until none
-// is left, an unclosed one to the end, as GitHub hides it), each with or without a list marker; their grade, the highest rating; or
-// why they do not count: no section, or not the five lines in order.
+// The lines of a body's last Merge risk section (a heading outside code; HTML comments left out until none is left, an unclosed one
+// to the end, as GitHub hides it), each trimmed and without its list marker; null without one.
 // A fence closes only with its own character, at least as long, and a backtick fence opens only without a backtick after it, as
 // CommonMark reads them, so no text in code hides or forms a section.
-export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { problem: string } {
+export function riskSection(body: string): string[] | null {
   let text = body.replace(/\r\n?/g, '\n');
   for (let before = ''; before !== text;) { before = text; text = text.replace(/<!--[\s\S]*?(?:-->|$)/g, ''); }
   const lines = text.split('\n');
@@ -56,7 +55,14 @@ export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { p
     }
     if (inside && line.trim()) section.push(line.trim().replace(/^(?:[-*+]|\d+[.)])[ \t]+/, ''));
   }
-  if (!found) return { problem: `no ## ${MERGE_RISK} section` };
+  return found ? section : null;
+}
+
+// The merge risk lines of a body (riskSection); their grade, the highest rating; or why they do not count: no section, or not the
+// five lines in order.
+export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { problem: string } {
+  const section = riskSection(body);
+  if (section === null) return { problem: `no ## ${MERGE_RISK} section` };
   if (section.length !== LINES.length) return { problem: `${MERGE_RISK}: ${section.length} lines, not ${LINES.length}` };
   const grades: Grade[] = [];
   for (const [i, [label, ratings]] of LINES.entries()) {

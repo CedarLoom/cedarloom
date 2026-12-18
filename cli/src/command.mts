@@ -40,6 +40,9 @@ export const USAGE = `usage: cedarloom <command>
                                    head, merge starts no follow-up and leaves the pull request to the merge checks; --summary
                                    records what you did
   cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others
+  gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]
+                                   resolve the open owner gate of a task's pull request at its current head; refused when a
+                                   worker of the task ran without a sandbox
   poll                             wake the watcher for a poll now
   clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
                                    with its age, size, verdict and reason, and changes nothing
@@ -75,7 +78,7 @@ export const USAGE = `usage: cedarloom <command>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
-  capabilities --json              verify an installed CedarLoom plugin and print its version, active features, providers and active skills as JSON, with zero network or model calls
+  capabilities --json              verify an installed CedarLoom plugin and print its version, JSON contract version, active features, providers and active skills as JSON, with zero network or model calls
   setup [<path>] [--yes] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
@@ -169,6 +172,11 @@ export const USAGE = `usage: cedarloom <command>
   flow save <file> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
   run show <runId> [--json]        print a run of the watcher's run journal: its state and, with --json, its events
+  run list [--since <t>] [--json]  each open run of the watcher, and each that ended since then (m, h, d or a date), as its state:
+                                   task, flow, current step, status, claim, verdicts and gates
+  run artifact <runId> <artifactId>
+                                   write the bytes of an artifact a run recorded, found by its ID; refused when the file is a link
+                                   or changed since
   --help | --version`;
 export type Command =
   | { name: 'stop' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
@@ -180,6 +188,7 @@ export type Command =
   | { name: 'take'; task: string; json: boolean; open: boolean }
   | { name: 'handback'; task: string; push: boolean; discard: boolean; json: boolean; summary?: string; stage?: string }
   | { name: 'cancel'; task: string }
+  | { name: 'gate'; args: string[]; json?: true }
   | { name: 'ready'; issue: string }
   | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
   | { name: 'ready-check'; file: string; redFirst: boolean }
@@ -239,6 +248,19 @@ function scoresArgs(first: 'scores' | 'improvements', argv: string[]): Command {
   }
   return c;
 }
+// gate: approve or reject, the task, then --head, --reason and --json, each once.
+function gateArgs(argv: string[]): Command {
+  const [verb = '', task = '', ...flags] = argv, args = [verb, task], seen = new Set<string>(), usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
+  if (!['approve', 'reject'].includes(verb) || !ISSUE.test(task)) throw new Usage(usage);
+  for (let i = 0; i < flags.length; i++) {
+    const flag = flags[i] ?? '', value = flags[i + 1];
+    if (seen.has(flag)) throw new Usage(`gate: ${flag} given twice`);
+    seen.add(flag);
+    if ((flag === '--head' || flag === '--reason') && value !== undefined && !value.startsWith('--')) args.push(flag, flags[++i] ?? '');
+    else if (flag !== '--json') throw new Usage(usage);
+  }
+  return { name: 'gate', args, ...(seen.has('--json') ? { json: true as const } : {}) };
+}
 // The command line, checked; throws Usage.
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
@@ -258,6 +280,7 @@ export function parse(argv: string[]): Command {
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
   if (first === 'answer') return answerArgs(argv.slice(1));
+  if (first === 'gate') return gateArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
     const flags = argv.slice(2);
@@ -751,11 +774,18 @@ function flowArgs(args: string[]): Command {
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 
-// run's arguments: show <runId> [--json], forwarded to the plugin's watcher/run-show.mts, which checks the run id.
+// run's arguments: show <runId> [--json], list [--since <t>] [--json] or artifact <runId> <artifactId>, forwarded to the plugin's
+// watcher/run-show.mts, which checks the run id and the time.
 function runArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
-  const [sub, id, ...rest] = args;
-  if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage('run show <runId> [--json]');
+  const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json] or run artifact <runId> <artifactId>';
+  if (sub === 'list') {
+    const json = args.at(-1) === '--json', flags = args.slice(1, json ? -1 : undefined);
+    if (flags.length && (flags.length !== 2 || flags[0] !== '--since' || flags[1]?.startsWith('-'))) throw new Usage(usage);
+    return { name: 'run', args };
+  }
+  if (sub === 'artifact' && id && !id.startsWith('-') && rest.length === 1 && !rest[0]?.startsWith('-')) return { name: 'run', args };
+  if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage(usage);
   return { name: 'run', args: ['show', id, ...rest] };
 }
 // issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.

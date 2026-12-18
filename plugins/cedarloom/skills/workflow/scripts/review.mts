@@ -16,10 +16,12 @@
 // or the one candidate named as this script prints it (codex gpt-x high), out of the pick, so the next candidate takes over from a
 // reviewer that could not run while a reviewer on another candidate of that agent keeps it; a reviewer with none left is refused. A
 // candidate whose run ends at its agent's usage limit, as the agent's own error record says (limitOf), is skipped the same way, and the
-// next one runs; one with none left after such skips runs no review and blocks nothing. Prints the path of review.txt, then each
-// reviewer's name, its exit code, and its review (else its output) and errors, each skipped candidate with its reset time, and last
-// one line naming every skipped candidate. Exit 1 when a reviewer exits non-zero, cannot start or, as an agent candidate, ends
-// without a review, other than at its usage limit; exit 2 on a usage error, a round flow.gates refuse, a brief it cannot read, a
+// next one runs; so is one whose agent does not offer its model at that moment, as its list of models leaves the model out before the
+// run or the agent refuses it in the run (unoffered), that candidate alone. One with none left
+// after such skips runs no review and blocks nothing. Prints the path of review.txt, then each reviewer's name, its exit code, and its
+// review (else its output) and errors, each skipped candidate with its reason (a limit's reset time), and last one line per reason
+// naming every candidate it skipped. Exit 1 when a reviewer exits non-zero, cannot start or, as an agent candidate, ends without a
+// review, other than at its usage limit or on a model not offered; exit 2 on a usage error, a round flow.gates refuse, a brief it cannot read, a
 // refused config, a failed diff, or a reviewer whose every candidate the sandbox leaves out (config.mts pickReviewer). The reviewers
 // run in the call's process group: stopping the group stops them.
 // verdict appends one reviewer's verdict on the branch to .cedarloom/verdicts.jsonl in the checkout (core/verdict.mts): void with --void
@@ -43,7 +45,7 @@ import { agent as providerOf, AGENTS, type Agent } from '../../../providers/agen
 import { RISKS, type Gate, type PointStep, type Risk } from '../../../core/flow.mts';
 import { appendTo, fileList, gitOut, keptOut, runStep, writePoint, type StepVerdict } from '../../../core/point-step.mts';
 import { readAccounts } from '../../../providers/accounts/run.mts';
-import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
+import { accountsMap, commandLabel, defaultModel, described, gitEnv, GRADES, listedModels, pickReviewer, Refused, resolveConfig, rowsOn, SANDBOXED_REVIEW, type Reviewer } from '../../../core/config.mts';
 import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
@@ -234,7 +236,9 @@ async function main(): Promise<number> {
   const risk = values.risk as Risk;
   // A base that starts with - would be read as an option of git diff.
   if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent) || !RISKS.includes(risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
-  const config = resolveConfig({ project: '.', listAgents: true });
+  // Without the check of each model against its agent's list: a review candidate whose model the list leaves out is skipped below, as
+  // one the agent refuses when it runs, and the reviewer goes on with its next candidate.
+  const config = resolveConfig({ project: '.' });
   const refused = refusal(risk, config.flow.gates[risk], Number(values.round), values['blocking-fixed']);
   if (refused) throw new Refused(refused);
   let text: string;
@@ -258,8 +262,31 @@ async function main(): Promise<number> {
   });
   const unknown = values.skip.find((s) => !(AGENTS as readonly string[]).includes(s) && !named.includes(s));
   if (unknown !== undefined) throw new Refused(`--skip ${unknown}: names no agent and no candidate of the ${risk} reviewers\n${USAGE}`);
-  // Every reviewer is planned before anything runs, so a refused one stops the call first.
-  const first = reviewers.map((r) => plan(r, agent, config.grades, values.skip, read, routed));
+  // A candidate on an agent whose list of models changes by itself (one that reads its own refusal of a model, unoffered) and leaves the
+  // candidate's model out is skipped before anything runs, the session agent's own candidates too; an unreadable list skips none.
+  // The lists are read once, here, before the reviewers start.
+  const unoffered: string[] = [];
+  const lists = new Map<Agent, string[] | undefined>();
+  for (const r of reviewers) {
+    if (!('candidates' in r)) continue;
+    for (const c of [...r.candidates, ...gradeRows(r, agent, config.grades, routed)]) {
+      if (!providerOf(c.agent).unoffered) continue;
+      if (!lists.has(c.agent)) lists.set(c.agent, listedModels(c.agent, process.env));
+      const list = lists.get(c.agent);
+      if (list !== undefined && !list.includes(c.model) && !unoffered.includes(described(c))) unoffered.push(described(c));
+    }
+  }
+  for (const name of unoffered) console.log(`== ${name}: skipped, its agent does not offer the model now`);
+  // Every reviewer is planned before anything runs, so a refused one stops the call first; one whose candidates are all skipped as not
+  // offered runs no review.
+  const first = reviewers.map((r) => {
+    try { return plan(r, agent, config.grades, [...values.skip, ...unoffered], read, routed); } catch (e) {
+      if (!(e instanceof Refused) || !unoffered.length) throw e;
+      plan(r, agent, config.grades, values.skip, read, routed);
+      console.log(`== ${'candidates' in r ? r.candidates.map(described).join(' or ') : commandLabel(r)}: no candidate left past the skipped ones: this reviewer runs no review`);
+      return null;
+    }
+  });
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
   writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });
@@ -268,21 +295,32 @@ async function main(): Promise<number> {
   for (const p of first) if (typeof p === 'string') subagent(p);
   const skipped: string[] = [];
   // Each reviewer prints as it ends, so a call stopped later keeps the reviews already done. One whose candidate ends at its usage
-  // limit goes on with its next candidate, which may be a review agent; with none left it blocks nothing.
+  // limit, or on a model its agent does not offer at that moment, goes on with its next candidate, which may be a review agent; with
+  // none left it blocks nothing.
   const ran = await Promise.all(reviewers.map(async (r, i) => {
-    const skip = [...values.skip];
-    for (let p = first[i] as Run | string; ;) {
-      if (typeof p === 'string') { if (p !== first[i]) subagent(p); return 0; }
+    const skip = [...values.skip, ...unoffered];
+    const planned = first[i];
+    if (planned === null || planned === undefined) return 0;
+    for (let p = planned; ;) {
+      if (typeof p === 'string') { if (p !== planned) subagent(p); return 0; }
       const run = await start(p, folder);
       const provider = p.agent && providerOf(p.agent);
       const limit = provider ? provider.limitOf(run.stdout, Date.now()) : null;
-      if (limit) {
-        console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);
-        skipped.push(`${run.name} (${resets(limit.resetsAt)})`);
-        skip.push(p.agent as Agent);
+      const gone = !limit && provider?.unoffered?.(run.stdout) === true;
+      if (limit || gone) {
+        if (limit) {
+          console.log(`== ${run.name}: skipped at its usage limit, ${resets(limit.resetsAt)}`);
+          skipped.push(`${run.name} (${resets(limit.resetsAt)})`);
+          skip.push(p.agent as Agent);
+        } else {
+          // Only this candidate: another model of the agent may still run.
+          console.log(`== ${run.name}: skipped, its agent does not offer the model now`);
+          unoffered.push(run.name);
+          skip.push(run.name);
+        }
         try { p = plan(r, agent, config.grades, skip, read, routed); } catch (e) {
           if (!(e instanceof Refused)) throw e;
-          console.log(`== ${run.name}: no candidate left past the usage limits: this reviewer runs no review`);
+          console.log(`== ${run.name}: no candidate left past the skipped ones: this reviewer runs no review`);
           return 0;
         }
         continue;
@@ -303,6 +341,7 @@ async function main(): Promise<number> {
     }
   }));
   if (skipped.length) console.log(`skipped at the usage limit: ${skipped.join('; ')}`);
+  if (unoffered.length) console.log(`skipped as its agent does not offer the model now: ${unoffered.join('; ')}`);
   return ran.every((code) => code === 0) ? 0 : 1;
 }
 

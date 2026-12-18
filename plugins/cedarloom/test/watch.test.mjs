@@ -6,11 +6,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
+import { superseded } from '../watcher/merge.mjs';
 import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, movedReviews, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
+import { workerBrief } from '../watcher/ready.mts';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { LABELS } from '../core/config.mts';
@@ -24,10 +26,26 @@ const run = (name, conclusion) => ({ name, workflow: 'ci', state: conclusion ? '
 const pr = (over = {}) => ({ number: 7, url: 'https://github.com/o/r/pull/7', headRefName: 'feat/x', headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', checks: [run('checks', 'SUCCESS')], author: { login: 'me' }, ...over });
 const trust = { writes: (login) => login === 'collab', trustedAuthors: ['rabbit[bot]'], reviewBots: ['rabbit[bot]'] };
 const say = (author, association, body, at, kind = 'comment', state) => ({ kind, author, association, body, at, ...(state ? { state } : {}) });
-const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], redHeads: [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
+const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [], trust, headDate: '2026-12-01T09:00:00Z', sessionEnd: null, running: false, waiting: false, needsOwner: { labelled: null, unlabelled: null }, resume: false, merge: true, defaultBranch: 'main', redFixes: [], redHeads: () => [], contains: () => true, self: 'me', codeOwners: [], fixBots: () => true, followUps: 2, labels: LABELS, ...over });
 const red = { checks: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
+
+test('watch: a run a newer run of its workflow follows on the same head starts no follow-up, as on CedarLoom/app#515; a red latest run still does', () => {
+  const at = (name, run, conclusion, startedAt) => ({ name, workflow: 'Checks', state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: '' });
+  const ciRun = (id, status, event = 'pull_request', headRepository = 'o/r') => ({ id, name: 'Checks', path: '.github/workflows/checks.yml', workflowId: 9, event, status, conclusion: null, attempt: 1, headSha: HEAD, headRepository, createdAt: '2026-12-17T18:10:24Z', updatedAt: '2026-12-17T18:10:24Z', url: '' });
+  // The cancelled run's jobs, and its summary job, which fails; the newer run waits minutes before its jobs show.
+  const old = [at('title', 50122702339, 'CANCELLED', '2026-12-17T18:10:27Z'), at('checks', 50122702339, 'FAILURE', '2026-12-17T18:15:30Z')];
+  const runs = (newer) => [ciRun(50122702339, 'completed'), newer];
+  const waiting = decide(pr({ checks: superseded(old, runs(ciRun(50122712798, 'queued')), 'o/r') }), ctx());
+  assert.notEqual(waiting.action, 'follow-up', JSON.stringify(waiting));
+  // A completed newer run that reported nothing, a push run, or a fork's run decides nothing: the old checks stay red.
+  for (const newer of [ciRun(50122712798, 'completed'), ciRun(50122712798, 'queued', 'push'), ciRun(50122712798, 'queued', 'pull_request', 'fork/r')])
+    assert.equal(decide(pr({ checks: superseded(old, runs(newer), 'o/r') }), ctx()).action, 'follow-up', JSON.stringify(newer));
+  // A failure on the latest run is red as before.
+  const failed = decide(pr({ checks: superseded([at('title', 50122712798, 'FAILURE', '2026-12-17T18:15:36Z')], runs(ciRun(50122712798, 'completed')), 'o/r') }), ctx());
+  assert.deepEqual([failed.action, failed.reasons?.[0]], ['follow-up', 'CI red: title']);
+});
 
 test('watch: a failed push-only run alone leaves merges going, and a failed pull request check still holds them', () => {
   const check = (name, workflow, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflow, state: 'completed', conclusion, runId: run, startedAt, completedAt: startedAt, url: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
@@ -150,10 +168,12 @@ test('watch: on a red default branch a pull request whose checks pass every chec
   // Anyone's green pull request whose head holds the red commit and that passes the failing check merges as the fix by its checks;
   // one that lacks it, only skips it, or whose head does not hold the red commit (its runs never tested it) waits.
   assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys)))), ['merge', 'checks', undefined]);
-  // Covering the failing checks takes no review gate off; the watcher's own fix job merges without verdicts.
+  // Covering the failing checks takes no review gate off, nor does being the watcher's own fix job: it merges once its verdicts are valid.
   const unreviewed = () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: 2 });
+  const reviewed = () => ({ standing: { valid: true, failed: false, recheck: null }, fixRounds: 2 });
   assert.equal(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys, { review: unreviewed }))).action, 'review');
-  assert.deepEqual(pick(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: unreviewed })))).slice(0, 2), ['merge', 'own']);
+  assert.equal(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: unreviewed }))).action, 'review');
+  assert.deepEqual(pick(decide(pr({ headRefName: 'cedarloom/red-bbbbbbb', ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, { review: reviewed, redHeads: () => [HEAD] })))), ['merge', 'own', true]);
   assert.deepEqual(pick(decide(pr(checks(run('build', 'SUCCESS'))), ctx(failing(keys)))), ['wait', undefined, undefined]);
   assert.deepEqual(pick(decide(pr(checks(run('unit', 'SKIPPED'))), ctx(failing(keys)))), ['wait', undefined, undefined]);
   assert.deepEqual(pick(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing(keys, { contains: () => false })))), ['wait', undefined, undefined]);
@@ -164,7 +184,7 @@ test('watch: on a red default branch a pull request whose checks pass every chec
   assert.equal(decide(pr(checks(run('unit', 'SUCCESS'))), ctx(failing([]))).action, 'wait');
   // The watcher's own fix job gets pass only at a head its own work left and when it passes the failing check; otherwise it merges as its own fix without it.
   const own = { headRefName: 'cedarloom/red-bbbbbbb' };
-  const left = { redHeads: [HEAD] };
+  const left = { redHeads: () => [HEAD] };
   assert.deepEqual(pick(decide(pr({ ...own, ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys, left)))), ['merge', 'own', true]);
   assert.deepEqual(pick(decide(pr({ ...own, ...checks(run('unit', 'SUCCESS')) }), ctx(failing(keys)))), ['merge', 'own', undefined]);
   assert.deepEqual(pick(decide(pr({ ...own, ...checks(run('build', 'SUCCESS')) }), ctx(failing(keys, left)))), ['merge', 'own', undefined]);
@@ -224,6 +244,28 @@ test('watch: a green pull request blocked by a bot review thread gets one follow
   const person = decide(blocked, ctx({ threads: () => [thread(false)] }));
   assert.equal(person.action, 'needs-human');
   assert.ok(person.comment.includes('- https://github.com/o/r/pull/7#discussion_r1'));
+});
+
+test('watch: a review bot\'s comments in a thread resolved at the read ask for nothing, as on CedarLoom/app#503; a person\'s still count', () => {
+  const c = { trust: { ...trust, reviewBots: ['coderabbitai[bot]'] }, headDate: '2026-12-17T15:10:53Z' };
+  const inThread = (author, association, body, at) => ({ ...say(author, association, body, at, 'review comment'), thread: '4964251061' });
+  const opening = inThread('coderabbitai[bot]', 'NONE', 'Validation is quadratic for wide objects.', '2026-12-17T15:07:07Z');
+  const texts = [
+    opening,
+    inThread('me', 'OWNER', `Fixed in 4494edab.${AGENT}`, '2026-12-17T15:11:43Z'),
+    say('me', 'OWNER', `On the three findings: fixed in 4494edab.${AGENT}`, '2026-12-17T15:11:45Z'),
+    inThread('coderabbitai[bot]', 'NONE', 'Learning: keep the raw-input key check.', '2026-12-17T15:14:51Z'),
+  ];
+  assert.equal(decide(pr(), ctx({ ...c, texts })).action, 'merge');
+  const open = { id: 'PRRT_1', comment: '4964251061', bot: true, author: 'coderabbitai[bot]', path: 'a.ts', url: '', body: 'handle null' };
+  const asked = decide(pr(), ctx({ ...c, texts, threads: () => [open] }));
+  assert.deepEqual([asked.action, asked.reasons?.[0]], ['follow-up', '1 trusted review text(s) asking for changes']);
+  // A thread whose opening comment is unreadable, or names no review comment's thread, leaves each review comment counted.
+  assert.equal(decide(pr(), ctx({ ...c, texts, threads: () => [{ ...open, comment: null, bot: false }] })).action, 'follow-up');
+  assert.equal(decide(pr(), ctx({ ...c, texts, threads: () => [{ ...open, comment: '1', bot: false }] })).action, 'follow-up');
+  // A person's text in a resolved thread counts.
+  const person = decide(pr(), ctx({ ...c, texts: [opening, inThread('collab', 'COLLABORATOR', 'Also handle null.', '2026-12-17T15:20:00Z')] }));
+  assert.deepEqual([person.action, person.reasons?.[0]], ['follow-up', '1 trusted review text(s) asking for changes']);
 });
 
 test('watch: a cl:needs-human pull request gets a review bot thread follow-up, unless its question waits for a reply', () => {
@@ -430,6 +472,17 @@ test('watch: follow-up cap of 2: two trusted follow-up comments reach the safety
   assert.equal(during.action, 'follow-up');
   assert.equal(during.n, 2);
   assert.equal(decide(pr(), ctx({ texts: [bot] })).action, 'follow-up');
+});
+
+test('watch: gate approve label: an owner gate approved at the head takes a cl:needs-human pull request on to its merge; another head stays the owner\'s', () => {
+  const owned = pr({ labels: [{ name: 'cl:needs-human' }] });
+  assert.equal(decide(owned, ctx({ approved: (head) => head === HEAD })).action, 'merge');
+  assert.equal(decide(owned, ctx({ approved: () => false })).action, 'skip');
+  // It lifts the label's hold alone: a review bot text no follow-up fixes still goes to the owner.
+  const bot = say('rabbit[bot]', 'NONE', 'Blocking: unchecked input', '2026-12-01T11:30:00Z', 'review', 'CHANGES_REQUESTED');
+  assert.equal(decide(owned, ctx({ texts: [bot], fixBots: () => false, approved: () => true })).action, 'skip');
+  // Unlabelled, the same text goes to the owner.
+  assert.equal(decide(pr(), ctx({ texts: [bot], fixBots: () => false, approved: () => true })).action, 'needs-human');
 });
 
 test('watch: a cl:needs-human pull request gets a follow-up for a red check or a conflict and never merges; the base moving under a green head starts the count again', () => {
@@ -664,6 +717,39 @@ test('watch: a follow-up brief rechecks its own range and runs no review of the 
   const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(red), ...d });
   for (const step of [START, 'run no review step of the `cedarloom:workflow` skill', RECHECK, RANGE]) assert.ok(text.includes(step), step);
   assert.ok(!text.includes('the review step of the `cedarloom:workflow` skill'));
+});
+
+test('follow-up brief no recheck: on an elevated or critical pull request of the watcher, fix and conflict workers leave the recheck to the review follow-up', () => {
+  const fix = decide(pr(red), ctx());
+  const conflict = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
+  const merge = { commit: 'b'.repeat(40), conflicts: [] };
+  for (const [d, over] of [[fix, {}], [conflict, { merge }]]) {
+    for (const reviewAfter of ['elevated', 'critical']) {
+      const text = brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter });
+      assert.ok(!text.includes(RECHECK) && !text.includes('`cedarloom:recheck`'), `${d.action} ${reviewAfter}`);
+    }
+    assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...d, ...over, reviewAfter: null }).includes(RECHECK));
+  }
+  // Trusted text keeps the recheck, the review follow-up's own findings do not: it rechecks those.
+  const texts = [say('me', 'MEMBER', 'Rename foo to bar.', '2026-12-01T10:00:00Z')];
+  assert.ok(brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, texts, reviewAfter: 'elevated' }).includes(RECHECK));
+  assert.ok(!brief({ repo: 'o/r', labels: LABELS, facts, pr: pr(), ...fix, review: true, texts, reviewAfter: 'elevated' }).includes(RECHECK));
+});
+
+test('review after merge off: with merge off no review follow-up runs, so no worker skips its review', () => {
+  const gates = { routine: { review: 1 }, elevated: { review: 1 }, critical: { review: 1 } };
+  assert.deepEqual(['routine', 'elevated', 'critical'].map((r) => reviewAfterOf(r, { merge: true, flow: { gates } })), [null, 'elevated', 'critical']);
+  assert.equal(reviewAfterOf('critical', { merge: false, flow: { gates } }), null);
+  assert.equal(reviewAfterOf('critical', { merge: true, flow: { gates: { ...gates, critical: { review: 0 } } } }), null);
+});
+
+test('build brief review after ci: an elevated or critical build worker skips its review and fix steps; a routine one runs them', () => {
+  const template = readFileSync(fileURLToPath(new URL('../instructions/worker.md', import.meta.url)), 'utf8');
+  const item = { author: 'owner', association: 'OWNER', body: 'Goal: add the flag.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/7' };
+  const text = (reviewAfter) => workerBrief({ repo: 'o/r', number: 7, title: 'Add a flag', labels: [], base: 'main', issue: item, comments: [], trusted: () => true, template, facts, reviewAfter }).text;
+  for (const risk of ['elevated', 'critical']) assert.match(text(risk), new RegExp(`At the issue's risk class, ${risk}, skip its review and fix steps`));
+  assert.doesNotMatch(text(null), /skip its review/);
+  assert.doesNotMatch(text(null), /\{review\}/);
 });
 
 test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes cl:needs-human', () => {

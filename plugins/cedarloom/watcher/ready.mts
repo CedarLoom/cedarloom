@@ -127,8 +127,10 @@ function thread(issue: Post, comments: Post[], trusted: (post: Post) => boolean)
 // The build worker's brief for issue number of repo: the worker brief template (instructions/worker.md) filled in one pass, so
 // issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
 // body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
-// the brief names in place of the issue's branch (branchOf). facts: the config facts (config.mts configFacts).
-export function workerBrief({ repo, number, title, labels, base, issue, comments, trusted, template, kept, facts }: { repo: string; number: number; title: string; labels: string[]; base: string; issue: Post; comments: Post[]; trusted: (post: Post) => boolean; template: string; kept?: string | undefined; facts: string }): { branch: string; text: string } | null {
+// the brief names in place of the issue's branch (branchOf). facts: the config facts (config.mts configFacts). reviewAfter: the issue's
+// class where the watcher's review follow-up reviews the pull request once green (watch.mts reviewAfterOf), which skips the worker's
+// own review and fix steps, else null.
+export function workerBrief({ repo, number, title, labels, base, issue, comments, trusted, template, kept, facts, reviewAfter }: { repo: string; number: number; title: string; labels: string[]; base: string; issue: Post; comments: Post[]; trusted: (post: Post) => boolean; template: string; kept?: string | undefined; facts: string; reviewAfter: Risk | null }): { branch: string; text: string } | null {
   if (!trusted(issue)) return null;
   const branch = kept ?? branchOf(number, title, labels);
   const { thread: entries, left } = thread(issue, comments, trusted);
@@ -137,6 +139,7 @@ export function workerBrief({ repo, number, title, labels, base, issue, comments
     'owner/repo': repo, number: String(number), title, branch, base,
     'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
     'config facts': facts,
+    review: reviewAfter ? ` At the issue's risk class, ${reviewAfter}, skip its review and fix steps (3 and 4, in the critical flow its review and fix rounds) and open the pull request after the gate: the watcher's review follow-up reviews it once its checks are green. A class you find higher runs them.` : '',
   };
   return { branch, text: template.replace(/^(# [^\n]*\n\n)[^\n]*\n\n/, '$1').replace(/\{([^{}\n]+)\}/g, (m, k: string) => values[k] ?? m) };
 }

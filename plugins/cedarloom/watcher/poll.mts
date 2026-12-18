@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
-import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert } from '../providers/repository/contract.mts';
+import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/repository/contract.mts';
 import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { listRuns, type RunState } from '../core/journal.mts';
@@ -20,19 +20,19 @@ import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, tr
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
-import { claimRun, ownerGate, takeMoved } from './run-journal.mts';
+import { claimRun, gateDecision, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
 import { closing, fold, read as readTasks, REVERT_DAYS, reverts, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
-import { brief, isOwnAuthor, movedReviews, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
 import { ALERTS, branchKey, noTried, noTriesOf, restarted, restartsOf, type Build, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
-import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
+import { closeRed, failedLogs, failedRuns, fixRed, headChecks, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, pollIssues } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
@@ -125,7 +125,7 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
   if (now.baseRefName !== base) return `not merged: the base changed to ${now.baseRefName}`;
-  const checks = checkStates(own(repo, repositoryOf(repo).commitChecks(repo, now.headRefOid)));
+  const checks = checkStates(headChecks(repo, now.headRefOid, repositoryOf(repo).commitChecks(repo, now.headRefOid)));
   // A session or the owner may have taken it since the list was read.
   const skipped = now.isDraft ? 'a draft' : skipReason(now, false, labelsOf(repo));
   if (skipped) return `not merged: ${skipped}`;
@@ -181,10 +181,11 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
   const last = jobs.findLast((j) => j.pr === pr && j.repo.toLowerCase() === repo.toLowerCase());
   return (last?.capped && last.handled) || (last?.waitedOut && !last.handled && !last.stopped && !last.closed && !last.stuck) ? last : null;
 }
-// Whether a build worker that ran as critical work (a ready issue of Risk: critical) built pull request pr of repo, so its follow-ups
-// run as critical work too: the build job stays in jobs.json while its pull request is open.
-export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'closed' | 'role'>[], repo: string, pr: { number: number; headRefName: string }) =>
-  jobs.some((j) => j.role?.critical && !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
+// Whether a build worker that ran as critical work (a ready issue of Risk: critical), or a red fix worker, built pull request pr of
+// repo, so the pull request is critical work: its review gate, follow-ups and review bot fixes. The build job stays in jobs.json while
+// its pull request is open.
+export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'closed' | 'role' | 'red'>[], repo: string, pr: { number: number; headRefName: string }) =>
+  jobs.some((j) => (j.role?.critical || j.red !== undefined) && !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
 // The revert rate of agent in tasks.jsonl (grade.mts revertRate), or unread where it cannot be read: the error goes to the log alone,
 // as a grade's reasons reach a pull request comment.
 const revertOf = (agent: string) => {
@@ -214,7 +215,8 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: st
         return { ref, body: null };
       }
     }),
-    critical: builtCritical(jobs, repo, pr),
+    // A red fix's build ran on any candidate: only a build that ran as critical work grades high for it.
+    critical: builtCritical(jobs.filter((j) => j.red === undefined), repo, pr),
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }
@@ -227,6 +229,22 @@ function prRisk(repo: string, pr: Pr, jobs: Job[]): Risk {
   const named = built?.issue === undefined ? undefined : riskClass(trackerOf(repo).issue(repo, built.issue)?.body ?? null);
   return (named?.toLowerCase() ?? 'critical') as Risk;
 }
+// Whether head, origin's branch as fetched now, descends from one of left and changes no sensitive path since it (sensitiveFiles, by the
+// links of the default branch's tip base, read only for a change): its sensitive files are then those of that head of left.
+function ownSince(git: ReturnType<typeof hookFreeGit>, repo: string, branch: string, head: string, left: string[], base: string, sensitivePaths: string[]): boolean {
+  if (!BRANCH.test(branch)) throw new Error('a branch has no plain name');
+  git('fetch', '--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`);
+  if (git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim() !== head) return false;
+  let links: [string, () => string][] | string | undefined;
+  return left.some((from) => {
+    try { git('merge-base', '--is-ancestor', from, head); } catch { return false; }
+    // Without renames a moved file counts by both its paths.
+    const files = git('diff', '--no-renames', '--name-only', '-z', from, head, '--').split('\0').filter(Boolean);
+    if (!files.length) return true;
+    links ??= baseLinks(repo, base);
+    return typeof links !== 'string' && sensitiveFiles(files, sensitivePaths, links).length === 0;
+  });
+}
 // The run journals, read once per poll.
 const runsRead = new WeakMap<Poll, RunState[]>();
 // The review gate of pr at risk (decide's review), null where risk is routine or its gates review nothing: the standing of its head by
@@ -236,7 +254,7 @@ const runsRead = new WeakMap<Poll, RunState[]>();
 // shortcut: the head's merge base comes from the clone, which workers share; take it from the repository provider once one offers it.
 function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
-  if (risk === 'routine' || gate.review === 0) return null;
+  if (!reviewAfterOf(risk, cfg)) return null;
   if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
   const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
   const verdicts = (runsRead.get(poll) ?? []).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
@@ -257,8 +275,9 @@ function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll
   return { standing: !found.valid && found.recheck && !ancestor(found.recheck.since) ? { ...found, recheck: null } : found, fixRounds: gate.fixRounds };
 }
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts;
-// d.redCi: the followUp.redCi steps, which run where checks failed (start-points.mts).
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string; redCi: PointStep[] }, room: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll) {
+// d.redCi: the followUp.redCi steps, which run where checks failed (start-points.mts); d.reviewAfter: the class the review follow-up
+// reviews the pull request at once green (reviewAfterOf), null where none does.
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string; redCi: PointStep[]; reviewAfter: Risk | null }, room: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll) {
   // The provider's start fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before. Its
   // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
@@ -652,11 +671,19 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
     try { adoptedRed = fixRed(repo, base, red, clone, cfg.models.build, paused, prs, owners, poll); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
   }
-  // The repository's red fix jobs, whose branches merge past a red default branch (decide) only while it is red, and the heads the
-  // watcher's own work left on a branch, which alone pass the owner's hold.
+  // The repository's red fix jobs, whose branches merge past a red default branch (decide) only while it is red, and the heads of the
+  // watcher's own on a branch, which alone pass the owner's hold: those its own work left (left), and head where it descends from one of
+  // them and changes no sensitive path since (a review fix, say), as its sensitive files are then that head's.
   const redJobs = red === null ? [] : poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined);
   const redFixes = redJobs.map((j) => j.branch);
-  const redHeads = (branch: string) => redJobs.filter((j) => j.branch === branch).flatMap((j) => j.left ?? []);
+  const redHeads = (branch: string, head: string) => {
+    const left = redJobs.filter((j) => j.branch === branch).flatMap((j) => j.left ?? []);
+    if (!left.length || left.includes(head) || defaultHead === null) return left;
+    try { return ownSince(hookFreeGit(clone()), repo, branch, head, left, defaultHead.oid, cfg.sensitivePaths) ? [...left, head] : left; } catch (e) {
+      note(poll, `${repo} ${branch}`, `head ${head.slice(0, 7)} not compared with the heads its red fix left: ${message(e)}`, 'warn');
+      return left;
+    }
+  };
 
   // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks or a follow-up.
   const signed = new Map<string, boolean>();
@@ -711,6 +738,15 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
+      // Whether the owner approved the owner gate of head (`cedarloom gate approve`), in the gate run of its build job; only where each
+      // worker ran in a sandbox, so none could write the approval. An unreadable run approves nothing.
+      const approved = (head: string) => {
+        const built = poll.jobs.findLast(buildOf(repo, pr));
+        if (!built || unsandboxed(poll.jobs) !== null) return false;
+        try { return gateDecision(built.job, head) === 'approved'; } catch (e) { note(poll, `${at} owner gate`, `not read: ${message(e)}`, 'warn'); return false; }
+      };
+      // The watcher's own pull request, which its review gate holds (reviewGate).
+      const ours = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
       // A review follow-up whose head moved reviews a head that is gone: it stops, counts nothing, and the new head gets its own.
       for (const j of movedReviews(poll.jobs, repo, pr)) {
         // A take that landed since the poll's read stops the worker itself.
@@ -744,7 +780,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
       const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
-      const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
+      // An approval changes nothing GitHub shows, so it is part of the state a cached skip holds for.
+      const state = JSON.stringify([capRaised, redo, hasLabel(pr, names.needsHuman) && approved(pr.headRefOid), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
       const skipped = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
@@ -757,7 +794,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
         // The list holds the first 100 checks only, commitChecks all of them. Keep pr.checks as read for pulls.json so a transient
         // run-head lookup failure never persists a synthetic pending check there.
-        const judged: Pr = { ...pr, checks: own(repo, pr.checks.length < 100 ? pr.checks : repositoryOf(repo).commitChecks(repo, pr.headRefOid)) };
+        const judged: Pr = { ...pr, checks: headChecks(repo, pr.headRefOid, pr.checks.length < 100 ? pr.checks : repositoryOf(repo).commitChecks(repo, pr.headRefOid)) };
         all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors, reviewBots: cfg.reviewBots.logins };
         const headDate = commitDate(repo, pr.headRefOid);
@@ -780,8 +817,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
         // gets a full review whatever its verdicts say.
-        const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot) ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
-        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: redHeads(pr.headRefName), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
+        let threads: Thread[] | undefined;
+        d = decide(judged, { threads: () => (threads ??= reviewThreads(repo, pr.number)), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
         // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
         if (stage === 'merge' && d.action === 'follow-up') {
           const why = `handed back at merge, it needs a follow-up for ${d.reasons.join('; ')}`;
@@ -838,13 +876,14 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // The start order runs this later in the poll: a take that landed since holds it.
             if (takenNow()) return hold('skip: taken');
             // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
-            // A follow-up on a pull request a critical build worker opened is critical work too.
+            // A follow-up on a pull request a critical build worker or a red fix worker opened is critical work too, and one on a red fix
+            // branch is part of that fix, which goes first (hostRoom).
             const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || builtCritical(poll.jobs, repo, pr);
             const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
             const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
             const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
             const hasCapped = cappedRun(poll.jobs, repo, pr.number) !== null;
-            const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(hasCapped ? { disallowColab: true } : {}) };
+            const prRole: Role = { build: prBuild, risk: prRisk, session: sessionOf(cfg.watch, repo, cfg.session), ...(isCritical ? { critical: true } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}), ...(hasCapped ? { disallowColab: true } : {}) };
             const room = admitted(poll, prRole);
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
@@ -880,7 +919,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               ownerLift(repo, pr.number);
               pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
             }
-            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi }, resolvedRoom, poll);
+            if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: ours ? reviewAfterOf(riskOf(), cfg) : null }, resolvedRoom, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
             note(poll, at, regenerating ? `conflict follow-up: regenerate job ${regenerating.job} started for ${regenerating.regenerate?.files.join(', ')}, no worker` : startedLine(f, conflicts));
@@ -892,7 +931,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         line = null;
         queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
           const risk = riskOf();
-          const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}) };
+          // A review of a red fix branch is part of that fix, which goes first (hostRoom).
+          const role: Role = { build: cfg.models.levels?.build[risk] ?? cfg.models.build, risk, ...(risk === 'critical' ? { critical: true as const } : {}), ...(redFixes.includes(pr.headRefName) ? { fix: true as const } : {}) };
           const admit = admitted(poll, role);
           const why = !admit.fits ? admit.line : scopeHeld(poll, repo, false);
           if (why) return hold(`wait: ${r.reason}, review follow-up held: ${why}`);
@@ -938,11 +978,14 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
         const again = queue && enqueued.get(at) === pr.headRefOid;
         const ahead = queue && !queued && entries > 0;
-        const behind = !(queued || ahead || again || holdsTip(clone(), pr, tip));
+        const merges = !(queued || ahead || again || holdsTip(clone(), pr, tip));
+        // The watcher's own merge of the base onto a head of its own on a red fix branch (redHeads) is its own work too: judged before
+        // the push, as redHeads reads origin's branch.
+        const fixJob = merges ? redJobs.findLast((j) => j.branch === pr.headRefName) : undefined;
+        const own = fixJob !== undefined && redHeads(pr.headRefName, pr.headRefOid).includes(pr.headRefOid);
         if (again) fence();
-        const pushed = behind ? mergeBase(clone(), pr, signs(pr.baseRefName), fence) : undefined;
-        // The watcher's own merge of the base onto a head its red fix job left is its own work too.
-        if (typeof pushed === 'string') for (const j of redJobs) if (j.branch === pr.headRefName && j.left?.includes(pr.headRefOid)) { j.left.push(pushed); writeJobs(poll.jobs); }
+        const pushed = merges ? mergeBase(clone(), pr, signs(pr.baseRefName), fence) : undefined;
+        if (own && typeof pushed === 'string') { fixJob.left = [...(fixJob.left ?? []), pushed]; writeJobs(poll.jobs); }
         if (queued) line = `wait: in the merge queue of ${base}`;
         else if (ahead) line = `wait: ${entries} pull request(s) in the merge queue of ${base}, enqueued once it is empty`;
         else if (again) {
@@ -963,11 +1006,13 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           fence();
+          // The owner approved the owner gate of this head: it merges past its high grade.
+          const approvedHigh = graded?.grade === 'high' && approved(pr.headRefOid);
           let holds: Hold[] = [];
           if (hold.owner !== null) {
             line = `not merged, labelled ${names.needsHuman}: ${d.fix ? `the fix of red ${base}, ` : ''}${hold.owner}`;
             ownerTakes(pr, line, d.fix ? 'red default branch' : 'owner merge');
-          } else if (graded?.grade === 'high' && cfg.ownerAsk !== 'bypass') {
+          } else if (graded?.grade === 'high' && cfg.ownerAsk !== 'bypass' && !approvedHigh) {
             // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
             fence();
@@ -991,7 +1036,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               ownerTakes(pr, line, 'owner merge');
             }
           } else {
-            const taken = [hold.taken, graded?.grade === 'high' ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
+            const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
             line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow);
@@ -1005,6 +1050,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             }
             if (line.startsWith('merged ') || entered) {
               if (graded?.grade === 'medium') line += `; ${why}`;
+              if (approvedHigh) line += `; the owner approved its gate at ${pr.headRefOid} past ${why}`;
               // At bypass, the sensitive paths, weakened tests and high grade it merged past, said after the merge, so a merge that fails says nothing.
               if (taken !== null) {
                 line += `; ownerAsk bypass took the merge past ${taken}`;
@@ -1013,7 +1059,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               // The watcher's own red fix past sensitive paths says so once, after the merge.
               if (hold.passed !== null) {
                 line += `; the fix of red ${base} merged past ${hold.passed}`;
-                try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix job, green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
+                try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix job, ${reviewAfterOf('critical', cfg) ? 'reviewed as critical work and ' : ''}green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
               }
             }
           }

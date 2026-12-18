@@ -192,8 +192,8 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
     ['reviewersAt', ['acme/app', 12, SHA], ['bob']],
     ['reviews', ['acme/app', 12, false], [{ author: 'bob', association: 'NONE', body: 'Looks good', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-101', state: 'APPROVED' }]],
     ['reviewComments', ['acme/app', 12, false], [
-      { author: 'bob', association: 'NONE', body: 'Check nil', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201' },
-      { author: 'alice', association: 'NONE', body: 'Fixed', at: '2026-12-15T10:06:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-202' },
+      { author: 'bob', association: 'NONE', body: 'Check nil', at: '2026-12-15T10:05:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', thread: '201' },
+      { author: 'alice', association: 'NONE', body: 'Fixed', at: '2026-12-15T10:06:00Z', url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-202', thread: '202' },
     ]],
     ['unresolvedThreads', ['acme/app', 12], [{ id: 'gitea:acme/app#201', comment: '201', bot: false, author: 'bob', path: 'src/app.ts', line: 10, outdated: false, url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-201', body: 'Check nil', answeredBy: null }]],
     ['runHeadRepository', ['acme/app', 50], 'acme/app'],

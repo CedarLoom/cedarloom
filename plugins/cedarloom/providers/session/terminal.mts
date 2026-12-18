@@ -24,7 +24,7 @@ import type { Worker } from '../agent/contract.mts';
 import type { Capabilities } from './run.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
-import { POINT_FILES } from '../../core/point-step.mts';
+import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns. A sandboxed job's (sandbox, box): its
 // sandbox, the worker, the sandbox job and the command its runner wraps, none of it a secret; its pid is the runner's, which leads the
@@ -80,7 +80,7 @@ function start(argv: string[]) {
   let dirs: string[] = [];
   let account: string | undefined;
   let boxed: ReturnType<typeof sandboxOf> | undefined;
-  const excluded = [RESULT, BRIEF, VERDICTS, POINT_FILES];
+  const excluded = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;

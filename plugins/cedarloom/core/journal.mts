@@ -22,7 +22,7 @@ import {
   type Stats,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { basename, dirname, join, sep } from 'node:path';
 import { RISKS, type Risk } from './flow.mts';
 import { withLock } from './lock.mts';
 import { REPO_NAME } from './registry.mts';
@@ -450,6 +450,8 @@ const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number
 const isRisk = (v: unknown): v is Risk => typeof v === 'string' && (RISKS as readonly string[]).includes(v);
 const riskRank = (r: Risk): number => RISKS.indexOf(r);
 const isSafeBasename = (s: unknown): s is string => typeof s === 'string' && SAFE_BASENAME.test(s) && s !== '.' && s !== '..';
+// An artifact's id follows a run id's pattern, which the app's artifact query takes (cli/contract/run-show.schema.json).
+const isArtifactId = (s: unknown): s is string => typeof s === 'string' && RUN_ID.test(s);
 
 // Strict ISO-8601 timestamp check rejecting calendar rollovers (e.g. 2026-02-30) and 24:00:00 rollover.
 export function isValidIsoTimestamp(s: unknown): s is string {
@@ -810,7 +812,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       return raw as JournalEvent;
     }
     case 'artifact.recorded': {
-      if (!isSafeBasename(raw['id'])) throw new Error('artifact.recorded.id must be a safe basename');
+      if (!isArtifactId(raw['id'])) throw new Error('artifact.recorded.id must be a letter or digit, then at most 127 letters, digits, ".", "_" or "-"');
       if (!isSafeBasename(raw['name'])) throw new Error('artifact.recorded.name must be a safe basename');
       if (!isNonEmptyString(raw['kind'])) throw new Error('artifact.recorded.kind must be non-empty');
       if (typeof raw['sha256'] !== 'string' || !SHA256_HEX.test(raw['sha256'])) throw new Error('artifact.recorded.sha256 must be 64 lowercase hex');
@@ -1458,7 +1460,7 @@ export function recordArtifact(
   if (!isSafeBasename(input.name)) throw new Error(`invalid artifact name: ${String(input.name)}`);
   if (!isNonEmptyString(input.kind)) throw new Error('artifact kind must be non-empty');
   const id = input.id ?? `art-${randomUUID().slice(0, 12)}`;
-  if (!isSafeBasename(id)) throw new Error(`invalid artifact id: ${String(id)}`);
+  if (!isArtifactId(id)) throw new Error(`invalid artifact id: ${String(id)}`);
   if (input.step !== undefined && !isNonEmptyString(input.step)) throw new Error('artifact step must be non-empty');
   const at = opts.at ?? new Date().toISOString();
   if (!isValidIsoTimestamp(at)) throw new Error('at must be a valid ISO-8601 timestamp');
@@ -1531,6 +1533,24 @@ export function recordArtifact(
     );
     return { event: event as Extract<JournalEvent, { event: 'artifact.recorded' }>, artifactPath: dest };
   }, opts.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS);
+}
+
+// readArtifact's refusal of an artifact: an unknown run or id, a file that is gone, a link or not a regular file, or one whose size or
+// digest is not the recorded one.
+export class ArtifactRefused extends Error {}
+// The bytes of the artifact the run's journal records under id, read from the run's artifacts folder without following a link; throws
+// ArtifactRefused, or another error where the journal or folder cannot be read.
+export function readArtifact(runId: string, id: string, opts: Pick<JournalOptions, 'env'> = {}): Buffer {
+  const { events } = readJournal(runId, opts);
+  if (!events.length) throw new ArtifactRefused(`run ${runId}: not found`);
+  const artifact = reduceRun(runId, events).artifacts.find((a) => a.id === id);
+  if (!artifact) throw new ArtifactRefused(`run ${runId}: no artifact ${id}`);
+  const dir = assertContainedDir(runsRoot(opts.env), [runId, 'artifacts'], false);
+  const file = dir === null ? null : join(dir, basename(artifact.path));
+  if (file === null || !lstatSync(file, { throwIfNoEntry: false })?.isFile()) throw new ArtifactRefused(`run ${runId}: artifact ${id} is gone, a link or not a regular file`);
+  const { buf } = readBoundedRegularFile(file, MAX_ARTIFACT_BYTES);
+  if (buf.length !== artifact.bytes || createHash('sha256').update(buf).digest('hex') !== artifact.sha256) throw new ArtifactRefused(`run ${runId}: artifact ${id} changed since it was recorded`);
+  return buf;
 }
 
 // Returns the normalized task keys governed by a run's active claim, falling back to run.taskKeys when claim.taskKeys is empty.

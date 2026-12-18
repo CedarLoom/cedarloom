@@ -1140,7 +1140,8 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   // The open network: a tunnel to any public host opens, and none to a loopback, private or link-local address. With sandboxDomains,
   // srt's own proxy opens one to a listed host and refuses one to any other.
   const tunnel = (host, box) => inBox(['/usr/bin/curl', '-s', '-o', '/dev/null', '--max-time', '20', '--noproxy', '', '-w', '%{http_connect}', `https://${host}/`], worktree, box);
-  for (const host of ['api.github.com', 'example.org']) assert.equal((await tunnel(host)).out, '200', host);
+  // Probe neutral public hosts rather than api.github.com, which the proxy refuses with 403 on some Azure westus2 runners while example.com opens.
+  for (const host of ['example.com', 'example.org']) assert.equal((await tunnel(host)).out, '200', host);
   for (const host of ['127.0.0.1', '10.0.0.1', '192.168.1.1', '169.254.169.254']) assert.equal((await tunnel(host)).out, '403', host);
   const listed = { ...sandboxed, domains: ['example.org'] };
   assert.equal((await tunnel('example.org', listed)).out, '200');
@@ -1206,10 +1207,10 @@ mkdir -p .git/objects/$D && printf 'blob 5\\0evil\\n' | /usr/bin/perl -MCompress
   const claude = installed('claude', join(userInfo().homedir, '.local', 'bin', 'claude'), '/opt/homebrew/bin/claude', '/usr/local/bin/claude');
   await t.test('Claude Code loads the cedarloom plugin inside', { skip: !claude && !LIVE && 'claude is not installed' }, () => {
     assert.ok(claude, 'CEDARLOOM_SRT_LIVE=1 is set and Claude Code is not installed');
-    // Provide a stub cl plugin beside PLUGIN so Claude Code satisfies cedarloom's cross-marketplace dependency inside the isolated sandbox home.
-    const skillsStub = join(root, 'cl-stub');
+    // Provide a stub cedarloom-skills plugin beside PLUGIN so Claude Code satisfies cedarloom's cross-marketplace dependency inside the isolated sandbox home.
+    const skillsStub = join(root, 'cedarloom-skills-stub');
     mkdirSync(join(skillsStub, '.claude-plugin'), { recursive: true });
-    writeFileSync(join(skillsStub, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cl', version: '0.3.0', description: 'sandbox test stub' }));
+    writeFileSync(join(skillsStub, '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cedarloom-skills', version: '0.5.0', description: 'sandbox test stub' }));
     // The test token: its model call fails, after the init event.
     const c = srt.wrap({ file: claude, args: ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '1', 'Reply OK.'], env: { PATH: `${SYSTEM}:/opt/homebrew/bin:/usr/local/bin` } }, { ...job, plugins: [...job.plugins, skillsStub], port: proxy.port }, WRAP_TOKENS);
     const r = spawnSync(c.file, c.args, { cwd: worktree, env: c.env, encoding: 'utf8', timeout: 120_000 });

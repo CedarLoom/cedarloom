@@ -241,7 +241,7 @@ export function loadExternalSkills(opts: ResolveOptions = {}): { root: string | 
   return { root: pkgRoot, skills };
 }
 
-// Returns the installed Claude Code plugin folder(s) for the cl@cedarloom-skills plugin,
+// Returns the installed Claude Code plugin folder(s) for the cedarloom-skills@cedarloom-skills plugin,
 // so isolated workers loading cedarloom via --plugin-dir can satisfy its cross-marketplace dependency.
 export function claudeDependencyPluginDirs(opts: ResolveOptions = {}): string[] {
   const explicit = explicitSkillsRoot(opts);
@@ -271,7 +271,7 @@ export function claudeDependencyPluginDirs(opts: ResolveOptions = {}): string[] 
   }
 }
 
-// Loads the canonical risk-classes.md reference from @cedarloom/skills (explicit dir, host-installed cl plugin, or node_modules).
+// Loads the canonical risk-classes.md reference from @cedarloom/skills (explicit dir, host-installed cedarloom-skills plugin, or node_modules).
 export function loadRiskClasses(opts: ResolveOptions = {}): { path: string; text: string } | null {
   const explicit = explicitSkillsRoot(opts);
   if (explicit !== undefined) {

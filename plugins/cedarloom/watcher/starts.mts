@@ -295,6 +295,8 @@ export function pluginArgs(caps: Capabilities): string[] {
   const dirs = approvedAgentPlugins();
   return dirs.length ? ['--plugins', JSON.stringify(dirs)] : [];
 }
+// The sandbox a job of provider runs in for the config's sandbox, as its --sandbox option names it (sandboxArgs), else none.
+export const sandboxOf = (provider: string, sandbox: string) => sandboxArgs(provider, sandbox)[1] ?? 'none';
 // The --sandbox option of provider for the user config's sandbox: the plain provider requires it; the terminal one takes srt on Linux
 // (sandboxSessionWhy); no other provider takes it, and a job is not started or continued outside the sandbox the config names.
 export const sandboxArgs = (provider: string, sandbox: string) => {
@@ -409,7 +411,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       const marked = `${poll.cfg.sandbox}: ${candidate.agent} workers in a container sandbox are experimental, untested live to a commit`;
       if (!experimentalSandboxLogged.has(marked)) { log(marked, 'warn'); experimentalSandboxLogged.add(marked); }
     }
-    const record: Job = { ...job, job: started.job, sessionProvider, ...(colabSession ? { colabSession } : {}), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    const record: Job = { ...job, job: started.job, sessionProvider, sandbox: sandboxOf(sessionProvider, poll.cfg.sandbox), ...(colabSession ? { colabSession } : {}), agent: candidate.agent, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), ...(picked ? { account: picked.id } : {}), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(stall === undefined ? {} : { stall }), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     if (capped?.waitedOut) {
       if (!commitWaitedOutContinuation(poll.jobs, capped, record, () => { capped.handled = true; endWaits(capped, Date.now()); })) {
         delete capped.continued;

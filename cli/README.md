@@ -1,6 +1,6 @@
 # cedarloom
 
-The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md) and edits your user config, from any terminal. It works with the CedarLoom plugin you installed in Claude Code, Codex or Antigravity: it runs the plugin's scripts from its install folder and has no code of its own for the watcher or the config. `cedarloom setup` sets up CedarLoom for a repository; the `/cedarloom:setup` skill runs it and drafts the repository's agent instructions.
+The `cedarloom` command starts, stops and steers CedarLoom's [watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md) and edits your user config, from any terminal. It works with the CedarLoom plugin you installed in Claude Code, Codex or Antigravity: it runs the plugin's scripts from its install folder and has no code of its own for the watcher or the config. `cedarloom setup` sets up CedarLoom for a repository; the `/setup` skill runs it as part of a guided setup and drafts the repository's agent instructions.
 
 ## Install
 
@@ -15,6 +15,15 @@ It needs Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, and the pl
 - `antigravity`: the plugin's `path` in `agy plugin list --json`.
 
 A command that needs the plugin while it is not installed names the agent and its install command. `cedarloom --help` names the plugin agent (`pluginAgent`). The command and the plugin share one version, since the command runs the plugin's scripts by path. When they differ, each command that runs a plugin script refuses with both versions and exits 1; `cedarloom update` brings both to one. `update`, `doctor`, `stop`, `--version` and `--help` still run.
+
+## JSON contract
+
+The `--json` documents that CedarLoom/app and the Orca panel read form one contract with a version, `{"major", "minor"}`, which `cedarloom capabilities --json` prints as `contract`. `cli/contract/contract.json` holds the version, and `cli/contract/` a JSON Schema per document, whose `title` names its command. The npm package ships the folder, and the site serves it at `https://cedarloom.github.io/cedarloom/schema/cli/`. A schema lists the fields its readers read; a document may hold more.
+
+- A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks.
+- A new document or field raises the minor.
+- A reader accepts a command whose major equals its own and whose minor is at least its own.
+- `todo --json`, `overview --json` and `status --json`, when they could not read a part, still print their whole document, with that part empty or `null` and a `warning:` line on stderr saying what was not read, and exit 1; a reader shows the document with the warning. In `overview --json`, a failed read of a single issue or pull request, a default branch's head or a ready issue's `blocks` prints no warning and leaves the exit status unchanged ([`cedarloom overview`](#cedarloom-overview---json---since-time)).
 
 ## Commands
 
@@ -110,6 +119,13 @@ Ends one task's running or waiting watcher job without stopping the other worker
 - Works on running jobs, jobs waiting on an answer or a usage limit, and set-aside jobs; refuses unknown tasks and already-ended jobs (preserving the outcome of a live worker that already exited).
 - If the job's session provider refuses to stop a live worker, exits non-zero and leaves `jobs.json` and `tasks.jsonl` unchanged.
 
+### `cedarloom gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]`
+
+Resolves the open owner gate of a task's pull request, named by its issue or pull request, at its current head ([Merge grade](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/follow-ups.md#merge-grade)). It prints one line, or with `--json` `{"task", "pr", "head", "decision"}`, and wakes the watcher.
+
+- `cedarloom gate approve` lets the watcher merge that head past its high merge grade while the head is unchanged; `reject` keeps it with `cl:needs-human`. `--head` names the head you checked, `--reason` is kept with the decision.
+- It refuses, exit 2, a task with no open owner gate, a pull request that is not open, a gate on an older head than the pull request's, a `--head` that is not the gate's head (a full commit hash), and any worker the watcher lists, of any task, that ran without a sandbox, which could have written the decision itself.
+
 ### `cedarloom overview [--json] [--since <time>]`
 
 What the watcher does, as plain tables for an 80-column terminal: long titles cut, the URL last, and the titles or the watcher's reason on an indented line under each row.
@@ -127,7 +143,7 @@ What the watcher does, as plain tables for an 80-column terminal: long titles cu
 - `--json` prints the same as one JSON document: `since`, `health`, `limits`, `waits` (`null` where not read), `inProgress`, `pullRequests`, `merged`, `held`, `ready` and `next`.
 - Each `inProgress` entry has the job's `branch`, `worktree` (its absolute path as its last status named it, `null` before), `metrics`, `active`, `waits` and `lastProgress` as `list --json` names them; each `pullRequests` entry has `capped`, `true` while its `cl:needs-human` comes from the stop of its worker past its usage cap, and `cap`, that cap's metric (`tokens`, `outputTokens` or `minutes`; `null` otherwise).
 - Each `ready` entry has `repo`, `read` and `issues`, each issue its `number`, `title`, `priority` (its `cl:p` label or `null`), `size` (the value of its body's `Size:` line or `null`), `blockers` (the open issues that block it, `#12` or `owner/repo#12`; `null` where the read left them unread) and `blocks` (how many open issues it blocks; `null` while the host was not read).
-- A host read that fails prints a warning, leaves those parts empty and exits 1; an item not read keeps its hold.
+- A host read of the login, pull requests, comments or labels that fails prints a warning, leaves that part empty (or `null` for `followUps`) and exits 1. A failed read of a single issue or pull request, a default branch's head or a ready issue's `blocks` prints no warning and leaves the exit status unchanged: an item or default branch not read keeps its hold, a missing title is empty, and `blocks` is `null`.
 
 ### `cedarloom poll`
 
@@ -261,7 +277,7 @@ Takes an issue out of the queue and wakes the watcher.
 
 ### `cedarloom update`
 
-Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom/cli version`, then installs that one release tag (`v<version>`) everywhere: every installed host plugin (`claude`, `codex`, `antigravity`), this command, and a running watcher. A newer GitHub release that npm does not serve yet is never installed anywhere: if everything installed is already at the npm version, `cedarloom update` installs nothing and says the release waits for npm.
+Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom/cli version`, then installs that one release tag (`v<version>`) everywhere: every installed host plugin (`claude`, `codex`, `antigravity`), this command, and a running watcher. A newer GitHub release that npm does not serve yet is never installed anywhere: if the plugins and this command are already at the npm version, `cedarloom update` updates only a global `@cedarloom/app`, as below, and says the release waits for npm.
 
 - It updates every installed host plugin from the same tag `v<version>`: `claude plugin marketplace add CedarLoom/cedarloom#v<version>` (or `claude plugin marketplace update cedarloom` when Claude Code's user or managed settings declare a registered `cedarloom` marketplace under `extraKnownMarketplaces`, warning if that ref installs a version other than `<version>`) and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace remove cedarloom`, `codex plugin marketplace add CedarLoom/cedarloom@v<version>` and `codex plugin add cedarloom@cedarloom`, and `agy plugin install https://github.com/CedarLoom/cedarloom/tree/v<version>/plugins/cedarloom`.
 - It first reads the config with the new version's loader: where that refuses the config, the old watcher keeps running, the update prints the refusal with its key and exits 1, and `cedarloom update` after the fix restarts it.
@@ -269,6 +285,7 @@ Reads the latest published version of `@cedarloom/cli` with `npm view @cedarloom
 - A watcher still in its poll after 10 minutes is not restarted: it ends after that poll, and `cedarloom start` starts it again.
 - Antigravity's install replaces the folder the watcher runs from, so with `antigravity` as `pluginAgent` the watcher ends before the install; one still in its poll after 10 minutes leaves the plugin as it is, and `cedarloom update` once `cedarloom status` says not running updates it, then `cedarloom start` starts the watcher.
 - Before the restart it installs the command itself at the npm version with `npm install --global`, when the command came from npm's global folder; otherwise (a linked checkout, say) it leaves the command as it is and prints that npm command.
+- Then, where npm's global folder holds the app, it installs with `npm install --global` the newest `@cedarloom/app` whose range of commands it reads, `cedarloom.cli` (`>=x.y.z`, or `>=x.y.z <a.b.c`) in its `package.json`, holds the cedarloom version installed after this update, so the app reads the [JSON contract](#json-contract) that command prints; that can be an older app than the installed one. It prints the app's version before and after, asking to restart a running app. With no such version on npm the app stays and a line says why; a linked app stays; an app not installed there (one started with `npx`, say) is left alone. A failed read or install warns, exits 1 at the end and stops nothing else.
 
 ### `cedarloom config schema --json`
 
@@ -302,13 +319,13 @@ Sets a key of the config file of the scope: `user` (the default) the user config
 - A key the scope may not hold is refused with the loader's rule, and with `project` or `local` so is a value the other layers of the current folder refuse (a `user` write is checked alone, as it applies in every folder); a project `cedarloom.json` that is a link or no regular file is refused, and a project write follows no link; a project key this plugin version does not know is written and named in a warning, as a newer version may read it.
 - The key is a dotted path (`watch.cleanupTime`); an `owner/repo` name keeps its dots, under `repos` up to the next key of a repository's section (`repos.acme/site.github.io.readyIssues.enabled`), under `watch.repos` and `watch.owners.<login>.repos` up to a key of its entry as the last segment (`watch.owners.acme.repos.acme/site.github.io.priority`).
 - The value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key.
-- Before it replaces an existing file, it keeps that file as `<file>.bak` beside it (beside a link's target), replacing an older backup, and prints its path; the backup and the new file keep the replaced file's mode; a new file gets no backup, and a refused change writes none.
+- Before it replaces an existing file, it keeps that file as `<file>.bak` beside it (beside a link's target), replacing an older backup, and prints its path; the backup and the new file keep the replaced file's mode; a user config written for the first time is readable by its owner alone (0600), in a folder created for its owner alone (0700), and gets no backup, and a refused change writes none.
 
 ### `cedarloom capabilities --json`
 
 Verifies the installed CedarLoom plugin in the plugin agent (`pluginAgent`) and prints its resolved capabilities for the current folder as JSON, with zero network or model calls.
 
-- Prints `{"active": true, "version", "features", "providers", "skills"}`: `version` is the installed plugin version, `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, and `skills` lists the plugin's active skills (`away` stays out while `features.away` is off).
+- Prints `{"active": true, "version", "features", "providers", "skills", "contract"}`: `version` is the installed plugin version, `contract` the version of the [JSON contract](#json-contract), `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, and `skills` lists the plugin's active skills (`away` stays out while `features.away` is off).
 - Exits 0 when a matching plugin is installed and readable and the config resolves; exits non-zero otherwise.
 
 ### `cedarloom doctor [--json]`
@@ -650,8 +667,23 @@ Writes the file to that folder only while the saved template's `planHash` is the
 Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/runs/<runId>/journal.jsonl`, by its run ID: a take records its claim in a run under the job's ID, and a merge held at grade high its owner gates under the build job's ID with `.gate` added.
 
 - Without `--json`: its status and outcome, template, risk, task, start and end, steps, claim, verdicts, gates (each by kind, status and head) and artifact count.
-- `--json` prints `{"state": ..., "events": [...], "recoveredTail": ...}`: the run's state as the journal reduces its events, the events in order, and whether a torn last line was left out. Control and format characters in either output are escaped.
+- `--json` prints `{"state": ..., "events": [...], "recoveredTail": ...}`: the run's state as the journal reduces its events, with each time in UTC (`Z`), the events in order as the journal holds them, and whether a torn last line was left out. Control and format characters in either output are escaped.
+- Each verdict in `state.verdicts` carries `current`: `true` when it holds at the head of the run's pull request that the watcher last saw (`pulls.json`), given on that head's tree and merge base or carried over a clean merge of the pull request's base branch, as the merge check reads it; `false` when not; `null` for a run without a pull request, or where that head or the repository's clone cannot be read. It says where the verdict was given, not whether the merge check counts it: that also takes its reviewer's newest verdict, a value other than `void` and the gates of the pull request's risk class.
 - An unknown run, a journal with only a torn line, or one it cannot read, exits 1; a run ID outside `[A-Za-z0-9][A-Za-z0-9._-]{0,127}` exits 2.
+
+### `cedarloom run list [--since <time>] [--json]`
+
+Prints each open run of the watcher's run journal and, with `--since` (`<n>m`, `<n>h`, `<n>d` or a date), each run that ended since then. A run folder without a started run is left out.
+
+- Without `--json`: a line per run with its ID, status, task and current step, and a line on stderr per run it cannot read.
+- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`, each verdict with its `current`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
+- A `--since` it cannot read exits 2.
+
+### `cedarloom run artifact <runId> <artifactId>`
+
+Writes the bytes of one artifact a run recorded to stdout, found by its ID in the run's journal (`run show --json` lists them in `state.artifacts`), never by a path.
+
+- It refuses, exit 2, an invalid or unknown run ID, an ID the journal does not record, a file that is gone, a link or not a regular file, and a file whose size or SHA-256 is not the recorded one. A journal or folder it cannot read exits 1.
 
 ## Files the commands write and read
 

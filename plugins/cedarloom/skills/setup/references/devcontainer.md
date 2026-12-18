@@ -28,6 +28,6 @@ After changing the image, Dockerfile, or container creation settings, rebuild in
 ## Antigravity
 
 Antigravity (`agy`) runs on the host with every answer, and the question of where the agent runs tells the user so. The other selected agents follow the answer.
-- `container` is offered only with another agent selected. With Antigravity alone and a dev container configuration or the `devcontainer` form, the order is `host-agent` then `host`. Without either, it is `host` then `host-agent`.
+- `container` is offered only with another agent selected. With Antigravity alone and a dev container configuration or the `devcontainer` area, `host-agent` is recommended; otherwise `host`.
 - No `agy` and no `agy` login in the image or the container. Propose removing an existing one.
 - In `AGENTS.md`, no `devcontainer exec` start line names `agy`. With `container`, a line says that Antigravity runs on the host and prefixes each command with `devcontainer exec --workspace-folder .`; with `host-agent`, the commands carry that prefix already.

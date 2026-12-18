@@ -40,7 +40,7 @@ import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
-import { claimRun, isTakeRun, takeMoved } from './run-journal.mts';
+import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
 import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserProviders, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -61,6 +61,7 @@ const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n> [<position>]';
 const TAKE_USAGE = 'take <owner/repo#n>';
 const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>]';
+const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';
 const CANCEL_USAGE = 'cancel <owner/repo#n>';
 const SELF = fileURLToPath(import.meta.url);
 onRateLimit((line) => log(line, 'warn'));
@@ -1588,8 +1589,8 @@ function resources(self?: number[]): Resources {
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its
 // limits after it and, once it ran, the end line of its last run; when the running watcher and its supervisor started, and the runs of
-// the last 7 days in the log (runsOf), and ownerAsk while the user config sets bypass. A log that cannot be read gives no runs, said
-// with why; a config that cannot be read, no ownerAsk.
+// the last 7 days in the log (runsOf), and ownerAsk while the user config sets bypass. A log that cannot be read gives no runs, and
+// a config that cannot be read gives no ownerAsk; either writes a warning to stderr and exits 1 with the rest of the document.
 function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
   const ended = w ? w.ended ?? null : undefined;
@@ -1600,11 +1601,11 @@ function status() {
   const week = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
   const since = running?.at !== undefined && running.at < week ? running.at : week;
   // shortcut: reads the log from that time whole for the runs on each status, 0.2 s with a 3.4 MB log; read its tail from the end once logs grow far past that.
-  try { text = readLog(DIR, since); } catch (e) { console.error(`${log} not read, no runs: ${message(e)}`); }
+  try { text = readLog(DIR, since); } catch (e) { process.exitCode = 1; console.error(`warning: ${log} not read, no runs: ${message(e)}`); }
   const sup = w?.supervisor;
   let bypass = false;
   // The user config alone: a refused project config of the folder status runs in must not hide it.
-  try { bypass = loader(['--repository', '-'], '{}').ownerAsk === 'bypass'; } catch (e) { console.error(`config not read, no ownerAsk: ${message(e)}`); }
+  try { bypass = loader(['--repository', '-'], '{}').ownerAsk === 'bypass'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no ownerAsk: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
   return {
     running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], machine, log,
@@ -1844,6 +1845,43 @@ function handbackCommand(args: string[]) {
   return { task: key, released: true as const, ...(moved ? { [values.push ? 'pushed' : 'reset']: moved.head, branch: moved.branch } : {}) };
 }
 
+// `gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]`: the owner resolves the open owner gate of a task, its issue or
+// pull request, in the gate run of its newest build job (run-journal.mts ownerGate), with gate.resolved bound to the gate's head; the
+// watcher merges an approved head while it is the pull request's head. It refuses a task with no open owner gate or no open pull
+// request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and any listed
+// worker that ran outside a sandbox: such a worker could write the run journal, so an approval would not be the owner's alone.
+export function gateCommand(args: string[]) {
+  const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
+  const [verb = '', target = '', ...rest] = args;
+  const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
+  if (!repo || (verb !== 'approve' && verb !== 'reject')) throw usage;
+  const options = new Map<string, string>();
+  for (let i = 0; i < rest.length; i += 2) {
+    const [k = '', v] = [rest[i], rest[i + 1]];
+    if (!['--head', '--reason'].includes(k) || v === undefined || options.has(k)) throw usage;
+    options.set(k, v);
+  }
+  const asked = options.get('--head')?.toLowerCase();
+  if (asked !== undefined && !/^[0-9a-f]{40}([0-9a-f]{24})?$/.test(asked)) throw new Error(`${target}: --head takes a full commit hash, not ${escaped(asked)}`);
+  const key = `${repo}#${n}`.toLowerCase();
+  const jobs = readJobs().jobs;
+  const built = jobs.filter((j) => !j.followUp && !j.regenerate && !j.schedule && j.pr !== undefined && keysOf(j, jobs).includes(key)).at(-1);
+  const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
+  const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
+  if (!built?.pr || !run || !owners.length) throw new Error(`${target}: no open owner gate`);
+  const outside = unsandboxed(jobs);
+  if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone: merge it yourself`);
+  const pr = repositoryOf(repo).pullRequest(repo, built.pr);
+  if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${built.pr} is ${pr.state.toLowerCase()}`);
+  const gate = owners.find((g) => g.headSha === pr.headRefOid);
+  if (!gate) throw new Error(`${target}: its gate is on ${owners.map((g) => g.headSha).join(', ')}, an older head than ${pr.headRefOid}`);
+  if (asked !== undefined && asked !== gate.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${gate.headSha}`);
+  const decision = verb === 'approve' ? 'approved' : 'rejected';
+  const reason = options.get('--reason');
+  appendEvent(run.runId, { event: 'gate.resolved', gateId: gate.gateId, decision, actor: 'owner', authenticated: true, headSha: gate.headSha, ...(reason === undefined ? {} : { reason }) });
+  return { task: target, pr: built.pr, head: gate.headSha, decision };
+}
+
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
 
 // `cancel <owner/repo#n>`: ends one task's running or waiting watcher job (including one waiting on a usage limit or set aside)
@@ -1987,7 +2025,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -2004,6 +2042,7 @@ if (isMain()) {
     else if (command === 'queue') console.log(JSON.stringify(queueCommand(rest)));
     else if (command === 'take' && rest.length === 1) console.log(JSON.stringify(takeCommand(rest[0] ?? '')));
     else if (command === 'handback') console.log(JSON.stringify(handbackCommand(rest)));
+    else if (command === 'gate') console.log(JSON.stringify(gateCommand(rest)));
     else if (command === 'cancel' && rest.length === 1) console.log(JSON.stringify(cancelCommand(rest[0] ?? '')));
     else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
     else if (command === 'resources' && rest.length === 2 && rest[0] === '--since') console.log(JSON.stringify({ ...resources(), past: pastReadings(RESOURCES, sinceOf(rest[1] ?? '')) }));

@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/measures.schema.json",
+  "title": "cedarloom measures --json",
+  "type": "object",
+  "properties": {
+    "merges": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "firstTryRate": {
+      "type": "number"
+    },
+    "ownerStops": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "heldStarts": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "heldByReason": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      }
+    },
+    "medianHours": {
+      "type": "object",
+      "properties": {
+        "claimToPr": {
+          "type": "number"
+        },
+        "prToOwner": {
+          "type": "number"
+        },
+        "ownerToMerge": {
+          "type": "number"
+        },
+        "claimToMerge": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "claimToPr",
+        "prToOwner",
+        "ownerToMerge",
+        "claimToMerge"
+      ]
+    },
+    "ownerTouchesPerMerge": {
+      "type": "number"
+    },
+    "reverts": {
+      "type": "integer",
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991
+    },
+    "runs": {
+      "type": "object",
+      "properties": {
+        "withOwner": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "withOwner"
+      ]
+    },
+    "window": {
+      "type": "object",
+      "properties": {
+        "since": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "until": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        }
+      },
+      "required": [
+        "since",
+        "until"
+      ]
+    }
+  },
+  "required": [
+    "merges",
+    "firstTryRate",
+    "ownerStops",
+    "heldStarts",
+    "heldByReason",
+    "medianHours",
+    "ownerTouchesPerMerge",
+    "reverts",
+    "runs",
+    "window"
+  ]
+}

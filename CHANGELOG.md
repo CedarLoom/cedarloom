@@ -1,5 +1,74 @@
 # Changelog
 
+## [0.48.0](https://github.com/CedarLoom/cedarloom/compare/v0.47.0...v0.48.0) (2026-12-17)
+
+
+### Features
+
+* **cli:** the JSON contract lists the run show artifacts the app reads, at 1.3 ([#1965](https://github.com/CedarLoom/cedarloom/issues/1965)) ([1d0b87a](https://github.com/CedarLoom/cedarloom/commit/1d0b87a2fe9670c1de094bfaf077de2940385a40))
+
+
+### Bug fixes
+
+* **bench:** a user suite creates the user config folder readable by its owner alone ([#1979](https://github.com/CedarLoom/cedarloom/issues/1979)) ([6d270f3](https://github.com/CedarLoom/cedarloom/commit/6d270f3b836a7f8380c83c4580cb987757f32b7e))
+* **cli:** artifact ids follow one pattern in the plugin and the app ([#1976](https://github.com/CedarLoom/cedarloom/issues/1976)) ([44065fd](https://github.com/CedarLoom/cedarloom/commit/44065fd8ebad52bba61189a040c177bcfa00ce5c))
+* **cli:** status --json exits 0 when it only has warnings ([#1975](https://github.com/CedarLoom/cedarloom/issues/1975)) ([291810c](https://github.com/CedarLoom/cedarloom/commit/291810c7fc45803361e170418f0301dd005e3c8f))
+* **cli:** update updates the app while a newer release waits for npm ([#1974](https://github.com/CedarLoom/cedarloom/issues/1974)) ([ca8c19a](https://github.com/CedarLoom/cedarloom/commit/ca8c19aa7ee5fb51f026c830049b7f35ac38c590))
+* **rules:** a comment the user dictates counts as theirs, not as agent text ([#1981](https://github.com/CedarLoom/cedarloom/issues/1981)) ([5373068](https://github.com/CedarLoom/cedarloom/commit/53730680c292fc9e628518b71fbb603b6c3de19a))
+* **watcher:** no CI-red follow-up for a run superseded on the same head ([#1972](https://github.com/CedarLoom/cedarloom/issues/1972)) ([36cc52d](https://github.com/CedarLoom/cedarloom/commit/36cc52db5b08b747f64658f1e0c3e3c0851aa2a3))
+* **workflow:** a review candidate whose model agy no longer lists hands over instead of refusing the call ([#1980](https://github.com/CedarLoom/cedarloom/issues/1980)) ([6db9a6f](https://github.com/CedarLoom/cedarloom/commit/6db9a6f49c35eff1663a412c4e8d838303cda986))
+* **workflow:** a reviewer whose model its agent does not offer hands over to the next candidate ([#1969](https://github.com/CedarLoom/cedarloom/issues/1969)) ([faecd16](https://github.com/CedarLoom/cedarloom/commit/faecd16e8cb2fe1a918034caf47b3fb522126299))
+
+## [0.47.0](https://github.com/CedarLoom/cedarloom/compare/v0.46.0...v0.47.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **setup:** setup runs as a guided sequence that branches on answers ([#1934](https://github.com/CedarLoom/cedarloom/issues/1934))
+* **skills:** bump @cedarloom/skills to 0.5.0 (cedarloom-skills plugin) ([#1935](https://github.com/CedarLoom/cedarloom/issues/1935))
+* **workflow:** watcher workers leave the review to the green head ([#1921](https://github.com/CedarLoom/cedarloom/issues/1921))
+* **skills:** bump @cedarloom/skills to 0.3.0 (cl plugin and shape) ([#1904](https://github.com/CedarLoom/cedarloom/issues/1904))
+
+### Features
+
+* **cli:** capabilities --json names the JSON contract version, with a schema per document readers parse ([#1943](https://github.com/CedarLoom/cedarloom/issues/1943)) ([7ed12b5](https://github.com/CedarLoom/cedarloom/commit/7ed12b5af4ec4382ee276ed7a2eb7691d06da2a5))
+* **cli:** cedarloom gate approve|reject resolves the owner gate of a task's pull request ([#1929](https://github.com/CedarLoom/cedarloom/issues/1929)) ([9b30148](https://github.com/CedarLoom/cedarloom/commit/9b30148c13037543850abba5ddd28168701a1cf7))
+* **cli:** cedarloom run list and run artifact read the run journals for other tools ([#1926](https://github.com/CedarLoom/cedarloom/issues/1926)) ([c3aa3cd](https://github.com/CedarLoom/cedarloom/commit/c3aa3cd54dfab2be4c4c2af91edd6e8438f47bd9))
+* **cli:** cedarloom update also updates a globally installed @cedarloom/app ([#1947](https://github.com/CedarLoom/cedarloom/issues/1947)) ([d13bb8f](https://github.com/CedarLoom/cedarloom/commit/d13bb8f74f7082f8ee40243521174aedb4c5efd3))
+* **cli:** run show and run list mark each verdict current or stale at the pull request head ([#1930](https://github.com/CedarLoom/cedarloom/issues/1930)) ([e4fabb8](https://github.com/CedarLoom/cedarloom/commit/e4fabb8737696a1854d32194874c4db827a94d13))
+* **cli:** the JSON contract covers cedarloom run list --json, at 1.1 ([#1949](https://github.com/CedarLoom/cedarloom/issues/1949)) ([ee9bcbd](https://github.com/CedarLoom/cedarloom/commit/ee9bcbdf1ddb4af92244f760e296dba69c1d50e9))
+* **cli:** the JSON contract lists the run list and run show fields the app reads, at 1.2 ([#1952](https://github.com/CedarLoom/cedarloom/issues/1952)) ([3645354](https://github.com/CedarLoom/cedarloom/commit/36453547f4f33f96cc8b7857fe84ee30370bf595))
+* **rules:** a local rules file per repository, for every agent ([#1925](https://github.com/CedarLoom/cedarloom/issues/1925)) ([1e8bff9](https://github.com/CedarLoom/cedarloom/commit/1e8bff9268112569e33f15084647ae0718ca2b62))
+* **session:** the terminal session provider runs its worker in srt on Linux ([#1905](https://github.com/CedarLoom/cedarloom/issues/1905)) ([5c65ede](https://github.com/CedarLoom/cedarloom/commit/5c65ede9a9d3db340754c14f092ea8875a8aed7a))
+* **setup:** a detect script reports what the machine and repository have, with install commands ([#1919](https://github.com/CedarLoom/cedarloom/issues/1919)) ([0a8fdf3](https://github.com/CedarLoom/cedarloom/commit/0a8fdf328f8d49fd9b5d2d924b54da2253c4ca16))
+* **setup:** setup runs as a guided sequence that branches on answers ([#1934](https://github.com/CedarLoom/cedarloom/issues/1934)) ([5a589dd](https://github.com/CedarLoom/cedarloom/commit/5a589dda7a505e960b76fc94db35dd5d28d57b9f))
+* **skills:** bump @cedarloom/skills to 0.3.0 (cl plugin and shape) ([#1904](https://github.com/CedarLoom/cedarloom/issues/1904)) ([512708d](https://github.com/CedarLoom/cedarloom/commit/512708df3b8802b0632de6f2a6c74713a3b1eb8c))
+* **skills:** bump @cedarloom/skills to 0.5.0 (cedarloom-skills plugin) ([#1935](https://github.com/CedarLoom/cedarloom/issues/1935)) ([68266ee](https://github.com/CedarLoom/cedarloom/commit/68266ee24cce2bc3282cebf48ed3d22d35fb5256))
+* **skills:** use cl prefix in OpenCode hook, agent notes, and host-limit docs ([#1913](https://github.com/CedarLoom/cedarloom/issues/1913)) ([9016720](https://github.com/CedarLoom/cedarloom/commit/901672080b0e3df5bb10d0bc1b3c045f3023322c))
+* **watcher:** a green pull request head without valid verdicts gets a review follow-up ([#1900](https://github.com/CedarLoom/cedarloom/issues/1900)) ([c79ad53](https://github.com/CedarLoom/cedarloom/commit/c79ad5397ba47b6a7f412465f3c14efc25e189da))
+* **watcher:** a merge held for the owner at grade high opens an owner gate on its head in the run journal ([#1922](https://github.com/CedarLoom/cedarloom/issues/1922)) ([1a6fce7](https://github.com/CedarLoom/cedarloom/commit/1a6fce77fe29fba676511a270c987c6507132658))
+* **watcher:** a review follow-up ends as soon as its head moves ([#1911](https://github.com/CedarLoom/cedarloom/issues/1911)) ([7b391c8](https://github.com/CedarLoom/cedarloom/commit/7b391c8e87795c9201a6a25c27e6f3362e81d487))
+* **watcher:** a run records the gate log and the merge risk lines as artifacts ([#1932](https://github.com/CedarLoom/cedarloom/issues/1932)) ([f610798](https://github.com/CedarLoom/cedarloom/commit/f610798ae7e19874a6606427ef6a2d494a7152de))
+* **watcher:** an elevated or critical pull request merges only with valid verdicts for its head ([#1912](https://github.com/CedarLoom/cedarloom/issues/1912)) ([9ff93b6](https://github.com/CedarLoom/cedarloom/commit/9ff93b6657c97b9ae1ddac97b2e491b2a1b393d0))
+* **watcher:** the watcher's fix of a red default branch merges once its critical review passes ([#1956](https://github.com/CedarLoom/cedarloom/issues/1956)) ([816235f](https://github.com/CedarLoom/cedarloom/commit/816235f6ea5c5a0719348e4b4aedbfc713921bcb))
+* **workflow:** cedarloom flow show lists each extension check at the flow points and whether ext run would start it ([#1901](https://github.com/CedarLoom/cedarloom/issues/1901)) ([eae5ac0](https://github.com/CedarLoom/cedarloom/commit/eae5ac0dabcbb1b0e45db396e49158bd72ac38e1))
+* **workflow:** watcher workers leave the review to the green head ([#1921](https://github.com/CedarLoom/cedarloom/issues/1921)) ([11dbfbc](https://github.com/CedarLoom/cedarloom/commit/11dbfbcaf045ccc022f7e4674dc9f84e78a34c65))
+
+
+### Bug fixes
+
+* **ci:** the Node.js 22 plugin tests strip each TypeScript file once per run ([#1931](https://github.com/CedarLoom/cedarloom/issues/1931)) ([d6d82a5](https://github.com/CedarLoom/cedarloom/commit/d6d82a57a45b93aa6864952e3f5df2a3a7da9cf3))
+* **cli:** a new user config is created readable by its owner alone ([#1928](https://github.com/CedarLoom/cedarloom/issues/1928)) ([cca4d0b](https://github.com/CedarLoom/cedarloom/commit/cca4d0b164139df227f97a5871189d0b6f54cd0e))
+* **cli:** a rewritten user config keeps the mode of the file it replaces ([#1918](https://github.com/CedarLoom/cedarloom/issues/1918)) ([d3ac898](https://github.com/CedarLoom/cedarloom/commit/d3ac898e4bd6c128fbe12466fffe84ecb1f04cbf))
+* **cli:** run list and run show give run times in UTC ([#1959](https://github.com/CedarLoom/cedarloom/issues/1959)) ([e9120a6](https://github.com/CedarLoom/cedarloom/commit/e9120a62e1feb22ede66e2d436c534103c22f191))
+* **models:** the DeepSeek provider sends deepseek-flash, the current V4.1 Flash id ([#1917](https://github.com/CedarLoom/cedarloom/issues/1917)) ([8a5aba5](https://github.com/CedarLoom/cedarloom/commit/8a5aba5464d8973a8b4366cd7145eac23d07e74e))
+* **watcher:** a follow-up counts no review text already answered ([#1941](https://github.com/CedarLoom/cedarloom/issues/1941)) ([2fa9ce6](https://github.com/CedarLoom/cedarloom/commit/2fa9ce60520874d748bb6bcb33d2821cd7fbf64e))
+
+
+### Documentation
+
+* **workflow:** a change is breaking only when a user's existing setup stops working ([#1920](https://github.com/CedarLoom/cedarloom/issues/1920)) ([62d1e02](https://github.com/CedarLoom/cedarloom/commit/62d1e028724ce4daef618882d5f78830e5287628))
+
 ## [0.46.0](https://github.com/CedarLoom/cedarloom/compare/v0.45.0...v0.46.0) (2026-12-17)
 
 

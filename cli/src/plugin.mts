@@ -13,8 +13,8 @@ export const PLUGIN = 'cedarloom';
 export const REPO_SOURCE = 'CedarLoom/cedarloom';
 export const SKILLS_REPO = 'CedarLoom/skills';
 export const SKILLS_MARKETPLACE = 'cedarloom-skills';
-export const SKILLS_BUNDLE = 'cl';
-export const SKILLS_VERSION_DEFAULT = '0.3.0';
+export const SKILLS_BUNDLE = 'cedarloom-skills';
+export const SKILLS_VERSION_DEFAULT = '0.5.0';
 export const SKILLS_NAMES = ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'shape', 'spec'] as const;
 // The marketplace source the README installs from, as owner/repo#branch.
 export const SOURCE = `${REPO_SOURCE}#stable`;
@@ -182,7 +182,6 @@ export function pluginAgent(): PluginAgent {
 // The agent a user config document names, read from file.
 export function agentIn(doc: unknown, file: string): PluginAgent {
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
-  if ('pluginHost' in doc) throw new Error(`pluginHost in ${file}: unknown key, set pluginAgent instead`);
   const agent = doc['pluginAgent'];
   if (agent === undefined) return 'claude';
   if (typeof agent === 'string' && Object.hasOwn(PLUGIN_AGENTS, agent)) return agent as PluginAgent;
@@ -204,11 +203,15 @@ function versionFix(agent: PluginAgent, version: string): string {
 // update and doctor, which repair or report the install, and stop, the kill switch, run the plugin's scripts at another version too.
 let mismatchAllowed = false;
 export const allowMismatch = () => { mismatchAllowed = true; };
-// The install folder of the plugin agent's plugin. Throws when it is not installed there, or when its version differs from this
-// command's: the command runs the plugin's scripts by path, and those paths move between versions.
+// The install folder of the plugin agent's plugin. Throws when it is not installed there, naming the agents it is installed in, or
+// when its version differs from this command's: the command runs the plugin's scripts by path, and those paths move between versions.
 export function pluginFolder(agent = pluginAgent()): string {
   const install = installOf(agent);
-  if (!install) throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_AGENTS[agent].name}, the plugin agent (pluginAgent in ${userFile()}): ${PLUGIN_AGENTS[agent].install}`);
+  if (!install) {
+    const others = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((other) => other !== agent && installOf(other));
+    const elsewhere = others.length ? `; it is installed in ${others.map((other) => `${PLUGIN_AGENTS[other].name} ("pluginAgent": "${other}")`).join(', ')}` : '';
+    throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_AGENTS[agent].name}, the plugin agent (pluginAgent in ${userFile()})${elsewhere}: ${PLUGIN_AGENTS[agent].install}`);
+  }
   if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_AGENTS[agent].name}; bring both to one version: ${versionFix(agent, install.version)}`);
   return install.folder;
 }
@@ -234,7 +237,7 @@ export const loaderOf = (plugin: string) => {
   return undefined;
 };
 // The watcher script's JSON answer to command, with its warnings on stderr. stop exits 1 with its JSON when a worker was not stopped,
-// end while the watcher still polls.
+// end while the watcher still polls, and status when its log or user config could not be read.
 export function watcher<T = Record<string, unknown>>(...args: string[]): T {
   return watcherAnswer<T>(args, run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), ...args]));
 }

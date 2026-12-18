@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/ext-list.schema.json",
+  "title": "cedarloom ext list --json",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+      },
+      "version": {
+        "type": "string"
+      },
+      "source": {
+        "type": "string"
+      },
+      "commit": {
+        "type": "string"
+      },
+      "approved": {
+        "type": "boolean"
+      },
+      "catalog": {
+        "type": "string",
+        "enum": [
+          "match",
+          "different-commit",
+          "unlisted"
+        ]
+      },
+      "views": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "command": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+            }
+          },
+          "required": [
+            "name",
+            "kind",
+            "command"
+          ]
+        }
+      },
+      "actions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+            },
+            "description": {
+              "type": "string"
+            },
+            "view": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+            },
+            "row": {
+              "type": "string"
+            },
+            "input": {
+              "allOf": [
+                {},
+                {
+                  "$ref": "#/$defs/JsonValue"
+                }
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "description"
+          ]
+        }
+      },
+      "settings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$"
+            },
+            "description": {
+              "type": "string"
+            },
+            "schema": {
+              "allOf": [
+                {},
+                {
+                  "$ref": "#/$defs/JsonValue"
+                }
+              ]
+            },
+            "value": {
+              "allOf": [
+                {},
+                {
+                  "$ref": "#/$defs/JsonValue"
+                }
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "description",
+            "schema"
+          ]
+        }
+      }
+    },
+    "required": [
+      "id",
+      "version",
+      "approved",
+      "views",
+      "actions",
+      "settings"
+    ]
+  },
+  "$defs": {
+    "JsonValue": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JsonValue"
+          }
+        },
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "not": {
+              "const": "__proto__"
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "not": {
+            "required": [
+              "constructor"
+            ],
+            "properties": {
+              "constructor": {
+                "type": "object",
+                "required": [
+                  "prototype"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -152,6 +152,29 @@ jobs:
           npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cedarloom-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/cedarloom" --help
 
+  # The CLI's JSON contract (cli/README.md#json-contract): each --json document on a test state against its schema in cli/contract/, and
+  # a schema change against a contract version bump. HEAD^1 is the base branch's head in a pull request's merge commit, and the commit
+  # before on main.
+  contract:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      # pnpm by the hash in .github/tools/package-lock.json.
+      - name: Install pnpm
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Contract
+        run: node .github/scripts/check.mjs --only contract --changed HEAD^1
+
   # The live srt tests on Linux, which no other job runs: srt pinned by `.github/srt/pnpm-lock.yaml` at SRT_VERSION of srt.mts, bumped
   # by hand, bubblewrap, socat and ripgrep from apt, Claude Code as plugin-checks pins it, and the runner's gh.
   srt-linux:
@@ -196,7 +219,7 @@ jobs:
   # Required check: passes when all parallel jobs pass.
   checks:
     if: always() && github.repository == 'CedarLoom/cedarloom'
-    needs: [checks-core, plugin-checks, plugin-tests, cli, srt-linux]
+    needs: [checks-core, plugin-checks, plugin-tests, cli, contract, srt-linux]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

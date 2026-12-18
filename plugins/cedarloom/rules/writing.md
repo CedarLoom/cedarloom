@@ -5,7 +5,7 @@ description: "Write for the reader, a section of the working rules: result first
 
 ## Write for the reader
 
-Keep every text short and direct, from replies to commits; do the work just as thoroughly.
+Keep every text short and direct, from replies to commits; work just as thoroughly.
 
 1. Lead with the result: the first sentence says what happened or the answer. No preamble or closing recap.
 2. Report outcomes, decisions and what the reader must act on, not narration.
@@ -15,4 +15,4 @@ Keep every text short and direct, from replies to commits; do the work just as t
 6. A long report opens with a summary to accept or reject; a plan lists one change per line.
 7. Cite code as `path:line`, issues and pull requests as owner/repo#number. Docs state what holds, not its history. No em dash or emojis.
 
-These rules win over more general formatting guidance.
+These rules win over general formatting guidance.

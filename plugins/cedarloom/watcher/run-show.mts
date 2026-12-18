@@ -1,19 +1,73 @@
 // The run journals in the watcher's state folder (core/journal.mts, docs/decisions/0013-flow-templates-and-run-journal.md), for
 // `cedarloom run`.
-// Usage: node watcher/run-show.mts show <runId> [--json]
-// show prints one run: with --json {"state": <its reduced RunState>, "events": [<its journal events>], "recoveredTail": <whether a torn
-// last line was left out>}, else a summary. Exit 0 ok, 1 no such run, a journal with no complete event or one it cannot read, 2 bad input.
-import { realpathSync } from 'node:fs';
+// Usage: node watcher/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>
+// show prints one run: with --json {"state": <its reduced RunState, each time in UTC>, "events": [<its journal events>], "recoveredTail": <whether a torn
+// last line was left out>}, else a summary; each verdict of the JSON carries current (currents). list prints each open run and each run that ended since --since (tasks.mts since): with
+// --json {"runs": [<its listed state>], "unreadable": [{"runId", "error"}]}, else a line per run. artifact writes the bytes of a recorded
+// artifact (journal.mts readArtifact). Exit 0 ok, 1 no such run for show, a journal with no complete event or one it cannot read, 2 bad
+// input or an artifact refused (ArtifactRefused).
+import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { hookFreeGit } from '../core/git.mts';
 import { help } from '../core/help.mts';
-import { readJournal, reduceRun, validateRunId, type RunState } from '../core/journal.mts';
+import { ArtifactRefused, listRuns, readArtifact, readJournal, reduceRun, validateRunId, type RunState, type VerdictState } from '../core/journal.mts';
+import { freshness } from '../core/verdict.mts';
+import { cloneOf, loader, PULLS, watchEntries } from './common.mts';
+import { since } from './tasks.mts';
 import { escaped, printableJson } from './policy.mjs';
 
-const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json]';
+const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>';
 
 class BadInput extends Error {}
 
-const ref = (s: RunState) => [s.repo, s.issue === null ? null : `issue #${s.issue}`, s.pr === null ? null : `pr #${s.pr}`, s.branch].filter((x) => x !== null).join(', ');
+// Whether a verdict of a run holds at the head of its pull request the watcher last saw (pulls.json), as the merge check's standing
+// reads it (verdict.mts): given on that head's tree and merge base, or carried over a clean merge of the base branch (freshness), in the
+// repository's clone with the refs the watcher's fetch left; null for a run without a pull request, or where pulls.json, the config, the
+// clone or the head cannot be read. Each repository's clone and each pull request's head are read once.
+function currents(): (run: RunState) => (v: VerdictState) => boolean | null {
+  let pulls: Record<string, { headRefOid?: unknown; baseRefName?: unknown }> = {};
+  try { pulls = (JSON.parse(readFileSync(PULLS, 'utf8')) as { pulls?: typeof pulls }).pulls ?? {}; } catch { /* none read: every head unknown */ }
+  let paths: Map<string, [string, string | undefined]> | null | undefined;
+  const gits = new Map<string, ((...args: string[]) => string) | null>();
+  const heads = new Map<string, ((v: VerdictState) => boolean) | null>();
+  const gitOf = (repo: string) => {
+    if (!gits.has(repo)) {
+      try { paths ??= watchEntries(loader([]).watch); } catch { paths = null; }
+      let git: ((...args: string[]) => string) | null = null;
+      try {
+        const clone = paths && cloneOf(repo, paths.get(repo.toLowerCase())?.[1], false);
+        if (clone) git = hookFreeGit(clone);
+      } catch { /* another origin, or no git */ }
+      gits.set(repo, git);
+    }
+    return gits.get(repo) ?? null;
+  };
+  const headOf = (repo: string, n: number) => {
+    const key = `${repo}#${n}`.toLowerCase();
+    if (!heads.has(key)) {
+      const pr = Object.entries(pulls).find(([k]) => k.toLowerCase() === key)?.[1];
+      const head = pr?.headRefOid, base = pr?.baseRefName, git = gitOf(repo.toLowerCase());
+      let of: ((v: VerdictState) => boolean) | null = null;
+      if (git && typeof head === 'string' && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(head) && typeof base === 'string') {
+        try {
+          const at = { headSha: head, baseSha: git('merge-base', head, `refs/remotes/origin/${base}`).trim(), treeSha: git('rev-parse', '--verify', `${head}^{tree}`).trim() };
+          // recheckShare 0: a tree that does not carry reads as not current, whatever a recheck would allow.
+          of = (v) => (v.treeSha === at.treeSha && v.baseSha === at.baseSha) || freshness(git, v, at, { recheckShare: 0, sensitive: (files) => files }).result === 'carry';
+        } catch { /* the head or the base not fetched */ }
+      }
+      heads.set(key, of);
+    }
+    return heads.get(key) ?? null;
+  };
+  return (run) => {
+    const of = run.repo === null || run.pr === null ? null : headOf(run.repo, run.pr);
+    return of ? (v) => of(v) : () => null;
+  };
+}
+// A run's verdicts, each with current (currents).
+const judged = (s: RunState, current: ReturnType<typeof currents>) => { if (!s.verdicts.length) return []; const of = current(s); return s.verdicts.map((v) => ({ ...v, current: of(v) })); };
+
+const ref = (s: Pick<RunState, 'repo' | 'issue' | 'pr' | 'branch'>) => [s.repo, s.issue === null ? null : `issue #${s.issue}`, s.pr === null ? null : `pr #${s.pr}`, s.branch].filter((x) => x !== null).join(', ');
 
 // A run's summary, a line per part.
 function summary(s: RunState): string[] {
@@ -30,15 +84,63 @@ function summary(s: RunState): string[] {
   ];
 }
 
+// The JSON contract (cli/contract/run-list.schema.json, run-show.schema.json) requires UTC Z timestamps, while the journal accepts numeric offsets.
+const utc = (at: string) => (at.endsWith('Z') ? at : new Date(at).toISOString());
+const utcOpt = (at: string | null) => (at === null ? null : utc(at));
+
+// A run as list gives it: its reduced state's ID, task, flow, current step (the newest running one of an open run, else null), status,
+// claim, verdicts and gates, with timestamps normalized to UTC Z for the JSON contract.
+const listed = (s: RunState, current: ReturnType<typeof currents>) => ({
+  runId: s.runId,
+  repo: s.repo,
+  issue: s.issue,
+  pr: s.pr,
+  template: s.template,
+  risk: s.risk,
+  step: (s.status === 'open' && s.steps.findLast((t) => t.status === 'running')?.step) || null,
+  status: s.status,
+  claim: { ...s.claim, acquiredAt: utcOpt(s.claim.acquiredAt), releasedAt: utcOpt(s.claim.releasedAt) },
+  verdicts: judged(s, current).map((v) => ({ ...v, recordedAt: utc(v.recordedAt) })),
+  gates: Object.fromEntries(Object.entries(s.gates).map(([k, g]) => [k, { ...g, openedAt: utc(g.openedAt), resolvedAt: utcOpt(g.resolvedAt) }])),
+});
+
+function list(args: string[], out: (line: string) => void): number {
+  const json = args.at(-1) === '--json', flags = json ? args.slice(0, -1) : args;
+  if (flags.length && (flags.length !== 2 || flags[0] !== '--since')) throw new BadInput(USAGE);
+  let from = NaN;
+  try { if (flags.length) from = Date.parse(since(flags[1] ?? '')); } catch (e) { throw new BadInput((e as Error).message); }
+  const { runs, unreadable } = listRuns();
+  // A run folder without run.started is one being made, or one whose start was never written.
+  // Text output names no verdict, so it reads no head.
+  const current = json ? currents() : () => () => null;
+  const shown = runs.filter((r) => r.startedAt !== null && (r.status === 'open' || Date.parse(r.endedAt ?? '') >= from)).map((r) => listed(r, current));
+  if (json) out(printableJson({ runs: shown, unreadable }));
+  else {
+    for (const r of shown) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...r, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));
+    for (const u of unreadable) console.error(escaped(`${u.runId}: unreadable: ${u.error}`));
+  }
+  return 0;
+}
+
+function artifact(runId: string, id: string, write: (bytes: Buffer) => void): number {
+  let bytes: Buffer;
+  try { validateRunId(runId); } catch (e) { throw new BadInput((e as Error).message); }
+  try { bytes = readArtifact(runId, id); } catch (e) { throw e instanceof ArtifactRefused ? new BadInput(e.message) : e; }
+  write(bytes);
+  return 0;
+}
+
 function runCli(argv: string[], out: (line: string) => void): number {
   const [sub, id, ...rest] = argv;
+  if (sub === 'list') return list(argv.slice(1), out);
+  if (sub === 'artifact' && id !== undefined && rest.length === 1) return artifact(id, rest[0] ?? '', (b) => process.stdout.write(b));
   const json = rest.length === 1 && rest[0] === '--json';
   if (sub !== 'show' || id === undefined || (rest.length && !json)) throw new BadInput(USAGE);
   try { validateRunId(id); } catch (e) { throw new BadInput((e as Error).message); }
   const { events, recoveredTail } = readJournal(id);
   if (!events.length) throw new Error(recoveredTail ? `run ${id}: no complete events, only a torn line` : `run ${id}: not found`);
-  const state = reduceRun(id, events);
-  if (json) out(printableJson({ state, events, recoveredTail }));
+  const state = reduceRun(id, json ? events.map((e) => ({ ...e, at: utc(e.at) })) : events);
+  if (json) out(printableJson({ state: { ...state, verdicts: judged(state, currents()) }, events, recoveredTail }));
   else for (const line of summary(state)) out(escaped(line));
   return 0;
 }

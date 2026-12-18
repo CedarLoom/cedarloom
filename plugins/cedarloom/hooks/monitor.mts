@@ -1,5 +1,5 @@
 // SessionStart hook of the monitor: while monitor.scripts is on, appends one line to sessions.jsonl in the state folder with the
-// session id and its repository, which the usage scan groups sessions by. The mishap-log prompt line is owned by the cl plugin's kaizen hook.
+// session id and its repository, which the usage scan groups sessions by. The mishap-log prompt line is owned by the cedarloom-skills plugin's kaizen hook.
 import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
