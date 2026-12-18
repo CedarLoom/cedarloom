@@ -6784,6 +6784,16 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          findings?: {
+            blocking: number;
+            important: number;
+            minor: number;
+          };
+          raised?: {
+            blocking: number;
+            important: number;
+            minor: number;
+          };
         }[];
         artifacts: {
           id: string;
@@ -10461,6 +10471,16 @@ export interface components {
           verdict: string;
           treeSha: string;
           current: boolean | null;
+          findings?: {
+            blocking: number;
+            important: number;
+            minor: number;
+          };
+          raised?: {
+            blocking: number;
+            important: number;
+            minor: number;
+          };
         }[];
         artifacts: {
           id: string;
