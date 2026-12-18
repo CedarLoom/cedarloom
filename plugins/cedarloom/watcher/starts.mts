@@ -14,7 +14,7 @@ import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { budget, provider as registered } from '../core/registry.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { claudeProjects } from '../core/state.mts';
-import { roomOf, routed, unpaused, type Usage } from './account-usage.mts';
+import { heldBy, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { nonColabCandidates, planColabRoutine, provisionColabRoutine, type AnyCandidate, type ColabPoolState, type EnsureSessionResult } from './colab-routing.mts';
 import { bucketKeyOf, pickModel } from './model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved, type Measured } from './capacity.mts';
@@ -31,7 +31,7 @@ import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metri
 import { modelMismatch, read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { benchLines, withinMargin } from '../bench/bench.mts';
 import { CAPPED, hasLabel } from './watch.mts';
-import { type Ended, runEnded, runStarted, takeMoved } from './run-journal.mts';
+import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
@@ -93,17 +93,20 @@ export function collectEnded(job: Job, say: (line: string, level: Level) => void
 // The ended event of a job, once it is written: through its run journal (runEnded), else straight to tasks.jsonl. outcome null: it ended
 // done; a worker's pull request's close decides its task. closed: the watcher closed its issue (closeDone). s: its last status, for its
 // reason. strict: a failed write throws.
-export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'alerts' | 'red'>) => (job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
+// A flow run's step job takes the kind its start gave it (flow-runner.mts queueFlowSteps): a fix step a follow-up, another step that writes
+// the workspace a build, a read-only step a review.
+export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'alerts' | 'red' | 'flow'>) => (job.flow ? (job.flow.kind ?? 'build') : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
 export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false, say: (line: string, level: Level) => void = log, precomputed?: EndedUsage) {
-  // A regenerate job runs no agent, so it is no task run; a flow run's step is its run's (flow-runner.mts).
-  if (job.outcome || job.regenerate || job.flow) return;
+  // A regenerate job runs no agent, so it is no task run.
+  if (job.outcome || job.regenerate) return;
   const reason = reasonOf(job, outcome, s);
   const at = new Date().toISOString();
   const { exitAt, ci, ...used } = precomputed ?? collectEnded(job, say);
   if (ci !== null) ciWaited(job, ci);
   const end = Date.parse(exitAt ?? at);
   const event: Ended = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: namedSession(job.sessionProvider), agent: job.agent ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(job.begun === undefined && modelMismatch(job.model, used.tokens) ? { modelMismatch: true } : {}), ...(job.state === undefined ? {} : { maxGap: Math.max(job.maxGap ?? 0, Math.round(quietOf(job, end) / 60_000)) }), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
-  if (runEnded(job, event, strict, say)) job.outcome = true;
+  // A flow run's step job has no run of its own: its flow run's journal holds the step (flow-runner.mts).
+  if (job.flow ? stepEnded(job, event, strict, say) : runEnded(job, event, strict, say)) job.outcome = true;
 }
 // Why a job ended failed, refused, timed out, stalled, stopped or capped, for its ended event; null for any other outcome. The text is
 // the one the watcher logs: for a failed job the worker's reason, else the provider's; for a refusal the provider's; for a stop, what
@@ -219,9 +222,10 @@ export function hostRoom(poll: Poll, role: Role) {
   if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker since the watcher started, until it restarts: ${poll.refused.get(usable[0].agent) ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex, Antigravity and OpenCode run in auto and bypassPermissions only${refused}`, candidate: null, room: null, role };
   const fallback = cfg.models.fableFallback && cfg.models.fableFallback !== 'wait' && !poll.refused.has(cfg.models.fableFallback.agent) && (claude ? cfg.models.fableFallback.agent === 'claude' : judge || runs(cfg.models.fableFallback.agent, cfg.workerPermissionMode)) ? cfg.models.fableFallback : undefined;
   const agentsToMeasure = [...new Set([...candidates.map((c) => c.agent), ...(fallback ? [fallback.agent] : [])])];
-  const measured = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
   const now = Date.now();
-  const paused = Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([h, t]) => [h, Date.parse(t)]));
+  const read = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
+  const { usage, paused, held } = heldBy(read.usage, Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([k, t]) => [k, Date.parse(t)])), now);
+  const measured = { ...read, usage };
   const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;
   let order: Candidate[];
   let skipWhy = '';
@@ -238,7 +242,7 @@ export function hostRoom(poll: Poll, role: Role) {
     order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone && candidates[0] === usable[0], usage: measured.usage, started: poll.started, now }), paused, now).filter((c) => quiet(c.agent) <= now);
   }
   if (!order.length) {
-    const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
+    const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}${held[h]?.length ? ` (account ${held[h].join(', ')})` : ''}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
     return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `no agent starts: ${why.length ? why.join(', ') : skipWhy || 'every candidate is at its usage limit'}`, candidate: null, room: null, role };
   }
   const decision = local(poll, measured, order);

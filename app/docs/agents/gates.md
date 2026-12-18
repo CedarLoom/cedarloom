@@ -13,4 +13,4 @@ A new third-party dependency must have recent releases, a license the allow-list
 
 ## Licenses
 
-The repository's [REUSE.toml](../../../REUSE.toml) maps every path of the app: everything own MIT, names and logos `LicenseRef-Brand`, the Albert Sans fonts OFL-1.1.
+The repository's [REUSE.toml](../../../REUSE.toml) maps every path of the app: everything own MIT, names and logos `LicenseRef-Brand`. The Albert Sans fonts come with `@cedarloom/brand` under OFL-1.1.

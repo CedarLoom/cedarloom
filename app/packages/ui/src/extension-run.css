@@ -1,0 +1,17 @@
+/* A long-running action's lines: a fixed height from before the first line, so lines arriving move nothing. */
+.extension-run-lines {
+  box-sizing: border-box;
+  width: 100%;
+  height: 8rem;
+  overflow-y: auto;
+  padding: var(--cl-space-xs) var(--cl-space-sm);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-surface);
+  overflow-wrap: anywhere;
+}
+
+/* The reply field's place while the run asks nothing: kept, so its opening moves nothing. */
+.extension-run-reply-closed {
+  visibility: hidden;
+}

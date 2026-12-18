@@ -47,7 +47,7 @@ export const USAGE = `usage: cedarloom <command>
   clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
                                    with its age, size, verdict and reason, and changes nothing
   ready <owner/repo#n>             add the ready label to an open issue without the session or needs-human label, in a watched
-                                   repository with readyIssues on that you can push to, and wake the watcher; else print why and add none
+                                   repository with the default trigger ready on that you can push to, and wake the watcher; else print why and add none
   answer <owner/repo#n> <letter> [<text>] [--question <id>]
                                    post your option letter (and text) on an open pull request or issue after reading its newest
                                    CedarLoom question again; refuses when the letter is not an option, a newer question or answer
@@ -888,7 +888,7 @@ function configSet(args: string[]): Command {
   return { name: 'config set', scope: scope as ConfigScope, key: keyPath(key), value: valueOf(value) };
 }
 // The keys of a repository's section, as the loader names them (the plugin's core/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'labels', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'labels', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name

@@ -7,6 +7,7 @@ import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/repository/contract.mts';
 import { isManifest, manifestChanges } from './merge-checks.mjs';
 import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
+import { inActiveHours } from '../core/triggers.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { listRuns, type RunState } from '../core/journal.mts';
 import { freshness, ruleHashOf, standing, type Standing } from '../core/verdict.mts';
@@ -34,7 +35,7 @@ import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolv
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, headChecks, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, pollIssues } from './issues.mts';
+import { factsOf, pollIssues, pollShape } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
@@ -1104,13 +1105,23 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     prs: prs.filter((pr) => !mergedNumbers.has(pr.number)),
   });
 
+  // Shape issues with the ready issues' read, while the default trigger shape is on and within its activeHours; before them, so a shape
+  // run whose claim was not labelled still holds its issue from a ready start (takenIn).
+  const shape = cfg.flow.triggers['shape']!;
+  if (issuesDue && shape.enabled && inActiveHours(shape, new Date())) {
+    if (paused) noteHeld(poll, `${repo} shape issues`, `held: ${PAUSED}`);
+    else try { pollShape(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} shape issues`, message(e), 'error'); }
+  }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
-  // The owner's queued issues on every poll, with readyIssues on or off; the labelled ones when their read is due.
-  const labelled = cfg.readyIssues.enabled && issuesDue;
+  // The owner's queued issues on every poll, with the default trigger ready on or off; the labelled ones when their read is due, while
+  // ready is on and within its activeHours.
+  const ready = cfg.flow.triggers['ready']!;
+  const readyOn = ready.enabled && inActiveHours(ready, new Date());
+  const labelled = readyOn && issuesDue;
   if ((labelled || queued.length) && paused) noteHeld(poll, `${repo} ready issues`, `held: ${PAUSED}`);
   else if (labelled || queued.length) {
     try { pollIssues(repo, clone, base, defaultHead?.oid, prs, cfg, writes, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
-  } else if (configRead && !cfg.readyIssues.enabled) poll.readyWaits.delete(repo.toLowerCase());
+  } else if (configRead && !readyOn) poll.readyWaits.delete(repo.toLowerCase());
   // Accepted plans, with the ready issues' read.
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
   else if (issuesDue) try { pollPlans(repo, cfg); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
@@ -1126,11 +1137,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused, cfg.alerts.fix);
 }
 // Each open plan of repo with the owner's planAccepted label (plan.mts acceptPlan): its accepted items filed as issues, labelled
-// the ready label where readyIssues is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
+// the ready label where the default trigger ready is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
 function pollPlans(repo: string, cfg: Config) {
   for (const n of acceptedPlans(repo, budget)) {
     try {
-      const r = acceptPlan({ repo, n, gh: budget, ready: cfg.readyIssues.enabled, trustedAuthors: cfg.trustedAuthors });
+      const r = acceptPlan({ repo, n, gh: budget, ready: cfg.flow.triggers['ready']!.enabled, trustedAuthors: cfg.trustedAuthors });
       if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
       log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
     } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }

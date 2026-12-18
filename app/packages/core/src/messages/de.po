@@ -245,7 +245,7 @@ msgstr "Die Erweiterung {id} ist für ihren festgelegten Commit nicht freigegebe
 
 #. js-lingui-explicit-id
 msgid "extension.kind"
-msgstr "Die Ansicht {view} der Erweiterung {id} hat die Art {kind}, die diese App nicht zeichnet. Sie zeichnet table, list, stat und chart."
+msgstr "Die Ansicht {view} der Erweiterung {id} hat die Art {kind}, die diese App nicht zeichnet. Sie zeichnet table, list, stat, chart und cards."
 
 #. js-lingui-explicit-id
 msgid "extension.ambiguous"
@@ -254,6 +254,26 @@ msgstr "Die Ansicht {view} der Erweiterung {id} führt den Befehl {command} aus,
 #. js-lingui-explicit-id
 msgid "extension.data"
 msgstr "Die Ansicht {view} der Erweiterung {id} gab {field} in einer Form aus, die eine Ansicht der Art {kind} nicht zeigen kann, daher wird nichts davon gezeigt."
+
+#. js-lingui-explicit-id
+msgid "extension.action-long"
+msgstr "Die Aktion {action} der Erweiterung {id} gibt ein Zeitlimit an und läuft daher als Lauf, dem die Seite folgt, nicht als ein Aufruf."
+
+#. js-lingui-explicit-id
+msgid "extension.action-short"
+msgstr "Die Aktion {action} der Erweiterung {id} gibt kein Zeitlimit an und läuft daher als ein Aufruf, nicht als Lauf."
+
+#. js-lingui-explicit-id
+msgid "extension.runs-busy"
+msgstr "{limit} Erweiterungsläufe laufen noch, daher startet kein weiterer, bis einer endet oder gestoppt wird."
+
+#. js-lingui-explicit-id
+msgid "extension.run-unknown"
+msgstr "Kein Lauf {run} einer Erweiterungsaktion ist bekannt: Die App behält nur ihre letzten Läufe und keinen aus der Zeit vor ihrem Start."
+
+#. js-lingui-explicit-id
+msgid "extension.run-not-asking"
+msgstr "Der Lauf {run} stellt gerade keine Frage oder eine neuere, als die Antwort beantwortet, daher nimmt er keine Antwort an."
 
 #. js-lingui-explicit-id
 msgid "extension.action-unknown"

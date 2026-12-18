@@ -2133,6 +2133,7 @@ if (process.argv[2] === 'login') {
       { name: 'wait', description: 'Wait.', view: 'accounts', argv: ['bin/run.mjs', 'wait'], timeout: 1, reply: { type: 'string' }, output: { type: 'object' } },
       { name: 'wait-long', description: 'Wait long.', view: 'accounts', argv: ['bin/run.mjs', 'wait'], timeout: 600, reply: { type: 'string' }, output: { type: 'object' } },
       { name: 'login-no-reply', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs', 'login'], timeout: 5, output: { type: 'object' } },
+      { name: 'login-secret', description: 'Sign in.', view: 'accounts', argv: ['bin/run.mjs', 'login'], timeout: 5, reply: { type: 'string', writeOnly: true }, output: { type: 'object' } },
     ],
   });
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
@@ -2189,7 +2190,15 @@ if (process.argv[2] === 'login') {
   assert.equal(noReply.status, 1);
   assert.match(noReply.stderr, /declares no reply/);
 
-  // 6. ext run ends with the action, though its caller keeps its stdin open.
+  // 6. A secret reply that is no JSON ends the run without the parser quoting any of it.
+  const secretIn = new PassThrough();
+  let secretErr = '';
+  const secret = await runExtDirect(['run', 'long-ext', 'login-secret'], { env, stdin: secretIn, stdout: () => secretIn.write('sk-ant-api03-secret\n'), stderr: (s) => { secretErr += s; } });
+  assert.equal(secret, 1);
+  assert.match(secretErr, /reply must be valid JSON/);
+  assert.equal(secretErr.includes('sk-ant'), false);
+
+  // 7. ext run ends with the action, though its caller keeps its stdin open.
   const open = spawn(process.execPath, [EXT, 'run', 'long-ext', 'login'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   open.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) open.stdin.write('"4321"\n'); });
   assert.equal(await new Promise((resolve) => open.on('exit', resolve)), 0);
@@ -2207,4 +2216,74 @@ test('a long-running action\'s manifest: timeout is 1 to 3600 seconds, and reply
   assert.deepEqual(action({ timeout: 1.5 }), ['actions[0].timeout']);
   assert.deepEqual(action({ reply: { type: 'string' } }), ['actions[0].reply']);
   assert.deepEqual(action({ timeout: 60, reply: 'code' }), ['actions[0].reply']);
+});
+
+test('a secret mark (writeOnly) is allowed only in a long-running action\'s reply: an input reaches the command line and an output is shown', () => {
+  const action = (fields) => manifestErrors(validManifest({
+    commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' } }],
+    views: [{ name: 'accounts', kind: 'table', command: 'status' }],
+    actions: [{ name: 'add-key', description: 'Add a key.', view: 'accounts', argv: ['bin/run.mjs'], output: { type: 'object' }, ...fields }],
+  })).filter((e) => e.startsWith('actions[0]')).map((e) => e.split(':')[0]);
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: true } }), []);
+  assert.deepEqual(action({ input: { type: 'string', writeOnly: true } }), ['actions[0].input']);
+  assert.deepEqual(action({ output: { type: 'object', properties: { key: { type: 'string', writeOnly: true } } } }), ['actions[0].output']);
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: 'yes' } }), ['actions[0].reply']);
+  // The app masks only a plain string reply: a mark inside it, or on another kind, would show the secret.
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'object', properties: { key: { type: 'string', writeOnly: true } } } }), ['actions[0].reply']);
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'string', enum: ['a', 'b'], writeOnly: true } }), ['actions[0].reply']);
+  assert.deepEqual(action({ timeout: 60, reply: { anyOf: [{ type: 'string', writeOnly: true }] } }), ['actions[0].reply']);
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: true, description: 5 } }), ['actions[0].reply']);
+  assert.deepEqual(action({ timeout: 60, reply: { type: 'string', writeOnly: true, '// note': 'the key', description: 'The key.' } }), []);
+});
+
+test('a cards view mounts on its own tab and in the section slots, not in a header or toolbar, and a command takes repos only as true', () => {
+  const errors = (fields) => manifestErrors(validManifest(fields)).map((e) => e.split(':')[0]);
+  const card = (slot) => errors({ views: [{ name: 'overview', kind: 'cards', command: 'status', ...(slot ? { slot } : {}) }] });
+  for (const slot of [undefined, 'accounts.section', 'home.widgets', 'task.detail', 'settings.section']) assert.deepEqual(card(slot), [], slot);
+  for (const slot of ['accounts.header', 'board.toolbar']) assert.deepEqual(card(slot), ['views[0].slot'], slot);
+  const command = (repos) => errors({ commands: [{ name: 'status', description: 'Status.', argv: ['bin/run.mjs'], output: { type: 'object' }, repos }] });
+  assert.deepEqual(command(true), []);
+  assert.deepEqual(command(false), ['commands[0].repos']);
+  assert.deepEqual(command('all'), ['commands[0].repos']);
+});
+
+test('a command with repos gets each enabled watched repository that has a clone, from the watch config and the last poll, and the approval names it', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-ext-repos-')));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root, { XDG_CONFIG_HOME: join(root, 'config'), XDG_DATA_HOME: join(root, 'data') });
+  const clone = (dir, repo) => {
+    initRepo(dir);
+    git(dir, 'remote', 'add', 'origin', `https://github.com/${repo}.git`);
+    return dir;
+  };
+  const app = clone(join(root, 'work', 'app'), 'acme/app');
+  const polled = clone(join(root, 'data', 'cedarloom', 'clones', 'acme', 'polled'), 'acme/polled');
+  clone(join(root, 'data', 'cedarloom', 'clones', 'old', 'left'), 'old/left');
+  clone(join(root, 'work', 'off'), 'acme/off');
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    watch: { owners: { acme: { repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), enabled: false }, 'acme/gone': { path: join(root, 'work', 'gone') } } } } },
+  }));
+  mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'pulls.json'), JSON.stringify({ repos: { 'acme/polled': { polled: '2026-12-18T10:00:00.000Z' }, 'old/left': { polled: '2026-12-18T10:00:00.000Z' } }, pulls: {} }));
+
+  const repo = makeRunnableExtension(root, 'repos-ext', `#!${process.execPath}\nconsole.log(JSON.stringify({ args: process.argv.slice(2) }));\n`, {
+    commands: [
+      { name: 'scan', description: 'Scans the watched repositories.', argv: ['bin/run.mjs'], output: { type: 'object' }, repos: true },
+      { name: 'plain', description: 'Takes no repositories.', argv: ['bin/run.mjs'], output: { type: 'object' } },
+    ],
+  });
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  const approve = await invokeExt(['approve', 'repos-ext', '--confirm', 'repos-ext'], { env });
+  assert.equal(approve.status, 0, approve.stderr);
+  // The approval names what scan gets beside its argv, and nothing beside plain's.
+  assert.match(approve.stdout, /commands: scan \(bin\/run\.mjs, [^)]+\) -/);
+  assert.match(approve.stdout, /commands: plain \(bin\/run\.mjs\) -/);
+
+  const scan = runExt(env, 'run', 'repos-ext', 'scan', '--json');
+  assert.equal(scan.status, 0, scan.stderr);
+  assert.deepEqual(JSON.parse(scan.stdout).args.map((a) => JSON.parse(a)), [{ repos: [{ repo: 'acme/app', clone: app }, { repo: 'acme/polled', clone: polled }] }]);
+  const plain = runExt(env, 'run', 'repos-ext', 'plain', '--json');
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.deepEqual(JSON.parse(plain.stdout).args, []);
 });

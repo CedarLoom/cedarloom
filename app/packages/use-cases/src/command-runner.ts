@@ -1,4 +1,5 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { constants, accessSync, statSync } from 'node:fs';
 import { posix, win32 } from 'node:path';
 
@@ -15,6 +16,20 @@ export type Exec = (
   args: readonly string[],
   input?: string,
 ) => Promise<Executed | null>;
+
+/**
+ * A command that runs while the page follows it: its stdout lines as they come, a line to write to its stdin, a stop of its
+ * process group, and its exit code and stderr once it ended.
+ */
+export interface Spawned {
+  lines: AsyncIterable<string>;
+  write: (line: string) => void;
+  stop: () => void;
+  exited: Promise<{ exitCode: number; stderr: string }>;
+}
+
+/** Starts a cedarloom command that runs while the page follows it; null when it is not installed. */
+export type Spawn = (command: 'cedarloom', args: readonly string[]) => Spawned | null;
 
 /** Runs a cedarloom command that prints bytes, such as a run's artifact; null when it is not installed. */
 export type ExecBytes = (
@@ -137,4 +152,45 @@ export const execBytesIn =
   async (command, args) => {
     const done = await run(cwd, command, args);
     return done === null ? null : { ...done, stderr: done.stderr.toString() };
+  };
+
+// The most of a spawned command's stderr kept, for the refusal of a run that failed.
+const STDERR_KEPT = 64 * 1024;
+
+/**
+ * Starts a command from PATH in cwd, as `run` finds it and without a shell, in a process group of its own, so a stop ends
+ * `cedarloom` and the `ext run` it starts, which then stops the extension's group.
+ */
+export const spawnIn =
+  (cwd: string): Spawn =>
+  (command, args) => {
+    const file = onPath(command, process.env['PATH'], process.platform, runnable);
+    if (file === null) return null;
+    const child = spawn(file, args, { cwd, detached: true, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+      if (stderr.length < STDERR_KEPT) stderr += chunk.slice(0, STDERR_KEPT - stderr.length);
+    });
+    child.stdin.on('error', () => {
+      // A command that exited before reading its stdin fails by its exit code.
+    });
+    const exited = new Promise<{ exitCode: number; stderr: string }>((resolve) => {
+      child.on('error', (error) => resolve({ exitCode: 127, stderr: error.message }));
+      child.on('close', (code) => resolve({ exitCode: code ?? 1, stderr }));
+    });
+    return {
+      lines: createInterface({ input: child.stdout, crlfDelay: Infinity }),
+      write: (line) => {
+        child.stdin.write(`${line}\n`);
+      },
+      stop: () => {
+        if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+        try {
+          process.kill(-child.pid, 'SIGTERM');
+        } catch {
+          // The group already ended.
+        }
+      },
+      exited,
+    };
   };

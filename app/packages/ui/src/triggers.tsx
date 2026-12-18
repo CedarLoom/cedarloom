@@ -120,7 +120,9 @@ const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => 
     onChanged();
   };
   // Deletes the entry of the layer the card names; where a lower layer still sets the trigger, the card stays, naming that layer.
+  // A default trigger no layer changed has none, and its card shows no Delete button.
   const runDelete = async (): Promise<void> => {
+    if (row.layer === 'default') return;
     setBusy('delete');
     setFeedback(null);
     const res = await removeTrigger(client, clone, row.name, row.layer);
@@ -141,6 +143,11 @@ const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
     <StatusBadge kind="trigger" status={row.enabled ? 'on' : 'off'}>
       {text('ui.triggers.state', { state: row.enabled ? 'on' : 'off' })}
     </StatusBadge>
+    {row.builtin && (
+      <StatusBadge kind="trigger" status="builtin">
+        {text('ui.triggers.builtin')}
+      </StatusBadge>
+    )}
     {!row.supported && (
       <StatusBadge kind="trigger" status="unsupported">
         {text('ui.triggers.unsupported')}
@@ -184,19 +191,21 @@ const CardControls = ({
       >
         {text('ui.triggers.action.test')}
       </Button>
-      <Button
-        size="compact-xs"
-        variant="default"
-        disabled={!hasClone || busy !== null}
-        loading={busy === 'run'}
-        onClick={() => void runNow()}
-      >
-        {text('ui.triggers.action.run')}
-      </Button>
+      {!row.builtin && (
+        <Button
+          size="compact-xs"
+          variant="default"
+          disabled={!hasClone || busy !== null}
+          loading={busy === 'run'}
+          onClick={() => void runNow()}
+        >
+          {text('ui.triggers.action.run')}
+        </Button>
+      )}
       <Button size="compact-xs" variant="default" disabled={busy !== null} onClick={() => onEdit(row)}>
         {text('ui.triggers.action.edit')}
       </Button>
-      <DeleteButton row={row} hasClone={hasClone} actions={actions} />
+      {row.layer !== 'default' && <DeleteButton row={row} hasClone={hasClone} actions={actions} />}
     </Group>
   );
 };

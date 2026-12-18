@@ -1,7 +1,0 @@
-[
-  {"label": "Home", "url": "https://cedarloom.github.io/", "order": 1},
-  {"label": "Workflow", "url": "https://cedarloom.github.io/cedarloom/", "order": 2},
-  {"label": "App", "url": "https://cedarloom.github.io/cedarloom/app", "order": 3},
-  {"label": "Directory", "url": "https://cedarloom.github.io/directory/", "order": 4},
-  {"label": "Integrations", "url": "https://cedarloom.github.io/integrations/", "order": 5}
-]

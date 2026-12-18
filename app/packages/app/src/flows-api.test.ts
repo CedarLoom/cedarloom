@@ -77,6 +77,7 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   version: '0.49.0',
   bench: '/state/bench.jsonl',
   watcher: '/state/watcher',
+  spawn: () => null,
   restart: async () => null,
 });
 
@@ -296,6 +297,27 @@ describe('flows write guards', () => {
       { code: 'flow.invalid', params: { reason: '<stdin>: entry step missing' } },
     ]);
   });
+});
+
+it('flows validate: a refusal names the step the CLI message names, by index or by id, and none it does not hold', async () => {
+  const said = [
+    'flow.steps[1]: unknown key bogus',
+    'flow.step build: cannot reach any terminal step',
+    'flow.step x: no',
+  ];
+  const { send } = await start((args) =>
+    args[1] === 'validate' ? { exitCode: 1, stdout: '', stderr: `${said.shift() ?? ''}\n` } : null,
+  );
+  const validate = () => send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE });
+  expect(await validate()).toEqual([
+    409,
+    { code: 'flow.invalid', params: { reason: 'flow.steps[1]: unknown key bogus', step: 'done' } },
+  ]);
+  expect(await validate()).toEqual([
+    409,
+    { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any terminal step', step: 'build' } },
+  ]);
+  expect(await validate()).toEqual([409, { code: 'flow.invalid', params: { reason: 'flow.step x: no' } }]);
 });
 
 describe('flows write conflict and follow-up calls', () => {

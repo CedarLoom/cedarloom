@@ -39,11 +39,11 @@ A project config with a wrong value or a key it may not hold is refused whole:
 
 `limits` may only lower the repository's `maxWorkers` and `maxOpenPullRequests` that your user config gives; a higher value counts as the user config's and is not refused.
 
-In `alerts`, `readyIssues` and `schedules` the file may only switch off, raise a run's `merges.count` and name a later or rarer `time.at`. The watcher starts a run by its time alone and does not read `merges`. A switch set to `true`, a lower count or an earlier or more frequent time is refused the same way: only your user or local config switches something on. They also hold `labels.ready`, `schedules.minRoom` and a run's `models`, which this file cannot set:
+In `alerts`, `flow.triggers` and `schedules` the file may only switch off, raise a run's `merges.count` and name a later or rarer `time.at`. The watcher starts a run by its time alone and does not read `merges`. A switch set to `true`, a lower count or an earlier or more frequent time is refused the same way: only your user or local config switches something on. They also hold `labels.ready`, `schedules.minRoom` and a run's `models`, which this file cannot set:
 
 ```json
 {
-  "readyIssues": { "enabled": false },
+  "flow": { "triggers": { "ready": { "enabled": false } } },
   "schedules": { "runs": { "maintain": { "time": { "at": "Sat 04:00" }, "merges": { "on": false, "count": 40 } } } }
 }
 ```
