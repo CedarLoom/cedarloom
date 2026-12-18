@@ -1,6 +1,7 @@
 // Fails a change to the CLI's JSON contract without its version bump (cli/README.md#json-contract). A schema in cli/contract/ changed,
 // added or removed since the merge base with <base> needs contract.json one step up: the minor, or the major with the minor at 0; a
-// removed schema, or a changed one that does more than add fields, needs the major. contract.json changes only with a schema. The
+// removed schema, or a changed one that does more than add fields, needs the major. contract.json changes only with a schema, unless
+// the merge base itself changed schemas without the required bump (then its first parent sets the baseline for the catch-up). The
 // working tree counts, uncommitted files included.
 // Usage: node .github/scripts/contract-bump.mjs <base>
 import { spawnSync } from 'node:child_process';
@@ -46,6 +47,15 @@ export function onlyAdds(before, after) {
 }
 
 /**
+ * @param {{ schemas: Map<string, string> }} before
+ * @param {{ schemas: Map<string, string> }} after
+ */
+function changedSchemas(before, after) {
+  const names = [...new Set([...before.schemas.keys(), ...after.schemas.keys()])].sort();
+  return names.filter((n) => before.schemas.get(n) !== after.schemas.get(n));
+}
+
+/**
  * The errors of a change from before to after, each `{ version, schemas }`: the contract version (null before the contract existed)
  * and each schema file's text by name.
  * @param {{ version: { major: number, minor: number } | null, schemas: Map<string, string> }} before
@@ -53,9 +63,8 @@ export function onlyAdds(before, after) {
  */
 export function bumpErrors(before, after) {
   if (before.version === null) return [];
-  const names = [...new Set([...before.schemas.keys(), ...after.schemas.keys()])].sort();
-  const changed = names.filter((n) => before.schemas.get(n) !== after.schemas.get(n));
-  const removed = names.filter((n) => !after.schemas.has(n));
+  const changed = changedSchemas(before, after);
+  const removed = changed.filter((n) => !after.schemas.has(n));
   const broken = changed.filter((n) => before.schemas.has(n) && after.schemas.has(n) && !onlyAdds(JSON.parse(before.schemas.get(n)), JSON.parse(after.schemas.get(n))));
   const [was, is] = [before.version, after.version];
   const shown = (v) => `${v.major}.${v.minor}`;
@@ -68,10 +77,32 @@ export function bumpErrors(before, after) {
   return [`${FOLDER}: ${changed.join(', ')} changed: raise ${VERSION} one step from ${shown(was)}, to ${was.major}.${was.minor + 1} for a new document or field, to ${was.major + 1}.0 for a break (now ${shown(is)})`];
 }
 
+/**
+ * Returns parent when base itself changed schemas without the required bump (for example, two concurrent bumps from the same version
+ * merged without a conflict), so the catch-up bump is checked against parent on both the fix pull request and main.
+ * @param {{ version: { major: number, minor: number } | null, schemas: Map<string, string> }} base
+ * @param {{ version: { major: number, minor: number } | null, schemas: Map<string, string> } | null} parent
+ */
+export function effectiveBefore(base, parent) {
+  if (!parent || parent.version === null || base.version === null) return base;
+  return changedSchemas(parent, base).length && bumpErrors(parent, base).length ? parent : base;
+}
+
 function git(root, ...args) {
   const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr.trim()}`);
   return r.stdout;
+}
+
+function schemas(names, read) {
+  return new Map(names.filter((n) => n.endsWith('.schema.json')).map((n) => [n, read(n)]));
+}
+
+function snapshotAt(root, ref) {
+  // Empty where the commit has no contract yet.
+  const listed = git(root, 'ls-tree', '-z', '--name-only', ref, '--', `${FOLDER}/`).split('\0').filter(Boolean).map((p) => p.slice(FOLDER.length + 1));
+  const shown = (name) => git(root, 'show', `${ref}:${FOLDER}/${name}`);
+  return { version: listed.includes(VERSION) ? JSON.parse(shown(VERSION)) : null, schemas: schemas(listed, shown) };
 }
 
 if (isMain(import.meta.url)) {
@@ -82,13 +113,11 @@ if (isMain(import.meta.url)) {
   }
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const at = git(root, 'merge-base', base, 'HEAD').trim();
-  // Empty where the merge base has no contract yet.
-  const listed = git(root, 'ls-tree', '-z', '--name-only', at, '--', `${FOLDER}/`).split('\0').filter(Boolean).map((p) => p.slice(FOLDER.length + 1));
-  const shown = (name) => git(root, 'show', `${at}:${FOLDER}/${name}`);
-  const schemas = (names, read) => new Map(names.filter((n) => n.endsWith('.schema.json')).map((n) => [n, read(n)]));
+  const parent = spawnSync('git', ['rev-parse', '--verify', '-q', `${at}^1`], { cwd: root, encoding: 'utf8' });
+  const before = effectiveBefore(snapshotAt(root, at), parent.status === 0 ? snapshotAt(root, parent.stdout.trim()) : null);
   const here = readdirSync(join(root, FOLDER));
   const errors = bumpErrors(
-    { version: listed.includes(VERSION) ? JSON.parse(shown(VERSION)) : null, schemas: schemas(listed, shown) },
+    before,
     { version: JSON.parse(readFileSync(join(root, FOLDER, VERSION), 'utf8')), schemas: schemas(here, (n) => readFileSync(join(root, FOLDER, n), 'utf8')) },
   );
   for (const e of errors) console.log(`::error::${e}`);

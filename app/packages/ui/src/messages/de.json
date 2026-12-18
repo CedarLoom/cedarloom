@@ -538,6 +538,7 @@
           "reviewer": ["Prüfer"],
           "verdict": ["Urteil"],
           "freshness": ["Aktualität"],
+          "findings": ["Befunde"],
           "size": ["Größe"],
           "head": ["Head"],
           "other": [["column"]]
@@ -1949,6 +1950,13 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.runs.findings": [
+      [
+        "raised",
+        "select",
+        { "none": [["taken"], " übernommen"], "other": [["taken"], " von ", ["raised"], " übernommen"] }
+      ]
+    ],
     "ui.runs.freshness": [
       [
         "current",

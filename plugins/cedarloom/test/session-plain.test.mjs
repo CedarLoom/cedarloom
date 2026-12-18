@@ -506,6 +506,29 @@ test('plain provider: slot reused after cleanup: the next job on a clone gets th
   assert.equal(existsSync(folder), false);
 });
 
+test('plain provider: start worktree: a start in a worktree its caller made runs its worker there and makes no worktree; cleanup keeps that worktree and refuses a salvage, and the next start runs there again; a subfolder or --base with it is refused', async () => {
+  const { root, run, start, ended } = slotted();
+  const repo = join(root, 'repo');
+  const given = join(root, 'given');
+  execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', given, 'origin/HEAD']);
+  const job = start('commit', '--worktree', given);
+  assert.equal(job.worktree, given);
+  assert.equal((await ended(job.job)).status, 'done');
+  assert.equal(execFileSync('git', ['-C', given, 'log', '-1', '--format=%s'], { encoding: 'utf8' }), 'x\n');
+  assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).split('\n').filter((l) => l.startsWith('worktree ')).length, 2);
+  assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', 'slots')), false);
+  // The ended job holds the worktree until its cleanup.
+  assert.throws(() => start('clean', '--worktree', given), { status: 2 });
+  const salvage = spawnSync(process.execPath, [SCRIPT, 'cleanup', job.job, '--salvage', join(root, 'salvage')], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' });
+  assert.deepEqual([salvage.status, JSON.parse(salvage.stdout).removed], [1, false]);
+  assert.deepEqual(run('cleanup', job.job), { job: job.job, removed: true, worktree: 'kept: its caller\'s', containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } });
+  assert.equal(existsSync(join(given, 'x.txt')), true);
+  // The brief and result the first job left there make way for the next job's.
+  const next = start('clean', '--worktree', given);
+  assert.deepEqual([(await ended(next.job)).result.summary], ['clean']);
+  for (const more of [['--worktree', join(given, '.cedarloom')], ['--worktree', given, '--base', 'main']]) assert.throws(() => start('clean', ...more), { status: 2 }, more.join(' '));
+});
+
 test('plain provider: slots apart while running: two jobs started on one clone get different slots', async () => {
   const { root, start, ended } = slotted();
   const jobs = [start('clean', '--worktrees-beside-clone'), start('clean', '--worktrees-beside-clone')];
@@ -851,9 +874,9 @@ sleep 300 >/dev/null 2>&1 &
 
 test('plain provider: capabilities reports each flag per agent and refuses an unknown agent', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
-  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true });
-  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false });
-  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false });
+  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true, worktree: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false, worktree: true });
   assert.equal(cap('--agent', 'gemini').status, 2);
   assert.equal(cap().status, 2);
 });
