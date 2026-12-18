@@ -37,7 +37,7 @@ const binPath = (): string => {
 const Manifest = z.object({ version: z.string() });
 
 // The version of the package the bin lies in now, which an update may have replaced; null when unreadable.
-const installedVersion = (bin: string): string | null => {
+export const installedVersion = (bin: string): string | null => {
   try {
     const manifest = Manifest.safeParse(JSON.parse(readFileSync(join(dirname(bin), '..', 'package.json'), 'utf8')));
     return manifest.success ? manifest.data.version : null;
@@ -82,18 +82,20 @@ const exit = (exitCode: number): void => {
   process.stdout.write('', () => process.stderr.write('', () => process.exit()));
 };
 
-// The app that follows a restart, not detached and on this terminal, so Ctrl+C reaches it; the kept session goes through a
-// pipe, never argv or env. This process ends with it.
-const respawn: AppIo['respawn'] = (command, args, input) => {
-  const child = spawn(command, args, { stdio: ['pipe', 'inherit', 'inherit'] });
-  child.on('error', (error) => {
-    process.stderr.write(`${printable(error.message)}\n`);
-    exit(1);
-  });
-  child.on('exit', (code) => exit(code ?? 1));
-  child.stdin.end(input);
-  return () => child.kill('SIGTERM');
-};
+/** Starts the app that follows a restart, not detached and on this terminal, so Ctrl+C reaches it; the kept session goes
+ *  through a pipe, never argv or env. `end` ends this process with the child's exit code. */
+export const respawner =
+  (end: (exitCode: number) => void): AppIo['respawn'] =>
+  (command, args, input) => {
+    const child = spawn(command, args, { stdio: ['pipe', 'inherit', 'inherit'] });
+    child.on('error', (error) => {
+      process.stderr.write(`${printable(error.message)}\n`);
+      end(1);
+    });
+    child.on('exit', (code) => end(code ?? 1));
+    child.stdin.end(input);
+    return () => child.kill('SIGTERM');
+  };
 
 /** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
 export const run = (manifest: { version: string; engines: { node: string } }): void => {
@@ -135,7 +137,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     stderr: (line) => process.stderr.write(line),
     input: () => text(process.stdin),
     startedAs,
-    respawn,
+    respawn: respawner(exit),
   };
   start(io).then(
     (started) => {

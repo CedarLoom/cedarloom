@@ -185,11 +185,14 @@ describe('start, handing over to the app that follows', () => {
     const bin = join(io.home, 'bin', 'cedarloom-app.js');
     io.startedAs = () => ({ execPath: 'node', bin, argv: io.argv, npm: undefined, installed: '2.0.0' });
     const respawned: [string, readonly string[], unknown][] = [];
+    let stopped = false;
     const handedOver = Promise.withResolvers<void>();
     io.respawn = (command, args, input) => {
       respawned.push([command, args, JSON.parse(input)]);
       handedOver.resolve();
-      return () => undefined;
+      return () => {
+        stopped = true;
+      };
     };
     const result = await start(io);
     if (!('close' in result)) throw new Error('the app did not start');
@@ -219,6 +222,9 @@ describe('start, handing over to the app that follows', () => {
       ],
     ]);
     await expect(fetch(`${base}/api/session`)).rejects.toThrow();
+    // A signal to this process now stops the app that followed, whose end ends this one.
+    void result.close();
+    expect(stopped).toBe(true);
   });
 });
 
