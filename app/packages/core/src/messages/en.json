@@ -428,7 +428,7 @@
       " is in use. Choose another with --port, or leave it out to use a free port."
     ],
     "session.cookie": ["No valid session. Open the link that cedarloom-app printed."],
-    "session.csrf": ["The request is missing its session check. Reload the page."],
+    "session.csrf": ["The request's session check did not match. Try again."],
     "session.host": ["This server answers only at 127.0.0.1."],
     "session.origin": ["Requests from other sites are refused."],
     "session.token": ["This link was already used or has expired. Run cedarloom-app again for a new one."],
