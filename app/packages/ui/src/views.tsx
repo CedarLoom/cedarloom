@@ -522,12 +522,12 @@ const SessionPalette = ({
 }): ReactNode => {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { actions, fitting } = usePaletteActions(client, watched, palette.opened, pathname);
-  const { entities, needed } = usePaletteEntities(client, palette.opened);
+  const { projects, entities, needed } = usePaletteEntities(client, watched, palette.opened);
   return (
     <CommandPalette
       opened={palette.opened}
       onClose={palette.close}
-      commands={[...palette.commands, ...actions, ...entities]}
+      commands={[...palette.commands, ...projects, ...actions, ...entities]}
       fitting={[...needed, ...fitting]}
     />
   );

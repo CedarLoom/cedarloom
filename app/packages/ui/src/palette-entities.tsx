@@ -1,6 +1,6 @@
 import { type SettingsRead, settingFields, type TaskRecords, type WatcherOverview } from '@cedarloom/core';
 import { useNavigate } from '@tanstack/react-router';
-import { CircleDot, GitPullRequest, Inbox, KeyRound, Workflow } from 'lucide-react';
+import { CircleDot, FolderGit2, GitPullRequest, Inbox, KeyRound, Workflow } from 'lucide-react';
 import { outcomeOf } from './action.tsx';
 import type { Api } from './api.ts';
 import { useAttention } from './attention.tsx';
@@ -12,13 +12,15 @@ import { dataOf, useAnswer } from './load.tsx';
 import { REREAD_MS } from './palette-actions.tsx';
 import { text } from './message.ts';
 import { attentionFix } from './row-actions.ts';
+import type { WatchedRepos } from './watched-repos.ts';
 
 // The Inbox rows Suggested shows first, problems before warnings.
 const NEEDED = 3;
 
 type Jobs = WatcherOverview['inProgress'];
 
-const groupOf = (group: 'pulls' | 'issues' | 'jobs' | 'keys' | 'inbox'): string => text('ui.palette.group', { group });
+const groupOf = (group: 'projects' | 'pulls' | 'issues' | 'jobs' | 'keys' | 'inbox'): string =>
+  text('ui.palette.group', { group });
 
 const itemUrl = (repo: string, number: number, pull: boolean): string =>
   `${GITHUB}/${repo}/${pull ? 'pull' : 'issues'}/${String(number)}`;
@@ -121,14 +123,31 @@ const inboxEntry = (
   return command;
 };
 
+// Each watched repository in the Projects group, matching the Projects page's order; picking one opens it there.
+const projectEntries = (watched: WatchedRepos, open: (repo: string) => void): PaletteCommand[] =>
+  (dataOf(watched.answered)?.repos ?? [])
+    .map(({ repo }) => repo)
+    .toSorted((a, b) => a.localeCompare(b))
+    .map((repo) => ({
+      id: `project:${repo}`,
+      label: repo,
+      group: groupOf('projects'),
+      kind: 'item' as const,
+      icon: <FolderGit2 size={16} aria-hidden />,
+      navigates: true,
+      run: () => open(repo),
+    }));
+
 /**
- * The palette's entities, read while it is open: pull requests and issues of the tasks, running jobs, settings keys and
- * the Inbox's rows, each Inbox row doing what its own action does there; and the first Inbox rows, which need the owner now.
+ * The palette's entities, read while it is open: watched projects, pull requests and issues of the tasks, running jobs,
+ * settings keys and the Inbox's rows, each Inbox row doing what its own action does there; and the first Inbox rows,
+ * which need the owner now.
  */
 export const usePaletteEntities = (
   client: Api,
+  watched: WatchedRepos,
   opened: boolean,
-): { entities: PaletteCommand[]; needed: PaletteCommand[] } => {
+): { projects: PaletteCommand[]; entities: PaletteCommand[]; needed: PaletteCommand[] } => {
   const navigate = useNavigate();
   // While open, the Inbox's own reads, so its rows and checks are those the Inbox shows.
   const attention = useAttention(client, opened);
@@ -140,11 +159,12 @@ export const usePaletteEntities = (
   const inbox = inboxRows(attention.layout, reads).map((row) =>
     inboxEntry(row, reads, client, (group) => void navigate({ to: '/inbox', search: { group } })),
   );
+  const projects = projectEntries(watched, (repo) => void navigate({ to: '/projects', search: { repo } }));
   const entities = [
     ...inbox,
     ...taskEntries(reads.tasks ?? [], jobs),
     ...jobEntries(jobs),
     ...keyEntries(settings, (key) => void navigate({ to: '/settings', search: { key } })),
   ];
-  return { entities, needed: inbox.slice(0, NEEDED) };
+  return { projects, entities, needed: inbox.slice(0, NEEDED) };
 };
