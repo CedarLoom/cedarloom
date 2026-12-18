@@ -4,10 +4,30 @@
   "title": "cedarloom triggers enable --json",
   "type": "object",
   "properties": {
-    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-    "scope": { "type": "string", "enum": ["user", "local", "project"] },
-    "enabled": { "const": true },
-    "effective": { "type": "boolean" }
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "user",
+        "local",
+        "project"
+      ]
+    },
+    "enabled": {
+      "type": "boolean",
+      "const": true
+    },
+    "effective": {
+      "type": "boolean"
+    }
   },
-  "required": ["name", "scope", "enabled", "effective"]
+  "required": [
+    "name",
+    "scope",
+    "enabled",
+    "effective"
+  ]
 }

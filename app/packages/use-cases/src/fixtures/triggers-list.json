@@ -1,0 +1,35 @@
+{
+  "repo": "acme/site",
+  "triggers": [
+    {
+      "name": "nightly",
+      "layer": "user",
+      "enabled": true,
+      "supported": true,
+      "unsupportedReason": null,
+      "cursor": null,
+      "trigger": "schedule",
+      "template": "builtin/default",
+      "step": null,
+      "at": "Mon 04:00",
+      "filter": null,
+      "activeHours": "02:00-06:00",
+      "maxRunsPerWindow": { "runs": 1, "minutes": 1440 }
+    },
+    {
+      "name": "ready-issues",
+      "layer": "local",
+      "enabled": false,
+      "supported": true,
+      "unsupportedReason": null,
+      "cursor": "2026-12-01T00:00:00Z",
+      "trigger": "issue.labeled",
+      "template": "builtin/default",
+      "step": "build",
+      "at": null,
+      "filter": { "labels": ["ready"] },
+      "activeHours": null,
+      "maxRunsPerWindow": null
+    }
+  ]
+}

@@ -461,6 +461,8 @@
       ["supported"],
       "."
     ],
+    "trigger.refused": ["cedarloom triggers did not run for ", ["name"], ": ", ["reason"]],
+    "trigger.unknown": ["No flow trigger named ", ["name"], " is configured."],
     "undo.backup-changed": [
       "The backup of ",
       ["path"],
