@@ -157,8 +157,9 @@ const Waits = ({ waits, since }: { waits: FlowWaits; since: MeasureWindow }): Re
 const FlowTiles = ({
   medianHours,
   ownerTouchesPerMerge,
+  fixedAfterRate,
   days,
-}: Pick<Flow, 'medianHours' | 'ownerTouchesPerMerge' | 'days'>): ReactNode => (
+}: Pick<Flow, 'medianHours' | 'ownerTouchesPerMerge' | 'fixedAfterRate' | 'days'>): ReactNode => (
   <Section title={text('ui.flow.section', { section: 'tiles' })}>
     <Tiles
       tiles={[
@@ -168,6 +169,7 @@ const FlowTiles = ({
         })),
         { name: text('ui.flow.tile', { tile: 'touches' }), value: numberText(ownerTouchesPerMerge) },
         { name: text('ui.flow.tile', { tile: 'reverts' }), value: percentText(revertRate(days)) },
+        { name: text('ui.flow.tile', { tile: 'fixed_after' }), value: percentText(fixedAfterRate) },
       ]}
     />
   </Section>
@@ -233,7 +235,12 @@ const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWind
 // The tiles of the window, its waits breakdown when present, its charts, and a table of each day with a count, newest first.
 const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactNode => (
   <Stack gap="xl">
-    <FlowTiles medianHours={flow.medianHours} ownerTouchesPerMerge={flow.ownerTouchesPerMerge} days={flow.days} />
+    <FlowTiles
+      medianHours={flow.medianHours}
+      ownerTouchesPerMerge={flow.ownerTouchesPerMerge}
+      fixedAfterRate={flow.fixedAfterRate}
+      days={flow.days}
+    />
     {flow.waits !== undefined && <Waits waits={flow.waits} since={since} />}
     <Charts days={flow.days} since={since} />
     <Section title={text('ui.flow.section', { section: 'days' })}>

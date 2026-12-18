@@ -127,9 +127,10 @@ export function freshness(git: (...args: string[]) => string, reviewed: Pick<Ver
   return { result: 'recheck', files };
 }
 
-// Lockfiles by name, in any folder: their lines do not count in the share of freshness.
+// Lockfiles by name, in any folder: their lines do not count in the share of freshness, nor do they make a later change a fix
+// (watcher/tasks.mts fixesAfter).
 const LOCKFILES = new Set(['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'Cargo.lock', 'poetry.lock', 'uv.lock', 'Gemfile.lock', 'composer.lock', 'go.sum']);
-const isLockfile = (path: string): boolean => LOCKFILES.has(path.slice(path.lastIndexOf('/') + 1));
+export const isLockfile = (path: string): boolean => LOCKFILES.has(path.slice(path.lastIndexOf('/') + 1));
 
 // Each setting that shapes a diff is fixed here, so neither the repository's git config nor its .gitmodules can hide a change.
 const DIFF = ['-c', 'core.quotePath=true', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-relative', '--no-color', '--ignore-submodules=none', '--submodule=short', `-O${devNull}`];

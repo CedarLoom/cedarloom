@@ -23,7 +23,6 @@ A worker in a sandbox (`srt`, `podman` or `docker`) reaches none of your own cre
 - The App key is broader than any token: it mints tokens for every repository the App is installed on. Install the App only on the watched repositories.
 - A worker cannot change `.github/workflows`, as the token asks for no Workflows permission.
 - A start that cannot mint, as when GitHub is down, refuses the worker.
-- The colab session provider mints its own tokens from the same App, on the host, as its page describes.
 
 ## Rejected options
 

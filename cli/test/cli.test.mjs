@@ -3242,7 +3242,7 @@ test('cli: ext dispatches to the plugin extensions script and passes its exit st
   assert.match(missing.stderr, /no-such-ext is not in the store/);
 });
 
-test('cli: capabilities --json prints active plugin version, features, providers and skills, names the contract version, with zero network or model calls, and exits non-zero without an installed plugin', () => {
+test('cli: capabilities --json prints active plugin version, features, providers, skills and the GitHub host, names the contract version, with zero network or model calls, and exits non-zero without an installed plugin', () => {
   const { home, env } = setup(JSON.stringify({ features: { away: false, kaizen: true }, providers: { issues: 'linear' } }));
   // Empty PATH and isolated cwd prove zero external CLI, network, model or repo-config calls are needed.
   const runCaps = () => spawnSync(process.execPath, [CLI, 'capabilities', '--json'], { cwd: home, env: { ...env, PATH: '' }, encoding: 'utf8' });
@@ -3257,7 +3257,11 @@ test('cli: capabilities --json prints active plugin version, features, providers
     features: { rules: true, guard: true, away: false, scores: true, judge: false, bench: false, kaizen: true },
     providers: { repository: 'github', issues: 'linear' },
     skills: ['assistant', 'setup', 'workflow'],
+    githubHost: 'github.com',
   });
+  // The GitHub host follows GH_HOST, in lower case.
+  const enterprise = spawnSync(process.execPath, [CLI, 'capabilities', '--json'], { cwd: home, env: { ...env, PATH: '', GH_HOST: 'GitHub.Example.com' }, encoding: 'utf8' });
+  assert.equal(JSON.parse(enterprise.stdout).githubHost, 'github.example.com');
   // Uninstalled plugin exits non-zero with no JSON on stdout.
   rmSync(join(home, 'claude', 'plugins', 'installed_plugins.json'));
   const missing = runCaps();

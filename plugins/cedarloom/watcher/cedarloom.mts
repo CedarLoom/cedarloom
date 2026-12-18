@@ -45,7 +45,8 @@ import { CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLO
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
-import { COLAB_POOL_SESSION, emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
+import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
+import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { flowEnded, openBlockers } from './issues.mts';
 import { advanceFlowRuns, openFlowRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
@@ -55,7 +56,7 @@ import { refreshViews } from '../extensions/views.mts';
 // The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher/index.md#change-probe).
 const HINT_GAP = 60_000;
 // The providers whose job folders lie in <state>/cedarloom/session/<provider>/.
-const UNLISTED_PROVIDERS = ['plain', 'terminal', 'colab'];
+const UNLISTED_PROVIDERS = ['plain', 'terminal'];
 const STOP_WAIT = 10 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
@@ -66,6 +67,7 @@ const HANDBACK_USAGE = 'handback <owner/repo#n> [--push | --discard] [--stage bu
 const GATE_USAGE = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>]';
 const CANCEL_USAGE = 'cancel <owner/repo#n>';
 const SELF = fileURLToPath(import.meta.url);
+const COLAB_SERVER = fileURLToPath(new URL('../providers/model/colab.mts', import.meta.url));
 onRateLimit((line) => log(line, 'warn'));
 // An owner's cap lasts while a job of its task is in jobs.json and its pull request has not merged or closed. caps.json is read again
 // here, so a cap that `cap` set during the poll stays; an unreadable one, which the poll's read logged, is left as it is. Only a poll
@@ -427,6 +429,25 @@ function resolveAppBot(memory: Memory): string | null | undefined {
   }
 }
 
+// A repository of a watch.owners listing whose poll failed with a new error may be gone (deleted or renamed): its owner is listed again
+// now, unless this poll listed it already, and one the new listing leaves out is dropped from this poll's repositories, so pulls.json
+// loses it. One with a watch entry is kept: its error is a config mistake the owner must see. A listing that fails keeps the last one
+// (watched), so a transient error drops nothing, and an error that repeats waits for the hourly listing.
+function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, repos: [string, string | undefined][], failed: string[]) {
+  const entries = watchEntries(cfg.watch);
+  const owners = new Set(failed.filter((r) => !entries.has(r)).map((r) => r.split('/')[0] ?? ''));
+  const stale = [...owners].flatMap((o) => { const listing = memory.discovered.get(o); return listing && listing.at < listedFrom ? [listing] : []; });
+  if (!stale.length) return repos;
+  for (const listing of stale) listing.at = 0;
+  const still = new Set(watched(cfg, memory).map(([repo]) => repo.toLowerCase()));
+  return repos.filter(([repo]) => {
+    if (still.has(repo.toLowerCase())) return true;
+    log(`${repo}: not listed by its owner any more, dropped from the watcher's state`);
+    memory.seen.delete(repo);
+    return false;
+  });
+}
+
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
@@ -591,7 +612,7 @@ export function cycle(memory: Memory) {
       // pull request withPr reads as done below did work.
       if (s.refused) {
         job.refused = true;
-        if (job.agent && job.sessionProvider !== 'colab' && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
+        if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
       }
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
       // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
@@ -853,7 +874,7 @@ export function cycle(memory: Memory) {
   // row; any other end clears them. The NO_RESULT_ENDS-th holds the agent's starts for an hour (admitted).
   const noResult = (memory.noResult ??= new Map());
   for (const [job, s] of ends) {
-    if (!job.handled || !job.agent || job.sessionProvider === 'colab') continue;
+    if (!job.handled || !job.agent) continue;
     const was = noResult.get(job.agent) ?? { ends: 0, until: 0 };
     const count = crashed(job, s) && (job.pr === undefined || job.followUp === true) ? was.ends + 1 : 0;
     if (count < NO_RESULT_ENDS) { noResult.set(job.agent, { ...was, ends: count }); continue; }
@@ -871,25 +892,28 @@ export function cycle(memory: Memory) {
   // This poll's: a `poll` during it counts for the next one.
   const asked = memory.asked === true;
   memory.asked = false;
-  const repos = watched(cfg, memory);
-  for (const k of memory.scoped.keys()) if (!repos.some(([repo]) => repo.toLowerCase() === k)) memory.scoped.delete(k);
-  readHeads(repos, memory);
+  // A listing at or after listedFrom is this poll's own.
+  const listedFrom = Date.now();
+  const listedRepos = watched(cfg, memory);
+  for (const k of memory.scoped.keys()) if (!listedRepos.some(([repo]) => repo.toLowerCase() === k)) memory.scoped.delete(k);
+  readHeads(listedRepos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const sharedColabConfig = join(DIR, '..', 'session', 'colab', 'sessions', `${COLAB_POOL_SESSION}.json`);
-  memory.colabPool ??= emptyColabPool(existsSync(sharedColabConfig) ? COLAB_POOL_SESSION : null);
-  const endedColab = [...ends.entries()].filter(([j]) => j.handled && j.sessionProvider === 'colab');
-  const endedColabSessions = endedColab.map(([j]) => j.colabSession ?? '').filter(Boolean);
-  syncColabPool(memory.colabPool, jobs, (j) => running.has(live(j as Job)), endedColabSessions, existsSync(sharedColabConfig));
-  // When a Colab job finishes cleanly leaving a warm session, clear issuesRead so waiting routine issues are picked on this poll.
+  const colabServer = join(colabFolder(process.env), 'server.json');
+  memory.colabPool ??= emptyColabPool(existsSync(colabServer) ? COLAB_SESSION : null);
+  const endedColab = [...ends.entries()].filter(([j]) => j.handled && j.colabSession);
+  syncColabPool(memory.colabPool, jobs, (j) => running.has(live(j as Job)), existsSync(colabServer));
+  // When a Colab job finishes cleanly leaving the server up, clear issuesRead so waiting routine issues are picked on this poll.
   if (endedColab.some(([, s]) => s.status === 'done') && memory.colabPool.session) {
-    for (const [repo] of repos) memory.issuesRead.delete(repo.toLowerCase());
+    for (const [repo] of listedRepos) memory.issuesRead.delete(repo.toLowerCase());
     memory.issuesRead.delete(QUEUE_READ);
   }
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool, waitingRoutine: 0 };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
-  for (const [repo, path] of repos) {
+  // The repositories whose poll failed with an error the last poll did not log for them.
+  const newlyFailed: string[] = [];
+  for (const [repo, path] of listedRepos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
       memory.self ||= ownRepository().login();
@@ -898,9 +922,11 @@ export function cycle(memory: Memory) {
       poll.seen.delete(repo);
     } catch (e) {
       unread.push(repo.toLowerCase());
+      if (poll.seen.get(repo) !== message(e)) newlyFailed.push(repo.toLowerCase());
       note(poll, repo, message(e), 'error');
     }
   }
+  const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   // A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.
   const polled = new Set(repos.map(([repo]) => repo.toLowerCase()));
   for (const repo of new Map(jobs.filter((j) => !polled.has(j.repo.toLowerCase())).map((j) => [j.repo.toLowerCase(), j.repo])).values()) {
@@ -912,23 +938,23 @@ export function cycle(memory: Memory) {
   continueLimited(poll);
   startAll(poll);
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
-  const runningColabJobs = jobs.filter((j) => j.sessionProvider === 'colab' && !j.handled && running.has(live(j))).length;
+  const runningColabJobs = jobs.filter((j) => j.colabSession && !j.handled && running.has(live(j))).length;
   const reaped = reapIdleColabSession({
     pool: memory.colabPool,
     runningColabJobs,
-    waitingRoutineJobs: poll.waitingRoutine,
-    stopSession: (name) => {
-      try { provider('colab', 'stop-session', name); return { ok: true }; } catch (e) { return { ok: false, reason: message(e) }; }
+    waitingRoutineJobs: memory.colabPool.waiting,
+    stopSession: () => {
+      try { exec(process.execPath, [COLAB_SERVER, 'down']); return { ok: true }; } catch (e) { return { ok: false, reason: message(e) }; }
     },
   });
-  if (reaped.action === 'stopped') log(`colab: stopped idle routine session ${reaped.session}`);
-  else if (reaped.action === 'stop-failed') log(`colab: could not stop idle routine session ${reaped.session}: ${reaped.reason}`, 'warn');
+  if (reaped.action === 'stopped') log(`colab: stopped the idle model server ${reaped.session}`);
+  else if (reaped.action === 'stop-failed') log(`colab: could not stop the idle model server ${reaped.session}: ${reaped.reason}`, 'warn');
   writeJobs(jobs);
   writePulls(cfg, repos, poll.pulls, memory.discovered);
   try { pruneCaps(jobs); } catch (e) { note(poll, 'caps', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   try { pruneClosedClaims(jobs); } catch (e) { note(poll, 'taken', `not pruned, tried again next poll: ${message(e)}`, 'warn'); }
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
-  return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll), machine: host.machine };
+  return { cfg, repos, handled: poll.handled, unread: unread.filter((r) => repos.some(([repo]) => repo.toLowerCase() === r)), scopes: scopesNow(poll), machine: host.machine };
 }
 
 // The machine checks (machine.mts), before each poll, on the engine the user config names (containerEngine) and no other: an unused
@@ -1575,12 +1601,9 @@ function stop() {
   const active = jobs.filter((j) => !j.handled && !kept.includes(j));
   const workers = active.map(stopOne);
   if (active.length) writeJobs(jobs);
-  // Stop any warm idle pooled Colab session so `cedarloom stop` never leaves a GPU VM burning units.
-  const sharedColabConfig = join(DIR, '..', 'session', 'colab', 'sessions', `${COLAB_POOL_SESSION}.json`);
-  if (existsSync(sharedColabConfig)) {
-    try { provider('colab', 'stop-session', COLAB_POOL_SESSION); } catch (e) {
-      notStopped.push({ job: COLAB_POOL_SESSION, repo: 'colab', message: message(e) });
-    }
+  // Stop the Colab model server, and a start of it still running, so `cedarloom stop` never leaves a GPU VM burning units.
+  try { exec(process.execPath, [COLAB_SERVER, 'down']); } catch (e) {
+    notStopped.push({ job: COLAB_SESSION, repo: 'colab', message: message(e) });
   }
   if (notStopped.length) process.exitCode = 1;
   const leftover = stopLeftover('cedarloom stop');
