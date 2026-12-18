@@ -1,6 +1,6 @@
 // The installed CedarLoom plugin: which agent's install the command runs, where its folder is, the user config and the state folder,
 // and the plugin's watcher, config loader and providers run as child processes from that folder.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { chmodSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { call, calls, type Capability } from './host.mts';
@@ -121,9 +121,10 @@ function claudeManagedSettingsFiles(dir: string): string[] {
   files.push(join(dir, 'managed-settings.json'));
   return files;
 }
+// The user's Claude Code settings file.
+const claudeUserSettings = () => join(process.env['CLAUDE_CONFIG_DIR'] ? resolve(process.env['CLAUDE_CONFIG_DIR']) : join(homedir(), '.claude'), 'settings.json');
 // Claude Code settings files where extraKnownMarketplaces may be declared, in precedence order: managed settings first, then user settings.
 function claudeSettingsFiles(): string[] {
-  const claudeDir = process.env['CLAUDE_CONFIG_DIR'] ? resolve(process.env['CLAUDE_CONFIG_DIR']) : join(homedir(), '.claude');
   const managedDirs = process.platform === 'darwin'
     ? ['/Library/Application Support/ClaudeCode']
     : process.platform === 'win32'
@@ -132,7 +133,37 @@ function claudeSettingsFiles(): string[] {
           join(process.env['ProgramData'] || 'C:\\ProgramData', 'ClaudeCode'),
         ]
       : ['/etc/claude-code'];
-  return [...managedDirs.flatMap(claudeManagedSettingsFiles), join(claudeDir, 'settings.json')];
+  return [...managedDirs.flatMap(claudeManagedSettingsFiles), claudeUserSettings()];
+}
+// Moves market to ref where only the user's Claude Code settings declare it, as `claude plugin marketplace add` writes it there:
+// `marketplace add` at another ref is refused while the declaration names the old one. The declaration must name repo on GitHub;
+// a managed settings file, which an administrator owns, or another source is left alone. True when the user's declaration now
+// names ref.
+export function claudeUserMarketplaceRef(market: string, repo: string, ref: string): boolean {
+  const file = claudeUserSettings();
+  if (claudeExtraMarketplaceFile(market) !== file) return false;
+  const text = readFileSync(file, 'utf8');
+  const doc: unknown = JSON.parse(text.replace(/^\uFEFF/, ''));
+  const extra = isObject(doc) ? doc['extraKnownMarketplaces'] : undefined;
+  const entry = isObject(extra) ? extra[market] : undefined;
+  const source = isObject(entry) ? entry['source'] : undefined;
+  if (!isObject(source) || source['source'] !== 'github' || source['repo'] !== repo) return false;
+  if (source['ref'] === ref) return true;
+  source['ref'] = ref;
+  // Written beside the file a link names and renamed over it, so a failed write never leaves the user's settings half written
+  // and a settings file linked from elsewhere stays linked.
+  const target = realpathSync(file);
+  const next = `${target}.cedarloom-${process.pid}`;
+  try {
+    writeFileSync(next, `${JSON.stringify(doc, null, 2)}\n`);
+    // Set after the write: the umask filters a mode given to it.
+    chmodSync(next, statSync(target).mode & 0o7777);
+    renameSync(next, target);
+  } catch (e) {
+    rmSync(next, { force: true });
+    throw e;
+  }
+  return true;
 }
 // Returns the highest-precedence Claude Code settings file declaring market under extraKnownMarketplaces, where `marketplace add`
 // from another source is refused; undefined when no managed or user settings file declares it.
@@ -145,6 +176,16 @@ export function claudeExtraMarketplaceFile(market: string): string | undefined {
     if (isObject(extra) && Object.hasOwn(extra, market) && isObject(extra[market])) return file;
   }
   return undefined;
+}
+// Why Claude Code refuses to load the plugin, as claude plugin list --json names it (a skills release outside its range, say);
+// none when it loads, or without a claude that lists it.
+export function claudeLoadErrors(): string[] {
+  const claude = onPath('claude');
+  const listed = claude ? run(claude, ['plugin', 'list', '--json'], { timeout: 15_000, killSignal: 'SIGKILL' }) : undefined;
+  let plugins: unknown;
+  try { plugins = listed?.status === 0 ? JSON.parse(listed.stdout) : undefined; } catch { /* no list: nothing to name */ }
+  const own = (Array.isArray(plugins) ? plugins : []).find((p) => isObject(p) && p['id'] === `${PLUGIN}@${MARKETPLACE}`);
+  return isObject(own) && Array.isArray(own['errors']) ? own['errors'].map(String) : [];
 }
 // All Antigravity plugins reported by agy plugin list --json.
 export function agyPlugins(): Doc[] {
