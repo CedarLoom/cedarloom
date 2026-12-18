@@ -214,6 +214,8 @@ const MERGES = 25;
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
 const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 // A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
+// Its entry names the issue provider that serves it and the watched repository its issues build in.
+type TrackerEntry = { issues: string; repo: string };
 const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO_NAME.source.slice(1, -1)})$`);
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
 // read an option), no control or format character.
@@ -286,9 +288,9 @@ type Resolved = {
   flow: Flow;
   // The repository and issue providers of the repository (core/registry.mts), each from the last layer that sets it, else github.
   providers: Record<Hosted, string>;
-  // providers.issueMap: the watched repository of each key of an outside tracker, as the last layer that sets a key gives the map; none
-  // by default.
-  issueMap: Record<string, string>;
+  // providers.issueMap: each key of an outside tracker with its issue provider (core/registry.mts) and the watched repository its
+  // issues build in, as the last layer that sets a key gives the map; none by default.
+  issueMap: Record<string, TrackerEntry>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
   alerts: boolean;
@@ -834,8 +836,9 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     else {
       for (const c of HOSTED) if (providers[c] !== undefined) { const why = refusal(c, providers[c]); if (why) found.push(`${prefix}providers.${why}`); }
       const map = providers['issueMap'];
-      if (map !== undefined && !(isObject(map) && entries(map).every(([key, repo]) => TRACKER_KEY.test(key) && typeof repo === 'string' && REPO_NAME.test(repo)) && once(entries(map).map(([, repo]) => repo as string)))) {
-        found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to repositories as owner/repo, each repository once`);
+      const tracker = (key: string, entry: unknown) => isObject(entry) && !unknownKeys(entry, `${prefix}providers.issueMap.${shown(key)}`, ['issues', 'repo'], ignored).length && refusal('issues', entry['issues']) === null && typeof entry['repo'] === 'string' && REPO_NAME.test(entry['repo']);
+      if (map !== undefined && !(isObject(map) && entries(map).every(([key, entry]) => TRACKER_KEY.test(key) && tracker(key, entry)) && once(entries(map).map(([, entry]) => (entry as TrackerEntry).repo)))) {
+        found.push(`${prefix}providers.issueMap: must map tracker keys (a team or project key, as ENG, or a tracker path, as owner/repo) to { "issues": <issue provider>, "repo": <owner/repo> }, each repository once; issues: one of ${names('issues').join(', ')}`);
       }
     }
   }
@@ -1885,7 +1888,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     dispatchWorkflows,
     flow,
     providers,
-    issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => setsField(valueAt(settings, ['providers', 'issueMap'])))?.settings['providers'] as { issueMap: Record<string, string> } | undefined)?.issueMap ?? {})) as Record<string, string>,
+    issueMap: Object.fromEntries(entries((found.findLast(({ settings }) => setsField(valueAt(settings, ['providers', 'issueMap'])))?.settings['providers'] as { issueMap: Record<string, TrackerEntry> } | undefined)?.issueMap ?? {}).map(([key, entry]) => [key, { issues: (entry as TrackerEntry).issues, repo: (entry as TrackerEntry).repo }])) as Record<string, TrackerEntry>,
     experimental: HOSTED.filter((c) => status(c, providers[c]).experimental),
     alerts,
     daysKept,
@@ -2480,7 +2483,7 @@ export function configSchema(): Schema {
     dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' },
     providers: fields({
       ...Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])),
-      issueMap: keyed(TRACKER_KEY, pattern(REPOSITORY, 'The watched repository, as owner/repo.'), 'The watched repository of each key of an outside tracker (a team or project key, as ENG, or a tracker path), each repository once.'),
+      issueMap: keyed(TRACKER_KEY, { ...fields({ issues: { enum: [...names('issues')], description: 'The issue provider that serves the tracker.' }, repo: pattern(REPOSITORY, 'The watched repository its issues build in, as owner/repo.') }, 'An outside tracker.'), required: ['issues', 'repo'] }, 'Each key of an outside tracker (a team or project key, as ENG, or a tracker path) with its issue provider and the watched repository its issues build in, each repository once.'),
     }, 'The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.'),
     scoring: fields({ sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
     bench: fields({

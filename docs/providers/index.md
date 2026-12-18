@@ -48,7 +48,17 @@ The user config's `providers` key picks the repository provider and the issue pr
 
 `cedarloom config set --scope local providers.issues github`, run in the clone, writes the repository's entry. Without the key both are `github`.
 
-`providers.issueMap` maps each key of an outside tracker, a Linear team key (`ENG`), a Jira project key (`PROJ`) or a tracker path, to the watched repository its issues belong to, as `{ "ENG": "acme/site" }`, each repository once. The last layer whose map holds a key gives the whole map; the project config cannot set it either.
+`providers.issueMap` maps each key of an outside tracker, a Linear team key (`ENG`), a Jira project key (`PROJ`) or a tracker path, to the issue provider that serves it and the watched repository its issues build in, each repository once:
+
+```json
+{
+  "providers": {
+    "issueMap": { "PROJ": { "issues": "jira", "repo": "acme/site" } }
+  }
+}
+```
+
+A repository's own `providers.issues` serves its pull requests' labels and comments as well, so an outside tracker names its provider here. The last layer whose map holds a key gives the whole map; the project config cannot set it either.
 
 Each repository and issue provider declares the events a flow trigger can fire on that it reports (`supportedEvents`): every issue provider reports `issue.labeled`, a label added to an issue, and every repository provider `pr.merged`, a pull request merged into any base branch. `supportsEvent` in `core/registry.mts` answers false for any event or provider not declared.
 
