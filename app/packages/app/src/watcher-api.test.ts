@@ -10,7 +10,8 @@ import type { Machine } from './watcher-api.ts';
 
 const HOST = '127.0.0.1:0';
 const BENCH = '/state/cedarloom/bench.jsonl';
-const FILES = { bench: BENCH, watcher: '/state/cedarloom/watcher' };
+// The machine's files, and no long-running extension action to start.
+const FIXED = { bench: BENCH, watcher: '/state/cedarloom/watcher', spawn: () => null };
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
 const withSession = async (machine: Machine, log: (text: string) => void) => {
@@ -66,7 +67,7 @@ const served = async (
     folders.push(folder);
     return exec;
   };
-  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FILES, read, config, now: () => time, version: '0.9.0' };
+  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FIXED, read, config, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
   const { app, headers } = await withSession({ ...machine, restart }, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => {
@@ -2052,6 +2053,36 @@ describe('the extension routes', () => {
       { code: 'extension.unapproved', params: { id: 'standup' } },
     ]);
     expect(ran).toEqual(['cedarloom ext list --json']);
+  });
+});
+
+describe('extension runs', () => {
+  it('start a long-running action only as a run, and answer a run they do not know with its refusal', async () => {
+    const actions = [
+      { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply: { type: 'string' } },
+      { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' },
+    ];
+    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
+    const { send } = await served({ 'cedarloom ext list --json': JSON.stringify(listed) });
+    expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
+      409,
+      { code: 'extension.action-long', params: { id: 'cswap', action: 'login' } },
+    ]);
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next/runs', { confirm: true })).toEqual([
+      409,
+      { code: 'extension.action-short', params: { id: 'cswap', action: 'switch-next' } },
+    ]);
+    // The machine of this test has no cedarloom to spawn.
+    expect(await send('POST', '/api/extensions/cswap/actions/login/runs', { confirm: true })).toEqual([
+      503,
+      { code: 'command.missing', params: { command: 'cedarloom' } },
+    ]);
+    const run = '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10';
+    const unknown = [404, { code: 'extension.run-unknown', params: { run } }];
+    expect(await send('GET', `/api/extension-runs/${run}`)).toEqual(unknown);
+    expect(await send('POST', `/api/extension-runs/${run}/reply`, { value: '1234', ask: 0 })).toEqual(unknown);
+    expect(await send('POST', `/api/extension-runs/${run}/stop`, {})).toEqual(unknown);
+    expect((await send('GET', '/api/extension-runs/..%2Fetc'))[0]).toBe(400);
   });
 });
 

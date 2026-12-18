@@ -7,7 +7,7 @@ import type { LabelHistory } from '../providers/issues/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { formatQuestion, quote, type Question } from '../core/question.mts';
 import { unguarded } from '../core/registry.mts';
-import { resetOf } from './account-usage.mts';
+import { accountName, resetOf } from './account-usage.mts';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
 import { authorLogin, trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
@@ -331,20 +331,26 @@ function newestFile(root: string): number {
   }
   return newest;
 }
-// The end of a run at its agent's usage limit: that agent gets no start before its reset (resetOf, in limits.json; an earlier reset
-// of another run there stays the later one), the end is recorded with outcome limit and its agent, and the job waits to continue
-// (continueLimited). It costs no follow-up, posts nothing and adds no needs-human.
+// The end of a run at its agent's usage limit: the account it ran on (the job's, else the signed-in one of the reading) gets no start
+// before its reset, the whole agent where that account is unknown (resetOf, in limits.json, heldBy; an earlier reset of another run
+// there stays the later one), the end is recorded with outcome limit and its agent, and the job waits to continue (continueLimited).
+// It costs no follow-up, posts nothing and adds no needs-human.
 export function limitEnd(job: Job, limit: Limit, jobs: Job[], accounts?: Config['accounts']) {
   const now = Date.now();
   const kept = readJson<Record<string, string>>(LIMITS, {});
-  const reset = resetOf(limit.resetsAt === null ? null : Date.parse(limit.resetsAt), measure(DIR, [limit.agent], () => hostReadings(accountsMap(accounts))).usage, limit.agent, now);
-  const until = new Date(Math.max(reset, Date.parse(kept[limit.agent] ?? '') || 0)).toISOString();
-  writeJson(LIMITS, { ...kept, [limit.agent]: until });
+  const { usage } = measure(DIR, [limit.agent], () => hostReadings(accountsMap(accounts)));
+  const reading = usage.state === 'on' ? usage.agents.find((h) => h.agent === limit.agent) : undefined;
+  const read = reading?.state === 'read' ? reading.accounts : [];
+  const id = job.account ?? read.find((a) => a.active)?.id;
+  const key = id === undefined ? limit.agent : `${limit.agent}@${id}`;
+  const reset = resetOf(limit.resetsAt === null ? null : Date.parse(limit.resetsAt), usage, limit.agent, now, id);
+  const until = new Date(Math.max(reset, Date.parse(kept[key] ?? '') || 0)).toISOString();
+  writeJson(LIMITS, { ...kept, [key]: until });
   ended(job, 'limit', null);
   job.limited = true;
   wait(job, 'limit', now);
   writeJobs(jobs);
-  log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped at the ${limit.agent} usage limit; no start on ${limit.agent} until ${until}`);
+  log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped at the ${limit.agent} usage limit; no start on ${limit.agent}${id === undefined ? '' : ` account ${accountName(read, id)}`} until ${until}`);
 }
 // Each job that waits after its usage limit, or handed back at build (its stage), continues as a new run on the next candidate with room, by the role it started on
 // (admitted, which leaves out the agents at their limit): its provider's continue hands the worktree and branch, uncommitted edits

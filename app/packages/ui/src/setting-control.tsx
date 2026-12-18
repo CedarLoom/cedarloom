@@ -1,5 +1,17 @@
 import { addCandidate, type JsonValue, type SettingField } from '@cedarloom/core';
-import { Button, Code, Group, NativeSelect, Pill, Stack, Switch, Text, Textarea, TextInput } from '@mantine/core';
+import {
+  Button,
+  Code,
+  Group,
+  NativeSelect,
+  PasswordInput,
+  Pill,
+  Stack,
+  Switch,
+  Text,
+  Textarea,
+  TextInput,
+} from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { type CandidateItem, CandidateList } from './role-candidates.tsx';
@@ -359,6 +371,22 @@ const StringControl = ({
   edit: (next: string) => void;
 }): ReactNode => {
   const keyName = field.path.join('.');
+  // A secret shows masked, offers no suggestions and no saved password, goes to no spell checker, and the managers that read a skip mark (1Password, LastPass, Bitwarden) skip it; a browser may still offer to save it.
+  if (field.node.writeOnly === true)
+    return (
+      <PasswordInput
+        label={<Code fz="inherit">{keyName}</Code>}
+        description={field.node.description}
+        disabled={disabled}
+        autoComplete="new-password"
+        spellCheck={false}
+        data-1p-ignore
+        data-lpignore="true"
+        data-bwignore
+        value={value}
+        onChange={(event) => edit(event.currentTarget.value)}
+      />
+    );
   const suggestions = stringSuggestions(field.node);
   const listId = `setting-list-${keyName.replaceAll('.', '-')}`;
   return (

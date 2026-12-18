@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../providers/agent/contract.mts';
-import { resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
+import { heldBy, resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
 import { accountsReport } from '../watcher/accounts-report.mts';
 import { codexHome } from './codex-home.mjs';
 import { initRepo } from './git-repo.mjs';
@@ -68,6 +68,28 @@ test('usage limit: without a reset in the output the pause lasts until the readi
   assert.equal(resetOf(null, usage, 'codex', at), two);
   assert.equal(resetOf(null, usage, 'claude', at), at + 3_600_000);
   assert.equal(resetOf(null, { state: 'on', agents: [{ ...usage.agents[0], accounts: [{ ...account, five: window(80, two) }] }] }, 'codex', at), at + 3_600_000);
+});
+
+test('usage limit: a limit held on two cswap accounts leaves the signed-in one with room to start, and holds claude while the signed-in one is held', () => {
+  const until = Date.parse('2026-12-21T06:59:59.732Z');
+  const cswap = (id, active, p5, p7) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: two }, seven: { pct: p7, resetsAt: until }, models: {} });
+  const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts: [cswap('4', false, 0, 100), cswap('7', false, 0, 100), cswap('9', true, 7, 3)] }] };
+  const opus = [{ agent: 'claude', model: 'opus' }];
+  // A whole-agent key holds no start while the reading is read.
+  const room = heldBy(usage, { claude: until, 'claude@4': until, 'claude@7': until - 60_000 }, at);
+  assert.deepEqual(room.paused, {});
+  assert.deepEqual(room.usage.agents[0].accounts.map((a) => [a.id, a.disabled]), [['4', true], ['7', true], ['9', false]]);
+  assert.deepEqual(unpaused(opus, room.paused, at), opus);
+  const signedIn = heldBy(usage, { 'claude@9': two }, at);
+  assert.deepEqual([signedIn.paused, signedIn.held], [{ claude: two }, { claude: ['9'] }]);
+  assert.deepEqual(unpaused(opus, signedIn.paused, at), []);
+  // No reachable account left: claude waits for the earliest held reset.
+  const usedUp = { state: 'on', agents: [{ ...usage.agents[0], accounts: [cswap('4', false, 0, 100), cswap('7', false, 0, 100)] }] };
+  const none = heldBy(usedUp, { 'claude@4': until, 'claude@7': until - 60_000 }, at);
+  assert.deepEqual([none.paused, none.held], [{ claude: until - 60_000 }, { claude: ['4', '7'] }]);
+  // A hold past its reset holds nothing; an unread reading keeps a held account's agent until the latest held reset.
+  assert.deepEqual(heldBy(usage, { 'claude@9': at - 1 }, at).paused, {});
+  assert.deepEqual(heldBy({ state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'unknown', why: 'test' }] }, { claude: two, 'claude@9': until, 'claude@4': two }, at).paused, { claude: until });
 });
 
 // The usage report script with a state folder holding samples, if given, and a user config.
