@@ -22,6 +22,39 @@
                   "reason": {
                     "type": "string"
                   },
+                  "question": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "letter": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "recommended": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "letter",
+                            "label"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "options"
+                    ]
+                  },
                   "command": {
                     "minItems": 1,
                     "type": "array",
@@ -48,6 +81,39 @@
                   },
                   "reason": {
                     "type": "string"
+                  },
+                  "question": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "letter": {
+                              "type": "string"
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "recommended": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "letter",
+                            "label"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "options"
+                    ]
                   },
                   "page": {
                     "type": "string",

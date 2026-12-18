@@ -404,6 +404,14 @@ msgid "ui.steps.empty"
 msgstr "No open steps."
 
 #. js-lingui-explicit-id
+msgid "ui.steps.options"
+msgstr "Answer options for {target}"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.option"
+msgstr "{letter}: {label}{recommended, select, yes { (recommended)} other {}}"
+
+#. js-lingui-explicit-id
 msgid "ui.steps.script"
 msgstr "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
 
@@ -2025,7 +2033,7 @@ msgstr "No matching commands."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} repos {Repositories} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
+msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} repos {Repositories} projects {Projects} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"

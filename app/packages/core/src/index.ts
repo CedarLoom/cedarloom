@@ -114,6 +114,8 @@ export {
   OwnerStepsResult,
   ProjectStates,
   PeriodMeasures,
+  QuestionAnswer,
+  QuestionLetter,
   QueueMove,
   RepoName,
   GitHubRepo,
