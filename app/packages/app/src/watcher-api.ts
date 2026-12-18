@@ -56,6 +56,7 @@ import {
   NeedsOwner,
   Owner,
   OwnerStepsResult,
+  QuestionAnswer,
   ProjectStates,
   QueueMove,
   RepoName,
@@ -128,6 +129,7 @@ import {
   watchedRepos,
   type WatchedClones,
   ownerSteps,
+  questionAnswer,
   queueMove,
   report,
   resources,
@@ -201,6 +203,7 @@ const BODIES = {
   proposals: ProposalList.meta({ id: 'ProposalList' }),
   journal: RunListResult.meta({ id: 'RunList' }),
   gate: GateDecision.meta({ id: 'GateDecision' }),
+  answer: QuestionAnswer.meta({ id: 'QuestionAnswer' }),
   gateDecided: GateDecided.meta({ id: 'GateDecided' }),
   taskRuns: TaskRuns.meta({ id: 'TaskRuns' }),
   proposal: z.strictObject({ id: ProposalId }).meta({ id: 'ProposalPick' }),
@@ -775,6 +778,19 @@ const cliRoutes = (
   });
 };
 
+// POST /api/answer: posts the owner's choice on the open question of a todo step with `cedarloom answer`. Only a checked
+// owner/repo#n, letter and question id reach the command line. A posted answer closes the question and a refusal says the
+// steps changed (a newer question, a reply already there), so `stale` drops the steps read before either.
+const answerRoute = (app: FastifyInstance, { exec, version }: Machine, stale: () => void): void => {
+  const { output } = replies(version);
+  const schema = { body: BODIES.answer, response: { 200: BODIES.output, ...ERRORS } };
+  app.withTypeProvider<ZodTypeProvider>().post('/api/answer', { schema }, async ({ body }, reply) => {
+    const done = await questionAnswer(exec, body);
+    stale();
+    return output(reply, done);
+  });
+};
+
 // GET /api/projects: GitHub's state of every watched repository, in one read kept like the overview's.
 const projectRoute = (
   app: FastifyInstance,
@@ -833,7 +849,8 @@ const configRoute = (
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/score: grades one task's due
- * jobs with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope.
+ * jobs with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
+ * posts the owner's choice on the open question of a todo step with `cedarloom answer`.
  */
 export const watcherRoutes = (
   app: FastifyInstance,
@@ -854,6 +871,7 @@ export const watcherRoutes = (
   );
   const todo = lastAnswer(() => ownerSteps(exec), machine.now);
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
+  answerRoute(app, machine, () => todo.reset(log));
   const overview = lastAnswer(() => watcherOverview(exec), machine.now);
   routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => kept(reply, await overview()));
   const projects = projectRoute(app, machine, repos);

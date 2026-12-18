@@ -5,7 +5,7 @@ import { type Answer, Failed, focused, refusalText } from './load.tsx';
 /** What a request answered as `shown` makes it, or its refusal. */
 export type Outcome = { shown: string } | { failed: string };
 
-type Sent = 'sending' | Outcome | null;
+export type Sent = 'sending' | Outcome | null;
 
 /** Sends `request` and gives `shown` of its answer, or its refusal. */
 export const outcomeOf = async <T,>(
