@@ -371,7 +371,7 @@ const StringControl = ({
   edit: (next: string) => void;
 }): ReactNode => {
   const keyName = field.path.join('.');
-  // A secret shows masked, offers no suggestions and no saved password, goes to no spell checker, and password managers skip it.
+  // A secret shows masked, offers no suggestions and no saved password, goes to no spell checker, and the managers that read a skip mark (1Password, LastPass, Bitwarden) skip it; a browser may still offer to save it.
   if (field.node.writeOnly === true)
     return (
       <PasswordInput
