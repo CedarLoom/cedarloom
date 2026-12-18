@@ -138,6 +138,11 @@ function clone() {
 const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', labels: [], taskKeys: ['o/r#1'], template: id, sandbox: 'none', ...extra });
 const stateOf = (runId) => reduceRun(runId, readJournal(runId).events);
 const startsOf = (runId, step) => readJournal(runId).events.filter((e) => e.event === 'step.started' && e.step === step).length;
+// Stops each open run of runIds and drops their jobs, so no later poll starts or reads their steps.
+const drop = (...runIds) => {
+  for (const r of runIds) if (stateOf(r).status !== 'ended') stopFlowRun(r);
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => !runIds.includes(j.flow?.run))));
+};
 
 // o/r, watched in a clone of its own, whose workers run on the session provider above. A run starts from another clone, as this one's
 // origin is on GitHub.
@@ -335,6 +340,7 @@ test('flow runner step brief: an agent step\'s brief holds the config facts, the
   const look = stateOf(other).steps.find((s) => s.step === 'look');
   assert.deepEqual([look.transition, look.reason, jobs().some((j) => j.flow?.run === other)], ['fail', "its worker did not start: its issue's body is not by a trusted author", false]);
   gh({});
+  drop(runId, other);
 });
 
 test('flow runner step limit: a step worker at its usage limit continues in the run\'s worktree, and its continue\'s end moves the run on', async () => {
@@ -378,6 +384,7 @@ test('flow runner step limit: a step worker at its usage limit continues in the 
     status(next.job, { status: 'done', result: { summary: 'built', reason: null } });
     poll();
     assert.equal(stateOf(run).steps.find((s) => s.step === 'build').transition, 'ok');
+    drop(runId, run);
   } finally {
     writeFileSync(config, before);
     rmSync(caps, { force: true });
@@ -417,6 +424,7 @@ test('flow runner step take: a take of a flow run\'s task holds its step, and it
   writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.job === look.job ? { ...j, started: long, waited: j.waited.map((w) => ({ ...w, from: long })) } : j))));
   poll();
   assert.deepEqual([jobs().find((j) => j.job === look.job).waitedOut, stateOf(asked).steps.find((s) => s.step === 'look').status], [true, 'running']);
+  drop(runId, asked);
 });
 
 test('flow runner step question: a step worker\'s question goes to the issue\'s owner and holds the run, a reply continues the worker, a default is posted, and a done commit ends the run', async () => {
@@ -462,6 +470,7 @@ test('flow runner step question: a step worker\'s question goes to the issue\'s 
   status(look.job, { status: 'done', result: { summary: 'checked', done: 'b'.repeat(40), reason: null } });
   poll();
   assert.deepEqual([stateOf(done).outcome, jobs().filter((j) => j.flow?.run === done && !j.handled).length], ['escalated', 0]);
+  drop(runId, done);
 });
 
 test('flow runner agent read-only: a read-only agent step whose worker changed the worktree ends with transition fail, naming the change', async () => {
