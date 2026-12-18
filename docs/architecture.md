@@ -79,7 +79,7 @@ The watcher's start decision for one ready issue, at its turn in the [start orde
 
 ```mermaid
 flowchart TD
-  order["Start order: fixes and follow-ups, then the queue, repository priority, cl:p label, age"]
+  order["Start order: fixes and follow-ups, then the queue's first entry, then the queue and labelled issues by turns: repository priority, cl:p label, age"]
   ready{"Marked ready by a writer, and the body passes the ready check?"}
   blocked{"Does an open issue block it?"}
   room{"Room under the worker cap and the host, owner and repository limits?"}
