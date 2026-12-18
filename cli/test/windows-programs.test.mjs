@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -38,13 +38,14 @@ test('windows programs: a .cmd program starts through cmd.exe under the supervis
   assert.deepEqual(invocation('/usr/bin/npm.cmd', ['%PATH%'], 0, 'linux'), { file: '/usr/bin/npm.cmd', args: ['%PATH%'], supervised: false });
 });
 
-test('windows programs: the supervisor hands cmd.exe its command line, passes on the exit code, and ends the tree at the time limit', { skip: process.platform === 'win32' }, (t) => {
+test('windows programs: the supervisor hands cmd.exe its command line, passes on the exit code, and ends the tree at the time limit', { skip: process.platform === 'win32' }, async (t) => {
   const bin = folder(t, 'cl-supervisor-');
-  // Stand-ins: cmd prints the command line it got and runs it as a shell line; taskkill kills the PID it gets.
+  // Stand-ins: cmd prints the command line it got and runs it as a shell line in a child of its own, whose PID it writes down;
+  // taskkill ends the PID it gets and that PID's children, as /T does.
   const cmd = join(bin, 'cmd');
-  writeFileSync(cmd, '#!/bin/sh\necho "$5"\nexec /bin/sh -c "$5"\n');
+  writeFileSync(cmd, `#!/bin/sh\necho "$5"\n/bin/sh -c "$5" >/dev/null 2>&1 &\necho $! > ${join(bin, 'program')}\nwait $!\n`);
   const taskkill = join(bin, 'taskkill');
-  writeFileSync(taskkill, '#!/bin/sh\nkill -9 "$4"\n');
+  writeFileSync(taskkill, '#!/bin/sh\npkill -9 -P "$4"\nkill -9 "$4"\n');
   chmodSync(cmd, 0o755);
   chmodSync(taskkill, 0o755);
   const supervised = (limit, line) => spawnSync(process.execPath, ['-e', SUPERVISOR, String(limit), taskkill, cmd, line], { encoding: 'utf8' });
@@ -53,4 +54,8 @@ test('windows programs: the supervisor hands cmd.exe its command line, passes on
   const late = supervised(200, 'sleep 30');
   assert.equal(late.status, 124);
   assert.match(late.stderr, /stopped at the time limit of 200 ms/);
+  const program = Number(readFileSync(join(bin, 'program'), 'utf8'));
+  const running = () => { try { process.kill(program, 0); return true; } catch { return false; } };
+  for (let tries = 0; running() && tries < 50; tries += 1) await new Promise((done) => setTimeout(done, 20));
+  assert.equal(running(), false);
 });

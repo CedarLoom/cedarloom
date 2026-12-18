@@ -17,14 +17,20 @@ const ran = (file: string, out: SpawnSyncReturns<string | Buffer>) => {
 const CMD_READS = /["%\r\n]|\\$/;
 const ARG_READS = /["%!\r\n]|\\$/;
 
-/** Starts cmd.exe with the command line in argv[4], verbatim, and after argv[1] milliseconds, if above 0, ends its process tree
- *  with taskkill at argv[2], since a kill of cmd.exe alone leaves the program it started running. Exits with the program's code,
- *  124 at the time limit. */
+/** Starts cmd.exe with the command line in argv[4], verbatim, and after argv[1] milliseconds, if above 0 and cmd.exe still runs,
+ *  ends its process tree with taskkill at argv[2], since a kill of cmd.exe alone leaves the program it started running; should
+ *  taskkill fail, it kills cmd.exe itself. Exits with the program's code, 124 at the time limit. */
 export const SUPERVISOR = `const [, limit, taskkill, cmd, line] = process.argv;
 const { spawn, spawnSync } = require('node:child_process');
 const child = spawn(cmd, ['/d', '/v:off', '/s', '/c', line], { stdio: 'inherit', windowsVerbatimArguments: true, windowsHide: true });
 let late = false;
-const timer = Number(limit) > 0 ? setTimeout(() => { late = true; spawnSync(taskkill, ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true }); }, Number(limit)) : undefined;
+const stop = () => {
+  late = true;
+  if (child.exitCode !== null) return;
+  spawnSync(taskkill, ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true });
+  if (child.exitCode === null) child.kill('SIGKILL');
+};
+const timer = Number(limit) > 0 ? setTimeout(stop, Number(limit)) : undefined;
 child.on('error', (error) => { clearTimeout(timer); console.error(error.message); process.exitCode = 127; });
 child.on('exit', (code) => { clearTimeout(timer); if (late) console.error('stopped at the time limit of ' + limit + ' ms'); process.exitCode = late ? 124 : code ?? 1; });`;
 
