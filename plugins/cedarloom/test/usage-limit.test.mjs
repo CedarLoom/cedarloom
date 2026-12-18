@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../providers/agent/contract.mts';
 import { resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
+import { accountsReport } from '../watcher/accounts-report.mts';
 import { codexHome } from './codex-home.mjs';
 import { initRepo } from './git-repo.mjs';
 
@@ -98,6 +99,39 @@ test('usage report: each account of the kept readings prints by its number with 
       { account: 1, fiveHour: { pct: 30, resetsAt: null }, sevenDay: { pct: 70, resetsAt: '2026-12-18T00:00:00.000Z' }, lines: { fiveHour: 70, weekly: 95, from: 'user' } },
       { account: 2, fiveHour: { pct: 0, resetsAt: null }, sevenDay: { pct: 5, resetsAt: null }, lines: { fiveHour: 70, weekly: 95, from: 'user' } },
     ] },
+  ] });
+});
+
+test('accounts report: each agent prints its provider and each account by its id with its state, windows, model windows and lines, or why it is unknown', () => {
+  const now = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z');
+  const base = { disabled: false, status: 'ok', age: 60, five: null, seven: null, models: {} };
+  const readings = [
+    { agent: 'claude', reader: 'cswap', state: 'read', accounts: [
+      { ...base, agent: 'claude', id: '2', active: true, five: { pct: 91, resetsAt: five }, seven: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95 } },
+      { ...base, agent: 'claude', id: '3', active: false, disabled: true, status: 'relogin_required', age: Infinity },
+    ] },
+    { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...base, agent: 'codex', id: 'someone@example.com', active: true }] },
+    { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [{ ...base, agent: 'antigravity', id: 'signed-in', active: true, age: 0, models: { 'gemini-3-pro': { five: { pct: 20, resetsAt: five }, seven: null } } }] },
+    { agent: 'opencode', reader: 'opencode', state: 'unknown', why: 'opencode not on PATH' },
+  ];
+  const lines = (fiveHour, weekly, layer) => ({ fiveHour, weekly, layer });
+  const resolved = {
+    accounts: { claude: { provider: 'cswap' }, codex: { provider: 'signed-in' }, antigravity: { provider: 'signed-in' }, opencode: { provider: 'signed-in' } },
+    usage: { lines: { claude: lines(90, 95, 'default'), codex: lines(70, 95, 'user'), antigravity: lines(90, 95, 'default'), opencode: lines(90, 95, 'default') } },
+  };
+  const account = (id, extra) => ({ id, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
+  assert.deepEqual(accountsReport(readings, resolved, now), { agents: [
+    { agent: 'claude', provider: 'cswap', state: 'read', accounts: [
+      account('2', { fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
+      account('3', { active: false, disabled: true, status: 'relogin_required', readAt: null, lines: { fiveHour: 90, weekly: 95, from: 'default' } }),
+    ] },
+    { agent: 'codex', provider: 'signed-in', state: 'read', accounts: [account('1', { lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
+    { agent: 'antigravity', provider: 'signed-in', state: 'read', accounts: [account('signed-in', {
+      readAt: '2026-12-14T09:00:00.000Z',
+      models: { 'gemini-3-pro': { fiveHour: { pct: 20, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: null } },
+      lines: { fiveHour: 90, weekly: 95, from: 'default' },
+    })] },
+    { agent: 'opencode', provider: 'signed-in', state: 'unknown', why: 'opencode not on PATH', accounts: [] },
   ] });
 });
 

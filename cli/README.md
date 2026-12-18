@@ -386,6 +386,15 @@ Sets up CedarLoom for this computer and the repository whose top folder is the p
 - Last, it prints the warnings of `skills/setup/scripts/warnings.mts` for the repository, which reads its newest release itself, and that a machine other people use needs a sandbox or a separate OS user.
 - A config the loader refuses, a folder without `.git` or an origin that names no supported repository, no such agent on PATH or a failed provider read plans nothing and exits 1.
 
+### `cedarloom accounts [--json]`
+
+Prints each agent's accounts as its accounts provider of the user config (`accounts.<agent>`, [Accounts providers](../docs/providers/accounts.md)) reads them now, one row per account: its opaque id, whether it is active, its status (`off` where the switcher holds it out), its 5-hour and 7-day use with their reset times (UTC), and the usage lines in force. Then, for each agent whose reading is unknown, why.
+
+- It runs each agent's usage reader, as the watcher's capacity check does, so it waits up to that read's limit of 20 seconds.
+- The id is the provider's opaque account id (`1`, `2` for cswap; `signed-in`; an account key for Codex; `api-keys` for OpenCode), never an email address: an id that holds one prints as the account's place in the reading.
+- The lines are the account's own where its provider gives them (cswap), else the user config's `usage.lines` or the default; `from` names which.
+- `--json` prints one JSON document, `{"agents": [{"agent", "provider", "state": "read" | "unknown", "why", "accounts": [{"id", "active", "disabled", "status", "readAt", "fiveHour", "sevenDay", "models", "lines": {"fiveHour", "weekly", "from"}}]}]}`. A window is `{"pct", "resetsAt"}` or `null` where the reading has none; `models` holds each model's own `fiveHour` and `sevenDay` windows by its name (Antigravity's model groups); `readAt` is `null` where the reader gives no age; `why` is there only on an unknown reading, whose `accounts` is empty.
+
 ### `cedarloom usage [--json]`
 
 Prints each agent's accounts with their 5-hour and 7-day use in percent, each window's reset time (UTC) and the usage lines in force, one row per account, from the last reading the watcher's agent capacity check kept in `usage-samples.json` in its state folder, and the time of that reading.

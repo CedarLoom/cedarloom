@@ -297,6 +297,38 @@ export const UsageReport = z.object({
 });
 export type UsageReport = z.infer<typeof UsageReport>;
 
+// A window of an account as its reader gives it, null where it gives none.
+const AccountWindow = UsageWindow.nullable();
+
+/**
+ * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, by their opaque ids, with their
+ * state, windows, model windows and the usage lines in force; an unknown reading says why and lists no accounts.
+ */
+export const AccountsReport = z.object({
+  agents: z.array(
+    z.object({
+      agent: z.string(),
+      provider: z.string(),
+      state: z.enum(['read', 'unknown']),
+      why: z.string().optional(),
+      accounts: z.array(
+        z.object({
+          id: z.string(),
+          active: z.boolean(),
+          disabled: z.boolean(),
+          status: z.string(),
+          readAt: z.iso.datetime().nullable(),
+          fiveHour: AccountWindow,
+          sevenDay: AccountWindow,
+          models: z.record(z.string(), z.object({ fiveHour: AccountWindow, sevenDay: AccountWindow })),
+          lines: z.object({ fiveHour: z.number(), weekly: z.number(), from: z.enum(['account', 'user', 'default']) }),
+        }),
+      ),
+    }),
+  ),
+});
+export type AccountsReport = z.infer<typeof AccountsReport>;
+
 /** A reading of an agent's usage the app took: the 5-hour use of each account at its time. */
 export const UsageReading = z.strictObject({
   agent: z.string(),
