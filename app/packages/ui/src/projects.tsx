@@ -94,7 +94,10 @@ const pullCells = (pulls: Pulls | undefined): ReactNode[] =>
   [
     () => true,
     (pull: Pulls[number]) => pull.needsOwner !== null,
-    (pull: Pulls[number]) => pullFix(pull)?.label === 'merge',
+    (pull: Pulls[number]) => {
+      const fix = pullFix(pull);
+      return fix?.kind === 'owner' && fix.label === 'merge';
+    },
   ].map((counted) => shownOr(pulls, (own) => String(own.filter(counted).length)));
 
 // The latest release's tag, linked, and when it was published.

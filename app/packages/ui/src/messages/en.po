@@ -1909,7 +1909,7 @@ msgstr "No calls recorded for this entry in the selected window."
 
 #. js-lingui-explicit-id
 msgid "ui.fix.cli"
-msgstr "{label, select, update {Update CedarLoom} start {Start watcher} poll {Poll now} apply {Apply fix} resume {Resume repository} cap {Double cap} other {{label}}}"
+msgstr "{label, select, start {Start watcher} poll {Poll now} apply {Apply fix} resume {Resume repository} cap {Double cap} other {{label}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.fix.owner"

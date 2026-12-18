@@ -7704,10 +7704,6 @@ export interface components {
     CliFixInput:
       | {
           /** @constant */
-          kind: 'update';
-        }
-      | {
-          /** @constant */
           kind: 'watcher-start';
         }
       | {
@@ -11518,10 +11514,6 @@ export interface components {
         | null;
     };
     CliFix:
-      | {
-          /** @constant */
-          kind: 'update';
-        }
       | {
           /** @constant */
           kind: 'watcher-start';

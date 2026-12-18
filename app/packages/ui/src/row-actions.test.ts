@@ -24,9 +24,7 @@ const emptyReads: Pick<AttentionReads, 'overview' | 'steps'> = { overview: null,
 describe('actions cli fix', () => {
   it('maps CLI-fixable warnings and rows to allowlisted cedarloom CLI commands', () => {
     expect(checkFix({ id: 'plugin', status: 'warn', detail: 'cedarloom 0.40.0; 0.41.0 available' })).toEqual({
-      kind: 'cli',
-      fix: { kind: 'update' },
-      label: 'update',
+      kind: 'update',
     });
     expect(checkFix({ id: 'watcher', status: 'fail', detail: 'watcher stopped' })).toEqual({
       kind: 'cli',

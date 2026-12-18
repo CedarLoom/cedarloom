@@ -966,12 +966,13 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
     {
       ...dashboards,
       'GET /api/setup': () => [200, checksWithFixes],
-      'POST /api/fix': () => [200, { output: 'updated cedarloom\n' }],
+      'POST /api/cli/update': () => [200, { output: 'updated cedarloom\n', restart: null }],
     },
     '/health',
   );
   page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/fix')) sent.push(request.postDataJSON());
+    if (request.method() === 'POST' && !request.url().endsWith('/api/session'))
+      sent.push(new URL(request.url()).pathname);
   });
   const panel = page.getByRole('main');
   const problems = panel.getByRole('table').first();
@@ -980,7 +981,7 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
     .getByRole('button', { name: 'Update CedarLoom' })
     .click();
   await expect(problems.getByText('updated cedarloom')).toBeVisible();
-  expect(sent).toEqual([{ kind: 'update' }]);
+  expect(sent).toEqual(['/api/cli/update']);
   const rulesetRow = problems.getByRole('row', { name: /^ruleset:acme\/docs/ });
   await expect(rulesetRow.getByRole('link', { name: 'Open rulesets' })).toHaveAttribute(
     'href',
@@ -4731,6 +4732,45 @@ test('cli restart: an app that cannot restart itself says where it runs from and
   const banner = await updatedWith(page, { kind: 'manual', version: '0.13.0', from, step: STEP }, () => false);
   await expect(banner).toContainText(from);
   await expect(banner).toContainText(STEP);
+});
+
+test('an update from a fix button or from the command palette runs Update CedarLoom and shows the restart that follows', async ({
+  page,
+}) => {
+  const from = '/opt/app/bin/cedarloom-app.js';
+  const sent: string[] = [];
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/setup': () => [
+        200,
+        { checks: [{ id: 'plugin', status: 'warn', text: 'cedarloom 0.12.0; 0.13.0 available' }] },
+      ],
+      'POST /api/cli/update': () => [
+        200,
+        { output: 'updated to 0.13.0\n', restart: { kind: 'manual', version: '0.13.0', from, step: STEP } },
+      ],
+    },
+    '/health',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && !request.url().endsWith('/api/session'))
+      sent.push(new URL(request.url()).pathname);
+  });
+  const row = page
+    .getByRole('main')
+    .getByRole('table')
+    .first()
+    .getByRole('row', { name: /^plugin/ });
+  await row.getByRole('button', { name: 'Update CedarLoom' }).click();
+  await expect(row).toContainText(STEP);
+  const { palette, search } = await openPalette(page);
+  await search.fill('plugin warns');
+  await page.keyboard.press('Enter');
+  await palette.getByRole('button', { name: 'Make the change' }).click();
+  await expect(palette.locator(':focus')).toContainText(STEP);
+  expect(sent).toEqual(['/api/cli/update', '/api/cli/update']);
 });
 
 test('cli compat parse mismatch: a failure at the app version keeps the report link', async ({ page }) => {

@@ -1909,7 +1909,7 @@ msgstr "Keine Aufrufe für diesen Eintrag im gewählten Zeitraum aufgezeichnet."
 
 #. js-lingui-explicit-id
 msgid "ui.fix.cli"
-msgstr "{label, select, update {CedarLoom aktualisieren} start {Watcher starten} poll {Jetzt abfragen} apply {Korrektur anwenden} resume {Repository fortsetzen} cap {Limit verdoppeln} other {{label}}}"
+msgstr "{label, select, start {Watcher starten} poll {Jetzt abfragen} apply {Korrektur anwenden} resume {Repository fortsetzen} cap {Limit verdoppeln} other {{label}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.fix.owner"
