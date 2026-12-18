@@ -188,8 +188,8 @@ The [watcher](../watcher/index.md) passes workers only issue and pull request te
 | Review comments and threads | the watcher passes the trusted ones to the worker it starts for a follow-up |
 | Any other comment or review | not passed: `instructions/worker.md` tells workers to read none themselves |
 
+What isolates a worker today is the optional `sandbox` key ([Sandbox](../providers/sandbox.md)), else nothing beyond its worktree: a dev container only runs project commands while the agent, git and push run on the machine. Run unattended CedarLoom work only on a dedicated machine or VM you can restore, with scoped tokens.
+
 ### Agent text images
 
-A browser fetches an embedded image each time it shows the page, so an image's URL could carry data out. Agent text therefore embeds no image from an outside host. Outside code, each comment and body the watcher or a worker posts through it (`agentPost`) turns a markdown image (`![alt](url)`, `![alt][ref]`) into a plain link and shows an `<img>` or `<picture>` tag as text, unless every URL it loads is relative or on GitHub's attachment hosts (`github.com/user-attachments/`, `user-images.githubusercontent.com`, `private-user-images.githubusercontent.com`). `text.mts check` and every `text.mts` fill refuse a body with such an embed. An image you attach on GitHub stays an image.
-
-What isolates a worker today is the optional `sandbox` key ([Sandbox](../providers/sandbox.md)), else nothing beyond its worktree: a dev container only runs project commands while the agent, git and push run on the machine. Run unattended CedarLoom work only on a dedicated machine or VM you can restore, with scoped tokens.
+A browser fetches an embedded image each time it shows the page, so an image's URL could carry data out. Agent text therefore embeds no image from an outside host. Outside code, each comment and body the watcher posts and each thread reply of `threads.mts reply` turns a markdown image (`![alt](url)`, `![alt][ref]`) into a plain link and shows an `<img>` or `<picture>` tag as text, unless every URL it loads is relative or on GitHub's attachment hosts (`github.com/user-attachments/`, `user-images.githubusercontent.com`, `private-user-images.githubusercontent.com`). `text.mts check` and every `text.mts` fill refuse a body with such an embed. An image you attach on GitHub stays an image.
