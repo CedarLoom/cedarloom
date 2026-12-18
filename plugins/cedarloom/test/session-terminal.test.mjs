@@ -139,9 +139,9 @@ test('terminal provider: a test that fails while its worker waits leaves no fake
 
 test('terminal provider: capabilities reports plugins and needsYou for claude only and refuses an unknown agent', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
-  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false, account: true });
-  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false });
-  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false });
+  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: true, needsYou: true, limit: false, link: false, account: true, worktree: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: true, needsYou: false, limit: false, link: false, account: false, worktree: true });
   assert.equal(cap('--agent', 'gemini').status, 2);
 });
 

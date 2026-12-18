@@ -12,23 +12,25 @@ import { escaped } from '../../watcher/policy.mjs';
 // The providers that ship in this folder, each as <name>.mts.
 export const PROVIDERS = ['plain', 'terminal', 'orca', 'colab'];
 
-// The capability flags a session provider's `capabilities --agent <agent>` prints, each true or false.
+// The capability flags a session provider's `capabilities --agent <agent>` prints, each true or false; an optional one it leaves out is
+// false.
 export const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link', 'account'] as const;
-export type Capabilities = Record<(typeof CAPABILITY_KEYS)[number], boolean>;
+const OPTIONAL_CAPABILITY_KEYS = ['worktree'] as const;
+export type Capabilities = Record<(typeof CAPABILITY_KEYS)[number], boolean> & Partial<Record<(typeof OPTIONAL_CAPABILITY_KEYS)[number], boolean>>;
 
 // A worker's own session link in a provider's status: the tool's session id and a shell command that shows it.
 export type SessionLink = { id: string; open: string };
 
 const SELF = fileURLToPath(import.meta.url);
 
-// Parses a provider's capabilities JSON object; throws if any key is missing or not a boolean.
+// Parses a provider's capabilities JSON object; throws if a key is missing, but an optional one, or not a boolean.
 export function parseCapabilities(raw: unknown): Capabilities {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('capabilities printed no JSON object');
   const obj = raw as Record<string, unknown>;
-  for (const key of CAPABILITY_KEYS) {
-    if (typeof obj[key] !== 'boolean') throw new Error(`capabilities: ${key} must be true or false`);
+  for (const key of [...CAPABILITY_KEYS, ...OPTIONAL_CAPABILITY_KEYS]) {
+    if (typeof obj[key] !== 'boolean' && !(obj[key] === undefined && (OPTIONAL_CAPABILITY_KEYS as readonly string[]).includes(key))) throw new Error(`capabilities: ${key} must be true or false`);
   }
-  return Object.fromEntries(CAPABILITY_KEYS.map((key) => [key, obj[key] as boolean])) as Capabilities;
+  return Object.fromEntries([...CAPABILITY_KEYS, ...OPTIONAL_CAPABILITY_KEYS].map((key) => [key, obj[key] === true])) as Capabilities;
 }
 
 // The program and its leading arguments: a name of PROVIDERS runs its provider here; an extension provider (<id>/<provider>)

@@ -21,6 +21,8 @@ export type Verdict = {
   baseSha: string;
   ruleHash: string;
   findings?: Findings;
+  // What the reviewers raised, of which findings holds what the session took.
+  raised?: Findings;
 };
 
 // A time as review.mts writes it (Date.toISOString).
@@ -29,8 +31,11 @@ const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const HASH = /^[0-9a-f]{64}$/;
 // A reviewer's name: one line without control or format characters, which a terminal would run.
 export const REVIEWER = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
-const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings']);
+const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings', 'raised']);
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const isFindings = (f: unknown): f is Findings => typeof f === 'object' && f !== null && !Array.isArray(f) && Object.keys(f).length === 3 && ['blocking', 'important', 'minor'].every((k) => count((f as Record<string, unknown>)[k]));
+// A finding's total: a review.findings step may raise a taken finding's severity, so raised and taken compare as totals.
+export const total = (f: Findings): number => f.blocking + f.important + f.minor;
 
 // The hash of the rule a review ran under: its risk class and that class's gates (flow.gates), in a fixed key order.
 export const ruleHashOf = (risk: Risk, gate: Gate) => createHash('sha256').update(JSON.stringify([risk, ...GATE_FIELDS.map((f) => gate[f])])).digest('hex');
@@ -53,10 +58,14 @@ export function parseVerdict(line: string): Verdict | string {
   for (const k of ['headSha', 'treeSha', 'baseSha'] as const) if (typeof v[k] !== 'string' || !SHA.test(v[k])) return `${k} is no object id`;
   if (typeof v['ruleHash'] !== 'string' || !HASH.test(v['ruleHash'])) return 'ruleHash is no sha256';
   const f = v['findings'];
-  if (f !== undefined) {
-    if (typeof f !== 'object' || f === null || Array.isArray(f) || Object.keys(f).length !== 3 || !['blocking', 'important', 'minor'].every((k) => count((f as Record<string, unknown>)[k]))) return 'findings is no count of blocking, important and minor';
+  if (f !== undefined && !isFindings(f)) return 'findings is no count of blocking, important and minor';
+  const r = v['raised'];
+  if (r !== undefined) {
+    if (!isFindings(r)) return 'raised is no count of blocking, important and minor';
+    if (f === undefined) return 'raised without findings';
+    if (total(r) < total(f)) return 'raised is fewer findings than taken';
   }
-  if (v['verdict'] !== verdictOf((f as Findings | undefined) ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;
+  if (v['verdict'] !== verdictOf(f ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;
   return v as Verdict;
 }
 

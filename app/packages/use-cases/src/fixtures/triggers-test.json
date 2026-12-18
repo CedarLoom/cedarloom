@@ -1,0 +1,14 @@
+{
+  "name": "nightly",
+  "repo": "acme/site",
+  "dryRun": true,
+  "wouldRun": true,
+  "reasons": [],
+  "readyChecks": 1,
+  "trigger": "schedule",
+  "template": "builtin/default",
+  "step": null,
+  "cursor": null,
+  "supported": true,
+  "enabled": true
+}

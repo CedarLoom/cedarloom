@@ -11,10 +11,19 @@
     "status": {
       "type": "string",
       "const": "dismissed"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "wontfix",
+        "fixed",
+        "wrong"
+      ]
     }
   },
   "required": [
     "id",
-    "status"
+    "status",
+    "type"
   ]
 }

@@ -45,7 +45,7 @@ const ciCounts = (task: Task): { ciRed: number; ciGreen: number } => ({
   ciGreen: task.counts.ciGreen,
 });
 
-const findingsSum = (findings: Task['counts']['findings']): number =>
+export const findingsSum = (findings: Task['counts']['findings']): number =>
   findings.blocking + findings.important + findings.minor;
 
 const roundsReasons = (ciRed: number, ciGreen: number, counts: Task['counts']): ScoreReason[] => {

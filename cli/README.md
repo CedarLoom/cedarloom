@@ -22,8 +22,9 @@ The `--json` documents that readers outside this repository, the Orca panel and 
 
 The app's zod readers are the source of the schemas: `pnpm --dir app run contract` ([app/packages/use-cases/scripts/contract.ts](../app/packages/use-cases/scripts/contract.ts)) writes each schema of a document the app reads from the JSON Schema of each reader's input, `allOf` of them where several readers parse one document. A part whose `$comment` says it is kept by hand holds the fields only readers outside this repository read, and a document the app does not read is kept by hand whole. The app's check fails when a committed schema differs from what the script writes.
 
-- A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks. The contract check takes any schema change beyond new fields and new required names, a changed constraint included, for a break.
+- A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks. A schema change beyond new fields and new required names, a changed constraint included, counts as a break.
 - A new document or field raises the minor.
+- The release derives the version: a pull request changes the schemas and leaves `contract.json` as it is, so pull requests that each add a field merge in any order. The release pull request sets it one step from the version of the last release tag, the major where a schema since was removed or broken, else the minor where one changed or was added ([Releasing](../docs/releasing.md)). A pull request that breaks a schema has its title marked breaking, as in `feat!:` (the squash commit is the title alone), or its title check fails.
 - A reader accepts a command whose major equals its own and whose minor is at least its own.
 - `todo --json`, `overview --json` and `status --json`, when they could not read a part, still print their whole document, with that part empty or `null` and a `warning:` line on stderr saying what was not read, and exit 1; a reader shows the document with the warning. In `overview --json`, a failed read of a single issue or pull request, a default branch's head or a ready issue's `blocks` prints no warning and leaves the exit status unchanged ([`cedarloom overview`](#cedarloom-overview---json---since-time)).
 
@@ -121,12 +122,14 @@ Ends one task's running or waiting watcher job without stopping the other worker
 
 - Works on running jobs, jobs waiting on an answer or a usage limit, and set-aside jobs; refuses unknown tasks and already-ended jobs (preserving the outcome of a live worker that already exited).
 - If the job's session provider refuses to stop a live worker, exits non-zero and leaves `jobs.json` and `tasks.jsonl` unchanged.
+- A task with no such job whose flow run is open gets that run ended `stopped`: its worktree is removed and its issue comes back to you.
 
 ### `cedarloom gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]`
 
 Resolves the open owner gate of a task's pull request, named by its issue or pull request, at its current head ([Merge grade](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/follow-ups.md#merge-grade)). It prints one line, or with `--json` `{"task", "pr", "head", "decision"}`, and wakes the watcher.
 
 - `cedarloom gate approve` lets the watcher merge that head past its high merge grade while the head is unchanged; `reject` keeps it with `cl:needs-human`. `--head` names the head you checked, `--reason` is kept with the decision.
+- A task without such a gate whose flow run waits on an owner or spec gate gets that gate resolved instead, and the run goes on at the watcher's next poll; `--json` then prints `{"task", "run", "gate", "head", "decision"}`.
 - It refuses, exit 2, a task with no open owner gate, a pull request that is not open, a gate on an older head than the pull request's, a `--head` that is not the gate's head (a full commit hash), and any worker the watcher lists, of any task, that ran without a sandbox, which could have written the decision itself.
 
 ### `cedarloom overview [--json] [--since <time>]`
@@ -629,7 +632,7 @@ Previews the approved actions of a backlog plan without writing, or applies them
 
 Validates a backlog proposals file and records `proposal.created` events (`origin: "backlog"`, deterministic fingerprint) directly in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl`, creating zero tracker issues.
 
-- Skips proposals whose fingerprint is already open, filed or dismissed.
+- Skips proposals whose fingerprint is already open, filed or dismissed as `wontfix`; one dismissed as `fixed` or `wrong` is recorded again with `recurrenceOf`.
 - `--dry-run` prints what would be added or skipped without writing `proposals.jsonl`.
 
 ### `cedarloom proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json]`
@@ -637,6 +640,7 @@ Validates a backlog proposals file and records `proposal.created` events (`origi
 Lists local proposals stored in `$XDG_STATE_HOME/cedarloom/watcher/proposals.jsonl` (open proposals by default).
 
 - Filter by `--status`, `--repo` or `--origin` (`backlog`, `kaizen`, `maintain`).
+- A proposal that recurs after one dismissed as `fixed` or `wrong` names that proposal's id in `recurrenceOf`.
 - `--json` prints `{"proposals": [...]}`.
 
 ### `cedarloom proposals file <id> [--json]`
@@ -645,10 +649,13 @@ Files an open local proposal as an issue through its repository's configured iss
 
 - Refuses unknown, dismissed or already filed proposals and exits 1.
 
-### `cedarloom proposals dismiss <id> [--reason <text>] [--json]`
+### `cedarloom proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]`
 
-Dismisses an open local proposal and appends a `proposal.dismissed` event to `proposals.jsonl` so its fingerprint stays suppressed across future `backlog propose` runs.
+Dismisses an open local proposal and appends a `proposal.dismissed` event with its `type` to `proposals.jsonl`.
 
+- `--type wontfix`, the default, keeps its fingerprint suppressed across future `backlog propose`, kaizen and maintain runs. A dismissal written without a type counts as `wontfix`.
+- `--type fixed` (the problem was fixed) or `--type wrong` (its analysis was wrong) lets the next proposal of the same fingerprint open again, with an id of its own and `recurrenceOf` naming the dismissed proposal's id.
+- `--json` prints `{"id", "status": "dismissed", "type", ...}`.
 - Refuses unknown, filed or already dismissed proposals and exits 1.
 
 ### `cedarloom flow list [--json]`

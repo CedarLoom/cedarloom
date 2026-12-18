@@ -80,8 +80,8 @@ const GROUPS = {
   )]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
   cli: [['CLI tests', [tests('cli/test')]]],
-  // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits its schema, and a schema change bumps
-  // the contract version.
+  // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits its schema, and contract.json moves only
+  // as the release derives it.
   contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
   // The app's gates (app/scripts/check.sh): messages, OpenAPI document, typecheck, lint, format, tests with coverage, the packed
   // tarball, knip, jscpd, licenses, audit and typos. It needs uv; its end-to-end tests run in checks.yml only.

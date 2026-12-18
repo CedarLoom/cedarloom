@@ -2990,9 +2990,7 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   await expect(panel.getByRole('article')).toHaveCount(1);
 });
 
-test('kaizen proposals: Dismiss asks first and says it cannot be undone, shows a refusal, and drops the proposal once dismissed', async ({
-  page,
-}) => {
+test('kaizen proposals: Dismiss asks why, shows a refusal, and drops the proposal once dismissed', async ({ page }) => {
   const refused = {
     code: 'command.failed',
     params: {
@@ -3003,28 +3001,29 @@ test('kaizen proposals: Dismiss asks first and says it cannot be undone, shows a
   };
   let refuse = true;
   const { panel, sent } = await proposalsOn(page, {
-    'POST /api/proposals/dismiss': () => (refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed' }]),
+    'POST /api/proposals/dismiss': () =>
+      refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed', type: 'fixed' }],
   });
   const card = panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' });
+  await expect(card).toContainText('5d0b7e31c4a9');
   await card.getByRole('button', { name: 'Dismiss' }).click();
   const dialog = page.getByRole('dialog', { name: 'Dismiss: Drop the CSV export that no screen links to' });
-  await expect(dialog).toContainText('a dismissal cannot be undone');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   expect(sent).toEqual([]);
   await card.getByRole('button', { name: 'Dismiss' }).click();
-  await dialog.getByRole('button', { name: 'Dismiss for good' }).click();
+  await dialog.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('proposal 8c41e2a95b07 is already filed');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   refuse = false;
   await card.getByRole('button', { name: 'Dismiss' }).click();
-  await dialog.getByRole('button', { name: 'Dismiss for good' }).click();
-  await expect(dialog).toContainText('Dismissed. It is not proposed again.');
+  await dialog.getByRole('radio', { name: 'Already fixed: propose it again if it comes back' }).check();
+  await dialog.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(card).toBeHidden();
   expect(sent).toEqual([
-    ['/api/proposals/dismiss', { id: '8c41e2a95b07' }],
-    ['/api/proposals/dismiss', { id: '8c41e2a95b07' }],
+    ['/api/proposals/dismiss', { id: '8c41e2a95b07', type: 'wontfix' }],
+    ['/api/proposals/dismiss', { id: '8c41e2a95b07', type: 'fixed' }],
   ]);
 });
 
@@ -3577,11 +3576,6 @@ const agents = {
     },
   ],
   verifier: { agent: 'codex', model: 'gpt-6', effort: 'xhigh' },
-  schedulesEnabled: true,
-  automations: [
-    { run: 'maintain', enabled: true, on: true, timeOn: true, time: 'Mon 04:00', merges: null },
-    { run: 'backlog', enabled: false, on: false, timeOn: false, time: 'Thu 04:00', merges: 40 },
-  ],
 };
 
 const agentsAfterRole = {
@@ -3601,22 +3595,13 @@ const agentsAfterRole = {
   ],
 };
 
-const agentsAfterSchedule = {
-  ...agentsAfterRole,
-  automations: [
-    { run: 'maintain', enabled: false, on: false, timeOn: true, time: '2w Wed 06:30', merges: null },
-    agents.automations[1],
-  ],
-};
-
-test('the view of agents edits model roles and scheduled runs in the picked config layer', async ({ page }) => {
+test('the view of agents edits model roles in the picked config layer', async ({ page }) => {
   const sent: [string, unknown][] = [];
   await changesWith(
     page,
     {
       'GET /api/agents': () => [200, agents],
       'POST /api/agents/role': () => [200, agentsAfterRole],
-      'POST /api/agents/schedule': () => [200, agentsAfterSchedule],
     },
     '/agents',
   );
@@ -3633,13 +3618,6 @@ test('the view of agents edits model roles and scheduled runs in the picked conf
   await light.getByRole('button', { name: 'Move up 2' }).click();
   await light.getByRole('button', { name: 'Save' }).click();
   await expect(light.getByRole('status')).toHaveText('Saved light in the local config.');
-
-  const maintain = page.getByRole('group', { name: 'maintain' });
-  await maintain.getByRole('switch', { name: 'Enabled' }).click();
-  await maintain.getByLabel('Day').selectOption('2w Wed');
-  await maintain.getByLabel('Time').fill('06:30');
-  await maintain.getByRole('button', { name: 'Save' }).click();
-  await expect(maintain.getByRole('status')).toHaveText('Saved maintain in the local config.');
   expect(sent).toEqual([
     [
       '/api/agents/role',
@@ -3653,7 +3631,6 @@ test('the view of agents edits model roles and scheduled runs in the picked conf
         ],
       },
     ],
-    ['/api/agents/schedule', { run: 'maintain', scope: 'local', enabled: false, at: '2w Wed 06:30' }],
   ]);
 });
 
@@ -3998,6 +3975,96 @@ const extensions: Answers = {
     ]),
   ),
 };
+
+// An approved extension with parts in the Home, Board and Settings slots and a view of its own, and an unapproved one with
+// a Home widget.
+const slottedList = [
+  {
+    id: 'pulse',
+    version: '1.0.0',
+    approved: true,
+    views: [
+      { name: 'today', kind: 'stat', command: 'today', slot: 'home.widgets' },
+      { name: 'open', kind: 'stat', command: 'open', slot: 'board.toolbar' },
+      { name: 'own', kind: 'list', command: 'own' },
+    ],
+    actions: [
+      { name: 'sync', description: 'Sync the board.', slot: 'board.toolbar', when: { repo: 'acme/app' } },
+      { name: 'reread', description: 'Read the board again.', slot: 'board.toolbar' },
+      { name: 'escalate', description: 'Ask for a second review.', slot: 'task.detail', when: { risk: 'elevated' } },
+    ],
+    settings: [
+      {
+        name: 'days',
+        description: 'Days to count.',
+        schema: { type: 'integer', minimum: 1 },
+        slot: 'settings.section',
+        value: 7,
+      },
+    ],
+  },
+  {
+    id: 'held',
+    version: '0.1.0',
+    approved: false,
+    views: [{ name: 'waiting', kind: 'stat', command: 'waiting', slot: 'home.widgets' }],
+    actions: [],
+    settings: [],
+  },
+];
+const stats = (label: string, value: number): Reply => [200, { kind: 'stat', data: { stats: [{ label, value }] } }];
+const slotAnswers: Answers = {
+  ...machine,
+  'GET /api/extensions': () => [200, slottedList],
+  'GET /api/extensions/pulse/views/today': () => stats('Merged today', 4),
+  'GET /api/extensions/pulse/views/open': () => stats('Open now', 12),
+};
+
+test('slot: approved extensions mount their slot parts on Home, the Board toolbar and Settings; their own tab keeps the rest', async ({
+  page,
+}) => {
+  await changesWith(page, slotAnswers, '/');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'today' })).toBeVisible();
+  await expect(main.getByText('Merged today')).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'waiting' })).toHaveCount(0);
+  const nav = page.getByRole('navigation', { name: 'Views' });
+  await expect(nav.getByRole('group', { name: 'Extensions' }).getByRole('link')).toHaveText(['own pulse']);
+  await accessibleInBoth(page);
+
+  await changesWith(page, slotAnswers, '/board');
+  const toolbar = main.getByRole('group', { name: 'Extension controls' });
+  await expect(toolbar).toContainText('Open now 12');
+  // sync shows only where the filter keeps acme/app.
+  await expect(toolbar.getByRole('button')).toHaveText(['reread']);
+  await accessibleInBoth(page);
+  await toolbar.getByRole('button', { name: 'reread' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('cedarloom ext run pulse reread --json');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // An organization and one of its repositories keep that one repository.
+  await changesWith(page, slotAnswers, '/board?org=acme&repo=acme%2Fapp');
+  await expect(toolbar.getByRole('button')).toHaveText(['sync', 'reread']);
+
+  await changesWith(page, slotAnswers, '/settings');
+  await expect(main.getByRole('group', { name: 'days' })).toBeVisible();
+
+  // escalate matches the risk of the open run for acme/site#7.
+  await tasksView(page, {
+    ...slotAnswers,
+    'GET /api/journal': () => [
+      200,
+      {
+        runs: [{ runId: 'run-7', repo: 'acme/site', issue: 7, pr: null, risk: 'elevated', step: 'build', gates: {} }],
+        findings: [],
+      },
+    ],
+  });
+  await main.getByRole('button', { name: 'acme/site#7' }).click();
+  await expect(main.getByRole('button', { name: 'escalate' })).toBeVisible();
+});
 
 test('extension views: one Extensions group links the approved views, each kind drawn by the app, its text as text', async ({
   page,
@@ -4497,6 +4564,43 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   restarted = true;
   await expect.poll(() => exchanged, { timeout: 10_000 }).toEqual([{ token }]);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('cli restart: a tab whose CSRF value the restarted app refuses reads it again and keeps its state, so the next try works', async ({
+  page,
+}) => {
+  // The app that followed holds `renewed`: the cookie both tabs share is its own, while this tab still sends `csrf`.
+  let restarted = false;
+  const sent: (string | undefined)[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/cli/update'))
+      sent.push(request.headers()['x-cedarloom-csrf']);
+  });
+  await changesWith(
+    page,
+    {
+      'GET /api/session': () => [200, { csrf: restarted ? 'renewed' : 'csrf' }],
+      'GET /api/cli/compat': () => [200, compatAnswer('mismatch', '0.13.0')],
+      'POST /api/cli/update': () =>
+        sent.at(-1) === 'renewed'
+          ? [200, { output: 'updated to 0.13.0\n', restart: null }]
+          : [403, { code: 'session.csrf', params: {} }],
+      'GET /api/tasks': () => [200, { tasks: [] }],
+    },
+    '/tasks',
+  );
+  restarted = true;
+  const banner = page.getByRole('alert').first();
+  // A mark on the banner's element: a reload, or views that unmount while the session is read again, drop it.
+  await banner.evaluate((element) => element.setAttribute('data-kept', ''));
+  const renewed = page.waitForResponse((response) => response.url().endsWith('/api/session'));
+  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  await renewed;
+  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  await expect(banner).toContainText('updated to 0.13.0');
+  // The second try sent the new value, so the client was built again before it.
+  expect(sent).toEqual(['csrf', 'renewed']);
+  await expect(banner).toHaveAttribute('data-kept', '');
 });
 
 test('cli restart: an app that cannot restart itself says where it runs from and the step', async ({ page }) => {

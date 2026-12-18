@@ -497,11 +497,15 @@ const WAIT_FIELDS = {
 };
 const TaskWaits = z.object(WAIT_FIELDS);
 
+// Review findings by severity.
+const FindingCounts = z.object({ blocking: z.int(), important: z.int(), minor: z.int() });
+
 /**
  * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its phases, its follow-up
  * and conflict rounds, its workers' agents and tokens per model and hashed account, its score (null while it runs), each phase's share of its time
  * and tokens, and its waits by cause.
  */
+
 export const TaskRecords = z.array(
   z.object({
     repo: RepoName,
@@ -524,7 +528,7 @@ export const TaskRecords = z.array(
     counts: z.object({
       ciRed: z.int(),
       ciGreen: z.int(),
-      findings: z.object({ blocking: z.int(), important: z.int(), minor: z.int() }),
+      findings: FindingCounts,
       followUps: z.int(),
       conflicts: z.int(),
       questions: z.int(),
@@ -1102,6 +1106,8 @@ export const ProposalList = z.object({
       removal: z.boolean(),
       body: z.string(),
       createdAt: z.iso.datetime(),
+      /** The proposal of the same fingerprint dismissed as fixed or wrong, which this one recurs after. */
+      recurrenceOf: ProposalId.optional(),
     }),
   ),
 });
@@ -1186,6 +1192,10 @@ export const RunShow = z.object({
         verdict: z.string(),
         treeSha: z.string().regex(/^[0-9a-f]{40,64}$/),
         current: z.boolean().nullable(),
+        // What the session took and, where its verdict line says, what the reviewers raised; neither on a void verdict nor on
+        // the verdict of a flow point step, which counts none.
+        findings: FindingCounts.optional(),
+        raised: FindingCounts.optional(),
       }),
     ),
     artifacts: z.array(
@@ -1231,8 +1241,15 @@ export const ProposalFiled = z.object({
 });
 export type ProposalFiled = z.infer<typeof ProposalFiled>;
 
-/** `cedarloom proposals dismiss <id> --json`: the proposal it dismissed. */
-export const ProposalDismissed = z.object({ id: ProposalId, status: z.literal('dismissed') });
+/**
+ * Why a proposal is dismissed: wontfix keeps it from being proposed again; fixed (the problem was fixed) and wrong (its
+ * analysis was wrong) let a later proposal of the same problem open again.
+ */
+export const DismissType = z.enum(['wontfix', 'fixed', 'wrong']);
+export type DismissType = z.infer<typeof DismissType>;
+
+/** `cedarloom proposals dismiss <id> --type <type> --json`: the proposal it dismissed, and why. */
+export const ProposalDismissed = z.object({ id: ProposalId, status: z.literal('dismissed'), type: DismissType });
 export type ProposalDismissed = z.infer<typeof ProposalDismissed>;
 
 /** A config key `cedarloom config set` accepts from a suggested fix; never starts with "-". */

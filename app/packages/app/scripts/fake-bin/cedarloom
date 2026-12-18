@@ -61,10 +61,13 @@ const answers = {
   'run list --json': () => recorded('run-list.json'),
   // run list --since <time> --json: the recorded open runs, whatever the time.
   'run list --since': () => recorded('run-list.json'),
-  // proposals file|dismiss <id> --json: filed as issue 90 of its repository, or dismissed, whatever the id.
+  // proposals file|dismiss <id> [--type <type>] --json: filed as issue 90 of its repository, or dismissed as the type asked for
+  // (wontfix without one), whatever the id.
   'proposals file': () =>
     JSON.stringify({ id: args[2], repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
-  'proposals dismiss': () => JSON.stringify({ id: args[2], status: 'dismissed' }),
+  'proposals dismiss': () =>
+    JSON.stringify({ id: args[2], status: 'dismissed', type: args[3] === '--type' ? args[4] : 'wontfix' }),
+  'triggers list --json': () => recorded('triggers-list.json'),
 };
 // run show <runId> --json: the recorded run under the id asked for.
 const runShow = () => {
@@ -125,6 +128,24 @@ const isConfigSet =
   args[0] === 'config' &&
   args[1] === 'set' &&
   ((args[2] === '--scope' && args.length === 6) || args.length === 4);
+// triggers enable|disable <name> --scope <scope> --json and test|run <name> --json.
+const isTriggerToggle =
+  args.length === 6 &&
+  args[0] === 'triggers' &&
+  (args[1] === 'enable' || args[1] === 'disable') &&
+  args[3] === '--scope' &&
+  args[5] === '--json';
+const triggerToggle = () => {
+  const enable = args[1] === 'enable';
+  return JSON.stringify({ name: args[2], scope: args[4], enabled: enable, effective: enable });
+};
+const isTriggerCheck =
+  args.length === 4 && args[0] === 'triggers' && (args[1] === 'test' || args[1] === 'run') && args[3] === '--json';
+const triggerCheck = () => {
+  const doc = JSON.parse(recorded(`triggers-${args[1]}.json`));
+  doc.name = args[2];
+  return JSON.stringify(doc);
+};
 // gate approve|reject <owner/repo#n> --head <sha> --json: resolved at that head, whatever the task.
 const isGate =
   args.length === 6 &&
@@ -146,6 +167,8 @@ const answer =
   answers[args.join(' ')] ??
   (isAnswer ? () => `${args[1]}: answered ${args[2]} (option ${args[2]})\n` : undefined) ??
   (isGate ? gate : undefined) ??
+  (isTriggerToggle ? triggerToggle : undefined) ??
+  (isTriggerCheck ? triggerCheck : undefined) ??
   (isConfigSet ? configSet : undefined) ??
   (isExtRun ? extRun : undefined) ??
   (isExtSet ? () => `cswap: ${args[3]} set\n` : undefined) ??
@@ -165,6 +188,7 @@ const answer =
     ? answers['run list --since']
     : undefined) ??
   (args[0] === 'score' && args.length >= 2 ? scoreTask : undefined) ??
+  (args[0] === 'proposals' && args[1] === 'dismiss' && args.length === 6 && args[3] === '--type' ? answers['proposals dismiss'] : undefined) ??
   (args.length === 2 || args[0] === 'cap' ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);

@@ -10,7 +10,6 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   agentRoleSet,
-  agentScheduleSet,
   agentSetup,
   benchAdd,
   benchCandidate,
@@ -136,14 +135,6 @@ describe('the agent setup of cedarloom config show', () => {
     ]);
     expect(read.ok && read.value.verifier).toEqual({ agent: 'claude', model: 'opus', effort: 'high' });
   });
-
-  it('agents automations: a row per scheduled run with its enabled switch, state, time and merge count', async () => {
-    const automations = await agents();
-    expect(automations.ok && automations.value.automations).toEqual([
-      { run: 'maintain', enabled: true, on: true, timeOn: true, time: 'Tue 05:30', merges: null },
-      { run: 'backlog', enabled: false, on: false, timeOn: false, time: 'Thu 04:00', merges: 40 },
-    ]);
-  });
 });
 
 it('agents role edit: writes a role and preserves other review entries through cedarloom config set', async () => {
@@ -231,36 +222,6 @@ it('agents layer pick: writes to user, local or project scope and refuses unavai
       code: 'config.scope',
       params: { key: 'models.build', scope: 'local', reason: 'no_repo', layer: null },
     },
-  });
-});
-
-it('agents schedule edit: writes enabled, time.at and time.on through cedarloom config set', async () => {
-  const show = recorded('config-show.json');
-  const { exec, ran } = fake({
-    'cedarloom config show --json': printed(show),
-    'cedarloom config set --scope user schedules.runs.backlog.enabled true': printed('written\n'),
-    'cedarloom config set --scope user schedules.runs.backlog.time.at "Fri 06:00"': printed('written\n'),
-    'cedarloom config set --scope user schedules.runs.backlog.time.on true': printed('written\n'),
-    'cedarloom config set --scope project schedules.runs.maintain.time.at "2w Mon 05:00"': printed('written\n'),
-  });
-  const backlog = await agentScheduleSet(exec, { run: 'backlog', scope: 'user', enabled: true, at: 'Fri 06:00' });
-  expect(backlog.ok).toBe(true);
-  const projectTime = await agentScheduleSet(exec, { run: 'maintain', scope: 'project', at: '2w Mon 05:00' });
-  expect(projectTime.ok).toBe(true);
-  expect(ran).toEqual([
-    'cedarloom config show --json',
-    'cedarloom config set --scope user schedules.runs.backlog.enabled true',
-    'cedarloom config set --scope user schedules.runs.backlog.time.at "Fri 06:00"',
-    'cedarloom config set --scope user schedules.runs.backlog.time.on true',
-    'cedarloom config show --json',
-    'cedarloom config show --json',
-    'cedarloom config set --scope project schedules.runs.maintain.time.at "2w Mon 05:00"',
-    'cedarloom config show --json',
-  ]);
-  const unknown = await agentScheduleSet(exec, { run: 'missing', scope: 'user', enabled: false });
-  expect(unknown).toEqual({
-    ok: false,
-    refusal: { code: 'setting.unknown', params: { key: 'schedules.runs.missing' } },
   });
 });
 
@@ -2016,12 +1977,12 @@ describe('the local proposals', () => {
     );
   });
 
-  it('proposal dismiss: runs cedarloom proposals dismiss <id> --json and answers the dismissed proposal', async () => {
-    const line = `cedarloom proposals dismiss ${ID} --json`;
+  it('proposal dismiss: runs cedarloom proposals dismiss <id> --type <type> --json and answers the dismissed proposal', async () => {
+    const line = `cedarloom proposals dismiss ${ID} --type fixed --json`;
     const { exec, ran } = fake({
-      [line]: printed(JSON.stringify({ id: ID, status: 'dismissed', at: '2026-12-03T10:00:00.000Z' })),
+      [line]: printed(JSON.stringify({ id: ID, status: 'dismissed', type: 'fixed', at: '2026-12-03T10:00:00.000Z' })),
     });
-    const done = await proposalDismiss(exec, ID);
-    expect([ran, done]).toEqual([[line], { ok: true, value: { id: ID, status: 'dismissed' } }]);
+    const done = await proposalDismiss(exec, ID, 'fixed');
+    expect([ran, done]).toEqual([[line], { ok: true, value: { id: ID, status: 'dismissed', type: 'fixed' } }]);
   });
 });

@@ -95,6 +95,8 @@ export const MESSAGE_IDS = [
   'store.locked',
   'store.unreadable',
   'store.version-unsupported',
+  'trigger.refused',
+  'trigger.unknown',
   'undo.backup-changed',
   'undo.backup-missing',
   'undo.file-changed',
@@ -198,6 +200,8 @@ export interface MessagePlaceholders {
   'store.locked': 'path';
   'store.unreadable': 'path';
   'store.version-unsupported': 'found' | 'supported';
+  'trigger.refused': 'name' | 'reason';
+  'trigger.unknown': 'name';
   'undo.backup-changed': 'path';
   'undo.backup-missing': 'path';
   'undo.file-changed': 'path';
