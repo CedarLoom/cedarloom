@@ -867,8 +867,9 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     const bad = unknownKeys(scoring, `${prefix}scoring`, ['sample', 'scorers', 'auto'], ignored);
     if (bad.length || !isObject(scoring)) found.push(...bad);
     else {
-      found.push(...ownerOnly(scoring['sample'], `${prefix}scoring.sample`, inProject), ...ownerOnly(scoring['auto'], `${prefix}scoring.auto`, inProject));
-      if (scoring['auto'] !== undefined && typeof scoring['auto'] !== 'boolean') found.push(`${prefix}scoring.auto: must be true or false`);
+      found.push(...ownerOnly(scoring['sample'], `${prefix}scoring.sample`, inProject));
+      if (scoring['auto'] !== undefined && layer !== 'user') found.push(`${prefix}scoring.auto: only the user config sets it: the watcher reads it there`);
+      else if (scoring['auto'] !== undefined && typeof scoring['auto'] !== 'boolean') found.push(`${prefix}scoring.auto: must be true or false`);
       if (scoring['sample'] !== undefined && !isWhole(scoring['sample'], RANGE.sample)) found.push(`${prefix}scoring.sample: ${wholeRule(RANGE.sample)}`);
       const scorers = scoring['scorers'];
       if (scorers !== undefined && !(isStrings(scorers) && (scorers as string[]).length > 0 && once(scorers as string[]))) found.push(`${prefix}scoring.scorers: must be a non-empty list of scorer names, each once`);
@@ -883,7 +884,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       if (suites !== undefined && !(Array.isArray(suites) && suites.length > 0 && suites.every((n) => typeof n === 'string' && SUITE_NAME.test(n)) && new Set(suites).size === suites.length)) found.push(`${prefix}bench.suites: must be a non-empty list of suite names, each once, of letters, digits, - and _`);
       if (bench['k'] !== undefined && !isWhole(bench['k'], RANGE.benchK)) found.push(`${prefix}bench.k: ${wholeRule(RANGE.benchK)}`);
       if (bench['maxTokens'] !== undefined && !isWhole(bench['maxTokens'], RANGE.maxTokens)) found.push(`${prefix}bench.maxTokens: must be a whole number of tokens above 0`);
-      if (bench['auto'] !== undefined && typeof bench['auto'] !== 'boolean') found.push(`${prefix}bench.auto: must be true or false`);
+      if (bench['auto'] !== undefined && layer !== 'user') found.push(`${prefix}bench.auto: only the user config sets it: the watcher reads it there`);
+      else if (bench['auto'] !== undefined && typeof bench['auto'] !== 'boolean') found.push(`${prefix}bench.auto: must be true or false`);
     }
   }
   if (days !== undefined && !isWhole(days, RANGE.daysKept)) found.push(`${prefix}daysKept: ${wholeRule(RANGE.daysKept)}`);
@@ -2483,13 +2485,13 @@ export function configSchema(): Schema {
     scoring: fields({
       sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample),
       scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' },
-      auto: bool('true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way.', d.scoring.auto),
+      auto: bool('true lets the watcher start leftover scoring batches by itself, with features.judge on; cedarloom score runs either way Only the user config sets it.', d.scoring.auto),
     }, 'The judge\'s grading.'),
     bench: fields({
       suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },
       k: whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k),
       maxTokens: whole(RANGE.maxTokens, 'The tokens one bench run may spend; no budget when unset.'),
-      auto: bool('true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way.', d.bench.auto),
+      auto: bool('true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way Only the user config sets it.', d.bench.auto),
     }, 'What a bench run takes.'),
     agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
     grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, agent === 'opencode'

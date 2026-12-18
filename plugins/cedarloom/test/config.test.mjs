@@ -498,12 +498,16 @@ test('config: bench key: suites, k, maxTokens and auto come from the last of the
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: scoring.auto is off by default, comes from the user or local config, and a project config may not set it', () => {
-  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).scoring.auto;
-  assert.equal(resolved(undefined, undefined), false);
-  assert.equal(resolved({ repos: { 'owner/repo': { scoring: { auto: true } } } }), true);
-  assert.throws(() => resolveConfig(setup({ project: { scoring: { auto: true } } })), /scoring\.auto: set it in the user or local config/);
-  assert.throws(() => resolveConfig(setup({ user: { scoring: { auto: 1 } } })), /scoring\.auto: must be true or false/);
+test('config: bench.auto and scoring.auto, which the watcher reads from the user config, are off by default and refused in a local or project config', () => {
+  const resolved = (user) => resolveConfig({ ...setup({ user }), repo: 'owner/repo' });
+  assert.deepEqual([resolved(undefined).bench.auto, resolved(undefined).scoring.auto], [false, false]);
+  assert.deepEqual([resolved({ bench: { auto: true }, scoring: { auto: true } }).bench.auto, resolved({ scoring: { auto: true } }).scoring.auto], [true, true]);
+  for (const [files, message] of [
+    [{ user: { repos: { 'owner/repo': { bench: { auto: true } } } } }, /bench\.auto: only the user config sets it/],
+    [{ user: { repos: { 'owner/repo': { scoring: { auto: true } } } } }, /scoring\.auto: only the user config sets it/],
+    [{ project: { scoring: { auto: true } } }, /scoring\.auto: only the user config sets it/],
+    [{ user: { scoring: { auto: 1 } } }, /scoring\.auto: must be true or false/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
 test('config: readyIssues and schedules switch on only in the user or local config, off in any layer wins, values come from the last layer', () => {
@@ -677,7 +681,7 @@ test('config: --json names the files by the layer names default, user, local and
 
 test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false, bench: true }, bench: { auto: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, bench: { auto: true }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
     project: { features: { rules: true }, trustedAuthors: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
@@ -689,7 +693,7 @@ test('config: --json gives sources per key: the layer that decides each feature 
     away: { value: true, default: true, layer: 'default', model: false, parts: [] },
     scores: { value: false, default: true, layer: 'local', model: false, parts: [] },
     judge: { value: true, default: false, layer: 'user', model: true, parts: [{ key: 'scoring.auto', value: false, default: false, layer: 'default' }] },
-    bench: { value: true, default: false, layer: 'local', model: true, parts: [{ key: 'bench.auto', value: true, default: false, layer: 'local' }] },
+    bench: { value: true, default: false, layer: 'local', model: true, parts: [{ key: 'bench.auto', value: true, default: false, layer: 'user' }] },
     kaizen: { value: false, default: false, layer: 'default', model: true, parts: [] },
   });
   assert.deepEqual(
