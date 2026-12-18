@@ -170,3 +170,33 @@
 .flows-needs-btn {
   min-width: 120px;
 }
+
+.flows-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--mantine-spacing-md);
+  align-items: start;
+}
+
+@media (max-width: 1180px) {
+  .flows-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.flows-inspector {
+  min-height: 440px;
+  max-height: 700px;
+  overflow: auto;
+  padding: var(--mantine-spacing-md);
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+}
+
+.flows-json-edit {
+  min-height: 380px;
+  max-height: 620px;
+  font-family: var(--mantine-font-family-monospace);
+  font-size: var(--mantine-font-size-xs);
+}

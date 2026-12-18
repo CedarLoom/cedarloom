@@ -1,0 +1,247 @@
+import { FlowShow, type JsonValue } from '@cedarloom/core';
+import type { Api } from './api.ts';
+import { cloneQuery } from './config-clone.ts';
+import type { FlowStep } from './flow-layout.ts';
+import { refusalText } from './load.tsx';
+import type { components } from './openapi.d.ts';
+
+export type FlowShowResult = components['schemas']['FlowShowResult'];
+export type FlowTemplate = FlowShowResult['template'];
+export type FlowPreview = components['schemas']['FlowPreviewResult'];
+type FlowSave = components['schemas']['FlowSaveResult'];
+export type FlowCatalog = components['schemas']['FlowCatalog'];
+export type FlowScope = 'user' | 'project';
+export type KnownModels = components['schemas']['AgentSetup']['knownModels'];
+
+export interface FlowDraft {
+  template: FlowTemplate;
+  scope: FlowScope;
+  expect: string;
+  readOnly: boolean;
+  dirty: boolean;
+}
+
+export const STEP_KINDS = ['agent', 'script', 'gate', 'terminal', 'parallel', 'fanOut', 'merge'] as const;
+export const WRITE_ACCESS = ['read-only', 'workspace'] as const;
+export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
+export const TERMINAL_OUTCOMES = [
+  'done',
+  'merged',
+  'stopped',
+  'failed',
+  'escalated',
+  'proposals-only',
+  'refine',
+] as const;
+export const RISK_CLASSES = ['routine', 'elevated', 'critical'] as const;
+
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const cloneTemplate = (template: FlowTemplate): FlowTemplate => structuredClone(template);
+
+/** Builds an editable or read-only draft from a `GET /api/flows/show` answer. */
+export const draftFromShown = (shown: FlowShowResult): FlowDraft => ({
+  template: cloneTemplate(shown.template),
+  scope: shown.layer === 'project' ? 'project' : 'user',
+  expect: shown.planHash,
+  readOnly: shown.layer === 'builtin',
+  dirty: false,
+});
+
+/** Duplicates a template (such as a builtin starter) into a new editable draft with `expect: 'none'`. */
+export const duplicateDraft = (shown: FlowShowResult, scope: FlowScope, id?: string): FlowDraft => {
+  const base = shown.id.replace(/^builtin\//, '');
+  const nextId = (id ?? `${base}-copy`).slice(0, 64);
+  return {
+    template: { ...cloneTemplate(shown.template), id: nextId, name: `${shown.template.name} (copy)` },
+    scope,
+    expect: 'none',
+    readOnly: false,
+    dirty: true,
+  };
+};
+
+/** Creates a minimal valid new draft with `expect: 'none'`. */
+export const newDraft = (scope: FlowScope, id = 'custom-flow'): FlowDraft => ({
+  template: {
+    schemaVersion: 1,
+    id,
+    name: 'Custom flow',
+    description: '',
+    entry: 'start',
+    steps: [{ id: 'start', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' }],
+  },
+  scope,
+  expect: 'none',
+  readOnly: false,
+  dirty: true,
+});
+
+const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep => {
+  const raw = step['transitions'];
+  if (!isRecord(raw)) return step;
+  const entries = Object.entries(raw);
+  if (!entries.some(([, target]) => target === oldId)) return step;
+  return Object.assign({}, step, {
+    transitions: Object.fromEntries(entries.map(([k, v]) => [k, v === oldId ? nextId : v])),
+  });
+};
+
+const stripEmpty = (step: FlowStep, patch: Record<string, unknown>): FlowStep => {
+  const next: FlowStep = { ...step };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined || value === '') delete next[key];
+    else next[key] = value;
+  }
+  return next;
+};
+
+/** Returns a new template with `stepId` patched; renaming `id` rewires `entry` and incoming transitions. */
+export const updateStep = (template: FlowTemplate, stepId: string, patch: Record<string, unknown>): FlowTemplate => {
+  const nextId = typeof patch['id'] === 'string' && patch['id'] !== '' ? patch['id'] : stepId;
+  const renamed = nextId !== stepId;
+  const steps = template.steps.map((step) => {
+    const updated = step.id === stepId ? stripEmpty(step, patch) : step;
+    return renamed ? renameTarget(updated, stepId, nextId) : updated;
+  });
+  return { ...template, entry: renamed && template.entry === stepId ? nextId : template.entry, steps };
+};
+
+/** Adds a new agent step with a unique id. */
+export const addStep = (template: FlowTemplate, id: string): FlowTemplate => ({
+  ...template,
+  steps: [...template.steps, { id, kind: 'agent', writeAccess: 'read-only', transitions: {} }],
+});
+
+const dropTarget = (step: FlowStep, stepId: string): FlowStep => {
+  const raw = step['transitions'];
+  if (!isRecord(raw)) return step;
+  return Object.assign({}, step, {
+    transitions: Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== stepId)),
+  });
+};
+
+/** Removes a step and drops transitions targeting it. */
+export const removeStep = (template: FlowTemplate, stepId: string): FlowTemplate => {
+  const steps = template.steps.filter((step) => step.id !== stepId).map((step) => dropTarget(step, stepId));
+  return { ...template, entry: template.entry === stepId ? (steps[0]?.id ?? '') : template.entry, steps };
+};
+
+/** Sets or removes (`target === ''`) a transition on `stepId`. */
+export const setTransition = (
+  template: FlowTemplate,
+  stepId: string,
+  outcome: string,
+  target: string,
+): FlowTemplate => {
+  const trimmed = outcome.trim();
+  if (trimmed === '') return template;
+  const steps = template.steps.map((step) => {
+    if (step.id !== stepId) return step;
+    const raw = step['transitions'];
+    const next: Record<string, unknown> = isRecord(raw) ? { ...raw } : {};
+    if (target === '') delete next[trimmed];
+    else next[trimmed] = target;
+    return Object.assign({}, step, { transitions: next });
+  });
+  return { ...template, steps };
+};
+
+/** Updates top-level template metadata (`id`, `name`, `description`, `entry`). */
+export const updateMeta = (
+  template: FlowTemplate,
+  patch: Partial<Pick<FlowTemplate, 'id' | 'name' | 'description' | 'entry'>>,
+): FlowTemplate => ({ ...template, ...patch });
+
+/** Updates a numeric gate field under `template.gates[risk]`. */
+export const updateGate = (
+  template: FlowTemplate,
+  risk: (typeof RISK_CLASSES)[number],
+  field: 'review' | 'fixRounds',
+  value: number | undefined,
+): FlowTemplate => {
+  const raw = template['gates'];
+  const gates: Record<string, unknown> = isRecord(raw) ? { ...raw } : {};
+  const existing = gates[risk];
+  const entry: Record<string, unknown> = isRecord(existing) ? { ...existing } : {};
+  if (value === undefined || Number.isNaN(value)) delete entry[field];
+  else entry[field] = value;
+  if (Object.keys(entry).length === 0) delete gates[risk];
+  else gates[risk] = entry;
+  const next: FlowTemplate = { ...template };
+  if (Object.keys(gates).length === 0) delete next['gates'];
+  else next['gates'] = gates;
+  return next;
+};
+
+/** Parses raw JSON edited in the `Definition` tab into a `FlowTemplate` shape. */
+export const parseDefinitionJson = (
+  raw: string,
+): { ok: true; template: FlowTemplate } | { ok: false; error: string } => {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : 'Invalid JSON.' };
+  }
+  const checked = FlowShow.shape.template.safeParse(parsed);
+  if (!checked.success) return { ok: false, error: checked.error.issues[0]?.message ?? 'Invalid flow template.' };
+  return { ok: true, template: checked.data };
+};
+
+const toJsonValue = (value: unknown): JsonValue => {
+  if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+    return value;
+  if (Array.isArray(value)) return value.map(toJsonValue);
+  if (isRecord(value)) {
+    const out: Record<string, JsonValue> = {};
+    for (const [k, v] of Object.entries(value)) if (v !== undefined) out[k] = toJsonValue(v);
+    return out;
+  }
+  return null;
+};
+
+const toBodyTemplate = (template: FlowTemplate): Record<string, JsonValue> => {
+  const out: Record<string, JsonValue> = {};
+  for (const [k, v] of Object.entries(template)) if (v !== undefined) out[k] = toJsonValue(v);
+  return out;
+};
+
+type ApiOutcome<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
+
+/** Minimal POST surface needed by `previewFlow` and `saveFlow`. */
+type FlowClient = Pick<Api, 'POST'>;
+
+const unwrap = <T>(
+  res: { data: T; error?: undefined } | { data?: undefined; error: components['schemas']['Refusal'] },
+): ApiOutcome<T> =>
+  res.error === undefined
+    ? { ok: true, data: res.data }
+    : { ok: false, error: refusalText(res.error), code: res.error.code };
+
+/** Calls `POST /api/flows/preview` with the draft template and scope. */
+export const previewFlow = async (
+  client: FlowClient,
+  clone: string | undefined,
+  draft: FlowDraft,
+): Promise<ApiOutcome<FlowPreview>> =>
+  unwrap(
+    await client.POST('/api/flows/preview', {
+      params: { query: cloneQuery(clone) },
+      body: { scope: draft.scope, template: toBodyTemplate(draft.template) },
+    }),
+  );
+
+/** Calls `POST /api/flows/save` with `expect` `planHash` (or `'none'`), returning typed refusal info on conflict. */
+export const saveFlow = async (
+  client: FlowClient,
+  clone: string | undefined,
+  draft: FlowDraft,
+): Promise<ApiOutcome<FlowSave>> =>
+  unwrap(
+    await client.POST('/api/flows/save', {
+      params: { query: cloneQuery(clone) },
+      body: { scope: draft.scope, expect: draft.expect, template: toBodyTemplate(draft.template) },
+    }),
+  );

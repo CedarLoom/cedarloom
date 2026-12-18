@@ -2194,3 +2194,127 @@ msgstr "Keine gültige Flow-Vorlage zum Anzeigen."
 #. js-lingui-explicit-id
 msgid "ui.flows.local"
 msgstr "lokal"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.new"
+msgstr "Neu"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.duplicate"
+msgstr "Duplizieren"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.preview"
+msgstr "Vorschau & speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.preview-title"
+msgstr "Flow-Änderungen prüfen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.save"
+msgstr "Speichern"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.unchanged"
+msgstr "Keine Änderungen gegenüber der gespeicherten Vorlage."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.added"
+msgstr "Hinzugefügt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.removed"
+msgstr "Entfernt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.changed"
+msgstr "Geändert"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.inspector"
+msgstr "Schritt- und Vorlagen-Inspektor"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.readonly"
+msgstr "Standardvorlagen sind schreibgeschützt. Zum Bearbeiten duplizieren."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.step"
+msgstr "Schritt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-step"
+msgstr "Schritt hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-step"
+msgstr "Schritt entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.template"
+msgstr "Vorlage"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.kind"
+msgstr "Art"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.write-access"
+msgstr "Schreibzugriff"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.skill"
+msgstr "Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.model-role"
+msgstr "Modellrolle"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.agent"
+msgstr "Agent"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.model"
+msgstr "Modell"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.effort"
+msgstr "Aufwand"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.prompt"
+msgstr "Prompt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.script"
+msgstr "Skript"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.gate-kind"
+msgstr "Gate-Art"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.outcome"
+msgstr "Ergebnis"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.target"
+msgstr "Ziel"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.name"
+msgstr "Name"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.description"
+msgstr "Beschreibung"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.entry"
+msgstr "Startschritt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.scope"
+msgstr "Bereich"

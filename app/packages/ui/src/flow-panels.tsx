@@ -1,6 +1,6 @@
 import './badge.css';
-import { Drawer, Group, Paper, Stack, Text } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { Drawer, Group, Paper, Stack, Text, Textarea } from '@mantine/core';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { checksForStep, type FlowCheck, type FlowRun, type FlowStep, stepField, transitionsOf } from './flow-layout.ts';
 import { InboxGates } from './inbox-gates.tsx';
@@ -213,10 +213,47 @@ export const StepSelection = ({ step, resolved, resolveError, checks, runs }: Se
   );
 };
 
-/** Formatted JSON definition of the selected flow template. */
-export const DefinitionPanel = ({ template }: { template: unknown }): ReactNode => (
-  <pre className="flows-json">{JSON.stringify(template, null, 2)}</pre>
-);
+/** Formatted JSON definition of the selected flow template; editable when `onApply` is supplied and not read-only. */
+export const DefinitionPanel = ({
+  template,
+  readOnly = true,
+  onApply,
+}: {
+  template: unknown;
+  readOnly?: boolean;
+  onApply?: (raw: string) => string | null;
+}): ReactNode => {
+  const formatted = JSON.stringify(template, null, 2);
+  const [raw, setRaw] = useState(formatted);
+  const [last, setLast] = useState(formatted);
+  const [error, setError] = useState<string | null>(null);
+  if (formatted !== last) {
+    setLast(formatted);
+    setRaw(formatted);
+    setError(null);
+  }
+  if (readOnly || onApply === undefined) return <pre className="flows-json">{formatted}</pre>;
+  return (
+    <Stack gap="xs">
+      <Textarea
+        classNames={{ input: 'flows-json-edit' }}
+        aria-label={text('ui.flows.tab', { tab: 'definition' })}
+        value={raw}
+        autosize={false}
+        onChange={(e) => {
+          const next = e.currentTarget.value;
+          setRaw(next);
+          setError(onApply(next));
+        }}
+      />
+      {error !== null && (
+        <Text size="xs" c="red" role="alert">
+          {error}
+        </Text>
+      )}
+    </Stack>
+  );
+};
 
 /** Filters a cached journal answer to runs of `templateId` for the template's `Needs you` drawer. */
 export const filteredAnswer = (answered: Answered<RunList>, templateId: string): Answered<RunList> => {

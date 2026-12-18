@@ -2194,3 +2194,127 @@ msgstr "No valid flow template to display."
 #. js-lingui-explicit-id
 msgid "ui.flows.local"
 msgstr "local"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.new"
+msgstr "New"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.duplicate"
+msgstr "Duplicate"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.preview"
+msgstr "Preview & save"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.preview-title"
+msgstr "Preview flow changes"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.save"
+msgstr "Save"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.unchanged"
+msgstr "No changes from the saved template."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.added"
+msgstr "Added"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.removed"
+msgstr "Removed"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.changed"
+msgstr "Changed"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.inspector"
+msgstr "Step and template inspector"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.readonly"
+msgstr "Built-in templates are read-only. Duplicate to edit."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.step"
+msgstr "Step"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-step"
+msgstr "Add step"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-step"
+msgstr "Remove step"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.template"
+msgstr "Template"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.kind"
+msgstr "Kind"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.write-access"
+msgstr "Write access"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.skill"
+msgstr "Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.model-role"
+msgstr "Model role"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.agent"
+msgstr "Agent"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.model"
+msgstr "Model"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.effort"
+msgstr "Effort"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.prompt"
+msgstr "Prompt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.script"
+msgstr "Script"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.gate-kind"
+msgstr "Gate kind"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.outcome"
+msgstr "Outcome"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.target"
+msgstr "Target"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.name"
+msgstr "Name"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.description"
+msgstr "Description"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.entry"
+msgstr "Entry step"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.scope"
+msgstr "Scope"
