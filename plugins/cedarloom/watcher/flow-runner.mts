@@ -561,6 +561,11 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   const repo = state.repo ?? '', { baseBranch } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
   const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
   const login = read('the login', () => provider.login());
+  if (pr.state === 'OPEN' && pr.headRefOid !== push.headSha) {
+    const followed = followUpOf(state, push);
+    if (followed === 'running') return STEP_PENDING;
+    if (followed === 'ended') return adoptHead(runId, state, push, pr.headRefOid);
+  }
   if (pr.state !== 'OPEN' || pr.author?.login !== login || pr.headRefName !== state.branch || pr.isCrossRepository || pr.headRefOid !== push.headSha || pr.baseRefName !== baseBranch) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
     const checks = read(`the checks of ${push.headSha}`, () => checkStates(headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha))));
@@ -578,6 +583,30 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
   });
   return decided ? { outcome: decided.state === 'APPROVED' ? 'approved' : 'rejected' } : STEP_PENDING;
+}
+
+// Whether a follow-up job of the watcher (cedarloom.mts, the pull request follow-ups) started on the run's pull request at the head the
+// run last pushed, after that push: running, ended, or none. Its worker may push to the run's branch, which a push by anyone else may not.
+function followUpOf(state: RunState, push: Pushed): 'running' | 'ended' | null {
+  const repo = (state.repo ?? '').toLowerCase();
+  const found = readJobs().jobs.filter((j) => j.followUp && j.repo.toLowerCase() === repo && j.pr === push.pr && j.head === push.headSha && Date.parse(j.started) >= Date.parse(push.at));
+  return !found.length ? null : found.some((j) => !j.handled) ? 'running' : 'ended';
+}
+
+// Takes head, which the run's pull request holds after the watcher's follow-up on the run's last push, as the run's: fetched into the
+// worktree, it must descend from that push and its commits read as their IDs name them and let CI run (verifyHead); the worktree moves to
+// it, recorded as pr.pushed, and the gate waits on its checks. Else the step fails as for a push by anyone else.
+function adoptHead(runId: string, state: RunState, push: Pushed, head: string): typeof STEP_PENDING {
+  const branch = state.branch ?? '', tree = flowWorktree(runId);
+  const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
+  try { git('fetch', '--quiet', '--no-tags', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`); } catch (e) { throw new Unread(`branch ${branch} not fetched: ${message(e)}`); }
+  const fetched = git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
+  if (fetched !== head) throw new Unread(`branch ${branch} moved on to ${fetched} while it was read`);
+  try { git('merge-base', '--is-ancestor', push.headSha, head); } catch { throw new Error(`the follow-up's head ${head} does not descend from the run's ${push.headSha}`); }
+  verifyHead(git, push.headSha, head);
+  git('checkout', '--quiet', '--detach', head);
+  appendEvent(runId, { event: 'pr.pushed', pr: push.pr, headSha: head });
+  return STEP_PENDING;
 }
 
 // A builtin or user template, the templates a flow run follows (planOf); one it cannot load throws FlowValidationError.

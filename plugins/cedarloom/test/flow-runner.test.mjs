@@ -661,6 +661,47 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.match(hidden.reason, new RegExp(id));
 });
 
+test('flow runner checks gate follow-up: a head the watcher\'s follow-up on the run\'s pull request pushed becomes the run\'s, whose checks the gate then waits on; a push by anyone else fails the run', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');
+  // A run whose pull request holds its head, then a commit pushed onto it from outside the run's worktree; gives the run and both heads.
+  const pushedOn = async () => {
+    const s = start('checks');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s), tree = flowWorktree(runId);
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    const head = git(tree, 'rev-parse', 'HEAD');
+    assert.equal((await advanceFlowRun(runId)).pr, 7);
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'Fix the checks');
+    const next = git(tree, 'rev-parse', 'HEAD');
+    git(tree, 'push', '-q', 'origin', `${next}:refs/heads/${s.branch}`);
+    git(tree, 'checkout', '-q', '--detach', head);
+    return { runId, tree, head, next, branch: s.branch, origin };
+  };
+  const pushes = (runId) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
+  try {
+    const { runId, tree, head, next, branch, origin } = await pushedOn();
+    const followUp = { job: 'follow-up-1', sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, head, branch, started: new Date().toISOString() };
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), followUp]));
+    // While the follow-up runs the gate waits; once it ended, its head is the run's.
+    let state = await advanceFlowRun(runId);
+    assert.deepEqual([state.status, pushes(runId)], ['open', [head]]);
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, handled: true }]));
+    state = await advanceFlowRun(runId);
+    assert.deepEqual([state.status, pushes(runId), git(tree, 'rev-parse', 'HEAD')], ['open', [head, next], next]);
+    gh({ origin, branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
+    state = await advanceFlowRun(runId);
+    assert.deepEqual([state.outcome, state.steps.at(-1).transition], ['done', 'approved']);
+    // Without a follow-up of the watcher, a push onto the run's pull request is no longer the run's.
+    writeFileSync(join(watcher, 'jobs.json'), before);
+    const other = await pushedOn();
+    const failed = await advanceFlowRun(other.runId);
+    assert.equal(failed.outcome, 'failed');
+    assert.match(failed.reason, /is no longer the run's/);
+  } finally { writeFileSync(join(watcher, 'jobs.json'), before); }
+});
+
 test('flow runner post-diff escalation: a build that changes a sensitive path raises the run to critical, whose security review then runs; one that does not keeps its class', async () => {
   // A run of id whose build's worker commits file in the run's worktree and ends done; gives the run's state after the next advance.
   const built = async (file, id = 'guarded') => {
