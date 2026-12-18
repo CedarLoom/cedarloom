@@ -89,7 +89,8 @@
       "sessionProvider",
       "repo",
       "started",
-      "status"
+      "status",
+      "metrics"
     ]
   }
 }
