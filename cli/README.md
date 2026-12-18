@@ -22,7 +22,7 @@ The `--json` documents that readers outside this repository, the Orca panel and 
 
 The app's zod readers are the source of the schemas: `pnpm --dir app run contract` ([app/packages/use-cases/scripts/contract.ts](../app/packages/use-cases/scripts/contract.ts)) writes each schema of a document the app reads from the JSON Schema of each reader's input, `allOf` of them where several readers parse one document. A part whose `$comment` says it is kept by hand holds the fields only readers outside this repository read, and a document the app does not read is kept by hand whole. The app's check fails when a committed schema differs from what the script writes.
 
-- A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks. A schema change beyond new fields and new required names, a changed constraint included, counts as a break.
+- A field removed, renamed or given another type (`null` included), or an enum value added or removed, raises the major: a reader refuses a value its enum lacks. A schema change beyond new fields, new required names and changed annotations (`$comment`, `description` and `default`, which only say what a reader may assume), a changed constraint included, counts as a break.
 - A new document or field raises the minor.
 - The release derives the version: a pull request changes the schemas and leaves `contract.json` as it is, so pull requests that each add a field merge in any order. The release pull request sets it one step from the version of the last release tag, the major where a schema since was removed or broken, else the minor where one changed or was added ([Releasing](../docs/releasing.md)). A pull request that breaks a schema has its title marked breaking, as in `feat!:` (the squash commit is the title alone), or its title check fails.
 - A reader accepts a command whose major equals its own and whose minor is at least its own.
@@ -331,7 +331,7 @@ Sets a key of the config file of the scope: `user` (the default) the user config
 
 Verifies the installed CedarLoom plugin in the plugin agent (`pluginAgent`) and prints its resolved capabilities for the current folder as JSON, with zero network or model calls.
 
-- Prints `{"active": true, "version", "features", "providers", "skills", "contract"}`: `version` is the installed plugin version, `contract` the version of the [JSON contract](#json-contract), `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, and `skills` lists the plugin's active skills (`away` stays out while `features.away` is off).
+- Prints `{"active": true, "version", "features", "providers", "skills", "githubHost", "contract"}`: `version` is the installed plugin version, `contract` the version of the [JSON contract](#json-contract), `features` holds each resolved feature switch, `providers` holds the resolved `repository` and `issues` providers, `skills` lists the plugin's active skills (`away` stays out while `features.away` is off), and `githubHost` is the GitHub host CedarLoom's GitHub links lead to: the `GH_HOST` of the environment the command runs in, in lower case and with a subdomain of `github.com` as `github.com`, else `github.com`.
 - Exits 0 when a matching plugin is installed and readable and the config resolves; exits non-zero otherwise.
 
 ### `cedarloom doctor [--json]`
@@ -396,7 +396,7 @@ Prints each agent's accounts as its accounts provider of the user config (`accou
 - It runs each agent's usage reader, as the watcher's capacity check does, so it waits up to that read's limit of 20 seconds.
 - The id is the provider's opaque account id (`1`, `2` for cswap; `signed-in`; an account key for Codex; `api-keys` for OpenCode), never an email address: an id that holds one prints as `#` and the account's place in the reading.
 - The lines are the account's own where its provider gives them (cswap), else the user config's `usage.lines` or the default; `from` names which.
-- `--json` prints one JSON document, `{"agents": [{"agent", "provider", "state": "read" | "unknown", "why", "accounts": [{"id", "active", "disabled", "status", "readAt", "fiveHour", "sevenDay", "models", "lines": {"fiveHour", "weekly", "from"}}]}]}`. A window is `{"pct", "resetsAt"}` or `null` where the reading has none; `models` holds each model's own `fiveHour` and `sevenDay` windows by its name (Antigravity's model groups); `readAt` is `null` where the reader gives no age; `why` is there only on an unknown reading, whose `accounts` is empty.
+- `--json` prints one JSON document, `{"agents": [{"agent", "provider", "vendor", "state": "read" | "unknown", "why", "accounts": [{"id", "active", "disabled", "status", "readAt", "fiveHour", "sevenDay", "models", "lines": {"fiveHour", "weekly", "from"}}]}]}`. A window is `{"pct", "resetsAt"}` or `null` where the reading has none; `models` holds each model's own `fiveHour` and `sevenDay` windows by its name (Antigravity's model groups); `vendor` is the company the agent's accounts sign in with (`anthropic`, `openai`, `google`), `null` for OpenCode; `readAt` is `null` where the reader gives no age; `why` is there only on an unknown reading, whose `accounts` is empty.
 
 ### `cedarloom usage [--json]`
 

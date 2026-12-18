@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, accounts {Konten} changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -684,6 +684,26 @@ msgid "ui.extension.stat-failed"
 msgstr "{view} nicht gelesen"
 
 #. js-lingui-explicit-id
+msgid "ui.accounts.provider"
+msgstr "Kontenanbieter: {provider}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.unknown"
+msgstr "Nicht gelesen: {why}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.none"
+msgstr "Keine Konten."
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.state"
+msgstr "{state, select, active {Aktiv} off {Aus} other {Bereit}}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.settings-of"
+msgstr "Einstellungen von {id}"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.toolbar"
 msgstr "Erweiterungen"
 
@@ -1021,7 +1041,7 @@ msgstr "{total} gesamt: {active} aktiv, {queue} in der Warteschlange, {owner} au
 
 #. js-lingui-explicit-id
 msgid "ui.flow.tile"
-msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} reverts {Zurückgenommen} other {{tile}}}"
+msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} reverts {Zurückgenommen} fixed_after {Nach Merge korrigiert} other {{tile}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flow.from"

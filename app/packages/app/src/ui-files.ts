@@ -37,6 +37,46 @@ const readInside = async (root: string, scope: string, path: string): Promise<Bu
   }
 };
 
+// The paths of the UI's router (packages/ui/src/views.tsx): a reload or a link opens the view it names.
+const VIEW_PATHS = [
+  '/',
+  '/inbox',
+  '/doctor',
+  '/changes',
+  '/changes/:id',
+  '/config',
+  '/agents',
+  '/plugins',
+  '/settings',
+  '/features',
+  '/steps',
+  '/shortcuts',
+  '/overview',
+  '/board',
+  '/projects',
+  '/queue',
+  '/setup',
+  '/tasks',
+  // A wildcard, as a task's key may run past the router's 100-character limit of a parameter.
+  '/tasks/*',
+  '/cost',
+  '/cost/usage/call',
+  '/usage',
+  '/bench',
+  '/metrics',
+  '/health',
+  '/health/held',
+  '/kaizen',
+  // A wildcard, as a mishap's slug has no length limit.
+  '/kaizen/mishaps/*',
+  '/accounts',
+  '/scores',
+  '/mishaps',
+  '/logs',
+  '/choices',
+  '/x/:id/:view',
+];
+
 /**
  * GET / and the UI's view paths answer with `root`'s index.html and GET /assets/* with the files in its assets folder,
  * cached as immutable; any other path gets 404.
@@ -54,44 +94,7 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
   };
   // Files, not API routes: the OpenAPI document leaves them out.
   const schema = { hide: true };
-  // The paths of the UI's router (packages/ui/src/views.tsx): a reload or a link opens the view it names.
-  for (const path of [
-    '/',
-    '/inbox',
-    '/doctor',
-    '/changes',
-    '/changes/:id',
-    '/config',
-    '/agents',
-    '/plugins',
-    '/settings',
-    '/features',
-    '/steps',
-    '/shortcuts',
-    '/overview',
-    '/board',
-    '/projects',
-    '/queue',
-    '/setup',
-    '/tasks',
-    // A wildcard, as a task's key may run past the router's 100-character limit of a parameter.
-    '/tasks/*',
-    '/cost',
-    '/cost/usage/call',
-    '/usage',
-    '/bench',
-    '/metrics',
-    '/health',
-    '/health/held',
-    '/kaizen',
-    // A wildcard, as a mishap's slug has no length limit.
-    '/kaizen/mishaps/*',
-    '/scores',
-    '/mishaps',
-    '/logs',
-    '/choices',
-    '/x/:id/:view',
-  ]) {
+  for (const path of VIEW_PATHS) {
     app.get(path, { schema }, (_req, reply) => send(reply, '.', 'index.html'));
   }
   app.get<{ Params: { '*': string } }>('/assets/*', { schema }, (req, reply) => send(reply, 'assets', req.params['*']));

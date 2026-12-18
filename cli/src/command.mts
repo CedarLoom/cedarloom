@@ -78,7 +78,7 @@ export const USAGE = `usage: cedarloom <command>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
-  capabilities --json              verify an installed CedarLoom plugin and print its version, JSON contract version, active features, providers and active skills as JSON, with zero network or model calls
+  capabilities --json              verify an installed CedarLoom plugin and print its version, JSON contract version, active features, providers, active skills and GitHub host as JSON, with zero network or model calls
   setup [<path>] [--yes] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,

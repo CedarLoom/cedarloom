@@ -53,7 +53,7 @@ The Filter under the navigation narrows Home (all but its attention list), Board
 
 The views follow the app's navigation: Work, Monitor, then Setup.
 
-Approved extensions add to built-in views through [UI slots](../extensions.mdx#ui-slots): widgets below Home's own parts, figures and buttons beside the Board's title, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in a dialog where it sits beside a title. An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the repository filter keeps that one repository.
+Approved extensions add to built-in views through [UI slots](../extensions.mdx#ui-slots): widgets below Home's own parts, figures and buttons beside the Board's and Accounts' titles, buttons on each account, sections below a task's tabs and below Settings' tabs. Each action asks before it runs, in a dialog where it sits beside a title. An extension's views without a slot have their own entries under Extensions. A Board action whose `when` names a `repo` shows only while the repository filter keeps that one repository.
 
 A chart has its legend above it and a tooltip with each series' value under the pointer. Tab to a chart, then use the arrow keys, Home and End to step through its periods or points; Escape closes the tooltip.
 
@@ -70,7 +70,7 @@ The first view when the app opens, at `/`; the old address `/overview` leads her
 - A check of `cedarloom doctor` failed.
 - CedarLoom took critical choices for you in the last 24 hours, counted in one row that leads to them.
 
-Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the routine or elevated choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day. The thresholds come from `cedarloom config show`; an older command without them gets the defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
+Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, the watcher's restarts in the last 24 hours, from `cedarloom status`, and the routine or elevated choices CedarLoom took for you in the last 24 hours, counted in one row that leads to the choices of that day. The thresholds are the ones `cedarloom config show` prints under `app`: your settings, else their defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage, the status and the choices are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 
 Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again every minute.
 
@@ -188,6 +188,7 @@ From `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days:
 
 - The median hours from claim to pull request, pull request to your first step, that step to merge, and claim to merge.
 - Your touches per merged change.
+- The share of merged changes a commit reverted, and the share a later commit changed a file of within 14 days of the merge, reverts included (Experimental).
 - Where task time went, from `waits` of `cedarloom tasks`: a segmented bar of hours by cause (active, queue, owner, CI and usage limit) with a sentence of the totals, hours per UTC day (per week over 90 days) by cause, and the five tasks with the longest waits. An older `cedarloom` without `waits` renders the view without this section.
 - Charts per UTC day, per week over 90 days, from the window's first day with activity: pull requests opened against those merged, and the jobs that ended by kind (build, fix, follow-up and conflict).
 - The days with activity, newest first.
@@ -257,6 +258,20 @@ Review the defaults CedarLoom took in place of asking you.
 At `/choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the ownerAsk level that took it (balanced, auto or bypass), its risk (routine, elevated or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
 
 While `cedarloom config show` gives `ownerAsk` `bypass`, every view shows a banner that says the watcher asks you nothing, with a link here.
+
+### Accounts
+
+See every account each agent can work on, as its accounts provider reads it now.
+
+At `/accounts`, from `cedarloom accounts`, read again every minute, one table per agent under its accounts provider:
+
+- Each account by its opaque id: whether it is the one in use (Active), held out by the switcher (Off) or neither, with the provider's status.
+- Its 5-hour and 7-day use as meters against the usage lines in force, with when each window resets, amber within `app.usageNearPoints` of the line.
+- Each model's own 5-hour and 7-day use, such as Antigravity's model groups.
+- The row actions of approved extensions whose `when` matches the account's agent, provider or vendor; each runs `cedarloom ext run` with the account's id as `--row`.
+- An agent whose reading is unknown says why.
+
+Approved extensions add `stat` figures, actions and settings beside the title (`accounts.header`) and sections below the tables (`accounts.section`), each shown when at least one account matches its `when`.
 
 ### Settings
 

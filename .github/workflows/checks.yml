@@ -158,6 +158,24 @@ jobs:
           npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cedarloom-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/cedarloom" --help
 
+  # The CLI's programs on Windows: a .cmd program such as npm.cmd found on PATH and run, and one past its time limit ended with
+  # the program it started (cli/test/windows-programs.test.mjs).
+  cli-windows:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: windows-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Tests
+        run: node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/windows-programs.test.mjs
+
   # The CLI's JSON contract (cli/README.md#json-contract): each --json document on a test state against its schema in cli/contract/, and
   # contract.json unchanged but in the release pull request, which derives it from the last release tag (the whole history, tags
   # included). HEAD^1 is the base branch's head in a pull request's merge commit, and the commit before on main.
@@ -339,7 +357,7 @@ jobs:
   # Required check: passes when all parallel jobs pass.
   checks:
     if: always() && github.repository == 'CedarLoom/cedarloom'
-    needs: [checks-core, plugin-checks, plugin-tests, cli, contract, srt-linux, app-changes, app, app-e2e, app-platforms]
+    needs: [checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

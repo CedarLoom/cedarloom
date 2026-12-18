@@ -5,6 +5,10 @@
  * @public a catalog lists every id, whether its package reads the list or not.
  */
 export const MESSAGE_IDS = [
+  'ui.accounts.none',
+  'ui.accounts.provider',
+  'ui.accounts.state',
+  'ui.accounts.unknown',
   'ui.again',
   'ui.agents.add-agent',
   'ui.agents.agent',
@@ -190,6 +194,7 @@ export const MESSAGE_IDS = [
   'ui.extension.saved',
   'ui.extension.send',
   'ui.extension.settings',
+  'ui.extension.settings-of',
   'ui.extension.stat-failed',
   'ui.extension.stop',
   'ui.extension.toolbar',
@@ -557,6 +562,10 @@ export const MESSAGE_IDS = [
  * @public a catalog lists every id's arguments, whether its package reads the map or not.
  */
 export interface MessagePlaceholders {
+  'ui.accounts.none': never;
+  'ui.accounts.provider': 'provider';
+  'ui.accounts.state': 'state';
+  'ui.accounts.unknown': 'why';
   'ui.again': never;
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;
@@ -742,6 +751,7 @@ export interface MessagePlaceholders {
   'ui.extension.saved': 'setting';
   'ui.extension.send': never;
   'ui.extension.settings': never;
+  'ui.extension.settings-of': 'id';
   'ui.extension.stat-failed': 'view';
   'ui.extension.stop': never;
   'ui.extension.toolbar': never;

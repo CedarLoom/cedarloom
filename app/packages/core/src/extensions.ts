@@ -39,18 +39,6 @@ const EXTENSION_SLOTS = [
 const ExtensionSlot = z.enum(EXTENSION_SLOTS);
 export type ExtensionSlot = z.infer<typeof ExtensionSlot>;
 
-// The slots the app's pages mount; a part for another one stays on its extension's own tab or Settings' Extensions tab.
-const MOUNTED: ReadonlySet<ExtensionSlot> = new Set([
-  'home.widgets',
-  'board.toolbar',
-  'task.detail',
-  'settings.section',
-]);
-
-/** Whether a view, action or setting shows on its extension's own place: it names no slot the app's pages mount. */
-export const standalone = ({ slot }: { slot?: ExtensionSlot | undefined }): boolean =>
-  slot === undefined || !MOUNTED.has(slot);
-
 /** When a slot action shows: each key's value, or one of its values, must equal the page's or row's field of that key. */
 const ExtensionWhen = z.record(z.string(), z.union([z.string(), z.array(z.string())]));
 

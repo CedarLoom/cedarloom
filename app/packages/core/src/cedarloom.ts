@@ -47,20 +47,8 @@ export const AttentionThresholds = z.strictObject({
 });
 export type AttentionThresholds = z.infer<typeof AttentionThresholds>;
 
-const THRESHOLD_DEFAULTS: AttentionThresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
-
-/** The thresholds of `cedarloom config show --json`; a command that prints none of them gets the defaults. */
-export const ConfigThresholds = z
-  .object({
-    app: z
-      .object({
-        stalePollMinutes: z.int().positive().default(THRESHOLD_DEFAULTS.stalePollMinutes),
-        failedTaskHours: z.int().positive().default(THRESHOLD_DEFAULTS.failedTaskHours),
-        usageNearPoints: z.number().nonnegative().default(THRESHOLD_DEFAULTS.usageNearPoints),
-      })
-      .default(THRESHOLD_DEFAULTS),
-  })
-  .transform(({ app }) => app);
+/** The thresholds `cedarloom config show --json` prints under `app`, each its user setting or its default. */
+export const ConfigThresholds = z.object({ app: z.object(AttentionThresholds.shape) }).transform(({ app }) => app);
 
 /** An option letter of a CedarLoom question. */
 export const QuestionLetter = z.enum(['A', 'B', 'C', 'D']);
@@ -320,14 +308,15 @@ export type UsageReport = z.infer<typeof UsageReport>;
 const AccountWindow = UsageWindow.nullable();
 
 /**
- * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, by their opaque ids, with their
- * state, windows, model windows and the usage lines in force; an unknown reading says why and lists no accounts.
+ * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, with the company they sign in
+ * with (none for OpenCode), by their opaque ids, with their state, windows, model windows and the usage lines in force; an unknown reading says why and lists no accounts.
  */
 export const AccountsReport = z.object({
   agents: z.array(
     z.object({
       agent: z.string(),
       provider: z.string(),
+      vendor: z.string().nullable(),
       state: z.enum(['read', 'unknown']),
       why: z.string().optional(),
       accounts: z.array(
@@ -595,6 +584,8 @@ export const Measures = z.object({
   ownerTouchesPerMerge: z.number(),
   // The merged changes a commit reverted.
   reverts: z.int(),
+  // The share of the merged changes whose files a later commit changed within 14 days of the merge.
+  fixedAfterRate: z.number(),
   // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.
   runs: z.object({ withOwner: z.int() }),
   window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),
@@ -646,7 +637,7 @@ const FlowWaits = z.strictObject({
 
 /**
  * The flow of a window: the median hours and owner touches per merged change, each null without a change it rests on,
- * the held starts by the class of their reason, per UTC day the pull requests opened and merged, the merged changes a
+ * the share of them a later change fixed, the held starts by the class of their reason, per UTC day the pull requests opened and merged, the merged changes a
  * commit reverted and the jobs that ended, by kind, and, where `cedarloom tasks --json` carries `waits`, hours by cause
  * and the five longest waits.
  */
@@ -658,6 +649,8 @@ export const Flow = z.strictObject({
     claimToMerge: z.number().nullable(),
   }),
   ownerTouchesPerMerge: z.number().nullable(),
+  // The share of the merged changes a later commit changed a file of within 14 days, null without a merged change.
+  fixedAfterRate: z.number().nullable(),
   heldByReason: z.record(z.string(), z.int()),
   days: z.array(
     z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), reverted: z.int(), jobs: JobCounts }),

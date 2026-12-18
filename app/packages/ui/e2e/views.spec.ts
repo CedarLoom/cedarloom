@@ -846,8 +846,8 @@ const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
   // Without a query each group shows its first four entries and a row for the rest.
   const viewGroup = list.getByRole('group', { name: 'View' });
   await expect(viewGroup.getByRole('option')).toHaveCount(5);
-  await viewGroup.getByRole('option', { name: /Show all \(13\)/ }).click();
-  await expect(viewGroup.getByRole('option')).toHaveCount(13);
+  await viewGroup.getByRole('option', { name: /Show all \(14\)/ }).click();
+  await expect(viewGroup.getByRole('option')).toHaveCount(14);
   await search.fill('> bug');
   expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
   await expect(list.getByRole('option')).toHaveCount(1);
@@ -2809,6 +2809,7 @@ const flowDay = (day: string, open = 0, merged = 0, jobs = {}) => ({
 const flow = {
   medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
   ownerTouchesPerMerge: 2,
+  fixedAfterRate: 0.25,
   heldByReason: { blocked: 1, 'worker cap': 3 },
   days: [
     flowDay('2026-11-26'),
@@ -2843,6 +2844,7 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     'Median claim to merge31 h',
     'Owner touches2',
     'Reverted0%',
+    'Fixed after merge25%',
   ];
   await Promise.all(tiles.map((tile) => expect(panel).toContainText(tile)));
   // The charts start at the window's first day with activity.
@@ -3935,6 +3937,7 @@ test('at phone width a top bar opens the views in a drawer, and the views read i
     'Bench',
     'Health',
     'Kaizen',
+    'Accounts',
     'Plugins',
     'Settings',
     'GitHub',
@@ -4017,6 +4020,124 @@ const slotAnswers: Answers = {
   'GET /api/extensions/pulse/views/today': () => stats('Merged today', 4),
   'GET /api/extensions/pulse/views/open': () => stats('Open now', 12),
 };
+
+const accountUse = (pct: number) => ({ pct, resetsAt: '2026-12-10T15:00:00.000Z' });
+const accountRow = (id: string, active: boolean, disabled: boolean, pct: number) => ({
+  id,
+  active,
+  disabled,
+  status: 'ok',
+  readAt: '2026-12-10T11:58:00.000Z',
+  fiveHour: accountUse(pct),
+  sevenDay: accountUse(pct / 2),
+  models: {},
+  lines: { fiveHour: 90, weekly: 95, from: 'account' },
+});
+const accountsAnswers: Answers = {
+  ...machine,
+  ...dashboards,
+  'GET /api/accounts': () => [
+    200,
+    {
+      agents: [
+        {
+          agent: 'claude',
+          provider: 'cswap',
+          vendor: 'anthropic',
+          state: 'read',
+          accounts: [accountRow('1', true, false, 40), accountRow('2', false, true, 88)],
+        },
+        {
+          agent: 'codex',
+          provider: 'signed-in',
+          vendor: 'openai',
+          state: 'read',
+          accounts: [
+            {
+              ...accountRow('signed-in', true, false, 10),
+              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null } },
+            },
+          ],
+        },
+        {
+          agent: 'opencode',
+          provider: 'signed-in',
+          vendor: null,
+          state: 'unknown',
+          why: 'opencode not on PATH',
+          accounts: [],
+        },
+      ],
+    },
+  ],
+  'GET /api/extensions': () => [
+    200,
+    [
+      {
+        id: 'swap',
+        version: '1.0.0',
+        approved: true,
+        views: [
+          { name: 'pool', kind: 'stat', command: 'pool', slot: 'accounts.header' },
+          { name: 'spent', kind: 'stat', command: 'spent', slot: 'accounts.section' },
+        ],
+        actions: [
+          {
+            name: 'use',
+            description: 'Switch to this account.',
+            slot: 'accounts.row',
+            row: 'id',
+            when: { provider: 'cswap' },
+          },
+          { name: 'login', description: 'Sign in again.', slot: 'accounts.row', row: 'id', when: { vendor: 'openai' } },
+        ],
+        settings: [
+          {
+            name: 'threshold',
+            description: 'Switch at this use.',
+            schema: { type: 'integer', minimum: 1 },
+            slot: 'accounts.header',
+            value: 95,
+          },
+        ],
+      },
+    ],
+  ],
+  'GET /api/extensions/swap/views/pool': () => stats('Pool', 3),
+  'GET /api/extensions/swap/views/spent': () => stats('Spent today', 41),
+};
+
+test("accounts: each agent's accounts with their meters, state and model use, the row actions whose when matches, and the header and section slots", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+  await changesWith(page, accountsAnswers, '/accounts');
+  const main = page.getByRole('main');
+  const claude = main.getByRole('table').first();
+  await expect(claude.getByRole('row', { name: /^1 / })).toContainText('Active');
+  await expect(claude.getByRole('row', { name: /^2 / })).toContainText('Off');
+  await expect(main.getByRole('meter', { name: 'claude account 2: 5-hour use' })).toHaveAttribute(
+    'aria-valuenow',
+    '88',
+  );
+  await expect(main.getByRole('meter', { name: 'codex account signed-in gpt-6: 5-hour use' })).toHaveAttribute(
+    'aria-valuenow',
+    '12',
+  );
+  await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
+  // use matches cswap's rows, login the openai vendor's.
+  await expect(main.getByRole('button', { name: /^use for / })).toHaveText(['use', 'use']);
+  await expect(main.getByRole('button', { name: /^login for / })).toHaveAccessibleName('login for signed-in');
+  const toolbar = main.getByRole('group', { name: 'Extension controls' });
+  await expect(toolbar).toContainText('Pool 3');
+  await expect(main.getByRole('heading', { name: 'spent' })).toBeVisible();
+  await accessibleInBoth(page);
+
+  await main.getByRole('button', { name: 'use for 2' }).click();
+  await expect(main.getByText(`cedarloom ext run swap use --row '"2"' --json`)).toBeVisible();
+  await toolbar.getByRole('button', { name: 'swap settings' }).click();
+  await expect(page.getByRole('dialog').getByRole('group', { name: 'threshold' })).toBeVisible();
+});
 
 test('slot: approved extensions mount their slot parts on Home, the Board toolbar and Settings; their own tab keeps the rest', async ({
   page,
@@ -4516,7 +4637,11 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Metrics',
     'Bench',
   ]);
-  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText(['Health', 'Kaizen']);
+  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText([
+    'Health',
+    'Kaizen',
+    'Accounts',
+  ]);
   await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText(['Plugins', 'Settings']);
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();

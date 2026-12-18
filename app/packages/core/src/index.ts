@@ -60,7 +60,6 @@ export {
   type SlotContext,
   type Slotted,
   slotted,
-  standalone,
   ExtensionPath,
   ExtensionSettingPath,
   ExtensionSettingSet,
@@ -188,7 +187,7 @@ export { nodeSupported } from './node-range.js';
 export { Hash, PlanOperation, PlanPreview, planHash } from './plan.ts';
 export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
 export { isReservedName } from './reserved-name.ts';
-export { type AccountUsage, type UsageMeter, usageMeters, usagePast } from './usage.ts';
+export { type AccountUsage, type UsageMeter, usageMeter, usageMeters, usagePast } from './usage.ts';
 export { type ResourceReading, mergeResourceHistory } from './resources-history.ts';
 export { flowWaits } from './flow-waits.ts';
 export { type Uptime, uptimeOf } from './watcher-runs.ts';
