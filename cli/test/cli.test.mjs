@@ -57,7 +57,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'session', 'null'], { name: 'config set', scope: 'user', key: ['session'], value: null }],
     [['config', 'set', '--scope', 'project', 'features.scores', 'true'], { name: 'config set', scope: 'project', key: ['features', 'scores'], value: true }],
-    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
+    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.alerts', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'alerts'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
@@ -2623,11 +2623,11 @@ test('cli: queue writes the queue file in the watcher\'s state folder, made its 
   assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [follow, queued], unreached: ['o/r#5'] });
 });
 
-// A user config with readyIssues on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
+// A user config with the default trigger ready on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
 // cl:needs-human; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
 // lists the labels added and the issues filed.
 function filing() {
-  const { home, cli } = setup(JSON.stringify({ readyIssues: { enabled: true }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
+  const { home, cli } = setup(JSON.stringify({ flow: { triggers: { ready: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
   const issue = (labels) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
     items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },

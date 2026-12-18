@@ -26,7 +26,7 @@ import { openFlowRuns, pickTemplate, startFlowRun } from './flow-runner.mts';
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
 // which Config types what the watcher reads.
 export const factsOf = (cfg: Config, { candidate, usage }: { candidate: AnyCandidate | null; usage?: Usage }) => (candidate && usage ? configFacts(cfg as unknown as Facts, candidate.agent, usage) : '');
-// Where readyIssues is on: one build worker per open issue with its label that a person with write access marked ready, no open
+// Where the default trigger ready is on (flow.triggers.ready): one build worker per open issue with its label that a person with write access marked ready, no open
 // issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
 // issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
 // claimed once its worker runs: the label off, cl:session on, and jobs.json holds it. A read held for room makes the next poll read

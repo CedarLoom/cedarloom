@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
 import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
-import { eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
+import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from './policy.mjs';
 import { readyHold } from './start-points.mts';
@@ -20,9 +20,11 @@ const USAGE = 'usage: node watcher/triggers-cli.mts list [--json] | show|test|ru
 
 class BadInput extends Error {}
 
+// layer: the last layer that sets the trigger, default for a default trigger no layer changed; builtin: a default trigger.
 type TriggerRow = {
   name: string;
-  layer: TriggerLayer;
+  layer: TriggerLayer | 'default';
+  builtin: boolean;
   enabled: boolean;
   supported: boolean;
   unsupportedReason: string | null;
@@ -36,9 +38,9 @@ type TriggerRow = {
   maxRunsPerWindow: { runs: number; minutes: number } | null;
 };
 
-function layerOf(sources: Record<string, string>, name: string): TriggerLayer {
+function layerOf(sources: Record<string, string>, name: string): TriggerRow['layer'] {
   const found = sources[`flow.triggers.${name}`];
-  return found === 'local' || found === 'project' ? found : 'user';
+  return found === 'local' || found === 'project' || found === 'default' ? found : 'user';
 }
 
 function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
@@ -64,6 +66,7 @@ function buildRows(env: NodeJS.ProcessEnv): {
       return {
         name,
         layer: layerOf(cfg.sources, name),
+        builtin: (DEFAULT_TRIGGERS as readonly string[]).includes(name),
         enabled: spec.enabled,
         supported: support.supported,
         unsupportedReason: support.reason,

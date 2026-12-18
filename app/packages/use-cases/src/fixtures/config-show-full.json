@@ -23,8 +23,6 @@
     "daysKept": "default",
     "dispatchWorkflows": "default",
     "scoring": "default",
-    "readyIssues.enabled": "user",
-    "readyIssues.label": "user",
     "schedules.enabled": "user",
     "schedules.minRoom": "default",
     "schedules.runs": "user",
@@ -312,12 +310,12 @@
   "worktreesBesideClone": false,
   "scheduleHours": 8,
   "sessionHours": 2,
-  "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
-  "resumeOnReply": true,
-  "readyIssues": {
-    "enabled": true,
-    "label": "cl:ready-for-agent"
+  "app": {
+    "stalePollMinutes": 10,
+    "failedTaskHours": 24,
+    "usageNearPoints": 5
   },
+  "resumeOnReply": true,
   "priority": null,
   "ownerAsk": "autonomous",
   "schedules": {

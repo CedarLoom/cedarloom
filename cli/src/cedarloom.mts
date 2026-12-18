@@ -550,7 +550,7 @@ function cancel(task: string) {
 }
 
 // Adds the ready label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
-// without the session or needs-human label, readyIssues on, the repository watched and the host login able to push there, since the
+// without the session or needs-human label, the default trigger ready on, the repository watched and the host login able to push there, since the
 // watcher starts only on a label set with write access. Else it prints each failed check and adds nothing.
 async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
@@ -569,7 +569,7 @@ async function ready(issue: string) {
     item.state !== 'OPEN' && `${issue} is not open`,
     labelled(item, session) && `${issue} has ${session}: work on it runs`,
     labelled(item, needsHuman) && `${issue} has ${needsHuman}: it waits for you to remove the label`,
-    !cfg.readyIssues.enabled && `readyIssues is off for ${r.nameWithOwner}`,
+    !cfg.flow.triggers.ready.enabled && `the default trigger ready is off for ${r.nameWithOwner}: cedarloom triggers enable ready`,
     !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
     !PUSH.includes(r.viewerPermission ?? '') && `the host login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
   ].filter((f) => typeof f === 'string');

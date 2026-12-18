@@ -46,7 +46,7 @@ esac
 // A ready.before step on PATH: it writes its stdin to <name>.json and prints verdict, or exits 1 where verdict is empty.
 const step = (name, verdict) => writeFileSync(join(bin, name), `#!/bin/sh\ncat > '${join(root, `${name}.json`)}'\n${verdict ? `printf '%s\\n' '${verdict}'` : 'exit 1'}\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
-const configWith = (steps) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/a': { path: clone } } }, flow: { points: { ready: { before: steps } } } }));
+const configWith = (steps) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { ready: { enabled: true } }, points: { ready: { before: steps } } } }));
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 
 const { cycle } = await import('../watcher/cedarloom.mts');
@@ -94,7 +94,7 @@ test('ready issue flow start, two-phase intake: a ready issue starts a flow run 
   writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
   Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
   gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', readyIssues: { enabled: true }, watch: { repos: { 'o/a': { path: clone } } }, flow: { select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/deliver' }] } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { ready: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/deliver' }] } }));
   try {
     assert.deepEqual(run().started, []);
     assert.deepEqual(openFlowRuns().map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/deliver', 'elevated', 'feat/2-issue-2']]);

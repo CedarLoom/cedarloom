@@ -34,6 +34,7 @@ const LIST: TriggerList = {
     {
       name: 'nightly',
       layer: 'user',
+      builtin: false,
       enabled: true,
       supported: true,
       unsupportedReason: null,
@@ -49,6 +50,7 @@ const LIST: TriggerList = {
     {
       name: 'ready-issues',
       layer: 'local',
+      builtin: false,
       enabled: false,
       supported: false,
       unsupportedReason: 'provider lacks issue.labeled',

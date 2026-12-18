@@ -37,10 +37,12 @@ const TriggerFilterInput = z.strictObject({
   branches: z.array(FilterEntry).min(1).max(50).optional(),
 });
 
-// One merged declarative flow trigger row printed by `cedarloom triggers list --json`.
+// One merged declarative flow trigger row printed by `cedarloom triggers list --json`: layer is the last layer that sets it, default
+// for a default trigger no layer changed; builtin marks the default triggers (ready and shape).
 const TriggerRow = z.object({
   name: TriggerName,
-  layer: TriggerLayer,
+  layer: z.enum(['default', ...TriggerLayer.options]),
+  builtin: z.boolean(),
   enabled: z.boolean(),
   supported: z.boolean(),
   unsupportedReason: z.string().nullable(),

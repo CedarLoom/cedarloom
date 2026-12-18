@@ -1820,9 +1820,9 @@ it('triggers api: lists, masks without a clone, toggles, tests and runs triggers
   expect([status, uncloned.repo, uncloned.triggers.map((t: { name: string }) => t.name)]).toEqual([
     200,
     null,
-    ['nightly'],
+    ['nightly', 'ready'],
   ]);
-  expect((await send('GET', '/api/triggers?clone=acme/app'))[1].triggers).toHaveLength(2);
+  expect((await send('GET', '/api/triggers?clone=acme/app'))[1].triggers).toHaveLength(3);
   expect(await send('POST', '/api/triggers/nightly/enable', { scope: 'user' })).toEqual([
     200,
     { name: 'nightly', scope: 'user', enabled: true, effective: true },

@@ -61,15 +61,16 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and enforces
     flow: {
       triggers: {
         nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' },
-        ready: { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, template: 'builtin/default' },
       },
     },
   });
   const listed = json('list');
   assert.equal(listed.repo, 'acme/app');
-  assert.deepEqual(listed.triggers.map((t) => [t.name, t.layer, t.enabled, t.supported, t.cursor]), [
-    ['nightly', 'user', true, true, null],
-    ['ready', 'user', true, true, null],
+  // The default triggers come from the default layer, off; ready's switch below is the default trigger's.
+  assert.deepEqual(listed.triggers.map((t) => [t.name, t.layer, t.builtin, t.enabled, t.supported, t.cursor]), [
+    ['nightly', 'user', false, true, true, null],
+    ['ready', 'default', true, false, true, null],
+    ['shape', 'default', true, false, true, null],
   ]);
 
   // Project scope cannot enable a trigger; disabling works.

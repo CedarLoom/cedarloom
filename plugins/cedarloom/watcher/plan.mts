@@ -203,7 +203,7 @@ const issueBody = (repo: string, plan: number, i: Stored, removalOk: string) => 
 // login with write access or of trustedAuthors, after the plan was filed, and the body holds all its items; else the plan gets one
 // comment saying why and loses the label, so the owner fixes it and adds the label again. Its accepted items are the ticked ones and those an `accept` answer of a
 // trusted author (watcher/precheck.mjs), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
-// labelled ready where ready holds (readyIssues on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
+// labelled ready where ready holds (the default trigger ready on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
 export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[] }) {
   const { repository, issues: tracker } = hostsOf(repo, gh);

@@ -8681,7 +8681,8 @@ export interface components {
       triggers: {
         name: string;
         /** @enum {string} */
-        layer: 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'local' | 'project';
+        builtin: boolean;
         enabled: boolean;
         supported: boolean;
         unsupportedReason: string | null;
@@ -12800,7 +12801,8 @@ export interface components {
       triggers: {
         name: string;
         /** @enum {string} */
-        layer: 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'local' | 'project';
+        builtin: boolean;
         enabled: boolean;
         supported: boolean;
         unsupportedReason: string | null;
