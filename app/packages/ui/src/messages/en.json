@@ -1670,12 +1670,32 @@
     "ui.proposals.act": [["act", "select", { "file": ["File as issue"], "other": ["Dismiss"] }]],
     "ui.proposals.close": ["Close"],
     "ui.proposals.close-dialog": ["Close this dialog"],
-    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss for good"] }]],
+    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss"] }]],
     "ui.proposals.confirm-title": [
       ["act", "select", { "file": ["File as issue: ", ["title"]], "other": ["Dismiss: ", ["title"]] }]
     ],
-    "ui.proposals.dismiss-ask": ["Dismissed proposals are not proposed again, and a dismissal cannot be undone."],
-    "ui.proposals.dismissed": ["Dismissed. It is not proposed again."],
+    "ui.proposals.dismiss-ask": ["Why dismiss it? A dismissal cannot be undone."],
+    "ui.proposals.dismiss-type": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Not worth fixing: never propose it again"],
+          "fixed": ["Already fixed: propose it again if it comes back"],
+          "other": ["The analysis is wrong: propose it again if it comes back"]
+        }
+      ]
+    ],
+    "ui.proposals.dismissed": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Dismissed. It is not proposed again."],
+          "other": ["Dismissed. It is proposed again if it comes back."]
+        }
+      ]
+    ],
     "ui.proposals.empty": ["No open proposals. The watcher's backlog, kaizen and maintain runs add them here."],
     "ui.proposals.field": [["field", "select", { "why": ["Why:"], "impact": ["Impact:"], "other": ["Evidence:"] }]],
     "ui.proposals.file-ask": [
@@ -1696,6 +1716,7 @@
         }
       ]
     ],
+    "ui.proposals.recurs": ["Back after ", ["id"], " was dismissed"],
     "ui.proposals.removal": ["Drops scope"],
     "ui.proposals.removal-note": [
       "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
