@@ -531,6 +531,9 @@
           "findings": ["Findings"],
           "size": ["Size"],
           "head": ["Head"],
+          "bot": ["Review bot"],
+          "threads": ["Threads"],
+          "addressed": ["Addressed"],
           "other": [["column"]]
         }
       ]
@@ -979,7 +982,6 @@
         "label",
         "select",
         {
-          "update": ["Update CedarLoom"],
           "start": ["Start watcher"],
           "poll": ["Poll now"],
           "apply": ["Apply fix"],
@@ -1029,6 +1031,7 @@
           "reverts": ["Revert rate per day"],
           "reverts_weekly": ["Revert rate per week"],
           "days": ["Days with activity"],
+          "bots": ["Review bot threads a later commit addressed"],
           "other": [["section"]]
         }
       ]
@@ -1525,6 +1528,12 @@
           "other": [["link"]]
         }
       ]
+    ],
+    "ui.palette.restarting": [
+      "Restarting CedarLoom at ",
+      ["version"],
+      ". If it does not come back, start it in a terminal with: ",
+      ["step"]
     ],
     "ui.palette.running": ["Running: ", ["label"]],
     "ui.palette.search": ["Search views, actions, pull requests and settings"],

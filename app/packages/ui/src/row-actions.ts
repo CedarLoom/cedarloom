@@ -4,12 +4,14 @@ import { GITHUB, referencePage } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 
 type Pull = components['schemas']['WatcherOverview']['pullRequests'][number];
-type FixLabel = 'update' | 'start' | 'poll' | 'apply' | 'resume' | 'cap';
+type FixLabel = 'start' | 'poll' | 'apply' | 'resume' | 'cap';
 type OwnerLabel = 'merge' | 'rulesets' | 'open';
 
-/** The action control a warning or table row offers: a CLI fix, an owner-only GitHub link, manual guidance, or none. */
+/** The action control a warning or table row offers: a CLI fix, the CLI update, which restarts the app at the new version,
+ *  an owner-only GitHub link, manual guidance, or none. */
 export type RowFix =
   | { kind: 'cli'; fix: CliFix; label: FixLabel }
+  | { kind: 'update' }
   | { kind: 'owner'; url: string; label: OwnerLabel }
   | { kind: 'guide'; text: string; label: 'hooks' }
   | null;
@@ -22,7 +24,7 @@ const pullUrl = (ref: string): string | null => {
 };
 
 const SIMPLE_CLI = new Map<string, RowFix>([
-  ['update', { kind: 'cli', fix: { kind: 'update' }, label: 'update' }],
+  ['update', { kind: 'update' }],
   ['start', { kind: 'cli', fix: { kind: 'watcher-start' }, label: 'start' }],
   ['poll', { kind: 'cli', fix: { kind: 'watcher-poll' }, label: 'poll' }],
 ]);
@@ -46,7 +48,7 @@ const parseCliCommand = (argv: readonly string[]): RowFix => {
 /** The fix or owner action for a health/doctor check; passed, skipped and advice checks show no button. */
 export const checkFix = (check: { id: string; status: string; detail: string }): RowFix => {
   if (check.status !== 'fail' && check.status !== 'warn') return null;
-  if (check.id === 'plugin') return { kind: 'cli', fix: { kind: 'update' }, label: 'update' };
+  if (check.id === 'plugin') return { kind: 'update' };
   if (check.id === 'watcher') return { kind: 'cli', fix: { kind: 'watcher-start' }, label: 'start' };
   if (check.id.startsWith('hooks:')) return { kind: 'guide', text: check.detail, label: 'hooks' };
   if (check.id.startsWith('ruleset:')) {

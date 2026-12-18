@@ -1,6 +1,6 @@
 import { APP_ISSUES_URL, type AppRestart, Refusal } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Loader, Stack, Text } from '@mantine/core';
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { useOptionalClient } from './client-context.ts';
@@ -12,8 +12,10 @@ const refusalActionKind = (refusal: Refusal): 'update' | 'report' | null => {
   return null;
 };
 
-type UpdateState =
-  'idle' | 'running' | { output: string } | { failed: string } | { output: string; restart: AppRestart };
+/** What an update came to: its output, the restart that follows it, or why it failed. */
+export type Updated = { output: string } | { failed: string } | { output: string; restart: AppRestart };
+
+type UpdateState = 'idle' | 'running' | Updated;
 
 // How often and how long the page asks whether the restarted app answers, before it gives the step to start it by hand.
 const RECONNECT_MS = 1000;
@@ -43,19 +45,54 @@ const reconnected = async (
 };
 
 /** What follows the update when it left the app at another version: the restart under way, or the step to restart by hand. */
+export const restartText = (restart: AppRestart): string =>
+  restart.kind === 'restarting'
+    ? text('ui.cli.restarting', { version: restart.version })
+    : text('ui.cli.restart-manual', { version: restart.version, from: restart.from, step: restart.step });
+
 const RestartNote = ({ restart }: { restart: AppRestart }): ReactNode =>
   restart.kind === 'restarting' ? (
     <Group gap="xs" wrap="nowrap">
       <Loader size="xs" />
       <Text size="sm" role="status">
-        {text('ui.cli.restarting', { version: restart.version })}
+        {restartText(restart)}
       </Text>
     </Group>
   ) : (
-    <Text size="sm">
-      {text('ui.cli.restart-manual', { version: restart.version, from: restart.from, step: restart.step })}
-    </Text>
+    <Text size="sm">{restartText(restart)}</Text>
   );
+
+/**
+ * Runs `cedarloom update` through the app server, the only route that runs it, and gives `shown` its answer at once. When the
+ * app stays, it then refreshes the views; when the update left the app at another version, the answer holds the restart,
+ * and for one under way it waits for the restarted app and signs the page in there, which reloads it.
+ */
+export const updateCli = async (
+  client: Api,
+  queries: QueryClient,
+  shown: (updated: Updated) => void,
+): Promise<Updated> => {
+  try {
+    const answer = await client.POST('/api/cli/update');
+    if (!answer.response.ok || answer.data === undefined) {
+      const parsed = Refusal.safeParse(answer.error);
+      return { failed: parsed.success ? text(parsed.data.code, parsed.data.params) : text('ui.unreachable') };
+    }
+    const { output, restart } = answer.data;
+    if (restart === null) {
+      shown({ output });
+      await queries.invalidateQueries();
+      return { output };
+    }
+    shown({ output, restart });
+    if (restart.kind === 'restarting' && !(await reconnected(client, restart))) {
+      return { failed: text('ui.cli.restart-failed', { step: restart.step }) };
+    }
+    return { output, restart };
+  } catch {
+    return { failed: text('ui.unreachable') };
+  }
+};
 
 /** The update's output, then the restart that follows it, or why it failed. */
 const UpdateResult = ({ state }: { state: Exclude<UpdateState, string> }): ReactNode => (
@@ -74,33 +111,13 @@ const UpdateResult = ({ state }: { state: Exclude<UpdateState, string> }): React
   </>
 );
 
-/** Button that runs `cedarloom update` through the app server, shows its output or refusal, and refreshes views on success;
- *  when the app restarts at the updated version, it waits for it and reloads the page. */
-const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
+/** Button that runs the update with `updateCli` and shows its output, the restart that follows it, or its refusal. */
+export const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
   const queries = useQueryClient();
   const [state, setState] = useState<UpdateState>('idle');
   const run = async (): Promise<void> => {
     setState('running');
-    try {
-      const answer = await client.POST('/api/cli/update');
-      if (answer.response.ok && answer.data !== undefined) {
-        const { output, restart } = answer.data;
-        if (restart === null) {
-          setState({ output });
-          await queries.invalidateQueries();
-          return;
-        }
-        setState({ output, restart });
-        if (restart.kind === 'restarting' && !(await reconnected(client, restart))) {
-          setState({ failed: text('ui.cli.restart-failed', { step: restart.step }) });
-        }
-        return;
-      }
-      const parsed = Refusal.safeParse(answer.error);
-      setState({ failed: parsed.success ? text(parsed.data.code, parsed.data.params) : text('ui.unreachable') });
-    } catch {
-      setState({ failed: text('ui.unreachable') });
-    }
+    setState(await updateCli(client, queries, setState));
   };
   return (
     <Stack gap="xs" align="flex-start">

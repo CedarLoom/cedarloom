@@ -1,10 +1,11 @@
 // The task records (docs/monitor.md#task-records): the watcher appends one event per line to tasks.jsonl in its state folder, keyed by
 // repository and issue or pull request, before a job leaves jobs.json; fold() reads them back as one record per task, from its queue
-// or claim to the merge or close of its pull request. An event holds times, counts, outcomes, agents, model names, CedarLoom versions and
-// hashed account ids only: no prompt, reply, code, path or command, apart from what a worker or its provider wrote in a reason's text.
+// or claim to the merge or close of its pull request. An event holds times, counts, outcomes, agents, model names, CedarLoom versions,
+// review bot logins and hashed account ids only: no prompt, reply, code, path or command, apart from what a worker or its provider
+// wrote in a reason's text.
 // Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
 import { readFileSync, realpathSync } from 'node:fs';
-import type { CiRun } from '../providers/repository/contract.mts';
+import type { CiRun, ComparedFile, ReviewComment } from '../providers/repository/contract.mts';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -44,20 +45,21 @@ export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its agent's sessions in its worktree; calls: null with
 // features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; modelMismatch: its own sessions ran on another model than its pin (modelMismatch); maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
 // of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
-// made; a line before it has none); reverted: a default-branch commit, at its time, reverts the merge commit of a merged task;
-// fixed-after: a later default-branch commit, at its time, changes a file the merge of a merged task changed (fixesAfter).
+// made; a line before it has none; bots: a merged one's review bot threads, botThreads); reverted: a default-branch commit, at its time,
+// reverts the merge commit of a merged task; fixed-after: a later default-branch commit, at its time, changes a file the merge of a
+// merged task changed (fixesAfter).
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
   | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; modelMismatch?: true; maxGap?: number; reason?: Reason; version?: string }
-  | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[]; mergeCommit?: string | null }
+  | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[]; mergeCommit?: string | null; bots?: BotThread[] }
   | { event: 'reverted'; merge: string; commit: string }
   | { event: 'fixed-after'; merge: string; commit: string }
 );
 type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[] };
 // reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later commit changed one of its files, within
-// FIX_DAYS of it; null for none.
+// FIX_DAYS of it; null for none. bots: its review bot threads, none before they were recorded.
 export type Task = {
-  repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null; fixedAfter: string | null;
+  repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null; reverted: string | null; fixedAfter: string | null; bots: BotThread[];
   phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
   counts: { ciRed: number; ciGreen: number; findings: Findings; followUps: number; conflicts: number; questions: number };
   jobs: Job[];
@@ -99,7 +101,7 @@ type LabelEvent = { event: string; label: string; at: string };
 // The closed event of pull request pr from GitHub's data: its CI rounds (the Actions runs of each of its heads, from the first created
 // to the last updated, once all completed: red when one did not pass), its reviews (a submitted GitHub review with a body or a verdict,
 // or a comment with findings, each from the last push before it), the watcher's questions on it and each span it carried needsHuman, its needsHuman label's name.
-export function closing(c: { repo: string; issue: number | null; pr: number; state: 'merged' | 'closed'; mergeCommit: string | null; opened: string; at: string; runs: Run[]; texts: Text[]; labels: LabelEvent[]; needsHuman: string }): Event {
+export function closing(c: { repo: string; issue: number | null; pr: number; state: 'merged' | 'closed'; mergeCommit: string | null; opened: string; at: string; runs: Run[]; texts: Text[]; labels: LabelEvent[]; needsHuman: string; bots?: BotThread[] }): Event {
   const heads = Map.groupBy(c.runs, (r) => r.headSha);
   const ci = [...heads.values()].filter((rs) => rs.every((r) => r.status === 'completed')).map((rs): Ci => ({
     start: iso(first(rs.map((r) => r.createdAt)) ?? ''),
@@ -118,7 +120,44 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
   }
   const at = iso(c.at);
   for (const span of owner) span.end ??= at;
-  return { event: 'closed', at, repo: c.repo, issue: c.issue, pr: c.pr, state: c.state, pushed: first([...ci.map((r) => r.start), opened]) ?? opened, opened, ci, reviews, questions: c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(QUESTION)).length, owner, mergeCommit: c.mergeCommit };
+  return { event: 'closed', at, repo: c.repo, issue: c.issue, pr: c.pr, state: c.state, pushed: first([...ci.map((r) => r.start), opened]) ?? opened, opened, ci, reviews, questions: c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(QUESTION)).length, owner, mergeCommit: c.mergeCommit, ...(c.bots ? { bots: c.bots } : {}) };
+}
+
+// The lines within which a later change to a review bot thread's line addresses it.
+export const ADDRESS_LINES = 3;
+export type BotThread = { bot: string; addressed: boolean };
+// The old-side lines a unified diff patch changes: each line it removes, and for lines it adds, the old line they come before.
+export function changedLines(patch: string): number[] {
+  const out: number[] = [];
+  let old = 0;
+  for (const l of patch.split('\n')) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/.exec(l);
+    if (hunk) old = Number(hunk[1]);
+    else if (l.startsWith('-')) out.push(old++);
+    else if (l.startsWith('+')) out.push(old);
+    else if (!l.startsWith('\\')) old++;
+  }
+  return out;
+}
+// The review bot threads of a merged pull request whose last head is head, each by its opening comment: addressed when a later commit
+// of it changed a line within ADDRESS_LINES of the comment's line in the file the comment was written on (compared: the files from a
+// commit to head, as the repository provider compares them, null where it gives none). A thread the forge names no file, line or
+// commit for, or a comparison or patch it does not give (null: also where head did not grow from the commit, as after a rebase), counts
+// for none.
+// shortcut: the line is read on the side the comment was written on at its commit; a comment on a removed line reads as one on the new
+// file, and a base merged in near the line after the comment reads as its fix. Read the side and leave the base's changes out once a
+// forge's threads show how often either happens.
+export function botThreads(comments: ReviewComment[], head: string, compared: (commit: string) => ComparedFile[] | null): BotThread[] {
+  const opening = [...Map.groupBy(comments, (c) => c.thread).values()].map((cs) => cs.toSorted((a, b) => a.at.localeCompare(b.at))[0]!);
+  return opening.flatMap((c) => {
+    if (!c.bot || c.author === null || c.path === null || c.line === null || c.commit === null) return [];
+    if (c.commit === head) return [{ bot: c.author, addressed: false }];
+    const files = compared(c.commit);
+    if (files === null) return [];
+    const file = files.find((f) => f.path === c.path || f.previousPath === c.path);
+    if (file && file.patch === null) return [];
+    return [{ bot: c.author, addressed: file !== undefined && changedLines(file.patch!).some((l) => Math.abs(l - c.line!) <= ADDRESS_LINES) }];
+  });
 }
 
 // The days after a merge within which a commit that reverts it counts.
@@ -208,6 +247,8 @@ export function fold(events: Event[]): Task[] {
       end: outcome === null ? null : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,
       reverted,
       fixedAfter: within('fixed-after', FIX_DAYS),
+      // Each merged pull request's, the last closed event that recorded bots: a reopened issue's task can hold several, and an unread retry keeps the earlier sample.
+      bots: [...new Map(es.flatMap((e) => (e.event === 'closed' && e.state === 'merged' && e.bots !== undefined ? [[e.pr, e.bots] as const] : []))).values()].flat(),
       phases: {
         queued: queuedAt ? { start: queuedAt, end: first([claimedAt, build?.start]) } : null,
         claimed: claimedAt ? { start: claimedAt, end: closed?.pushed ?? build?.end ?? null } : null,
