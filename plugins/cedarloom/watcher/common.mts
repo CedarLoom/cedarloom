@@ -592,12 +592,15 @@ export function isClone(repo: string, path: string | undefined): boolean {
   try { return cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ return false; }
 }
 // Each watched repository with the clone the watcher works in, where isClone holds: the repositories of the watcher's last poll
-// (pulls.json) and those with a watch entry, of them those enabledOf keeps, by name. It reads the config, pulls.json and git, no GitHub.
+// (pulls.json) of an enabled watch.owners login and those with a watch entry, of them those enabledOf keeps, by name. It reads the config,
+// pulls.json and git, no GitHub.
 export function watchedClones(): { repo: string; clone: string }[] {
   const { watch } = loader([]);
   const entries = watchEntries(watch);
   const polled = readJson<{ repos?: unknown } | null>(PULLS, null)?.repos;
-  const all = new Map(Object.keys(polled !== null && typeof polled === 'object' ? polled : {}).filter((repo) => REPO_NAME.test(repo)).map((repo) => [repo.toLowerCase(), repo]));
+  // A poll's repository of an owner no longer watched stays in pulls.json until the next poll.
+  const owners = new Set(Object.keys(watch.owners).filter((owner) => watch.owners[owner]?.enabled !== false).map((owner) => owner.toLowerCase()));
+  const all = new Map(Object.keys(polled !== null && typeof polled === 'object' ? polled : {}).filter((repo) => REPO_NAME.test(repo) && owners.has((repo.split('/')[0] ?? '').toLowerCase())).map((repo) => [repo.toLowerCase(), repo]));
   for (const [lower, [repo]] of entries) all.set(lower, repo);
   const repos = [...all.values()].filter((repo) => enabledOf(watch, repo)).sort();
   rememberAll(repos);

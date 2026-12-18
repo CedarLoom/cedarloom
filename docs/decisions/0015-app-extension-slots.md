@@ -36,7 +36,7 @@ Built-in app pages expose a small, explicit allowlist of named UI contribution s
 ## Consequences
 
 - Built-in pages stay unified across tools: one Accounts page covers every local agent and accounts provider while extensions attach provider-specific controls cleanly.
-- Header and toolbar layout stays fixed because those slots reject tables, lists, and charts, open forms in a popover or dialog, and collapse when empty.
+- Header and toolbar layout stays fixed because those slots reject tables, lists, charts, and cards, open forms in a popover or dialog, and collapse when empty.
 - Unknown slots, incompatible view kinds, missing or invalid row keys, prototype keys, and invalid `when` predicates fail closed at `ext add` and `ext run`.
 - Adding a new built-in slot requires updating `plugins/cedarloom/extensions/manifest.mts` and the app's Slot Renderer, keeping the UI surface deliberate.
 

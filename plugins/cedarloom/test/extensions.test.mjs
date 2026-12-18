@@ -2231,13 +2231,14 @@ test('a command with repos gets each enabled watched repository that has a clone
   };
   const app = clone(join(root, 'work', 'app'), 'acme/app');
   const polled = clone(join(root, 'data', 'cedarloom', 'clones', 'acme', 'polled'), 'acme/polled');
+  clone(join(root, 'data', 'cedarloom', 'clones', 'old', 'left'), 'old/left');
   clone(join(root, 'work', 'off'), 'acme/off');
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({
-    watch: { repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), enabled: false }, 'acme/gone': { path: join(root, 'work', 'gone') } } },
+    watch: { owners: { acme: { repos: { 'acme/app': { path: app }, 'acme/off': { path: join(root, 'work', 'off'), enabled: false }, 'acme/gone': { path: join(root, 'work', 'gone') } } } } },
   }));
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
-  writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'pulls.json'), JSON.stringify({ repos: { 'acme/polled': { polled: '2026-12-18T10:00:00.000Z' } }, pulls: {} }));
+  writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'pulls.json'), JSON.stringify({ repos: { 'acme/polled': { polled: '2026-12-18T10:00:00.000Z' }, 'old/left': { polled: '2026-12-18T10:00:00.000Z' } }, pulls: {} }));
 
   const repo = makeRunnableExtension(root, 'repos-ext', `#!${process.execPath}\nconsole.log(JSON.stringify({ args: process.argv.slice(2) }));\n`, {
     commands: [
@@ -2248,8 +2249,9 @@ test('a command with repos gets each enabled watched repository that has a clone
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
   const approve = await invokeExt(['approve', 'repos-ext', '--confirm', 'repos-ext'], { env });
   assert.equal(approve.status, 0, approve.stderr);
-  assert.match(approve.stdout, /commands: scan \(bin\/run\.mjs, gets the watched repositories and the paths of their clones\)/);
-  assert.doesNotMatch(approve.stdout, /commands: plain \([^)]*watched/);
+  // The approval names what scan gets beside its argv, and nothing beside plain's.
+  assert.match(approve.stdout, /commands: scan \(bin\/run\.mjs, [^)]+\) -/);
+  assert.match(approve.stdout, /commands: plain \(bin\/run\.mjs\) -/);
 
   const scan = runExt(env, 'run', 'repos-ext', 'scan', '--json');
   assert.equal(scan.status, 0, scan.stderr);

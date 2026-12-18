@@ -181,7 +181,8 @@ const Drawing = ({
   return <ExtensionChart name={name} data={drawn.data} />;
 };
 
-// The button of a view action a card names, which asks in a dialog; a name the view declares no action of shows, off, why.
+// The button of a view action a card names, which asks in a dialog; it is off, the same size, while the extension list is not
+// read, and with why where the view declares no action of that name.
 const CardAction = ({
   client,
   id,
@@ -193,27 +194,36 @@ const CardAction = ({
   client: Api;
   id: string;
   refresh: readonly unknown[];
-  declared: readonly Action[];
+  declared: readonly Action[] | undefined;
   name: string;
   label: string;
 }): ReactNode => {
-  const found = declared.find((one) => one.name === name && one.row === undefined);
+  const found = declared?.find((one) => one.name === name && one.row === undefined);
   return found ? (
     <ExtensionDialogAction client={client} id={id} refresh={refresh} action={found} label={label} />
   ) : (
-    <Button variant="default" size="xs" disabled title={text('ui.extension.no-action', { action: name })}>
+    <Button
+      variant="default"
+      size="xs"
+      disabled
+      title={declared === undefined ? undefined : text('ui.extension.no-action', { action: name })}
+    >
       {label}
     </Button>
   );
 };
 
-// The actions the view declares: those its rows take, and the others, but for those a card of it names.
+// The actions the view declares, undefined while the extension list is not read: those its rows take, and the others, but
+// for those a card of it names.
 const useViewActions = (client: Api, id: string, view: string, drawn: Drawn) => {
   const listed = dataOf(useAnswer(['extensions'], () => client.GET('/api/extensions')).answered);
-  const declared = listed?.find((one) => one.id === id)?.actions.filter((action) => action.view === view) ?? [];
+  const read = listed
+    ? (listed.find((one) => one.id === id)?.actions.filter((action) => action.view === view) ?? [])
+    : undefined;
+  const declared = read ?? [];
   const onCards = drawn.kind === 'cards' ? cardActions(drawn.data) : new Set<string>();
   return {
-    declared,
+    read,
     actions: declared.filter((action) => action.row === undefined && !onCards.has(action.name)),
     onRows: declared.filter((action) => action.row !== undefined),
   };
@@ -231,7 +241,7 @@ export const ViewWithActions = ({
   view: string;
   drawn: Drawn;
 }) => {
-  const { declared, actions, onRows } = useViewActions(client, id, view, drawn);
+  const { read, actions, onRows } = useViewActions(client, id, view, drawn);
   const refresh = ['extensions', id, view];
   return (
     <>
@@ -239,7 +249,7 @@ export const ViewWithActions = ({
         name={view}
         drawn={drawn}
         action={(name, label) => (
-          <CardAction client={client} id={id} refresh={refresh} declared={declared} name={name} label={label} />
+          <CardAction client={client} id={id} refresh={refresh} declared={read} name={name} label={label} />
         )}
         actions={
           onRows.length > 0 && drawn.kind === 'table'
