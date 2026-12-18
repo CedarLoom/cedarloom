@@ -336,7 +336,7 @@ const flowExec = async (
     return { ok: true, value: machine.exec };
   }
   const root = await cloneRoot(listed, clone);
-  return root.ok ? { ok: true, value: machine.execIn(root.value) } : root;
+  return root.ok ? { ok: true, value: machine.execIn(root.value) } : { ok: false, refusal: root.refusal };
 };
 
 const FlowShowQuery = CloneQuery.extend({ id: FlowId });
@@ -352,41 +352,29 @@ const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<ty
     use: (exec: Exec) => Promise<Opened<T>>,
   ): Promise<Opened<T>> => {
     const exec = await flowExec(machine, listed, clone, scope);
-    return exec.ok ? use(exec.value) : exec;
+    return exec.ok ? use(exec.value) : { ok: false, refusal: exec.refusal };
   };
   routes.get('/api/flows', cloneRead(BODIES.flowList), async ({ query }, reply) =>
-    answer(reply.type('application/json'), await run(lists.read, query.clone, undefined, flowList)),
+    answer(reply, await run(lists.read, query.clone, undefined, flowList)),
   );
   routes.get('/api/flows/catalog', cloneRead(BODIES.flowCatalog), async ({ query }, reply) =>
-    answer(reply.type('application/json'), await run(lists.read, query.clone, undefined, flowCatalog)),
+    answer(reply, await run(lists.read, query.clone, undefined, flowCatalog)),
   );
   const show = { schema: { querystring: FlowShowQuery, response: { 200: BODIES.flowShow, ...ERRORS } } };
   routes.get('/api/flows/show', show, async ({ query }, reply) =>
-    answer(
-      reply.type('application/json'),
-      await run(lists.read, query.clone, undefined, (exec) => flowShow(exec, query.id)),
-    ),
+    answer(reply, await run(lists.read, query.clone, undefined, (exec) => flowShow(exec, query.id))),
   );
   routes.post(
     '/api/flows/validate',
     cloneWrite(BODIES.flowDraft, BODIES.flowValidate),
     async ({ query, body }, reply) =>
-      answer(
-        reply.type('application/json'),
-        await run(lists.read, query.clone, body.scope, (exec) => flowValidate(exec, body)),
-      ),
+      answer(reply, await run(lists.read, query.clone, body.scope, (exec) => flowValidate(exec, body))),
   );
   routes.post('/api/flows/preview', cloneWrite(BODIES.flowDraft, BODIES.flowPreview), async ({ query, body }, reply) =>
-    answer(
-      reply.type('application/json'),
-      await run(lists.read, query.clone, body.scope, (exec) => flowPreview(exec, body)),
-    ),
+    answer(reply, await run(lists.read, query.clone, body.scope, (exec) => flowPreview(exec, body))),
   );
   routes.post('/api/flows/save', cloneWrite(BODIES.flowSave, BODIES.flowSaved), async ({ query, body }, reply) =>
-    answer(
-      reply.type('application/json'),
-      await run(lists.write, query.clone, body.scope, (exec) => flowSave(exec, body)),
-    ),
+    answer(reply, await run(lists.write, query.clone, body.scope, (exec) => flowSave(exec, body))),
   );
 };
 
