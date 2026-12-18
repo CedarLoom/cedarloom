@@ -28,7 +28,7 @@ export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECK
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
 // defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it). recheckShare:
-// the most of a pull request's changed lines a new head may move and still get a recheck of the moved files in place of a review
+// the most of a pull request's changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a review
 // (core/verdict.mts freshness).
 export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string };
 export const FLOW: Flow & { conflictFollowUps: number } = {
