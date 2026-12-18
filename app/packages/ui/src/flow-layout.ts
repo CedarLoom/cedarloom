@@ -317,9 +317,31 @@ const joinTargetsOf = (
 interface JoinMeta {
   joins: readonly string[];
   parentId: string;
-  labels: ReadonlyMap<string, string>;
+  labels: ReadonlyMap<string, readonly string[]>;
   withLabel: boolean;
 }
+
+const joinEdge = (
+  ln: LayoutNode,
+  dst: LayoutNode,
+  spec: { parentId: string; label: string; index: number },
+  opts: EdgeOpts,
+): LayoutEdge => {
+  const jt = dst.step.id;
+  const geom = edgePath(ln, dst, { ...opts, offset: laneOffset(spec.index) });
+  return {
+    id: spec.index === 0 ? `${ln.step.id}::${jt}` : `${ln.step.id}::${spec.label}:${jt}`,
+    from: ln.step.id,
+    to: jt,
+    label: spec.label,
+    virtual: true,
+    sourceFrom: spec.label === '' ? undefined : spec.parentId,
+    back: geom.back,
+    path: geom.path,
+    labelX: geom.labelX,
+    labelY: geom.labelY,
+  };
+};
 
 const laneJoinEdges = (
   ln: LayoutNode,
@@ -330,19 +352,9 @@ const laneJoinEdges = (
   meta.joins.flatMap((jt): LayoutEdge[] => {
     const dst = placed.get(jt);
     if (dst === undefined) return [];
-    const label = meta.withLabel ? (meta.labels.get(jt) ?? '') : '';
-    const sourceFrom = label !== '' ? meta.parentId : undefined;
-    return [
-      {
-        id: `${ln.step.id}::${jt}`,
-        from: ln.step.id,
-        to: jt,
-        label,
-        virtual: true,
-        sourceFrom,
-        ...edgePath(ln, dst, opts),
-      },
-    ];
+    const outcomes = meta.withLabel ? (meta.labels.get(jt) ?? []) : [];
+    const list = outcomes.length === 0 ? [''] : outcomes;
+    return list.map((label, index) => joinEdge(ln, dst, { parentId: meta.parentId, label, index }, opts));
   });
 
 const buildLaneEdges = (
@@ -358,11 +370,14 @@ const buildLaneEdges = (
     const src = placed.get(step.id);
     if (lanes.length === 0 || src === undefined) continue;
     const joins = joinTargetsOf(step, steps, src.rank, placed);
-    const labels = new Map<string, string>();
-    for (const [outcome, target] of transitionsOf(step)) if (!labels.has(target)) labels.set(target, outcome);
+    const labels = new Map<string, string[]>();
+    for (const [outcome, target] of transitionsOf(step)) {
+      const list = labels.get(target) ?? [];
+      list.push(outcome);
+      labels.set(target, list);
+    }
     for (const jt of joins) {
-      const outcome = labels.get(jt);
-      if (outcome !== undefined) bypassed.add(`${step.id}:${outcome}:${jt}`);
+      for (const outcome of labels.get(jt) ?? []) bypassed.add(`${step.id}:${outcome}:${jt}`);
     }
     lanes.forEach((lane, index) => {
       const ln = placed.get(lane.id);

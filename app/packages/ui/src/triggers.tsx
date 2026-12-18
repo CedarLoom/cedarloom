@@ -256,6 +256,7 @@ export const hasCachedTrigger = (
 };
 
 interface EditorState {
+  clone: string | undefined;
   draft: TriggerDraft | null;
   sourceRow: TriggerRow | null;
   byScope: Partial<Record<ConfigScope, TriggerDraft>>;
@@ -263,7 +264,14 @@ interface EditorState {
   error: string | null;
 }
 
-const EMPTY_EDITOR: EditorState = { draft: null, sourceRow: null, byScope: {}, busy: false, error: null };
+const EMPTY_EDITOR: EditorState = {
+  clone: undefined,
+  draft: null,
+  sourceRow: null,
+  byScope: {},
+  busy: false,
+  error: null,
+};
 
 const applyScope = (s: EditorState, next: ConfigScope): EditorState => {
   if (s.draft === null) return s;
@@ -288,14 +296,21 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
   const queries = useQueryClient();
   const [state, setState] = useState<EditorState>(EMPTY_EDITOR);
   const tokenRef = useRef(0);
+  const cloneRef = useRef(clone);
+  cloneRef.current = clone;
   useEffect(() => {
     tokenRef.current += 1;
     setState(EMPTY_EDITOR);
   }, [clone]);
   const refresh = () => void queries.invalidateQueries({ queryKey: ['triggers'] });
+  const reset = () => {
+    tokenRef.current += 1;
+    setState(EMPTY_EDITOR);
+  };
   const submit = async (): Promise<void> => {
     if (state.draft === null || state.busy) return;
-    const owner = clone;
+    if (state.clone !== cloneRef.current) return reset();
+    const owner = state.clone;
     const prepared = prepareSubmit(queries, owner, state.draft);
     if (!prepared.ok) return setState((s) => ({ ...s, error: prepared.error }));
     const token = ++tokenRef.current;
@@ -306,11 +321,7 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
   };
   const openWith = (initial: TriggerDraft, sourceRow: TriggerRow | null) => {
     tokenRef.current += 1;
-    setState({ draft: initial, sourceRow, byScope: { [initial.scope]: initial }, busy: false, error: null });
-  };
-  const reset = () => {
-    tokenRef.current += 1;
-    setState(EMPTY_EDITOR);
+    setState({ clone, draft: initial, sourceRow, byScope: { [initial.scope]: initial }, busy: false, error: null });
   };
   return {
     ...state,
@@ -439,7 +450,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
         )}
       </Load>
       <TriggerModal
-        draft={editor.draft}
+        draft={editor.clone === search.clone ? editor.draft : null}
         hasClone={search.clone !== undefined}
         busy={editor.busy}
         error={editor.error}

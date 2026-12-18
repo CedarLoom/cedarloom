@@ -227,6 +227,42 @@ it('flows parallel layout: staggers multiple back-edge labels vertically', () =>
   expect(findings?.labelY).not.toBe(fail?.labelY);
 });
 
+const SHARED_JOIN_STEPS: FlowStep[] = [
+  {
+    id: 'par',
+    kind: 'parallel',
+    writeAccess: 'read-only',
+    branches: [
+      { id: 'lint', steps: [{ id: 'l', kind: 'script', writeAccess: 'read-only' }] },
+      { id: 'test', steps: [{ id: 't', kind: 'script', writeAccess: 'read-only' }] },
+    ],
+    transitions: { ok: 'done', fail: 'done' },
+  },
+  { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
+];
+
+const insideAnyNode = (layout: ReturnType<typeof layoutFlow>, x: number, y: number): boolean =>
+  layout.nodes.some((n) => x >= n.x && x <= n.x + n.width && y >= n.y && y <= n.y + n.height);
+
+const labeledEdge = (layout: ReturnType<typeof layoutFlow>, label: string) => {
+  const edge = layout.edges.find((e) => e.label === label);
+  if (edge === undefined) throw new Error(`missing edge ${label}`);
+  return edge;
+};
+
+it('flows parallel layout: routes multiple outcomes targeting the same join outside lane nodes with disconnect controls', async () => {
+  const layout = layoutFlow(SHARED_JOIN_STEPS, 'par');
+  const okEdge = labeledEdge(layout, 'ok');
+  const failEdge = labeledEdge(layout, 'fail');
+  expect([okEdge.sourceFrom, failEdge.sourceFrom]).toEqual(['par', 'par']);
+  expect(okEdge.labelY).not.toBe(failEdge.labelY);
+  expect(insideAnyNode(layout, okEdge.labelX, okEdge.labelY)).toBe(false);
+  expect(insideAnyNode(layout, failEdge.labelX, failEdge.labelY)).toBe(false);
+  const html = await renderDiagram({ name: 'Shared', steps: SHARED_JOIN_STEPS, entry: 'par', readOnly: false });
+  expect(html).toContain('Disconnect ok from par to done');
+  expect(html).toContain('Disconnect fail from par to done');
+});
+
 it('flows animation: highlights lane paths end to end and disables animation under prefers-reduced-motion', async () => {
   const runsMap = new Map<string, FlowRun[]>([['review', [runAt('review')]]]);
   const paths = activeRunPaths(TEMPLATE.steps, TEMPLATE.entry, runsMap);

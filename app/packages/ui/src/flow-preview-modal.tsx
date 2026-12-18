@@ -9,6 +9,7 @@ interface PreviewModalProps {
   error: string | null;
   busy: boolean;
   onClose: () => void;
+  onRetry: () => void;
   onSave: () => void;
 }
 
@@ -32,6 +33,7 @@ export const FlowPreviewBody = ({
   error,
   busy,
   onClose,
+  onRetry,
   onSave,
 }: Omit<PreviewModalProps, 'opened'>): ReactNode => (
   <Stack gap="md">
@@ -57,9 +59,15 @@ export const FlowPreviewBody = ({
       <Button variant="default" onClick={onClose} disabled={busy}>
         {text('ui.feature.cancel')}
       </Button>
-      <Button onClick={onSave} loading={busy} disabled={preview === null}>
-        {text('ui.flows.edit.save')}
-      </Button>
+      {preview === null && error !== null ? (
+        <Button onClick={onRetry} loading={busy}>
+          {text('ui.again')}
+        </Button>
+      ) : (
+        <Button onClick={onSave} loading={busy} disabled={preview === null}>
+          {text('ui.flows.edit.save')}
+        </Button>
+      )}
     </Group>
   </Stack>
 );

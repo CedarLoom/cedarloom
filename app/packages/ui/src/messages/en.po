@@ -2457,7 +2457,7 @@ msgstr "Toggle trigger {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.toggled"
-msgstr "Saved in {scope, select, user {user} local {local} project {project} other {{scope}}} config (effective: {state})."
+msgstr "Saved in {scope, select, user {user} local {local} project {project} other {{scope}}} config (effective: {state, select, on {on} other {off}})."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.test-ok"

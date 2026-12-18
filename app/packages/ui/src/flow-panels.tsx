@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { checksForStep, type FlowCheck, type FlowRun, type FlowStep, stepField, transitionsOf } from './flow-layout.ts';
 import { InboxGates } from './inbox-gates.tsx';
-import { type Answered, dataOf, Failed, refusalText } from './load.tsx';
+import { type Answered, Failed, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
@@ -278,16 +278,6 @@ export const DefinitionPanel = ({
   return <DefinitionEditor formatted={formatted} onApply={onApply} />;
 };
 
-/** Filters a cached journal answer to runs of `templateId` for the template's `Needs you` drawer. */
-export const filteredAnswer = (answered: Answered<RunList>, templateId: string): Answered<RunList> => {
-  const data = dataOf(answered);
-  if (data === null || answered === null || answered === 'unreachable' || 'error' in answered.answer) return answered;
-  return {
-    ...answered,
-    answer: { ...answered.answer, data: { ...data, runs: data.runs.filter((run) => run.template === templateId) } },
-  };
-};
-
 interface DrawerProps {
   client: Api;
   opened: boolean;
@@ -300,7 +290,7 @@ interface DrawerProps {
 export const NeedsYouDrawer = ({ client, opened, onClose, templateId, answered }: DrawerProps): ReactNode => (
   <Drawer opened={opened} onClose={onClose} position="right" size="lg" title={text('ui.flows.needs-you')}>
     {templateId === undefined ? null : (
-      <InboxGates client={client} answered={filteredAnswer(answered, templateId)} keep={() => true} />
+      <InboxGates client={client} answered={answered} keep={() => true} templateId={templateId} />
     )}
   </Drawer>
 );

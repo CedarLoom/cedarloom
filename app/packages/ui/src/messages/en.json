@@ -2393,7 +2393,7 @@
       "Saved in ",
       ["scope", "select", { "user": ["user"], "local": ["local"], "project": ["project"], "other": [["scope"]] }],
       " config (effective: ",
-      ["state"],
+      ["state", "select", { "on": ["on"], "other": ["off"] }],
       ")."
     ],
     "ui.triggers.unsupported": ["Unsupported"],

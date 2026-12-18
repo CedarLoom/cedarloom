@@ -2457,7 +2457,7 @@ msgstr "Auslöser {name} umschalten"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.toggled"
-msgstr "In der {scope, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{scope}-}}Konfiguration gespeichert (wirksam: {state})."
+msgstr "In der {scope, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{scope}-}}Konfiguration gespeichert (wirksam: {state, select, on {an} other {aus}})."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.test-ok"

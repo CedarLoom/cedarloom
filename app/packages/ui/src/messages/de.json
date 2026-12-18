@@ -2551,7 +2551,7 @@
         { "user": ["Benutzer-"], "local": ["lokalen "], "project": ["Projekt-"], "other": [["scope"], "-"] }
       ],
       "Konfiguration gespeichert (wirksam: ",
-      ["state"],
+      ["state", "select", { "on": ["an"], "other": ["aus"] }],
       ")."
     ],
     "ui.triggers.unsupported": ["Nicht unterstützt"],

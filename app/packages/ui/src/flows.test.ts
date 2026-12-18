@@ -3,7 +3,6 @@ import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { api } from './api.ts';
 import { layoutFlow, openGateCount, runsByStep } from './flow-layout.ts';
-import { filteredAnswer } from './flow-panels.tsx';
 import { InboxGates } from './inbox-gates.tsx';
 import { FlowsView } from './flows.tsx';
 import type { components } from './openapi.d.ts';
@@ -214,8 +213,9 @@ describe('flows live', () => {
         () =>
           createElement(InboxGates, {
             client: api(),
-            answered: filteredAnswer(okAnswer(RUNS_UPDATED), 'builtin/default'),
+            answered: okAnswer(RUNS_UPDATED),
             keep: () => true,
+            templateId: 'builtin/default',
           }),
         [],
       );
@@ -226,4 +226,38 @@ describe('flows live', () => {
       unsubscribe();
     }
   });
+});
+
+it('flows needs you: hides an older template gate superseded by a newer gate on another template', async () => {
+  const supersededRuns: RunList = {
+    ...RUNS_UPDATED,
+    runs: [
+      ...RUNS_UPDATED.runs,
+      {
+        runId: 'run-newer-other',
+        repo: 'acme/site',
+        issue: 20,
+        pr: 21,
+        template: 'quick-check',
+        risk: 'critical',
+        step: 'gate',
+        status: 'open',
+        gates: {
+          g: { kind: 'owner', status: 'open', headSha: 'a'.repeat(40), openedAt: '2026-12-19T00:00:00.000Z' },
+        },
+      },
+    ],
+  };
+  const superseded = await renderView(
+    '/flows',
+    () =>
+      createElement(InboxGates, {
+        client: api(),
+        answered: okAnswer(supersededRuns),
+        keep: () => true,
+        templateId: 'builtin/default',
+      }),
+    [],
+  );
+  expect(superseded).not.toContain('acme/site#21');
 });

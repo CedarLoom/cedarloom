@@ -67,6 +67,8 @@ const sanitizeRefusal = (refusal: Refusal, tempFile: string, tempDir: string): R
   return { code: refusal.code, params: next };
 };
 
+const DEFAULT_STEP_SKILL = 'workflow';
+
 // Writes the draft template JSON to a private temp file outside any repository, runs `use`, and removes the folder.
 const withDraftFile = async <T>(
   template: Record<string, unknown>,
@@ -76,14 +78,15 @@ const withDraftFile = async <T>(
   if (Buffer.byteLength(serialized, 'utf8') > MAX_FLOW_BYTES) {
     return { ok: false, refusal: { code: 'flow.size', params: { max: MAX_FLOW_BYTES } } };
   }
-  const dir = await realpath(await mkdtemp(join(tmpdir(), 'cedarloom-flow-')));
-  const file = join(dir, 'draft.flow.json');
+  const created = await mkdtemp(join(tmpdir(), 'cedarloom-flow-'));
   try {
+    const dir = await realpath(created);
+    const file = join(dir, 'draft.flow.json');
     await writeFile(file, serialized, { encoding: 'utf8', mode: 0o600 });
     const done = await use(file, dir);
     return done.ok ? done : { ok: false, refusal: sanitizeRefusal(done.refusal, file, dir) };
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(created, { recursive: true, force: true });
   }
 };
 
@@ -142,7 +145,17 @@ export const flowList = async (exec: Exec): Promise<Opened<FlowList>> => {
 export const flowCatalog = (exec: Exec): Promise<Opened<FlowCatalog>> =>
   whole(exec, 'cedarloom', ['flow', 'catalog', '--json'], FlowCatalog);
 
-/** Reads a flow template and its resolved agent skills; a failed resolve keeps the template editable with `resolveError`. */
+const matchesResolved = (shown: FlowShow, resolved: FlowResolve): boolean => {
+  if (resolved.id !== shown.id) return false;
+  const agents = new Map(
+    shown.template.steps
+      .filter((s) => s.kind === 'agent')
+      .map((s) => [s.id, typeof s['skill'] === 'string' ? s['skill'] : DEFAULT_STEP_SKILL]),
+  );
+  return resolved.steps.every((r) => agents.get(r.step) === r.skill);
+};
+
+/** Reads a flow template and its resolved agent skills; a failed or mismatched resolve keeps the template editable. */
 export const flowShow = async (exec: Exec, id: string): Promise<Opened<FlowShowResult>> => {
   const shown = await whole(exec, 'cedarloom', ['flow', 'show', id, '--json'], FlowShow);
   if (!shown.ok) {
@@ -158,7 +171,8 @@ export const flowShow = async (exec: Exec, id: string): Promise<Opened<FlowShowR
   }
   const resolved = await whole(exec, 'cedarloom', ['flow', 'resolve', id, '--json'], FlowResolve);
   if (!resolved.ok) return { ok: true, value: { ...shown.value, resolvedSteps: null, resolveError: resolved.refusal } };
-  return { ok: true, value: { ...shown.value, resolvedSteps: resolved.value.steps, resolveError: null } };
+  const resolvedSteps = matchesResolved(shown.value, resolved.value) ? resolved.value.steps : null;
+  return { ok: true, value: { ...shown.value, resolvedSteps, resolveError: null } };
 };
 
 /** Validates a draft flow template through `cedarloom flow validate --json`. */

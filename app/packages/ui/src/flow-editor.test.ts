@@ -259,6 +259,7 @@ describe('flows save', () => {
           error: conflict.ok ? null : conflict.error,
           busy: false,
           onClose: () => {},
+          onRetry: () => {},
           onSave: () => {},
         }),
       [],
@@ -268,4 +269,22 @@ describe('flows save', () => {
     expect(bodyHtml).toContain('build');
     expect(bodyHtml).toContain('role="alert"');
   });
+});
+
+it('flows save: renders Try again when preview fails', async () => {
+  const retryHtml = await renderView(
+    '/flows',
+    () =>
+      createElement(FlowPreviewBody, {
+        preview: null,
+        error: 'network down',
+        busy: false,
+        onClose: () => {},
+        onRetry: () => {},
+        onSave: () => {},
+      }),
+    [],
+  );
+  expect(retryHtml).toContain('Try again');
+  expect(retryHtml).toContain('network down');
 });

@@ -177,6 +177,24 @@ describe('flows read routes', () => {
   });
 });
 
+it('flows show: drops resolvedSteps when resolve returns a skill that disagrees with the shown snapshot', async () => {
+  const { send } = await start((args) => {
+    const key = args.join(' ');
+    if (key === 'flow show builtin/default --json') return ok(SHOWN);
+    if (key === 'flow resolve builtin/default --json') {
+      return ok({
+        id: 'builtin/default',
+        steps: [{ step: 'build', skill: 'tdd', layer: 'core', path: '/p/tdd.md', sha256: HASH_S }],
+      });
+    }
+    return null;
+  });
+  const [status, body] = await send('GET', '/api/flows/show?id=builtin/default');
+  expect(status).toBe(200);
+  expect(body.resolvedSteps).toBeNull();
+  expect(body.resolveError).toBeNull();
+});
+
 const writeHandler =
   (seenFiles: string[], onWatch: () => void) =>
   (args: readonly string[]): Executed | null => {
