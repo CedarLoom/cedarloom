@@ -45,6 +45,9 @@
               "clock"
             ]
           },
+          "state": {
+            "type": "boolean"
+          },
           "description": {
             "type": "string"
           },
@@ -54,7 +57,8 @@
               "type": "object",
               "properties": {
                 "key": {
-                  "type": "string"
+                  "type": "string",
+                  "pattern": "^[a-z]{1,32}$"
                 },
                 "required": {
                   "type": "boolean"
@@ -63,8 +67,17 @@
                   "type": "string",
                   "enum": [
                     "labels",
-                    "branches"
+                    "branches",
+                    "logins",
+                    "names",
+                    "query"
                   ]
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               },
               "required": [
@@ -88,6 +101,7 @@
           "name",
           "category",
           "capability",
+          "state",
           "description",
           "filter",
           "supported",

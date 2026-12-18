@@ -7,6 +7,8 @@ import type { components } from './openapi.d.ts';
 export type TriggerList = components['schemas']['TriggerList'];
 export type TriggerRow = TriggerList['triggers'][number];
 export type TriggerPutBody = components['schemas']['TriggerPutBody'];
+export type TriggerPreviewBody = components['schemas']['TriggerPreviewBody'];
+export type TriggerPreview = components['schemas']['TriggerPreview'];
 export type TriggerTestResult = components['schemas']['TriggerTestResult'];
 export type TriggerEvent = components['schemas']['TriggerEvents']['events'][number];
 export type TriggerRunResult = components['schemas']['TriggerRunResult'];
@@ -311,3 +313,13 @@ export const saveTrigger = (
   body: TriggerPutBody,
 ): Promise<CallResult<TriggerList>> =>
   callTrigger(client.PUT('/api/triggers/{name}', { params: triggerParams(name, clone), body }));
+
+/** The draft as `POST /api/triggers/preview` takes it: a full definition, whatever its name; null for a project override, a default
+ * trigger, or a draft not yet complete. */
+export const previewBody = (draft: TriggerDraft): TriggerPreviewBody | null => {
+  if (draft.builtin || draft.scope === 'project') return null;
+  const built = buildPutBody({ ...draft, name: 'preview', scope: 'user' });
+  if (!built.ok || !('trigger' in built.body)) return null;
+  const { scope: _, ...definition } = built.body;
+  return definition;
+};

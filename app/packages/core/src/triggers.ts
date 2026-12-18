@@ -176,20 +176,26 @@ export const TriggerToggleBody = z.strictObject({
 });
 export type TriggerToggleBody = z.infer<typeof TriggerToggleBody>;
 
+// A trigger's full definition, as one `flow.triggers` entry holds it.
+const TriggerDefinition = z.strictObject({
+  enabled: z.boolean(),
+  trigger: TriggerKind,
+  template: TemplateId,
+  step: StepId.optional(),
+  at: TriggerAt.optional(),
+  filter: TriggerFilterInput.optional(),
+  activeHours: ActiveHours.optional(),
+  timezone: Timezone.optional(),
+  maxRunsPerWindow: RunWindow.optional(),
+});
+
+/** Request body for `POST /api/triggers/preview`: the draft trigger `cedarloom triggers preview` dry-runs. */
+export const TriggerPreviewBody = TriggerDefinition;
+export type TriggerPreviewBody = z.infer<typeof TriggerPreviewBody>;
+
 /** Request body for `PUT /api/triggers/:name`: full definition in user/local scope, narrowing override in project scope. */
 export const TriggerPutBody = z.union([
-  z.strictObject({
-    scope: z.enum(['user', 'local']),
-    enabled: z.boolean(),
-    trigger: TriggerKind,
-    template: TemplateId,
-    step: StepId.optional(),
-    at: TriggerAt.optional(),
-    filter: TriggerFilterInput.optional(),
-    activeHours: ActiveHours.optional(),
-    timezone: Timezone.optional(),
-    maxRunsPerWindow: RunWindow.optional(),
-  }),
+  TriggerDefinition.extend({ scope: z.enum(['user', 'local']) }),
   // A default trigger's override at user or local scope: its switch and hours alone (plugins/cedarloom/core/triggers.mts).
   z.strictObject({
     scope: z.enum(['user', 'local']),

@@ -88,6 +88,8 @@ import {
   TriggerDisabled,
   TriggerEnabled,
   TriggerEvents,
+  TriggerPreview,
+  TriggerPreviewBody,
   TriggerList,
   TriggerNameParam,
   TriggerPutBody,
@@ -152,6 +154,7 @@ import {
   triggerRemove,
   triggerRun,
   triggersEvents,
+  triggersPreview,
   triggersList,
   triggerTest,
   choicesMade,
@@ -285,6 +288,8 @@ const BODIES = {
   extensionConfirm: ExtensionConfirm.meta({ id: 'ExtensionConfirm' }),
   triggerList: TriggerList.meta({ id: 'TriggerList' }),
   triggerEvents: TriggerEvents.meta({ id: 'TriggerEvents' }),
+  triggerPreview: TriggerPreview.meta({ id: 'TriggerPreview' }),
+  triggerPreviewBody: TriggerPreviewBody.meta({ id: 'TriggerPreviewBody' }),
   triggerEnabled: TriggerEnabled.meta({ id: 'TriggerEnabled' }),
   triggerDisabled: TriggerDisabled.meta({ id: 'TriggerDisabled' }),
   triggerTest: TriggerTestResult.meta({ id: 'TriggerTestResult' }),
@@ -591,7 +596,7 @@ const maskUserEvents = (clone: string | undefined, done: Opened<TriggerEvents>):
     ? done
     : { ok: true, value: { ...done.value, repo: null, labels: null, labelsError: null } };
 
-const missingCloneRefusal = (action: 'test' | 'run', name: string): Opened<never> => ({
+const missingCloneRefusal = (action: 'test' | 'run' | 'preview', name: string): Opened<never> => ({
   ok: false,
   refusal: {
     code: 'trigger.refused',
@@ -604,10 +609,32 @@ const triggerInClone =
   <T>(
     listed: Listed,
     clone: string | undefined,
-    target: { action: 'test' | 'run'; name: string },
+    target: { action: 'test' | 'run' | 'preview'; name: string },
     use: (e: Exec) => Promise<Opened<T>>,
   ) =>
     clone === undefined ? Promise.resolve(missingCloneRefusal(target.action, target.name)) : run(listed, clone, use);
+
+// POST /api/triggers/preview: a draft's matches in a watched clone, as a dry run.
+const triggerPreviewRoute = (
+  app: FastifyInstance,
+  version: string,
+  lists: ReturnType<typeof watchLists>,
+  run: ReturnType<typeof triggerRunner>,
+): void => {
+  const { answer } = replies(version);
+  const inWatched = triggerInClone(run);
+  const route = cloneWrite(BODIES.triggerPreviewBody, BODIES.triggerPreview);
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .post('/api/triggers/preview', route, async ({ query, body }, reply) =>
+      answer(
+        reply,
+        await inWatched(lists.read, query.clone, { action: 'preview', name: 'preview' }, (e) =>
+          triggersPreview(e, body),
+        ),
+      ),
+    );
+};
 
 const triggerActionRoutes = (
   app: FastifyInstance,
@@ -651,7 +678,8 @@ const triggerActionRoutes = (
   );
 };
 
-// GET /api/triggers and /api/triggers/events, POST /api/triggers/:name/{enable,disable,remove,test,run}, PUT /api/triggers/:name.
+// GET /api/triggers and /api/triggers/events, POST /api/triggers/preview and /api/triggers/:name/{enable,disable,remove,test,run},
+// PUT /api/triggers/:name.
 const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -699,6 +727,7 @@ const triggerRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType
     ),
   );
   triggerActionRoutes(app, machine.version, lists, run);
+  triggerPreviewRoute(app, machine.version, lists, run);
 };
 
 // GET /api/features: each feature switch and its state. POST /api/features/switch: turns one on or off in a config scope.

@@ -1,6 +1,7 @@
 import { Button, Collapse, Group, MultiSelect, Select, Stack, TagsInput, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { language, text } from './message.ts';
+import type { MessagePlaceholders } from './messages/catalog.ts';
 import type { TriggerDraft, TriggerEvent } from './trigger-draft.ts';
 import {
   HOUR_STEPS,
@@ -108,34 +109,62 @@ export const TimezoneField = ({ draft, busy, patch }: FieldProps): ReactNode => 
   />
 );
 
-/** One field per filter field the event declares: a pick from the names `optionsOf` lists for it, else free names. */
-export const FilterFields = ({
+type Filter = TriggerEvent['filter'][number];
+
+// The label of each filter key the catalog declares; a key without one shows as itself.
+const FILTER_LABELS: Record<string, keyof MessagePlaceholders> = {
+  labels: 'ui.triggers.field.labels',
+  branches: 'ui.triggers.field.branches',
+  authors: 'ui.triggers.field.authors',
+  assignees: 'ui.triggers.field.assignees',
+  reviewers: 'ui.triggers.field.reviewers',
+  states: 'ui.triggers.field.states',
+  workflows: 'ui.triggers.field.workflows',
+  conclusions: 'ui.triggers.field.conclusions',
+  query: 'ui.triggers.field.query',
+};
+
+const FilterField = ({
   draft,
   busy,
   patch,
+  field,
+  options,
+}: FieldProps & { field: Filter; options: readonly string[] | null }): ReactNode => {
+  const value = draft.filter[field.key] ?? [];
+  const set = (names: string[]) => patch({ filter: { ...draft.filter, [field.key]: names } });
+  const id = FILTER_LABELS[field.key];
+  const common = {
+    name: field.key,
+    label: id === undefined ? field.key : text(id),
+    required: field.required,
+    disabled: busy,
+  };
+  // A query is one search, not a list of names.
+  if (field.values === 'query') {
+    return (
+      <TextInput
+        {...common}
+        description={text('ui.triggers.field.query-hint')}
+        value={value[0] ?? ''}
+        onChange={(e) => set(e.currentTarget.value === '' ? [] : [e.currentTarget.value])}
+      />
+    );
+  }
+  return options !== null ? (
+    <MultiSelect {...common} value={value} onChange={set} data={[...new Set([...options, ...value])]} searchable />
+  ) : (
+    <TagsInput {...common} value={value} onChange={set} description={text('ui.triggers.field.names-hint')} />
+  );
+};
+
+/** One field per filter field the event declares: a pick from the names `optionsOf` lists for it, else free names. */
+export const FilterFields = ({
   event,
   optionsOf,
-}: FieldProps & {
-  event: TriggerEvent;
-  optionsOf: (key: string, values: string) => readonly string[] | null;
-}): ReactNode =>
-  event.filter.map((field) => {
-    const value = draft.filter[field.key] ?? [];
-    const common = {
-      name: field.key,
-      label: text(field.values === 'labels' ? 'ui.triggers.field.labels' : 'ui.triggers.field.branches'),
-      value,
-      required: field.required,
-      disabled: busy,
-      onChange: (names: string[]) => patch({ filter: { ...draft.filter, [field.key]: names } }),
-    };
-    const options = optionsOf(field.key, field.values);
-    return options !== null ? (
-      <MultiSelect key={field.key} {...common} data={[...new Set([...options, ...value])]} searchable />
-    ) : (
-      <TagsInput key={field.key} {...common} description={text('ui.triggers.field.names-hint')} />
-    );
-  });
+  ...fields
+}: FieldProps & { event: TriggerEvent; optionsOf: (field: Filter) => readonly string[] | null }): ReactNode =>
+  event.filter.map((field) => <FilterField key={field.key} {...fields} field={field} options={optionsOf(field)} />);
 
 /** The hours a trigger may fire in, the one field a default trigger takes beside its switch. */
 export const ActiveHoursField = ({ draft, busy, patch }: FieldProps): ReactNode => (

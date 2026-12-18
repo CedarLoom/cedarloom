@@ -440,12 +440,19 @@
                 "at": { "type": "string", "description": "A later or rarer schedule time than the user or local config names." },
                 "filter": {
                   "type": "object",
-                  "description": "Narrower event filters for issue.labeled or pr.merged.",
+                  "description": "Narrower event filters: only the fields the trigger's event declares in the event catalog (cedarloom triggers events), each list the trigger's own with names dropped, or a list where it has none.",
                   "additionalProperties": false,
                   "patternProperties": { "^//": {} },
                   "properties": {
-                    "labels": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Issue labels that match issue.labeled events." },
-                    "branches": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Target branch names that match pr.merged events." }
+                    "labels": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Label names an issue or pull request carries." },
+                    "branches": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Branch names: a pull request's base branch, a run's or a pushed branch." },
+                    "authors": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Logins of the author of an issue, pull request or comment." },
+                    "assignees": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Logins an issue is assigned to." },
+                    "reviewers": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Logins a review is requested from." },
+                    "states": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "Review states: approved, changes-requested, commented." },
+                    "workflows": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "CI workflow names." },
+                    "conclusions": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "CI run conclusions, as success, failure or timed-out." },
+                    "query": { "type": "array", "minItems": 1, "maxItems": 50, "uniqueItems": true, "items": { "type": "string" }, "description": "One search in the issue provider's syntax." }
                   }
                 },
                 "activeHours": { "type": "string", "description": "A time window (HH:MM-HH:MM), in the trigger's timezone, inside the owner's window." },

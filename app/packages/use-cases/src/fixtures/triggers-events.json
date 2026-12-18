@@ -6,9 +6,31 @@
   },
   "events": [
     {
+      "name": "issue.opened",
+      "category": "issues",
+      "capability": "issues",
+      "state": false,
+      "description": "An issue is opened, carrying one of the labels and by one of the authors where they are set.",
+      "filter": [
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        },
+        {
+          "key": "authors",
+          "required": false,
+          "values": "logins"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
       "name": "issue.labeled",
       "category": "issues",
       "capability": "issues",
+      "state": true,
       "description": "An issue carries one of the labels: when the label is added, or already when the trigger is switched on.",
       "filter": [
         {
@@ -21,9 +43,259 @@
       "unsupportedReason": null
     },
     {
+      "name": "issue.unlabeled",
+      "category": "issues",
+      "capability": "issues",
+      "state": false,
+      "description": "One of the labels is removed from an issue.",
+      "filter": [
+        {
+          "key": "labels",
+          "required": true,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "issue.assigned",
+      "category": "issues",
+      "capability": "issues",
+      "state": false,
+      "description": "An issue is assigned, to one of the assignees and carrying one of the labels where they are set.",
+      "filter": [
+        {
+          "key": "assignees",
+          "required": false,
+          "values": "logins"
+        },
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "issue.commented",
+      "category": "issues",
+      "capability": "issues",
+      "state": false,
+      "description": "Someone comments on an issue, one of the authors where they are set.",
+      "filter": [
+        {
+          "key": "authors",
+          "required": false,
+          "values": "logins"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "issue.closed",
+      "category": "issues",
+      "capability": "issues",
+      "state": false,
+      "description": "An issue is closed, carrying one of the labels where they are set.",
+      "filter": [
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "issue.reopened",
+      "category": "issues",
+      "capability": "issues",
+      "state": false,
+      "description": "An issue is reopened, carrying one of the labels where they are set.",
+      "filter": [
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "issue.matched",
+      "category": "issues",
+      "capability": "issues",
+      "state": true,
+      "description": "An open issue matches the query, in the issue provider's search syntax: when it comes to match, or already when the trigger is switched on.",
+      "filter": [
+        {
+          "key": "query",
+          "required": true,
+          "values": "query"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "pr.opened",
+      "category": "pull-requests",
+      "capability": "repository",
+      "state": false,
+      "description": "A pull request is opened, into one of the branches, carrying one of the labels and by one of the authors where they are set.",
+      "filter": [
+        {
+          "key": "branches",
+          "required": false,
+          "values": "branches"
+        },
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        },
+        {
+          "key": "authors",
+          "required": false,
+          "values": "logins"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "pr.ready",
+      "category": "pull-requests",
+      "capability": "repository",
+      "state": false,
+      "description": "A draft pull request is marked ready for review, carrying one of the labels where they are set.",
+      "filter": [
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "pr.review-requested",
+      "category": "pull-requests",
+      "capability": "repository",
+      "state": false,
+      "description": "A review is requested on a pull request, from one of the reviewers and carrying one of the labels where they are set.",
+      "filter": [
+        {
+          "key": "reviewers",
+          "required": false,
+          "values": "logins"
+        },
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "pr.reviewed",
+      "category": "pull-requests",
+      "capability": "repository",
+      "state": false,
+      "description": "A pull request gets a review, into one of the branches and in one of the states where they are set.",
+      "filter": [
+        {
+          "key": "branches",
+          "required": false,
+          "values": "branches"
+        },
+        {
+          "key": "states",
+          "required": false,
+          "values": "names",
+          "options": ["approved", "changes-requested", "commented"]
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "pr.checks-failed",
+      "category": "pull-requests",
+      "capability": "repository",
+      "state": true,
+      "description": "A check of an open pull request's head fails, into one of the branches and carrying one of the labels where they are set.",
+      "filter": [
+        {
+          "key": "branches",
+          "required": false,
+          "values": "branches"
+        },
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "pr.checks-passed",
+      "category": "pull-requests",
+      "capability": "repository",
+      "state": true,
+      "description": "Every check of an open pull request's head passes, into one of the branches and carrying one of the labels where they are set.",
+      "filter": [
+        {
+          "key": "branches",
+          "required": false,
+          "values": "branches"
+        },
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "pr.conflicted",
+      "category": "pull-requests",
+      "capability": "repository",
+      "state": true,
+      "description": "An open pull request's head conflicts with its base, into one of the branches and carrying one of the labels where they are set.",
+      "filter": [
+        {
+          "key": "branches",
+          "required": false,
+          "values": "branches"
+        },
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
       "name": "pr.merged",
       "category": "pull-requests",
       "capability": "repository",
+      "state": false,
       "description": "A pull request is merged, into one of the branches and carrying one of the labels where they are set.",
       "filter": [
         {
@@ -41,9 +313,94 @@
       "unsupportedReason": null
     },
     {
+      "name": "pr.closed",
+      "category": "pull-requests",
+      "capability": "repository",
+      "state": false,
+      "description": "A pull request is closed without a merge, into one of the branches and carrying one of the labels where they are set.",
+      "filter": [
+        {
+          "key": "branches",
+          "required": false,
+          "values": "branches"
+        },
+        {
+          "key": "labels",
+          "required": false,
+          "values": "labels"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "release.published",
+      "category": "releases",
+      "capability": "repository",
+      "state": false,
+      "description": "A release is published.",
+      "filter": [],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "workflow.completed",
+      "category": "ci",
+      "capability": "repository",
+      "state": false,
+      "description": "A CI workflow run completes, of one of the workflows, on one of the branches and with one of the conclusions where they are set.",
+      "filter": [
+        {
+          "key": "workflows",
+          "required": false,
+          "values": "names"
+        },
+        {
+          "key": "branches",
+          "required": false,
+          "values": "branches"
+        },
+        {
+          "key": "conclusions",
+          "required": false,
+          "values": "names",
+          "options": [
+            "success",
+            "failure",
+            "cancelled",
+            "timed-out",
+            "action-required",
+            "neutral",
+            "skipped",
+            "stale",
+            "startup-failure"
+          ]
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
+      "name": "branch.pushed",
+      "category": "code",
+      "capability": "repository",
+      "state": false,
+      "description": "One of the branches gets a new head commit.",
+      "filter": [
+        {
+          "key": "branches",
+          "required": true,
+          "values": "branches"
+        }
+      ],
+      "supported": true,
+      "unsupportedReason": null
+    },
+    {
       "name": "schedule",
       "category": "schedule",
       "capability": "clock",
+      "state": false,
       "description": "A time comes, as at names it: every few hours, every day, on weekdays, on a weekday, every 2 weeks or on a day of the month.",
       "filter": [],
       "supported": true,

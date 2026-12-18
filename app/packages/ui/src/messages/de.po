@@ -2713,6 +2713,66 @@ msgid "ui.triggers.field.branches"
 msgstr "Branches"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.field.authors"
+msgstr "Autoren"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.assignees"
+msgstr "Zuständige"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.reviewers"
+msgstr "Reviewer"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.states"
+msgstr "Review-Status"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.workflows"
+msgstr "Workflows"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.conclusions"
+msgstr "Ergebnisse"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.query"
+msgstr "Suche"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.query-hint"
+msgstr "Eine Suche in der Syntax des Issue-Trackers, etwa is:open label:bug."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.title"
+msgstr "Vorschau"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.state"
+msgstr "Treffer jetzt: {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.since"
+msgstr "Treffer der letzten 7 Tage: {count}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.next"
+msgstr "Nächster Lauf: {at}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.more"
+msgstr "und {count} weitere"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.clone"
+msgstr "Wählen Sie einen überwachten Repository-Klon, um zu sehen, was dieser Auslöser träfe."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.incomplete"
+msgstr "Vervollständigen Sie das Ereignis und seine Felder, um zu sehen, was dieser Auslöser träfe."
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.window"
 msgstr "Ratenlimit"
 

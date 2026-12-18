@@ -14,6 +14,7 @@ import {
   ScheduleFields,
   TimezoneField,
 } from './trigger-fields.tsx';
+import { TriggerPreviewPanel } from './trigger-preview.tsx';
 
 /** A check of the draft that failed, on the field it belongs to. */
 export type FieldError = { field: DraftField; message: string };
@@ -253,11 +254,12 @@ const DefinitionFields = ({
 };
 
 // The names a filter field picks from: a project override only drops names from a list its trigger has; label fields pick
-// from the repository's labels; other fields take free names.
+// from the repository's labels, a field with a closed set from that set; other fields take free names.
 const optionsFor =
   (base: TriggerRow | null, labels: readonly string[] | null) =>
-  (key: string, values: string): readonly string[] | null =>
-    Object.entries(base?.filter ?? {}).find(([k]) => k === key)?.[1] ?? (values === 'labels' ? labels : null);
+  ({ key, values, options }: TriggerEvent['filter'][number]): readonly string[] | null =>
+    Object.entries(base?.filter ?? {}).find(([k]) => k === key)?.[1] ??
+    (values === 'labels' ? labels : (options ?? null));
 
 // The catalog's events, the one the draft names and whether the clock fires it, and the repository's labels.
 const chosen = (catalog: { events: TriggerEvent[]; labels: string[] | null } | null, trigger: string) => {
@@ -285,7 +287,8 @@ const FormHead = ({
   </>
 );
 
-/** The form's fields: who and where, then for a definition the event and flow, then what the event declares, then limits. */
+/** The form's fields: who and where, then for a definition the event and flow, then what the event declares, then limits, then
+ * what the draft would match. */
 const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => {
   const { draft, busy, error, onChange } = props;
   const fields = { draft, busy, patch: (update: Partial<TriggerDraft>) => onChange({ ...draft, ...update }) };
@@ -308,6 +311,7 @@ const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode 
         error={errorOn(error, 'limits')}
         withTimezone={!clock && !isProject}
       />
+      <TriggerPreviewPanel client={props.client} clone={props.clone} draft={draft} />
       {error?.field === 'form' && <Failed message={error.message} focus />}
     </Stack>
   );

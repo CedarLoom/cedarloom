@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/triggers-preview.schema.json",
+  "title": "cedarloom triggers preview --json",
+  "type": "object",
+  "properties": {
+    "repo": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "trigger": {
+      "type": "string",
+      "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$"
+    },
+    "state": {
+      "type": "boolean"
+    },
+    "since": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "matches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "issue",
+                  "pull-request",
+                  "release",
+                  "run",
+                  "branch"
+                ]
+              },
+              "number": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "number",
+              "title",
+              "url"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "at",
+          "subject"
+        ]
+      }
+    },
+    "nextDue": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "repo",
+    "trigger",
+    "state",
+    "since",
+    "matches",
+    "nextDue"
+  ]
+}

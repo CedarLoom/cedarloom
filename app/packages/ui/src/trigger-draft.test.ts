@@ -9,6 +9,7 @@ const event = (name: string, capability: TriggerEvent['capability'], filter: Tri
   name,
   category: 'x',
   capability,
+  state: false,
   description: '',
   filter,
   supported: true,
@@ -32,7 +33,7 @@ it('the form renders each event its declared filter fields and no other', async 
           busy: false,
           patch: () => undefined,
           event: e,
-          optionsOf: (_key: string, values: string) => (values === 'labels' ? labels : null),
+          optionsOf: ({ values }) => (values === 'labels' ? labels : null),
         }),
       [],
     );
