@@ -4,7 +4,7 @@ import { failed } from './cedarloom.ts';
 import type { Spawn, Spawned } from './command-runner.ts';
 import type { Opened } from './store.ts';
 
-// The runs kept: past it, the oldest ended run goes.
+// The runs kept: past it, the oldest ended run goes, and while this many still run a start is refused.
 const KEPT = 20;
 
 // A stdout line of `ext run` on a long-running action: progress, a question, or its checked output, last.
@@ -29,21 +29,27 @@ const unknown = (run: string): Opened<ExtensionRunState> => ({
   refusal: { code: 'extension.run-unknown', params: { run } },
 });
 
+type Run = { state: ExtensionRunState; child: Spawned; stopped: boolean };
+
 // Reads a run's lines until `ext run` ends; a line of another shape is left out, and the exit says why a run failed.
-const follow = async (state: ExtensionRunState, child: Spawned, args: readonly string[]): Promise<void> => {
+const follow = async (run: Run, args: readonly string[]): Promise<void> => {
+  const { state, child } = run;
   for await (const text of child.lines) {
     const line = Line.safeParse(text);
     if (!line.success) continue;
     if ('output' in line.data) state.output = JSON.stringify(line.data.output, null, 2);
     else {
       state.lines.push(line.data);
-      state.asking = 'ask' in line.data;
+      // A progress line does not answer a question: only a reply clears it.
+      if ('ask' in line.data) state.asking = true;
     }
   }
   const done = await child.exited;
-  if (done.exitCode !== 0) state.refusal = failed('cedarloom', args, done).refusal;
+  const command = ['cedarloom', ...args].join(' ');
+  if (run.stopped) state.refusal = { code: 'command.stopped', params: { command } };
+  else if (done.exitCode !== 0) state.refusal = failed('cedarloom', args, done).refusal;
   else if (state.output === undefined)
-    state.refusal = { code: 'command.unreadable', params: { command: ['cedarloom', ...args].join(' ') } };
+    state.refusal = { code: 'command.unreadable', params: { command } };
   state.asking = false;
   state.ended = true;
 };
@@ -53,19 +59,21 @@ const follow = async (state: ExtensionRunState, child: Spawned, args: readonly s
  * waits for and its stop. `spawn` starts `cedarloom`, and `newId` names a run.
  */
 export const extensionRuns = (spawn: Spawn, newId: () => string) => {
-  const runs = new Map<string, { state: ExtensionRunState; child: Spawned }>();
+  const runs = new Map<string, Run>();
   return {
     /** Starts `cedarloom ext run` with args and answers the new run, its first lines read as they come. */
     start: (args: readonly string[]): Opened<ExtensionRunState> => {
+      if ([...runs.values()].filter((one) => !one.state.ended).length >= KEPT)
+        return { ok: false, refusal: { code: 'extension.runs-busy', params: { limit: KEPT } } };
       const command = ['ext', 'run', ...args, '--json'];
       const child = spawn('cedarloom', command);
       if (child === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
-      const state: ExtensionRunState = { run: newId(), lines: [], asking: false, ended: false };
-      runs.set(state.run, { state, child });
-      const over = [...runs.values()].filter((one) => one.state.ended).slice(0, Math.max(0, runs.size - KEPT));
-      for (const one of over) runs.delete(one.state.run);
-      void follow(state, child, command);
-      return { ok: true, value: state };
+      const one: Run = { state: { run: newId(), lines: [], asking: false, ended: false }, child, stopped: false };
+      runs.set(one.state.run, one);
+      const over = [...runs.values()].filter((kept) => kept.state.ended).slice(0, Math.max(0, runs.size - KEPT));
+      for (const kept of over) runs.delete(kept.state.run);
+      void follow(one, command);
+      return { ok: true, value: one.state };
     },
     /** A run as it stands. */
     read: (run: string): Opened<ExtensionRunState> => {
@@ -85,8 +93,13 @@ export const extensionRuns = (spawn: Spawn, newId: () => string) => {
     stop: (run: string): Opened<ExtensionRunState> => {
       const found = runs.get(run);
       if (found === undefined) return unknown(run);
+      if (!found.state.ended) found.stopped = true;
       found.child.stop();
       return { ok: true, value: found.state };
+    },
+    /** Stops every run still going, so none outlives the app. */
+    close: (): void => {
+      for (const one of runs.values()) if (!one.state.ended) one.child.stop();
     },
   };
 };

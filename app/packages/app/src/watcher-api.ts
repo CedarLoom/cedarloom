@@ -692,6 +692,8 @@ const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Mach
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const runs = extensionRuns(spawn, randomUUID);
+  // A run must not outlive the app: its close, on a stop or a self-restart, stops every run still going.
+  app.addHook('onClose', async () => runs.close());
   const state = { 200: BODIES.extensionRunState, ...ERRORS };
   const start = { schema: { params: ExtensionActionPath, body: BODIES.extensionRun, response: state } };
   routes.post('/api/extensions/:id/actions/:action/runs', start, async ({ params, body }, reply) =>

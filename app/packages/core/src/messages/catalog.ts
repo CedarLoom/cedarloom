@@ -66,6 +66,7 @@ export const MESSAGE_IDS = [
   'extension.not-installed',
   'extension.run-not-asking',
   'extension.run-unknown',
+  'extension.runs-busy',
   'extension.setting-unknown',
   'extension.unapproved',
   'extension.unknown',
@@ -175,6 +176,7 @@ export interface MessagePlaceholders {
   'extension.not-installed': 'id';
   'extension.run-not-asking': 'run';
   'extension.run-unknown': 'run';
+  'extension.runs-busy': 'limit';
   'extension.setting-unknown': 'id' | 'setting';
   'extension.unapproved': 'id';
   'extension.unknown': 'id' | 'view';

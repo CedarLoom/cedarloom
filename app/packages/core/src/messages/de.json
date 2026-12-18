@@ -369,6 +369,10 @@
       ["run"],
       " einer Erweiterungsaktion ist bekannt: Die App behält nur ihre letzten Läufe und keinen aus der Zeit vor ihrem Start."
     ],
+    "extension.runs-busy": [
+      ["limit"],
+      " Erweiterungsläufe laufen noch, daher startet kein weiterer, bis einer endet oder gestoppt wird."
+    ],
     "extension.setting-unknown": [
       "Keine installierte Erweiterung ",
       ["id"],

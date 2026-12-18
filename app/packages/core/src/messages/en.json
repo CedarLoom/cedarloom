@@ -321,6 +321,10 @@
       ["run"],
       " of an extension action is known: the app keeps only its latest runs, and none from before it started."
     ],
+    "extension.runs-busy": [
+      ["limit"],
+      " extension runs are still going, so no other starts until one ends or is stopped."
+    ],
     "extension.setting-unknown": [
       "No installed extension ",
       ["id"],

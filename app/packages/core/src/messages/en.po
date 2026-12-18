@@ -264,6 +264,10 @@ msgid "extension.action-short"
 msgstr "The action {action} of extension {id} declares no timeout, so it runs as one call, not as a run."
 
 #. js-lingui-explicit-id
+msgid "extension.runs-busy"
+msgstr "{limit} extension runs are still going, so no other starts until one ends or is stopped."
+
+#. js-lingui-explicit-id
 msgid "extension.run-unknown"
 msgstr "No run {run} of an extension action is known: the app keeps only its latest runs, and none from before it started."
 

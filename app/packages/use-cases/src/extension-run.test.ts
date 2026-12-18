@@ -1,3 +1,5 @@
+import { createInterface } from 'node:readline';
+import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { extensionAction, extensionRunStart } from './cedarloom.ts';
 import type { Exec, Spawned } from './command-runner.ts';
@@ -22,26 +24,21 @@ const exec: Exec = async (command, args) => {
   return { exitCode: 0, stdout: LIST, stderr: '' };
 };
 
-// A cedarloom ext run the test drives: say prints a line, end exits it; it records the args, the lines written and stops.
+// A cedarloom ext run the test drives: say prints a line, end exits it, and a stop exits it as SIGTERM does; it records the
+// args and the lines written.
 const driven = () => {
-  const queued: string[] = [];
-  let wake = (): void => undefined;
-  let closed: { exitCode: number; stderr: string } | null = null;
-  let exit = (_: { exitCode: number; stderr: string }): void => undefined;
-  const seen = { args: [] as readonly string[], written: [] as string[], stops: 0 };
-  async function* lines(): AsyncGenerator<string> {
-    for (;;) {
-      const next = queued.shift();
-      if (next !== undefined) yield next;
-      else if (closed !== null) return;
-      else await new Promise<void>((go) => (wake = go));
-    }
-  }
+  const stdout = new PassThrough();
+  const exited = Promise.withResolvers<{ exitCode: number; stderr: string }>();
+  const seen = { args: [] as readonly string[], written: [] as string[] };
+  const end = (exitCode: number, stderr = ''): void => {
+    stdout.end();
+    exited.resolve({ exitCode, stderr });
+  };
   const child: Spawned = {
-    lines: lines(),
+    lines: createInterface({ input: stdout, crlfDelay: Infinity }),
     write: (line) => void seen.written.push(line),
-    stop: () => void (seen.stops += 1),
-    exited: new Promise((resolve) => (exit = resolve)),
+    stop: () => end(143),
+    exited: exited.promise,
   };
   return {
     seen,
@@ -49,15 +46,8 @@ const driven = () => {
       seen.args = args;
       return child;
     },
-    say: (line: object) => {
-      queued.push(JSON.stringify(line));
-      wake();
-    },
-    end: (exitCode: number, stderr = '') => {
-      closed = { exitCode, stderr };
-      exit(closed);
-      wake();
-    },
+    say: (line: object) => void stdout.write(`${JSON.stringify(line)}\n`),
+    end,
   };
 };
 const settle = () => new Promise((go) => setTimeout(go, 0));
@@ -74,14 +64,25 @@ describe('extension runs', () => {
     });
     expect(fake.seen.args).toEqual(['ext', 'run', 'cswap', 'login', '--input', '2', '--json']);
     const run = '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10';
-    expect(runs.reply(run, '1234')).toEqual({ ok: false, refusal: { code: 'extension.run-not-asking', params: { run } } });
+    expect(runs.reply(run, '1234')).toEqual({
+      ok: false,
+      refusal: { code: 'extension.run-not-asking', params: { run } },
+    });
 
     fake.say({ progress: 'open https://example.test/device' });
     fake.say({ ask: 'Enter the code' });
+    fake.say({ progress: 'waiting for the code' });
     await settle();
     expect(runs.read(run)).toMatchObject({
       ok: true,
-      value: { lines: [{ progress: 'open https://example.test/device' }, { ask: 'Enter the code' }], asking: true },
+      value: {
+        lines: [
+          { progress: 'open https://example.test/device' },
+          { ask: 'Enter the code' },
+          { progress: 'waiting for the code' },
+        ],
+        asking: true,
+      },
     });
     expect(runs.reply(run, '1234')).toMatchObject({ ok: true, value: { asking: false } });
     expect(fake.seen.written).toEqual(['"1234"']);
@@ -91,28 +92,67 @@ describe('extension runs', () => {
     await settle();
     expect(runs.read(run)).toMatchObject({ ok: true, value: { ended: true, output: '{\n  "account": 2\n}' } });
   });
+});
 
-  it('stops a run, says why a run that ended without output failed, and knows no other run', async () => {
+describe('extension runs that end without output', () => {
+  it('ends a run whose reply ext run refused with that refusal', async () => {
+    const fake = driven();
+    const runs = extensionRuns(fake.spawn, () => '3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a');
+    const run = '3d4e5f6a-7b8c-4d9e-8f0a-1b2c3d4e5f6a';
+    await extensionRunStart(exec, runs, { id: 'cswap', action: 'login' }, confirmed);
+    fake.say({ ask: 'Enter the code' });
+    await settle();
+    runs.reply(run, 1234);
+    fake.end(1, 'extension cswap action login: reply failed its schema');
+    await settle();
+    expect(runs.read(run)).toMatchObject({
+      ok: true,
+      value: {
+        asking: false,
+        ended: true,
+        refusal: {
+          code: 'command.failed',
+          params: {
+            command: 'cedarloom ext run cswap login --json',
+            exitCode: 1,
+            message: 'extension cswap action login: reply failed its schema',
+          },
+        },
+      },
+    });
+  });
+
+  it('says a stopped run was stopped, and knows no other run', async () => {
     const fake = driven();
     const runs = extensionRuns(fake.spawn, () => '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b');
     const run = '0c9a7a8e-1d2b-4e3f-8a5b-6c7d8e9f0a1b';
     await extensionRunStart(exec, runs, { id: 'cswap', action: 'login' }, confirmed);
     runs.stop(run);
-    expect(fake.seen.stops).toBe(1);
-    fake.end(143, 'stopped');
     await settle();
     expect(runs.read(run)).toMatchObject({
       ok: true,
       value: {
         ended: true,
-        refusal: {
-          code: 'command.failed',
-          params: { command: 'cedarloom ext run cswap login --json', exitCode: 143, message: 'stopped' },
-        },
+        refusal: { code: 'command.stopped', params: { command: 'cedarloom ext run cswap login --json' } },
       },
     });
     const other = 'f0e1d2c3-b4a5-4697-8a8b-9c0d1e2f3a4b';
     expect(runs.read(other)).toEqual({ ok: false, refusal: { code: 'extension.run-unknown', params: { run: other } } });
+  });
+});
+
+describe('extension run limits', () => {
+  it('refuses a start while 20 runs still go', async () => {
+    let next = 0;
+    const runs = extensionRuns(
+      () => driven().spawn('cedarloom', []),
+      () => `00000000-0000-4000-8000-${String((next += 1)).padStart(12, '0')}`,
+    );
+    for (let one = 0; one < 20; one += 1) expect(runs.start(['cswap', 'login'])).toMatchObject({ ok: true });
+    expect(runs.start(['cswap', 'login'])).toEqual({
+      ok: false,
+      refusal: { code: 'extension.runs-busy', params: { limit: 20 } },
+    });
   });
 
   it('runs a long-running action only as a run, and any other only as one call', async () => {
