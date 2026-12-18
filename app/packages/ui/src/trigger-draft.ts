@@ -60,40 +60,39 @@ export const emptyDraft = (template = 'builtin/default', scope: ConfigScope = 'u
 type DraftErrorKey =
   'ui.triggers.err.name' | 'ui.triggers.err.window' | 'ui.triggers.err.project-empty' | 'ui.triggers.err.template';
 
+/** Shared TanStack Query key for `/api/triggers` in `clone` (or user-only when undefined). */
+export const triggersQueryKey = (clone: string | undefined): readonly ['triggers', 'list', string | null] => [
+  'triggers',
+  'list',
+  clone ?? null,
+];
+
 /** Draft populated from an existing trigger row for editing in `scope`. Project scope starts empty so only newly entered
  * narrowing fields are written and `enabled` defaults to true (disable switch off). */
-export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft =>
-  scope === 'project'
-    ? {
-        isNew: false,
-        name: row.name,
-        scope,
-        enabled: true,
-        trigger: row.trigger,
-        template: row.template,
-        step: '',
-        at: '',
-        labels: '',
-        branches: '',
-        activeHours: '',
-        runs: '',
-        minutes: '',
-      }
-    : {
-        isNew: false,
-        name: row.name,
-        scope,
-        enabled: row.enabled,
-        trigger: row.trigger,
-        template: row.template,
-        step: row.step ?? '',
-        at: row.at ?? '',
-        labels: csvOf(row.filter?.labels),
-        branches: csvOf(row.filter?.branches),
-        activeHours: row.activeHours ?? '',
-        runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
-        minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
-      };
+export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft => {
+  const full: TriggerDraft = {
+    isNew: false,
+    name: row.name,
+    scope,
+    enabled: row.enabled,
+    trigger: row.trigger,
+    template: row.template,
+    step: row.step ?? '',
+    at: row.at ?? '',
+    labels: csvOf(row.filter?.labels),
+    branches: csvOf(row.filter?.branches),
+    activeHours: row.activeHours ?? '',
+    runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
+    minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
+  };
+  return scope === 'project'
+    ? { ...full, enabled: true, step: '', at: '', labels: '', branches: '', activeHours: '', runs: '', minutes: '' }
+    : full;
+};
+
+/** Rebuilds the draft from `sourceRow` when switching scopes during edit so round-tripping through project scope never wipes fields. */
+export const switchDraftScope = (draft: TriggerDraft, sourceRow: TriggerRow | null, next: ConfigScope): TriggerDraft =>
+  sourceRow !== null ? draftFromRow(sourceRow, next) : { ...draft, scope: next };
 
 /** Filters `triggers` to those targeting `template` when `template` is set. */
 export const filterByTemplate = (triggers: readonly TriggerRow[], template: string | undefined): TriggerRow[] =>

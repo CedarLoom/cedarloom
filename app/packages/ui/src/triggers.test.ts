@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import createClient from 'openapi-fetch';
 import { createElement } from 'react';
 import { expect, it, vi } from 'vitest';
@@ -11,11 +12,13 @@ import {
   emptyDraft,
   runTrigger,
   saveTrigger,
+  switchDraftScope,
   testTrigger,
   toggleTrigger,
   type TriggerList,
+  triggersQueryKey,
 } from './trigger-draft.ts';
-import { TriggersView } from './triggers.tsx';
+import { hasCachedTrigger, TriggersView } from './triggers.tsx';
 import type { WatchedRepos } from './watched-repos.ts';
 
 const noop = () => undefined;
@@ -148,6 +151,13 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
     ok: true,
     body: { scope: 'project', at: 'Tue 05:00' },
   });
+  expect(switchDraftScope(switchDraftScope(draftFromRow(first, 'user'), first, 'project'), first, 'user')).toEqual(
+    draftFromRow(first, 'user'),
+  );
+  const queries = new QueryClient();
+  queries.setQueryData(triggersQueryKey('acme/app'), okAnswer(LIST));
+  expect(hasCachedTrigger(queries, 'acme/app', 'nightly')).toBe(true);
+  expect(hasCachedTrigger(queries, 'acme/app', 'brand-new')).toBe(false);
   const calls = vi.fn((url: string, init: RequestInit | undefined) => {
     const path = new URL(url, 'http://127.0.0.1').pathname;
     if (path.endsWith('/enable')) return { name: 'nightly', scope: 'user', enabled: true, effective: true };

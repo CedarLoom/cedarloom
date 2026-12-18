@@ -2386,7 +2386,7 @@
     "ui.triggers.toggle-aria": ["Toggle trigger ", ["name"]],
     "ui.triggers.toggled": [
       "Saved in ",
-      ["scope", "select", { "user": ["user"], "local": ["local"], "other": ["project"] }],
+      ["scope", "select", { "user": ["user"], "local": ["local"], "project": ["project"], "other": [["scope"]] }],
       " config (effective: ",
       ["state"],
       ")."

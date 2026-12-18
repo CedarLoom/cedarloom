@@ -3,10 +3,17 @@ import { Button, Group, Modal, NativeSelect, Stack, Switch, Text, TextInput } fr
 import type { ReactNode } from 'react';
 import { Failed } from './load.tsx';
 import { text } from './message.ts';
-import { TRIGGER_KINDS, type TriggerDraft, type TriggerKind } from './trigger-draft.ts';
+import {
+  switchDraftScope,
+  TRIGGER_KINDS,
+  type TriggerDraft,
+  type TriggerKind,
+  type TriggerRow,
+} from './trigger-draft.ts';
 
 interface ModalProps {
   draft: TriggerDraft | null;
+  sourceRow: TriggerRow | null;
   hasClone: boolean;
   busy: boolean;
   error: string | null;
@@ -24,12 +31,13 @@ interface FieldProps {
 const isScope = (value: string): value is ConfigScope => value === 'user' || value === 'local' || value === 'project';
 const isKind = (value: string): value is TriggerKind => TRIGGER_KINDS.some((k) => k === value);
 
-const scopePatch = (scope: ConfigScope): Partial<TriggerDraft> =>
-  scope === 'project'
-    ? { scope, enabled: true, at: '', labels: '', branches: '', activeHours: '', runs: '', minutes: '' }
-    : { scope };
-
-const IdentityFields = ({ draft, hasClone, busy, patch }: FieldProps & { hasClone: boolean }): ReactNode => {
+const IdentityFields = ({
+  draft,
+  hasClone,
+  busy,
+  patch,
+  onScope,
+}: FieldProps & { hasClone: boolean; onScope: (next: ConfigScope) => void }): ReactNode => {
   const scopes = draft.isNew
     ? ['user', ...(hasClone ? ['local'] : [])]
     : ['user', ...(hasClone ? ['local', 'project'] : [])];
@@ -52,7 +60,7 @@ const IdentityFields = ({ draft, hasClone, busy, patch }: FieldProps & { hasClon
           disabled={busy}
           onChange={(e) => {
             const next = e.currentTarget.value;
-            if (isScope(next)) patch(scopePatch(next));
+            if (isScope(next)) onScope(next);
           }}
         />
       </Group>
@@ -153,9 +161,21 @@ const WindowFields = ({ draft, busy, patch }: FieldProps): ReactNode => (
 );
 
 /** Modal editor for creating a flow trigger or writing a scope override via `PUT /api/triggers/:name`. */
-export const TriggerModal = ({ draft, hasClone, busy, error, onChange, onClose, onSave }: ModalProps): ReactNode => {
+export const TriggerModal = ({
+  draft,
+  sourceRow,
+  hasClone,
+  busy,
+  error,
+  onChange,
+  onClose,
+  onSave,
+}: ModalProps): ReactNode => {
   const patch = (update: Partial<TriggerDraft>) => {
     if (draft !== null) onChange({ ...draft, ...update });
+  };
+  const onScope = (next: ConfigScope) => {
+    if (draft !== null) onChange(switchDraftScope(draft, sourceRow, next));
   };
   return (
     <Modal
@@ -171,7 +191,7 @@ export const TriggerModal = ({ draft, hasClone, busy, error, onChange, onClose, 
               {text('ui.triggers.modal.project-hint')}
             </Text>
           )}
-          <IdentityFields draft={draft} hasClone={hasClone} busy={busy} patch={patch} />
+          <IdentityFields draft={draft} hasClone={hasClone} busy={busy} patch={patch} onScope={onScope} />
           {draft.scope !== 'project' && <EventTargetFields draft={draft} busy={busy} patch={patch} />}
           <ScheduleFilterFields draft={draft} busy={busy} patch={patch} />
           <WindowFields draft={draft} busy={busy} patch={patch} />

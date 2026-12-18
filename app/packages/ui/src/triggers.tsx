@@ -25,6 +25,7 @@ import {
   type TriggerDraft,
   type TriggerList,
   type TriggerRow,
+  triggersQueryKey,
 } from './trigger-draft.ts';
 import { TriggerModal } from './trigger-modal.tsx';
 import type { TriggersSearch } from './view-search.ts';
@@ -242,18 +243,20 @@ interface ViewProps {
   search: TriggersSearch;
 }
 
-const hasCachedTrigger = (
+/** Whether a trigger named `name` is already present in the cached `/api/triggers` list for `clone`. */
+export const hasCachedTrigger = (
   queries: ReturnType<typeof useQueryClient>,
   clone: string | undefined,
   name: string,
 ): boolean => {
-  const cached = queries.getQueryData<{ answer?: { data?: TriggerList } }>(['triggers', 'list', clone ?? null]);
+  const cached = queries.getQueryData<{ answer?: { data?: TriggerList } }>(triggersQueryKey(clone));
   return (cached?.answer?.data?.triggers ?? []).some((row) => row.name === name);
 };
 
 const useTriggerEditor = (client: Api, clone: string | undefined) => {
   const queries = useQueryClient();
   const [draft, setDraft] = useState<TriggerDraft | null>(null);
+  const [sourceRow, setSourceRow] = useState<TriggerRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refresh = () => void queries.invalidateQueries({ queryKey: ['triggers'] });
@@ -275,18 +278,24 @@ const useTriggerEditor = (client: Api, clone: string | undefined) => {
   };
   return {
     draft,
+    sourceRow,
     busy,
     error,
     setDraft,
     openNew: (template: string | undefined, scope: ConfigScope) => {
       setError(null);
+      setSourceRow(null);
       setDraft(emptyDraft(template ?? 'builtin/default', scope));
     },
     openEdit: (row: TriggerRow, scope: ConfigScope) => {
       setError(null);
+      setSourceRow(row);
       setDraft(draftFromRow(row, scope));
     },
-    close: () => setDraft(null),
+    close: () => {
+      setDraft(null);
+      setSourceRow(null);
+    },
     submit,
     refresh,
   };
@@ -389,7 +398,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
       />
       <ScopePick repo={search.clone ?? null} scope={effectiveScope} pick={setScope} label={text('ui.agents.scopes')} />
       <Load
-        queryKey={['triggers', 'list', search.clone ?? null]}
+        queryKey={[...triggersQueryKey(search.clone)]}
         request={() => client.GET('/api/triggers', { params: { query: cloneQuery(search.clone) } })}
       >
         {(data) => (
@@ -406,6 +415,7 @@ export const TriggersView = ({ client, watched, search }: ViewProps): ReactNode 
       </Load>
       <TriggerModal
         draft={editor.draft}
+        sourceRow={editor.sourceRow}
         hasClone={search.clone !== undefined}
         busy={editor.busy}
         error={editor.error}

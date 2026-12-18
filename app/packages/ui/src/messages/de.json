@@ -2536,8 +2536,12 @@
     "ui.triggers.toggle-aria": ["Auslöser ", ["name"], " umschalten"],
     "ui.triggers.toggled": [
       "In der ",
-      ["scope", "select", { "user": ["Benutzer"], "local": ["lokalen"], "other": ["Projekt"] }],
-      "-Konfiguration gespeichert (wirksam: ",
+      [
+        "scope",
+        "select",
+        { "user": ["Benutzer-"], "local": ["lokalen "], "project": ["Projekt-"], "other": [["scope"], "-"] }
+      ],
+      "Konfiguration gespeichert (wirksam: ",
       ["state"],
       ")."
     ],
