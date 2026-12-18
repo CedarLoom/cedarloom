@@ -1652,17 +1652,10 @@ function status() {
   // The user config alone: a refused project config of the folder status runs in must not hide it.
   try { bypass = loader(['--repository', '-'], '{}').ownerAsk === 'bypass'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no ownerAsk: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
-  // The owner's marks by state, which `cedarloom status` prints; null where attention.json is not read.
-  let attention: Record<'seen' | 'resolved', number> | null = null;
-  try {
-    const marks = readJson<unknown>(ATTENTION, []);
-    if (!isMarks(marks)) throw new Error('not a list of attention marks');
-    attention = { seen: marks.filter((m) => m.state === 'seen').length, resolved: marks.filter((m) => m.state === 'resolved').length };
-  } catch (e) { process.exitCode = 1; console.error(`warning: ${ATTENTION} not read, no attention counts: ${message(e)}`); }
   return {
     running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], machine, log,
     started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
-    ...(bypass ? { ownerAsk: 'bypass' } : {}), attention,
+    ...(bypass ? { ownerAsk: 'bypass' } : {}),
   };
 }
 

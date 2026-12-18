@@ -405,13 +405,21 @@ function machineLine(m: unknown): string | null {
   return `machine: ${parts.join(', ')}`;
 }
 
+// The counts of the owner's attention marks by state; null with a warning when they cannot be read.
+function attentionCounts(): Record<Marks['marks'][number]['state'], number> | null {
+  try {
+    const { marks } = watcher<Marks>('attention', 'list');
+    return { seen: marks.filter((m) => m.state === 'seen').length, resolved: marks.filter((m) => m.state === 'resolved').length };
+  } catch (e) { warn(`attention: ${(e as Error).message}`); return null; }
+}
+
 async function status(json: boolean) {
   const s = watcher('status');
   if (json) {
     let counts: Counts | null = null;
     try { counts = storedCounts() ?? await liveCounts(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
     const agent = pluginAgent();
-    return console.log(JSON.stringify({ counts, ...s, resources: resourcesRead(), version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
+    return console.log(JSON.stringify({ counts, ...s, attention: attentionCounts(), resources: resourcesRead(), version: VERSION, plugin: { agent, version: installOf(agent)?.version ?? null } }, null, 2));
   }
   try { if (!storedLine()) await liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
@@ -421,9 +429,9 @@ async function status(json: boolean) {
   const host = machineLine(s['machine']);
   if (host) console.log(host);
   console.log(`log: ${String(s['log'])}`);
-  if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
-  const marks = s['attention'] as Record<'seen' | 'resolved', number> | null;
+  const marks = attentionCounts();
   if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);
+  if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
   const r = resourcesRead();
   if (r) {
     console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);
