@@ -15,6 +15,12 @@
           "provider": {
             "type": "string"
           },
+          "vendor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "state": {
             "type": "string",
             "enum": [
@@ -239,6 +245,7 @@
         "required": [
           "agent",
           "provider",
+          "vendor",
           "state",
           "accounts"
         ]
