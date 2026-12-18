@@ -1576,6 +1576,59 @@ test('a view with refresh is refreshed by the watcher, and ext view prints what 
   }
 });
 
+test('a view whose output cannot be kept still goes after a view that ran before it', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-view-order-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const runs = join(root, 'runs');
+  const repo = makeRunnableExtension(
+    root,
+    'order-ext',
+    `#!${process.execPath}\nimport { appendFileSync } from 'node:fs';\nappendFileSync(process.argv[2], process.argv[3]);\nconsole.log('{}');\n`,
+    {
+      commands: [
+        { name: 'one', description: 'Prints one.', argv: ['bin/run.mjs', runs, '1'], output: { type: 'object' } },
+        { name: 'two', description: 'Prints two.', argv: ['bin/run.mjs', runs, '2'], output: { type: 'object' } },
+      ],
+      views: [{ name: 'first', kind: 'stat', command: 'one', refresh: 10 }, { name: 'second', kind: 'stat', command: 'two', refresh: 10 }],
+    },
+  );
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'order-ext', '--confirm', 'order-ext'], { env })).status, 0);
+  // A folder where the first view's output goes: it is never kept.
+  mkdirSync(join(root, 'state', 'cedarloom', 'extension-views', 'order-ext', 'first.json', 'x'), { recursive: true });
+  const t0 = Date.parse('2026-12-18T10:00:00Z');
+  const logged = [];
+  await refreshViews(env, t0, (line) => logged.push(line), Infinity);
+  await refreshViews(env, t0 + 60_000, (line) => logged.push(line), Infinity);
+  await refreshViews(env, t0 + 10 * 60_000, (line) => logged.push(line), Infinity);
+  assert.equal(readFileSync(runs, 'utf8'), '12' + '1' + '21');
+  assert.equal(logged.length, 3);
+});
+
+test('a view that printed 1 MiB of numbers keeps it, and ext view shows it without running again', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-view-large-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env } = makeEnv(root);
+  const runs = join(root, 'runs');
+  const repo = makeRunnableExtension(
+    root,
+    'large-ext',
+    `#!${process.execPath}\nimport { appendFileSync, readFileSync } from 'node:fs';\nappendFileSync(process.argv[2], 'x');\nconst runs = readFileSync(process.argv[2], 'utf8').length;\nprocess.stdout.write(\`{"runs":\${runs},"v":[\${Array(209_000).fill('1e20').join(',')}]}\`);\n`,
+    {
+      commands: [{ name: 'numbers', description: 'Prints numbers.', argv: ['bin/run.mjs', runs], output: { type: 'object' } }],
+      views: [{ name: 'numbers', kind: 'stat', command: 'numbers', refresh: 10 }],
+    },
+  );
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'large-ext', '--confirm', 'large-ext'], { env })).status, 0);
+  const t0 = Date.parse('2026-12-18T10:00:00Z');
+  const logged = [];
+  await refreshViews(env, t0, (line) => logged.push(line), Infinity);
+  assert.deepEqual(logged, []);
+  assert.equal((await viewData(env, 'large-ext', 'numbers', t0 + 60_000, (line) => logged.push(line))).runs, 1);
+});
+
 test('action input in the manifest', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-action-manifest-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

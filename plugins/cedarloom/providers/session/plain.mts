@@ -106,13 +106,15 @@ export function mergeInto(worktree: string, commit: string) {
 const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
 export { startTime };
 export const running = (job: { pid: number; started: string }) => startTime(job.pid) === job.started;
-// The worker leads its own process group (detached), so the group id is its pid. False when the group is gone.
+// The worker leads its own process group (detached), so the group id is its pid. False when the group is gone: macOS answers EPERM for a
+// group of zombies only.
 export const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
   try {
     process.kill(-pid, signal);
     return true;
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ESRCH') return false;
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ESRCH' || (code === 'EPERM' && !othersInGroup(pid))) return false;
     throw e;
   }
 };
@@ -1252,14 +1254,15 @@ function regenerate(argv: string[]) {
 const ASIDE = '.before-continue';
 
 // The line a continued run's brief ends with.
-const CONTINUE = 'The previous run stopped at its usage limit; continue from the worktree\'s state.';
+const CONTINUE = 'The previous run stopped before its end; continue from the worktree\'s state.';
 // A continued run's brief: the --brief-file's text (file), else the old job's copy (the file at copy) with CONTINUE added once.
 export function continuedBrief(file: string | undefined, copy: string) {
   const text = file === undefined ? readFileSync(copy, 'utf8') : readBrief(file);
   return file !== undefined || text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
 }
 
-// A new run of an ended job on another agent, model or effort, after its run stopped at its usage limit or its usage cap: the new job
+// A new run of an ended job on another agent, model or effort, after its run stopped at its usage limit or its usage cap or a take
+// stopped it: the new job
 // takes over the worktree in its slot and the branch as they are, uncommitted edits included, and the old job's folder goes, so no
 // later call reaches the worktree through it. Its brief is the --brief-file's text, else the old job's copy with CONTINUE added. The
 // containers of the old job go first, as a cleanup removes them. A launch that fails leaves the old job as it was; nothing here
@@ -1412,10 +1415,13 @@ function statusOf(id: string, job: Job) {
 
 function stop(id: string) {
   const job = readJob<Job>(jobsDir(), id);
-  // A runner killed before its own cleanup leaves its App token in the job folder: it goes here too.
-  if (!running(job)) {
+  // A runner killed before its own cleanup leaves its App token in the job folder: it goes here too. A container a stop before left
+  // running is stopped again: the runner's end does not end it.
+  // A runner that ended without a result left the processes its CLI started in its group (endLingering runs after a result only). With no
+  // process at the runner's pid, which is never reused while its group lives, a group still alive is the worker's: stopped as well.
+  if (!running(job) && !(startTime(job.pid, { excludeExited: true }) === null && othersInGroup(job.pid))) {
     removeAppToken(join(jobsDir(), id));
-    return { job: id, stopped: false, reason: 'the worker is not running' };
+    return { job: id, stopped: false, reason: 'the worker is not running', ...containersOf(job) };
   }
   // Resume a paused group first so SIGTERM reaches it immediately instead of waiting for SIGKILL.
   signalGroup(job.pid, 'SIGCONT');
@@ -1426,13 +1432,18 @@ function stop(id: string) {
   signalGroup(job.pid, 'SIGKILL');
   // A runner the kill ended before its cleanup leaves its App token: a killed runner writes no more.
   removeAppToken(join(jobsDir(), id));
-  // The CLI of a container sandbox runs in its container, which no signal to the group reaches; the engine stops no paused container.
+  return { job: id, stopped: true, ...containersOf(job) };
+}
+// The CLI of a container sandbox runs in its container, which no signal to the group reaches; the engine stops no paused container.
+// Stops the containers of job's sandbox, if any. An engine not on PATH reads none: its containers count as kept, unread.
+function containersOf(job: Job) {
   const box = engineOf(job);
-  if (!box) return { job: id, stopped: true };
+  if (!box) return {};
+  try { program(box); } catch { return { containers: { stopped: [], kept: [`${box} not found on PATH: its containers not read`] } }; }
   const found = jobContainers([job.worktree], [box]);
   // A running container refuses unpause, and a paused one the engine keeps paused shows in stopContainers' kept lines.
   for (const c of found.containers.filter((c) => c.running)) { try { engine(c.engine, ['unpause', c.id]); } catch { /* not paused */ } }
-  return { job: id, stopped: true, containers: stopContainers(found) };
+  return { containers: stopContainers(found) };
 }
 
 // The engine of the container a worker job's sandbox runs it in (container.mts), if any.

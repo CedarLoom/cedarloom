@@ -22,12 +22,12 @@ import { accountsMap, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from
 import { openRoutes } from '../providers/model/run.mts';
 import { areasOf, limitsOf, priorityOf, sessionOf, scopeRoom, startInOrder, type Scope } from './order.mts';
 import { inAreas } from './ready.mts';
-import { applied, capOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
+import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
 import { read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { benchLines, withinMargin } from '../bench/bench.mts';
 import { CAPPED, hasLabel } from './watch.mts';
-import { type Ended, runEnded, runStarted } from './run-journal.mts';
+import { type Ended, runEnded, runStarted, takeMoved } from './run-journal.mts';
 import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
@@ -364,6 +364,9 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
     let picked: PickedAccount | null = null;
+    // A take of its task that landed since the poll read the takes holds the start: checked right before each provider call, after the
+    // reads that prepare it.
+    const fence = () => { if (takeMoved(poll.takes, keysOf(job, poll.jobs))) throw new Error('skip: taken'); };
     if (capped && !colabSession) {
       let cappedCaps: Capabilities | null = null;
       try {
@@ -375,6 +378,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       }
       if (cappedCaps) {
         const cappedPlugins = pluginArgs(cappedCaps);
+        fence();
         try {
           const cappedPicked = pickedAccountOf(poll, candidate, usage, cappedCaps);
           const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, cappedCaps), ...cappedPlugins, ...accountArgs(cappedPicked), ...sandboxArgs(capped.sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown; aside?: unknown; left?: unknown };
@@ -393,6 +397,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
     }
     if (!started) {
       const caps = capabilitiesOf(sessionProvider, candidate.agent);
+      fence();
       picked = sessionProvider === 'colab' ? null : pickedAccountOf(poll, candidate, usage, caps);
       const colabArgs = colabSession ? ['--session-name', colabSession, '--keep-session'] : [];
       const effectiveSandbox = sessionProvider === 'colab' ? 'none' : poll.cfg.sandbox;
@@ -430,7 +435,7 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       if (bucket !== candidate.agent) poll.started[bucket] = (poll.started[bucket] ?? 0) + 1;
     }
     reserved(DIR, begun, record.job);
-    runStarted(record, kindOf(record), poll.jobs);
+    runStarted(record, kindOf(record), poll.jobs, poll.takes);
     return record;
   } catch (e) {
     // Exit 3: the agent refused the worker's mode for its account, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it. The next start takes the next candidate; no attempt was counted.

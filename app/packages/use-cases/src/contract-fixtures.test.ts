@@ -1,0 +1,61 @@
+import { readFileSync } from 'node:fs';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import { describe, expect, it } from 'vitest';
+
+// The CLI's JSON contract in this repository, as the contract job of checks.yml validates the command's own output.
+const contract = new URL('../../../../cli/contract/', import.meta.url);
+const fixture = (name: string): Record<string, unknown> =>
+  JSON.parse(readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8'));
+
+// Each recorded --json document with the schema of the command that printed it.
+const documents: [string, string, () => unknown][] = [
+  ...[
+    'bench-list',
+    'choices',
+    'config-compare',
+    'config-schema',
+    'config-show',
+    'doctor',
+    'ext-catalog',
+    'ext-list',
+    'improvements',
+    'list',
+    'logs',
+    'measures',
+    'measures-rows',
+    'mishaps',
+    'overview',
+    'queue',
+    'report',
+    'resources',
+    'run-list',
+    'run-show',
+    'scores',
+    'status',
+    'tasks',
+    'todo',
+    'usage',
+    'watch-list',
+  ].map((name): [string, string, () => unknown] => [`${name}.json`, name, () => fixture(`${name}.json`)]),
+  ['config-show-full.json', 'config-show', () => fixture('config-show-full.json')],
+  ['proposals.json', 'proposals-list', () => fixture('proposals.json')],
+  ['bench-add.json', 'bench-add-dry-run', () => fixture('bench-add.json')],
+  ['score-estimate.json', 'score-dry-run', () => fixture('score-estimate.json')],
+  // resources --json --since: the fake command prints the current document with the recorded past.
+  [
+    'resources.json with resources-past.json',
+    'resources-since',
+    () => ({ ...fixture('resources.json'), ...fixture('resources-past.json') }),
+  ],
+];
+
+describe('recorded cedarloom documents', () => {
+  it.each(documents)('%s fits the contract schema %s', (_name, schema, read) => {
+    // One validator per case: two cases share a schema, whose $id one Ajv holds once.
+    const ajv = new Ajv2020({ allErrors: true });
+    addFormats.default(ajv);
+    const fits = ajv.compile(JSON.parse(readFileSync(new URL(`${schema}.schema.json`, contract), 'utf8')));
+    expect(fits(read()), ajv.errorsText(fits.errors)).toBe(true);
+  });
+});

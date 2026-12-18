@@ -1,0 +1,21 @@
+{
+  "rows": [
+    { "agent": "claude-code", "key": "version", "suggested": "0.25.0", "actual": "0.25.0", "state": "match" },
+    {
+      "agent": "claude-code",
+      "key": "features.monitor",
+      "suggested": false,
+      "actual": true,
+      "state": "differs",
+      "fix": "cedarloom config set features.monitor false"
+    },
+    {
+      "agent": "opencode",
+      "key": "installed",
+      "suggested": true,
+      "actual": false,
+      "state": "missing",
+      "fix": "opencode plugin add cedarloom"
+    }
+  ]
+}

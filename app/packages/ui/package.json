@@ -1,0 +1,38 @@
+{
+  "name": "@cedarloom/ui",
+  "version": "0.48.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc && tsc --project tsconfig.node.json",
+    "messages": "node ../core/scripts/compile-messages.ts && biome format --write src/messages",
+    "client": "node scripts/client.ts && biome format --write src/openapi.d.ts",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@cedarloom/core": "workspace:*",
+    "@mantine/core": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@tanstack/react-router": "catalog:",
+    "lucide-react": "catalog:",
+    "openapi-fetch": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "catalog:",
+    "@biomejs/biome": "catalog:",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "openapi-typescript": "catalog:",
+    "typescript": "catalog:typescript6",
+    "vite": "catalog:"
+  }
+}

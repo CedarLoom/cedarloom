@@ -1,0 +1,105 @@
+{
+  "files": {
+    "default": "/plugin/skills/workflow/models.json",
+    "user": "/home/owner/.config/cedarloom/cedarloom.json",
+    "local": "/home/owner/.config/cedarloom/cedarloom.json repos[\"acme/app\"]",
+    "project": "/work/acme/app/cedarloom.json"
+  },
+  "ignored": [],
+  "agents": ["claude", "codex", "antigravity"],
+  "grades": {},
+  "models": {
+    "build": {
+      "candidates": [
+        { "agent": "claude", "model": "opus", "effort": "high" },
+        { "agent": "antigravity", "model": "gemini-4-neon-high" }
+      ],
+      "layer": "user"
+    },
+    "light": {
+      "grade": "fast",
+      "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
+      "layer": "default"
+    },
+    "judge": {
+      "grade": "fast",
+      "candidates": [{ "agent": "claude", "model": "sonnet", "effort": "medium" }],
+      "layer": "default"
+    },
+    "improve": {
+      "grade": "frontier",
+      "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+      "layer": "default"
+    },
+    "analyze": {
+      "grade": "frontier",
+      "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+      "layer": "default"
+    },
+    "review": [
+      {
+        "candidates": [{ "agent": "codex", "model": "gpt-6", "effort": "xhigh", "run": ["codex", "exec", "-"] }],
+        "layer": "local"
+      },
+      {
+        "command": "review-bot --diff \"$(cat)\"",
+        "run": "sh -c 'cat review.txt | sh -c \"review-bot --diff \\\"$(cat)\\\"\"'",
+        "layer": "project"
+      }
+    ]
+  },
+  "verifier": { "agent": "claude", "model": "opus", "effort": "max" },
+  "sources": {
+    "merge": "user",
+    "mode": "local",
+    "daysKept": "local",
+    "sensitivePaths": "project",
+    "workerPermissionMode": "user",
+    "maxWorkers": "user",
+    "features.rules": "default",
+    "features.guard": "default",
+    "features.away": "default",
+    "features.scores": "local",
+    "features.judge": "user",
+    "features.bench": "default",
+    "features.kaizen": "default"
+  },
+  "features": {
+    "rules": true,
+    "guard": true,
+    "away": true,
+    "scores": false,
+    "judge": true,
+    "bench": false,
+    "kaizen": false
+  },
+  "featureDetails": {
+    "rules": { "value": true, "default": true, "layer": "default", "model": false },
+    "guard": { "value": true, "default": true, "layer": "default", "model": false },
+    "away": { "value": true, "default": true, "layer": "default", "model": false },
+    "scores": { "value": false, "default": true, "layer": "local", "model": false },
+    "judge": { "value": true, "default": false, "layer": "user", "model": true },
+    "bench": { "value": false, "default": false, "layer": "default", "model": true },
+    "kaizen": { "value": false, "default": false, "layer": "default", "model": true }
+  },
+  "mode": "here",
+  "merge": true,
+  "schedules": {
+    "enabled": true,
+    "minRoom": 30,
+    "runs": {
+      "maintain": {
+        "enabled": true,
+        "time": { "on": true, "at": "Tue 05:30" },
+        "merges": { "on": false, "count": 25 }
+      },
+      "backlog": {
+        "enabled": false,
+        "time": { "on": false, "at": "Thu 04:00" },
+        "merges": { "on": true, "count": 40 }
+      }
+    }
+  },
+  "instructions": [],
+  "repo": "acme/app"
+}

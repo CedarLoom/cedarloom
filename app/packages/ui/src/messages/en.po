@@ -1,0 +1,2136 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Language: en\n"
+
+#. js-lingui-explicit-id
+msgid "ui.title"
+msgstr "CedarLoom"
+
+#. js-lingui-explicit-id
+msgid "ui.loading"
+msgstr "Loading"
+
+#. js-lingui-explicit-id
+msgid "ui.reading"
+msgstr "{reads, select, pulls {Reading pull requests from GitHub} steps {Reading the owner steps from GitHub} checks {Reading the checks of cedarloom doctor} repos {Reading the watched repositories from cedarloom watch list} owner {Searching GitHub for pull requests labeled needs-owner} status {Reading the watcher's status from GitHub} logs {Reading the watcher's last log lines} list {Reading the watcher's workers} other {{reads}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.tab"
+msgstr "{tab, select, overview {Overview} resources {Resources} logs {Logs} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.choices.filter"
+msgstr "{filter, select, since {Window} risk {Risk} other {Level}}"
+
+#. js-lingui-explicit-id
+msgid "ui.choices.since"
+msgstr "{since, select, 24h {Last 24 hours} 7d {Last 7 days} other {Last 30 days}}"
+
+#. js-lingui-explicit-id
+msgid "ui.choices.risk"
+msgstr "{risk, select, routine {Routine} elevated {Elevated} critical {Critical} other {Every risk}}"
+
+#. js-lingui-explicit-id
+msgid "ui.choices.level"
+msgstr "{level, select, balanced {Balanced} auto {Auto} bypass {Bypass} other {Every level}}"
+
+#. js-lingui-explicit-id
+msgid "ui.choices.none"
+msgstr "No choice was made for you in this window that the risk, level and filter keep."
+
+#. js-lingui-explicit-id
+msgid "ui.choices.link"
+msgstr "Comment"
+
+#. js-lingui-explicit-id
+msgid "ui.bypass"
+msgstr "ownerAsk: bypass"
+
+#. js-lingui-explicit-id
+msgid "ui.bypass.detail"
+msgstr "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop. See the choices made for you."
+
+#. js-lingui-explicit-id
+msgid "ui.logs.level"
+msgstr "{level, select, error {Error} warn {Warning} info {Info} debug {Debug} other {{level}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.logs.levels"
+msgstr "{level, select, error {Errors} warn {Warnings and errors} info {Info and above} other {Every level}}"
+
+#. js-lingui-explicit-id
+msgid "ui.logs.filter"
+msgstr "{filter, select, level {Levels} since {Window} other {Search}}"
+
+#. js-lingui-explicit-id
+msgid "ui.logs.since"
+msgstr "{since, select, 1h {Last hour} 6h {Last 6 hours} 24h {Last 24 hours} other {Last 7 days}}"
+
+#. js-lingui-explicit-id
+msgid "ui.logs.hours"
+msgstr "Lines per hour, UTC"
+
+#. js-lingui-explicit-id
+msgid "ui.logs.lines"
+msgstr "Lines, repeats folded"
+
+#. js-lingui-explicit-id
+msgid "ui.logs.none"
+msgstr "No log line matches the levels, window, search and filter."
+
+#. js-lingui-explicit-id
+msgid "ui.logs.cut"
+msgstr "Only the newest {count} lines of this window; a shorter window or a higher level may show them all."
+
+#. js-lingui-explicit-id
+msgid "ui.home.logs"
+msgstr "Latest warnings and errors"
+
+#. js-lingui-explicit-id
+msgid "ui.home.logs.none"
+msgstr "{filtered, select, yes {No warnings or errors of the filtered repositories in the last 24 hours.} cut {No warnings or errors of the filtered repositories among the newest lines of the last 24 hours; older lines were left out.} other {No warnings or errors in the last 24 hours.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.logs.all"
+msgstr "All log lines"
+
+#. js-lingui-explicit-id
+msgid "ui.again"
+msgstr "Try again"
+
+#. js-lingui-explicit-id
+msgid "ui.view"
+msgstr "{view, select, changes {Changes} projects {Projects} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} plugins {Plugins} settings {Settings} other {{view}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.doctor.check"
+msgstr "{id, select, node {Node.js} other {{id}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.doctor.status"
+msgstr "{status, select, pass {Passed} warn {Warning} fail {Failed} skipped {Skipped} advice {Advice} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.doctor.plugin"
+msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity and OpenCode:"
+
+#. js-lingui-explicit-id
+msgid "ui.column"
+msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} agent {Agent} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} agents {Per agent} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} scorer {Scorer} graded {Graded} passed {Passed} rate {Pass rate} label {Label} cause {Cause} surface {Surface} issue {Issue} days_7 {7 days} days_14 {14 days} seen {All time} trend {Last 14 days} before {Per week before} after {Per week after} level {Level} line {Line} repeats {Times} five_hour {5-hour use} seven_day {7-day use} sessions {Sessions} name {Name} calls {Calls} errors {Errors} last_used {Last use} sightings {Seen} count {Count} wait {Wait} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} risk {Risk} choice {Choice} link {Comment} component {Component} processes {Processes} memory {Memory} cedarloom_share {Share of CedarLoom} cpu {CPU} running {Running for} age {Age} part {Part} error_rate {Error rate} date {Date} owner_pulls {For you} ready_pulls {Ready to merge} open_issues {Open issues} ready_issues {Ready issues} main {Checks on main} release {Last release} tokens_7d {Tokens, 7 days} links {Open} step {Step} ended {Ended} reviewer {Reviewer} verdict {Verdict} freshness {Freshness} size {Size} head {Head} other {{column}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.change.status"
+msgstr "{status, select, running {Running} done {Done} failed {Failed} interrupted {Interrupted} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.change.empty"
+msgstr "This change has no operations."
+
+#. js-lingui-explicit-id
+msgid "ui.operation.kind"
+msgstr "{kind, select, create {Create} replace {Replace} delete {Delete} other {{kind}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.operation.status"
+msgstr "{status, select, pending {Pending} done {Done} failed {Failed} settled {Settled} untouched {Untouched} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.unreachable"
+msgstr "The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."
+
+#. js-lingui-explicit-id
+msgid "ui.view.failed"
+msgstr "This view could not load. Reload the page to try again."
+
+#. js-lingui-explicit-id
+msgid "ui.kept"
+msgstr "From the last read, {ago}."
+
+#. js-lingui-explicit-id
+msgid "ui.kept.failed"
+msgstr "The newest read failed: {reason} This answer is from the read before, {ago}."
+
+#. js-lingui-explicit-id
+msgid "ui.changes.empty"
+msgstr "No changes yet. A change is a recorded edit CedarLoom made to files below .claude/ or .cedarloom/workflows/ of this project, which you can undo here; the watcher's work on issues and pull requests is not one. CedarLoom records one when it adds, edits, generates, turns off or turns on a workflow, or installs, snapshots or restores its bot."
+
+#. js-lingui-explicit-id
+msgid "ui.changes.clones"
+msgstr "Watched clones"
+
+#. js-lingui-explicit-id
+msgid "ui.changes.no-clones"
+msgstr "No watched repository has a clone the watcher works in at the top folder of a Git working tree. cedarloom watch list names each clone."
+
+#. js-lingui-explicit-id
+msgid "ui.changes.docs"
+msgstr "Changes in the Web UI docs"
+
+#. js-lingui-explicit-id
+msgid "ui.changes.back"
+msgstr "All changes"
+
+#. js-lingui-explicit-id
+msgid "ui.findings"
+msgstr "Findings"
+
+#. js-lingui-explicit-id
+msgid "ui.undo"
+msgstr "Undo"
+
+#. js-lingui-explicit-id
+msgid "ui.undo.nothing"
+msgstr "Every file is already as before the change. The undo changes no file and records the change as undone."
+
+#. js-lingui-explicit-id
+msgid "ui.undo.apply"
+msgstr "Undo this change"
+
+#. js-lingui-explicit-id
+msgid "ui.undo.done"
+msgstr "Undone by change {change}."
+
+#. js-lingui-explicit-id
+msgid "ui.undo.recorded"
+msgstr "The undo was recorded as change {change}, and its steps before the stop may have changed files."
+
+#. js-lingui-explicit-id
+msgid "ui.undo.settle"
+msgstr "Settle"
+
+#. js-lingui-explicit-id
+msgid "ui.undo.settled"
+msgstr "The interrupted changes are settled as far as possible, and the undo below is planned again."
+
+#. js-lingui-explicit-id
+msgid "ui.diff"
+msgstr "Diff"
+
+#. js-lingui-explicit-id
+msgid "ui.diff.withheld"
+msgstr "{reason, select, credentials {This file holds credentials: its text is never shown.} unwritten {This step wrote nothing.} missing {Neither the project nor the change store still holds the texts of this step.} oversized {This diff is too large to show.} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.copy"
+msgstr "{copied, select, true {Copied} other {Copy}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.intro"
+msgstr "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. Editable settings write through cedarloom config set in your user config; install or plugin fixes stay ready to copy."
+
+#. js-lingui-explicit-id
+msgid "ui.config.state"
+msgstr "{state, select, match {Matches} differs {Differs} missing {Missing} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.agents"
+msgstr "Agents"
+
+#. js-lingui-explicit-id
+msgid "ui.config.summary"
+msgstr "{differs, plural, =0 {All {total} settings match.} one {# of {total} settings differs.} other {# of {total} settings differ.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.suggested"
+msgstr "Suggested: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.actual"
+msgstr "Actual: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.compare"
+msgstr "Actual: {actual}, suggested: {suggested}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-one"
+msgstr "Set recommended"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-one-label"
+msgstr "Set recommended for {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all"
+msgstr "Set all recommended"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all-ask"
+msgstr "Apply {count, plural, one {# recommended change} other {# recommended changes}} for {agent}?"
+
+#. js-lingui-explicit-id
+msgid "ui.config.change-line"
+msgstr "{actual} -> {suggested}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all-confirm"
+msgstr "Apply all ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.config.set-all-done"
+msgstr "Applied {count, plural, one {# recommended setting} other {# recommended settings}} for {agent}."
+
+#. js-lingui-explicit-id
+msgid "ui.config.confirm-one"
+msgstr "Set {key} to {value} in your user config? It affects security."
+
+#. js-lingui-explicit-id
+msgid "ui.config.saved"
+msgstr "Set {key} to {value}."
+
+#. js-lingui-explicit-id
+msgid "ui.usage.tile"
+msgstr "{tile, select, sessions {Sessions} calls {Tool calls} errors {Tool error rate} tokens {Tokens} merges {Merged tasks} score {Mean task score} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.section"
+msgstr "{section, select, tiles {In the window} tokens {Tokens per day by model} repos {Repositories by tokens} calls {Most used tools, skills and subagents} lowest {Lowest scored tasks} held {Held starts by reason} mishaps {Most seen mishaps in the window} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.no-repo"
+msgstr "No repository"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.calls-sort"
+msgstr "{sort, select, calls {Most calls first} tokens {Most tokens first} other {{sort}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.intro"
+msgstr "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no repository, so the filter leaves them whole. The first read takes a minute or more."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.intro"
+msgstr "Edit each model role's agents, order, models and effort, and each scheduled run's state and schedule. Changes write through cedarloom config set to the config layer you pick."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.section"
+msgstr "{section, select, roles {Model roles} other {Scheduled runs}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.state"
+msgstr "{state, select, on {On} other {Off}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.scopes"
+msgstr "Config layer to write"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.layer"
+msgstr "Set by {layer}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.order-hint"
+msgstr "First agent runs first."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.agent"
+msgstr "Agent"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.model"
+msgstr "Model"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.effort"
+msgstr "Effort"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.move-up"
+msgstr "Move up"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.move-down"
+msgstr "Move down"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.remove-agent"
+msgstr "Remove"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.add-agent"
+msgstr "Add agent"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.reset"
+msgstr "Reset"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.role-saved"
+msgstr "Saved {role} in the {scope} config."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.verifier"
+msgstr "Derived from the build role; edit build to change it."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.command-reviewer"
+msgstr "Command reviewer (read-only)"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.enabled"
+msgstr "Enabled"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.day"
+msgstr "Day"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.day-group"
+msgstr "{group, select, weekly {Weekly} biweekly {Every 2 weeks} other {Monthly}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.time"
+msgstr "Time"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.merges"
+msgstr "Merge trigger: every {count} merges"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.schedules-off"
+msgstr "Scheduled runs are switched off globally (schedules.enabled is false)."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.schedule-saved"
+msgstr "Saved {run} in the {scope} config."
+
+#. js-lingui-explicit-id
+msgid "ui.steps.machine"
+msgstr "This machine"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.empty"
+msgstr "No open steps."
+
+#. js-lingui-explicit-id
+msgid "ui.steps.script"
+msgstr "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.local"
+msgstr "The buttons on this page change only the watcher on this machine."
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.report"
+msgstr "Usage report"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.open-report"
+msgstr "Open the usage report"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.watcher"
+msgstr "Watcher"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.logs"
+msgstr "Last log lines"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.list"
+msgstr "Workers, coordinators and scheduled runs"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.needs-owner"
+msgstr "Open pull requests labeled needs-owner"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.repos"
+msgstr "Watched repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.none"
+msgstr "None."
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.state"
+msgstr "{paused, select, true {Paused} other {Active}}"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.command"
+msgstr "{command, select, poll {Poll now} pause {Pause} resume {Resume} other {{command}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.command-repo"
+msgstr "{command, select, pause {Pause} resume {Resume} other {{command}}} {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.empty"
+msgstr "None."
+
+#. js-lingui-explicit-id
+msgid "ui.show-all"
+msgstr "Show all ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.overview.health"
+msgstr "{item, select, watcher {Watcher} polled {Last poll} session {Session} workers {Worker cap} ended {Last end} checks {Checks} since {Running since} other {{item}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.overview.section"
+msgstr "{section, select, progress {In progress} pulls {Open pull requests} merged {Merged} held {Held starts} next {Next starts} tasks {Tasks per day} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.overview.merged"
+msgstr "Merged since {since}"
+
+#. js-lingui-explicit-id
+msgid "ui.work"
+msgstr "{key, select, red {Red branch fix} alert {Alert fix} follow_up {Follow-up} ready {Ready issue} scheduled {Scheduled run} queue {Your queue} label {Ready label} coordinator {Coordinator} worker {Worker} fix {Fix} other {{work}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.job.status"
+msgstr "{key, select, running {Running} needs_you {Waits for you} capped {Stopped at its cap} waited_out {Set aside} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.checks"
+msgstr "{checks, select, success {Passed} failure {Failed} pending {Pending} error {Error} none {None} other {{checks}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.merge-state"
+msgstr "{state, select, clean {Clean} blocked {Blocked} behind {Behind} dirty {Conflict} unstable {Unstable} draft {Draft} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.priority"
+msgstr "{priority, select, high {High} normal {Normal} low {Low} other {{priority}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.start.started"
+msgstr "Started"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.order"
+msgstr "Start order"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.unreached"
+msgstr "Queued, not reached by the last poll"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.move"
+msgstr "{to, select, top {To top} other {To bottom}}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.move-label"
+msgstr "{to, select, top {To top} other {To bottom}}: {issue}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.moved"
+msgstr "{issue} moves to the {to, select, top {top} other {bottom}} of your queue."
+
+#. js-lingui-explicit-id
+msgid "ui.queue.later"
+msgstr "The start order shows this after the watcher's next poll."
+
+#. js-lingui-explicit-id
+msgid "ui.queue.filter"
+msgstr "{filter, select, repo {Repository} other {State}}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.all"
+msgstr "{filter, select, repo {All repositories} other {All states}}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.state"
+msgstr "{state, select, started {Started} waiting {Waiting} blocked {Blocked} needs_owner {Needs owner} held {Held} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.empty"
+msgstr "No queued items match the filters."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.outcome"
+msgstr "{key, select, running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.filter"
+msgstr "{filter, select, model {Model} status {Status} period {Period} sort {Sort} window {Window} other {{filter}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.all"
+msgstr "{filter, select, model {All models} status {All statuses} other {All}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.period"
+msgstr "{period, select, week {Last 7 days} month {Last 30 days} quarter {Last 90 days} other {All time}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.sort"
+msgstr "{sort, select, newest {Newest first} oldest {Oldest first} worst {Lowest score first} best {Highest score first} slowest {Longest time to merge first} rounds {Most rounds first} tokens {Most tokens first} other {{sort}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.artifacts.open"
+msgstr "Open"
+
+#. js-lingui-explicit-id
+msgid "ui.artifacts.size"
+msgstr "{unit, select, bytes {{amount} B} other {{amount} KiB}}"
+
+#. js-lingui-explicit-id
+msgid "ui.artifacts.download"
+msgstr "Download {name}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.section"
+msgstr "{section, select, trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} steps {Steps of its runs} verdicts {Review verdicts} artifacts {Files its runs recorded} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.trend"
+msgstr "{trend, select, score {Average score} green {First-time green rate} tokens {Tokens per merged change} other {{trend}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.phase"
+msgstr "{phase, select, queued {Queued} claimed {Claimed} build {Build} push {Push} ci {CI} review {Review} fix {Follow-up and conflict fixes} owner {Waiting for you} merge {Merge} wait {Waiting} other {{phase}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.duration"
+msgstr "{unit, select, minutes {{amount} min} other {{amount} h}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.link"
+msgstr "{kind, select, issue {Issue {item}} other {Pull request {item}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.summary"
+msgstr "Score: {score}. Time to merge: {toMerge}. Rounds: {rounds}. Tokens: {tokens}."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.gone"
+msgstr "This task is not among the tasks shown: cedarloom no longer lists it, or the filter leaves it out."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.back"
+msgstr "All tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.step-status"
+msgstr "{status, select, running {Running} ok {Done} failed {Failed} skipped {Skipped} stopped {Stopped} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.verdict"
+msgstr "{verdict, select, pass {Pass} fail {Fail} void {Void} other {{verdict}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.freshness"
+msgstr "{current, select, true {Verified @ {tree}} false {Stale} other {Head not read}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.tab"
+msgstr "{tab, select, timeline {Timeline} runs {Runs} scores {Scores} artifacts {Artifacts} other {Metadata}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.idle"
+msgstr "Idle for {time}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.costs"
+msgstr "Time in {phases} cost the score its points; waiting for you and for CI counts for nothing."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.slow"
+msgstr "Over twice its typical time"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.tile"
+msgstr "{tile, select, count {Tasks} score {Median score} green {First-time green rate} other {Median tokens per merged change}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.counted"
+msgstr "{merged} merged, {failed} failed"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.none"
+msgstr "none"
+
+#. js-lingui-explicit-id
+msgid "ui.overview.watcher"
+msgstr "{running, select, pid {Running, process {pid}} yes {Running} other {Stopped}}"
+
+#. js-lingui-explicit-id
+msgid "ui.overview.never"
+msgstr "Never"
+
+#. js-lingui-explicit-id
+msgid "ui.home.tile"
+msgstr "{tile, select, progress {In progress} waits {Waits for you} merged {Merged in 24 hours} failed {Failed tasks in 7 days} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.cap"
+msgstr "{cap, select, auto {cap auto} other {of {cap}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.before"
+msgstr "{count} the week before"
+
+#. js-lingui-explicit-id
+msgid "ui.home.trend"
+msgstr "Per day of the last {days}: {counts}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.checks"
+msgstr "{passed} of {total} pass"
+
+#. js-lingui-explicit-id
+msgid "ui.nav"
+msgstr "Views"
+
+#. js-lingui-explicit-id
+msgid "ui.nav.open"
+msgstr "Open the views"
+
+#. js-lingui-explicit-id
+msgid "ui.nav.close"
+msgstr "Close the views"
+
+#. js-lingui-explicit-id
+msgid "ui.nav.group"
+msgstr "{group, select, work {Work} monitor {Monitor} extensions {Extensions} links {GitHub} other {Setup}}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.from"
+msgstr "From the extension {id}, drawn by the app from the data it printed."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.empty"
+msgstr "This view holds nothing yet."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.yes-no"
+msgstr "{value, select, true {Yes} other {No}}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.actions"
+msgstr "Actions"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ask.label"
+msgstr "Confirm the action {action}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ask.row-label"
+msgstr "Confirm the action {action} for {row}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ask"
+msgstr "Run the action {action} of the extension {id}? It runs the extension's code as you, with your files and network."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ask.row"
+msgstr "Run the action {action} of the extension {id} for {row}? It runs the extension's code as you, with your files and network."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.row-action"
+msgstr "{action} for {row}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run"
+msgstr "Run"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.settings"
+msgstr "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.no-settings"
+msgstr "No installed extension has settings."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.saved"
+msgstr "Saved {setting}."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.unapproved"
+msgstr "Not approved"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.tab"
+msgstr "{tab, select, installed {Installed} approved {Approved} url {Add from URL} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.installed.lead"
+msgstr "Extensions stored by cedarloom ext. Unapproved extensions do not run until approved."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.installed.empty"
+msgstr "No extensions are installed."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approved.lead"
+msgstr "Catalog extensions from cedarloom ext list --catalog --json, pinned to a specific commit."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approved.empty"
+msgstr "The catalog lists no extensions."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.installed-badge"
+msgstr "Installed"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.install"
+msgstr "Install"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.approve"
+msgstr "Approve"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.update"
+msgstr "Update"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.remove"
+msgstr "Remove"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.label"
+msgstr "{action, select, install {Confirm installing {id}} approve {Confirm approving {id}} update {Confirm updating {id}} remove {Confirm removing {id}} other {Confirm {action} for {id}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.prompt"
+msgstr "{action, select, install {Install and approve {id} from the catalog? Its code runs as you with your files and network.} approve {Approve {id} at its pinned commit? Its code runs as you with your files and network.} update {Update {id} from its source repository? A new commit clears approval until approved again.} remove {Remove {id} from the local extension store?} other {Run {action} for {id}?}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.button"
+msgstr "{action, select, install {Install} approve {Approve} update {Update} remove {Remove} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.confirm.type-id"
+msgstr "Type {id} to confirm"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.done"
+msgstr "{action, select, install {Installed {id}.} approve {Approved {id}.} update {Updated {id}.} remove {Removed {id}.} other {Updated {id}.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.warning.label"
+msgstr "Unreviewed outside code warning"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.warning"
+msgstr "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.repo.label"
+msgstr "Git repository URL"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.repo.hint"
+msgstr "An https://, ssh://, file://, or user@host:path repository with cedarloom-extension.json at its root."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.repo.invalid"
+msgstr "Enter a valid https://, ssh://, file://, or user@host:path git URL."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.id.label"
+msgstr "Extension id"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.id.hint"
+msgstr "Type the id declared in cedarloom-extension.json before installing."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.id.invalid"
+msgstr "Use 2 to 64 lower-case letters, digits and hyphens, starting with a letter."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.preview.empty"
+msgstr "Enter a git repository URL and extension id to preview the CLI command."
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.url.install"
+msgstr "Install and approve from URL"
+
+#. js-lingui-explicit-id
+msgid "ui.skip"
+msgstr "Skip to the main content"
+
+#. js-lingui-explicit-id
+msgid "ui.theme"
+msgstr "{scheme, select, dark {Dark theme} other {Light theme}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.column"
+msgstr "{column, select, ready {Ready} progress {In progress} review {Review} done {Done} other {{column}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.count"
+msgstr "{count, plural, one {# card} other {# cards}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.blocked"
+msgstr "Blocked ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.board.blocked-by"
+msgstr "Blocked by {blocker}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.position"
+msgstr "Start {position}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.size"
+msgstr "Size {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.unblocks"
+msgstr "{count, plural, one {Unblocks # issue} other {Unblocks # issues}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.slots"
+msgstr "{max, select, auto {Workers {workers} of an automatic cap} other {Workers {workers} of {max}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.next"
+msgstr "{next, select, null {Next start: none} other {Next start: {next}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.steps"
+msgstr "{count, plural, one {# owner step} other {# owner steps}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.follow-ups"
+msgstr "{count, select, null {Follow-ups not counted} other {{count, plural, one {# follow-up} other {# follow-ups}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.needs-owner"
+msgstr "Waits on you: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.columns"
+msgstr "Board columns"
+
+#. js-lingui-explicit-id
+msgid "ui.board.done-more"
+msgstr "{count, plural, one {Show # more in Tasks} other {Show # more in Tasks}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.tokens"
+msgstr "{cap, select, null {Tokens {used}, no cap} other {Tokens {used} of {cap}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.tokens-meter"
+msgstr "Tokens of {job} against its cap"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.open"
+msgstr "{action, select, approve {Approve more usage} other {Change cap}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.open-task"
+msgstr "{action, select, approve {Approve more usage for {task}} other {Change cap of {task}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.choice"
+msgstr "{choice, select, double {Double} lift {Lift} other {Set}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.tokens"
+msgstr "Tokens cap"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.lift-ask"
+msgstr "Lift the cap of {task}? Its jobs then spend tokens without a limit until it merges or closes."
+
+#. js-lingui-explicit-id
+msgid "ui.cap.lift-confirm"
+msgstr "{confirm, select, true {Lift the cap} other {Keep the cap}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.filter"
+msgstr "{filter, select, since {Window} other {Per}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.since"
+msgstr "{since, select, 7d {Last 7 days} 30d {Last 30 days} other {Last 90 days}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.by"
+msgstr "{by, select, day {Day} other {Week}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.section"
+msgstr "{section, select, periods {Tokens per merged change} jobs {Jobs of {period}, most tokens first} models {Tokens per merged change per model} kinds {Tokens per job kind} other {The 20 merged changes with the most tokens}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.chart"
+msgstr "Tokens per merged change per agent and {by, select, day {day} other {week}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.legend"
+msgstr "Agents"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.empty"
+msgstr "{shown, select, yes {Hide empty periods} other {Show empty periods ({count})}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.tile"
+msgstr "{tile, select, tokens {Tokens} merges {Merged changes} per_merged {Tokens per merged change} other {First-try rate}}"
+
+#. js-lingui-explicit-id
+msgid "ui.chart.week"
+msgstr "Week of {week}"
+
+#. js-lingui-explicit-id
+msgid "ui.flow.section"
+msgstr "{section, select, tiles {Per merged change} waits {Where the time went} waits_days {Hours per day by cause} waits_weekly {Hours per week by cause} waits_longest {Five tasks with the longest waits} pulls {Pull requests per day} jobs {Jobs per day by kind} pulls_weekly {Pull requests per week} jobs_weekly {Jobs per week by kind} reverts {Revert rate per day} reverts_weekly {Revert rate per week} days {Days with activity} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flow.cause"
+msgstr "{cause, select, active {Active} queue {Queue} owner {Owner} ci {CI} limit {Usage limit} other {{cause}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flow.waits.totals"
+msgstr "{total} total: {active} active, {queue} queued, {owner} on owner, {ci} in CI, {limit} on usage limit."
+
+#. js-lingui-explicit-id
+msgid "ui.flow.tile"
+msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Median pull request to owner} ownerToMerge {Median owner to merge} claimToMerge {Median claim to merge} touches {Owner touches} reverts {Reverted} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flow.from"
+msgstr "From {day}, the first day of the window with activity."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.filter"
+msgstr "{filter, select, suite {Suite} x {Horizontal axis} other {Vertical axis}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.axis"
+msgstr "{axis, select, passAtK {pass@k} passHatK {pass^k} tokensPerSolved {Tokens per solved task} other {Wall time per run}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.section"
+msgstr "{section, select, picks {Picks} chart {Cost against quality} matrix {Tasks by configuration} other {Totals per configuration}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.card"
+msgstr "{card, select, pass {Highest solve rate} tokens {Fewest tokens per solved task} other {Fewest tokens per run}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.value"
+msgstr "{card, select, pass {solve rate {rate}, 95% interval {interval}} tokens {{tokens} per solved task} other {{tokens} per run}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.summary"
+msgstr "{tokens} tokens over {runs, plural, one {# run} other {# runs}} done in this suite."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.chart"
+msgstr "{y} against {x} per configuration"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.cell"
+msgstr "{part, select, solved {{solved} of {k} solved} pass {pass@{k} {passAtK}, pass^{k} {passHatK}} tokens {{tokens} per solved task} other {{time} per run}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.empty"
+msgstr "No bench runs yet. This command runs a suite and records each run in bench.jsonl in the CedarLoom state folder:"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.add"
+msgstr "Add to bench"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.suite"
+msgstr "Suite"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.new-suite"
+msgstr "New suite"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.new-name"
+msgstr "Name of the new suite"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.name-rule"
+msgstr "A suite name starts with a letter or digit and holds only letters, digits, - and _, at most 64."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.scope"
+msgstr "Suite folder"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.scope-option"
+msgstr "{scope, select, user {User: your suite folder, for every repository on this machine} other {Project: .cedarloom/bench of the repository here, for everyone who works on it}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.file"
+msgstr "Adds the task to {file}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tags"
+msgstr "Kind: {kind, select, none {none} other {{kind}}}. Size: {size, select, none {none} other {{size}}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.reason"
+msgstr "Why it is a candidate: {reason}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.unranked"
+msgstr "The watcher's task log holds no merge of this task, so it has no tries or score."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.checks"
+msgstr "{count, plural, one {The bench grades a run by this check:} other {The bench grades a run by these # checks:}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.confirm"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.legend"
+msgstr "Configurations"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.interval"
+msgstr "{low} to {high}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.unseparated"
+msgstr "{part, select, title {Not separable} few {{first} and {second} share fewer than two tasks, too few to separate them.} other {{first} differs from {second} by {difference} on the tasks both ran, and the 95% interval of that difference, {interval}, does not lie above 0.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter"
+msgstr "Filter"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.by"
+msgstr "{filter, select, org {Organizations} repo {Repositories} other {{filter}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.all"
+msgstr "{filter, select, org {All organizations} repo {All repositories} other {All}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.count"
+msgstr "{count, plural, one {# item} other {# items}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.clear"
+msgstr "Clear filter"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.shown"
+msgstr "Filtered to {names}: the counts and lists cover {kept} of {total} items."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.narrowed"
+msgstr "Filtered to {names}: the figures count only their repositories."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.none"
+msgstr "Nothing on this view matches the filter."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.unknown"
+msgstr "Unknown repository: {count, plural, one {# item} other {# items}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.hidden"
+msgstr "{count, plural, one {# item without a repository is hidden.} other {# items without a repository are hidden.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.most"
+msgstr "At most {count} at once."
+
+#. js-lingui-explicit-id
+msgid "ui.attention.problem-icon"
+msgstr "Problem"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.problem"
+msgstr "{code, select, watcher_stopped {Watcher stopped} poll_stale {Watcher poll overdue} task_gave_up {Task gave up} check_failed {Setup check failed} choices_critical {Critical choices made for you} other {Problem}}"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.check"
+msgstr "The check {check} did not pass."
+
+#. js-lingui-explicit-id
+msgid "ui.attention.details"
+msgstr "Details"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.choices"
+msgstr "Review choices"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.group"
+msgstr "{kind, select, merge {Ready to merge} pull_needs_owner {Pull requests needing you} owner_issue {Issues needing you} owner_step {Owner steps} check_warned {Check warnings} job_capped {Jobs at usage cap} job_set_aside {Set-aside jobs} usage_near {Usage near limit} watcher_restarted {Watcher restarts} choices_made {Choices made for you} other {Waiting}}"
+
+#. js-lingui-explicit-id
+msgid "ui.attention.pill"
+msgstr "{pill, select, needs_owner {Needs owner} needs_human {Needs human} merge_ready {Merge ready} release {Release} plan {Plan} owner_step {Owner step} check_warned {Warning} job_capped {Usage cap} job_set_aside {Set aside} usage_near {Usage} watcher_restarted {Restarted} choices_made {Choices} other {Waiting}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.section"
+msgstr "{section, select, problems {Failed and warning checks} limits {Limits per scope} held {Held starts by reason, last 7 days} checks {All checks} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.none"
+msgstr "No check failed or warned."
+
+#. js-lingui-explicit-id
+msgid "ui.health.checks"
+msgstr "{failed} failed, {warned, plural, one {# warning} other {# warnings}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.cap"
+msgstr "{cap, select, auto {{used} of an automatic cap} none {{used}, no cap} other {{used} of {cap}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.folded"
+msgstr "{count, plural, one {# check passed or gave advice} other {# checks passed or gave advice}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.meter"
+msgstr "{scope}: {cap, select, workers {workers} other {open pull requests}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.title"
+msgstr "Usage against the lines"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.meter"
+msgstr "{agent} account {account}: {window, select, fiveHour {5-hour use} other {7-day use}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.value"
+msgstr "{pct}%, line {line}%"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.account"
+msgstr "Account {account}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.window"
+msgstr "{window, select, fiveHour {5h} other {7d}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.tag"
+msgstr "{tag, select, active {Active} other {At line}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.resets"
+msgstr "{when, select, null {No use in this window} other {Resets {when}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.none"
+msgstr "The watcher has read no usage yet."
+
+#. js-lingui-explicit-id
+msgid "ui.usage.chart"
+msgstr "5-hour use, last 24 hours"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.series"
+msgstr "{agent} account {account}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.line"
+msgstr "Line {line}%"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.ago"
+msgstr "{hours, plural, =0 {now} other {# h ago}}"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.since"
+msgstr "The chart holds the readings this app took while Home or Health was open."
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.title"
+msgstr "Watcher runs, last 7 days"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.tile"
+msgstr "{tile, select, down {Time down} restarts {Restarts} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.band"
+msgstr "Watcher runs of the last 7 days: {running} running, {down} down, {restarts, plural, one {# restart} other {# restarts}}"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.band.planned"
+msgstr "Watcher runs of the last 7 days: {running} running, {planned} planned, {down} down, {restarts, plural, one {# restart} other {# restarts}}"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.state"
+msgstr "{state, select, running {Running} planned {Planned stop} down {Down} restart {Restart} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.reason"
+msgstr "{key, select, stop {cedarloom stop} update {Update} restart {Restart} handover {Supervisor handover} shutdown {Machine shutdown} no_work {No work} unknown {Planned stop} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.planned.heading"
+msgstr "Planned stops"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.planned.item"
+msgstr "{reason} ({duration})"
+
+#. js-lingui-explicit-id
+msgid "ui.uptime.edge"
+msgstr "{edge, select, start {7 days ago} other {now}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.reason"
+msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after another issue} overlap {Changes files a running worker changes} red_branch {Waits for a red default branch} rate_limit {GitHub rate limit} paused {Paused} conflict_follow_up {A conflict follow-up runs} machine {Machine memory, load or disk} usage {Usage room} worker_cap {Worker cap} limit {Another limit} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.tab"
+msgstr "{tab, select, settings {All settings} features {Features} agents {Agents} config {Config} shortcuts {Shortcuts} extensions {Extensions} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.all"
+msgstr "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.scopes"
+msgstr "The config to show and change"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.unavailable"
+msgstr "The local and project configs belong to a watched repository: pick one with a clone."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.clone"
+msgstr "Repository"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.clone-none"
+msgstr "None, the user config only"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.none"
+msgstr "Not set"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.held"
+msgstr "{held, select, set {Set in this config.} hidden {Set in this config; its value is a secret and stays hidden.} other {Not set in this config.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.decided"
+msgstr "{layer, select, default {No config sets it.} other {Your {layer} config decides it.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.default"
+msgstr "Default: {value}."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.ask.label"
+msgstr "Confirm the change"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.ask"
+msgstr "{removed, select, true {This removes {key} from} other {This sets {key} to {value} in}} {scope, select, user {your user config.} local {the entry of the repository here in your user config.} other {the repository's cedarloom.json.}} {effects, select, security {It affects security.} merging {It affects merging.} other {It affects security and merging.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.confirm"
+msgstr "Make the change"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.save"
+msgstr "Save"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.search"
+msgstr "Search settings"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.search-placeholder"
+msgstr "Filter by key or description"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.set-only"
+msgstr "Only set in this config"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.no-matches"
+msgstr "No settings match the current filter."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.section-count"
+msgstr "{set, plural, =0 {{total} settings} other {{set} of {total} set}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.list-add"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.list-item"
+msgstr "New item for {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.map-key"
+msgstr "New key for {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.map-value"
+msgstr "Value of {entry} in {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.map-remove"
+msgstr "Remove {entry} from {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.role-mode"
+msgstr "Mode for {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.role-mode-option"
+msgstr "{mode, select, unset {Not set} grade {Grade} other {Custom candidates}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.role-grade"
+msgstr "Grade for {key}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.remove"
+msgstr "Remove"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.saved"
+msgstr "{removed, select, true {Removed {key} from the {scope} config.} other {Saved {key} in the {scope} config.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.intro"
+msgstr "Switch CedarLoom features on or off in the chosen config with cedarloom config set, then wake the watcher."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.area"
+msgstr "{area, select, sessions {Sessions and safety} scoring {Scoring} improvement {Bench and kaizen} other {Other}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.description"
+msgstr "{feature, select, rules {Adds CedarLoom's working rules to each session at start and after compaction.} guard {Refuses owner-only gh commands such as releases, admin settings and unmanaged merges.} away {Enables /away and refuses question prompts and plan mode while away.} scores {Counts failed and repeated tool calls in each task's efficiency score.} judge {Grades a sample of finished watcher jobs with rubric scorers.} bench {Runs benchmark suites to compare models and settings by solve rate, tokens and time.} kaizen {Ranks recurring mishap causes and files proposal issues for them.} other {Feature switch in CedarLoom config.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.scope-short"
+msgstr "{scope, select, user {User} local {Local} other {Project}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.scope-note"
+msgstr "{scope, select, user {Writes to {file}.} local {Writes to the entry for {repo} in {file}.} other {Writes to the repository's cedarloom.json (turn on only).}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.model"
+msgstr "Calls a model"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.source"
+msgstr "{layer, select, user {Set in user config} local {Set in local config} other {Set in project config}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.effect"
+msgstr "{effect, select, security {Affects security} other {Affects merging}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.confirm-off"
+msgstr "Turn {feature} off in {scope, select, user {your user config} local {your local config} other {the project config}}? It affects security."
+
+#. js-lingui-explicit-id
+msgid "ui.settings.confirm-off-action"
+msgstr "Turn {feature} off"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.off"
+msgstr "The {feature} feature is off"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.does"
+msgstr "{feature, select, bench {With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage.} other {{feature}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.source"
+msgstr "{layer, select, default {CedarLoom's default turns it off.} other {Your {layer} config turns it off.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.scopes"
+msgstr "{on, select, true {Where to turn it on} other {Where to turn it off}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.scope"
+msgstr "{scope, select, user {User: your user config, for every repository on this machine} local {Local: the entry of the repository here in your user config, for this repository on this machine} other {Project: the repository's cedarloom.json, for everyone who works on it}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.enable"
+msgstr "Enable"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.change"
+msgstr "This sets {key} to {value} in {scope, select, user {your user config, {file},} local {the entry of the repository here in your user config, {file},} other {the repository's cedarloom.json}} and wakes the watcher so it reads the change."
+
+#. js-lingui-explicit-id
+msgid "ui.feature.details"
+msgstr "What this does"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.confirm"
+msgstr "{on, select, true {Turn it on} other {Turn it off}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.cancel"
+msgstr "Cancel"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.on"
+msgstr "The {feature} feature is {on, select, true {on} other {off}}."
+
+#. js-lingui-explicit-id
+msgid "ui.tiles"
+msgstr "Key numbers"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.section"
+msgstr "{section, select, tokens {Tune and scorer tokens} rates {Pass rate per day by scorer} failed {Failed runs} causes {Ranked causes} mishaps {Causes by Seen lines} proposals {Open proposals} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.chart"
+msgstr "Pass rate of {scorer} per day"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.tile"
+msgstr "{tile, select, scorer {Scorer tokens} tune {Tune tokens} proposals {Proposals} open {Open issues} closed {Closed issues} week {Seen in the last 7 days} fortnight {Seen in the last 14 days} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.issue"
+msgstr "#{number} {state, select, open {open} closed {closed} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.local"
+msgstr "local session"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.empty"
+msgstr "{section, select, rates {No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers.} failed {No graded run failed in this window.} causes {No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal issue for each cause that recurs.} mishaps {No mishap has a Seen line yet. An agent logs a mishap under its cause when a job fails, the owner corrects it, a rule blocks its work or it wastes effort, and cedarloom mishaps lists the log by cause.} other {None.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.tab"
+msgstr "{tab, select, scores {Scores} mishaps {Mishaps} proposals {Proposals} choices {Choices made for you} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.kind"
+msgstr "{kind, select, failure {Failure} correction {Correction} rule_blocked_work {Rule blocked work} waste {Waste} other {Other}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.status"
+msgstr "{status, select, new {New} proposed {Proposed} accepted {Accepted} declined {Declined} done {Done} other {Other}}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.dated"
+msgstr "{status, select, new {New} proposed {Proposed} accepted {Accepted} declined {Declined} done {Done} other {Other}} on {date}"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.tokens-parts"
+msgstr "{input} input, {output} output, {cacheWrite} cache write"
+
+#. js-lingui-explicit-id
+msgid "ui.kaizen.tokens-unread"
+msgstr "{parts} ({unread, plural, one {# run unread} other {# runs unread}})"
+
+#. js-lingui-explicit-id
+msgid "ui.score.open"
+msgstr "Score"
+
+#. js-lingui-explicit-id
+msgid "ui.score.estimate"
+msgstr "Score {task}? Estimated input tokens: {tokens} (output tokens are not counted)."
+
+#. js-lingui-explicit-id
+msgid "ui.score.job"
+msgstr "{job}: {scorers} ({tokens} tokens)"
+
+#. js-lingui-explicit-id
+msgid "ui.score.session"
+msgstr "session"
+
+#. js-lingui-explicit-id
+msgid "ui.score.empty"
+msgstr "Nothing to grade for {task}: no due job needs scoring."
+
+#. js-lingui-explicit-id
+msgid "ui.score.confirm"
+msgstr "Run score"
+
+#. js-lingui-explicit-id
+msgid "ui.score.cancel"
+msgstr "Cancel"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.tile"
+msgstr "{tile, select, cedarloom {CedarLoom total} cpu {CPU} other {Disk}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.gib"
+msgstr "{amount} GiB"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.memory"
+msgstr "{ram} of RAM, {used} of used memory"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.cores"
+msgstr "{used} of {cores, plural, one {# core} other {# cores}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.load"
+msgstr "Load {load}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.disk-free"
+msgstr "{amount} free"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.of"
+msgstr "{used} / {total}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.pressure"
+msgstr "{pressure, select, normal {normal pressure} warn {raised pressure} other {critical pressure}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.compressed"
+msgstr "{amount} compressed"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.section"
+msgstr "{section, select, memory {Machine memory} components {By component} day {Memory, last 24 hours} gate {Compressor and free memory, last 24 hours} other {Workers started by the watcher}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.part"
+msgstr "{part, select, sandbox {Sandbox runtime} workers {Workers} cedarloom {App, watcher and other} others {Other apps} other {Free}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.ring"
+msgstr "Machine memory of {total}: {used} used ({usedPercent}), {free} free, CedarLoom {cedarloom} ({cedarloomPercent} of RAM): {parts}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.component"
+msgstr "{id, select, sandbox {Sandbox runtime} workers {Workers} app {App server} watcher {Watcher} other {Other CedarLoom}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.watcher"
+msgstr "supervisor {supervisor}, run {run}, its children {children}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.vm"
+msgstr "VM of {amount}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.shared"
+msgstr "shared with other containers"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.jobs"
+msgstr "{count, plural, one {# job} other {# jobs}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.total"
+msgstr "Total"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.used"
+msgstr "Used machine memory"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.gate"
+msgstr "{part, select, compressed {Compressor} other {Free memory}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.hold"
+msgstr "{part, select, compressed {Compressor hold {amount}} other {Free memory hold {amount}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.resources.no-past"
+msgstr "The watcher kept no readings in the last 24 hours."
+
+#. js-lingui-explicit-id
+msgid "ui.resources.started"
+msgstr "Recording started {at}; shaded spans mark hours without samples."
+
+#. js-lingui-explicit-id
+msgid "ui.resources.idle"
+msgstr "The watcher runs no workers now."
+
+#. js-lingui-explicit-id
+msgid "ui.cli.update"
+msgstr "Update CedarLoom"
+
+#. js-lingui-explicit-id
+msgid "ui.cli.releases"
+msgstr "CedarLoom app releases"
+
+#. js-lingui-explicit-id
+msgid "ui.cli.report"
+msgstr "Report an issue"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.title"
+msgstr "Factory"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.live"
+msgstr "Live"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.summary"
+msgstr "{count, plural, one {# task} other {# tasks}} across {repos, plural, one {# repository} other {# repositories}}, one square per task"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.show"
+msgstr "Show"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.grid"
+msgstr "Factory tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend"
+msgstr "Task states"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.repos"
+msgstr "Repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.filter"
+msgstr "{filter, select, working {Working} needs {Needs you} stuck {Stuck} other {All}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.state"
+msgstr "{state, select, queued {Queued} working {Working} review {In review} needs {Waiting on you} shipped {Shipped} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.legend-item"
+msgstr "{item, select, queued {Queued} working {Working} review {In review} needs {Waiting on you} shipped {Shipped 24h} stuck {Stuck over 12h} other {{item}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.stuck"
+msgstr "stuck"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.for"
+msgstr "for {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.queued-for"
+msgstr "queued {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.open-details"
+msgstr "Open details"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.github"
+msgstr "GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.stat"
+msgstr "{stat, select, active {Active} needs {Need you} stuck {Stuck} shipped {Shipped 24h} other {{stat}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-all"
+msgstr "All repositories. Pick one to focus it."
+
+#. js-lingui-explicit-id
+msgid "ui.factory.scope-repo"
+msgstr "Showing {repo}. Click it again to show all."
+
+#. js-lingui-explicit-id
+msgid "ui.details.github"
+msgstr "View on GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.details.back"
+msgstr "Back"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.section"
+msgstr "{section, select, parts {Score parts} rubric {Failed rubric checks} summary {Report summary} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.part"
+msgstr "{part, select, outcome {Outcome} rounds {CI and review rounds} time {Active time} tokens {Tokens} efficiency {Tool efficiency} other {{part}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.status"
+msgstr "{status, select, ok {Clean} deducted {Points lost} unknown {Not reported} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.outcome"
+msgstr "{outcome} ({failure})"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.ci"
+msgstr "{red} red CI, {green} green CI"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.findings"
+msgstr "{blocking} blocking, {important} important, {minor} minor review findings"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.followups"
+msgstr "{followUps} follow-ups, {conflicts} conflicts, {questions} questions"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.time"
+msgstr "{hours} total; counted phases: {phases}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.time-clean"
+msgstr "{hours} total; within the free hour"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.waits"
+msgstr "Waits excluded from score: queue {queue} h, owner {owner} h, CI {ci} h, limit {limit} h"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.tokens"
+msgstr "{total} tokens (build {build}, fix {fix})"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.tokens-total"
+msgstr "{total} tokens"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.calls"
+msgstr "{failed} failed tool calls, {repeated} repeated commands"
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.no-task"
+msgstr "Full task phases are not in cedarloom tasks; showing what the report recorded."
+
+#. js-lingui-explicit-id
+msgid "ui.details.score.note"
+msgstr "Per-part points are not yet in cedarloom tasks --json; the rows above show the signals the CLI reports."
+
+#. js-lingui-explicit-id
+msgid "ui.details.mishap.back"
+msgstr "All mishaps"
+
+#. js-lingui-explicit-id
+msgid "ui.details.mishap.gone"
+msgstr "This mishap cause is no longer in the mishap log."
+
+#. js-lingui-explicit-id
+msgid "ui.details.mishap.section"
+msgstr "{section, select, trend {Last 14 days} proposal {Kaizen proposal} repos {By repository} sightings {Sightings} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.mishap.proposal"
+msgstr "Surface {surface}, {runs} runs, score {score}: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.back"
+msgstr "All held starts"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.section"
+msgstr "{section, select, ready {Ready issue} held {Held starts} starts {Start order} logs {Watcher log lines} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.reason"
+msgstr "Held reason"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.blockers"
+msgstr "Blocked by"
+
+#. js-lingui-explicit-id
+msgid "ui.details.held.none"
+msgstr "No matching held starts in the last watcher overview."
+
+#. js-lingui-explicit-id
+msgid "ui.details.tool.back"
+msgstr "Usage report"
+
+#. js-lingui-explicit-id
+msgid "ui.details.tool.section"
+msgstr "{section, select, repos {By repository} days {By day} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.tool.tile"
+msgstr "{tile, select, calls {Calls} errors {Errors} rate {Error rate} sessions {Sessions} repeats {Repeats} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.details.tool.none"
+msgstr "No calls recorded for this entry in the selected window."
+
+#. js-lingui-explicit-id
+msgid "ui.fix.cli"
+msgstr "{label, select, update {Update CedarLoom} start {Start watcher} poll {Poll now} apply {Apply fix} resume {Resume repository} cap {Double cap} other {{label}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.fix.owner"
+msgstr "{label, select, merge {Open to merge} rulesets {Open rulesets} open {Open on GitHub} other {{label}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.fix.guide"
+msgstr "How to fix"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.table"
+msgstr "Tasks by repository and state"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.repo"
+msgstr "Repository"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.all"
+msgstr "All"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.state"
+msgstr "{state, select, queued {Ready} working {Working} review {Review} needs {Waiting on you} shipped {Done, 24 h} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.action"
+msgstr "{state, select, queued {Start now} working {Watch} review {Open review} needs {Decide} shipped {Open PR} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.details"
+msgstr "Details"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.tasks"
+msgstr "{count, plural, one {# task} other {# tasks}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.hint"
+msgstr "Click any cell to list its tasks here."
+
+#. js-lingui-explicit-id
+msgid "ui.board.matrix.empty-cell"
+msgstr "Nothing here. Click another cell."
+
+#. js-lingui-explicit-id
+msgid "ui.top"
+msgstr "Status"
+
+#. js-lingui-explicit-id
+msgid "ui.top.watcher"
+msgstr "{light, select, running {Running} paused {Paused} failing {Checks failing} other {Stopped}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.usage"
+msgstr "{name} 5h {five}% · 7d {week}%"
+
+#. js-lingui-explicit-id
+msgid "ui.top.free"
+msgstr "{name} {until, select, no {OK} near {near limit} limited {limited} other {limited until {until}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.bell"
+msgstr "{count, plural, =0 {Nothing waits for you} one {# item waits for you} other {# items wait for you}}{complete, select, true {} other { in the reads so far; Home reads the rest}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.checks-more"
+msgstr "+{count} more"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.title"
+msgstr "Owner gates"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.act"
+msgstr "{decision, select, approve {Approve} other {Reject}}"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.confirm-title"
+msgstr "{decision, select, approve {Approve this owner gate?} other {Reject this owner gate?}}"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.ask"
+msgstr "{decision, select, approve {The watcher may then merge {task} while this commit is its head:} other {The watcher then leaves {task} unmerged at this head:}}"
+
+#. js-lingui-explicit-id
+msgid "ui.gates.decided"
+msgstr "{decision, select, approve {Approved} other {Rejected}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.groups"
+msgstr "Groups"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.all"
+msgstr "Everything"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.group"
+msgstr "{group, select, problems {Problems} logs {Log warnings and errors} other {{group}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.owner"
+msgstr "{owner} on GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.keys"
+msgstr "Press j and k to move between rows and Enter to open one."
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.proposals"
+msgstr "{count, plural, one {# proposal waiting} other {# proposals waiting}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.proposals-failed"
+msgstr "Proposals could not be read"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.none"
+msgstr "{picked, select, group {Nothing in this group right now.} other {Nothing waits for you. Enjoy the quiet.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.open"
+msgstr "Open inbox"
+
+#. js-lingui-explicit-id
+msgid "ui.inbox.close"
+msgstr "Close inbox"
+
+#. js-lingui-explicit-id
+msgid "ui.sidebar.link"
+msgstr "{link, select, repo {GitHub} releases {What's new} bug {Report a bug} other {{link}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.title"
+msgstr "Command palette"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.close"
+msgstr "Close command palette"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.trigger"
+msgstr "Commands"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.shortcut"
+msgstr "{os, select, mac {Cmd+K} other {Ctrl+K}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.search"
+msgstr "Search views, actions, pull requests and settings"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.empty"
+msgstr "No matching commands."
+
+#. js-lingui-explicit-id
+msgid "ui.palette.group"
+msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} repos {Repositories} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.hint"
+msgstr "Type # for pull requests and issues, > for actions. Up and down arrows move, Enter opens."
+
+#. js-lingui-explicit-id
+msgid "ui.palette.action"
+msgstr "{action, select, doctor {Run the doctor} stop {Stop the watcher} other {{action}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.feature"
+msgstr "{on, select, true {Turn on {feature}} other {Turn off {feature}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.setting"
+msgstr "{removed, select, true {Remove {key} from the {scope, select, user {user} local {local} other {project}} config} other {Set {key} to {value} in the {scope, select, user {user} local {local} other {project}} config}}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.running"
+msgstr "Running: {label}"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.back"
+msgstr "Back to the commands"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.stop-ask"
+msgstr "This stops the watcher and every worker it runs: their jobs end where they are. Start watcher starts it again."
+
+#. js-lingui-explicit-id
+msgid "ui.palette.fix-ask"
+msgstr "Run {action}?"
+
+#. js-lingui-explicit-id
+msgid "ui.palette.keywords"
+msgstr "{link, select, bug {issue feedback github} releases {changelog release notes version} repo {github repository source cedarloom} theme {switch appearance color mode dark light} doctor {checks health diagnose setup} other {{link}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.repo.github"
+msgstr "{repo} on GitHub"
+
+#. js-lingui-explicit-id
+msgid "ui.board.next-label"
+msgstr "Next start:"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.empty"
+msgstr "No open proposals. The watcher's backlog, kaizen and maintain runs add them here."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.origin"
+msgstr "{origin, select, backlog {From a backlog run} kaizen {From kaizen} maintain {From a maintain run} other {From {origin}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.removal"
+msgstr "Drops scope"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.field"
+msgstr "{field, select, why {Why:} impact {Impact:} other {Evidence:}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.act"
+msgstr "{act, select, file {File as issue} other {Dismiss}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.confirm-title"
+msgstr "{act, select, file {File as issue: {title}} other {Dismiss: {title}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.file-ask"
+msgstr "This opens a new issue in {repo} with this text, which everyone who can read the repository sees."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.removal-note"
+msgstr "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.dismiss-ask"
+msgstr "Dismissed proposals are not proposed again, and a dismissal cannot be undone."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.confirm"
+msgstr "{act, select, file {File the issue} other {Dismiss for good}}"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.filed"
+msgstr "Filed as"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.dismissed"
+msgstr "Dismissed. It is not proposed again."
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.close"
+msgstr "Close"
+
+#. js-lingui-explicit-id
+msgid "ui.proposals.close-dialog"
+msgstr "Close this dialog"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.link"
+msgstr "{view, select, changes {Changes} board {Board} settings {Settings} other {{view}}} of {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.projects.empty"
+msgstr "The watcher watches no repository yet."

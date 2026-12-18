@@ -1,0 +1,303 @@
+import './attention.css';
+import {
+  type AttentionReads,
+  type AttentionThresholds,
+  attentionItems,
+  attentionVerdict,
+  type ChoicesMade,
+  type Finding,
+  type OwnerSteps,
+  type SetupChecks,
+  type TaskList,
+  type UsageReport,
+  type WatcherRuns,
+} from '@cedarloom/core';
+import { Anchor, Button, Group, Loader, Stack, Text, Title } from '@mantine/core';
+import { Link } from '@tanstack/react-router';
+import { CircleX } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { Api } from './api.ts';
+import { type AttentionLayout, attentionLayout } from './attention-groups.ts';
+import { useChoices } from './choices.tsx';
+import { referencePage } from './github-page.ts';
+import { useInboxJournal } from './inbox-gates.tsx';
+import { type Answered, type Asked, dataOf, Failed, failureOf, type Renewed, useAnswer } from './load.tsx';
+import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { GuideButton, RowAction } from './row-action.tsx';
+import { attentionFix } from './row-actions.ts';
+import { useUsage } from './usage-lines.tsx';
+import { useNow } from './when.tsx';
+
+// cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
+const REFRESH_MS = 60_000;
+
+/** The answers Home's attention list rests on, each as it arrived so far. */
+export interface AttentionAnswers {
+  overview: Asked<NonNullable<AttentionReads['overview']>>;
+  setup: Asked<SetupChecks>;
+  tasks: Asked<TaskList>;
+  steps: Asked<OwnerSteps>;
+  thresholds: Asked<AttentionThresholds>;
+  usage: Asked<UsageReport>;
+  runs: Asked<WatcherRuns>;
+  choices: Asked<ChoicesMade>;
+}
+
+// The rows that count the last day's choices made for the owner, each with the risk Choices made for you keeps.
+const CHOICE_ROWS: Partial<Record<Finding['code'], 'critical' | undefined>> = {
+  'attention.choices-critical': 'critical',
+  'attention.choices-made': undefined,
+};
+
+// Where an item leads: the choices it counts or the GitHub page of the task it names; null for neither.
+type Target = { choices: 'critical' | undefined } | { page: string } | null;
+const targetOf = ({ code, params }: Finding): Target => {
+  if (Object.hasOwn(CHOICE_ROWS, code)) return { choices: CHOICE_ROWS[code] };
+  const ref = typeof params['task'] === 'string' ? params['task'] : params['at'];
+  const page = typeof ref === 'string' ? referencePage(ref.replace(/\s+#(\d+).*$/, '#$1')) : null;
+  return page === null ? null : { page };
+};
+
+// The router link to the last day's choices of a risk, for an Anchor's or a Button's renderRoot.
+const choicesLink =
+  (risk: 'critical' | undefined) =>
+  (props: Record<string, unknown>): ReactNode => (
+    <Link to="/kaizen" search={{ tab: 'choices', since: '24h', risk }} {...props} />
+  );
+
+/** An item's message, as a link to the page of the task it names or to the choices it counts. */
+export const ItemText = ({ item }: { item: Finding }): ReactNode => {
+  const target = targetOf(item);
+  const message = text(item.code, item.params);
+  if (target === null) return <Text span>{message}</Text>;
+  return 'page' in target ? (
+    <Anchor href={target.page}>{message}</Anchor>
+  ) : (
+    <Anchor renderRoot={choicesLink(target.choices)}>{message}</Anchor>
+  );
+};
+
+// A problem's link as a button beside its fix, so every card reads alike.
+const OpenButton = ({ target }: { target: NonNullable<Target> }): ReactNode =>
+  'page' in target ? (
+    <Button component="a" href={target.page} target="_blank" rel="noreferrer" size="compact-xs" variant="default">
+      {text('ui.fix.owner', { label: 'open' })}
+    </Button>
+  ) : (
+    <Button renderRoot={choicesLink(target.choices)} size="compact-xs" variant="default">
+      {text('ui.attention.choices')}
+    </Button>
+  );
+
+// The reason a failed task's last job gave, which cedarloom's worker or watcher wrote; blank without one.
+const ItemReason = ({ item: { code, params } }: { item: Finding }): ReactNode =>
+  code === 'attention.task-gave-up' && typeof params['reason'] === 'string' ? (
+    <Text size="xs" c="dimmed">
+      {params['reason']}
+    </Text>
+  ) : null;
+
+// A failed check reads as its name alone; its raw output waits behind Details unless the fix already shows it.
+const isCheck = (item: Finding): boolean => item.code === 'attention.check-failed';
+
+/** The problems as cards: icon, short title, readable message, any failure reason, then its link, details and fix. */
+export const Problems = ({
+  items,
+  reads,
+  client,
+}: {
+  items: readonly Finding[];
+  reads: Pick<AttentionReads, 'overview' | 'steps'>;
+  client: Api;
+}): ReactNode => (
+  <ul className="problem-cards">
+    {items.map((item) => {
+      const fix = attentionFix(item, reads);
+      const target = targetOf(item);
+      return (
+        // Keyed by the finding, so an open Details stays with its card when a refresh reorders them.
+        <li key={`${item.code}:${JSON.stringify(item.params)}`} className="problem-card">
+          <CircleX className="problem-icon" size={18} role="img" aria-label={text('ui.attention.problem-icon')} />
+          <Stack gap={4} miw={0}>
+            <Text size="sm" fw={600}>
+              {text('ui.attention.problem', { code: item.code.slice('attention.'.length).replaceAll('-', '_') })}
+            </Text>
+            <Text size="sm" c="dimmed">
+              {isCheck(item) ? text('ui.attention.check', item.params) : text(item.code, item.params)}
+            </Text>
+            <ItemReason item={item} />
+            <Group gap="xs" align="flex-start" className="problem-actions">
+              {target !== null && <OpenButton target={target} />}
+              {isCheck(item) && fix?.kind !== 'guide' && (
+                <GuideButton guide={String(item.params['detail'])} label={text('ui.attention.details')} />
+              )}
+              <RowAction client={client} fix={fix} />
+            </Group>
+          </Stack>
+        </li>
+      );
+    })}
+  </ul>
+);
+
+/** The attention reads; overview, doctor and todo read GitHub, so only where `lists` asks, else they show an earlier read. */
+const useAttentionAnswers = (
+  client: Api,
+  lists: boolean,
+): Omit<AttentionAnswers, 'overview'> & { overview: Renewed<components['schemas']['WatcherOverview']> } => ({
+  overview: useAnswer(['overview'], lists ? () => client.GET('/api/overview') : null, REFRESH_MS),
+  setup: useAnswer(['setup'], lists ? () => client.GET('/api/setup') : null),
+  tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
+  steps: useAnswer(['todo'], lists ? () => client.GET('/api/todo') : null),
+  thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
+  usage: useUsage(client),
+  runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
+  choices: useChoices(client, '24h'),
+});
+
+// Why a read failed, or why the read after a remembered answer did, which leaves its items as they were.
+const problemOf = <T,>(answered: Answered<T>): string | null =>
+  failureOf(answered) ?? (answered === null || answered === 'unreachable' ? null : (answered.kept?.failure ?? null));
+
+// Whether a read failed, or the read after a remembered answer did.
+const anyFailed = (answers: AttentionAnswers): boolean =>
+  Object.values(answers).some(({ answered }) => problemOf(answered) !== null);
+
+// The data of each answer that arrived without a refusal.
+const readsOf = (answers: AttentionAnswers): AttentionReads => {
+  const tasks = dataOf(answers.tasks.answered);
+  return {
+    overview: dataOf(answers.overview.answered),
+    setup: dataOf(answers.setup.answered),
+    tasks: tasks === null ? null : tasks.tasks,
+    steps: dataOf(answers.steps.answered),
+    thresholds: dataOf(answers.thresholds.answered),
+    usage: dataOf(answers.usage.answered),
+    runs: dataOf(answers.runs.answered),
+    choices: dataOf(answers.choices.answered)?.choices ?? null,
+  };
+};
+
+// Reads that failed for one cause say it once; Try again asks each failed read again. Home passes `excludeOverview`
+// because its `<Shown>` shows the overview's refusal below.
+const failuresOf = (answers: AttentionAnswers, excludeOverview: boolean): Map<string, (() => void)[]> => {
+  const failures = new Map<string, (() => void)[]>();
+  const checked: Asked<unknown>[] = Object.values(answers).filter(
+    (asked) => !excludeOverview || asked !== answers.overview,
+  );
+  for (const { answered, again } of checked) {
+    const failure = problemOf(answered);
+    const asks = failureOf(answered) === null ? [] : [again];
+    if (failure !== null) failures.set(failure, [...(failures.get(failure) ?? []), ...asks]);
+  }
+  return failures;
+};
+
+/** What waits for the owner: the answers, their reads and items, the items as problems and groups, and the verdict. */
+export interface Attention {
+  answers: ReturnType<typeof useAttentionAnswers>;
+  reads: AttentionReads;
+  layout: AttentionLayout;
+  /** The verdict over every read, or null while one has yet to answer. */
+  verdict: ReturnType<typeof attentionVerdict> | null;
+}
+
+/** What waits for the owner, reading GitHub only where `lists` asks, as `useAttentionAnswers` does. */
+export const useAttention = (client: Api, lists: boolean): Attention => {
+  const answers = useAttentionAnswers(client, lists);
+  const reads = readsOf(answers);
+  const items = attentionItems(reads, useNow());
+  const asked: Asked<unknown>[] = Object.values(answers);
+  return {
+    answers,
+    reads,
+    layout: attentionLayout(items, reads),
+    verdict: asked.some(({ answered }) => answered === null)
+      ? null
+      : attentionVerdict(reads, items, anyFailed(answers)),
+  };
+};
+
+/**
+ * How many problems, items and open owner gates wait for the owner in the reads that answered, without reading GitHub
+ * anew, for the Inbox link and the bell; complete once every attention read answered and none failed, as Home's verdict
+ * counts it.
+ */
+export const useAttentionCount = (client: Api): { count: number; complete: boolean } => {
+  const { answers, reads, layout } = useAttention(client, false);
+  const { open } = useInboxJournal(client, true);
+  return {
+    count: layout.groups.reduce((sum, { rows }) => sum + rows.length, layout.problems.length) + open,
+    complete: !anyFailed(answers) && !Object.values(reads).includes(null),
+  };
+};
+
+/** Why a read failed, each cause once, with Try again; Home omits the overview, which its own part shows. */
+export const AttentionFailures = ({
+  answers,
+  excludeOverview = false,
+}: {
+  answers: AttentionAnswers;
+  excludeOverview?: boolean;
+}): ReactNode =>
+  [...failuresOf(answers, excludeOverview)].map(([message, asks]) => (
+    <Failed
+      key={message}
+      message={message}
+      focus={false}
+      {...(asks.length > 0 && {
+        again: () => {
+          for (const ask of asks) ask();
+        },
+      })}
+    />
+  ));
+
+/** One tile per warning group, with its count, each opening the Inbox at its group while keeping any repo filter. */
+export const GroupChips = ({ groups }: { groups: AttentionLayout['groups'] }): ReactNode => (
+  <ul className="attention-chips">
+    {groups.map(({ kind, rows }) => (
+      <li key={kind}>
+        <Link to="/inbox" search={{ group: kind }} className="attention-chip">
+          <span className="attention-chip-label">
+            {text('ui.attention.group', { kind: kind.replaceAll('-', '_') })}
+          </span>{' '}
+          <span className="attention-chip-count">{String(rows.length)}</span>
+        </Link>
+      </li>
+    ))}
+  </ul>
+);
+
+/**
+ * The verdict once every read answered, the problems as cards, then one tile per warning group that opens the Inbox at
+ * it, and why a read failed.
+ */
+export const AttentionSummary = ({
+  client,
+  attention,
+  excludeOverview = false,
+}: {
+  client: Api;
+  attention: Attention;
+  excludeOverview?: boolean;
+}): ReactNode => {
+  const { answers, reads, layout, verdict } = attention;
+  return (
+    <Stack gap="sm">
+      <div className="attention-verdict">
+        {verdict === null ? (
+          <Loader size="sm" role="status" aria-label={text('ui.loading')} />
+        ) : (
+          <Title order={2} size="h3">
+            {text(verdict.code, verdict.params)}
+          </Title>
+        )}
+      </div>
+      {layout.problems.length > 0 && <Problems items={layout.problems} reads={reads} client={client} />}
+      {layout.groups.length > 0 && <GroupChips groups={layout.groups} />}
+      <AttentionFailures answers={answers} excludeOverview={excludeOverview} />
+    </Stack>
+  );
+};

@@ -4,7 +4,7 @@ This page shows how the parts of CedarLoom fit together: what each part is, how 
 
 ## Parts
 
-CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one command, [`cedarloom`](../cli/README.md). Nothing else needs to run: no server, no app, no database. Two optional views, each in its own repository, read the `cedarloom` command's output: the [CedarLoom app](https://github.com/CedarLoom/app) and the [Orca panel](https://github.com/CedarLoom/orca-cedarloom).
+CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one command, [`cedarloom`](../cli/README.md). Nothing else needs to run: no server, no app, no database. Two optional views read the `cedarloom` command's output: the [CedarLoom app](../app/README.md) in `app/`, which releases with the plugin and the command at one version, and the [Orca panel](https://github.com/CedarLoom/orca-cedarloom) in its own repository.
 
 ```mermaid
 flowchart LR
@@ -52,7 +52,7 @@ flowchart LR
 
 The Claude Code files are the source of the agent files: `agent-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Agents](plugins/index.md#agents)). Every agent runs the same hook scripts.
 
-Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 An agent-neutral core with runtime adapters](decisions/0002-agent-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md), [0011 Extensions](decisions/0011-extensions.md), [0014 GitHub App tokens for sandboxed workers](decisions/0014-github-app-tokens.md), [0015 App extension slots](decisions/0015-app-extension-slots.md), [0016 Guided setup](decisions/0016-guided-setup.md).
+Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 An agent-neutral core with runtime adapters](decisions/0002-agent-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md), [0011 Extensions](decisions/0011-extensions.md), [0014 GitHub App tokens for sandboxed workers](decisions/0014-github-app-tokens.md), [0015 App extension slots](decisions/0015-app-extension-slots.md), [0016 Guided setup](decisions/0016-guided-setup.md), [0017 The app in this repository](decisions/0017-app-in-this-repository.md).
 
 Reference pages: [The plugin](plugins/index.md), [Skills](skills.md), [Risk classes and flows](workflow.md), [The review loop](review-loop.md), [Session providers](providers/session.md), [The watcher](watcher/index.md).
 

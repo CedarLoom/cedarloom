@@ -1,15 +1,15 @@
 {
   "name": "cedarloom-build",
   "private": true,
-  "description": "TypeScript toolchain for the plugin scripts and the JSON Schema validator of the CLI contract check, for development and CI only; the plugin installs nothing.",
+  "description": "The workspace root: the TypeScript toolchain for the plugin scripts and the JSON Schema validator of the CLI contract check, for development and CI only (the plugin installs nothing), and the app's packages in app/.",
   "packageManager": "pnpm@12.28.0",
   "devDependencies": {
     "@cedarloom/skills": "0.5.0",
     "@types/node": "22.20.8",
-    "ajv": "8.20.0",
-    "ajv-formats": "3.0.1",
-    "oxlint": "1.97.0",
-    "oxlint-tsgolint": "7.0.2009",
-    "typescript": "7.0.2"
+    "ajv": "catalog:",
+    "ajv-formats": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "typescript": "catalog:"
   }
 }

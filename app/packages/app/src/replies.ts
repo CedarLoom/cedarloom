@@ -1,0 +1,64 @@
+import { classifyShapeRefusal, type Code, type Finding, type Refusal } from '@cedarloom/core';
+import type { Opened } from '@cedarloom/use-cases';
+import type { FastifyReply } from 'fastify';
+import type { Kept } from './last-answer.ts';
+
+// A command that is not installed is no fault of the request; one that failed is a fault of the command; a config change the
+// loader refuses, in a scope the feature may not use, of a feature the config lacks, or a value longer than a setting takes,
+// conflicts with the config.
+const STATUS: Partial<Record<Code, number>> = {
+  'api.internal': 500,
+  'command.missing': 503,
+  'config.feature': 409,
+  'config.refused': 409,
+  'config.scope': 409,
+  'artifact.unknown': 404,
+  'extension.unknown': 404,
+  'project.clone-unknown': 404,
+  'extension.unapproved': 409,
+  'extension.action-unknown': 404,
+  'extension.action-size': 409,
+  'extension.setting-unknown': 404,
+  'extension.not-installed': 404,
+  'extension.catalog-unknown': 404,
+  'extension.installed': 409,
+  'extension.confirm-id': 409,
+  'extension.id-mismatch': 409,
+  'extension.id-mismatch-kept': 409,
+  'extension.commit-changed': 409,
+  'setting.unknown': 409,
+  'setting.size': 409,
+};
+
+// Whether a value carries findings, as a read that went on past a refusal does.
+const withFindings = (value: unknown): value is { findings: Finding[] } =>
+  typeof value === 'object' && value !== null && Array.isArray((value as { findings?: unknown }).findings);
+
+/**
+ * The replies of the routes over the cedarloom command; a shape refusal, a route's own or one a value carries as a finding, is
+ * classified by the command's JSON contract.
+ */
+export const replies = (version: string) => {
+  const named = (refusal: Refusal): Refusal => classifyShapeRefusal(refusal, version);
+  const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>
+    reply.code(STATUS[refusal.code] ?? 502).send(named(refusal));
+  const namedFindings = <T>(value: T): T =>
+    withFindings(value)
+      ? {
+          ...value,
+          findings: value.findings.map((f) => ({ ...named({ code: f.code, params: f.params }), severity: f.severity })),
+        }
+      : value;
+  // The value a read or command gave, or its refusal; a command's value is what it printed.
+  const answer = <T>(reply: FastifyReply, done: Opened<T>) =>
+    done.ok ? namedFindings(done.value) : refuse(reply, done.refusal);
+  const output = (reply: FastifyReply, done: Opened<string>) =>
+    done.ok ? { output: done.value } : refuse(reply, done.refusal);
+  // An answer from memory carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
+  const kept = <T>(reply: FastifyReply, { answer: done, age, failure }: Kept<T>) => {
+    if (age !== null) reply.header('age', String(age));
+    if (failure !== null) reply.header('cedarloom-failure', encodeURIComponent(JSON.stringify(named(failure))));
+    return answer(reply, done);
+  };
+  return { refuse, answer, output, kept };
+};

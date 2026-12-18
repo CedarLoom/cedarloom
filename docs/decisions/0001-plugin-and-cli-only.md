@@ -2,6 +2,8 @@
 
 The rule that no app ships is superseded by [0011](0011-extensions.md): the optional CedarLoom app is the view layer for the project, the watcher and extensions. The rest of this record holds.
 
+Where the app lives is amended by [0017](0017-app-in-this-repository.md): the app is in `app/` of this repository and releases with the plugin and the CLI at one version.
+
 The rejection of a GitHub App is amended by [0014](0014-github-app-tokens.md): a sandboxed worker may push with a token the host mints from an App you own, with no endpoint.
 
 ## Context

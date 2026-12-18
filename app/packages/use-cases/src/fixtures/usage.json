@@ -1,0 +1,58 @@
+{
+  "agents": [
+    {
+      "agent": "claude",
+      "readAt": "2026-12-14T15:02:24.696Z",
+      "accounts": [
+        {
+          "account": 2,
+          "fiveHour": {
+            "pct": 93,
+            "resetsAt": "2026-12-14T18:09:59.967Z"
+          },
+          "sevenDay": {
+            "pct": 68,
+            "resetsAt": "2026-12-18T17:59:59.967Z"
+          },
+          "lines": {
+            "fiveHour": 95,
+            "weekly": 95,
+            "from": "account"
+          }
+        },
+        {
+          "account": 3,
+          "fiveHour": {
+            "pct": 0,
+            "resetsAt": null
+          },
+          "sevenDay": {
+            "pct": 83,
+            "resetsAt": "2026-12-17T12:00:00.234Z"
+          },
+          "lines": {
+            "fiveHour": 95,
+            "weekly": 95,
+            "from": "account"
+          }
+        },
+        {
+          "account": 6,
+          "fiveHour": {
+            "pct": 22,
+            "resetsAt": "2026-12-14T18:10:00.048Z"
+          },
+          "sevenDay": {
+            "pct": 85,
+            "resetsAt": "2026-12-19T09:00:00.048Z"
+          },
+          "lines": {
+            "fiveHour": 95,
+            "weekly": 95,
+            "from": "account"
+          }
+        }
+      ]
+    }
+  ]
+}

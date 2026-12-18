@@ -1,0 +1,2360 @@
+{
+  "messages": {
+    "ui.again": ["Try again"],
+    "ui.agents.add-agent": ["Add agent"],
+    "ui.agents.agent": ["Agent"],
+    "ui.agents.command-reviewer": ["Command reviewer (read-only)"],
+    "ui.agents.day": ["Day"],
+    "ui.agents.day-group": [
+      ["group", "select", { "weekly": ["Weekly"], "biweekly": ["Every 2 weeks"], "other": ["Monthly"] }]
+    ],
+    "ui.agents.effort": ["Effort"],
+    "ui.agents.enabled": ["Enabled"],
+    "ui.agents.intro": [
+      "Edit each model role's agents, order, models and effort, and each scheduled run's state and schedule. Changes write through cedarloom config set to the config layer you pick."
+    ],
+    "ui.agents.layer": ["Set by ", ["layer"]],
+    "ui.agents.merges": ["Merge trigger: every ", ["count"], " merges"],
+    "ui.agents.model": ["Model"],
+    "ui.agents.move-down": ["Move down"],
+    "ui.agents.move-up": ["Move up"],
+    "ui.agents.order-hint": ["First agent runs first."],
+    "ui.agents.remove-agent": ["Remove"],
+    "ui.agents.reset": ["Reset"],
+    "ui.agents.role-saved": ["Saved ", ["role"], " in the ", ["scope"], " config."],
+    "ui.agents.schedule-saved": ["Saved ", ["run"], " in the ", ["scope"], " config."],
+    "ui.agents.schedules-off": ["Scheduled runs are switched off globally (schedules.enabled is false)."],
+    "ui.agents.scopes": ["Config layer to write"],
+    "ui.agents.section": [["section", "select", { "roles": ["Model roles"], "other": ["Scheduled runs"] }]],
+    "ui.agents.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
+    "ui.agents.time": ["Time"],
+    "ui.agents.verifier": ["Derived from the build role; edit build to change it."],
+    "ui.artifacts.download": ["Download ", ["name"]],
+    "ui.artifacts.open": ["Open"],
+    "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
+    "ui.attention.check": ["The check ", ["check"], " did not pass."],
+    "ui.attention.choices": ["Review choices"],
+    "ui.attention.details": ["Details"],
+    "ui.attention.group": [
+      [
+        "kind",
+        "select",
+        {
+          "merge": ["Ready to merge"],
+          "pull_needs_owner": ["Pull requests needing you"],
+          "owner_issue": ["Issues needing you"],
+          "owner_step": ["Owner steps"],
+          "check_warned": ["Check warnings"],
+          "job_capped": ["Jobs at usage cap"],
+          "job_set_aside": ["Set-aside jobs"],
+          "usage_near": ["Usage near limit"],
+          "watcher_restarted": ["Watcher restarts"],
+          "choices_made": ["Choices made for you"],
+          "other": ["Waiting"]
+        }
+      ]
+    ],
+    "ui.attention.pill": [
+      [
+        "pill",
+        "select",
+        {
+          "needs_owner": ["Needs owner"],
+          "needs_human": ["Needs human"],
+          "merge_ready": ["Merge ready"],
+          "release": ["Release"],
+          "plan": ["Plan"],
+          "owner_step": ["Owner step"],
+          "check_warned": ["Warning"],
+          "job_capped": ["Usage cap"],
+          "job_set_aside": ["Set aside"],
+          "usage_near": ["Usage"],
+          "watcher_restarted": ["Restarted"],
+          "choices_made": ["Choices"],
+          "other": ["Waiting"]
+        }
+      ]
+    ],
+    "ui.attention.problem": [
+      [
+        "code",
+        "select",
+        {
+          "watcher_stopped": ["Watcher stopped"],
+          "poll_stale": ["Watcher poll overdue"],
+          "task_gave_up": ["Task gave up"],
+          "check_failed": ["Setup check failed"],
+          "choices_critical": ["Critical choices made for you"],
+          "other": ["Problem"]
+        }
+      ]
+    ],
+    "ui.attention.problem-icon": ["Problem"],
+    "ui.bench.add": ["Add to bench"],
+    "ui.bench.axis": [
+      [
+        "axis",
+        "select",
+        {
+          "passAtK": ["pass@k"],
+          "passHatK": ["pass^k"],
+          "tokensPerSolved": ["Tokens per solved task"],
+          "other": ["Wall time per run"]
+        }
+      ]
+    ],
+    "ui.bench.card": [
+      [
+        "card",
+        "select",
+        {
+          "pass": ["Highest solve rate"],
+          "tokens": ["Fewest tokens per solved task"],
+          "other": ["Fewest tokens per run"]
+        }
+      ]
+    ],
+    "ui.bench.cell": [
+      [
+        "part",
+        "select",
+        {
+          "solved": [["solved"], " of ", ["k"], " solved"],
+          "pass": ["pass@", ["k"], " ", ["passAtK"], ", pass^", ["k"], " ", ["passHatK"]],
+          "tokens": [["tokens"], " per solved task"],
+          "other": [["time"], " per run"]
+        }
+      ]
+    ],
+    "ui.bench.chart": [["y"], " against ", ["x"], " per configuration"],
+    "ui.bench.checks": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["The bench grades a run by this check:"],
+          "other": ["The bench grades a run by these ", "#", " checks:"]
+        }
+      ]
+    ],
+    "ui.bench.confirm": ["Add"],
+    "ui.bench.empty": [
+      "No bench runs yet. This command runs a suite and records each run in bench.jsonl in the CedarLoom state folder:"
+    ],
+    "ui.bench.file": ["Adds the task to ", ["file"], "."],
+    "ui.bench.filter": [
+      ["filter", "select", { "suite": ["Suite"], "x": ["Horizontal axis"], "other": ["Vertical axis"] }]
+    ],
+    "ui.bench.interval": [["low"], " to ", ["high"]],
+    "ui.bench.legend": ["Configurations"],
+    "ui.bench.name-rule": [
+      "A suite name starts with a letter or digit and holds only letters, digits, - and _, at most 64."
+    ],
+    "ui.bench.new-name": ["Name of the new suite"],
+    "ui.bench.new-suite": ["New suite"],
+    "ui.bench.reason": ["Why it is a candidate: ", ["reason"], "."],
+    "ui.bench.scope": ["Suite folder"],
+    "ui.bench.scope-option": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["User: your suite folder, for every repository on this machine"],
+          "other": ["Project: .cedarloom/bench of the repository here, for everyone who works on it"]
+        }
+      ]
+    ],
+    "ui.bench.section": [
+      [
+        "section",
+        "select",
+        {
+          "picks": ["Picks"],
+          "chart": ["Cost against quality"],
+          "matrix": ["Tasks by configuration"],
+          "other": ["Totals per configuration"]
+        }
+      ]
+    ],
+    "ui.bench.suite": ["Suite"],
+    "ui.bench.summary": [
+      ["tokens"],
+      " tokens over ",
+      ["runs", "plural", { "one": ["#", " run"], "other": ["#", " runs"] }],
+      " done in this suite."
+    ],
+    "ui.bench.tags": [
+      "Kind: ",
+      ["kind", "select", { "none": ["none"], "other": [["kind"]] }],
+      ". Size: ",
+      ["size", "select", { "none": ["none"], "other": [["size"]] }],
+      "."
+    ],
+    "ui.bench.unranked": ["The watcher's task log holds no merge of this task, so it has no tries or score."],
+    "ui.bench.unseparated": [
+      [
+        "part",
+        "select",
+        {
+          "title": ["Not separable"],
+          "few": [["first"], " and ", ["second"], " share fewer than two tasks, too few to separate them."],
+          "other": [
+            ["first"],
+            " differs from ",
+            ["second"],
+            " by ",
+            ["difference"],
+            " on the tasks both ran, and the 95% interval of that difference, ",
+            ["interval"],
+            ", does not lie above 0."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.value": [
+      [
+        "card",
+        "select",
+        {
+          "pass": ["solve rate ", ["rate"], ", 95% interval ", ["interval"]],
+          "tokens": [["tokens"], " per solved task"],
+          "other": [["tokens"], " per run"]
+        }
+      ]
+    ],
+    "ui.board.blocked": ["Blocked (", ["count"], ")"],
+    "ui.board.blocked-by": ["Blocked by ", ["blocker"]],
+    "ui.board.column": [
+      [
+        "column",
+        "select",
+        {
+          "ready": ["Ready"],
+          "progress": ["In progress"],
+          "review": ["Review"],
+          "done": ["Done"],
+          "other": [["column"]]
+        }
+      ]
+    ],
+    "ui.board.columns": ["Board columns"],
+    "ui.board.count": [["count", "plural", { "one": ["#", " card"], "other": ["#", " cards"] }]],
+    "ui.board.done-more": [
+      ["count", "plural", { "one": ["Show ", "#", " more in Tasks"], "other": ["Show ", "#", " more in Tasks"] }]
+    ],
+    "ui.board.follow-ups": [
+      [
+        "count",
+        "select",
+        {
+          "null": ["Follow-ups not counted"],
+          "other": [["count", "plural", { "one": ["#", " follow-up"], "other": ["#", " follow-ups"] }]]
+        }
+      ]
+    ],
+    "ui.board.matrix.action": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Start now"],
+          "working": ["Watch"],
+          "review": ["Open review"],
+          "needs": ["Decide"],
+          "shipped": ["Open PR"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.board.matrix.all": ["All"],
+    "ui.board.matrix.details": ["Details"],
+    "ui.board.matrix.empty-cell": ["Nothing here. Click another cell."],
+    "ui.board.matrix.hint": ["Click any cell to list its tasks here."],
+    "ui.board.matrix.repo": ["Repository"],
+    "ui.board.matrix.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Ready"],
+          "working": ["Working"],
+          "review": ["Review"],
+          "needs": ["Waiting on you"],
+          "shipped": ["Done, 24 h"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.board.matrix.table": ["Tasks by repository and state"],
+    "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]],
+    "ui.board.needs-owner": ["Waits on you: ", ["reason"]],
+    "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
+    "ui.board.next-label": ["Next start:"],
+    "ui.board.position": ["Start ", ["position"]],
+    "ui.board.size": ["Size ", ["size"]],
+    "ui.board.slots": [
+      [
+        "max",
+        "select",
+        {
+          "auto": ["Workers ", ["workers"], " of an automatic cap"],
+          "other": ["Workers ", ["workers"], " of ", ["max"]]
+        }
+      ]
+    ],
+    "ui.board.steps": [["count", "plural", { "one": ["#", " owner step"], "other": ["#", " owner steps"] }]],
+    "ui.board.tokens": [
+      ["cap", "select", { "null": ["Tokens ", ["used"], ", no cap"], "other": ["Tokens ", ["used"], " of ", ["cap"]] }]
+    ],
+    "ui.board.tokens-meter": ["Tokens of ", ["job"], " against its cap"],
+    "ui.board.unblocks": [
+      ["count", "plural", { "one": ["Unblocks ", "#", " issue"], "other": ["Unblocks ", "#", " issues"] }]
+    ],
+    "ui.bypass": ["ownerAsk: bypass"],
+    "ui.bypass.detail": [
+      "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop. See the choices made for you."
+    ],
+    "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
+    "ui.cap.lift-ask": [
+      "Lift the cap of ",
+      ["task"],
+      "? Its jobs then spend tokens without a limit until it merges or closes."
+    ],
+    "ui.cap.lift-confirm": [["confirm", "select", { "true": ["Lift the cap"], "other": ["Keep the cap"] }]],
+    "ui.cap.open": [["action", "select", { "approve": ["Approve more usage"], "other": ["Change cap"] }]],
+    "ui.cap.open-task": [
+      ["action", "select", { "approve": ["Approve more usage for ", ["task"]], "other": ["Change cap of ", ["task"]] }]
+    ],
+    "ui.cap.tokens": ["Tokens cap"],
+    "ui.change.empty": ["This change has no operations."],
+    "ui.change.status": [
+      [
+        "status",
+        "select",
+        {
+          "running": ["Running"],
+          "done": ["Done"],
+          "failed": ["Failed"],
+          "interrupted": ["Interrupted"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.changes.back": ["All changes"],
+    "ui.changes.clones": ["Watched clones"],
+    "ui.changes.docs": ["Changes in the Web UI docs"],
+    "ui.changes.empty": [
+      "No changes yet. A change is a recorded edit CedarLoom made to files below .claude/ or .cedarloom/workflows/ of this project, which you can undo here; the watcher's work on issues and pull requests is not one. CedarLoom records one when it adds, edits, generates, turns off or turns on a workflow, or installs, snapshots or restores its bot."
+    ],
+    "ui.changes.no-clones": [
+      "No watched repository has a clone the watcher works in at the top folder of a Git working tree. cedarloom watch list names each clone."
+    ],
+    "ui.chart.week": ["Week of ", ["week"]],
+    "ui.checks": [
+      [
+        "checks",
+        "select",
+        {
+          "success": ["Passed"],
+          "failure": ["Failed"],
+          "pending": ["Pending"],
+          "error": ["Error"],
+          "none": ["None"],
+          "other": [["checks"]]
+        }
+      ]
+    ],
+    "ui.choices.filter": [["filter", "select", { "since": ["Window"], "risk": ["Risk"], "other": ["Level"] }]],
+    "ui.choices.level": [
+      [
+        "level",
+        "select",
+        { "balanced": ["Balanced"], "auto": ["Auto"], "bypass": ["Bypass"], "other": ["Every level"] }
+      ]
+    ],
+    "ui.choices.link": ["Comment"],
+    "ui.choices.none": ["No choice was made for you in this window that the risk, level and filter keep."],
+    "ui.choices.risk": [
+      [
+        "risk",
+        "select",
+        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": ["Every risk"] }
+      ]
+    ],
+    "ui.choices.since": [
+      ["since", "select", { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "other": ["Last 30 days"] }]
+    ],
+    "ui.cli.releases": ["CedarLoom app releases"],
+    "ui.cli.report": ["Report an issue"],
+    "ui.cli.update": ["Update CedarLoom"],
+    "ui.column": [
+      [
+        "column",
+        "select",
+        {
+          "check": ["Check"],
+          "status": ["Status"],
+          "run": ["Run"],
+          "change": ["Change"],
+          "action": ["Action"],
+          "subject": ["Subject"],
+          "started": ["Started"],
+          "operation": ["Operation"],
+          "path": ["Path"],
+          "setting": ["Setting"],
+          "suggested": ["Suggested"],
+          "actual": ["Actual"],
+          "state": ["State"],
+          "fix": ["Fix"],
+          "target": ["Target"],
+          "reason": ["Reason"],
+          "repo": ["Repository"],
+          "kind": ["Kind"],
+          "what": ["What"],
+          "title": ["Title"],
+          "checks": ["Checks"],
+          "merge": ["Merge state"],
+          "note": ["Note"],
+          "merged": ["Merged"],
+          "time": ["Time"],
+          "position": ["Position"],
+          "class": ["Class"],
+          "source": ["Source"],
+          "priority": ["Priority"],
+          "detail": ["Detail"],
+          "move": ["Move"],
+          "task": ["Task"],
+          "outcome": ["Outcome"],
+          "score": ["Score"],
+          "to_merge": ["Time to merge"],
+          "rounds": ["Rounds"],
+          "tokens": ["Tokens"],
+          "phase": ["Phase"],
+          "share": ["Share of time"],
+          "typical": ["Typical"],
+          "timeline": ["Timeline"],
+          "agent": ["Agent"],
+          "model": ["Model"],
+          "account": ["Account"],
+          "week": ["Week"],
+          "green": ["First-time green"],
+          "per_merged": ["Tokens per merged change"],
+          "role": ["Role"],
+          "effort": ["Effort"],
+          "layer": ["Layer"],
+          "merges": ["Merges"],
+          "period": ["Period"],
+          "first_try": ["First-try rate"],
+          "agents": ["Per agent"],
+          "failed_calls": ["Failed tool calls"],
+          "repeated_calls": ["Repeated tool calls"],
+          "jobs": ["Jobs"],
+          "day": ["Day"],
+          "opened": ["Opened"],
+          "build": ["Build"],
+          "follow_up": ["Follow-up"],
+          "conflict": ["Conflict"],
+          "variant": ["Variant"],
+          "version": ["CedarLoom version"],
+          "pass_at_k": ["pass@k"],
+          "pass_hat_k": ["pass^k"],
+          "per_solved": ["Tokens per solved task"],
+          "per_run": ["Tokens per run"],
+          "wall": ["Wall time per run"],
+          "runs": ["Runs"],
+          "scope": ["Scope"],
+          "workers": ["Workers"],
+          "open_pulls": ["Open pull requests"],
+          "held": ["Held starts"],
+          "solve_rate": ["Solve rate"],
+          "interval": ["95% interval"],
+          "scorer": ["Scorer"],
+          "graded": ["Graded"],
+          "passed": ["Passed"],
+          "rate": ["Pass rate"],
+          "label": ["Label"],
+          "cause": ["Cause"],
+          "surface": ["Surface"],
+          "issue": ["Issue"],
+          "days_7": ["7 days"],
+          "days_14": ["14 days"],
+          "seen": ["All time"],
+          "trend": ["Last 14 days"],
+          "before": ["Per week before"],
+          "after": ["Per week after"],
+          "level": ["Level"],
+          "line": ["Line"],
+          "repeats": ["Times"],
+          "five_hour": ["5-hour use"],
+          "seven_day": ["7-day use"],
+          "sessions": ["Sessions"],
+          "name": ["Name"],
+          "calls": ["Calls"],
+          "errors": ["Errors"],
+          "last_used": ["Last use"],
+          "sightings": ["Seen"],
+          "count": ["Count"],
+          "wait": ["Wait"],
+          "queue": ["Queue"],
+          "owner": ["Owner"],
+          "ci": ["CI"],
+          "limit": ["Usage limit"],
+          "risk": ["Risk"],
+          "choice": ["Choice"],
+          "link": ["Comment"],
+          "component": ["Component"],
+          "processes": ["Processes"],
+          "memory": ["Memory"],
+          "cedarloom_share": ["Share of CedarLoom"],
+          "cpu": ["CPU"],
+          "running": ["Running for"],
+          "age": ["Age"],
+          "part": ["Part"],
+          "error_rate": ["Error rate"],
+          "date": ["Date"],
+          "owner_pulls": ["For you"],
+          "ready_pulls": ["Ready to merge"],
+          "open_issues": ["Open issues"],
+          "ready_issues": ["Ready issues"],
+          "main": ["Checks on main"],
+          "release": ["Last release"],
+          "tokens_7d": ["Tokens, 7 days"],
+          "links": ["Open"],
+          "step": ["Step"],
+          "ended": ["Ended"],
+          "reviewer": ["Reviewer"],
+          "verdict": ["Verdict"],
+          "freshness": ["Freshness"],
+          "size": ["Size"],
+          "head": ["Head"],
+          "other": [["column"]]
+        }
+      ]
+    ],
+    "ui.config.actual": ["Actual: ", ["value"]],
+    "ui.config.agents": ["Agents"],
+    "ui.config.change-line": [["actual"], " -> ", ["suggested"]],
+    "ui.config.compare": ["Actual: ", ["actual"], ", suggested: ", ["suggested"]],
+    "ui.config.confirm-one": ["Set ", ["key"], " to ", ["value"], " in your user config? It affects security."],
+    "ui.config.intro": [
+      "Each agent's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. Editable settings write through cedarloom config set in your user config; install or plugin fixes stay ready to copy."
+    ],
+    "ui.config.saved": ["Set ", ["key"], " to ", ["value"], "."],
+    "ui.config.set-all": ["Set all recommended"],
+    "ui.config.set-all-ask": [
+      "Apply ",
+      ["count", "plural", { "one": ["#", " recommended change"], "other": ["#", " recommended changes"] }],
+      " for ",
+      ["agent"],
+      "?"
+    ],
+    "ui.config.set-all-confirm": ["Apply all (", ["count"], ")"],
+    "ui.config.set-all-done": [
+      "Applied ",
+      ["count", "plural", { "one": ["#", " recommended setting"], "other": ["#", " recommended settings"] }],
+      " for ",
+      ["agent"],
+      "."
+    ],
+    "ui.config.set-one": ["Set recommended"],
+    "ui.config.set-one-label": ["Set recommended for ", ["key"]],
+    "ui.config.state": [
+      [
+        "state",
+        "select",
+        { "match": ["Matches"], "differs": ["Differs"], "missing": ["Missing"], "other": [["state"]] }
+      ]
+    ],
+    "ui.config.suggested": ["Suggested: ", ["value"]],
+    "ui.config.summary": [
+      [
+        "differs",
+        "plural",
+        {
+          "0": ["All ", ["total"], " settings match."],
+          "one": ["#", " of ", ["total"], " settings differs."],
+          "other": ["#", " of ", ["total"], " settings differ."]
+        }
+      ]
+    ],
+    "ui.copy": [["copied", "select", { "true": ["Copied"], "other": ["Copy"] }]],
+    "ui.cost.by": [["by", "select", { "day": ["Day"], "other": ["Week"] }]],
+    "ui.cost.chart": [
+      "Tokens per merged change per agent and ",
+      ["by", "select", { "day": ["day"], "other": ["week"] }]
+    ],
+    "ui.cost.empty": [
+      ["shown", "select", { "yes": ["Hide empty periods"], "other": ["Show empty periods (", ["count"], ")"] }]
+    ],
+    "ui.cost.filter": [["filter", "select", { "since": ["Window"], "other": ["Per"] }]],
+    "ui.cost.legend": ["Agents"],
+    "ui.cost.section": [
+      [
+        "section",
+        "select",
+        {
+          "periods": ["Tokens per merged change"],
+          "jobs": ["Jobs of ", ["period"], ", most tokens first"],
+          "models": ["Tokens per merged change per model"],
+          "kinds": ["Tokens per job kind"],
+          "other": ["The 20 merged changes with the most tokens"]
+        }
+      ]
+    ],
+    "ui.cost.since": [
+      ["since", "select", { "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }]
+    ],
+    "ui.cost.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "tokens": ["Tokens"],
+          "merges": ["Merged changes"],
+          "per_merged": ["Tokens per merged change"],
+          "other": ["First-try rate"]
+        }
+      ]
+    ],
+    "ui.details.back": ["Back"],
+    "ui.details.github": ["View on GitHub"],
+    "ui.details.held.back": ["All held starts"],
+    "ui.details.held.blockers": ["Blocked by"],
+    "ui.details.held.none": ["No matching held starts in the last watcher overview."],
+    "ui.details.held.reason": ["Held reason"],
+    "ui.details.held.section": [
+      [
+        "section",
+        "select",
+        {
+          "ready": ["Ready issue"],
+          "held": ["Held starts"],
+          "starts": ["Start order"],
+          "logs": ["Watcher log lines"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.mishap.back": ["All mishaps"],
+    "ui.details.mishap.gone": ["This mishap cause is no longer in the mishap log."],
+    "ui.details.mishap.proposal": [
+      "Surface ",
+      ["surface"],
+      ", ",
+      ["runs"],
+      " runs, score ",
+      ["score"],
+      ": ",
+      ["reason"]
+    ],
+    "ui.details.mishap.section": [
+      [
+        "section",
+        "select",
+        {
+          "trend": ["Last 14 days"],
+          "proposal": ["Kaizen proposal"],
+          "repos": ["By repository"],
+          "sightings": ["Sightings"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.score.calls": [["failed"], " failed tool calls, ", ["repeated"], " repeated commands"],
+    "ui.details.score.ci": [["red"], " red CI, ", ["green"], " green CI"],
+    "ui.details.score.findings": [
+      ["blocking"],
+      " blocking, ",
+      ["important"],
+      " important, ",
+      ["minor"],
+      " minor review findings"
+    ],
+    "ui.details.score.followups": [
+      ["followUps"],
+      " follow-ups, ",
+      ["conflicts"],
+      " conflicts, ",
+      ["questions"],
+      " questions"
+    ],
+    "ui.details.score.no-task": ["Full task phases are not in cedarloom tasks; showing what the report recorded."],
+    "ui.details.score.note": [
+      "Per-part points are not yet in cedarloom tasks --json; the rows above show the signals the CLI reports."
+    ],
+    "ui.details.score.outcome": [["outcome"], " (", ["failure"], ")"],
+    "ui.details.score.part": [
+      [
+        "part",
+        "select",
+        {
+          "outcome": ["Outcome"],
+          "rounds": ["CI and review rounds"],
+          "time": ["Active time"],
+          "tokens": ["Tokens"],
+          "efficiency": ["Tool efficiency"],
+          "other": [["part"]]
+        }
+      ]
+    ],
+    "ui.details.score.section": [
+      [
+        "section",
+        "select",
+        {
+          "parts": ["Score parts"],
+          "rubric": ["Failed rubric checks"],
+          "summary": ["Report summary"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.score.status": [
+      [
+        "status",
+        "select",
+        { "ok": ["Clean"], "deducted": ["Points lost"], "unknown": ["Not reported"], "other": [["status"]] }
+      ]
+    ],
+    "ui.details.score.time": [["hours"], " total; counted phases: ", ["phases"]],
+    "ui.details.score.time-clean": [["hours"], " total; within the free hour"],
+    "ui.details.score.tokens": [["total"], " tokens (build ", ["build"], ", fix ", ["fix"], ")"],
+    "ui.details.score.tokens-total": [["total"], " tokens"],
+    "ui.details.score.waits": [
+      "Waits excluded from score: queue ",
+      ["queue"],
+      " h, owner ",
+      ["owner"],
+      " h, CI ",
+      ["ci"],
+      " h, limit ",
+      ["limit"],
+      " h"
+    ],
+    "ui.details.tool.back": ["Usage report"],
+    "ui.details.tool.none": ["No calls recorded for this entry in the selected window."],
+    "ui.details.tool.section": [
+      ["section", "select", { "repos": ["By repository"], "days": ["By day"], "other": [["section"]] }]
+    ],
+    "ui.details.tool.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "calls": ["Calls"],
+          "errors": ["Errors"],
+          "rate": ["Error rate"],
+          "sessions": ["Sessions"],
+          "repeats": ["Repeats"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.diff": ["Diff"],
+    "ui.diff.withheld": [
+      [
+        "reason",
+        "select",
+        {
+          "credentials": ["This file holds credentials: its text is never shown."],
+          "unwritten": ["This step wrote nothing."],
+          "missing": ["Neither the project nor the change store still holds the texts of this step."],
+          "oversized": ["This diff is too large to show."],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.doctor.check": [["id", "select", { "node": ["Node.js"], "other": [["id"]] }]],
+    "ui.doctor.plugin": ["CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity and OpenCode:"],
+    "ui.doctor.status": [
+      [
+        "status",
+        "select",
+        {
+          "pass": ["Passed"],
+          "warn": ["Warning"],
+          "fail": ["Failed"],
+          "skipped": ["Skipped"],
+          "advice": ["Advice"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.empty": ["None."],
+    "ui.extension.actions": ["Actions"],
+    "ui.extension.ask": [
+      "Run the action ",
+      ["action"],
+      " of the extension ",
+      ["id"],
+      "? It runs the extension's code as you, with your files and network."
+    ],
+    "ui.extension.ask.label": ["Confirm the action ", ["action"]],
+    "ui.extension.ask.row": [
+      "Run the action ",
+      ["action"],
+      " of the extension ",
+      ["id"],
+      " for ",
+      ["row"],
+      "? It runs the extension's code as you, with your files and network."
+    ],
+    "ui.extension.ask.row-label": ["Confirm the action ", ["action"], " for ", ["row"]],
+    "ui.extension.empty": ["This view holds nothing yet."],
+    "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
+    "ui.extension.no-settings": ["No installed extension has settings."],
+    "ui.extension.row-action": [["action"], " for ", ["row"]],
+    "ui.extension.run": ["Run"],
+    "ui.extension.saved": ["Saved ", ["setting"], "."],
+    "ui.extension.settings": [
+      "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
+    ],
+    "ui.extension.unapproved": ["Not approved"],
+    "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
+    "ui.factory.filter": [
+      ["filter", "select", { "working": ["Working"], "needs": ["Needs you"], "stuck": ["Stuck"], "other": ["All"] }]
+    ],
+    "ui.factory.for": ["for ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Factory tasks"],
+    "ui.factory.legend": ["Task states"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["Queued"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Waiting on you"],
+          "shipped": ["Shipped 24h"],
+          "stuck": ["Stuck over 12h"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Live"],
+    "ui.factory.open-details": ["Open details"],
+    "ui.factory.queued-for": ["queued ", ["age"]],
+    "ui.factory.repos": ["Repositories"],
+    "ui.factory.scope-all": ["All repositories. Pick one to focus it."],
+    "ui.factory.scope-repo": ["Showing ", ["repo"], ". Click it again to show all."],
+    "ui.factory.show": ["Show"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Active"],
+          "needs": ["Need you"],
+          "stuck": ["Stuck"],
+          "shipped": ["Shipped 24h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Queued"],
+          "working": ["Working"],
+          "review": ["In review"],
+          "needs": ["Waiting on you"],
+          "shipped": ["Shipped"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.factory.stuck": ["stuck"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      " across ",
+      ["repos", "plural", { "one": ["#", " repository"], "other": ["#", " repositories"] }],
+      ", one square per task"
+    ],
+    "ui.factory.title": ["Factory"],
+    "ui.feature.cancel": ["Cancel"],
+    "ui.feature.change": [
+      "This sets ",
+      ["key"],
+      " to ",
+      ["value"],
+      " in ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["your user config, ", ["file"], ","],
+          "local": ["the entry of the repository here in your user config, ", ["file"], ","],
+          "other": ["the repository's cedarloom.json"]
+        }
+      ],
+      " and wakes the watcher so it reads the change."
+    ],
+    "ui.feature.confirm": [["on", "select", { "true": ["Turn it on"], "other": ["Turn it off"] }]],
+    "ui.feature.details": ["What this does"],
+    "ui.feature.does": [
+      [
+        "feature",
+        "select",
+        {
+          "bench": [
+            "With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage."
+          ],
+          "other": [["feature"]]
+        }
+      ]
+    ],
+    "ui.feature.enable": ["Enable"],
+    "ui.feature.off": ["The ", ["feature"], " feature is off"],
+    "ui.feature.on": ["The ", ["feature"], " feature is ", ["on", "select", { "true": ["on"], "other": ["off"] }], "."],
+    "ui.feature.scope": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["User: your user config, for every repository on this machine"],
+          "local": ["Local: the entry of the repository here in your user config, for this repository on this machine"],
+          "other": ["Project: the repository's cedarloom.json, for everyone who works on it"]
+        }
+      ]
+    ],
+    "ui.feature.scopes": [["on", "select", { "true": ["Where to turn it on"], "other": ["Where to turn it off"] }]],
+    "ui.feature.source": [
+      [
+        "layer",
+        "select",
+        { "default": ["CedarLoom's default turns it off."], "other": ["Your ", ["layer"], " config turns it off."] }
+      ]
+    ],
+    "ui.filter": ["Filter"],
+    "ui.filter.all": [
+      ["filter", "select", { "org": ["All organizations"], "repo": ["All repositories"], "other": ["All"] }]
+    ],
+    "ui.filter.by": [
+      ["filter", "select", { "org": ["Organizations"], "repo": ["Repositories"], "other": [["filter"]] }]
+    ],
+    "ui.filter.clear": ["Clear filter"],
+    "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
+    "ui.filter.hidden": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " item without a repository is hidden."],
+          "other": ["#", " items without a repository are hidden."]
+        }
+      ]
+    ],
+    "ui.filter.most": ["At most ", ["count"], " at once."],
+    "ui.filter.narrowed": ["Filtered to ", ["names"], ": the figures count only their repositories."],
+    "ui.filter.none": ["Nothing on this view matches the filter."],
+    "ui.filter.shown": [
+      "Filtered to ",
+      ["names"],
+      ": the counts and lists cover ",
+      ["kept"],
+      " of ",
+      ["total"],
+      " items."
+    ],
+    "ui.filter.unknown": [
+      "Unknown repository: ",
+      ["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]
+    ],
+    "ui.findings": ["Findings"],
+    "ui.fix.cli": [
+      [
+        "label",
+        "select",
+        {
+          "update": ["Update CedarLoom"],
+          "start": ["Start watcher"],
+          "poll": ["Poll now"],
+          "apply": ["Apply fix"],
+          "resume": ["Resume repository"],
+          "cap": ["Double cap"],
+          "other": [["label"]]
+        }
+      ]
+    ],
+    "ui.fix.guide": ["How to fix"],
+    "ui.fix.owner": [
+      [
+        "label",
+        "select",
+        { "merge": ["Open to merge"], "rulesets": ["Open rulesets"], "open": ["Open on GitHub"], "other": [["label"]] }
+      ]
+    ],
+    "ui.flow.cause": [
+      [
+        "cause",
+        "select",
+        {
+          "active": ["Active"],
+          "queue": ["Queue"],
+          "owner": ["Owner"],
+          "ci": ["CI"],
+          "limit": ["Usage limit"],
+          "other": [["cause"]]
+        }
+      ]
+    ],
+    "ui.flow.from": ["From ", ["day"], ", the first day of the window with activity."],
+    "ui.flow.section": [
+      [
+        "section",
+        "select",
+        {
+          "tiles": ["Per merged change"],
+          "waits": ["Where the time went"],
+          "waits_days": ["Hours per day by cause"],
+          "waits_weekly": ["Hours per week by cause"],
+          "waits_longest": ["Five tasks with the longest waits"],
+          "pulls": ["Pull requests per day"],
+          "jobs": ["Jobs per day by kind"],
+          "pulls_weekly": ["Pull requests per week"],
+          "jobs_weekly": ["Jobs per week by kind"],
+          "reverts": ["Revert rate per day"],
+          "reverts_weekly": ["Revert rate per week"],
+          "days": ["Days with activity"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.flow.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "claimToPr": ["Median claim to pull request"],
+          "prToOwner": ["Median pull request to owner"],
+          "ownerToMerge": ["Median owner to merge"],
+          "claimToMerge": ["Median claim to merge"],
+          "touches": ["Owner touches"],
+          "reverts": ["Reverted"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.flow.waits.totals": [
+      ["total"],
+      " total: ",
+      ["active"],
+      " active, ",
+      ["queue"],
+      " queued, ",
+      ["owner"],
+      " on owner, ",
+      ["ci"],
+      " in CI, ",
+      ["limit"],
+      " on usage limit."
+    ],
+    "ui.gates.act": [["decision", "select", { "approve": ["Approve"], "other": ["Reject"] }]],
+    "ui.gates.ask": [
+      [
+        "decision",
+        "select",
+        {
+          "approve": ["The watcher may then merge ", ["task"], " while this commit is its head:"],
+          "other": ["The watcher then leaves ", ["task"], " unmerged at this head:"]
+        }
+      ]
+    ],
+    "ui.gates.confirm-title": [
+      ["decision", "select", { "approve": ["Approve this owner gate?"], "other": ["Reject this owner gate?"] }]
+    ],
+    "ui.gates.decided": [["decision", "select", { "approve": ["Approved"], "other": ["Rejected"] }]],
+    "ui.gates.title": ["Owner gates"],
+    "ui.health.cap": [
+      [
+        "cap",
+        "select",
+        {
+          "auto": [["used"], " of an automatic cap"],
+          "none": [["used"], ", no cap"],
+          "other": [["used"], " of ", ["cap"]]
+        }
+      ]
+    ],
+    "ui.health.checks": [
+      ["failed"],
+      " failed, ",
+      ["warned", "plural", { "one": ["#", " warning"], "other": ["#", " warnings"] }]
+    ],
+    "ui.health.folded": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " check passed or gave advice"], "other": ["#", " checks passed or gave advice"] }
+      ]
+    ],
+    "ui.health.meter": [
+      ["scope"],
+      ": ",
+      ["cap", "select", { "workers": ["workers"], "other": ["open pull requests"] }]
+    ],
+    "ui.health.none": ["No check failed or warned."],
+    "ui.health.reason": [
+      [
+        "key",
+        "select",
+        {
+          "blocked": ["Blocked by an issue"],
+          "starts_after": ["Starts after another issue"],
+          "overlap": ["Changes files a running worker changes"],
+          "red_branch": ["Waits for a red default branch"],
+          "rate_limit": ["GitHub rate limit"],
+          "paused": ["Paused"],
+          "conflict_follow_up": ["A conflict follow-up runs"],
+          "machine": ["Machine memory, load or disk"],
+          "usage": ["Usage room"],
+          "worker_cap": ["Worker cap"],
+          "limit": ["Another limit"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.health.section": [
+      [
+        "section",
+        "select",
+        {
+          "problems": ["Failed and warning checks"],
+          "limits": ["Limits per scope"],
+          "held": ["Held starts by reason, last 7 days"],
+          "checks": ["All checks"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.health.tab": [
+      ["tab", "select", { "overview": ["Overview"], "resources": ["Resources"], "logs": ["Logs"], "other": [["tab"]] }]
+    ],
+    "ui.home.before": [["count"], " the week before"],
+    "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
+    "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
+    "ui.home.checks-more": ["+", ["count"], " more"],
+    "ui.home.logs": ["Latest warnings and errors"],
+    "ui.home.logs.all": ["All log lines"],
+    "ui.home.logs.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["No warnings or errors of the filtered repositories in the last 24 hours."],
+          "cut": [
+            "No warnings or errors of the filtered repositories among the newest lines of the last 24 hours; older lines were left out."
+          ],
+          "other": ["No warnings or errors in the last 24 hours."]
+        }
+      ]
+    ],
+    "ui.home.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "progress": ["In progress"],
+          "waits": ["Waits for you"],
+          "merged": ["Merged in 24 hours"],
+          "failed": ["Failed tasks in 7 days"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.home.trend": ["Per day of the last ", ["days"], ": ", ["counts"]],
+    "ui.inbox.all": ["Everything"],
+    "ui.inbox.close": ["Close inbox"],
+    "ui.inbox.group": [
+      ["group", "select", { "problems": ["Problems"], "logs": ["Log warnings and errors"], "other": [["group"]] }]
+    ],
+    "ui.inbox.groups": ["Groups"],
+    "ui.inbox.keys": ["Press j and k to move between rows and Enter to open one."],
+    "ui.inbox.none": [
+      [
+        "picked",
+        "select",
+        { "group": ["Nothing in this group right now."], "other": ["Nothing waits for you. Enjoy the quiet."] }
+      ]
+    ],
+    "ui.inbox.open": ["Open inbox"],
+    "ui.inbox.owner": [["owner"], " on GitHub"],
+    "ui.inbox.proposals": [
+      ["count", "plural", { "one": ["#", " proposal waiting"], "other": ["#", " proposals waiting"] }]
+    ],
+    "ui.inbox.proposals-failed": ["Proposals could not be read"],
+    "ui.job.status": [
+      [
+        "key",
+        "select",
+        {
+          "running": ["Running"],
+          "needs_you": ["Waits for you"],
+          "capped": ["Stopped at its cap"],
+          "waited_out": ["Set aside"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.kaizen.chart": ["Pass rate of ", ["scorer"], " per day"],
+    "ui.kaizen.dated": [
+      [
+        "status",
+        "select",
+        {
+          "new": ["New"],
+          "proposed": ["Proposed"],
+          "accepted": ["Accepted"],
+          "declined": ["Declined"],
+          "done": ["Done"],
+          "other": ["Other"]
+        }
+      ],
+      " on ",
+      ["date"]
+    ],
+    "ui.kaizen.empty": [
+      [
+        "section",
+        "select",
+        {
+          "rates": [
+            "No rubric scorer graded a run in this window. CedarLoom grades a sample of the watcher's finished jobs with its rubric scorers."
+          ],
+          "failed": ["No graded run failed in this window."],
+          "causes": [
+            "No ranked causes in this window. The kaizen skill ranks the causes of failed jobs, owner corrections and failed rubric scores, and files a proposal issue for each cause that recurs."
+          ],
+          "mishaps": [
+            "No mishap has a Seen line yet. An agent logs a mishap under its cause when a job fails, the owner corrects it, a rule blocks its work or it wastes effort, and cedarloom mishaps lists the log by cause."
+          ],
+          "other": ["None."]
+        }
+      ]
+    ],
+    "ui.kaizen.issue": [
+      "#",
+      ["number"],
+      " ",
+      ["state", "select", { "open": ["open"], "closed": ["closed"], "other": [["state"]] }]
+    ],
+    "ui.kaizen.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "failure": ["Failure"],
+          "correction": ["Correction"],
+          "rule_blocked_work": ["Rule blocked work"],
+          "waste": ["Waste"],
+          "other": ["Other"]
+        }
+      ]
+    ],
+    "ui.kaizen.local": ["local session"],
+    "ui.kaizen.section": [
+      [
+        "section",
+        "select",
+        {
+          "tokens": ["Tune and scorer tokens"],
+          "rates": ["Pass rate per day by scorer"],
+          "failed": ["Failed runs"],
+          "causes": ["Ranked causes"],
+          "mishaps": ["Causes by Seen lines"],
+          "proposals": ["Open proposals"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.kaizen.status": [
+      [
+        "status",
+        "select",
+        {
+          "new": ["New"],
+          "proposed": ["Proposed"],
+          "accepted": ["Accepted"],
+          "declined": ["Declined"],
+          "done": ["Done"],
+          "other": ["Other"]
+        }
+      ]
+    ],
+    "ui.kaizen.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "scores": ["Scores"],
+          "mishaps": ["Mishaps"],
+          "proposals": ["Proposals"],
+          "choices": ["Choices made for you"],
+          "other": [["tab"]]
+        }
+      ]
+    ],
+    "ui.kaizen.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "scorer": ["Scorer tokens"],
+          "tune": ["Tune tokens"],
+          "proposals": ["Proposals"],
+          "open": ["Open issues"],
+          "closed": ["Closed issues"],
+          "week": ["Seen in the last 7 days"],
+          "fortnight": ["Seen in the last 14 days"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.kaizen.tokens-parts": [["input"], " input, ", ["output"], " output, ", ["cacheWrite"], " cache write"],
+    "ui.kaizen.tokens-unread": [
+      ["parts"],
+      " (",
+      ["unread", "plural", { "one": ["#", " run unread"], "other": ["#", " runs unread"] }],
+      ")"
+    ],
+    "ui.kept": ["From the last read, ", ["ago"], "."],
+    "ui.kept.failed": ["The newest read failed: ", ["reason"], " This answer is from the read before, ", ["ago"], "."],
+    "ui.loading": ["Loading"],
+    "ui.logs.cut": [
+      "Only the newest ",
+      ["count"],
+      " lines of this window; a shorter window or a higher level may show them all."
+    ],
+    "ui.logs.filter": [["filter", "select", { "level": ["Levels"], "since": ["Window"], "other": ["Search"] }]],
+    "ui.logs.hours": ["Lines per hour, UTC"],
+    "ui.logs.level": [
+      [
+        "level",
+        "select",
+        { "error": ["Error"], "warn": ["Warning"], "info": ["Info"], "debug": ["Debug"], "other": [["level"]] }
+      ]
+    ],
+    "ui.logs.levels": [
+      [
+        "level",
+        "select",
+        { "error": ["Errors"], "warn": ["Warnings and errors"], "info": ["Info and above"], "other": ["Every level"] }
+      ]
+    ],
+    "ui.logs.lines": ["Lines, repeats folded"],
+    "ui.logs.none": ["No log line matches the levels, window, search and filter."],
+    "ui.logs.since": [
+      [
+        "since",
+        "select",
+        { "1h": ["Last hour"], "6h": ["Last 6 hours"], "24h": ["Last 24 hours"], "other": ["Last 7 days"] }
+      ]
+    ],
+    "ui.merge-state": [
+      [
+        "state",
+        "select",
+        {
+          "clean": ["Clean"],
+          "blocked": ["Blocked"],
+          "behind": ["Behind"],
+          "dirty": ["Conflict"],
+          "unstable": ["Unstable"],
+          "draft": ["Draft"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.nav": ["Views"],
+    "ui.nav.close": ["Close the views"],
+    "ui.nav.group": [
+      [
+        "group",
+        "select",
+        {
+          "work": ["Work"],
+          "monitor": ["Monitor"],
+          "extensions": ["Extensions"],
+          "links": ["GitHub"],
+          "other": ["Setup"]
+        }
+      ]
+    ],
+    "ui.nav.open": ["Open the views"],
+    "ui.operation.kind": [
+      ["kind", "select", { "create": ["Create"], "replace": ["Replace"], "delete": ["Delete"], "other": [["kind"]] }]
+    ],
+    "ui.operation.status": [
+      [
+        "status",
+        "select",
+        {
+          "pending": ["Pending"],
+          "done": ["Done"],
+          "failed": ["Failed"],
+          "settled": ["Settled"],
+          "untouched": ["Untouched"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.overview.health": [
+      [
+        "item",
+        "select",
+        {
+          "watcher": ["Watcher"],
+          "polled": ["Last poll"],
+          "session": ["Session"],
+          "workers": ["Worker cap"],
+          "ended": ["Last end"],
+          "checks": ["Checks"],
+          "since": ["Running since"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.overview.merged": ["Merged since ", ["since"]],
+    "ui.overview.never": ["Never"],
+    "ui.overview.section": [
+      [
+        "section",
+        "select",
+        {
+          "progress": ["In progress"],
+          "pulls": ["Open pull requests"],
+          "merged": ["Merged"],
+          "held": ["Held starts"],
+          "next": ["Next starts"],
+          "tasks": ["Tasks per day"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.overview.watcher": [
+      ["running", "select", { "pid": ["Running, process ", ["pid"]], "yes": ["Running"], "other": ["Stopped"] }]
+    ],
+    "ui.palette.action": [
+      ["action", "select", { "doctor": ["Run the doctor"], "stop": ["Stop the watcher"], "other": [["action"]] }]
+    ],
+    "ui.palette.back": ["Back to the commands"],
+    "ui.palette.close": ["Close command palette"],
+    "ui.palette.empty": ["No matching commands."],
+    "ui.palette.feature": [
+      ["on", "select", { "true": ["Turn on ", ["feature"]], "other": ["Turn off ", ["feature"]] }]
+    ],
+    "ui.palette.fix-ask": ["Run ", ["action"], "?"],
+    "ui.palette.group": [
+      [
+        "group",
+        "select",
+        {
+          "views": ["View"],
+          "links": ["GitHub"],
+          "actions": ["Actions"],
+          "suggested": ["Suggested"],
+          "repos": ["Repositories"],
+          "features": ["Features"],
+          "settings": ["Settings"],
+          "pulls": ["Pull requests"],
+          "issues": ["Issues"],
+          "jobs": ["Jobs"],
+          "keys": ["Settings keys"],
+          "inbox": ["Inbox"],
+          "other": [["group"]]
+        }
+      ]
+    ],
+    "ui.palette.hint": ["Type # for pull requests and issues, > for actions. Up and down arrows move, Enter opens."],
+    "ui.palette.keywords": [
+      [
+        "link",
+        "select",
+        {
+          "bug": ["issue feedback github"],
+          "releases": ["changelog release notes version"],
+          "repo": ["github repository source cedarloom"],
+          "theme": ["switch appearance color mode dark light"],
+          "doctor": ["checks health diagnose setup"],
+          "other": [["link"]]
+        }
+      ]
+    ],
+    "ui.palette.running": ["Running: ", ["label"]],
+    "ui.palette.search": ["Search views, actions, pull requests and settings"],
+    "ui.palette.setting": [
+      [
+        "removed",
+        "select",
+        {
+          "true": [
+            "Remove ",
+            ["key"],
+            " from the ",
+            ["scope", "select", { "user": ["user"], "local": ["local"], "other": ["project"] }],
+            " config"
+          ],
+          "other": [
+            "Set ",
+            ["key"],
+            " to ",
+            ["value"],
+            " in the ",
+            ["scope", "select", { "user": ["user"], "local": ["local"], "other": ["project"] }],
+            " config"
+          ]
+        }
+      ]
+    ],
+    "ui.palette.shortcut": [["os", "select", { "mac": ["Cmd+K"], "other": ["Ctrl+K"] }]],
+    "ui.palette.stop-ask": [
+      "This stops the watcher and every worker it runs: their jobs end where they are. Start watcher starts it again."
+    ],
+    "ui.palette.title": ["Command palette"],
+    "ui.palette.trigger": ["Commands"],
+    "ui.plugins.approve": ["Approve"],
+    "ui.plugins.approved.empty": ["The catalog lists no extensions."],
+    "ui.plugins.approved.lead": [
+      "Catalog extensions from cedarloom ext list --catalog --json, pinned to a specific commit."
+    ],
+    "ui.plugins.confirm.button": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Install"],
+          "approve": ["Approve"],
+          "update": ["Update"],
+          "remove": ["Remove"],
+          "other": [["action"]]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.label": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Confirm installing ", ["id"]],
+          "approve": ["Confirm approving ", ["id"]],
+          "update": ["Confirm updating ", ["id"]],
+          "remove": ["Confirm removing ", ["id"]],
+          "other": ["Confirm ", ["action"], " for ", ["id"]]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.prompt": [
+      [
+        "action",
+        "select",
+        {
+          "install": [
+            "Install and approve ",
+            ["id"],
+            " from the catalog? Its code runs as you with your files and network."
+          ],
+          "approve": ["Approve ", ["id"], " at its pinned commit? Its code runs as you with your files and network."],
+          "update": [
+            "Update ",
+            ["id"],
+            " from its source repository? A new commit clears approval until approved again."
+          ],
+          "remove": ["Remove ", ["id"], " from the local extension store?"],
+          "other": ["Run ", ["action"], " for ", ["id"], "?"]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.type-id": ["Type ", ["id"], " to confirm"],
+    "ui.plugins.done": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Installed ", ["id"], "."],
+          "approve": ["Approved ", ["id"], "."],
+          "update": ["Updated ", ["id"], "."],
+          "remove": ["Removed ", ["id"], "."],
+          "other": ["Updated ", ["id"], "."]
+        }
+      ]
+    ],
+    "ui.plugins.install": ["Install"],
+    "ui.plugins.installed-badge": ["Installed"],
+    "ui.plugins.installed.empty": ["No extensions are installed."],
+    "ui.plugins.installed.lead": [
+      "Extensions stored by cedarloom ext. Unapproved extensions do not run until approved."
+    ],
+    "ui.plugins.remove": ["Remove"],
+    "ui.plugins.tab": [
+      [
+        "tab",
+        "select",
+        { "installed": ["Installed"], "approved": ["Approved"], "url": ["Add from URL"], "other": [["tab"]] }
+      ]
+    ],
+    "ui.plugins.update": ["Update"],
+    "ui.plugins.url.id.hint": ["Type the id declared in cedarloom-extension.json before installing."],
+    "ui.plugins.url.id.invalid": ["Use 2 to 64 lower-case letters, digits and hyphens, starting with a letter."],
+    "ui.plugins.url.id.label": ["Extension id"],
+    "ui.plugins.url.install": ["Install and approve from URL"],
+    "ui.plugins.url.preview.empty": ["Enter a git repository URL and extension id to preview the CLI command."],
+    "ui.plugins.url.repo.hint": [
+      "An https://, ssh://, file://, or user@host:path repository with cedarloom-extension.json at its root."
+    ],
+    "ui.plugins.url.repo.invalid": ["Enter a valid https://, ssh://, file://, or user@host:path git URL."],
+    "ui.plugins.url.repo.label": ["Git repository URL"],
+    "ui.plugins.url.warning": [
+      "Extensions installed from a URL are unreviewed outside code. Installing also approves the extension immediately, so its code runs as you with your files and network. Only install repositories you have reviewed."
+    ],
+    "ui.plugins.url.warning.label": ["Unreviewed outside code warning"],
+    "ui.priority": [
+      ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
+    ],
+    "ui.projects.empty": ["The watcher watches no repository yet."],
+    "ui.projects.link": [
+      ["view", "select", { "changes": ["Changes"], "board": ["Board"], "settings": ["Settings"], "other": [["view"]] }],
+      " of ",
+      ["repo"]
+    ],
+    "ui.proposals.act": [["act", "select", { "file": ["File as issue"], "other": ["Dismiss"] }]],
+    "ui.proposals.close": ["Close"],
+    "ui.proposals.close-dialog": ["Close this dialog"],
+    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss for good"] }]],
+    "ui.proposals.confirm-title": [
+      ["act", "select", { "file": ["File as issue: ", ["title"]], "other": ["Dismiss: ", ["title"]] }]
+    ],
+    "ui.proposals.dismiss-ask": ["Dismissed proposals are not proposed again, and a dismissal cannot be undone."],
+    "ui.proposals.dismissed": ["Dismissed. It is not proposed again."],
+    "ui.proposals.empty": ["No open proposals. The watcher's backlog, kaizen and maintain runs add them here."],
+    "ui.proposals.field": [["field", "select", { "why": ["Why:"], "impact": ["Impact:"], "other": ["Evidence:"] }]],
+    "ui.proposals.file-ask": [
+      "This opens a new issue in ",
+      ["repo"],
+      " with this text, which everyone who can read the repository sees."
+    ],
+    "ui.proposals.filed": ["Filed as"],
+    "ui.proposals.origin": [
+      [
+        "origin",
+        "select",
+        {
+          "backlog": ["From a backlog run"],
+          "kaizen": ["From kaizen"],
+          "maintain": ["From a maintain run"],
+          "other": ["From ", ["origin"]]
+        }
+      ]
+    ],
+    "ui.proposals.removal": ["Drops scope"],
+    "ui.proposals.removal-note": [
+      "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
+    ],
+    "ui.queue.all": [["filter", "select", { "repo": ["All repositories"], "other": ["All states"] }]],
+    "ui.queue.empty": ["No queued items match the filters."],
+    "ui.queue.filter": [["filter", "select", { "repo": ["Repository"], "other": ["State"] }]],
+    "ui.queue.later": ["The start order shows this after the watcher's next poll."],
+    "ui.queue.move": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }]],
+    "ui.queue.move-label": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }], ": ", ["issue"]],
+    "ui.queue.moved": [
+      ["issue"],
+      " moves to the ",
+      ["to", "select", { "top": ["top"], "other": ["bottom"] }],
+      " of your queue."
+    ],
+    "ui.queue.order": ["Start order"],
+    "ui.queue.state": [
+      [
+        "state",
+        "select",
+        {
+          "started": ["Started"],
+          "waiting": ["Waiting"],
+          "blocked": ["Blocked"],
+          "needs_owner": ["Needs owner"],
+          "held": ["Held"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.queue.unreached": ["Queued, not reached by the last poll"],
+    "ui.reading": [
+      [
+        "reads",
+        "select",
+        {
+          "pulls": ["Reading pull requests from GitHub"],
+          "steps": ["Reading the owner steps from GitHub"],
+          "checks": ["Reading the checks of cedarloom doctor"],
+          "repos": ["Reading the watched repositories from cedarloom watch list"],
+          "owner": ["Searching GitHub for pull requests labeled needs-owner"],
+          "status": ["Reading the watcher's status from GitHub"],
+          "logs": ["Reading the watcher's last log lines"],
+          "list": ["Reading the watcher's workers"],
+          "other": [["reads"]]
+        }
+      ]
+    ],
+    "ui.repo.github": [["repo"], " on GitHub"],
+    "ui.resources.component": [
+      [
+        "id",
+        "select",
+        {
+          "sandbox": ["Sandbox runtime"],
+          "workers": ["Workers"],
+          "app": ["App server"],
+          "watcher": ["Watcher"],
+          "other": ["Other CedarLoom"]
+        }
+      ]
+    ],
+    "ui.resources.compressed": [["amount"], " compressed"],
+    "ui.resources.cores": [["used"], " of ", ["cores", "plural", { "one": ["#", " core"], "other": ["#", " cores"] }]],
+    "ui.resources.disk-free": [["amount"], " free"],
+    "ui.resources.gate": [["part", "select", { "compressed": ["Compressor"], "other": ["Free memory"] }]],
+    "ui.resources.gib": [["amount"], " GiB"],
+    "ui.resources.hold": [
+      ["part", "select", { "compressed": ["Compressor hold ", ["amount"]], "other": ["Free memory hold ", ["amount"]] }]
+    ],
+    "ui.resources.idle": ["The watcher runs no workers now."],
+    "ui.resources.jobs": [["count", "plural", { "one": ["#", " job"], "other": ["#", " jobs"] }]],
+    "ui.resources.load": ["Load ", ["load"]],
+    "ui.resources.memory": [["ram"], " of RAM, ", ["used"], " of used memory"],
+    "ui.resources.no-past": ["The watcher kept no readings in the last 24 hours."],
+    "ui.resources.of": [["used"], " / ", ["total"]],
+    "ui.resources.part": [
+      [
+        "part",
+        "select",
+        {
+          "sandbox": ["Sandbox runtime"],
+          "workers": ["Workers"],
+          "cedarloom": ["App, watcher and other"],
+          "others": ["Other apps"],
+          "other": ["Free"]
+        }
+      ]
+    ],
+    "ui.resources.pressure": [
+      [
+        "pressure",
+        "select",
+        { "normal": ["normal pressure"], "warn": ["raised pressure"], "other": ["critical pressure"] }
+      ]
+    ],
+    "ui.resources.ring": [
+      "Machine memory of ",
+      ["total"],
+      ": ",
+      ["used"],
+      " used (",
+      ["usedPercent"],
+      "), ",
+      ["free"],
+      " free, CedarLoom ",
+      ["cedarloom"],
+      " (",
+      ["cedarloomPercent"],
+      " of RAM): ",
+      ["parts"]
+    ],
+    "ui.resources.section": [
+      [
+        "section",
+        "select",
+        {
+          "memory": ["Machine memory"],
+          "components": ["By component"],
+          "day": ["Memory, last 24 hours"],
+          "gate": ["Compressor and free memory, last 24 hours"],
+          "other": ["Workers started by the watcher"]
+        }
+      ]
+    ],
+    "ui.resources.shared": ["shared with other containers"],
+    "ui.resources.started": ["Recording started ", ["at"], "; shaded spans mark hours without samples."],
+    "ui.resources.tile": [["tile", "select", { "cedarloom": ["CedarLoom total"], "cpu": ["CPU"], "other": ["Disk"] }]],
+    "ui.resources.total": ["Total"],
+    "ui.resources.used": ["Used machine memory"],
+    "ui.resources.vm": ["VM of ", ["amount"]],
+    "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.runs.freshness": [
+      ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
+    ],
+    "ui.runs.step-status": [
+      [
+        "status",
+        "select",
+        {
+          "running": ["Running"],
+          "ok": ["Done"],
+          "failed": ["Failed"],
+          "skipped": ["Skipped"],
+          "stopped": ["Stopped"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.runs.verdict": [
+      ["verdict", "select", { "pass": ["Pass"], "fail": ["Fail"], "void": ["Void"], "other": [["verdict"]] }]
+    ],
+    "ui.score.cancel": ["Cancel"],
+    "ui.score.confirm": ["Run score"],
+    "ui.score.empty": ["Nothing to grade for ", ["task"], ": no due job needs scoring."],
+    "ui.score.estimate": [
+      "Score ",
+      ["task"],
+      "? Estimated input tokens: ",
+      ["tokens"],
+      " (output tokens are not counted)."
+    ],
+    "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " tokens)"],
+    "ui.score.open": ["Score"],
+    "ui.score.session": ["session"],
+    "ui.settings.all": [
+      "Every setting of CedarLoom's config schema that the config you pick may hold, with its value there, the config that decides it and its default. Save runs cedarloom config set in that config, which checks the result and keeps the file before it as a .bak file; Remove deletes the key there. A change that affects security or merging asks first. The descriptions come from cedarloom, in English."
+    ],
+    "ui.settings.area": [
+      [
+        "area",
+        "select",
+        {
+          "sessions": ["Sessions and safety"],
+          "scoring": ["Scoring"],
+          "improvement": ["Bench and kaizen"],
+          "other": ["Other"]
+        }
+      ]
+    ],
+    "ui.settings.ask": [
+      [
+        "removed",
+        "select",
+        { "true": ["This removes ", ["key"], " from"], "other": ["This sets ", ["key"], " to ", ["value"], " in"] }
+      ],
+      " ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["your user config."],
+          "local": ["the entry of the repository here in your user config."],
+          "other": ["the repository's cedarloom.json."]
+        }
+      ],
+      " ",
+      [
+        "effects",
+        "select",
+        {
+          "security": ["It affects security."],
+          "merging": ["It affects merging."],
+          "other": ["It affects security and merging."]
+        }
+      ]
+    ],
+    "ui.settings.ask.label": ["Confirm the change"],
+    "ui.settings.clone": ["Repository"],
+    "ui.settings.clone-none": ["None, the user config only"],
+    "ui.settings.confirm": ["Make the change"],
+    "ui.settings.confirm-off": [
+      "Turn ",
+      ["feature"],
+      " off in ",
+      [
+        "scope",
+        "select",
+        { "user": ["your user config"], "local": ["your local config"], "other": ["the project config"] }
+      ],
+      "? It affects security."
+    ],
+    "ui.settings.confirm-off-action": ["Turn ", ["feature"], " off"],
+    "ui.settings.decided": [
+      ["layer", "select", { "default": ["No config sets it."], "other": ["Your ", ["layer"], " config decides it."] }]
+    ],
+    "ui.settings.default": ["Default: ", ["value"], "."],
+    "ui.settings.description": [
+      [
+        "feature",
+        "select",
+        {
+          "rules": ["Adds CedarLoom's working rules to each session at start and after compaction."],
+          "guard": ["Refuses owner-only gh commands such as releases, admin settings and unmanaged merges."],
+          "away": ["Enables /away and refuses question prompts and plan mode while away."],
+          "scores": ["Counts failed and repeated tool calls in each task's efficiency score."],
+          "judge": ["Grades a sample of finished watcher jobs with rubric scorers."],
+          "bench": ["Runs benchmark suites to compare models and settings by solve rate, tokens and time."],
+          "kaizen": ["Ranks recurring mishap causes and files proposal issues for them."],
+          "other": ["Feature switch in CedarLoom config."]
+        }
+      ]
+    ],
+    "ui.settings.effect": [["effect", "select", { "security": ["Affects security"], "other": ["Affects merging"] }]],
+    "ui.settings.held": [
+      [
+        "held",
+        "select",
+        {
+          "set": ["Set in this config."],
+          "hidden": ["Set in this config; its value is a secret and stays hidden."],
+          "other": ["Not set in this config."]
+        }
+      ]
+    ],
+    "ui.settings.intro": [
+      "Switch CedarLoom features on or off in the chosen config with cedarloom config set, then wake the watcher."
+    ],
+    "ui.settings.list-add": ["Add"],
+    "ui.settings.list-item": ["New item for ", ["key"]],
+    "ui.settings.map-key": ["New key for ", ["key"]],
+    "ui.settings.map-remove": ["Remove ", ["entry"], " from ", ["key"]],
+    "ui.settings.map-value": ["Value of ", ["entry"], " in ", ["key"]],
+    "ui.settings.model": ["Calls a model"],
+    "ui.settings.no-matches": ["No settings match the current filter."],
+    "ui.settings.none": ["Not set"],
+    "ui.settings.remove": ["Remove"],
+    "ui.settings.role-grade": ["Grade for ", ["key"]],
+    "ui.settings.role-mode": ["Mode for ", ["key"]],
+    "ui.settings.role-mode-option": [
+      ["mode", "select", { "unset": ["Not set"], "grade": ["Grade"], "other": ["Custom candidates"] }]
+    ],
+    "ui.settings.save": ["Save"],
+    "ui.settings.saved": [
+      [
+        "removed",
+        "select",
+        {
+          "true": ["Removed ", ["key"], " from the ", ["scope"], " config."],
+          "other": ["Saved ", ["key"], " in the ", ["scope"], " config."]
+        }
+      ]
+    ],
+    "ui.settings.scope-note": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Writes to ", ["file"], "."],
+          "local": ["Writes to the entry for ", ["repo"], " in ", ["file"], "."],
+          "other": ["Writes to the repository's cedarloom.json (turn on only)."]
+        }
+      ]
+    ],
+    "ui.settings.scope-short": [["scope", "select", { "user": ["User"], "local": ["Local"], "other": ["Project"] }]],
+    "ui.settings.scopes": ["The config to show and change"],
+    "ui.settings.search": ["Search settings"],
+    "ui.settings.search-placeholder": ["Filter by key or description"],
+    "ui.settings.section-count": [
+      ["set", "plural", { "0": [["total"], " settings"], "other": [["set"], " of ", ["total"], " set"] }]
+    ],
+    "ui.settings.set-only": ["Only set in this config"],
+    "ui.settings.source": [
+      [
+        "layer",
+        "select",
+        { "user": ["Set in user config"], "local": ["Set in local config"], "other": ["Set in project config"] }
+      ]
+    ],
+    "ui.settings.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "settings": ["All settings"],
+          "features": ["Features"],
+          "agents": ["Agents"],
+          "config": ["Config"],
+          "shortcuts": ["Shortcuts"],
+          "extensions": ["Extensions"],
+          "other": [["tab"]]
+        }
+      ]
+    ],
+    "ui.settings.unavailable": ["The local and project configs belong to a watched repository: pick one with a clone."],
+    "ui.shortcuts.command": [
+      ["command", "select", { "poll": ["Poll now"], "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }]
+    ],
+    "ui.shortcuts.command-repo": [
+      ["command", "select", { "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }],
+      " ",
+      ["repo"]
+    ],
+    "ui.shortcuts.list": ["Workers, coordinators and scheduled runs"],
+    "ui.shortcuts.local": ["The buttons on this page change only the watcher on this machine."],
+    "ui.shortcuts.logs": ["Last log lines"],
+    "ui.shortcuts.needs-owner": ["Open pull requests labeled needs-owner"],
+    "ui.shortcuts.none": ["None."],
+    "ui.shortcuts.open-report": ["Open the usage report"],
+    "ui.shortcuts.report": ["Usage report"],
+    "ui.shortcuts.repos": ["Watched repositories"],
+    "ui.shortcuts.state": [["paused", "select", { "true": ["Paused"], "other": ["Active"] }]],
+    "ui.shortcuts.watcher": ["Watcher"],
+    "ui.show-all": ["Show all (", ["count"], ")"],
+    "ui.sidebar.link": [
+      [
+        "link",
+        "select",
+        { "repo": ["GitHub"], "releases": ["What's new"], "bug": ["Report a bug"], "other": [["link"]] }
+      ]
+    ],
+    "ui.skip": ["Skip to the main content"],
+    "ui.start.started": ["Started"],
+    "ui.steps.empty": ["No open steps."],
+    "ui.steps.machine": ["This machine"],
+    "ui.steps.script": [
+      "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
+    ],
+    "ui.tasks.all": [["filter", "select", { "model": ["All models"], "status": ["All statuses"], "other": ["All"] }]],
+    "ui.tasks.back": ["All tasks"],
+    "ui.tasks.costs": [
+      "Time in ",
+      ["phases"],
+      " cost the score its points; waiting for you and for CI counts for nothing."
+    ],
+    "ui.tasks.counted": [["merged"], " merged, ", ["failed"], " failed"],
+    "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " min"], "other": [["amount"], " h"] }]],
+    "ui.tasks.filter": [
+      [
+        "filter",
+        "select",
+        {
+          "model": ["Model"],
+          "status": ["Status"],
+          "period": ["Period"],
+          "sort": ["Sort"],
+          "window": ["Window"],
+          "other": [["filter"]]
+        }
+      ]
+    ],
+    "ui.tasks.gone": [
+      "This task is not among the tasks shown: cedarloom no longer lists it, or the filter leaves it out."
+    ],
+    "ui.tasks.idle": ["Idle for ", ["time"]],
+    "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull request ", ["item"]] }]],
+    "ui.tasks.none": ["none"],
+    "ui.tasks.outcome": [
+      [
+        "key",
+        "select",
+        {
+          "running": ["Running"],
+          "owner": ["Waiting for you"],
+          "merged": ["Merged"],
+          "closed": ["Closed"],
+          "failed": ["Failed"],
+          "stopped": ["Stopped"],
+          "timed_out": ["Timed out"],
+          "other": [["outcome"]]
+        }
+      ]
+    ],
+    "ui.tasks.period": [
+      [
+        "period",
+        "select",
+        { "week": ["Last 7 days"], "month": ["Last 30 days"], "quarter": ["Last 90 days"], "other": ["All time"] }
+      ]
+    ],
+    "ui.tasks.phase": [
+      [
+        "phase",
+        "select",
+        {
+          "queued": ["Queued"],
+          "claimed": ["Claimed"],
+          "build": ["Build"],
+          "push": ["Push"],
+          "ci": ["CI"],
+          "review": ["Review"],
+          "fix": ["Follow-up and conflict fixes"],
+          "owner": ["Waiting for you"],
+          "merge": ["Merge"],
+          "wait": ["Waiting"],
+          "other": [["phase"]]
+        }
+      ]
+    ],
+    "ui.tasks.section": [
+      [
+        "section",
+        "select",
+        {
+          "trends": ["Trends per week"],
+          "phases": ["Time per phase"],
+          "owner": ["Owner time, apart from agent time"],
+          "steps": ["Steps of its runs"],
+          "verdicts": ["Review verdicts"],
+          "artifacts": ["Files its runs recorded"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.tasks.slow": ["Over twice its typical time"],
+    "ui.tasks.sort": [
+      [
+        "sort",
+        "select",
+        {
+          "newest": ["Newest first"],
+          "oldest": ["Oldest first"],
+          "worst": ["Lowest score first"],
+          "best": ["Highest score first"],
+          "slowest": ["Longest time to merge first"],
+          "rounds": ["Most rounds first"],
+          "tokens": ["Most tokens first"],
+          "other": [["sort"]]
+        }
+      ]
+    ],
+    "ui.tasks.summary": [
+      "Score: ",
+      ["score"],
+      ". Time to merge: ",
+      ["toMerge"],
+      ". Rounds: ",
+      ["rounds"],
+      ". Tokens: ",
+      ["tokens"],
+      "."
+    ],
+    "ui.tasks.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "timeline": ["Timeline"],
+          "runs": ["Runs"],
+          "scores": ["Scores"],
+          "artifacts": ["Artifacts"],
+          "other": ["Metadata"]
+        }
+      ]
+    ],
+    "ui.tasks.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "count": ["Tasks"],
+          "score": ["Median score"],
+          "green": ["First-time green rate"],
+          "other": ["Median tokens per merged change"]
+        }
+      ]
+    ],
+    "ui.tasks.trend": [
+      [
+        "trend",
+        "select",
+        {
+          "score": ["Average score"],
+          "green": ["First-time green rate"],
+          "tokens": ["Tokens per merged change"],
+          "other": [["trend"]]
+        }
+      ]
+    ],
+    "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
+    "ui.tiles": ["Key numbers"],
+    "ui.title": ["CedarLoom"],
+    "ui.top": ["Status"],
+    "ui.top.bell": [
+      [
+        "count",
+        "plural",
+        { "0": ["Nothing waits for you"], "one": ["#", " item waits for you"], "other": ["#", " items wait for you"] }
+      ],
+      ["complete", "select", { "true": [], "other": [" in the reads so far; Home reads the rest"] }]
+    ],
+    "ui.top.free": [
+      ["name"],
+      " ",
+      [
+        "until",
+        "select",
+        { "no": ["OK"], "near": ["near limit"], "limited": ["limited"], "other": ["limited until ", ["until"]] }
+      ]
+    ],
+    "ui.top.usage": [["name"], " 5h ", ["five"], "% · 7d ", ["week"], "%"],
+    "ui.top.watcher": [
+      [
+        "light",
+        "select",
+        { "running": ["Running"], "paused": ["Paused"], "failing": ["Checks failing"], "other": ["Stopped"] }
+      ]
+    ],
+    "ui.undo": ["Undo"],
+    "ui.undo.apply": ["Undo this change"],
+    "ui.undo.done": ["Undone by change ", ["change"], "."],
+    "ui.undo.nothing": [
+      "Every file is already as before the change. The undo changes no file and records the change as undone."
+    ],
+    "ui.undo.recorded": [
+      "The undo was recorded as change ",
+      ["change"],
+      ", and its steps before the stop may have changed files."
+    ],
+    "ui.undo.settle": ["Settle"],
+    "ui.undo.settled": ["The interrupted changes are settled as far as possible, and the undo below is planned again."],
+    "ui.unreachable": ["The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."],
+    "ui.uptime.band": [
+      "Watcher runs of the last 7 days: ",
+      ["running"],
+      " running, ",
+      ["down"],
+      " down, ",
+      ["restarts", "plural", { "one": ["#", " restart"], "other": ["#", " restarts"] }]
+    ],
+    "ui.uptime.band.planned": [
+      "Watcher runs of the last 7 days: ",
+      ["running"],
+      " running, ",
+      ["planned"],
+      " planned, ",
+      ["down"],
+      " down, ",
+      ["restarts", "plural", { "one": ["#", " restart"], "other": ["#", " restarts"] }]
+    ],
+    "ui.uptime.edge": [["edge", "select", { "start": ["7 days ago"], "other": ["now"] }]],
+    "ui.uptime.planned.heading": ["Planned stops"],
+    "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],
+    "ui.uptime.reason": [
+      [
+        "key",
+        "select",
+        {
+          "stop": ["cedarloom stop"],
+          "update": ["Update"],
+          "restart": ["Restart"],
+          "handover": ["Supervisor handover"],
+          "shutdown": ["Machine shutdown"],
+          "no_work": ["No work"],
+          "unknown": ["Planned stop"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.uptime.state": [
+      [
+        "state",
+        "select",
+        {
+          "running": ["Running"],
+          "planned": ["Planned stop"],
+          "down": ["Down"],
+          "restart": ["Restart"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.uptime.tile": [["tile", "select", { "down": ["Time down"], "restarts": ["Restarts"], "other": [["tile"]] }]],
+    "ui.uptime.title": ["Watcher runs, last 7 days"],
+    "ui.usage.account": ["Account ", ["account"]],
+    "ui.usage.ago": [["hours", "plural", { "0": ["now"], "other": ["#", " h ago"] }]],
+    "ui.usage.calls-sort": [
+      ["sort", "select", { "calls": ["Most calls first"], "tokens": ["Most tokens first"], "other": [["sort"]] }]
+    ],
+    "ui.usage.chart": ["5-hour use, last 24 hours"],
+    "ui.usage.intro": [
+      "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no repository, so the filter leaves them whole. The first read takes a minute or more."
+    ],
+    "ui.usage.line": ["Line ", ["line"], "%"],
+    "ui.usage.meter": [
+      ["agent"],
+      " account ",
+      ["account"],
+      ": ",
+      ["window", "select", { "fiveHour": ["5-hour use"], "other": ["7-day use"] }]
+    ],
+    "ui.usage.no-repo": ["No repository"],
+    "ui.usage.none": ["The watcher has read no usage yet."],
+    "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
+    "ui.usage.section": [
+      [
+        "section",
+        "select",
+        {
+          "tiles": ["In the window"],
+          "tokens": ["Tokens per day by model"],
+          "repos": ["Repositories by tokens"],
+          "calls": ["Most used tools, skills and subagents"],
+          "lowest": ["Lowest scored tasks"],
+          "held": ["Held starts by reason"],
+          "mishaps": ["Most seen mishaps in the window"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.usage.series": [["agent"], " account ", ["account"]],
+    "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
+    "ui.usage.tag": [["tag", "select", { "active": ["Active"], "other": ["At line"] }]],
+    "ui.usage.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "sessions": ["Sessions"],
+          "calls": ["Tool calls"],
+          "errors": ["Tool error rate"],
+          "tokens": ["Tokens"],
+          "merges": ["Merged tasks"],
+          "score": ["Mean task score"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.usage.title": ["Usage against the lines"],
+    "ui.usage.value": [["pct"], "%, line ", ["line"], "%"],
+    "ui.usage.window": [["window", "select", { "fiveHour": ["5h"], "other": ["7d"] }]],
+    "ui.view": [
+      [
+        "view",
+        "select",
+        {
+          "changes": ["Changes"],
+          "projects": ["Projects"],
+          "steps": ["Owner steps"],
+          "board": ["Board"],
+          "inbox": ["Inbox"],
+          "home": ["Home"],
+          "queue": ["Queue"],
+          "tasks": ["Tasks"],
+          "cost": ["Cost"],
+          "flow": ["Flow"],
+          "bench": ["Bench"],
+          "health": ["Health"],
+          "kaizen": ["Kaizen"],
+          "usage": ["Usage report"],
+          "plugins": ["Plugins"],
+          "settings": ["Settings"],
+          "other": [["view"]]
+        }
+      ]
+    ],
+    "ui.view.failed": ["This view could not load. Reload the page to try again."],
+    "ui.work": [
+      [
+        "key",
+        "select",
+        {
+          "red": ["Red branch fix"],
+          "alert": ["Alert fix"],
+          "follow_up": ["Follow-up"],
+          "ready": ["Ready issue"],
+          "scheduled": ["Scheduled run"],
+          "queue": ["Your queue"],
+          "label": ["Ready label"],
+          "coordinator": ["Coordinator"],
+          "worker": ["Worker"],
+          "fix": ["Fix"],
+          "other": [["work"]]
+        }
+      ]
+    ]
+  }
+}

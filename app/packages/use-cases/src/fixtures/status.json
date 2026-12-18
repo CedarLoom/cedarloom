@@ -1,0 +1,58 @@
+{
+  "counts": {
+    "at": "2026-12-14T15:08:20.384Z",
+    "running": 3,
+    "steps": 12,
+    "next": "acme/app#14"
+  },
+  "running": true,
+  "pid": 63310,
+  "polled": "2026-12-14T15:03:02.515Z",
+  "scopes": [
+    {
+      "name": "host",
+      "maxOpenPullRequests": 20,
+      "workers": 3,
+      "starting": 1,
+      "open": 2
+    },
+    {
+      "name": "owner acme",
+      "maxWorkers": 4,
+      "maxOpenPullRequests": 8,
+      "workers": 3,
+      "starting": 1,
+      "open": 2
+    },
+    {
+      "name": "repo acme/app",
+      "maxWorkers": 4,
+      "maxOpenPullRequests": 4,
+      "workers": 2,
+      "starting": 1,
+      "open": 1
+    }
+  ],
+  "log": "/home/owner/.local/state/cedarloom/watcher/watcher.log",
+  "started": "2026-12-14T14:30:03.181Z",
+  "supervisor": null,
+  "runs": [
+    {
+      "start": "2026-12-14T14:16:19.544Z",
+      "end": "2026-12-14T14:29:15.075Z",
+      "cause": "signal SIGTERM",
+      "planned": false
+    },
+    {
+      "start": "2026-12-14T14:30:03.183Z",
+      "end": null,
+      "cause": null,
+      "planned": null
+    }
+  ],
+  "version": "0.47.0",
+  "plugin": {
+    "agent": "claude",
+    "version": "0.47.0"
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "lines": [
+    {
+      "time": "2026-12-14T11:05:10.120Z",
+      "level": "warn",
+      "ref": "acme/site",
+      "text": "acme/site code-scanning alerts: not read: gh: no analysis found (HTTP 404)"
+    },
+    {
+      "time": "2026-12-14T11:05:10.530Z",
+      "level": "warn",
+      "ref": "acme/site",
+      "text": "acme/site secret-scanning alerts: not read: gh: Secret scanning is disabled on this repository. (HTTP 404)"
+    },
+    {
+      "time": "2026-12-14T11:20:41.004Z",
+      "level": "error",
+      "ref": "acme/app#14",
+      "text": "acme/app#14: worker 8b72956f-ce83-4b36-a7bf-abf65466d506: GitHub calls paused until 2026-12-14T11:36:02.717Z to keep the GitHub budget"
+    },
+    {
+      "time": "2026-12-14T11:22:41.310Z",
+      "level": "error",
+      "ref": "acme/app#14",
+      "text": "acme/app#14: worker 8b72956f-ce83-4b36-a7bf-abf65466d506: GitHub calls paused until 2026-12-14T11:36:02.717Z to keep the GitHub budget"
+    },
+    {
+      "time": "2026-12-14T11:47:03.880Z",
+      "level": "warn",
+      "ref": null,
+      "text": "machine check: Podman answers failed (no answer in time)"
+    },
+    {
+      "time": "2026-12-14T13:02:11.435Z",
+      "level": "error",
+      "ref": null,
+      "text": "started"
+    },
+    {
+      "time": "2026-12-14T13:05:12.200Z",
+      "level": "warn",
+      "ref": "acme/site",
+      "text": "acme/site code-scanning alerts: not read: gh: no analysis found (HTTP 404)"
+    },
+    {
+      "time": "2026-12-14T13:05:12.610Z",
+      "level": "warn",
+      "ref": "acme/site",
+      "text": "acme/site secret-scanning alerts: not read: gh: Secret scanning is disabled on this repository. (HTTP 404)"
+    },
+    {
+      "time": "2026-12-14T13:31:29.822Z",
+      "level": "error",
+      "ref": "acme/app#12",
+      "text": "acme/app#12: not merged: GitHub's test merge fd8c69a is not of the head into the base's tip"
+    },
+    {
+      "time": "2026-12-14T13:40:05.224Z",
+      "level": "warn",
+      "ref": "acme/notes",
+      "text": "acme/notes: cedarloom.json on main has keys plugin 0.38.0 does not know, ignored: hotFiles; a newer version's setting needs a plugin update, a stale key its removal"
+    },
+    {
+      "time": "2026-12-14T14:05:13.050Z",
+      "level": "warn",
+      "ref": "acme/site",
+      "text": "acme/site code-scanning alerts: not read: gh: no analysis found (HTTP 404)"
+    },
+    {
+      "time": "2026-12-14T14:05:13.470Z",
+      "level": "warn",
+      "ref": "acme/site",
+      "text": "acme/site secret-scanning alerts: not read: gh: Secret scanning is disabled on this repository. (HTTP 404)"
+    },
+    {
+      "time": "2026-12-14T14:16:16.422Z",
+      "level": "warn",
+      "ref": null,
+      "text": "machine check: Podman answers failed (no answer in time)"
+    },
+    {
+      "time": "2026-12-14T14:20:30.849Z",
+      "level": "error",
+      "ref": "acme/notes#7",
+      "text": "acme/notes#7: gh: No server is currently available to service your request. Sorry about that. Please try resubmitting your request and contact us if the problem persists. (HTTP 503)"
+    }
+  ],
+  "cut": false
+}

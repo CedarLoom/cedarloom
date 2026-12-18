@@ -1,0 +1,7 @@
+/* Issue number and title layout in the Queue table. */
+.queue-issue {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--cl-space-xs);
+  flex-wrap: wrap;
+}

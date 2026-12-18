@@ -1,0 +1,2527 @@
+{
+  "messages": {
+    "ui.again": ["Erneut versuchen"],
+    "ui.agents.add-agent": ["Agent hinzufügen"],
+    "ui.agents.agent": ["Agent"],
+    "ui.agents.command-reviewer": ["Befehls-Prüfer (schreibgeschützt)"],
+    "ui.agents.day": ["Tag"],
+    "ui.agents.day-group": [
+      ["group", "select", { "weekly": ["Wöchentlich"], "biweekly": ["Alle 2 Wochen"], "other": ["Monatlich"] }]
+    ],
+    "ui.agents.effort": ["Aufwand"],
+    "ui.agents.enabled": ["Aktiviert"],
+    "ui.agents.intro": [
+      "Bearbeiten Sie für jede Modellrolle die Agenten, Reihenfolge, Modelle und den Aufwand sowie für jeden geplanten Lauf Zustand und Zeitplan. Änderungen schreiben über cedarloom config set in die gewählte Konfigurationsebene."
+    ],
+    "ui.agents.layer": ["Gesetzt durch ", ["layer"]],
+    "ui.agents.merges": ["Merge-Auslöser: alle ", ["count"], " Merges"],
+    "ui.agents.model": ["Modell"],
+    "ui.agents.move-down": ["Nach unten"],
+    "ui.agents.move-up": ["Nach oben"],
+    "ui.agents.order-hint": ["Der erste Agent läuft zuerst."],
+    "ui.agents.remove-agent": ["Entfernen"],
+    "ui.agents.reset": ["Zurücksetzen"],
+    "ui.agents.role-saved": [["role"], " in der ", ["scope"], "-Konfiguration gespeichert."],
+    "ui.agents.schedule-saved": [["run"], " in der ", ["scope"], "-Konfiguration gespeichert."],
+    "ui.agents.schedules-off": ["Geplante Läufe sind global ausgeschaltet (schedules.enabled ist false)."],
+    "ui.agents.scopes": ["Konfigurationsebene für Änderungen"],
+    "ui.agents.section": [["section", "select", { "roles": ["Modellrollen"], "other": ["Geplante Läufe"] }]],
+    "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
+    "ui.agents.time": ["Uhrzeit"],
+    "ui.agents.verifier": ["Aus der Build-Rolle abgeleitet; zum Ändern Build bearbeiten."],
+    "ui.artifacts.download": [["name"], " herunterladen"],
+    "ui.artifacts.open": ["Öffnen"],
+    "ui.artifacts.size": [["unit", "select", { "bytes": [["amount"], " B"], "other": [["amount"], " KiB"] }]],
+    "ui.attention.check": ["Die Prüfung ", ["check"], " ist nicht bestanden."],
+    "ui.attention.choices": ["Entscheidungen ansehen"],
+    "ui.attention.details": ["Details"],
+    "ui.attention.group": [
+      [
+        "kind",
+        "select",
+        {
+          "merge": ["Bereit zum Mergen"],
+          "pull_needs_owner": ["Pull Requests für dich"],
+          "owner_issue": ["Issues für dich"],
+          "owner_step": ["Besitzerschritte"],
+          "check_warned": ["Prüfungswarnungen"],
+          "job_capped": ["Jobs am Nutzungslimit"],
+          "job_set_aside": ["Zurückgestellte Jobs"],
+          "usage_near": ["Nutzung nahe Grenze"],
+          "watcher_restarted": ["Watcher-Neustarts"],
+          "choices_made": ["Für dich getroffene Entscheidungen"],
+          "other": ["Wartet"]
+        }
+      ]
+    ],
+    "ui.attention.pill": [
+      [
+        "pill",
+        "select",
+        {
+          "needs_owner": ["Benötigt dich"],
+          "needs_human": ["Mensch nötig"],
+          "merge_ready": ["Bereit zum Mergen"],
+          "release": ["Release"],
+          "plan": ["Plan"],
+          "owner_step": ["Besitzerschritt"],
+          "check_warned": ["Warnung"],
+          "job_capped": ["Nutzungslimit"],
+          "job_set_aside": ["Zurückgestellt"],
+          "usage_near": ["Nutzung"],
+          "watcher_restarted": ["Neugestartet"],
+          "choices_made": ["Entscheidungen"],
+          "other": ["Wartet"]
+        }
+      ]
+    ],
+    "ui.attention.problem": [
+      [
+        "code",
+        "select",
+        {
+          "watcher_stopped": ["Watcher gestoppt"],
+          "poll_stale": ["Watcher-Abfrage überfällig"],
+          "task_gave_up": ["Aufgabe aufgegeben"],
+          "check_failed": ["Einrichtungsprüfung fehlgeschlagen"],
+          "choices_critical": ["Kritische Entscheidungen für dich"],
+          "other": ["Problem"]
+        }
+      ]
+    ],
+    "ui.attention.problem-icon": ["Problem"],
+    "ui.bench.add": ["Zur Bench hinzufügen"],
+    "ui.bench.axis": [
+      [
+        "axis",
+        "select",
+        {
+          "passAtK": ["pass@k"],
+          "passHatK": ["pass^k"],
+          "tokensPerSolved": ["Tokens je gelöster Aufgabe"],
+          "other": ["Laufzeit je Lauf"]
+        }
+      ]
+    ],
+    "ui.bench.card": [
+      [
+        "card",
+        "select",
+        {
+          "pass": ["Höchste Lösungsquote"],
+          "tokens": ["Wenigste Tokens je gelöster Aufgabe"],
+          "other": ["Wenigste Tokens je Lauf"]
+        }
+      ]
+    ],
+    "ui.bench.cell": [
+      [
+        "part",
+        "select",
+        {
+          "solved": [["solved"], " von ", ["k"], " gelöst"],
+          "pass": ["pass@", ["k"], " ", ["passAtK"], ", pass^", ["k"], " ", ["passHatK"]],
+          "tokens": [["tokens"], " je gelöster Aufgabe"],
+          "other": [["time"], " je Lauf"]
+        }
+      ]
+    ],
+    "ui.bench.chart": [["y"], " gegen ", ["x"], " je Konfiguration"],
+    "ui.bench.checks": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["Die Bench bewertet einen Lauf mit dieser Prüfung:"],
+          "other": ["Die Bench bewertet einen Lauf mit diesen ", "#", " Prüfungen:"]
+        }
+      ]
+    ],
+    "ui.bench.confirm": ["Hinzufügen"],
+    "ui.bench.empty": [
+      "Noch keine Bench-Läufe. Dieser Befehl führt eine Suite aus und schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom:"
+    ],
+    "ui.bench.file": ["Fügt die Aufgabe zu ", ["file"], " hinzu."],
+    "ui.bench.filter": [
+      ["filter", "select", { "suite": ["Suite"], "x": ["Waagrechte Achse"], "other": ["Senkrechte Achse"] }]
+    ],
+    "ui.bench.interval": [["low"], " bis ", ["high"]],
+    "ui.bench.legend": ["Konfigurationen"],
+    "ui.bench.name-rule": [
+      "Ein Suite-Name beginnt mit einem Buchstaben oder einer Ziffer und enthält nur Buchstaben, Ziffern, - und _, höchstens 64."
+    ],
+    "ui.bench.new-name": ["Name der neuen Suite"],
+    "ui.bench.new-suite": ["Neue Suite"],
+    "ui.bench.reason": ["Warum sie in Frage kommt: ", ["reason"], "."],
+    "ui.bench.scope": ["Suite-Ordner"],
+    "ui.bench.scope-option": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Benutzer: Ihr Suite-Ordner, für jedes Repository auf diesem Rechner"],
+          "other": ["Projekt: .cedarloom/bench des Repositorys hier, für alle, die daran arbeiten"]
+        }
+      ]
+    ],
+    "ui.bench.section": [
+      [
+        "section",
+        "select",
+        {
+          "picks": ["Empfehlungen"],
+          "chart": ["Kosten gegen Qualität"],
+          "matrix": ["Aufgaben je Konfiguration"],
+          "other": ["Summen je Konfiguration"]
+        }
+      ]
+    ],
+    "ui.bench.suite": ["Suite"],
+    "ui.bench.summary": [
+      ["tokens"],
+      " Tokens in ",
+      ["runs", "plural", { "one": ["#", " erledigten Lauf"], "other": ["#", " erledigten Läufen"] }],
+      " dieser Suite."
+    ],
+    "ui.bench.tags": [
+      "Art: ",
+      ["kind", "select", { "none": ["keine"], "other": [["kind"]] }],
+      ". Größe: ",
+      ["size", "select", { "none": ["keine"], "other": [["size"]] }],
+      "."
+    ],
+    "ui.bench.unranked": [
+      "Das Aufgabenprotokoll des Watchers enthält keinen Merge dieser Aufgabe, daher hat sie weder Versuche noch Bewertung."
+    ],
+    "ui.bench.unseparated": [
+      [
+        "part",
+        "select",
+        {
+          "title": ["Nicht trennbar"],
+          "few": [["first"], " und ", ["second"], " teilen weniger als zwei Aufgaben, zu wenige, um sie zu trennen."],
+          "other": [
+            ["first"],
+            " weicht auf den Aufgaben, die beide liefen, um ",
+            ["difference"],
+            " von ",
+            ["second"],
+            " ab, und das 95-%-Intervall dieser Differenz, ",
+            ["interval"],
+            ", liegt nicht über 0."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.value": [
+      [
+        "card",
+        "select",
+        {
+          "pass": ["Lösungsquote ", ["rate"], ", 95-%-Intervall ", ["interval"]],
+          "tokens": [["tokens"], " je gelöster Aufgabe"],
+          "other": [["tokens"], " je Lauf"]
+        }
+      ]
+    ],
+    "ui.board.blocked": ["Blockiert (", ["count"], ")"],
+    "ui.board.blocked-by": ["Blockiert durch ", ["blocker"]],
+    "ui.board.column": [
+      [
+        "column",
+        "select",
+        {
+          "ready": ["Bereit"],
+          "progress": ["In Arbeit"],
+          "review": ["Review"],
+          "done": ["Erledigt"],
+          "other": [["column"]]
+        }
+      ]
+    ],
+    "ui.board.columns": ["Spalten des Boards"],
+    "ui.board.count": [["count", "plural", { "one": ["#", " Karte"], "other": ["#", " Karten"] }]],
+    "ui.board.done-more": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " weitere unter Aufgaben zeigen"], "other": ["#", " weitere unter Aufgaben zeigen"] }
+      ]
+    ],
+    "ui.board.follow-ups": [
+      [
+        "count",
+        "select",
+        {
+          "null": ["Nacharbeiten nicht gezählt"],
+          "other": [["count", "plural", { "one": ["#", " Nacharbeit"], "other": ["#", " Nacharbeiten"] }]]
+        }
+      ]
+    ],
+    "ui.board.matrix.action": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Jetzt starten"],
+          "working": ["Beobachten"],
+          "review": ["Review öffnen"],
+          "needs": ["Entscheiden"],
+          "shipped": ["PR öffnen"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.board.matrix.all": ["Alle"],
+    "ui.board.matrix.details": ["Details"],
+    "ui.board.matrix.empty-cell": ["Hier gibt es nichts. Wählen Sie eine andere Zelle."],
+    "ui.board.matrix.hint": ["Klicken Sie auf eine Zelle, um deren Aufgaben hier anzuzeigen."],
+    "ui.board.matrix.repo": ["Repository"],
+    "ui.board.matrix.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Bereit"],
+          "working": ["In Arbeit"],
+          "review": ["Review"],
+          "needs": ["Wartet auf Sie"],
+          "shipped": ["Erledigt, 24 h"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.board.matrix.table": ["Aufgaben nach Repository und Status"],
+    "ui.board.matrix.tasks": [["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }]],
+    "ui.board.needs-owner": ["Wartet auf Sie: ", ["reason"]],
+    "ui.board.next": [
+      ["next", "select", { "null": ["Nächster Start: keiner"], "other": ["Nächster Start: ", ["next"]] }]
+    ],
+    "ui.board.next-label": ["Nächster Start:"],
+    "ui.board.position": ["Start ", ["position"]],
+    "ui.board.size": ["Größe ", ["size"]],
+    "ui.board.slots": [
+      [
+        "max",
+        "select",
+        {
+          "auto": ["Worker ", ["workers"], " von einer automatischen Grenze"],
+          "other": ["Worker ", ["workers"], " von ", ["max"]]
+        }
+      ]
+    ],
+    "ui.board.steps": [["count", "plural", { "one": ["#", " Schritt für Sie"], "other": ["#", " Schritte für Sie"] }]],
+    "ui.board.tokens": [
+      [
+        "cap",
+        "select",
+        { "null": ["Tokens ", ["used"], ", ohne Limit"], "other": ["Tokens ", ["used"], " von ", ["cap"]] }
+      ]
+    ],
+    "ui.board.tokens-meter": ["Tokens von ", ["job"], " gegen sein Limit"],
+    "ui.board.unblocks": [
+      ["count", "plural", { "one": ["Gibt ", "#", " Issue frei"], "other": ["Gibt ", "#", " Issues frei"] }]
+    ],
+    "ui.bypass": ["ownerAsk: bypass"],
+    "ui.bypass.detail": [
+      "ownerAsk ist bypass: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe. Die für Sie getroffenen Entscheidungen ansehen."
+    ],
+    "ui.cap.choice": [["choice", "select", { "double": ["Verdoppeln"], "lift": ["Aufheben"], "other": ["Setzen"] }]],
+    "ui.cap.lift-ask": [
+      "Das Limit von ",
+      ["task"],
+      " aufheben? Seine Jobs verbrauchen dann Tokens ohne Grenze, bis es gemergt oder geschlossen ist."
+    ],
+    "ui.cap.lift-confirm": [["confirm", "select", { "true": ["Limit aufheben"], "other": ["Limit behalten"] }]],
+    "ui.cap.open": [["action", "select", { "approve": ["Mehr Verbrauch freigeben"], "other": ["Limit ändern"] }]],
+    "ui.cap.open-task": [
+      [
+        "action",
+        "select",
+        { "approve": ["Mehr Verbrauch freigeben für ", ["task"]], "other": ["Limit ändern von ", ["task"]] }
+      ]
+    ],
+    "ui.cap.tokens": ["Tokens-Limit"],
+    "ui.change.empty": ["Diese Änderung hat keine Operationen."],
+    "ui.change.status": [
+      [
+        "status",
+        "select",
+        {
+          "running": ["Läuft"],
+          "done": ["Fertig"],
+          "failed": ["Fehlgeschlagen"],
+          "interrupted": ["Unterbrochen"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.changes.back": ["Alle Änderungen"],
+    "ui.changes.clones": ["Beobachtete Klone"],
+    "ui.changes.docs": ["Änderungen in der Doku der Web-Oberfläche"],
+    "ui.changes.empty": [
+      "Noch keine Änderungen. Eine Änderung ist eine aufgezeichnete Bearbeitung, die CedarLoom an Dateien unter .claude/ oder .cedarloom/workflows/ dieses Projekts vorgenommen hat und die Sie hier rückgängig machen können; die Arbeit des Watchers an Issues und Pull Requests ist keine. CedarLoom zeichnet eine auf, wenn es einen Workflow hinzufügt, bearbeitet, erzeugt, aus- oder einschaltet oder seinen Bot installiert, sichert oder wiederherstellt."
+    ],
+    "ui.changes.no-clones": [
+      "Kein beobachtetes Repository hat einen Klon, in dem der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. cedarloom watch list nennt jeden Klon."
+    ],
+    "ui.chart.week": ["Woche ab ", ["week"]],
+    "ui.checks": [
+      [
+        "checks",
+        "select",
+        {
+          "success": ["Bestanden"],
+          "failure": ["Fehlgeschlagen"],
+          "pending": ["Ausstehend"],
+          "error": ["Fehler"],
+          "none": ["Keine"],
+          "other": [["checks"]]
+        }
+      ]
+    ],
+    "ui.choices.filter": [["filter", "select", { "since": ["Zeitraum"], "risk": ["Risiko"], "other": ["Stufe"] }]],
+    "ui.choices.level": [
+      ["level", "select", { "balanced": ["Balanced"], "auto": ["Auto"], "bypass": ["Bypass"], "other": ["Jede Stufe"] }]
+    ],
+    "ui.choices.link": ["Kommentar"],
+    "ui.choices.none": [
+      "In diesem Zeitraum wurde keine Entscheidung für Sie getroffen, die Risiko, Stufe und Filter behalten."
+    ],
+    "ui.choices.risk": [
+      [
+        "risk",
+        "select",
+        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": ["Jedes Risiko"] }
+      ]
+    ],
+    "ui.choices.since": [
+      ["since", "select", { "24h": ["Letzte 24 Stunden"], "7d": ["Letzte 7 Tage"], "other": ["Letzte 30 Tage"] }]
+    ],
+    "ui.cli.releases": ["CedarLoom-App-Releases"],
+    "ui.cli.report": ["Problem melden"],
+    "ui.cli.update": ["CedarLoom aktualisieren"],
+    "ui.column": [
+      [
+        "column",
+        "select",
+        {
+          "check": ["Prüfung"],
+          "status": ["Status"],
+          "run": ["Lauf"],
+          "change": ["Änderung"],
+          "action": ["Aktion"],
+          "subject": ["Gegenstand"],
+          "started": ["Gestartet"],
+          "operation": ["Operation"],
+          "path": ["Pfad"],
+          "setting": ["Einstellung"],
+          "suggested": ["Vorschlag"],
+          "actual": ["Aktuell"],
+          "state": ["Zustand"],
+          "fix": ["Korrektur"],
+          "target": ["Ziel"],
+          "reason": ["Grund"],
+          "repo": ["Repository"],
+          "kind": ["Art"],
+          "what": ["Was"],
+          "title": ["Titel"],
+          "checks": ["Checks"],
+          "merge": ["Merge-Status"],
+          "note": ["Hinweis"],
+          "merged": ["Gemergt"],
+          "time": ["Zeit"],
+          "position": ["Position"],
+          "class": ["Klasse"],
+          "source": ["Quelle"],
+          "priority": ["Priorität"],
+          "detail": ["Detail"],
+          "move": ["Verschieben"],
+          "task": ["Aufgabe"],
+          "outcome": ["Ergebnis"],
+          "score": ["Punkte"],
+          "to_merge": ["Zeit bis zum Merge"],
+          "rounds": ["Runden"],
+          "tokens": ["Tokens"],
+          "phase": ["Phase"],
+          "share": ["Zeitanteil"],
+          "typical": ["Üblich"],
+          "timeline": ["Zeitachse"],
+          "agent": ["Agent"],
+          "model": ["Modell"],
+          "account": ["Konto"],
+          "week": ["Woche"],
+          "green": ["Beim ersten Mal grün"],
+          "per_merged": ["Tokens je gemergter Änderung"],
+          "role": ["Rolle"],
+          "effort": ["Aufwand"],
+          "layer": ["Ebene"],
+          "merges": ["Merges"],
+          "period": ["Zeitraum"],
+          "first_try": ["Quote beim ersten Versuch"],
+          "agents": ["Je Agent"],
+          "failed_calls": ["Fehlgeschlagene Tool-Aufrufe"],
+          "repeated_calls": ["Wiederholte Tool-Aufrufe"],
+          "jobs": ["Jobs"],
+          "day": ["Tag"],
+          "opened": ["Geöffnet"],
+          "build": ["Bau"],
+          "follow_up": ["Nacharbeit"],
+          "conflict": ["Konflikt"],
+          "variant": ["Variante"],
+          "version": ["CedarLoom-Version"],
+          "pass_at_k": ["pass@k"],
+          "pass_hat_k": ["pass^k"],
+          "per_solved": ["Tokens je gelöster Aufgabe"],
+          "per_run": ["Tokens je Lauf"],
+          "wall": ["Laufzeit je Lauf"],
+          "runs": ["Läufe"],
+          "scope": ["Bereich"],
+          "workers": ["Worker"],
+          "open_pulls": ["Offene Pull Requests"],
+          "held": ["Zurückgehaltene Starts"],
+          "solve_rate": ["Lösungsquote"],
+          "interval": ["95-%-Intervall"],
+          "scorer": ["Bewerter"],
+          "graded": ["Bewertet"],
+          "passed": ["Bestanden"],
+          "rate": ["Bestehensquote"],
+          "label": ["Urteil"],
+          "cause": ["Ursache"],
+          "surface": ["Fläche"],
+          "issue": ["Issue"],
+          "days_7": ["7 Tage"],
+          "days_14": ["14 Tage"],
+          "seen": ["Insgesamt"],
+          "trend": ["Letzte 14 Tage"],
+          "before": ["Pro Woche davor"],
+          "after": ["Pro Woche danach"],
+          "level": ["Stufe"],
+          "line": ["Zeile"],
+          "repeats": ["Anzahl"],
+          "five_hour": ["5-Stunden-Nutzung"],
+          "seven_day": ["7-Tage-Nutzung"],
+          "sessions": ["Sitzungen"],
+          "name": ["Name"],
+          "calls": ["Aufrufe"],
+          "errors": ["Fehler"],
+          "last_used": ["Zuletzt genutzt"],
+          "sightings": ["Gesehen"],
+          "count": ["Anzahl"],
+          "wait": ["Wartezeit"],
+          "queue": ["Warteschlange"],
+          "owner": ["Wartet auf Sie"],
+          "ci": ["CI"],
+          "limit": ["Nutzungslimit"],
+          "risk": ["Risiko"],
+          "choice": ["Entscheidung"],
+          "link": ["Kommentar"],
+          "component": ["Komponente"],
+          "processes": ["Prozesse"],
+          "memory": ["Speicher"],
+          "cedarloom_share": ["Anteil an CedarLoom"],
+          "cpu": ["CPU"],
+          "running": ["Läuft seit"],
+          "age": ["Alter"],
+          "part": ["Anteil"],
+          "error_rate": ["Fehlerrate"],
+          "date": ["Datum"],
+          "owner_pulls": ["Für Sie"],
+          "ready_pulls": ["Bereit zum Mergen"],
+          "open_issues": ["Offene Issues"],
+          "ready_issues": ["Bereite Issues"],
+          "main": ["Prüfungen auf main"],
+          "release": ["Letztes Release"],
+          "tokens_7d": ["Tokens, 7 Tage"],
+          "links": ["Öffnen"],
+          "step": ["Schritt"],
+          "ended": ["Beendet"],
+          "reviewer": ["Prüfer"],
+          "verdict": ["Urteil"],
+          "freshness": ["Aktualität"],
+          "size": ["Größe"],
+          "head": ["Head"],
+          "other": [["column"]]
+        }
+      ]
+    ],
+    "ui.config.actual": ["Aktuell: ", ["value"]],
+    "ui.config.agents": ["Agenten"],
+    "ui.config.change-line": [["actual"], " -> ", ["suggested"]],
+    "ui.config.compare": ["Aktuell: ", ["actual"], ", Vorschlag: ", ["suggested"]],
+    "ui.config.confirm-one": [
+      ["key"],
+      " in Ihrer Benutzerkonfiguration auf ",
+      ["value"],
+      " setzen? Es betrifft die Sicherheit."
+    ],
+    "ui.config.intro": [
+      "Die CedarLoom-Konfiguration jedes Agenten im Vergleich mit den Vorschlägen von CedarLoom, wie cedarloom config compare sie ausgibt. Bearbeitbare Einstellungen schreiben über cedarloom config set in Ihre Benutzerkonfiguration; Installations- oder Plugin-Korrekturen bleiben zum Kopieren bereit."
+    ],
+    "ui.config.saved": [["key"], " auf ", ["value"], " gesetzt."],
+    "ui.config.set-all": ["Alle empfohlenen Werte setzen"],
+    "ui.config.set-all-ask": [
+      ["count", "plural", { "one": ["#", " empfohlene Änderung"], "other": ["#", " empfohlene Änderungen"] }],
+      " für ",
+      ["agent"],
+      " anwenden?"
+    ],
+    "ui.config.set-all-confirm": ["Alle anwenden (", ["count"], ")"],
+    "ui.config.set-all-done": [
+      ["count", "plural", { "one": ["#", " empfohlene Einstellung"], "other": ["#", " empfohlene Einstellungen"] }],
+      " für ",
+      ["agent"],
+      " angewendet."
+    ],
+    "ui.config.set-one": ["Empfohlenen Wert setzen"],
+    "ui.config.set-one-label": ["Empfohlenen Wert für ", ["key"], " setzen"],
+    "ui.config.state": [
+      [
+        "state",
+        "select",
+        { "match": ["Stimmt überein"], "differs": ["Weicht ab"], "missing": ["Fehlt"], "other": [["state"]] }
+      ]
+    ],
+    "ui.config.suggested": ["Vorschlag: ", ["value"]],
+    "ui.config.summary": [
+      [
+        "differs",
+        "plural",
+        {
+          "0": ["Alle ", ["total"], " Einstellungen stimmen überein."],
+          "one": ["#", " von ", ["total"], " Einstellungen weicht ab."],
+          "other": ["#", " von ", ["total"], " Einstellungen weichen ab."]
+        }
+      ]
+    ],
+    "ui.copy": [["copied", "select", { "true": ["Kopiert"], "other": ["Kopieren"] }]],
+    "ui.cost.by": [["by", "select", { "day": ["Tag"], "other": ["Woche"] }]],
+    "ui.cost.chart": [
+      "Tokens je gemergter Änderung, Agent und ",
+      ["by", "select", { "day": ["Tag"], "other": ["Woche"] }]
+    ],
+    "ui.cost.empty": [
+      [
+        "shown",
+        "select",
+        { "yes": ["Leere Zeiträume ausblenden"], "other": ["Leere Zeiträume zeigen (", ["count"], ")"] }
+      ]
+    ],
+    "ui.cost.filter": [["filter", "select", { "since": ["Zeitfenster"], "other": ["Je"] }]],
+    "ui.cost.legend": ["Agenten"],
+    "ui.cost.section": [
+      [
+        "section",
+        "select",
+        {
+          "periods": ["Tokens je gemergter Änderung"],
+          "jobs": ["Jobs vom ", ["period"], ", die meisten Tokens zuerst"],
+          "models": ["Tokens je gemergter Änderung und Modell"],
+          "kinds": ["Tokens je Job-Art"],
+          "other": ["Die 20 gemergten Änderungen mit den meisten Tokens"]
+        }
+      ]
+    ],
+    "ui.cost.since": [
+      ["since", "select", { "7d": ["Letzte 7 Tage"], "30d": ["Letzte 30 Tage"], "other": ["Letzte 90 Tage"] }]
+    ],
+    "ui.cost.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "tokens": ["Tokens"],
+          "merges": ["Gemergte Änderungen"],
+          "per_merged": ["Tokens je gemergter Änderung"],
+          "other": ["Quote beim ersten Versuch"]
+        }
+      ]
+    ],
+    "ui.details.back": ["Zurück"],
+    "ui.details.github": ["Auf GitHub öffnen"],
+    "ui.details.held.back": ["Alle zurückgestellten Starts"],
+    "ui.details.held.blockers": ["Blockiert durch"],
+    "ui.details.held.none": ["Keine passenden zurückgestellten Starts in der letzten Watcher-Übersicht."],
+    "ui.details.held.reason": ["Zurückstellungsgrund"],
+    "ui.details.held.section": [
+      [
+        "section",
+        "select",
+        {
+          "ready": ["Bereites Issue"],
+          "held": ["Zurückgestellte Starts"],
+          "starts": ["Startreihenfolge"],
+          "logs": ["Watcher-Protokollzeilen"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.mishap.back": ["Alle Vorfälle"],
+    "ui.details.mishap.gone": ["Diese Vorfallursache steht nicht mehr im Vorfallprotokoll."],
+    "ui.details.mishap.proposal": [
+      "Fläche ",
+      ["surface"],
+      ", ",
+      ["runs"],
+      " Läufe, Punkte ",
+      ["score"],
+      ": ",
+      ["reason"]
+    ],
+    "ui.details.mishap.section": [
+      [
+        "section",
+        "select",
+        {
+          "trend": ["Letzte 14 Tage"],
+          "proposal": ["Kaizen-Vorschlag"],
+          "repos": ["Nach Repository"],
+          "sightings": ["Sichtungen"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.score.calls": [["failed"], " fehlgeschlagene Tool-Aufrufe, ", ["repeated"], " wiederholte Befehle"],
+    "ui.details.score.ci": [["red"], " rote CI, ", ["green"], " grüne CI"],
+    "ui.details.score.findings": [
+      ["blocking"],
+      " blockierende, ",
+      ["important"],
+      " wichtige, ",
+      ["minor"],
+      " kleine Review-Befunde"
+    ],
+    "ui.details.score.followups": [
+      ["followUps"],
+      " Nacharbeiten, ",
+      ["conflicts"],
+      " Konflikte, ",
+      ["questions"],
+      " Fragen"
+    ],
+    "ui.details.score.no-task": [
+      "Vollständige Aufgabenphasen fehlen in cedarloom tasks; gezeigt werden die Berichtsdaten."
+    ],
+    "ui.details.score.note": [
+      "Einzelpunkte je Anteil fehlen noch in cedarloom tasks --json; oben stehen die Signale der CLI."
+    ],
+    "ui.details.score.outcome": [["outcome"], " (", ["failure"], ")"],
+    "ui.details.score.part": [
+      [
+        "part",
+        "select",
+        {
+          "outcome": ["Ergebnis"],
+          "rounds": ["CI- und Review-Runden"],
+          "time": ["Aktive Zeit"],
+          "tokens": ["Tokens"],
+          "efficiency": ["Tool-Effizienz"],
+          "other": [["part"]]
+        }
+      ]
+    ],
+    "ui.details.score.section": [
+      [
+        "section",
+        "select",
+        {
+          "parts": ["Punkteanteile"],
+          "rubric": ["Fehlgeschlagene Bewertungen"],
+          "summary": ["Berichtsdaten"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.details.score.status": [
+      [
+        "status",
+        "select",
+        { "ok": ["Sauber"], "deducted": ["Abzug"], "unknown": ["Nicht gemeldet"], "other": [["status"]] }
+      ]
+    ],
+    "ui.details.score.time": [["hours"], " gesamt; gewertete Phasen: ", ["phases"]],
+    "ui.details.score.time-clean": [["hours"], " gesamt; innerhalb der freien Stunde"],
+    "ui.details.score.tokens": [["total"], " Tokens (Bau ", ["build"], ", Nacharbeit ", ["fix"], ")"],
+    "ui.details.score.tokens-total": [["total"], " Tokens"],
+    "ui.details.score.waits": [
+      "Ausgenommene Wartezeiten: Warteschlange ",
+      ["queue"],
+      " h, Eigentümer ",
+      ["owner"],
+      " h, CI ",
+      ["ci"],
+      " h, Limit ",
+      ["limit"],
+      " h"
+    ],
+    "ui.details.tool.back": ["Nutzungsbericht"],
+    "ui.details.tool.none": ["Keine Aufrufe für diesen Eintrag im gewählten Zeitraum aufgezeichnet."],
+    "ui.details.tool.section": [
+      ["section", "select", { "repos": ["Nach Repository"], "days": ["Nach Tag"], "other": [["section"]] }]
+    ],
+    "ui.details.tool.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "calls": ["Aufrufe"],
+          "errors": ["Fehler"],
+          "rate": ["Fehlerrate"],
+          "sessions": ["Sitzungen"],
+          "repeats": ["Wiederholungen"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.diff": ["Diff"],
+    "ui.diff.withheld": [
+      [
+        "reason",
+        "select",
+        {
+          "credentials": ["Diese Datei enthält Zugangsdaten: Ihr Text wird nie angezeigt."],
+          "unwritten": ["Dieser Schritt hat nichts geschrieben."],
+          "missing": ["Weder das Projekt noch der Änderungsspeicher enthält die Texte dieses Schritts noch."],
+          "oversized": ["Dieser Diff ist zu groß, um ihn anzuzeigen."],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.doctor.check": [["id", "select", { "node": ["Node.js"], "other": [["id"]] }]],
+    "ui.doctor.plugin": ["CedarLoom gibt es als Plugin cedarloom für Claude Code, Codex, Antigravity und OpenCode:"],
+    "ui.doctor.status": [
+      [
+        "status",
+        "select",
+        {
+          "pass": ["Bestanden"],
+          "warn": ["Warnung"],
+          "fail": ["Fehlgeschlagen"],
+          "skipped": ["Übersprungen"],
+          "advice": ["Hinweis"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.empty": ["Keine."],
+    "ui.extension.actions": ["Aktionen"],
+    "ui.extension.ask": [
+      "Die Aktion ",
+      ["action"],
+      " der Erweiterung ",
+      ["id"],
+      " ausführen? Sie führt den Code der Erweiterung als Sie aus, mit Ihren Dateien und Ihrem Netzwerk."
+    ],
+    "ui.extension.ask.label": ["Aktion ", ["action"], " bestätigen"],
+    "ui.extension.ask.row": [
+      "Die Aktion ",
+      ["action"],
+      " der Erweiterung ",
+      ["id"],
+      " für ",
+      ["row"],
+      " ausführen? Sie führt den Code der Erweiterung als Sie aus, mit Ihren Dateien und Ihrem Netzwerk."
+    ],
+    "ui.extension.ask.row-label": ["Aktion ", ["action"], " für ", ["row"], " bestätigen"],
+    "ui.extension.empty": ["Diese Ansicht enthält noch nichts."],
+    "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
+    "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
+    "ui.extension.row-action": [["action"], " für ", ["row"]],
+    "ui.extension.run": ["Ausführen"],
+    "ui.extension.saved": [["setting"], " gespeichert."],
+    "ui.extension.settings": [
+      "Die Einstellungen jeder installierten Erweiterung, geprüft gegen das Schema, das die Erweiterung angibt, und gespeichert mit cedarloom ext set. Speichern führt keinen Code der Erweiterung aus."
+    ],
+    "ui.extension.unapproved": ["Nicht freigegeben"],
+    "ui.extension.yes-no": [["value", "select", { "true": ["Ja"], "other": ["Nein"] }]],
+    "ui.factory.filter": [
+      [
+        "filter",
+        "select",
+        { "working": ["In Arbeit"], "needs": ["Wartet auf Sie"], "stuck": ["Steckt fest"], "other": ["Alle"] }
+      ]
+    ],
+    "ui.factory.for": ["seit ", ["age"]],
+    "ui.factory.github": ["GitHub"],
+    "ui.factory.grid": ["Fabrik-Aufgaben"],
+    "ui.factory.legend": ["Aufgabenstatus"],
+    "ui.factory.legend-item": [
+      [
+        "item",
+        "select",
+        {
+          "queued": ["In Warteschlange"],
+          "working": ["In Arbeit"],
+          "review": ["Im Review"],
+          "needs": ["Wartet auf Sie"],
+          "shipped": ["Ausgeliefert 24h"],
+          "stuck": ["Festgefahren über 12h"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.factory.live": ["Aktiv"],
+    "ui.factory.open-details": ["Details öffnen"],
+    "ui.factory.queued-for": ["wartet ", ["age"]],
+    "ui.factory.repos": ["Repositories"],
+    "ui.factory.scope-all": ["Alle Repositories. Wählen Sie eines zum Fokussieren."],
+    "ui.factory.scope-repo": ["Zeigt ", ["repo"], ". Erneut klicken für alle."],
+    "ui.factory.show": ["Anzeigen"],
+    "ui.factory.stat": [
+      [
+        "stat",
+        "select",
+        {
+          "active": ["Aktiv"],
+          "needs": ["Warten auf Sie"],
+          "stuck": ["Stecken fest"],
+          "shipped": ["Ausgeliefert 24h"],
+          "other": [["stat"]]
+        }
+      ]
+    ],
+    "ui.factory.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["In Warteschlange"],
+          "working": ["In Arbeit"],
+          "review": ["Im Review"],
+          "needs": ["Wartet auf Sie"],
+          "shipped": ["Ausgeliefert"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.factory.stuck": ["steckt fest"],
+    "ui.factory.summary": [
+      ["count", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      " in ",
+      ["repos", "plural", { "one": ["#", " Repository"], "other": ["#", " Repositories"] }],
+      ", ein Quadrat pro Aufgabe"
+    ],
+    "ui.factory.title": ["Fabrik"],
+    "ui.feature.cancel": ["Abbrechen"],
+    "ui.feature.change": [
+      "Dies setzt ",
+      ["key"],
+      " ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["in Ihrer Benutzerkonfiguration ", ["file"]],
+          "local": ["im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration ", ["file"]],
+          "other": ["in der cedarloom.json des Repositorys"]
+        }
+      ],
+      " auf ",
+      ["value"],
+      " und weckt den Watcher, damit er die Änderung liest."
+    ],
+    "ui.feature.confirm": [["on", "select", { "true": ["Einschalten"], "other": ["Ausschalten"] }]],
+    "ui.feature.details": ["Was dies tut"],
+    "ui.feature.does": [
+      [
+        "feature",
+        "select",
+        {
+          "bench": [
+            "Eingeschaltet lässt die Bench Worker an den Aufgaben einer Suite arbeiten, damit Sie Modelle und Einstellungen nach Erfolgsquote, Tokens und Zeit vergleichen können. Ihre Läufe verbrauchen die Nutzung dieses Rechners."
+          ],
+          "other": [["feature"]]
+        }
+      ]
+    ],
+    "ui.feature.enable": ["Aktivieren"],
+    "ui.feature.off": ["Die Funktion ", ["feature"], " ist aus"],
+    "ui.feature.on": [
+      "Das Feature ",
+      ["feature"],
+      " ist ",
+      ["on", "select", { "true": ["eingeschaltet"], "other": ["ausgeschaltet"] }],
+      "."
+    ],
+    "ui.feature.scope": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Benutzer: Ihre Benutzerkonfiguration, für jedes Repository auf diesem Rechner"],
+          "local": [
+            "Lokal: der Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration, für dieses Repository auf diesem Rechner"
+          ],
+          "other": ["Projekt: die cedarloom.json des Repositorys, für alle, die daran arbeiten"]
+        }
+      ]
+    ],
+    "ui.feature.scopes": [
+      ["on", "select", { "true": ["Wo es eingeschaltet wird"], "other": ["Wo es ausgeschaltet wird"] }]
+    ],
+    "ui.feature.source": [
+      [
+        "layer",
+        "select",
+        {
+          "default": ["Die Voreinstellung von CedarLoom schaltet sie aus."],
+          "other": ["Ihre ", ["layer"], "-Konfiguration schaltet sie aus."]
+        }
+      ]
+    ],
+    "ui.filter": ["Filter"],
+    "ui.filter.all": [
+      ["filter", "select", { "org": ["Alle Organisationen"], "repo": ["Alle Repositorys"], "other": ["Alle"] }]
+    ],
+    "ui.filter.by": [
+      ["filter", "select", { "org": ["Organisationen"], "repo": ["Repositorys"], "other": [["filter"]] }]
+    ],
+    "ui.filter.clear": ["Filter aufheben"],
+    "ui.filter.count": [["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]],
+    "ui.filter.hidden": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " Eintrag ohne Repository ist ausgeblendet."],
+          "other": ["#", " Einträge ohne Repository sind ausgeblendet."]
+        }
+      ]
+    ],
+    "ui.filter.most": ["Höchstens ", ["count"], " auf einmal."],
+    "ui.filter.narrowed": ["Gefiltert auf ", ["names"], ": die Zahlen umfassen nur deren Repositorys."],
+    "ui.filter.none": ["Nichts in dieser Ansicht passt zum Filter."],
+    "ui.filter.shown": [
+      "Gefiltert auf ",
+      ["names"],
+      ": Zahlen und Listen umfassen ",
+      ["kept"],
+      " von ",
+      ["total"],
+      " Einträgen."
+    ],
+    "ui.filter.unknown": [
+      "Unbekanntes Repository: ",
+      ["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]
+    ],
+    "ui.findings": ["Befunde"],
+    "ui.fix.cli": [
+      [
+        "label",
+        "select",
+        {
+          "update": ["CedarLoom aktualisieren"],
+          "start": ["Watcher starten"],
+          "poll": ["Jetzt abfragen"],
+          "apply": ["Korrektur anwenden"],
+          "resume": ["Repository fortsetzen"],
+          "cap": ["Limit verdoppeln"],
+          "other": [["label"]]
+        }
+      ]
+    ],
+    "ui.fix.guide": ["Behebung anzeigen"],
+    "ui.fix.owner": [
+      [
+        "label",
+        "select",
+        {
+          "merge": ["Zum Mergen öffnen"],
+          "rulesets": ["Regelsätze öffnen"],
+          "open": ["Auf GitHub öffnen"],
+          "other": [["label"]]
+        }
+      ]
+    ],
+    "ui.flow.cause": [
+      [
+        "cause",
+        "select",
+        {
+          "active": ["Aktiv"],
+          "queue": ["Warteschlange"],
+          "owner": ["Wartet auf Sie"],
+          "ci": ["CI"],
+          "limit": ["Nutzungslimit"],
+          "other": [["cause"]]
+        }
+      ]
+    ],
+    "ui.flow.from": ["Ab ", ["day"], ", dem ersten Tag des Zeitraums mit Aktivität."],
+    "ui.flow.section": [
+      [
+        "section",
+        "select",
+        {
+          "tiles": ["Je gemergter Änderung"],
+          "waits": ["Wohin die Zeit ging"],
+          "waits_days": ["Stunden je Tag nach Ursache"],
+          "waits_weekly": ["Stunden je Woche nach Ursache"],
+          "waits_longest": ["Die fünf Aufgaben mit den längsten Wartezeiten"],
+          "pulls": ["Pull Requests je Tag"],
+          "jobs": ["Jobs je Tag nach Art"],
+          "pulls_weekly": ["Pull Requests je Woche"],
+          "jobs_weekly": ["Jobs je Woche nach Art"],
+          "reverts": ["Revert-Quote je Tag"],
+          "reverts_weekly": ["Revert-Quote je Woche"],
+          "days": ["Tage mit Aktivität"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.flow.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "claimToPr": ["Median Übernahme bis Pull Request"],
+          "prToOwner": ["Median Pull Request bis zu Ihnen"],
+          "ownerToMerge": ["Median von Ihnen bis Merge"],
+          "claimToMerge": ["Median Übernahme bis Merge"],
+          "touches": ["Ihre Eingriffe"],
+          "reverts": ["Zurückgenommen"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.flow.waits.totals": [
+      ["total"],
+      " gesamt: ",
+      ["active"],
+      " aktiv, ",
+      ["queue"],
+      " in der Warteschlange, ",
+      ["owner"],
+      " auf Sie wartend, ",
+      ["ci"],
+      " in CI, ",
+      ["limit"],
+      " am Nutzungslimit."
+    ],
+    "ui.gates.act": [["decision", "select", { "approve": ["Freigeben"], "other": ["Ablehnen"] }]],
+    "ui.gates.ask": [
+      [
+        "decision",
+        "select",
+        {
+          "approve": ["Der Watcher darf ", ["task"], " dann mergen, solange dieser Commit sein Head ist:"],
+          "other": ["Der Watcher lässt ", ["task"], " dann bei diesem Head ungemergt:"]
+        }
+      ]
+    ],
+    "ui.gates.confirm-title": [
+      ["decision", "select", { "approve": ["Diese Freigabe erteilen?"], "other": ["Diese Freigabe ablehnen?"] }]
+    ],
+    "ui.gates.decided": [["decision", "select", { "approve": ["Freigegeben"], "other": ["Abgelehnt"] }]],
+    "ui.gates.title": ["Freigaben des Owners"],
+    "ui.health.cap": [
+      [
+        "cap",
+        "select",
+        {
+          "auto": [["used"], " von einer automatischen Grenze"],
+          "none": [["used"], ", ohne Grenze"],
+          "other": [["used"], " von ", ["cap"]]
+        }
+      ]
+    ],
+    "ui.health.checks": [
+      ["failed"],
+      " fehlgeschlagen, ",
+      ["warned", "plural", { "one": ["#", " Warnung"], "other": ["#", " Warnungen"] }]
+    ],
+    "ui.health.folded": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " Prüfung bestanden oder mit Hinweis"], "other": ["#", " Prüfungen bestanden oder mit Hinweis"] }
+      ]
+    ],
+    "ui.health.meter": [
+      ["scope"],
+      ": ",
+      ["cap", "select", { "workers": ["Worker"], "other": ["offene Pull Requests"] }]
+    ],
+    "ui.health.none": ["Keine Prüfung schlug fehl oder warnte."],
+    "ui.health.reason": [
+      [
+        "key",
+        "select",
+        {
+          "blocked": ["Durch ein Issue blockiert"],
+          "starts_after": ["Startet nach einem anderen Issue"],
+          "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
+          "red_branch": ["Wartet auf einen roten Standardzweig"],
+          "rate_limit": ["GitHub-Ratenlimit"],
+          "paused": ["Pausiert"],
+          "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
+          "machine": ["Speicher, Last oder Platte der Maschine"],
+          "usage": ["Nutzungsspielraum"],
+          "worker_cap": ["Worker-Obergrenze"],
+          "limit": ["Eine andere Grenze"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.health.section": [
+      [
+        "section",
+        "select",
+        {
+          "problems": ["Fehlgeschlagene Prüfungen und Warnungen"],
+          "limits": ["Grenzen je Bereich"],
+          "held": ["Zurückgehaltene Starts nach Grund, letzte 7 Tage"],
+          "checks": ["Alle Prüfungen"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.health.tab": [
+      [
+        "tab",
+        "select",
+        { "overview": ["Übersicht"], "resources": ["Ressourcen"], "logs": ["Logs"], "other": [["tab"]] }
+      ]
+    ],
+    "ui.home.before": [["count"], " in der Woche davor"],
+    "ui.home.cap": [["cap", "select", { "auto": ["Obergrenze auto"], "other": ["von ", ["cap"]] }]],
+    "ui.home.checks": [["passed"], " von ", ["total"], " bestanden"],
+    "ui.home.checks-more": ["+", ["count"], " weitere"],
+    "ui.home.logs": ["Letzte Warnungen und Fehler"],
+    "ui.home.logs.all": ["Alle Logzeilen"],
+    "ui.home.logs.none": [
+      [
+        "filtered",
+        "select",
+        {
+          "yes": ["Keine Warnungen oder Fehler der gefilterten Repositorys in den letzten 24 Stunden."],
+          "cut": [
+            "Keine Warnungen oder Fehler der gefilterten Repositorys unter den neuesten Zeilen der letzten 24 Stunden; ältere Zeilen fehlen."
+          ],
+          "other": ["Keine Warnungen oder Fehler in den letzten 24 Stunden."]
+        }
+      ]
+    ],
+    "ui.home.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "progress": ["In Arbeit"],
+          "waits": ["Wartet auf Sie"],
+          "merged": ["Gemergt in 24 Stunden"],
+          "failed": ["Fehlgeschlagene Aufgaben in 7 Tagen"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.home.trend": ["Pro Tag der letzten ", ["days"], ": ", ["counts"]],
+    "ui.inbox.all": ["Alles"],
+    "ui.inbox.close": ["Eingang schließen"],
+    "ui.inbox.group": [
+      ["group", "select", { "problems": ["Probleme"], "logs": ["Warnungen und Fehler im Log"], "other": [["group"]] }]
+    ],
+    "ui.inbox.groups": ["Gruppen"],
+    "ui.inbox.keys": ["Mit j und k wechseln Sie die Zeile, mit Enter öffnen Sie sie."],
+    "ui.inbox.none": [
+      [
+        "picked",
+        "select",
+        { "group": ["In dieser Gruppe ist gerade nichts."], "other": ["Nichts wartet auf Sie. Genießen Sie die Ruhe."] }
+      ]
+    ],
+    "ui.inbox.open": ["Eingang öffnen"],
+    "ui.inbox.owner": [["owner"], " auf GitHub"],
+    "ui.inbox.proposals": [
+      ["count", "plural", { "one": ["#", " Vorschlag wartet"], "other": ["#", " Vorschläge warten"] }]
+    ],
+    "ui.inbox.proposals-failed": ["Vorschläge nicht gelesen"],
+    "ui.job.status": [
+      [
+        "key",
+        "select",
+        {
+          "running": ["Läuft"],
+          "needs_you": ["Wartet auf Sie"],
+          "capped": ["Am Limit gestoppt"],
+          "waited_out": ["Zurückgestellt"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.kaizen.chart": ["Bestehensquote von ", ["scorer"], " je Tag"],
+    "ui.kaizen.dated": [
+      [
+        "status",
+        "select",
+        {
+          "new": ["Neu"],
+          "proposed": ["Vorgeschlagen"],
+          "accepted": ["Angenommen"],
+          "declined": ["Abgelehnt"],
+          "done": ["Erledigt"],
+          "other": ["Andere"]
+        }
+      ],
+      " am ",
+      ["date"]
+    ],
+    "ui.kaizen.empty": [
+      [
+        "section",
+        "select",
+        {
+          "rates": [
+            "Kein Rubrik-Bewerter hat in diesem Zeitraum einen Lauf bewertet. CedarLoom bewertet eine Stichprobe der beendeten Jobs des Watchers mit seinen Rubrik-Bewertern."
+          ],
+          "failed": ["In diesem Zeitraum ist kein bewerteter Lauf durchgefallen."],
+          "causes": [
+            "Keine gereihten Ursachen in diesem Zeitraum. Der Kaizen-Skill reiht die Ursachen fehlgeschlagener Jobs, Korrekturen des Owners und nicht bestandener Rubrik-Bewertungen und legt für jede wiederkehrende Ursache ein Vorschlags-Issue an."
+          ],
+          "mishaps": [
+            "Noch keine Panne hat eine Seen-Zeile. Ein Agent protokolliert eine Panne unter ihrer Ursache, wenn ein Job fehlschlägt, der Owner ihn korrigiert, eine Regel seine Arbeit blockiert oder er Aufwand verschwendet, und cedarloom mishaps listet das Protokoll nach Ursache."
+          ],
+          "other": ["Keine."]
+        }
+      ]
+    ],
+    "ui.kaizen.issue": [
+      "#",
+      ["number"],
+      " ",
+      ["state", "select", { "open": ["offen"], "closed": ["geschlossen"], "other": [["state"]] }]
+    ],
+    "ui.kaizen.kind": [
+      [
+        "kind",
+        "select",
+        {
+          "failure": ["Fehlschlag"],
+          "correction": ["Korrektur"],
+          "rule_blocked_work": ["Von einer Regel blockiert"],
+          "waste": ["Verschwendung"],
+          "other": ["Andere"]
+        }
+      ]
+    ],
+    "ui.kaizen.local": ["lokale Sitzung"],
+    "ui.kaizen.section": [
+      [
+        "section",
+        "select",
+        {
+          "tokens": ["Tokens für Tuning und Bewertung"],
+          "rates": ["Bestehensquote je Tag nach Bewerter"],
+          "failed": ["Nicht bestandene Läufe"],
+          "causes": ["Gereihte Ursachen"],
+          "mishaps": ["Ursachen nach Seen-Zeilen"],
+          "proposals": ["Offene Vorschläge"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.kaizen.status": [
+      [
+        "status",
+        "select",
+        {
+          "new": ["Neu"],
+          "proposed": ["Vorgeschlagen"],
+          "accepted": ["Angenommen"],
+          "declined": ["Abgelehnt"],
+          "done": ["Erledigt"],
+          "other": ["Andere"]
+        }
+      ]
+    ],
+    "ui.kaizen.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "scores": ["Bewertungen"],
+          "mishaps": ["Pannen"],
+          "proposals": ["Vorschläge"],
+          "choices": ["Für Sie getroffene Entscheidungen"],
+          "other": [["tab"]]
+        }
+      ]
+    ],
+    "ui.kaizen.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "scorer": ["Bewerter-Tokens"],
+          "tune": ["Tuning-Tokens"],
+          "proposals": ["Vorschläge"],
+          "open": ["Offene Issues"],
+          "closed": ["Geschlossene Issues"],
+          "week": ["Gesehen in den letzten 7 Tagen"],
+          "fortnight": ["Gesehen in den letzten 14 Tagen"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.kaizen.tokens-parts": [
+      ["input"],
+      " Eingabe, ",
+      ["output"],
+      " Ausgabe, ",
+      ["cacheWrite"],
+      " Cache-Schreibvorgänge"
+    ],
+    "ui.kaizen.tokens-unread": [
+      ["parts"],
+      " (",
+      ["unread", "plural", { "one": ["#", " Lauf unlesbar"], "other": ["#", " Läufe unlesbar"] }],
+      ")"
+    ],
+    "ui.kept": ["Aus der letzten Abfrage, ", ["ago"], "."],
+    "ui.kept.failed": [
+      "Die neueste Abfrage ist fehlgeschlagen: ",
+      ["reason"],
+      " Diese Antwort stammt aus der Abfrage davor, ",
+      ["ago"],
+      "."
+    ],
+    "ui.loading": ["Wird geladen"],
+    "ui.logs.cut": [
+      "Nur die neuesten ",
+      ["count"],
+      " Zeilen dieses Zeitraums; ein kürzerer Zeitraum oder eine höhere Stufe zeigt vielleicht alle."
+    ],
+    "ui.logs.filter": [["filter", "select", { "level": ["Stufen"], "since": ["Zeitraum"], "other": ["Suche"] }]],
+    "ui.logs.hours": ["Zeilen pro Stunde, UTC"],
+    "ui.logs.level": [
+      [
+        "level",
+        "select",
+        { "error": ["Fehler"], "warn": ["Warnung"], "info": ["Info"], "debug": ["Debug"], "other": [["level"]] }
+      ]
+    ],
+    "ui.logs.levels": [
+      [
+        "level",
+        "select",
+        {
+          "error": ["Fehler"],
+          "warn": ["Warnungen und Fehler"],
+          "info": ["Info und darüber"],
+          "other": ["Alle Stufen"]
+        }
+      ]
+    ],
+    "ui.logs.lines": ["Zeilen, Wiederholungen zusammengefasst"],
+    "ui.logs.none": ["Keine Logzeile passt zu Stufen, Zeitraum, Suche und Filter."],
+    "ui.logs.since": [
+      [
+        "since",
+        "select",
+        {
+          "1h": ["Letzte Stunde"],
+          "6h": ["Letzte 6 Stunden"],
+          "24h": ["Letzte 24 Stunden"],
+          "other": ["Letzte 7 Tage"]
+        }
+      ]
+    ],
+    "ui.merge-state": [
+      [
+        "state",
+        "select",
+        {
+          "clean": ["Bereit"],
+          "blocked": ["Blockiert"],
+          "behind": ["Veraltet"],
+          "dirty": ["Konflikt"],
+          "unstable": ["Instabil"],
+          "draft": ["Entwurf"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.nav": ["Ansichten"],
+    "ui.nav.close": ["Ansichten schließen"],
+    "ui.nav.group": [
+      [
+        "group",
+        "select",
+        {
+          "work": ["Arbeit"],
+          "monitor": ["Überwachung"],
+          "extensions": ["Erweiterungen"],
+          "links": ["GitHub"],
+          "other": ["Einrichtung"]
+        }
+      ]
+    ],
+    "ui.nav.open": ["Ansichten öffnen"],
+    "ui.operation.kind": [
+      ["kind", "select", { "create": ["Anlegen"], "replace": ["Ersetzen"], "delete": ["Löschen"], "other": [["kind"]] }]
+    ],
+    "ui.operation.status": [
+      [
+        "status",
+        "select",
+        {
+          "pending": ["Ausstehend"],
+          "done": ["Fertig"],
+          "failed": ["Fehlgeschlagen"],
+          "settled": ["Bereinigt"],
+          "untouched": ["Unverändert"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.overview.health": [
+      [
+        "item",
+        "select",
+        {
+          "watcher": ["Watcher"],
+          "polled": ["Letzte Abfrage"],
+          "session": ["Sitzung"],
+          "workers": ["Worker-Obergrenze"],
+          "ended": ["Letztes Ende"],
+          "checks": ["Prüfungen"],
+          "since": ["Läuft seit"],
+          "other": [["item"]]
+        }
+      ]
+    ],
+    "ui.overview.merged": ["Gemergt seit ", ["since"]],
+    "ui.overview.never": ["Nie"],
+    "ui.overview.section": [
+      [
+        "section",
+        "select",
+        {
+          "progress": ["In Arbeit"],
+          "pulls": ["Offene Pull Requests"],
+          "merged": ["Gemergt"],
+          "held": ["Zurückgehaltene Starts"],
+          "next": ["Nächste Starts"],
+          "tasks": ["Aufgaben pro Tag"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.overview.watcher": [
+      ["running", "select", { "pid": ["Läuft, Prozess ", ["pid"]], "yes": ["Läuft"], "other": ["Gestoppt"] }]
+    ],
+    "ui.palette.action": [
+      ["action", "select", { "doctor": ["Doctor ausführen"], "stop": ["Watcher stoppen"], "other": [["action"]] }]
+    ],
+    "ui.palette.back": ["Zurück zu den Befehlen"],
+    "ui.palette.close": ["Befehlspalette schließen"],
+    "ui.palette.empty": ["Keine passenden Befehle."],
+    "ui.palette.feature": [
+      ["on", "select", { "true": [["feature"], " einschalten"], "other": [["feature"], " ausschalten"] }]
+    ],
+    "ui.palette.fix-ask": [["action"], " ausführen?"],
+    "ui.palette.group": [
+      [
+        "group",
+        "select",
+        {
+          "views": ["Ansicht"],
+          "links": ["GitHub"],
+          "actions": ["Aktionen"],
+          "suggested": ["Vorschläge"],
+          "repos": ["Repositories"],
+          "features": ["Funktionen"],
+          "settings": ["Einstellungen"],
+          "pulls": ["Pull Requests"],
+          "issues": ["Issues"],
+          "jobs": ["Jobs"],
+          "keys": ["Einstellungsschlüssel"],
+          "inbox": ["Eingang"],
+          "other": [["group"]]
+        }
+      ]
+    ],
+    "ui.palette.hint": ["# eingeben für Pull Requests und Issues, > für Aktionen. Pfeiltasten wählen, Enter öffnet."],
+    "ui.palette.keywords": [
+      [
+        "link",
+        "select",
+        {
+          "bug": ["problem issue meldung feedback github"],
+          "releases": ["version änderungen hinweise release"],
+          "repo": ["github repository quelltext cedarloom"],
+          "theme": ["design wechseln farbe dunkel hell"],
+          "doctor": ["prüfungen gesundheit diagnose einrichtung"],
+          "other": [["link"]]
+        }
+      ]
+    ],
+    "ui.palette.running": ["Läuft: ", ["label"]],
+    "ui.palette.search": ["Ansichten, Aktionen, Pull Requests und Einstellungen suchen"],
+    "ui.palette.setting": [
+      [
+        "removed",
+        "select",
+        {
+          "true": [
+            ["key"],
+            " aus der Konfiguration ",
+            [
+              "scope",
+              "select",
+              { "user": ["des Benutzers"], "local": ["des lokalen Eintrags"], "other": ["des Projekts"] }
+            ],
+            " entfernen"
+          ],
+          "other": [
+            ["key"],
+            " in der Konfiguration ",
+            [
+              "scope",
+              "select",
+              { "user": ["des Benutzers"], "local": ["des lokalen Eintrags"], "other": ["des Projekts"] }
+            ],
+            " auf ",
+            ["value"],
+            " setzen"
+          ]
+        }
+      ]
+    ],
+    "ui.palette.shortcut": [["os", "select", { "mac": ["Cmd+K"], "other": ["Strg+K"] }]],
+    "ui.palette.stop-ask": [
+      "Dies stoppt den Watcher und jeden Worker, den er ausführt: ihre Jobs enden, wo sie stehen. Watcher starten startet ihn wieder."
+    ],
+    "ui.palette.title": ["Befehlspalette"],
+    "ui.palette.trigger": ["Befehle"],
+    "ui.plugins.approve": ["Freigeben"],
+    "ui.plugins.approved.empty": ["Der Katalog nennt keine Erweiterungen."],
+    "ui.plugins.approved.lead": [
+      "Katalog-Erweiterungen aus cedarloom ext list --catalog --json, festgelegt auf einen bestimmten Commit."
+    ],
+    "ui.plugins.confirm.button": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Installieren"],
+          "approve": ["Freigeben"],
+          "update": ["Aktualisieren"],
+          "remove": ["Entfernen"],
+          "other": [["action"]]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.label": [
+      [
+        "action",
+        "select",
+        {
+          "install": ["Installation von ", ["id"], " bestätigen"],
+          "approve": ["Freigabe von ", ["id"], " bestätigen"],
+          "update": ["Aktualisierung von ", ["id"], " bestätigen"],
+          "remove": ["Entfernen von ", ["id"], " bestätigen"],
+          "other": [["action"], " für ", ["id"], " bestätigen"]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.prompt": [
+      [
+        "action",
+        "select",
+        {
+          "install": [
+            ["id"],
+            " aus dem Katalog installieren und freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk."
+          ],
+          "approve": [
+            ["id"],
+            " für den festgelegten Commit freigeben? Der Code der Erweiterung läuft als Sie mit Ihren Dateien und Ihrem Netzwerk."
+          ],
+          "update": [
+            ["id"],
+            " aus dem Quell-Repository aktualisieren? Ein neuer Commit hebt die Freigabe auf, bis sie erneut erteilt wird."
+          ],
+          "remove": [["id"], " aus dem lokalen Erweiterungsspeicher entfernen?"],
+          "other": [["action"], " für ", ["id"], " ausführen?"]
+        }
+      ]
+    ],
+    "ui.plugins.confirm.type-id": ["Geben Sie ", ["id"], " zur Bestätigung ein"],
+    "ui.plugins.done": [
+      [
+        "action",
+        "select",
+        {
+          "install": [["id"], " installiert."],
+          "approve": [["id"], " freigegeben."],
+          "update": [["id"], " aktualisiert."],
+          "remove": [["id"], " entfernt."],
+          "other": [["id"], " aktualisiert."]
+        }
+      ]
+    ],
+    "ui.plugins.install": ["Installieren"],
+    "ui.plugins.installed-badge": ["Installiert"],
+    "ui.plugins.installed.empty": ["Es sind keine Erweiterungen installiert."],
+    "ui.plugins.installed.lead": [
+      "Erweiterungen, die cedarloom ext speichert. Nicht freigegebene Erweiterungen laufen erst nach Freigabe."
+    ],
+    "ui.plugins.remove": ["Entfernen"],
+    "ui.plugins.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "installed": ["Installiert"],
+          "approved": ["Freigegeben"],
+          "url": ["Über URL hinzufügen"],
+          "other": [["tab"]]
+        }
+      ]
+    ],
+    "ui.plugins.update": ["Aktualisieren"],
+    "ui.plugins.url.id.hint": ["Geben Sie vor der Installation die in cedarloom-extension.json angegebene ID ein."],
+    "ui.plugins.url.id.invalid": [
+      "Verwenden Sie 2 bis 64 Kleinbuchstaben, Ziffern und Bindestriche, beginnend mit einem Buchstaben."
+    ],
+    "ui.plugins.url.id.label": ["Erweiterungs-ID"],
+    "ui.plugins.url.install": ["Über URL installieren und freigeben"],
+    "ui.plugins.url.preview.empty": [
+      "Geben Sie eine Git-Repository-URL und Erweiterungs-ID ein, um den CLI-Befehl zu sehen."
+    ],
+    "ui.plugins.url.repo.hint": [
+      "Eine https://-, ssh://-, file://- oder user@host:path-Adresse mit cedarloom-extension.json im Stammordner."
+    ],
+    "ui.plugins.url.repo.invalid": [
+      "Geben Sie eine gültige https://-, ssh://-, file://- oder user@host:path-Git-URL ein."
+    ],
+    "ui.plugins.url.repo.label": ["Git-Repository-URL"],
+    "ui.plugins.url.warning": [
+      "Erweiterungen über eine URL sind ungeprüfter externer Code. Die Installation gibt die Erweiterung sofort frei, sodass der Code der Erweiterung als Sie mit Ihren Dateien und Ihrem Netzwerk läuft. Installieren Sie nur Repositories, die Sie geprüft haben."
+    ],
+    "ui.plugins.url.warning.label": ["Warnung vor ungeprüftem externem Code"],
+    "ui.priority": [
+      ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
+    ],
+    "ui.projects.empty": ["Der Watcher beobachtet noch kein Repository."],
+    "ui.projects.link": [
+      [
+        "view",
+        "select",
+        { "changes": ["Änderungen"], "board": ["Board"], "settings": ["Einstellungen"], "other": [["view"]] }
+      ],
+      " von ",
+      ["repo"]
+    ],
+    "ui.proposals.act": [["act", "select", { "file": ["Als Issue anlegen"], "other": ["Verwerfen"] }]],
+    "ui.proposals.close": ["Schließen"],
+    "ui.proposals.close-dialog": ["Diesen Dialog schließen"],
+    "ui.proposals.confirm": [["act", "select", { "file": ["Issue anlegen"], "other": ["Endgültig verwerfen"] }]],
+    "ui.proposals.confirm-title": [
+      ["act", "select", { "file": ["Als Issue anlegen: ", ["title"]], "other": ["Verwerfen: ", ["title"]] }]
+    ],
+    "ui.proposals.dismiss-ask": [
+      "Verworfene Vorschläge werden nicht erneut vorgeschlagen, und das Verwerfen lässt sich nicht rückgängig machen."
+    ],
+    "ui.proposals.dismissed": ["Verworfen. Er wird nicht erneut vorgeschlagen."],
+    "ui.proposals.empty": [
+      "Keine offenen Vorschläge. Die Backlog-, Kaizen- und Wartungsläufe des Watchers legen sie hier ab."
+    ],
+    "ui.proposals.field": [["field", "select", { "why": ["Warum:"], "impact": ["Wirkung:"], "other": ["Belege:"] }]],
+    "ui.proposals.file-ask": [
+      "Das legt in ",
+      ["repo"],
+      " ein neues Issue mit diesem Text an, das alle sehen, die das Repository lesen können."
+    ],
+    "ui.proposals.filed": ["Angelegt als"],
+    "ui.proposals.origin": [
+      [
+        "origin",
+        "select",
+        {
+          "backlog": ["Aus einem Backlog-Lauf"],
+          "kaizen": ["Aus Kaizen"],
+          "maintain": ["Aus einem Wartungslauf"],
+          "other": ["Aus ", ["origin"]]
+        }
+      ]
+    ],
+    "ui.proposals.removal": ["Streicht Umfang"],
+    "ui.proposals.removal-note": [
+      "Er streicht Umfang: Jedes Issue, das er schließt oder dessen Done-when-Punkte er streicht, braucht zuerst das Label cl:removal-ok."
+    ],
+    "ui.queue.all": [["filter", "select", { "repo": ["Alle Repositorys"], "other": ["Alle Status"] }]],
+    "ui.queue.empty": ["Keine Einträge passen zu den Filtern."],
+    "ui.queue.filter": [["filter", "select", { "repo": ["Repository"], "other": ["Status"] }]],
+    "ui.queue.later": ["Die Startreihenfolge zeigt das nach der nächsten Abfrage des Watchers."],
+    "ui.queue.move": [["to", "select", { "top": ["Nach oben"], "other": ["Nach unten"] }]],
+    "ui.queue.move-label": [["to", "select", { "top": ["Nach oben"], "other": ["Nach unten"] }], ": ", ["issue"]],
+    "ui.queue.moved": [
+      ["issue"],
+      " rückt ",
+      ["to", "select", { "top": ["an den Anfang"], "other": ["an das Ende"] }],
+      " Ihrer Warteschlange."
+    ],
+    "ui.queue.order": ["Startreihenfolge"],
+    "ui.queue.state": [
+      [
+        "state",
+        "select",
+        {
+          "started": ["Gestartet"],
+          "waiting": ["Wartet"],
+          "blocked": ["Blockiert"],
+          "needs_owner": ["Benötigt Sie"],
+          "held": ["Zurückgehalten"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.queue.unreached": ["In der Warteschlange, von der letzten Abfrage nicht erreicht"],
+    "ui.reading": [
+      [
+        "reads",
+        "select",
+        {
+          "pulls": ["Liest Pull Requests von GitHub"],
+          "steps": ["Liest Ihre Schritte von GitHub"],
+          "checks": ["Liest die Prüfungen von cedarloom doctor"],
+          "repos": ["Liest die beobachteten Repositorys aus cedarloom watch list"],
+          "owner": ["Sucht auf GitHub Pull Requests mit dem Label needs-owner"],
+          "status": ["Liest den Status des Watchers von GitHub"],
+          "logs": ["Liest die letzten Logzeilen des Watchers"],
+          "list": ["Liest die Worker des Watchers"],
+          "other": [["reads"]]
+        }
+      ]
+    ],
+    "ui.repo.github": [["repo"], " auf GitHub"],
+    "ui.resources.component": [
+      [
+        "id",
+        "select",
+        {
+          "sandbox": ["Sandbox-Laufzeit"],
+          "workers": ["Worker"],
+          "app": ["App-Server"],
+          "watcher": ["Watcher"],
+          "other": ["Übriges CedarLoom"]
+        }
+      ]
+    ],
+    "ui.resources.compressed": [["amount"], " komprimiert"],
+    "ui.resources.cores": [
+      ["used"],
+      " von ",
+      ["cores", "plural", { "one": ["#", " Kern"], "other": ["#", " Kernen"] }]
+    ],
+    "ui.resources.disk-free": [["amount"], " frei"],
+    "ui.resources.gate": [["part", "select", { "compressed": ["Kompressor"], "other": ["Freier Speicher"] }]],
+    "ui.resources.gib": [["amount"], " GiB"],
+    "ui.resources.hold": [
+      [
+        "part",
+        "select",
+        { "compressed": ["Kompressor-Grenze ", ["amount"]], "other": ["Grenze freier Speicher ", ["amount"]] }
+      ]
+    ],
+    "ui.resources.idle": ["Der Watcher führt gerade keine Worker aus."],
+    "ui.resources.jobs": [["count", "plural", { "one": ["#", " Job"], "other": ["#", " Jobs"] }]],
+    "ui.resources.load": ["Last ", ["load"]],
+    "ui.resources.memory": [["ram"], " des RAM, ", ["used"], " des belegten Speichers"],
+    "ui.resources.no-past": ["Der Watcher hat in den letzten 24 Stunden keine Messwerte gespeichert."],
+    "ui.resources.of": [["used"], " / ", ["total"]],
+    "ui.resources.part": [
+      [
+        "part",
+        "select",
+        {
+          "sandbox": ["Sandbox-Laufzeit"],
+          "workers": ["Worker"],
+          "cedarloom": ["App, Watcher und Übriges"],
+          "others": ["Andere Apps"],
+          "other": ["Frei"]
+        }
+      ]
+    ],
+    "ui.resources.pressure": [
+      [
+        "pressure",
+        "select",
+        { "normal": ["normaler Druck"], "warn": ["erhöhter Druck"], "other": ["kritischer Druck"] }
+      ]
+    ],
+    "ui.resources.ring": [
+      "Speicher des Rechners von ",
+      ["total"],
+      ": ",
+      ["used"],
+      " belegt (",
+      ["usedPercent"],
+      "), ",
+      ["free"],
+      " frei, CedarLoom ",
+      ["cedarloom"],
+      " (",
+      ["cedarloomPercent"],
+      " des RAM): ",
+      ["parts"]
+    ],
+    "ui.resources.section": [
+      [
+        "section",
+        "select",
+        {
+          "memory": ["Speicher des Rechners"],
+          "components": ["Nach Komponente"],
+          "day": ["Speicher, letzte 24 Stunden"],
+          "gate": ["Kompressor und freier Speicher, letzte 24 Stunden"],
+          "other": ["Vom Watcher gestartete Worker"]
+        }
+      ]
+    ],
+    "ui.resources.shared": ["mit anderen Containern geteilt"],
+    "ui.resources.started": [
+      "Aufzeichnung gestartet ",
+      ["at"],
+      "; schattierte Bereiche markieren Stunden ohne Messwerte."
+    ],
+    "ui.resources.tile": [
+      ["tile", "select", { "cedarloom": ["CedarLoom gesamt"], "cpu": ["CPU"], "other": ["Datenträger"] }]
+    ],
+    "ui.resources.total": ["Summe"],
+    "ui.resources.used": ["Belegter Speicher des Rechners"],
+    "ui.resources.vm": ["VM mit ", ["amount"]],
+    "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.runs.freshness": [
+      [
+        "current",
+        "select",
+        { "true": ["Geprüft @ ", ["tree"]], "false": ["Veraltet"], "other": ["Kopf nicht gelesen"] }
+      ]
+    ],
+    "ui.runs.step-status": [
+      [
+        "status",
+        "select",
+        {
+          "running": ["Läuft"],
+          "ok": ["Fertig"],
+          "failed": ["Fehlgeschlagen"],
+          "skipped": ["Übersprungen"],
+          "stopped": ["Gestoppt"],
+          "other": [["status"]]
+        }
+      ]
+    ],
+    "ui.runs.verdict": [
+      [
+        "verdict",
+        "select",
+        { "pass": ["Bestanden"], "fail": ["Nicht bestanden"], "void": ["Ungültig"], "other": [["verdict"]] }
+      ]
+    ],
+    "ui.score.cancel": ["Abbrechen"],
+    "ui.score.confirm": ["Bewertung starten"],
+    "ui.score.empty": ["Nichts zu bewerten für ", ["task"], ": kein fälliger Job steht zur Bewertung an."],
+    "ui.score.estimate": [
+      ["task"],
+      " bewerten? Geschätzte Eingabe-Tokens: ",
+      ["tokens"],
+      " (Ausgabe-Tokens werden nicht mitgezählt)."
+    ],
+    "ui.score.job": [["job"], ": ", ["scorers"], " (", ["tokens"], " Tokens)"],
+    "ui.score.open": ["Bewerten"],
+    "ui.score.session": ["Sitzung"],
+    "ui.settings.all": [
+      "Jede Einstellung aus CedarLooms Konfigurationsschema, die die gewählte Konfiguration enthalten darf, mit ihrem Wert dort, der Konfiguration, die sie bestimmt, und ihrem Standard. Speichern führt cedarloom config set in dieser Konfiguration aus, das das Ergebnis prüft und die Datei davor als .bak-Datei behält; Entfernen löscht den Schlüssel dort. Eine Änderung, die die Sicherheit oder das Mergen betrifft, fragt vorher nach. Die Beschreibungen stammen von cedarloom, auf Englisch."
+    ],
+    "ui.settings.area": [
+      [
+        "area",
+        "select",
+        {
+          "sessions": ["Sitzungen und Sicherheit"],
+          "scoring": ["Bewertung"],
+          "improvement": ["Bench und Kaizen"],
+          "other": ["Weitere"]
+        }
+      ]
+    ],
+    "ui.settings.ask": [
+      [
+        "removed",
+        "select",
+        { "true": ["Dies entfernt ", ["key"], " aus"], "other": ["Dies setzt ", ["key"], " auf ", ["value"], " in"] }
+      ],
+      " ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Ihrer Benutzerkonfiguration."],
+          "local": ["dem Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration."],
+          "other": ["der cedarloom.json des Repositorys."]
+        }
+      ],
+      " ",
+      [
+        "effects",
+        "select",
+        {
+          "security": ["Es betrifft die Sicherheit."],
+          "merging": ["Es betrifft das Mergen."],
+          "other": ["Es betrifft die Sicherheit und das Mergen."]
+        }
+      ]
+    ],
+    "ui.settings.ask.label": ["Die Änderung bestätigen"],
+    "ui.settings.clone": ["Repository"],
+    "ui.settings.clone-none": ["Keines, nur die Benutzerkonfiguration"],
+    "ui.settings.confirm": ["Änderung ausführen"],
+    "ui.settings.confirm-off": [
+      ["feature"],
+      " in ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Ihrer Benutzerkonfiguration"],
+          "local": ["Ihrer lokalen Konfiguration"],
+          "other": ["der Projektkonfiguration"]
+        }
+      ],
+      " ausschalten? Es betrifft die Sicherheit."
+    ],
+    "ui.settings.confirm-off-action": [["feature"], " ausschalten"],
+    "ui.settings.decided": [
+      [
+        "layer",
+        "select",
+        { "default": ["Keine Konfiguration setzt sie."], "other": ["Ihre ", ["layer"], "-Konfiguration bestimmt sie."] }
+      ]
+    ],
+    "ui.settings.default": ["Standard: ", ["value"], "."],
+    "ui.settings.description": [
+      [
+        "feature",
+        "select",
+        {
+          "rules": ["Fügt CedarLooms Arbeitsregeln zu Beginn und nach der Komprimierung jeder Sitzung hinzu."],
+          "guard": [
+            "Lehnt gh-Befehle ab, die dem Owner vorbehalten sind, wie Releases, Admin-Einstellungen und direkte Merges."
+          ],
+          "away": ["Aktiviert /away und lehnt Rückfragen sowie den Planmodus bei Abwesenheit ab."],
+          "scores": ["Zählt fehlgeschlagene und wiederholte Tool-Aufrufe in der Effizienzbewertung jeder Aufgabe."],
+          "judge": ["Bewertet eine Stichprobe beendeter Watcher-Jobs mit Rubrik-Bewertern."],
+          "bench": [
+            "Führt Benchmark-Suiten aus, um Modelle und Einstellungen nach Lösungsquote, Tokens und Zeit zu vergleichen."
+          ],
+          "kaizen": ["Reiht wiederkehrende Pannenursachen und legt Vorschlags-Issues dafür an."],
+          "other": ["Feature-Schalter in der CedarLoom-Konfiguration."]
+        }
+      ]
+    ],
+    "ui.settings.effect": [
+      ["effect", "select", { "security": ["Betrifft die Sicherheit"], "other": ["Betrifft das Mergen"] }]
+    ],
+    "ui.settings.held": [
+      [
+        "held",
+        "select",
+        {
+          "set": ["In dieser Konfiguration gesetzt."],
+          "hidden": ["In dieser Konfiguration gesetzt; der Wert ist geheim und bleibt verborgen."],
+          "other": ["In dieser Konfiguration nicht gesetzt."]
+        }
+      ]
+    ],
+    "ui.settings.intro": [
+      "Schaltet CedarLoom-Features in der gewählten Konfiguration mit cedarloom config set ein oder aus und weckt dann den Watcher."
+    ],
+    "ui.settings.list-add": ["Hinzufügen"],
+    "ui.settings.list-item": ["Neuer Eintrag für ", ["key"]],
+    "ui.settings.map-key": ["Neuer Schlüssel für ", ["key"]],
+    "ui.settings.map-remove": [["entry"], " aus ", ["key"], " entfernen"],
+    "ui.settings.map-value": ["Wert von ", ["entry"], " in ", ["key"]],
+    "ui.settings.model": ["Ruft ein Modell auf"],
+    "ui.settings.no-matches": ["Keine Einstellungen passen zum aktuellen Filter."],
+    "ui.settings.none": ["Nicht gesetzt"],
+    "ui.settings.remove": ["Entfernen"],
+    "ui.settings.role-grade": ["Stufe für ", ["key"]],
+    "ui.settings.role-mode": ["Modus für ", ["key"]],
+    "ui.settings.role-mode-option": [
+      ["mode", "select", { "unset": ["Nicht gesetzt"], "grade": ["Stufe"], "other": ["Eigene Kandidaten"] }]
+    ],
+    "ui.settings.save": ["Speichern"],
+    "ui.settings.saved": [
+      [
+        "removed",
+        "select",
+        {
+          "true": [["key"], " aus der ", ["scope"], "-Konfiguration entfernt."],
+          "other": [["key"], " in der ", ["scope"], "-Konfiguration gespeichert."]
+        }
+      ]
+    ],
+    "ui.settings.scope-note": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Schreibt in ", ["file"], "."],
+          "local": ["Schreibt in den Eintrag für ", ["repo"], " in ", ["file"], "."],
+          "other": ["Schreibt in die cedarloom.json des Repositorys (nur einschalten)."]
+        }
+      ]
+    ],
+    "ui.settings.scope-short": [
+      ["scope", "select", { "user": ["Benutzer"], "local": ["Lokal"], "other": ["Projekt"] }]
+    ],
+    "ui.settings.scopes": ["Die Konfiguration, die angezeigt und geändert wird"],
+    "ui.settings.search": ["Einstellungen suchen"],
+    "ui.settings.search-placeholder": ["Nach Schlüssel oder Beschreibung filtern"],
+    "ui.settings.section-count": [
+      ["set", "plural", { "0": [["total"], " Einstellungen"], "other": [["set"], " von ", ["total"], " gesetzt"] }]
+    ],
+    "ui.settings.set-only": ["Nur in dieser Konfiguration gesetzte"],
+    "ui.settings.source": [
+      [
+        "layer",
+        "select",
+        {
+          "user": ["In Benutzerkonfiguration gesetzt"],
+          "local": ["In lokaler Konfiguration gesetzt"],
+          "other": ["In Projektkonfiguration gesetzt"]
+        }
+      ]
+    ],
+    "ui.settings.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "settings": ["Alle Einstellungen"],
+          "features": ["Features"],
+          "agents": ["Agenten"],
+          "config": ["Konfiguration"],
+          "shortcuts": ["Kurzwege"],
+          "extensions": ["Erweiterungen"],
+          "other": [["tab"]]
+        }
+      ]
+    ],
+    "ui.settings.unavailable": [
+      "Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository: Wählen Sie eines mit Klon."
+    ],
+    "ui.shortcuts.command": [
+      [
+        "command",
+        "select",
+        { "poll": ["Jetzt abfragen"], "pause": ["Pausieren"], "resume": ["Fortsetzen"], "other": [["command"]] }
+      ]
+    ],
+    "ui.shortcuts.command-repo": [
+      ["command", "select", { "pause": ["Pausieren"], "resume": ["Fortsetzen"], "other": [["command"]] }],
+      " ",
+      ["repo"]
+    ],
+    "ui.shortcuts.list": ["Worker, Koordinatoren und geplante Läufe"],
+    "ui.shortcuts.local": ["Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."],
+    "ui.shortcuts.logs": ["Letzte Protokollzeilen"],
+    "ui.shortcuts.needs-owner": ["Offene Pull Requests mit dem Label needs-owner"],
+    "ui.shortcuts.none": ["Keine."],
+    "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
+    "ui.shortcuts.report": ["Nutzungsbericht"],
+    "ui.shortcuts.repos": ["Beobachtete Repositorys"],
+    "ui.shortcuts.state": [["paused", "select", { "true": ["Pausiert"], "other": ["Aktiv"] }]],
+    "ui.shortcuts.watcher": ["Watcher"],
+    "ui.show-all": ["Alle zeigen (", ["count"], ")"],
+    "ui.sidebar.link": [
+      [
+        "link",
+        "select",
+        { "repo": ["GitHub"], "releases": ["Neuigkeiten"], "bug": ["Fehler melden"], "other": [["link"]] }
+      ]
+    ],
+    "ui.skip": ["Zum Hauptinhalt springen"],
+    "ui.start.started": ["Gestartet"],
+    "ui.steps.empty": ["Keine offenen Schritte."],
+    "ui.steps.machine": ["Dieser Rechner"],
+    "ui.steps.script": [
+      "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
+    ],
+    "ui.tasks.all": [["filter", "select", { "model": ["Alle Modelle"], "status": ["Alle Status"], "other": ["Alle"] }]],
+    "ui.tasks.back": ["Alle Aufgaben"],
+    "ui.tasks.costs": [
+      "Die Zeit in ",
+      ["phases"],
+      " kostete den Score Punkte; das Warten auf Sie und auf CI zählt nicht."
+    ],
+    "ui.tasks.counted": [["merged"], " gemergt, ", ["failed"], " fehlgeschlagen"],
+    "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " Min."], "other": [["amount"], " Std."] }]],
+    "ui.tasks.filter": [
+      [
+        "filter",
+        "select",
+        {
+          "model": ["Modell"],
+          "status": ["Status"],
+          "period": ["Zeitraum"],
+          "sort": ["Sortierung"],
+          "window": ["Zeitfenster"],
+          "other": [["filter"]]
+        }
+      ]
+    ],
+    "ui.tasks.gone": [
+      "Diese Aufgabe ist nicht unter den angezeigten Aufgaben: cedarloom listet sie nicht mehr, oder der Filter lässt sie aus."
+    ],
+    "ui.tasks.idle": [["time"], " untätig"],
+    "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull Request ", ["item"]] }]],
+    "ui.tasks.none": ["keine"],
+    "ui.tasks.outcome": [
+      [
+        "key",
+        "select",
+        {
+          "running": ["Läuft"],
+          "owner": ["Wartet auf Sie"],
+          "merged": ["Gemergt"],
+          "closed": ["Geschlossen"],
+          "failed": ["Fehlgeschlagen"],
+          "stopped": ["Gestoppt"],
+          "timed_out": ["Zeit überschritten"],
+          "other": [["outcome"]]
+        }
+      ]
+    ],
+    "ui.tasks.period": [
+      [
+        "period",
+        "select",
+        {
+          "week": ["Letzte 7 Tage"],
+          "month": ["Letzte 30 Tage"],
+          "quarter": ["Letzte 90 Tage"],
+          "other": ["Gesamte Zeit"]
+        }
+      ]
+    ],
+    "ui.tasks.phase": [
+      [
+        "phase",
+        "select",
+        {
+          "queued": ["In der Warteschlange"],
+          "claimed": ["Übernommen"],
+          "build": ["Bau"],
+          "push": ["Push"],
+          "ci": ["CI"],
+          "review": ["Review"],
+          "fix": ["Nacharbeit und Konfliktlösung"],
+          "owner": ["Wartet auf Sie"],
+          "merge": ["Merge"],
+          "wait": ["Wartet"],
+          "other": [["phase"]]
+        }
+      ]
+    ],
+    "ui.tasks.section": [
+      [
+        "section",
+        "select",
+        {
+          "trends": ["Verlauf je Woche"],
+          "phases": ["Zeit je Phase"],
+          "owner": ["Ihre Zeit, getrennt von der Zeit der Agenten"],
+          "steps": ["Schritte ihrer Läufe"],
+          "verdicts": ["Urteile der Reviews"],
+          "artifacts": ["Dateien ihrer Läufe"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.tasks.slow": ["Mehr als doppelt so lang wie üblich"],
+    "ui.tasks.sort": [
+      [
+        "sort",
+        "select",
+        {
+          "newest": ["Neueste zuerst"],
+          "oldest": ["Älteste zuerst"],
+          "worst": ["Niedrigste Punkte zuerst"],
+          "best": ["Höchste Punkte zuerst"],
+          "slowest": ["Längste Zeit bis zum Merge zuerst"],
+          "rounds": ["Meiste Runden zuerst"],
+          "tokens": ["Meiste Tokens zuerst"],
+          "other": [["sort"]]
+        }
+      ]
+    ],
+    "ui.tasks.summary": [
+      "Punkte: ",
+      ["score"],
+      ". Zeit bis zum Merge: ",
+      ["toMerge"],
+      ". Runden: ",
+      ["rounds"],
+      ". Tokens: ",
+      ["tokens"],
+      "."
+    ],
+    "ui.tasks.tab": [
+      [
+        "tab",
+        "select",
+        {
+          "timeline": ["Zeitachse"],
+          "runs": ["Läufe"],
+          "scores": ["Bewertung"],
+          "artifacts": ["Artefakte"],
+          "other": ["Metadaten"]
+        }
+      ]
+    ],
+    "ui.tasks.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "count": ["Aufgaben"],
+          "score": ["Median der Punkte"],
+          "green": ["Quote beim ersten Mal grün"],
+          "other": ["Median Tokens je gemergter Änderung"]
+        }
+      ]
+    ],
+    "ui.tasks.trend": [
+      [
+        "trend",
+        "select",
+        {
+          "score": ["Mittlere Punkte"],
+          "green": ["Quote beim ersten Mal grün"],
+          "tokens": ["Tokens je gemergter Änderung"],
+          "other": [["trend"]]
+        }
+      ]
+    ],
+    "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
+    "ui.tiles": ["Kennzahlen"],
+    "ui.title": ["CedarLoom"],
+    "ui.top": ["Statusleiste"],
+    "ui.top.bell": [
+      [
+        "count",
+        "plural",
+        {
+          "0": ["Nichts wartet auf Sie"],
+          "one": ["#", " Eintrag wartet auf Sie"],
+          "other": ["#", " Einträge warten auf Sie"]
+        }
+      ],
+      ["complete", "select", { "true": [], "other": [" in den bisherigen Abfragen; Home fragt den Rest ab"] }]
+    ],
+    "ui.top.free": [
+      ["name"],
+      " ",
+      [
+        "until",
+        "select",
+        { "no": ["OK"], "near": ["nahe Grenze"], "limited": ["begrenzt"], "other": ["begrenzt bis ", ["until"]] }
+      ]
+    ],
+    "ui.top.usage": [["name"], " 5 h ", ["five"], " % · 7 T ", ["week"], " %"],
+    "ui.top.watcher": [
+      [
+        "light",
+        "select",
+        { "running": ["Läuft"], "paused": ["Pausiert"], "failing": ["Prüfungen scheitern"], "other": ["Gestoppt"] }
+      ]
+    ],
+    "ui.undo": ["Rückgängig machen"],
+    "ui.undo.apply": ["Diese Änderung rückgängig machen"],
+    "ui.undo.done": ["Durch Änderung ", ["change"], " rückgängig gemacht."],
+    "ui.undo.nothing": [
+      "Jede Datei ist bereits so wie vor der Änderung. Das Rückgängigmachen ändert keine Datei und vermerkt die Änderung als rückgängig gemacht."
+    ],
+    "ui.undo.recorded": [
+      "Das Rückgängigmachen wurde als Änderung ",
+      ["change"],
+      " gespeichert, und seine Schritte vor dem Abbruch haben möglicherweise Dateien geändert."
+    ],
+    "ui.undo.settle": ["Bereinigen"],
+    "ui.undo.settled": [
+      "Die unterbrochenen Änderungen sind so weit wie möglich bereinigt, und das Rückgängigmachen unten wird neu geplant."
+    ],
+    "ui.unreachable": [
+      "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
+    ],
+    "ui.uptime.band": [
+      "Läufe des Watchers der letzten 7 Tage: ",
+      ["running"],
+      " gelaufen, ",
+      ["down"],
+      " ausgefallen, ",
+      ["restarts", "plural", { "one": ["#", " Neustart"], "other": ["#", " Neustarts"] }]
+    ],
+    "ui.uptime.band.planned": [
+      "Läufe des Watchers der letzten 7 Tage: ",
+      ["running"],
+      " gelaufen, ",
+      ["planned"],
+      " geplant, ",
+      ["down"],
+      " ausgefallen, ",
+      ["restarts", "plural", { "one": ["#", " Neustart"], "other": ["#", " Neustarts"] }]
+    ],
+    "ui.uptime.edge": [["edge", "select", { "start": ["vor 7 Tagen"], "other": ["jetzt"] }]],
+    "ui.uptime.planned.heading": ["Geplante Stopps"],
+    "ui.uptime.planned.item": [["reason"], " (", ["duration"], ")"],
+    "ui.uptime.reason": [
+      [
+        "key",
+        "select",
+        {
+          "stop": ["cedarloom stop"],
+          "update": ["Update"],
+          "restart": ["Neustart"],
+          "handover": ["Supervisor-Übergabe"],
+          "shutdown": ["System-Herunterfahren"],
+          "no_work": ["Keine Arbeit"],
+          "unknown": ["Geplanter Stopp"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.uptime.state": [
+      [
+        "state",
+        "select",
+        {
+          "running": ["Läuft"],
+          "planned": ["Geplanter Stopp"],
+          "down": ["Ausgefallen"],
+          "restart": ["Neustart"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.uptime.tile": [["tile", "select", { "down": ["Ausfallzeit"], "restarts": ["Neustarts"], "other": [["tile"]] }]],
+    "ui.uptime.title": ["Läufe des Watchers, letzte 7 Tage"],
+    "ui.usage.account": ["Konto ", ["account"]],
+    "ui.usage.ago": [["hours", "plural", { "0": ["jetzt"], "other": ["vor ", "#", " Std."] }]],
+    "ui.usage.calls-sort": [
+      [
+        "sort",
+        "select",
+        { "calls": ["Meiste Aufrufe zuerst"], "tokens": ["Meiste Tokens zuerst"], "other": [["sort"]] }
+      ]
+    ],
+    "ui.usage.chart": ["5-Stunden-Nutzung, letzte 24 Stunden"],
+    "ui.usage.intro": [
+      "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex und Antigravity. Angehaltene Starts und Pannen nennen kein Repository, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
+    ],
+    "ui.usage.line": ["Linie ", ["line"], " %"],
+    "ui.usage.meter": [
+      ["agent"],
+      "-Konto ",
+      ["account"],
+      ": ",
+      ["window", "select", { "fiveHour": ["5-Stunden-Nutzung"], "other": ["7-Tage-Nutzung"] }]
+    ],
+    "ui.usage.no-repo": ["Kein Repository"],
+    "ui.usage.none": ["Der Watcher hat noch keine Nutzung gelesen."],
+    "ui.usage.resets": [
+      ["when", "select", { "null": ["Keine Nutzung in diesem Fenster"], "other": ["Setzt ", ["when"], " zurück"] }]
+    ],
+    "ui.usage.section": [
+      [
+        "section",
+        "select",
+        {
+          "tiles": ["Im Zeitraum"],
+          "tokens": ["Tokens pro Tag nach Modell"],
+          "repos": ["Repositorys nach Tokens"],
+          "calls": ["Meistgenutzte Tools, Skills und Subagenten"],
+          "lowest": ["Am niedrigsten bewertete Aufgaben"],
+          "held": ["Angehaltene Starts nach Grund"],
+          "mishaps": ["Im Zeitraum am häufigsten gesehene Pannen"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.usage.series": [["agent"], "-Konto ", ["account"]],
+    "ui.usage.since": [
+      "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
+    ],
+    "ui.usage.tag": [["tag", "select", { "active": ["Aktiv"], "other": ["An der Linie"] }]],
+    "ui.usage.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "sessions": ["Sitzungen"],
+          "calls": ["Tool-Aufrufe"],
+          "errors": ["Tool-Fehlerrate"],
+          "tokens": ["Tokens"],
+          "merges": ["Gemergte Aufgaben"],
+          "score": ["Mittlere Aufgabenbewertung"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
+    "ui.usage.title": ["Nutzung gegen die Linien"],
+    "ui.usage.value": [["pct"], " %, Linie ", ["line"], " %"],
+    "ui.usage.window": [["window", "select", { "fiveHour": ["5 h"], "other": ["7 T"] }]],
+    "ui.view": [
+      [
+        "view",
+        "select",
+        {
+          "changes": ["Änderungen"],
+          "projects": ["Projekte"],
+          "steps": ["Ihre Schritte"],
+          "board": ["Board"],
+          "inbox": ["Eingang"],
+          "home": ["Start"],
+          "queue": ["Warteschlange"],
+          "tasks": ["Aufgaben"],
+          "cost": ["Kosten"],
+          "flow": ["Fluss"],
+          "bench": ["Bench"],
+          "health": ["Systemzustand"],
+          "kaizen": ["Kaizen"],
+          "usage": ["Nutzungsbericht"],
+          "plugins": ["Plugins"],
+          "settings": ["Einstellungen"],
+          "other": [["view"]]
+        }
+      ]
+    ],
+    "ui.view.failed": [
+      "Diese Ansicht konnte nicht geladen werden. Laden Sie die Seite neu, um es noch einmal zu versuchen."
+    ],
+    "ui.work": [
+      [
+        "key",
+        "select",
+        {
+          "red": ["Fix des roten Branches"],
+          "alert": ["Fix einer Warnung"],
+          "follow_up": ["Nacharbeit"],
+          "ready": ["Bereites Issue"],
+          "scheduled": ["Geplanter Lauf"],
+          "queue": ["Ihre Warteschlange"],
+          "label": ["Bereit-Label"],
+          "coordinator": ["Koordinator"],
+          "worker": ["Worker"],
+          "fix": ["Fix"],
+          "other": [["work"]]
+        }
+      ]
+    ]
+  }
+}

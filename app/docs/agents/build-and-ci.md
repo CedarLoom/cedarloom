@@ -1,0 +1,15 @@
+# Build, CI and releases
+
+How the packed check, the build, CI and releases work for the app. Read it before changing a build script, a workflow or a version.
+
+The step `packed` of the app's check ([scripts/packed.sh](../../scripts/packed.sh)) builds `ui`, then `app` into its `dist` folder with Vite, which inlines `core` and `use-cases` (with the UI in `dist/ui` and the fonts' `OFL.txt`), packs it, installs the tarball in an empty folder (the third-party dependencies come from the npm registry) and runs `cedarloom-app --version` from there. It checks that the packed `package.json` holds no `workspace:` or `catalog:` version and names no workspace package as a dependency, and that the package holds `LICENSE`. The step `changed-coverage` needs `origin/main`.
+
+`pnpm run build` in `app/` builds every package of `packages/`, `ui` before `app`: the `app` build copies `packages/ui/dist` into `packages/app/dist/ui`, the folder its server serves `/` and `/assets/*` from, and leaves `dist/ui` absent when `packages/ui/dist` does not exist. The UI imports the brand tokens and fonts from `brand/` at the repository root.
+
+typos runs through `uvx` at the version of [tools/requirements.txt](../../tools/requirements.txt). REUSE, actionlint and zizmor run over the whole repository in the `checks-core` job.
+
+CI ([checks.yml](../../../.github/workflows/checks.yml)) runs the app's jobs only when a change reaches the app (the job `app-changes`: `app/`, `cli/contract/`, `brand/`, the workspace's manifest, catalogs and lockfile, the CI tools, the license policy and the workflow itself), and on the weekly run. The job `app` runs the app's check on Linux (`check.mjs --only app`), then Schemathesis ([packages/app/scripts/schemathesis.ts](../../packages/app/scripts/schemathesis.ts), from [tools/schemathesis-requirements.txt](../../tools/schemathesis-requirements.txt)) against a running `cedarloom-app` and `openapi.json` (its [hooks](../../packages/app/scripts/schemathesis_hooks.py) give each well-formed undo case a freshly recorded run). The job `app-e2e` runs the UI's e2e tests after the build. On the release pull request only (its branch starts with `release-please--`), `app-platforms` runs `typecheck`, `test` and `scripts/packed.sh` on Windows. All three use the setup action [.github/actions/app-setup](../../../.github/actions/app-setup/action.yml): Node.js 26, pnpm by the hash in `.github/tools/package-lock.json`, and the workspace install. The required check `checks` accepts a skipped app job only when `app-changes` found no change that reaches the app.
+
+The repository's dev container has Node.js 26, pnpm and uv, and runs the app's check.
+
+Releases ([Releasing](../../../docs/releasing.md#the-app)): the app releases with the plugin and the CLI at one version. release-please sets the version in the `package.json` of every package under `packages/`; the job `app-npm` of `release.yml` publishes `@cedarloom/app` to npm with provenance, and `app-smoke` runs it from the registry. `core`, `ui` and `use-cases` stay private.

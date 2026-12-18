@@ -90,7 +90,7 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   assert.deepEqual(JSON.parse(open.stdout), {
     runs: [{
       runId: 'j1', repo: 'o/r', issue: 5, pr: 9, template: 'builtin/default', risk: 'elevated', step: 'build', status: 'open',
-      claim: { active: true, holder: 'owner', generation: 1, acquiredAt: old, releasedAt: null, taskKeys: [] },
+      claim: { active: true, holder: 'owner', generation: 1, acquiredAt: old, releasedAt: null, state: 'taking', stage: null, taskKeys: [] },
       verdicts: [{ step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1', recordedAt: old, current: null }],
       gates: { [`owner-${head}`]: { gateId: `owner-${head}`, kind: 'owner', status: 'open', headSha: head, openedAt: old, resolvedAt: null } },
     }],

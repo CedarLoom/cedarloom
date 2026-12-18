@@ -165,7 +165,7 @@ const { ruleHashOf } = await import('../core/verdict.mts');
 const run = (current, queue = false) => {
   writeFileSync(calls, '');
   writeFileSync(headFile, `${current}\n`);
-  const result = merge('o/r', 7, queue ? current : 'abc', 'main', queue);
+  const result = merge('o/r', 7, queue ? current : 'abc', 'main', queue, () => false);
   return { result, gh: readFileSync(calls, 'utf8').split('\n').filter(Boolean) };
 };
 
@@ -191,7 +191,7 @@ test('watcher merge: auto-merge may be on after a read again or a turn-off that 
   for (const head of ['unread', 'armed']) {
     writeFileSync(calls, '');
     writeFileSync(headFile, `${head}\n`);
-    const result = merge('o/r', 7, head, 'main');
+    const result = merge('o/r', 7, head, 'main', false, () => false);
     const gh = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
     assert.match(result, /^not confirmed merged \(.*\); auto-merge may be on: check it; labelled cl:needs-human$/, head);
     assert.equal(gh.filter((c) => c === 'pr merge 7 -R o/r --disable-auto').length, head === 'armed' ? 2 : 1, gh.join('\n'));
@@ -201,22 +201,22 @@ test('watcher merge: auto-merge may be on after a read again or a turn-off that 
 
 test('watcher merge: a passing run a fork pull request started at the head does not hide its own failed run', () => {
   writeFileSync(headFile, 'fork\n');
-  assert.equal(merge('o/r', 7, 'fork', 'main'), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'fork', 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge: a fork\'s passing run whose run id GitHub leaves null is judged by its details URL and hides no failed run', () => {
   writeFileSync(headFile, 'nullid\n');
-  assert.equal(merge('o/r', 7, 'nullid', 'main'), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'nullid', 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge: a pending commit status beside a green check run is not merged', () => {
   writeFileSync(headFile, 'status\n');
-  assert.equal(merge('o/r', 7, 'status', 'main'), 'not merged: the checks changed');
+  assert.equal(merge('o/r', 7, 'status', 'main', false, () => false), 'not merged: the checks changed');
 });
 
 test('watcher merge no checks: a clean head whose re-read shows no checks merges', () => {
   writeFileSync(headFile, 'bare\n');
-  assert.equal(merge('o/r', 7, 'bare', 'main'), 'merged bare');
+  assert.equal(merge('o/r', 7, 'bare', 'main', false, () => false), 'merged bare');
 });
 
 test('watcher merge: a head that moved since the gate judged it is not merged', () => {

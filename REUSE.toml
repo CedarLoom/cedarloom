@@ -30,3 +30,10 @@ path = "brand/fonts/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2021 The Albert Sans Project Authors (https://github.com/usted/Albert-Sans)"
 SPDX-License-Identifier = "OFL-1.1"
+
+# The CedarLoom mark the app's UI draws from brand/cedarloom-icon.svg.
+[[annotations]]
+path = "app/packages/ui/src/brand-mark.tsx"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CedarLoom contributors"
+SPDX-License-Identifier = "LicenseRef-Brand"

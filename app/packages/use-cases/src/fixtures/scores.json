@@ -1,0 +1,103 @@
+{
+  "window": {
+    "since": "2026-12-07T14:57:24.364Z",
+    "until": "2026-12-14T14:57:24.363Z"
+  },
+  "tokens": {
+    "judge": {
+      "input": 48200,
+      "output": 1350,
+      "cacheWrite": 6400,
+      "unread": 1
+    },
+    "kaizen": {
+      "input": 19500,
+      "output": 2100,
+      "cacheWrite": 1800,
+      "unread": 0
+    }
+  },
+  "scorers": [
+    {
+      "scorer": "efficiency",
+      "days": [
+        {
+          "day": "2026-12-08",
+          "graded": 4,
+          "passed": 3
+        },
+        {
+          "day": "2026-12-09",
+          "graded": 5,
+          "passed": 5
+        },
+        {
+          "day": "2026-12-11",
+          "graded": 2,
+          "passed": 1
+        }
+      ]
+    },
+    {
+      "scorer": "procedure-compliance",
+      "days": [
+        {
+          "day": "2026-12-09",
+          "graded": 4,
+          "passed": 2
+        },
+        {
+          "day": "2026-12-11",
+          "graded": 2,
+          "passed": 2
+        }
+      ]
+    }
+  ],
+  "failed": [
+    {
+      "at": "2026-12-11T09:12:40.118Z",
+      "scorer": "efficiency",
+      "label": "wasteful",
+      "score": 0,
+      "reason": "The worker ran the same failing test command six times without changing its approach.",
+      "repo": "acme/app",
+      "issue": 42,
+      "pr": 51,
+      "job": "acme-app-42-1"
+    },
+    {
+      "at": "2026-12-09T16:03:05.502Z",
+      "scorer": "procedure-compliance",
+      "label": "skipped-gate",
+      "score": 0,
+      "reason": "The pull request was opened before the full gate ran after the last edit.",
+      "repo": "acme/site",
+      "issue": 7,
+      "pr": null,
+      "job": "acme-site-7-2"
+    },
+    {
+      "at": "2026-12-09T11:47:31.990Z",
+      "scorer": "procedure-compliance",
+      "label": "skipped-gate",
+      "score": 0,
+      "reason": "The session pushed without running the checks of the changed files.",
+      "repo": null,
+      "issue": null,
+      "pr": null,
+      "job": null
+    },
+    {
+      "at": "2026-12-08T10:20:13.004Z",
+      "scorer": "efficiency",
+      "label": "wasteful",
+      "score": 0,
+      "reason": "The worker reread unchanged files about 12 times before its first edit.",
+      "repo": "acme/app",
+      "issue": 40,
+      "pr": 44,
+      "job": "acme-app-40-1"
+    }
+  ]
+}

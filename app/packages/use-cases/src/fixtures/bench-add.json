@@ -1,0 +1,14 @@
+{
+  "file": "/home/owner/.config/cedarloom/bench/default.json",
+  "task": {
+    "title": "acme/site#7",
+    "repo": "acme/site",
+    "prompt": "**Goal:** The footer names the license.\n\n**Done when:**\n- The footer shows MIT. Check: `pnpm exec vitest run src/footer.test.ts`\n- The page builds. Check: `pnpm run build`",
+    "successCriteria": ["pnpm exec vitest run src/footer.test.ts", "pnpm run build"],
+    "startingRepoRefs": ["0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"],
+    "mergeRef": "1b2c3d4e5f60718293a4b5c6d7e8f9012345678a",
+    "referencePaths": ["src/footer.test.ts"],
+    "tags": ["kind:feat", "size:M"]
+  },
+  "reason": "first try, score 0.92, merged 2026-12-10"
+}

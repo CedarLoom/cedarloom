@@ -1,0 +1,54 @@
+[
+  {
+    "scope": "user",
+    "file": "/home/owner/.config/cedarloom/bench/default.json",
+    "name": "default",
+    "configurations": [{ "agent": "claude", "model": "opus", "effort": "high", "variant": "full" }],
+    "tasks": [
+      {
+        "title": "acme/site#3",
+        "repo": "acme/site",
+        "prompt": "Add a sitemap.",
+        "successCriteria": ["pnpm exec vitest run src/sitemap.test.ts"],
+        "startingRepoRefs": ["4b825dc642cb6eb9a060e54bf8d69288fbee4904"],
+        "mergeRef": "9fceb02d0ae598e95dc970b74767f19372d61af8",
+        "referencePaths": ["src/sitemap.test.ts"],
+        "tags": ["kind:feat", "size:S"]
+      }
+    ],
+    "tokenCap": 2000000
+  },
+  {
+    "scope": "user",
+    "file": "/home/owner/.config/cedarloom/bench/smoke.json",
+    "name": "smoke",
+    "configurations": [{ "agent": "claude", "model": "sonnet", "variant": "full" }],
+    "tasks": [
+      {
+        "title": "acme/site#5",
+        "repo": "acme/site",
+        "prompt": "Fix the footer link.",
+        "successCriteria": ["pnpm exec vitest run src/footer.test.ts"],
+        "startingRepoRefs": ["e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"],
+        "tags": ["kind:fix"]
+      }
+    ],
+    "tokenCap": 2000000
+  },
+  {
+    "scope": "project",
+    "file": "/home/owner/src/site/.cedarloom/bench/ui.json",
+    "name": "ui",
+    "configurations": [{ "agent": "claude", "model": "opus", "variant": "no-review" }],
+    "tasks": [
+      {
+        "title": "acme/site#4",
+        "prompt": "Show the search box.",
+        "successCriteria": ["pnpm exec vitest run src/search.test.ts"],
+        "startingRepoRefs": ["d670460b4b4aece5915caf5c68d12f560a9fe3e4"],
+        "tags": []
+      }
+    ],
+    "tokenCap": 1000000
+  }
+]

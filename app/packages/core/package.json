@@ -1,0 +1,32 @@
+{
+  "name": "@cedarloom/core",
+  "version": "0.48.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./messages/en.json": "./src/messages/en.json",
+    "./messages/de.json": "./src/messages/de.json",
+    "./language.js": "./src/language.js",
+    "./node-range.js": "./src/node-range.js",
+    "./task-samples": "./src/task-samples.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc && tsc --project tsconfig.node.json",
+    "messages": "node scripts/compile-messages.ts && biome format --write src/messages"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@lingui/format-po": "catalog:",
+    "@lingui/message-utils": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

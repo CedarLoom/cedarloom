@@ -1,0 +1,19 @@
+/* A count against its cap: the accent fill, amber once the count reaches the cap; the text beside it says both. */
+.cap-bar {
+  flex: none;
+  width: 8rem;
+  height: 0.5rem;
+  overflow: hidden;
+  border: 1px solid var(--cl-control-line);
+  border-radius: 999px;
+  background: var(--cl-raised);
+}
+
+.cap-bar-fill {
+  height: 100%;
+  background: var(--cl-accent);
+}
+
+.cap-bar[data-full="true"] .cap-bar-fill {
+  background: var(--cl-warn-line);
+}

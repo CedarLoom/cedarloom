@@ -1,0 +1,72 @@
+[
+  {
+    "id": "cswap",
+    "version": "1.0.0",
+    "source": "https://github.com/CedarLoom/cedarloom-cswap.git",
+    "commit": "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+    "approved": true,
+    "catalog": "match",
+    "contributions": {
+      "commands": ["accounts", "usage", "switches", "usage-trend"],
+      "views": ["accounts", "usage", "switches", "usage-trend"],
+      "actions": ["switch-next", "login"],
+      "settings": ["threshold", "weekly-threshold", "account-thresholds"]
+    },
+    "views": [
+      { "name": "accounts", "kind": "table", "command": "accounts" },
+      { "name": "usage", "kind": "stat", "command": "usage" },
+      { "name": "switches", "kind": "list", "command": "switches" },
+      { "name": "usage-trend", "kind": "chart", "command": "usage-trend" }
+    ],
+    "actions": [
+      {
+        "name": "switch-next",
+        "description": "Switch to the next account with room under its limits.",
+        "view": "accounts"
+      },
+      { "name": "login", "description": "Start a login for a new account in the browser.", "view": "accounts" }
+    ],
+    "settings": [
+      {
+        "name": "threshold",
+        "description": "Switch away from an account at this share of its 5-hour limit, in percent, for every account without its own limit.",
+        "schema": { "type": "number", "minimum": 0, "maximum": 100 },
+        "value": 90
+      },
+      {
+        "name": "weekly-threshold",
+        "description": "Switch away from an account at this share of its weekly limit, in percent.",
+        "schema": { "type": "number", "minimum": 0, "maximum": 100 }
+      },
+      {
+        "name": "account-thresholds",
+        "description": "An account's own 5-hour limit in percent, by account number; an account not listed uses the global limit.",
+        "schema": {
+          "type": "object",
+          "patternProperties": { "^[1-9][0-9]*$": { "type": "number", "minimum": 0, "maximum": 100 } },
+          "additionalProperties": false
+        },
+        "value": { "2": 85 }
+      }
+    ]
+  },
+  {
+    "id": "standup",
+    "version": "0.2.0",
+    "source": "https://github.com/acme/cedarloom-standup.git",
+    "commit": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b",
+    "approved": false,
+    "catalog": "unlisted",
+    "contributions": { "commands": ["notes"], "views": ["notes"], "actions": ["post"] },
+    "views": [{ "name": "notes", "kind": "list", "command": "notes" }],
+    "actions": [
+      {
+        "name": "post",
+        "description": "Post the notes of the selected task.",
+        "slot": "task.detail",
+        "when": { "status": "running" }
+      }
+    ],
+    "settings": []
+  }
+]

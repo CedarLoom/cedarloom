@@ -1,0 +1,27 @@
+[
+  {
+    "job": "1d3c2b9e-6a7f-4f6e-9c1d-2b8a7e5f4c3d",
+    "sessionProvider": "plain",
+    "repo": "acme/site",
+    "branch": "batch/2026-11-19",
+    "started": "2026-11-19T05:40:00.000Z",
+    "pr": 20,
+    "issue": 12,
+    "status": "running",
+    "metrics": { "tokens": { "used": 120000, "cap": 2000000 } },
+    "active": 18,
+    "waits": { "owner": 0, "limit": 0, "unwatched": 0 }
+  },
+  {
+    "job": "7e2a9c41-3b5d-4c8e-a1f6-9d0b2c4e6f18",
+    "sessionProvider": "plain",
+    "repo": "acme/docs",
+    "branch": "feat/9-link-the-guide",
+    "started": "2026-11-18T09:00:00.000Z",
+    "issue": 9,
+    "status": "waited out",
+    "metrics": { "tokens": { "used": 640000, "cap": 2000000 } },
+    "active": 41,
+    "waits": { "owner": 1260, "limit": 0, "unwatched": 0 }
+  }
+]

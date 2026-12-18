@@ -1,0 +1,1923 @@
+import { NO_WAITS, QUIET_COUNTS } from '@cedarloom/core/task-samples';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
+import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import { buildServer } from './server.ts';
+import { Session } from './session.ts';
+import type { Machine } from './watcher-api.ts';
+
+const HOST = '127.0.0.1:0';
+const BENCH = '/state/cedarloom/bench.jsonl';
+const FILES = { bench: BENCH, watcher: '/state/cedarloom/watcher' };
+
+// A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
+const withSession = async (machine: Machine, log: (text: string) => void) => {
+  let count = 0;
+  const session = new Session({ now: () => 0, nonce: () => `secret-${count++}` });
+  const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
+  const project = { tree: null, storeDir: () => '', clock, node: '26.13.0', required: '>=26', cwd: '' };
+  const app = await buildServer({ session, log, project, machine, ui: '' });
+  onTestFinished(() => app.close());
+  await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
+  return { app, headers: { host: HOST, cookie: 'cedarloom_session_0=secret-1', 'x-cedarloom-csrf': 'secret-2' } };
+};
+
+// The answer of a list in turn, of anything else itself.
+const nextOf = <T>(answer: T | T[]): T | undefined => (Array.isArray(answer) ? answer.shift() : answer);
+
+// What `exec` prints as bytes: its answer's text as Latin-1, one byte a character.
+const bytesOf =
+  (exec: Exec): ExecBytes =>
+  async (command, args) => {
+    const done = await exec(command, args);
+    return done === null ? null : { ...done, stdout: Buffer.from(done.stdout, 'latin1') };
+  };
+
+// A server whose cedarloom answers each command line from `answers` (a text: its stdout, with exit code 1 when empty; null: not
+// installed; a promise: once it settles; a list: its texts in turn) and whose files hold `files`. `ran` records the command lines run, `folders` the folders a config route ran them in, `logged` what the server logs; `later` moves its clock on.
+const served = async (
+  answers: Record<string, string | string[] | Promise<string> | Executed | null>,
+  files: Record<string, string> = {},
+) => {
+  const read = async (path: string) => {
+    const text = files[path];
+    if (text === undefined) throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
+    return text;
+  };
+  const ran: string[] = [];
+  const exec: Exec = async (command, args) => {
+    const line = [command, ...args].join(' ');
+    ran.push(line);
+    const answer = (await nextOf(answers[line])) ?? null;
+    if (answer === null || typeof answer === 'object') return answer;
+    return { exitCode: answer === '' ? 1 : 0, stdout: answer, stderr: '' };
+  };
+  let time = 0;
+  // A config file of `files` as its JSON, none where it holds none.
+  const config = async (path: string) => ({
+    ok: true as const,
+    value: path in files ? JSON.parse(files[path] ?? '') : null,
+  });
+  const folders: string[] = [];
+  const execIn = (folder: string): Exec => {
+    folders.push(folder);
+    return exec;
+  };
+  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FILES, read, config, now: () => time, version: '0.9.0' };
+  const logged: string[] = [];
+  const { app, headers } = await withSession(machine, (text) => void logged.push(text));
+  const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
+    const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
+    return [reply.statusCode, reply.json()];
+  };
+  // A POST with only `sent` as its headers.
+  const post = async (url: string, payload: object, sent: Record<string, string>) => {
+    const reply = await app.inject({ method: 'POST', url, headers: sent, payload });
+    return [reply.statusCode, reply.json()];
+  };
+  // A GET's status, body, age and failure header; `extra` adds request headers.
+  const get = async (url: string, extra: Record<string, string> = {}) => {
+    const reply = await app.inject({ method: 'GET', url, headers: { ...headers, ...extra } });
+    return [reply.statusCode, reply.json(), reply.headers['age'], reply.headers['cedarloom-failure']];
+  };
+  // A GET's whole reply, its body as bytes.
+  const raw = (url: string) => app.inject({ method: 'GET', url, headers });
+  const later = (ms: number) => {
+    time += ms;
+  };
+  return { send, post, get, raw, ran, folders, logged, later };
+};
+
+const DOCTOR = 'cedarloom doctor --json';
+const LIST = 'cedarloom watch list --json';
+// The clone of acme/app, a folder with a .git folder, and the watch list that names it, for a config route with ?clone.
+const APP_CLONE = realpathSync(mkdtempSync(join(tmpdir(), 'app-')));
+mkdirSync(join(APP_CLONE, '.git'));
+afterAll(() => rmSync(APP_CLONE, { recursive: true }));
+const IN_APP = {
+  [LIST]: JSON.stringify({ repos: [{ repo: 'acme/app', paused: false, merge: true, clone: APP_CLONE, cloned: true }] }),
+};
+// What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
+const watching = (paused: boolean) =>
+  JSON.stringify({ repos: [{ repo: 'acme/site', paused, merge: true, clone: '/nowhere/site', cloned: false }] });
+const watched = (paused: boolean) => ({ repos: [{ repo: 'acme/site', paused, clone: null }], findings: [] });
+const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
+
+describe('the last answer of a slow read', () => {
+  it('answers a slow read at once with its last answer and its age while a fresh read runs', async () => {
+    const answers: Record<string, string | Promise<string>> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, later } = await served(answers);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+    answers[DOCTOR] = new Promise<string>(() => undefined);
+    later(61_500);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '61', undefined]);
+    later(1000);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '62', undefined]);
+  });
+
+  it('answers with its last answer after a failed read, and the failure', async () => {
+    const answers: Record<string, string | Promise<string>> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, later } = await served(answers);
+    await get('/api/setup');
+    const failing = Promise.withResolvers<string>();
+    answers[DOCTOR] = failing.promise;
+    later(65_000);
+    await get('/api/setup');
+    failing.resolve('');
+    answers[DOCTOR] = new Promise<string>(() => undefined);
+    const failure = encodeURIComponent(
+      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
+    );
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '65', failure]);
+  });
+
+  it('throws the error of a read that threw once, then answers with its last answer and the failure', async () => {
+    const answers: Record<string, string | Promise<string>> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, later } = await served(answers);
+    await get('/api/setup');
+    const throwing = Promise.withResolvers<string>();
+    answers[DOCTOR] = throwing.promise;
+    later(65_000);
+    await get('/api/setup');
+    throwing.reject(new Error('killed by its timeout'));
+    answers[DOCTOR] = new Promise<string>(() => undefined);
+    await expect.poll(async () => (await get('/api/setup'))[0]).toBe(500);
+    const failure = encodeURIComponent(JSON.stringify({ code: 'api.internal', params: {} }));
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '65', failure]);
+  });
+});
+
+describe('the reads that crawl GitHub', () => {
+  it.each([
+    ['/api/todo', 'cedarloom todo --json', '{"steps":[]}', { steps: [], findings: [] }],
+    ['/api/watcher', 'cedarloom status', 'watcher: running\n', { output: 'watcher: running\n' }],
+    [
+      '/api/watcher/repos',
+      'cedarloom watch list --json',
+      '{"repos":[{"repo":"acme/site","paused":false,"merge":true,"clone":"/nowhere/site","cloned":false}]}',
+      { repos: [{ repo: 'acme/site', paused: false, clone: null }], findings: [] },
+    ],
+    ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
+  ])(
+    'answers a second GET %s within a minute from memory with its age, though the command now fails',
+    async (url, line, printed, body) => {
+      const answers: Record<string, string> = { [line]: printed };
+      const { get, later } = await served(answers);
+      expect(await get(url)).toEqual([200, body, undefined, undefined]);
+      answers[line] = '';
+      later(59_000);
+      expect(await get(url)).toEqual([200, body, '59', undefined]);
+    },
+  );
+
+  it('starts a fresh read at most once a minute, also after a failed read', async () => {
+    const answers: Record<string, string> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, later } = await served(answers);
+    await get('/api/setup');
+    answers[DOCTOR] = '';
+    later(60_000);
+    await get('/api/setup');
+    const failure = encodeURIComponent(
+      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
+    );
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '60', failure]);
+    answers[DOCTOR] = JSON.stringify(checks('fail'));
+    later(59_000);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '119', failure]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '119', failure]);
+    later(1000);
+    await get('/api/setup');
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+  });
+});
+
+describe('a request with Cache-Control: max-age', () => {
+  it('waits for the fresh read when the last answer is older than its Cache-Control max-age', async () => {
+    const answers: Record<string, string> = { [LIST]: watching(false) };
+    const { get, later } = await served(answers);
+    await get('/api/watcher/repos');
+    answers[LIST] = watching(true);
+    later(299_000);
+    expect(await get('/api/watcher/repos', { 'cache-control': 'max-age=300' })).toEqual([
+      200,
+      watched(false),
+      '299',
+      undefined,
+    ]);
+    await expect.poll(() => get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
+    answers[LIST] = watching(false);
+    later(301_000);
+    expect(await get('/api/watcher/repos', { 'cache-control': 'no-cache, max-age=300' })).toEqual([
+      200,
+      watched(false),
+      '0',
+      undefined,
+    ]);
+  });
+});
+
+describe('a first read that failed', () => {
+  it('answers the refusal of a first read that failed for a minute, then reads again', async () => {
+    const answers: Record<string, string> = { [DOCTOR]: '' };
+    const { get, later } = await served(answers);
+    const refusal = { code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } };
+    expect(await get('/api/setup')).toEqual([502, refusal, undefined, undefined]);
+    answers[DOCTOR] = JSON.stringify(checks('pass'));
+    later(59_000);
+    expect(await get('/api/setup')).toEqual([502, refusal, undefined, undefined]);
+    later(1000);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+  });
+
+  it('throws the error of a first read that threw, then answers api.internal for a minute without reading again', async () => {
+    const threw = Promise.reject(new Error('killed by its timeout'));
+    // Handled here too, as the read awaits it only once the request arrives.
+    threw.catch(() => undefined);
+    const answers: Record<string, Promise<string>> = { [DOCTOR]: threw };
+    const { get, later, ran } = await served(answers);
+    expect((await get('/api/setup'))[0]).toBe(500);
+    answers[DOCTOR] = Promise.resolve(JSON.stringify(checks('pass')));
+    later(59_000);
+    expect(await get('/api/setup')).toEqual([500, { code: 'api.internal', params: {} }, undefined, undefined]);
+    expect(ran).toEqual([DOCTOR]);
+    later(1000);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+  });
+});
+
+describe('a command output of another shape', () => {
+  it('cli compat contract fits: answers 502 naming the field and both versions when cedarloom of a fitting contract prints a document of another shape', async () => {
+    const { send } = await served({
+      'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
+      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 2}}',
+    });
+    const command = 'cedarloom config show --json';
+    const params = {
+      command,
+      program: 'cedarloom',
+      field: '$.repo',
+      version: '0.47.0',
+      app: '0.9.0',
+    };
+    expect(await send('GET', '/api/agents')).toEqual([502, { code: 'command.shape', params }]);
+  });
+});
+
+describe('findings of a page', () => {
+  it('finding shape classified: a refusal the overview carries as a finding names the side that is too old, or the app where the contract fits', async () => {
+    const overview = readFileSync(new URL('../../use-cases/src/fixtures/overview.json', import.meta.url), 'utf8');
+    const read = async (minor: number) =>
+      (
+        await served({
+          'cedarloom overview --json': overview,
+          'cedarloom list --json': JSON.stringify([{ job: 1 }]),
+          'cedarloom capabilities --json': `{"version": "0.47.0", "contract": {"major": 1, "minor": ${minor}}}`,
+        })
+      ).send('GET', '/api/overview');
+    const [status, old] = await read(0);
+    expect(status).toBe(200);
+    expect(old.findings).toContainEqual({
+      code: 'cli.too-old',
+      severity: 'warning',
+      params: { version: '0.47.0', contract: '1.0', required: '1.2', app: '0.9.0' },
+    });
+    const [, fits] = await read(2);
+    expect(fits.findings).toContainEqual(
+      expect.objectContaining({
+        code: 'command.shape',
+        severity: 'warning',
+        params: expect.objectContaining({ app: '0.9.0' }),
+      }),
+    );
+  });
+});
+
+describe('CLI compatibility routes', () => {
+  it('cli compat contract too old: answers 502 with cli.too-old on shape mismatch, reports compat and runs cedarloom update behind CSRF', async () => {
+    const { send, post, ran } = await served({
+      'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
+      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 0}}',
+      'cedarloom update': 'updated cedarloom\n',
+    });
+    expect(await send('GET', '/api/cli/compat')).toEqual([
+      200,
+      { status: 'cli-too-old', version: '0.47.0', contract: '1.0', required: '1.2', app: '0.9.0' },
+    ]);
+    expect(await send('GET', '/api/agents')).toEqual([
+      502,
+      { code: 'cli.too-old', params: { version: '0.47.0', contract: '1.0', required: '1.2', app: '0.9.0' } },
+    ]);
+    expect(await post('/api/cli/update', {}, { host: HOST, cookie: 'cedarloom_session_0=secret-1' })).toEqual([
+      403,
+      { code: 'session.csrf', params: {} },
+    ]);
+    expect(ran).not.toContain('cedarloom update');
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n' }]);
+    expect(ran).toContain('cedarloom update');
+  });
+
+  it('clears remembered failed reads after a successful CLI update so the next read runs at once', async () => {
+    const answers: Record<string, string> = {
+      [DOCTOR]: '{"checks":"bad"}',
+      'cedarloom capabilities --json': '{"version": "0.46.0"}',
+      'cedarloom update': 'updated\n',
+    };
+    const { send } = await served(answers);
+    expect((await send('GET', '/api/setup'))[0]).toBe(502);
+    answers[DOCTOR] = JSON.stringify(checks('pass'));
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    expect(await send('GET', '/api/setup')).toEqual([200, checks('pass')]);
+  });
+});
+
+describe('CLI update cache reset under in-flight reads and deferred errors', () => {
+  it.each([
+    ['/api/cli/update', undefined],
+    ['/api/fix', { kind: 'update' }],
+  ])('answers the first read after a successful CLI update by %s with a fresh read', async (path, body) => {
+    const answers: Record<string, string> = {
+      [DOCTOR]: JSON.stringify(checks('pass')),
+      'cedarloom update': 'updated\n',
+    };
+    const { send } = await served(answers);
+    expect(await send('GET', '/api/setup')).toEqual([200, checks('pass')]);
+    answers[DOCTOR] = JSON.stringify(checks('fail'));
+    expect((await send('POST', path, body))[0]).toBe(200);
+    expect(await send('GET', '/api/setup')).toEqual([200, checks('fail')]);
+  });
+
+  it('retires an in-flight read and logs a deferred background error on CLI update', async () => {
+    const throwing = Promise.withResolvers<string>();
+    const stale = Promise.withResolvers<string>();
+    const answers: Record<string, string | Promise<string>> = {
+      [DOCTOR]: JSON.stringify(checks('pass')),
+      'cedarloom update': 'updated\n',
+    };
+    const { send, get, later, logged } = await served(answers);
+    await get('/api/setup');
+    answers[DOCTOR] = throwing.promise;
+    later(65_000);
+    await get('/api/setup');
+    throwing.reject(new Error('pre-update timeout'));
+    await throwing.promise.catch(() => undefined);
+    // Let the server's background catch handler record the deferred error before updating.
+    await Promise.resolve();
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    expect(logged.join('')).toContain('pre-update timeout');
+
+    answers[DOCTOR] = stale.promise;
+    // After the update no answer is kept, so this request waits on the read the next update retires.
+    const retired = get('/api/setup');
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
+    answers[DOCTOR] = JSON.stringify(checks('fail'));
+    await get('/api/setup');
+    stale.resolve('');
+    await retired;
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+  });
+});
+
+describe('CLI compatibility when the app is older than the CLI', () => {
+  it('cli compat contract app too old: answers 502 with app.too-old on shape mismatch and reports the contract at /api/cli/compat', async () => {
+    const { send } = await served({
+      'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
+      'cedarloom capabilities --json': '{"version": "1.0.0", "contract": {"major": 2, "minor": 0}}',
+    });
+    expect(await send('GET', '/api/cli/compat')).toEqual([
+      200,
+      { status: 'app-too-old', version: '1.0.0', contract: '2.0', required: '1.2', app: '0.9.0' },
+    ]);
+    expect(await send('GET', '/api/agents')).toEqual([
+      502,
+      { code: 'app.too-old', params: { version: '1.0.0', contract: '2.0', required: '1.2', app: '0.9.0' } },
+    ]);
+  });
+});
+
+describe('the watcher routes', () => {
+  it('answers GET /api/config with the rows cedarloom printed', async () => {
+    const row = { agent: 'codex', key: 'hooks', suggested: true, actual: false, state: 'differs', fix: 'trust' };
+    const { send } = await served({ 'cedarloom config compare': JSON.stringify({ rows: [row] }) });
+    expect(await send('GET', '/api/config')).toEqual([200, { rows: [row] }]);
+  });
+
+  it("answers GET /api/thresholds with Home's thresholds of config show, the default of each it does not print", async () => {
+    const shown = { models: {}, app: { stalePollMinutes: 30, usageNearPoints: 8 } };
+    const { send } = await served({ 'cedarloom config show --json': JSON.stringify(shown) });
+    expect(await send('GET', '/api/thresholds')).toEqual([
+      200,
+      { stalePollMinutes: 30, failedTaskHours: 24, usageNearPoints: 8 },
+    ]);
+  });
+
+  it('answers 503 while cedarloom is not installed', async () => {
+    const { send } = await served({});
+    expect(await send('GET', '/api/todo')).toEqual([
+      503,
+      { code: 'command.missing', params: { command: 'cedarloom' } },
+    ]);
+  });
+
+  it('answers 502 when a command fails', async () => {
+    const { send } = await served({ 'cedarloom poll': '' });
+    expect(await send('POST', '/api/watcher/poll')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1, message: null } },
+    ]);
+  });
+});
+
+describe('a pause or resume', () => {
+  it('pauses a repository, answers with what cedarloom printed and reads the watched repositories anew', async () => {
+    const answers = { 'cedarloom pause acme/site': 'paused acme/site\n', [LIST]: watching(false) };
+    const { send, get, ran, later } = await served(answers);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), undefined, undefined]);
+    later(10_000);
+    answers[LIST] = watching(true);
+    expect(await send('POST', '/api/watcher/pause', { repo: 'acme/site' })).toEqual([
+      200,
+      { output: 'paused acme/site\n' },
+    ]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
+    expect(ran).toEqual([LIST, 'cedarloom pause acme/site', LIST]);
+  });
+
+  it('reads the watched repositories after a resume once the read that ran before it ends', async () => {
+    const before = Promise.withResolvers<string>();
+    const answers: Record<string, string | Promise<string>> = {
+      'cedarloom resume acme/site': 'resumed acme/site\n',
+      [LIST]: watching(true),
+    };
+    const { send, get, later } = await served(answers);
+    await get('/api/watcher/repos');
+    answers[LIST] = before.promise;
+    later(60_000);
+    await get('/api/watcher/repos');
+    answers[LIST] = watching(false);
+    const resumed = send('POST', '/api/watcher/resume', { repo: 'acme/site' });
+    before.resolve(watching(true));
+    expect(await resumed).toEqual([200, { output: 'resumed acme/site\n' }]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), '0', undefined]);
+  });
+
+  it('reads the watched repositories anew only after a pause that worked', async () => {
+    const { send, ran } = await served({ 'cedarloom pause acme/site': '', [LIST]: watching(false) });
+    await send('GET', '/api/watcher/repos');
+    expect((await send('POST', '/api/watcher/pause', { repo: 'acme/site' }))[0]).toBe(502);
+    expect(ran).toEqual([LIST, 'cedarloom pause acme/site']);
+  });
+});
+
+describe('a pause after a read that threw', () => {
+  it('answers the renewed repositories after a pause, and logs the error of the read before it that threw', async () => {
+    const threw = Promise.reject(new Error('killed by its timeout'));
+    // Handled here too, as the read awaits it only once the request arrives.
+    threw.catch(() => undefined);
+    const answers: Record<string, string | Promise<string>> = {
+      'cedarloom pause acme/site': 'paused acme/site\n',
+      [LIST]: watching(false),
+    };
+    const { send, get, later, logged } = await served(answers);
+    await get('/api/watcher/repos');
+    answers[LIST] = threw;
+    later(60_000);
+    await get('/api/watcher/repos');
+    answers[LIST] = watching(true);
+    await send('POST', '/api/watcher/pause', { repo: 'acme/site' });
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
+    expect(logged.join('')).toContain('killed by its timeout');
+  });
+});
+
+describe('the watcher routes that read gh and check their input', () => {
+  it('searches the needs-owner pull requests of each owner the query names', async () => {
+    const search =
+      'gh search prs --label needs-owner --state open --owner acme --json repository,number,title,url --limit 100';
+    const { send } = await served({ [search]: '[]' });
+    expect(await send('GET', '/api/needs-owner?owner=acme')).toEqual([200, { pullRequests: [] }]);
+  });
+
+  it('runs nothing for a repository name a command could take for a flag', async () => {
+    const { send, ran } = await served({});
+    expect(await send('POST', '/api/watcher/resume', { repo: '--help/x' })).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['repo'] } },
+    ]);
+    expect(ran).toEqual([]);
+  });
+});
+
+const runOf = (runId: string, pr: number) => ({
+  runId,
+  repo: 'acme/site',
+  issue: null,
+  pr,
+  risk: 'elevated',
+  step: null,
+  gates: {},
+});
+
+describe('the runs of a task', () => {
+  const START = '2026-12-11T09:00:00.000Z';
+  const LIST_SINCE = `cedarloom run list --since ${START} --json`;
+
+  it('task runs route: answers the runs of the task the query names', async () => {
+    const show = 'cedarloom run show r-71 --json';
+    const state = { runId: 'r-71', startedAt: '2026-12-11T09:02:00.000Z', steps: [], verdicts: [], artifacts: [] };
+    const { send, ran } = await served({
+      [LIST_SINCE]: JSON.stringify({ runs: [runOf('r-71', 71), runOf('r-72', 72)], unreadable: [] }),
+      [show]: JSON.stringify({ state, events: [] }),
+    });
+    expect(await send('GET', `/api/task-runs?repo=acme/site&pr=71&start=${START}`)).toEqual([
+      200,
+      { runs: [state], findings: [] },
+    ]);
+    expect(ran).toEqual([LIST_SINCE, show]);
+  });
+
+  it('task runs route: answers no runs, and runs nothing, for a query that names no issue or pull request or an empty span', async () => {
+    const { send, ran } = await served({});
+    const none = [`repo=acme/site&start=${START}`, `repo=acme/site&pr=71&start=${START}&end=2026-12-11T08:00:00.000Z`];
+    const answers = await Promise.all(none.map((query) => send('GET', `/api/task-runs?${query}`)));
+    expect(answers).toEqual(none.map(() => [200, { runs: [], findings: [] }]));
+    expect(ran).toEqual([]);
+  });
+
+  it('task runs route: runs nothing for a query that a command could take for a flag', async () => {
+    const { send, ran } = await served({});
+    const queries = [
+      `repo=--help/x&pr=71&start=${START}`,
+      `repo=acme/site&pr=0&start=${START}`,
+      `repo=acme/site&pr=--json&start=${START}`,
+      'repo=acme/site&pr=71&start=--json',
+      `repo=acme/site&pr=71&start=${START}&end=7d`,
+    ];
+    const answers = await Promise.all(queries.map(async (query) => (await send('GET', `/api/task-runs?${query}`))[0]));
+    expect(answers).toEqual(queries.map(() => 400));
+    expect(ran).toEqual([]);
+  });
+});
+
+describe('the watcher reads', () => {
+  it('reads the watched repositories with cedarloom watch list and answers whether each is paused', async () => {
+    const { send, ran } = await served({ [LIST]: watching(true) });
+    expect(await send('GET', '/api/watcher/repos')).toEqual([200, watched(true)]);
+    expect(ran).toEqual([LIST]);
+  });
+
+  it('answers the path of a watched clone only where it is the top of a working tree', async () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-clones-')));
+    onTestFinished(() => rmSync(base, { recursive: true, force: true }));
+    const docs = join(base, 'docs');
+    mkdirSync(join(docs, '.git'), { recursive: true });
+    mkdirSync(join(docs, 'site'));
+    const listed = {
+      repos: [
+        { repo: 'acme/docs', paused: false, merge: true, clone: docs, cloned: true },
+        { repo: 'acme/site', paused: false, merge: true, clone: join(docs, 'site'), cloned: true },
+        { repo: 'acme/off', paused: true, merge: true, clone: docs, cloned: false },
+      ],
+    };
+    const { send } = await served({ [LIST]: JSON.stringify(listed) });
+    expect(await send('GET', '/api/watcher/repos')).toEqual([
+      200,
+      {
+        repos: [
+          { repo: 'acme/docs', paused: false, clone: docs },
+          { repo: 'acme/site', paused: false, clone: null },
+          { repo: 'acme/off', paused: true, clone: null },
+        ],
+        findings: [],
+      },
+    ]);
+  });
+
+  it('answers 502 for a status that exits 1 and still reads the log lines and the workers', async () => {
+    const { send } = await served({
+      'cedarloom status': '',
+      'cedarloom logs -n 20': 'polled acme/site\n',
+      'cedarloom list': 'no workers\n',
+    });
+    expect(await send('GET', '/api/watcher')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: 'cedarloom status', exitCode: 1, message: null } },
+    ]);
+    expect(await send('GET', '/api/watcher/logs')).toEqual([200, { output: 'polled acme/site\n' }]);
+    expect(await send('GET', '/api/watcher/list')).toEqual([200, { output: 'no workers\n' }]);
+  });
+});
+
+describe('the job cap route', () => {
+  it('job cap route: runs cedarloom cap only with the session token, a task and a number, x2 or unlimited', async () => {
+    const { send, ran, post } = await served({
+      'cedarloom cap acme/site#12 x2': 'acme/site#12: usage cap of tokens 4000000\n',
+    });
+    expect(await send('POST', '/api/watcher/cap', { task: 'acme/site#12', value: 'x2' })).toEqual([
+      200,
+      { output: 'acme/site#12: usage cap of tokens 4000000\n' },
+    ]);
+    const body = { task: 'acme/site#12', value: 'x2' };
+    expect(await post('/api/watcher/cap', body, { host: HOST })).toEqual([401, { code: 'session.cookie', params: {} }]);
+    expect(await post('/api/watcher/cap', body, { host: HOST, cookie: 'cedarloom_session_0=secret-1' })).toEqual([
+      403,
+      { code: 'session.csrf', params: {} },
+    ]);
+    const values = [0, -1, 1.5, 1e12, '4000000', 'x3', '--help', null];
+    expect(
+      await Promise.all(values.map((value) => send('POST', '/api/watcher/cap', { task: 'acme/site#12', value }))),
+    ).toEqual(values.map(() => [400, { code: 'api.bad-fields', params: { issues: ['value'] } }]));
+    const tasks = ['acme/site', '--help/x#1', 'acme/site#0', 'acme/site#12 x2'];
+    expect(await Promise.all(tasks.map((task) => send('POST', '/api/watcher/cap', { task, value: 'x2' })))).toEqual(
+      tasks.map(() => [400, { code: 'api.bad-fields', params: { issues: ['task'] } }]),
+    );
+    expect(ran).toEqual(['cedarloom cap acme/site#12 x2']);
+  });
+});
+
+describe('the proposal routes', () => {
+  const ID = '3f9a1c0b7d2e';
+  const FILE = `cedarloom proposals file ${ID} --json`;
+  const DISMISS = `cedarloom proposals dismiss ${ID} --json`;
+
+  it('proposal routes: file and dismiss run only with the session and CSRF value and a proposal id', async () => {
+    const { send, ran, post } = await served({
+      [FILE]: JSON.stringify({ id: ID, repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
+      [DISMISS]: JSON.stringify({ id: ID, status: 'dismissed' }),
+    });
+    expect(await send('POST', '/api/proposals/file', { id: ID })).toEqual([
+      200,
+      { id: ID, repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' },
+    ]);
+    expect(await send('POST', '/api/proposals/dismiss', { id: ID })).toEqual([200, { id: ID, status: 'dismissed' }]);
+    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
+    const routes = ['/api/proposals/file', '/api/proposals/dismiss'];
+    const guarded = await Promise.all(
+      routes.flatMap((route) => [post(route, { id: ID }, { host: HOST }), post(route, { id: ID }, cookie)]),
+    );
+    expect(guarded).toEqual(
+      routes.flatMap(() => [
+        [401, { code: 'session.cookie', params: {} }],
+        [403, { code: 'session.csrf', params: {} }],
+      ]),
+    );
+    const ids = ['--status', '3F9A1C0B7D2E', '3f9a1c0b7d2', '3f9a1c0b7d2e0', '../3f9a1c0b7d', 7, null];
+    const sent = await Promise.all(routes.flatMap((route) => ids.map((id) => send('POST', route, { id }))));
+    expect(sent).toEqual(sent.map(() => [400, { code: 'api.bad-fields', params: { issues: ['id'] } }]));
+    expect(ran).toEqual([FILE, DISMISS]);
+  });
+
+  it('proposal routes: a refused file answers what cedarloom said', async () => {
+    const { send } = await served({ [FILE]: '' });
+    const [status, body] = await send('POST', '/api/proposals/file', { id: ID });
+    expect([status, body.code]).toEqual([502, 'command.failed']);
+  });
+});
+
+const ARTIFACT_RUN = '1c968edc-c2d6-4511-a2ff-6b5f32c70743';
+const recorded = (id: string, name: string) => ({ id, name, kind: 'result', bytes: 10, step: 'build' });
+const ARTIFACT_SHOWN = JSON.stringify({
+  state: {
+    runId: ARTIFACT_RUN,
+    startedAt: '2026-12-11T09:02:00.000Z',
+    steps: [],
+    verdicts: [],
+    artifacts: [
+      recorded('art-png', 'shot.png'),
+      recorded('art-text', 'notes.md'),
+      recorded('art-svg', 'shot.svg'),
+      recorded('art-fake', 'fake.png'),
+    ],
+  },
+  events: [],
+});
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+const artifact = (id: string) => `cedarloom run artifact ${ARTIFACT_RUN} ${id}`;
+// The reply of the artifact route to a download of `text` named `name`.
+const download = (name: string, text: string) => [
+  200,
+  'application/octet-stream',
+  'nosniff',
+  `attachment; filename*=UTF-8''${name}`,
+  Buffer.from(text),
+];
+
+describe('the artifact route', () => {
+  it('artifact headers: answers with the content type of the checked kind and nosniff, and an attachment otherwise', async () => {
+    const { raw } = await served({
+      [`cedarloom run show ${ARTIFACT_RUN} --json`]: ARTIFACT_SHOWN,
+      [artifact('art-png')]: PNG.toString('latin1'),
+      [artifact('art-text')]: '<script>alert(1)</script>\n',
+      [artifact('art-svg')]: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+      [artifact('art-fake')]: '<script>alert(1)</script>',
+    });
+    const read = async (id: string) => {
+      const { statusCode, headers, rawPayload } = await raw(`/api/artifact?run=${ARTIFACT_RUN}&id=${id}`);
+      return [
+        statusCode,
+        headers['content-type'],
+        headers['x-content-type-options'],
+        headers['content-disposition'] ?? null,
+        rawPayload,
+      ];
+    };
+    expect(await Promise.all(['art-png', 'art-text', 'art-svg', 'art-fake'].map(read))).toEqual([
+      [200, 'image/png', 'nosniff', null, PNG],
+      [200, 'text/plain; charset=utf-8', 'nosniff', null, Buffer.from('<script>alert(1)</script>\n')],
+      download('shot.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
+      download('fake.png', '<script>alert(1)</script>'),
+    ]);
+  });
+
+  it('refuses an id the run did not record and a run or id that is not a plain name, and runs no artifact command', async () => {
+    const { raw, ran } = await served({ [`cedarloom run show ${ARTIFACT_RUN} --json`]: ARTIFACT_SHOWN });
+    const unknown = await raw(`/api/artifact?run=${ARTIFACT_RUN}&id=art-none`);
+    expect([unknown.statusCode, unknown.json()]).toEqual([
+      404,
+      { code: 'artifact.unknown', params: { run: ARTIFACT_RUN, id: 'art-none' } },
+    ]);
+    const flags = await Promise.all(
+      [
+        `run=--help&id=art-png`,
+        `run=${ARTIFACT_RUN}&id=--json`,
+        `run=${ARTIFACT_RUN}&id=../x`,
+        `run=${ARTIFACT_RUN}`,
+      ].map((query) => raw(`/api/artifact?${query}`)),
+    );
+    expect(flags.map(({ statusCode }) => statusCode)).toEqual([400, 400, 400, 400]);
+    expect(ran.filter((line) => line.startsWith('cedarloom run artifact'))).toEqual([]);
+  });
+});
+
+describe('the gate route', () => {
+  const HEAD = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
+  const APPROVE = `cedarloom gate approve acme/app#14 --head ${HEAD} --json`;
+  const REJECT = `cedarloom gate reject acme/app#14 --head ${HEAD} --json`;
+  const BODY = { repo: 'acme/app', pr: 14, head: HEAD, decision: 'approve' };
+
+  it("gate route guard: runs only with the session and CSRF value, with the row's head as --head", async () => {
+    const decided = (decision: string) => JSON.stringify({ task: 'acme/app#14', pr: 14, head: HEAD, decision });
+    const { send, post, ran } = await served({ [APPROVE]: decided('approved'), [REJECT]: decided('rejected') });
+    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
+    expect(await Promise.all([post('/api/gate', BODY, { host: HOST }), post('/api/gate', BODY, cookie)])).toEqual([
+      [401, { code: 'session.cookie', params: {} }],
+      [403, { code: 'session.csrf', params: {} }],
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('POST', '/api/gate', BODY)).toEqual([
+      200,
+      { task: 'acme/app#14', pr: 14, head: HEAD, decision: 'approved' },
+    ]);
+    expect(await send('POST', '/api/gate', { ...BODY, decision: 'reject' })).toEqual([
+      200,
+      { task: 'acme/app#14', pr: 14, head: HEAD, decision: 'rejected' },
+    ]);
+    const heads = ['--json', HEAD.slice(0, 7), HEAD.toUpperCase(), `${HEAD} --reason x`, null];
+    expect(await Promise.all(heads.map((head) => send('POST', '/api/gate', { ...BODY, head })))).toEqual(
+      heads.map(() => [400, { code: 'api.bad-fields', params: { issues: ['head'] } }]),
+    );
+    const decisions = ['merge', '--help', 'approved'];
+    expect(await Promise.all(decisions.map((decision) => send('POST', '/api/gate', { ...BODY, decision })))).toEqual(
+      decisions.map(() => [400, { code: 'api.bad-fields', params: { issues: ['decision'] } }]),
+    );
+    expect(ran).toEqual([APPROVE, REJECT]);
+  });
+});
+
+describe('the cost route', () => {
+  it('reads the cost of the window the query names, and runs nothing for another window', async () => {
+    const { send, ran } = await served({
+      'cedarloom measures --json --since 7d --by day': '[]',
+      'cedarloom measures --json --since 7d --rows': '[]',
+      'cedarloom tasks --json': '[]',
+    });
+    expect(await send('GET', '/api/cost?since=7d&by=day')).toEqual([
+      200,
+      { periods: [], rows: [], tasks: [], repos: [] },
+    ]);
+    expect(await send('GET', '/api/cost?since=--help&by=day')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['since'] } },
+    ]);
+    expect(ran).toEqual([
+      'cedarloom measures --json --since 7d --by day',
+      'cedarloom measures --json --since 7d --rows',
+      'cedarloom tasks --json',
+    ]);
+  });
+});
+
+// The measures of a window as both `--by day` and the window alone print them, so Cost and Flow read the same lines.
+const HOURS = { claimToPr: 1, prToOwner: 1, ownerToMerge: 1, claimToMerge: 1 };
+const measuresOf = (since: string, until: string) => ({
+  tokensPerMerge: 1,
+  tokensPerMergeByAgent: {},
+  merges: 1,
+  firstTryRate: 1,
+  ownerStops: 0,
+  heldStarts: 0,
+  heldByReason: {},
+  medianHours: HOURS,
+  ownerTouchesPerMerge: 0,
+  reverts: 0,
+  runs: { tasks: 1, withOwner: 0 },
+  window: { since, until },
+});
+const PERIODS = [
+  measuresOf('2026-12-07T00:00:00.000Z', '2026-12-08T00:00:00.000Z'),
+  measuresOf('2026-12-08T00:00:00.000Z', '2026-12-09T00:00:00.000Z'),
+];
+const ROWS = ['acme/site', 'acme/app', 'acme/site'].map((repo) => ({
+  repo,
+  issue: 1,
+  pr: null,
+  job: 'build',
+  kind: 'build',
+  agent: null,
+  start: '2026-12-07T09:00:00.000Z',
+  end: '2026-12-07T10:00:00.000Z',
+  outcome: null,
+  tokens: 1,
+  taskOutcome: null,
+  taskScore: null,
+}));
+const PHASES = {
+  queued: null,
+  claimed: null,
+  build: null,
+  push: null,
+  ci: [],
+  review: [],
+  fix: [],
+  owner: [],
+  merge: null,
+};
+const taskOf = (issue: number, outcome: string | null, end: string | null) => ({
+  repo: 'acme/site',
+  issue,
+  pr: null,
+  outcome,
+  start: '2026-12-01T00:00:00.000Z',
+  end,
+  phases: PHASES,
+  counts: QUIET_COUNTS,
+  jobs: [],
+  score: null,
+  shares: { time: {}, tokens: null },
+  waits: NO_WAITS,
+});
+// Before the window, at its start, inside it, at its end and running: the second and third ended in it.
+const TASKS = [
+  taskOf(1, 'merged', '2026-12-06T23:59:59.000Z'),
+  taskOf(2, 'merged', '2026-12-07T00:00:00.000Z'),
+  taskOf(3, 'failed', '2026-12-08T23:59:59.000Z'),
+  taskOf(4, 'merged', '2026-12-09T00:00:00.000Z'),
+  taskOf(5, null, null),
+];
+
+describe('the payload of the cost and flow routes', () => {
+  it('Cost answers only the tasks that ended in its window and distinct repositories, and Flow distinct repositories', async () => {
+    const { send } = await served({
+      'cedarloom measures --json --since 7d --by day': JSON.stringify(PERIODS),
+      'cedarloom measures --json --since 7d --rows': JSON.stringify(ROWS),
+      'cedarloom measures --json --since 7d': JSON.stringify(
+        measuresOf('2026-12-07T00:00:00.000Z', '2026-12-09T00:00:00.000Z'),
+      ),
+      'cedarloom tasks --json': JSON.stringify(TASKS),
+    });
+    const [, cost] = await send('GET', '/api/cost?since=7d&by=day');
+    expect([cost.tasks.map(({ issue }: { issue: number }) => issue), cost.repos]).toEqual([
+      [2, 3],
+      ['acme/site', 'acme/app'],
+    ]);
+    const [, flow] = await send('GET', '/api/flow?since=7d');
+    expect(flow.repos).toEqual(['acme/site', 'acme/app']);
+  });
+});
+
+describe('the scope of the cost and flow routes', () => {
+  it('passes one repository or several owners as flags, and runs nothing for a name a command could take for a flag', async () => {
+    const { send, ran } = await served({
+      'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
+      'cedarloom measures --json --since 7d --by day --owner acme --owner beta': '[]',
+      'cedarloom measures --json --since 7d --rows': '[]',
+      'cedarloom tasks --json': '[]',
+    });
+    const empty = { periods: [], rows: [], tasks: [], repos: [] };
+    expect(await send('GET', '/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, empty]);
+    expect(await send('GET', '/api/cost?since=7d&by=day&owner=acme&owner=beta')).toEqual([200, empty]);
+    expect(await send('GET', '/api/flow?since=7d&repo=--help/x')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['repo'] } },
+    ]);
+    expect(ran.filter((line) => line.includes('--by day'))).toEqual([
+      'cedarloom measures --json --since 7d --by day --repo acme/site',
+      'cedarloom measures --json --since 7d --by day --owner acme --owner beta',
+    ]);
+  });
+});
+
+describe('the flow route', () => {
+  it('passes a window of the flow to cedarloom as --since, and runs nothing for another', async () => {
+    const { send, ran } = await served({});
+    expect(await send('GET', '/api/flow?since=1y')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['since'] } },
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('GET', '/api/flow?since=30d')).toEqual([
+      503,
+      { code: 'command.missing', params: { command: 'cedarloom' } },
+    ]);
+    expect(ran).toContain('cedarloom measures --json --since 30d');
+  });
+});
+
+describe('the kaizen routes', () => {
+  it('kaizen scores: reads the scores and the ranked causes of the window the query names, and runs nothing for another', async () => {
+    const scores = {
+      window: { since: '2026-12-07T00:00:00.000Z', until: '2026-12-14T00:00:00.000Z' },
+      tokens: {
+        judge: { input: 0, output: 0, cacheWrite: 0, unread: 0 },
+        kaizen: { input: 0, output: 0, cacheWrite: 0, unread: 0 },
+      },
+      scorers: [{ scorer: 'efficiency', days: [{ day: '2026-12-08', graded: 2, passed: 1 }] }],
+      failed: [],
+    };
+    const ranked = { window: scores.window, causes: [], counts: { open: 2, closed: 1 } };
+    const { send, ran } = await served({
+      'cedarloom scores --json --since 90d': JSON.stringify(scores),
+      'cedarloom scores --json --since 7d --repo acme/app --owner beta': JSON.stringify(scores),
+      'cedarloom improvements --json --since 7d': JSON.stringify(ranked),
+    });
+    expect(await send('GET', '/api/scores?since=1y')).toEqual(refused('since'));
+    expect(await send('GET', '/api/scores?since=7d&repo=bad')).toEqual(refused('repo'));
+    expect(await send('GET', '/api/improvements')).toEqual(refused('since'));
+    expect(ran).toEqual([]);
+    expect(await send('GET', '/api/scores?since=90d')).toEqual([200, scores]);
+    expect(await send('GET', '/api/scores?since=7d&repo=acme/app&owner=beta')).toEqual([200, scores]);
+    expect(await send('GET', '/api/improvements?since=7d')).toEqual([200, ranked]);
+  });
+
+  it('score confirmation: estimates a task without grading, grades only on POST, and refuses a bad task ref', async () => {
+    const dryRun = 'cedarloom score acme/site#7 --dry-run --json';
+    const grade = 'cedarloom score acme/site#7';
+    const estimate = {
+      task: 'acme/site#7',
+      jobs: [{ job: 'acme-site-7-1', scorers: ['efficiency'], tokens: 14_200 }],
+      tokens: 14_200,
+    };
+    const { send, ran } = await served({
+      [dryRun]: JSON.stringify(estimate),
+      [grade]: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n',
+    });
+    expect(await send('GET', '/api/score/estimate?task=--help%2Fx%231')).toEqual(refused('task'));
+    expect(await send('POST', '/api/score', { task: '--help/x#1' })).toEqual(refused('task'));
+    expect(ran).toEqual([]);
+    expect(await send('GET', '/api/score/estimate?task=acme%2Fsite%237')).toEqual([200, estimate]);
+    expect(ran).toEqual([dryRun]);
+    expect(await send('POST', '/api/score', { task: 'acme/site#7' })).toEqual([
+      200,
+      { output: 'acme-site-7-1: efficiency efficient (1, passed): Clean.\n' },
+    ]);
+    expect(ran).toEqual([dryRun, grade]);
+  });
+});
+
+describe('the mishaps route', () => {
+  it('kaizen mishaps: answers the causes of cedarloom mishaps, and 502 for a log of another schema version', async () => {
+    const log = {
+      schema_version: 1,
+      causes: [
+        {
+          slug: 'flaky-test',
+          kind: 'failure',
+          status: 'new',
+          status_date: null,
+          places: [{ date: '2026-12-01', repo: 'acme/app' }],
+        },
+      ],
+    };
+    const { send } = await served({
+      'cedarloom mishaps --json': [JSON.stringify(log), JSON.stringify({ ...log, schema_version: 2 })],
+      'cedarloom capabilities --json': '{"version": "0.47.0", "contract": {"major": 1, "minor": 2}}',
+    });
+    expect(await send('GET', '/api/mishaps')).toEqual([200, log]);
+    expect(await send('GET', '/api/mishaps')).toEqual([
+      502,
+      {
+        code: 'command.shape',
+        params: {
+          command: 'cedarloom mishaps --json',
+          program: 'cedarloom',
+          field: '$.schema_version',
+          version: '0.47.0',
+          app: '0.9.0',
+        },
+      },
+    ]);
+  });
+});
+
+describe('the log route', () => {
+  it('reads the log lines of the window and level the query names, and runs nothing for another level', async () => {
+    const line = { time: '2026-12-14T14:30:03.183Z', level: 'error', ref: null, text: 'started' };
+    const { send, ran } = await served({
+      'cedarloom logs --json --since 6h --level warn -n 5001': JSON.stringify({
+        file: '/state/watcher.log',
+        lines: [line],
+      }),
+    });
+    expect(await send('GET', '/api/logs?since=6h&level=fatal')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['level'] } },
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('GET', '/api/logs?since=6h&level=warn')).toEqual([200, { lines: [line], cut: false }]);
+  });
+});
+
+describe('the queue move', () => {
+  it('moves an entry to the bottom with cedarloom queue move, then answers the queue', async () => {
+    const queue = { starts: [], unreached: ['acme/docs#3', 'acme/site#14'] };
+    const { send, ran } = await served({
+      'cedarloom queue move acme/docs#3 999999': '1. acme/site#14\n2. acme/docs#3\n',
+      'cedarloom queue --json': JSON.stringify(queue),
+    });
+    expect(await send('POST', '/api/queue/move', { issue: 'acme/docs#3', to: 'bottom' })).toEqual([
+      200,
+      { ...queue, findings: [] },
+    ]);
+    expect(ran).toEqual(['cedarloom queue move acme/docs#3 999999', 'cedarloom queue --json']);
+  });
+
+  it.each([
+    [{ issue: '--help', to: 'top' }, 'issue'],
+    [{ issue: 'acme/site#0', to: 'top' }, 'issue'],
+    [{ issue: 'acme/site#1 & calc', to: 'top' }, 'issue'],
+    [{ issue: 'acme/site#1', to: 'up' }, 'to'],
+  ])('runs nothing for the move %j', async (payload, field) => {
+    const { send, ran } = await served({});
+    expect(await send('POST', '/api/queue/move', payload)).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: [field] } },
+    ]);
+    expect(ran).toEqual([]);
+  });
+});
+
+describe('the usage report', () => {
+  it('reads the window cedarloom report covers, and answers it again at once while a fresh read runs', async () => {
+    const data = {
+      scan: { since: null, usage: [], calls: [], tokens: [] },
+      mishaps: { causes: [] },
+      tasks: [],
+      held: [],
+    };
+    const line = 'cedarloom report --json --since 30d';
+    const answers: Record<string, string | Promise<string>> = { [line]: JSON.stringify(data) };
+    const { get, ran, later } = await served(answers);
+    const none = { sessions: [], tokens: [], calls: [], tasks: [], held: [], mishaps: [] };
+    expect(await get('/api/report?since=30d')).toEqual([200, none, undefined, undefined]);
+    answers[line] = new Promise<string>(() => undefined);
+    later(61_000);
+    expect(await get('/api/report?since=30d')).toEqual([200, none, '61', undefined]);
+    expect(ran).toEqual([line, line]);
+  });
+});
+
+// The answer to a request whose `field` the route's schema refuses.
+const refused = (field: string) => [400, { code: 'api.bad-fields', params: { issues: [field] } }];
+
+describe('the bench routes', () => {
+  it('reads the runs of bench.jsonl in the state folder', async () => {
+    const tokens = { input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3, cache_read_input_tokens: 4 };
+    const configuration = { agent: 'claude', model: 'opus', variant: 'full' };
+    const run = {
+      at: '2026-12-12T10:00:00.000Z',
+      suite: 'default',
+      task: 'acme/site#7',
+      configuration,
+      run: 1,
+      solved: true,
+      capped: false,
+      timedOut: false,
+      error: null,
+      tokens,
+      wallMs: 60_000,
+    };
+    const { send } = await served({}, { [BENCH]: `\n${JSON.stringify(run)}` });
+    expect(await send('GET', '/api/bench')).toEqual([200, { runs: [{ ...run, repo: 'acme/site' }], findings: [] }]);
+  });
+
+  it('adds the task of an issue to a suite of a scope with cedarloom bench add in the clone of its repository, and runs nothing for an issue or suite a command could take for a flag', async () => {
+    const add = 'cedarloom bench add acme/app#7 --suite smoke --scope project';
+    const { send, ran, folders } = await served({ [add]: 'added acme/app#7\n', ...IN_APP });
+    const body = { issue: 'acme/app#7', suite: 'smoke', scope: 'project' };
+    expect(await send('POST', '/api/bench/add', body)).toEqual([200, { output: 'added acme/app#7\n' }]);
+    expect(await send('POST', '/api/bench/add', { ...body, issue: '--help/x#1' })).toEqual(refused('issue'));
+    expect(await send('POST', '/api/bench/add', { ...body, suite: '--help' })).toEqual(refused('suite'));
+    expect(await send('POST', '/api/bench/add', { ...body, scope: 'local' })).toEqual(refused('scope'));
+    expect([ran, folders]).toEqual([[LIST, add], [APP_CLONE]]);
+  });
+
+  it('refuses a project suite of an issue whose repository has no watched clone, and runs no bench add', async () => {
+    const { send, ran } = await served(IN_APP);
+    expect(await send('POST', '/api/bench/add', { issue: 'acme/site#7', suite: 'smoke', scope: 'project' })).toEqual([
+      409,
+      { code: 'config.scope', params: { key: 'bench', scope: 'project', reason: 'no_repo', layer: null } },
+    ]);
+    expect(ran).toEqual([LIST]);
+  });
+});
+
+describe('the bench form reads', () => {
+  it('bench suites: names the suite and scope of each suite file cedarloom bench list --json reads, only the user ones for a repository without a clone', async () => {
+    const suite = { configurations: [], tasks: [], tokenCap: 2_000_000 };
+    const listed = [
+      { scope: 'user', file: '/home/owner/.config/cedarloom/bench/default.json', name: 'default', ...suite },
+      { scope: 'project', file: '/home/owner/src/site/.cedarloom/bench/ui.json', name: 'ui', ...suite },
+    ];
+    const { send } = await served({ 'cedarloom bench list --json': JSON.stringify(listed), ...IN_APP });
+    expect(await send('GET', '/api/bench/suites?repo=acme/app')).toEqual([
+      200,
+      {
+        suites: [
+          { name: 'default', scope: 'user' },
+          { name: 'ui', scope: 'project' },
+        ],
+        findings: [],
+      },
+    ]);
+    expect(await send('GET', '/api/bench/suites?repo=acme/site')).toEqual([
+      200,
+      { suites: [{ name: 'default', scope: 'user' }], findings: [] },
+    ]);
+  });
+
+  it('bench candidate: gives the file, kind, size, checks and reason of cedarloom bench add --dry-run --json, and refuses a suite a command could take for a flag', async () => {
+    const dryRun = 'cedarloom bench add acme/site#7 --suite default --scope user --dry-run --json';
+    const task = { title: 'acme/site#7', successCriteria: ['pnpm run build'], tags: ['size:S', 'kind:fix'] };
+    const file = '/home/owner/.config/cedarloom/bench/default.json';
+    const { send, ran } = await served({ [dryRun]: JSON.stringify({ file, task, reason: null }), ...IN_APP });
+    const query = 'issue=acme%2Fsite%237&scope=user';
+    expect(await send('GET', `/api/bench/candidate?${query}&suite=default`)).toEqual([
+      200,
+      { file, kind: 'fix', size: 'S', checks: ['pnpm run build'], reason: null },
+    ]);
+    expect(await send('GET', `/api/bench/candidate?${query}&suite=-x`)).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['suite'] } },
+    ]);
+    expect(ran).toEqual([LIST, dryRun]);
+  });
+});
+
+const SET = 'cedarloom config set --scope user features.bench true';
+const SHOW = 'cedarloom config show --json';
+const SCHEMA = 'cedarloom config schema --json';
+// The config schema, which marks the guard as affecting security.
+const schemaOf = JSON.stringify({ properties: { features: { properties: { guard: { 'x-effect': ['security'] } } } } });
+const USER = '/home/me/.config/cedarloom/cedarloom.json';
+// What config show prints of the user config, the repository here and the features: bench on or off in a layer, scores and
+// the guard on by default, and nightly, a feature the app knows nothing of.
+const shownFeatures = (bench: boolean, layer: string, repo: string | null = 'acme/app') =>
+  JSON.stringify({
+    files: { user: USER },
+    featureDetails: {
+      guard: { value: true, default: true, layer: 'default', model: false },
+      scores: { value: true, default: true, layer: 'default', model: false },
+      bench: { value: bench, default: false, layer, model: true },
+      nightly: { value: false, default: false, layer: 'default', model: true },
+    },
+    repo,
+  });
+// The features as the app answers them for shownFeatures: without a clone, with no repository.
+const answered = (bench: boolean, layer: string, repo: string | null = null) => ({
+  user: USER,
+  repo,
+  features: {
+    guard: { on: true, default: true, layer: 'default', model: false, effects: ['security'] },
+    scores: { on: true, default: true, layer: 'default', model: false, effects: [] },
+    bench: { on: bench, default: false, layer, model: true, effects: [] },
+    nightly: { on: false, default: false, layer: 'default', model: true, effects: [] },
+  },
+});
+
+describe('the feature routes', () => {
+  it('features list: each feature switch with its state, default, the layer that set it, its model use and its effects from the schema', async () => {
+    const { send } = await served({ [SCHEMA]: schemaOf, [SHOW]: shownFeatures(false, 'default') });
+    expect(await send('GET', '/api/features')).toEqual([200, answered(false, 'default')]);
+  });
+
+  it('turns a feature on with config set in the user scope, wakes the watcher, then answers the features', async () => {
+    const { send, ran } = await served({
+      [SCHEMA]: schemaOf,
+      [SHOW]: [shownFeatures(false, 'default'), shownFeatures(true, 'user')],
+      [SET]: 'written\n',
+      'cedarloom poll': 'watcher: polled\n',
+    });
+    expect(await send('POST', '/api/features/switch', { feature: 'bench', scope: 'user', on: true })).toEqual([
+      200,
+      { ...answered(true, 'user'), findings: [] },
+    ]);
+    expect(ran).toEqual([SHOW, SCHEMA, SET, 'cedarloom poll', SHOW, SCHEMA]);
+  });
+
+  it.each(['scores', 'guard'])(
+    'feature toggle: turns %s off with config set false in the chosen scope',
+    async (feature) => {
+      const off = `cedarloom config set --scope user features.${feature} false`;
+      const { send, ran } = await served({
+        [SCHEMA]: schemaOf,
+        [SHOW]: shownFeatures(false, 'default'),
+        [off]: 'written\n',
+        'cedarloom poll': 'watcher: polled\n',
+      });
+      expect((await send('POST', '/api/features/switch', { feature, scope: 'user', on: false }))[0]).toBe(200);
+      expect(ran).toEqual([SHOW, SCHEMA, off, 'cedarloom poll', SHOW, SCHEMA]);
+    },
+  );
+
+  const stopped = Promise.reject(Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM' }));
+  // Handled here too, as a change awaits it only once its request arrives.
+  stopped.catch(() => undefined);
+  it.each([
+    ['exits 1', '', { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1, message: null } }],
+    ['is stopped at its timeout', stopped, { code: 'command.stopped', params: { command: 'cedarloom poll' } }],
+  ])('answers the features after a change it wrote, with a warning when the wake %s', async (_, poll, finding) => {
+    const { send } = await served({
+      [SCHEMA]: schemaOf,
+      [SHOW]: [shownFeatures(false, 'default'), shownFeatures(true, 'user')],
+      [SET]: 'written\n',
+      'cedarloom poll': poll,
+    });
+    expect(await send('POST', '/api/features/switch', { feature: 'bench', scope: 'user', on: true })).toEqual([
+      200,
+      { ...answered(true, 'user'), findings: [{ ...finding, severity: 'warning' }] },
+    ]);
+  });
+});
+
+describe('the scope picker of a feature change', () => {
+  it('scope picker: turns a feature on with config set in the chosen scope', async () => {
+    const local = 'cedarloom config set --scope local features.bench true';
+    const { send, ran } = await served({
+      [SCHEMA]: schemaOf,
+      [SHOW]: [shownFeatures(false, 'local'), shownFeatures(true, 'local')],
+      [local]: 'written\n',
+      'cedarloom poll': 'watcher: polled\n',
+      ...IN_APP,
+    });
+    const switched = { feature: 'bench', scope: 'local', on: true };
+    expect(await send('POST', '/api/features/switch?clone=acme/app', switched)).toEqual([
+      200,
+      { ...answered(true, 'local', 'acme/app'), findings: [] },
+    ]);
+    expect(ran).toEqual([LIST, SHOW, SCHEMA, local, 'cedarloom poll', SHOW, SCHEMA]);
+  });
+
+  it.each([
+    { feature: 'bench', on: true, scope: 'project', layer: 'default', repo: 'acme/app', reason: 'spends' },
+    { feature: 'scores', on: false, scope: 'project', layer: 'default', repo: 'acme/app', reason: 'on_only' },
+    { feature: 'bench', on: true, scope: 'user', layer: 'local', repo: 'acme/app', reason: 'overridden' },
+    { feature: 'bench', on: true, scope: 'local', layer: 'default', repo: null, reason: 'no_repo' },
+  ])(
+    'scope picker: answers 409 and runs no config set to switch $feature to $on in the $scope scope where bench is set by $layer',
+    async ({ feature, on, scope, layer, repo, reason }) => {
+      const { send, ran } = await served({ [SCHEMA]: schemaOf, [SHOW]: shownFeatures(false, layer, repo), ...IN_APP });
+      const set = feature === 'bench' ? layer : 'default';
+      expect(await send('POST', '/api/features/switch?clone=acme/app', { feature, scope, on })).toEqual([
+        409,
+        { code: 'config.scope', params: { key: `features.${feature}`, scope, reason, layer: set } },
+      ]);
+      expect(ran).toEqual([LIST, SHOW, SCHEMA]);
+    },
+  );
+});
+
+describe('the refused feature changes', () => {
+  it('answers 409 with the reason config set printed when its loader refuses the change, and runs nothing after it', async () => {
+    const reason = 'not written: the loader refuses the result:\nfeatures.bench: not allowed here';
+    const { send, ran } = await served({
+      [SCHEMA]: schemaOf,
+      [SHOW]: shownFeatures(false, 'default'),
+      [SET]: { exitCode: 1, stdout: '', stderr: `${reason}\n` },
+    });
+    expect(await send('POST', '/api/features/switch', { feature: 'bench', scope: 'user', on: true })).toEqual([
+      409,
+      { code: 'config.refused', params: { key: 'features.bench', reason } },
+    ]);
+    expect(ran).toEqual([SHOW, SCHEMA, SET]);
+  });
+});
+
+describe('the features config show does not list', () => {
+  it.each(['judge', 'constructor'])(
+    'feature toggle: refuses %s, a feature config show does not list, and runs no config set',
+    async (feature) => {
+      const { send, ran } = await served({ [SCHEMA]: schemaOf, [SHOW]: shownFeatures(false, 'default') });
+      expect(await send('POST', '/api/features/switch', { feature, scope: 'user', on: true })).toEqual([
+        409,
+        { code: 'config.feature', params: { key: `features.${feature}` } },
+      ]);
+      expect(ran).toEqual([SHOW, SCHEMA]);
+    },
+  );
+});
+
+describe('the fields of a feature change', () => {
+  it.each([
+    [{ feature: 'bench --scope project', scope: 'user', on: true }, 'feature'],
+    [{ feature: 'Bench', scope: 'user', on: true }, 'feature'],
+    [{ scope: 'user', on: true }, 'feature'],
+    [{ feature: 'bench', scope: '--help', on: true }, 'scope'],
+    [{ feature: 'bench', scope: 'default', on: true }, 'scope'],
+    [{ feature: 'bench', on: true }, 'scope'],
+    [{ feature: 'bench', scope: 'user', on: 'true' }, 'on'],
+    [{ feature: 'bench', scope: 'user' }, 'on'],
+  ])(
+    'runs nothing for a feature that is no switch name, a scope config set does not take or no boolean: %j',
+    async (payload, field) => {
+      const { send, ran } = await served({});
+      expect(await send('POST', '/api/features/switch', payload)).toEqual([
+        400,
+        { code: 'api.bad-fields', params: { issues: [field] } },
+      ]);
+      expect(ran).toEqual([]);
+    },
+  );
+});
+
+describe('the usage route', () => {
+  it('answers GET /api/usage with each reading of the 24 hours before the last one, each once', async () => {
+    const window = { pct: 40, resetsAt: null };
+    const reading = (readAt: string, pct: number) =>
+      JSON.stringify({
+        agents: [
+          {
+            agent: 'claude',
+            readAt,
+            accounts: [
+              { account: 2, fiveHour: { ...window, pct }, sevenDay: window, lines: { fiveHour: 95, weekly: 95 } },
+            ],
+          },
+        ],
+      });
+    const { send } = await served({
+      'cedarloom usage --json': [
+        reading('2026-12-13T09:00:00.000Z', 10),
+        reading('2026-12-14T08:00:00.000Z', 20),
+        reading('2026-12-14T08:00:00.000Z', 20),
+        reading('2026-12-14T10:00:00.000Z', 30),
+      ],
+    });
+    await send('GET', '/api/usage');
+    await send('GET', '/api/usage');
+    await send('GET', '/api/usage');
+    const [status, body] = await send('GET', '/api/usage');
+    expect(status).toBe(200);
+    expect(body.past).toEqual([
+      { agent: 'claude', at: '2026-12-14T08:00:00.000Z', fiveHour: [{ account: 2, pct: 20 }] },
+      { agent: 'claude', at: '2026-12-14T10:00:00.000Z', fiveHour: [{ account: 2, pct: 30 }] },
+    ]);
+    expect(body.agents[0].accounts[0].fiveHour).toEqual({ pct: 30, resetsAt: null });
+  });
+});
+
+const resourceSnapshot = (at: string, usedBytes: number, past: unknown[] = []) =>
+  JSON.stringify({
+    at,
+    machine: {
+      totalBytes: 1000,
+      usedBytes,
+      compressedBytes: Math.round(usedBytes / 3),
+      freeBytes: 1000 - usedBytes,
+      pressure: 'normal',
+      load: 1,
+      cores: 4,
+    },
+    holds: null,
+    total: { rssBytes: 100, cpuPercent: 10, processes: 2 },
+    components: [{ id: 'app', rssBytes: 100, cpuPercent: 10, processes: 2 }],
+    past,
+  });
+
+describe('the resources route', () => {
+  it('resources history line keeps server readings across polls when the watcher stops recording', async () => {
+    const { send } = await served({
+      'cedarloom resources --json': [resourceSnapshot('2026-12-15T10:00:00.000Z', 400)],
+      'cedarloom resources --json --since 24h': [
+        resourceSnapshot('2026-12-15T10:15:00.000Z', 450, [
+          {
+            at: '2026-12-15T08:00:00.000Z',
+            machine: { usedBytes: 350, compressedBytes: 100, freeBytes: 90, pressure: 'normal' },
+            components: { app: { rssBytes: 90, cpuPercent: 8 } },
+          },
+        ]),
+      ],
+    });
+    expect((await send('GET', '/api/resources'))[0]).toBe(200);
+    const [status, body] = await send('GET', '/api/resources/past');
+    expect(status).toBe(200);
+    expect(
+      body.past.map(({ at, machine: { usedBytes } }: { at: string; machine: { usedBytes: number } }) => [
+        at,
+        usedBytes,
+      ]),
+    ).toEqual([
+      ['2026-12-15T08:00:00.000Z', 350],
+      ['2026-12-15T10:00:00.000Z', 400],
+      ['2026-12-15T10:15:00.000Z', 450],
+    ]);
+  });
+});
+
+// cedarloom's config schema as config schema --json prints it, and what config show prints of the files and layers.
+const SETTINGS_SCHEMA = readFileSync(
+  new URL('../../use-cases/src/fixtures/config-schema.json', import.meta.url),
+  'utf8',
+);
+const PROJECT = '/work/acme/app/cedarloom.json';
+const shownFiles = (files: object) => JSON.stringify({ files, repo: 'acme/app', sources: { merge: 'user' } });
+const NTFY = 'https://ntfy.example/secret-topic';
+const configs = {
+  [USER]: JSON.stringify({
+    merge: false,
+    notify: { ntfy: NTFY },
+    watch: { repos: { 'acme/site.github.io': { priority: 'high' } } },
+    repos: { 'Acme/App': { daysKept: 14 }, 'other/repo': { daysKept: 3 } },
+  }),
+  [PROJECT]: JSON.stringify({ merge: true }),
+};
+const settingsAnswers = (files: object = { user: USER, project: PROJECT }) => ({
+  [SCHEMA]: SETTINGS_SCHEMA,
+  [SHOW]: shownFiles(files),
+});
+
+describe('config routes', () => {
+  it('runs in the clone of the watched repository clone names, in the home folder without one, and refuses another', async () => {
+    const { send, folders } = await served({ ...settingsAnswers(), ...IN_APP }, configs);
+    expect((await send('GET', '/api/settings'))[0]).toBe(200);
+    expect((await send('GET', '/api/settings?clone=ACME/app'))[0]).toBe(200);
+    expect(await send('GET', '/api/agents?clone=acme/site')).toEqual([
+      404,
+      { code: 'project.clone-unknown', params: { clone: 'acme/site' } },
+    ]);
+    expect(folders).toEqual([APP_CLONE]);
+  });
+
+  it('compares the config in the clone clone names, and in the home folder without one', async () => {
+    const { send, folders } = await served({ 'cedarloom config compare': '{"rows":[]}', ...IN_APP });
+    expect(await send('GET', '/api/config?clone=acme/app')).toEqual([200, { rows: [] }]);
+    expect(await send('GET', '/api/config')).toEqual([200, { rows: [] }]);
+    expect(folders).toEqual([APP_CLONE]);
+  });
+
+  it('offers only the user scope without a clone, though the home folder is a repository, and writes no other', async () => {
+    const { send, ran } = await served(settingsAnswers(), configs);
+    expect((await send('GET', '/api/settings'))[1].repo).toBeNull();
+    expect(await send('POST', '/api/settings', { path: ['merge'], scope: 'project', value: false })).toEqual([
+      409,
+      { code: 'config.scope', params: { key: 'merge', scope: 'project', reason: 'no_repo', layer: null } },
+    ]);
+    expect(ran).toEqual([SCHEMA, SHOW]);
+  });
+});
+
+describe('settings apply', () => {
+  it('reads each scope from the files config show names, the local scope as the user config entry of the repository, without secrets', async () => {
+    const { send } = await served({ ...settingsAnswers(), ...IN_APP }, configs);
+    const [status, body] = await send('GET', '/api/settings?clone=acme/app');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      values: {
+        user: { merge: false, watch: { repos: { 'acme/site.github.io': { priority: 'high' } } } },
+        local: { daysKept: 14 },
+        project: { merge: true },
+      },
+      hidden: { user: ['notify.ntfy'], local: [], project: [] },
+      sources: { merge: 'user' },
+      repo: 'acme/app',
+    });
+    expect(Object.keys(body.values.user)).toEqual(['merge', 'watch']);
+    expect(JSON.stringify(body)).not.toContain(NTFY);
+  });
+
+  it('reads a config file config show does not name as an empty scope', async () => {
+    const { send } = await served(settingsAnswers({ user: USER }), configs);
+    expect((await send('GET', '/api/settings'))[1].values.project).toEqual({});
+  });
+
+  it.each([
+    [
+      { path: ['rules', 'extra'], scope: 'user', value: 'true' },
+      'cedarloom config set --scope user rules.extra "true"',
+    ],
+    [{ path: ['daysKept'], scope: 'local', value: null }, 'cedarloom config set --scope local daysKept null'],
+    [{ path: ['merge'], scope: 'project', value: false }, 'cedarloom config set --scope project merge false'],
+    [
+      { path: ['watch', 'repos', 'acme/site.github.io', 'priority'], scope: 'user', value: 'low' },
+      'cedarloom config set --scope user watch.repos.acme/site.github.io.priority "low"',
+    ],
+  ])('sets %j with config set and its value as JSON, then answers the settings read again', async (payload, line) => {
+    const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
+    const [status, body] = await send('POST', '/api/settings?clone=acme/app', payload);
+    expect([status, body.hidden.user]).toEqual([200, ['notify.ntfy']]);
+    expect(JSON.stringify(body)).not.toContain(NTFY);
+    expect(ran).toEqual([LIST, SCHEMA, SHOW, line, SCHEMA, SHOW]);
+  });
+});
+
+describe('config set null and scope', () => {
+  it.each([
+    [
+      { path: ['grades', 'claude', 'frontier'], scope: 'user', value: null },
+      'cedarloom config set --scope user grades.claude.frontier null',
+    ],
+    [
+      { path: ['models', 'light'], scope: 'local', value: null },
+      'cedarloom config set --scope local models.light null',
+    ],
+    [
+      { path: ['models', 'review'], scope: 'project', value: null },
+      'cedarloom config set --scope project models.review null',
+    ],
+    [
+      { path: ['features', 'guard'], scope: 'project', value: null },
+      'cedarloom config set --scope project features.guard null',
+    ],
+  ])('POST /api/settings forwards %j through %s in the clone', async (payload, line) => {
+    const { send, ran } = await served({ ...settingsAnswers(), ...IN_APP, [line]: 'written\n' }, configs);
+    const [status] = await send('POST', '/api/settings?clone=acme/app', payload);
+    expect(status).toBe(200);
+    expect(ran).toEqual([LIST, SCHEMA, SHOW, line, SCHEMA, SHOW]);
+  });
+});
+
+describe('settings apply refusals', () => {
+  it('answers 409 with the reason config set printed when it refuses, and reads nothing after it', async () => {
+    const line = 'cedarloom config set --scope user watch.logDays 0';
+    const reason = 'not written: watch.logDays: must be at least 1';
+    const { send, ran } = await served(
+      { ...settingsAnswers(), [line]: { exitCode: 1, stdout: '', stderr: `${reason}\n` } },
+      configs,
+    );
+    expect(await send('POST', '/api/settings', { path: ['watch', 'logDays'], scope: 'user', value: 0 })).toEqual([
+      409,
+      { code: 'config.refused', params: { key: 'watch.logDays', reason } },
+    ]);
+    expect(ran).toEqual([SCHEMA, SHOW, line]);
+  });
+
+  it.each([
+    [['features', 'guard'], 'user'],
+    [['repos', 'other/repo', 'daysKept'], 'user'],
+    [['watch', 'repos', 'acme/new', 'priority'], 'user'],
+  ])('answers 409 and runs no config set for %j, which is no field of the %s scope', async (path, scope) => {
+    const { send, ran } = await served(settingsAnswers(), configs);
+    expect(await send('POST', '/api/settings', { path, scope, value: false })).toEqual([
+      409,
+      { code: 'setting.unknown', params: { key: path.join('.') } },
+    ]);
+    expect(ran).toEqual([SCHEMA, SHOW]);
+  });
+
+  it.each([
+    { path: [], scope: 'user', value: 1 },
+    { path: ['merge'], scope: 'default', value: true },
+    { path: ['merge'], scope: 'user' },
+  ])('runs nothing for a body that is no setting change: %j', async (payload) => {
+    const { send, ran } = await served(settingsAnswers(), configs);
+    expect((await send('POST', '/api/settings', payload))[0]).toBe(400);
+    expect(ran).toEqual([]);
+  });
+
+  it('refuses a value longer than a setting takes with 409 and runs nothing', async () => {
+    const { send, ran } = await served(settingsAnswers(), configs);
+    const payload = { path: ['rules', 'extra'], scope: 'user', value: 'x'.repeat(8191) };
+    expect(await send('POST', '/api/settings', payload)).toEqual([
+      409,
+      { code: 'setting.size', params: { key: 'rules.extra', max: 8192 } },
+    ]);
+    expect(ran).toEqual([]);
+  });
+});
+
+describe('agents edit routes', () => {
+  const show = readFileSync(new URL('../../use-cases/src/fixtures/config-show.json', import.meta.url), 'utf8');
+
+  it('agents role edit: POST /api/agents/role writes through cedarloom config set and answers the updated setup', async () => {
+    const value = JSON.stringify([{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }]);
+    const line = `cedarloom config set --scope user models.build ${value}`;
+    const { send, ran } = await served({ [SHOW]: show, [line]: 'written\n' });
+    const [status, body] = await send('POST', '/api/agents/role', {
+      role: 'build',
+      scope: 'user',
+      candidates: [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }],
+    });
+    expect(status).toBe(200);
+    expect(body.repo).toBeNull();
+    expect(ran).toEqual([SHOW, line, SHOW]);
+  });
+
+  it('agents schedule edit: POST /api/agents/schedule writes enabled and time.at and refuses unknown runs with 409', async () => {
+    const enabledLine = 'cedarloom config set --scope local schedules.runs.maintain.enabled false';
+    const timeLine = 'cedarloom config set --scope local schedules.runs.maintain.time.at "Wed 07:15"';
+    const { send, ran } = await served({
+      [SHOW]: show,
+      [enabledLine]: 'written\n',
+      [timeLine]: 'written\n',
+      ...IN_APP,
+    });
+    const [status] = await send('POST', '/api/agents/schedule?clone=acme/app', {
+      run: 'maintain',
+      scope: 'local',
+      enabled: false,
+      at: 'Wed 07:15',
+    });
+    expect(status).toBe(200);
+    expect(ran).toEqual([LIST, SHOW, enabledLine, timeLine, SHOW]);
+
+    const [refusedStatus, refusedBody] = await send('POST', '/api/agents/schedule', {
+      run: 'unknown',
+      scope: 'user',
+      enabled: false,
+    });
+    expect([refusedStatus, refusedBody]).toEqual([
+      409,
+      { code: 'setting.unknown', params: { key: 'schedules.runs.unknown' } },
+    ]);
+  });
+});
+
+describe('POST /api/fix', () => {
+  it('runs an allowlisted cedarloom fix command and returns its output', async () => {
+    const { send, ran } = await served({ 'cedarloom update': 'updated to 0.42.0\n' });
+    expect(await send('POST', '/api/fix', { kind: 'update' })).toEqual([200, { output: 'updated to 0.42.0\n' }]);
+    expect(ran).toEqual(['cedarloom update']);
+  });
+
+  it('forgets the remembered watcher status after a successful watcher-stop or watcher-start', async () => {
+    const { get, send } = await served({
+      'cedarloom status': ['running\n', 'stopped\n', 'running again\n'],
+      'cedarloom stop': 'watcher: stopped\n',
+      'cedarloom start': 'watcher: started\n',
+    });
+    expect(await get('/api/watcher')).toEqual([200, { output: 'running\n' }, undefined, undefined]);
+    expect(await send('POST', '/api/fix', { kind: 'watcher-stop' })).toEqual([200, { output: 'watcher: stopped\n' }]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'stopped\n' }, undefined, undefined]);
+    expect(await send('POST', '/api/fix', { kind: 'watcher-start' })).toEqual([200, { output: 'watcher: started\n' }]);
+    expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, undefined, undefined]);
+  });
+
+  it('rejects unknown fix kinds or flag-like config values with 400 and runs nothing', async () => {
+    const { send, ran } = await served({});
+    expect((await send('POST', '/api/fix', { kind: 'merge' }))[0]).toBe(400);
+    expect((await send('POST', '/api/fix', { kind: 'config-set', key: '--bad', value: 'true' }))[0]).toBe(400);
+    expect(ran).toEqual([]);
+  });
+});
+
+describe('the extension routes', () => {
+  it('refuse an id or view the manifest rules refuse before any command runs, and an unapproved extension before ext run', async () => {
+    const views = [{ name: 'notes', kind: 'list', command: 'notes' }];
+    const listed = [{ id: 'standup', version: '0.2.0', approved: false, views, actions: [], settings: [] }];
+    const { get, ran } = await served({ 'cedarloom ext list --json': JSON.stringify(listed) });
+    expect((await get('/api/extensions/--help/views/notes')).slice(0, 2)).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['id'] } },
+    ]);
+    expect(ran).toEqual([]);
+    expect((await get('/api/extensions/standup/views/notes')).slice(0, 2)).toEqual([
+      409,
+      { code: 'extension.unapproved', params: { id: 'standup' } },
+    ]);
+    expect(ran).toEqual(['cedarloom ext list --json']);
+  });
+});
+
+describe('extension action asks first', () => {
+  it('runs an action only with the confirmation in its body, and only one the extension declares', async () => {
+    const actions = [{ name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' }];
+    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
+    const run = 'cedarloom ext run cswap switch-next --json';
+    const { send, ran } = await served({
+      'cedarloom ext list --json': JSON.stringify(listed),
+      [run]: JSON.stringify({ active: 2 }),
+    });
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['confirm'] } },
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
+      404,
+      { code: 'extension.action-unknown', params: { id: 'cswap', action: 'login' } },
+    ]);
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', { confirm: true })).toEqual([
+      200,
+      { output: '{\n  "active": 2\n}' },
+    ]);
+    expect(ran).toEqual(['cedarloom ext list --json', 'cedarloom ext list --json', run]);
+  });
+});
+
+describe('extension row action', () => {
+  it('runs a confirmed row action with its row key and its input as JSON arguments of ext run', async () => {
+    const percent = { type: 'number', minimum: 0, maximum: 100 };
+    const actions = [
+      { name: 'use', description: 'Use this account.', view: 'accounts', row: 'Account' },
+      { name: 'set-limit', description: 'Set its 5-hour limit.', view: 'accounts', row: 'Account', input: percent },
+    ];
+    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
+    const use = 'cedarloom ext run cswap use --row "2" --json';
+    const set = 'cedarloom ext run cswap set-limit --row "2" --input 85.5 --json';
+    const { send, ran } = await served({
+      'cedarloom ext list --json': JSON.stringify(listed),
+      [use]: JSON.stringify({ active: '2' }),
+      [set]: JSON.stringify({ limit: 85.5 }),
+    });
+    expect(await send('POST', '/api/extensions/cswap/actions/use', { confirm: true, row: '2' })).toEqual([
+      200,
+      { output: '{\n  "active": "2"\n}' },
+    ]);
+    expect(
+      await send('POST', '/api/extensions/cswap/actions/set-limit', { confirm: true, row: '2', input: 85.5 }),
+    ).toEqual([200, { output: '{\n  "limit": 85.5\n}' }]);
+    expect(ran).toEqual(['cedarloom ext list --json', use, 'cedarloom ext list --json', set]);
+  });
+
+  it('refuses a row and input longer than the app passes with 409 and runs nothing', async () => {
+    const { send, ran } = await served({});
+    const payload = { confirm: true, row: '2', input: 'x'.repeat(8187) };
+    expect(await send('POST', '/api/extensions/cswap/actions/set-limit', payload)).toEqual([
+      409,
+      { code: 'extension.action-size', params: { id: 'cswap', action: 'set-limit', max: 8192 } },
+    ]);
+    expect(ran).toEqual([]);
+  });
+});
+
+describe('extension settings form', () => {
+  it('saves a value through ext set as one JSON argument and answers with the settings after it', async () => {
+    const percent = { type: 'number', minimum: 0, maximum: 100 };
+    const schema = { type: 'object', patternProperties: { '^[1-9][0-9]*$': percent }, additionalProperties: false };
+    // A boolean subschema, valid JSON Schema, which the setting controls do not read.
+    const flags = { name: 'flags', description: 'Flags.', schema: { type: 'object', properties: { on: true } } };
+    const listed = (value: object) => [
+      {
+        id: 'cswap',
+        version: '1.0.0',
+        approved: true,
+        views: [],
+        actions: [],
+        settings: [{ name: 'account-thresholds', description: 'Limits.', schema, value }, flags],
+      },
+    ];
+    const set = 'cedarloom ext set cswap account-thresholds {"2":85,"4":75}';
+    const { send, ran } = await served({
+      'cedarloom ext list --json': [JSON.stringify(listed({ 2: 85 })), JSON.stringify(listed({ 2: 85, 4: 75 }))],
+      [set]: 'cswap: account-thresholds set\n',
+    });
+    const value = { 2: 85, 4: 75 };
+    expect(await send('POST', '/api/extensions/cswap/settings/account-thresholds', { value })).toEqual([
+      200,
+      listed(value),
+    ]);
+    expect(ran).toEqual(['cedarloom ext list --json', set, 'cedarloom ext list --json']);
+  });
+});
+
+const PLUGIN_CATALOG = [
+  {
+    id: 'changelog',
+    repository: 'https://github.com/CedarLoom/cedarloom-changelog.git',
+    commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b',
+    description: 'Release notes.',
+  },
+];
+const PLUGIN_BASE = {
+  version: '0.1.0',
+  commit: '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b',
+  views: [],
+  actions: [],
+  settings: [],
+};
+const pluginRow = (id: string, approved: boolean, catalog: 'match' | 'unlisted', source: string) => ({
+  ...PLUGIN_BASE,
+  id,
+  source,
+  approved,
+  catalog,
+});
+
+describe('plugins page install routes', () => {
+  it('serves the catalog and installs approved and URL extensions', async () => {
+    const url = 'https://github.com/acme/cedarloom-notes.git';
+    const standup = pluginRow('standup', false, 'unlisted', 'https://github.com/acme/cedarloom-standup.git');
+    const addedPending = pluginRow('changelog', false, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
+    const added = pluginRow('changelog', true, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
+    const notesUnapproved = pluginRow('notes', false, 'unlisted', url);
+    const notesApproved = pluginRow('notes', true, 'unlisted', url);
+    const { get, send } = await served({
+      'cedarloom ext list --catalog --json': JSON.stringify(PLUGIN_CATALOG),
+      'cedarloom ext list --json': [
+        JSON.stringify([standup]),
+        JSON.stringify([standup, addedPending]),
+        JSON.stringify([standup, added]),
+        JSON.stringify([standup, added]),
+        JSON.stringify([standup, added, notesUnapproved]),
+        JSON.stringify([standup, added, notesApproved]),
+      ],
+      'cedarloom ext add changelog': 'added\n',
+      'cedarloom ext approve changelog --yes': 'Approved changelog.\n',
+      [`cedarloom ext add ${url}`]: 'added\n',
+      'cedarloom ext approve notes --confirm notes': 'Approved notes.\n',
+    });
+
+    expect((await get('/api/extensions/catalog')).slice(0, 2)).toEqual([200, PLUGIN_CATALOG]);
+    expect(await send('POST', '/api/extensions/install-approved', { id: 'changelog' })).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['confirm'] } },
+    ]);
+    expect(await send('POST', '/api/extensions/install-approved', { id: 'changelog', confirm: true })).toEqual([
+      200,
+      [standup, added],
+    ]);
+    expect(await send('POST', '/api/extensions/install-url', { url: 'http://bad.test/a.git', id: 'notes' })).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['url'] } },
+    ]);
+    expect(await send('POST', '/api/extensions/install-url', { url, id: 'notes' })).toEqual([
+      200,
+      [standup, added, notesApproved],
+    ]);
+  });
+});
+
+describe('plugins page manage routes', () => {
+  it('approves, updates and removes installed extensions', async () => {
+    const standup = pluginRow('standup', false, 'unlisted', 'https://github.com/acme/cedarloom-standup.git');
+    const changelog = pluginRow('changelog', true, 'match', 'https://github.com/CedarLoom/cedarloom-changelog.git');
+    const both = JSON.stringify([standup, changelog]);
+    const { send } = await served({
+      'cedarloom ext list --json': [...Array.from({ length: 6 }, () => both), JSON.stringify([changelog])],
+      'cedarloom ext approve standup --confirm standup': 'Approved standup.\n',
+      'cedarloom ext update changelog': 'updated\n',
+      'cedarloom ext remove standup': 'removed\n',
+    });
+
+    expect(await send('POST', '/api/extensions/standup/approve', { confirm: true })).toEqual([
+      409,
+      { code: 'extension.confirm-id', params: { id: 'standup' } },
+    ]);
+    expect(await send('POST', '/api/extensions/standup/approve', { confirm: 'standup' })).toEqual([
+      200,
+      [standup, changelog],
+    ]);
+    expect(await send('POST', '/api/extensions/changelog/update', { confirm: true })).toEqual([
+      200,
+      [standup, changelog],
+    ]);
+    expect(await send('POST', '/api/extensions/standup/remove', { confirm: true })).toEqual([200, [changelog]]);
+    expect(await send('POST', '/api/extensions/changelog/update', {})).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['confirm'] } },
+    ]);
+  });
+});
+
+describe('plugins page concurrency', () => {
+  it('serializes concurrent extension install-url requests so each sees only its own addition', async () => {
+    const first = Promise.withResolvers<string>();
+    const urlA = 'https://github.com/acme/alpha.git';
+    const urlB = 'https://github.com/acme/beta.git';
+    const alpha = pluginRow('alpha', false, 'unlisted', urlA);
+    const alphaApproved = pluginRow('alpha', true, 'unlisted', urlA);
+    const beta = pluginRow('beta', false, 'unlisted', urlB);
+    const betaApproved = pluginRow('beta', true, 'unlisted', urlB);
+    const { send } = await served({
+      'cedarloom ext list --json': [
+        JSON.stringify([]),
+        JSON.stringify([alpha]),
+        JSON.stringify([alphaApproved]),
+        JSON.stringify([alphaApproved]),
+        JSON.stringify([alphaApproved, beta]),
+        JSON.stringify([alphaApproved, betaApproved]),
+      ],
+      [`cedarloom ext add ${urlA}`]: first.promise,
+      'cedarloom ext approve alpha --confirm alpha': 'Approved alpha.\n',
+      [`cedarloom ext add ${urlB}`]: 'added beta\n',
+      'cedarloom ext approve beta --confirm beta': 'Approved beta.\n',
+    });
+    const reqA = send('POST', '/api/extensions/install-url', { url: urlA, id: 'alpha' });
+    const reqB = send('POST', '/api/extensions/install-url', { url: urlB, id: 'beta' });
+    first.resolve('added alpha\n');
+    expect(await Promise.all([reqA, reqB])).toEqual([
+      [200, [alphaApproved]],
+      [200, [alphaApproved, betaApproved]],
+    ]);
+  });
+});

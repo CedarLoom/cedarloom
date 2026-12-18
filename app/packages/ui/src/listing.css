@@ -1,0 +1,29 @@
+/* Sortable header button in Listing tables. */
+.listing-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.listing-sort:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+  border-radius: var(--cl-radius-sm);
+}
+
+.listing-sort svg {
+  flex: none;
+  color: var(--cl-ink-2);
+}
+
+@media (max-width: 48em), (pointer: coarse) {
+  .listing-sort {
+    min-height: var(--cl-size-target-coarse);
+  }
+}

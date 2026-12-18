@@ -1,0 +1,1081 @@
+// Generated from en.po by `pnpm --filter @cedarloom/ui run messages`; do not edit.
+
+/**
+ * The message ids of namespace ui.
+ * @public a catalog lists every id, whether its package reads the list or not.
+ */
+export const MESSAGE_IDS = [
+  'ui.again',
+  'ui.agents.add-agent',
+  'ui.agents.agent',
+  'ui.agents.command-reviewer',
+  'ui.agents.day',
+  'ui.agents.day-group',
+  'ui.agents.effort',
+  'ui.agents.enabled',
+  'ui.agents.intro',
+  'ui.agents.layer',
+  'ui.agents.merges',
+  'ui.agents.model',
+  'ui.agents.move-down',
+  'ui.agents.move-up',
+  'ui.agents.order-hint',
+  'ui.agents.remove-agent',
+  'ui.agents.reset',
+  'ui.agents.role-saved',
+  'ui.agents.schedule-saved',
+  'ui.agents.schedules-off',
+  'ui.agents.scopes',
+  'ui.agents.section',
+  'ui.agents.state',
+  'ui.agents.time',
+  'ui.agents.verifier',
+  'ui.artifacts.download',
+  'ui.artifacts.open',
+  'ui.artifacts.size',
+  'ui.attention.check',
+  'ui.attention.choices',
+  'ui.attention.details',
+  'ui.attention.group',
+  'ui.attention.pill',
+  'ui.attention.problem',
+  'ui.attention.problem-icon',
+  'ui.bench.add',
+  'ui.bench.axis',
+  'ui.bench.card',
+  'ui.bench.cell',
+  'ui.bench.chart',
+  'ui.bench.checks',
+  'ui.bench.confirm',
+  'ui.bench.empty',
+  'ui.bench.file',
+  'ui.bench.filter',
+  'ui.bench.interval',
+  'ui.bench.legend',
+  'ui.bench.name-rule',
+  'ui.bench.new-name',
+  'ui.bench.new-suite',
+  'ui.bench.reason',
+  'ui.bench.scope',
+  'ui.bench.scope-option',
+  'ui.bench.section',
+  'ui.bench.suite',
+  'ui.bench.summary',
+  'ui.bench.tags',
+  'ui.bench.unranked',
+  'ui.bench.unseparated',
+  'ui.bench.value',
+  'ui.board.blocked',
+  'ui.board.blocked-by',
+  'ui.board.column',
+  'ui.board.columns',
+  'ui.board.count',
+  'ui.board.done-more',
+  'ui.board.follow-ups',
+  'ui.board.matrix.action',
+  'ui.board.matrix.all',
+  'ui.board.matrix.details',
+  'ui.board.matrix.empty-cell',
+  'ui.board.matrix.hint',
+  'ui.board.matrix.repo',
+  'ui.board.matrix.state',
+  'ui.board.matrix.table',
+  'ui.board.matrix.tasks',
+  'ui.board.needs-owner',
+  'ui.board.next',
+  'ui.board.next-label',
+  'ui.board.position',
+  'ui.board.size',
+  'ui.board.slots',
+  'ui.board.steps',
+  'ui.board.tokens',
+  'ui.board.tokens-meter',
+  'ui.board.unblocks',
+  'ui.bypass',
+  'ui.bypass.detail',
+  'ui.cap.choice',
+  'ui.cap.lift-ask',
+  'ui.cap.lift-confirm',
+  'ui.cap.open',
+  'ui.cap.open-task',
+  'ui.cap.tokens',
+  'ui.change.empty',
+  'ui.change.status',
+  'ui.changes.back',
+  'ui.changes.clones',
+  'ui.changes.docs',
+  'ui.changes.empty',
+  'ui.changes.no-clones',
+  'ui.chart.week',
+  'ui.checks',
+  'ui.choices.filter',
+  'ui.choices.level',
+  'ui.choices.link',
+  'ui.choices.none',
+  'ui.choices.risk',
+  'ui.choices.since',
+  'ui.cli.releases',
+  'ui.cli.report',
+  'ui.cli.update',
+  'ui.column',
+  'ui.config.actual',
+  'ui.config.agents',
+  'ui.config.change-line',
+  'ui.config.compare',
+  'ui.config.confirm-one',
+  'ui.config.intro',
+  'ui.config.saved',
+  'ui.config.set-all',
+  'ui.config.set-all-ask',
+  'ui.config.set-all-confirm',
+  'ui.config.set-all-done',
+  'ui.config.set-one',
+  'ui.config.set-one-label',
+  'ui.config.state',
+  'ui.config.suggested',
+  'ui.config.summary',
+  'ui.copy',
+  'ui.cost.by',
+  'ui.cost.chart',
+  'ui.cost.empty',
+  'ui.cost.filter',
+  'ui.cost.legend',
+  'ui.cost.section',
+  'ui.cost.since',
+  'ui.cost.tile',
+  'ui.details.back',
+  'ui.details.github',
+  'ui.details.held.back',
+  'ui.details.held.blockers',
+  'ui.details.held.none',
+  'ui.details.held.reason',
+  'ui.details.held.section',
+  'ui.details.mishap.back',
+  'ui.details.mishap.gone',
+  'ui.details.mishap.proposal',
+  'ui.details.mishap.section',
+  'ui.details.score.calls',
+  'ui.details.score.ci',
+  'ui.details.score.findings',
+  'ui.details.score.followups',
+  'ui.details.score.no-task',
+  'ui.details.score.note',
+  'ui.details.score.outcome',
+  'ui.details.score.part',
+  'ui.details.score.section',
+  'ui.details.score.status',
+  'ui.details.score.time',
+  'ui.details.score.time-clean',
+  'ui.details.score.tokens',
+  'ui.details.score.tokens-total',
+  'ui.details.score.waits',
+  'ui.details.tool.back',
+  'ui.details.tool.none',
+  'ui.details.tool.section',
+  'ui.details.tool.tile',
+  'ui.diff',
+  'ui.diff.withheld',
+  'ui.doctor.check',
+  'ui.doctor.plugin',
+  'ui.doctor.status',
+  'ui.empty',
+  'ui.extension.actions',
+  'ui.extension.ask',
+  'ui.extension.ask.label',
+  'ui.extension.ask.row',
+  'ui.extension.ask.row-label',
+  'ui.extension.empty',
+  'ui.extension.from',
+  'ui.extension.no-settings',
+  'ui.extension.row-action',
+  'ui.extension.run',
+  'ui.extension.saved',
+  'ui.extension.settings',
+  'ui.extension.unapproved',
+  'ui.extension.yes-no',
+  'ui.factory.filter',
+  'ui.factory.for',
+  'ui.factory.github',
+  'ui.factory.grid',
+  'ui.factory.legend',
+  'ui.factory.legend-item',
+  'ui.factory.live',
+  'ui.factory.open-details',
+  'ui.factory.queued-for',
+  'ui.factory.repos',
+  'ui.factory.scope-all',
+  'ui.factory.scope-repo',
+  'ui.factory.show',
+  'ui.factory.stat',
+  'ui.factory.state',
+  'ui.factory.stuck',
+  'ui.factory.summary',
+  'ui.factory.title',
+  'ui.feature.cancel',
+  'ui.feature.change',
+  'ui.feature.confirm',
+  'ui.feature.details',
+  'ui.feature.does',
+  'ui.feature.enable',
+  'ui.feature.off',
+  'ui.feature.on',
+  'ui.feature.scope',
+  'ui.feature.scopes',
+  'ui.feature.source',
+  'ui.filter',
+  'ui.filter.all',
+  'ui.filter.by',
+  'ui.filter.clear',
+  'ui.filter.count',
+  'ui.filter.hidden',
+  'ui.filter.most',
+  'ui.filter.narrowed',
+  'ui.filter.none',
+  'ui.filter.shown',
+  'ui.filter.unknown',
+  'ui.findings',
+  'ui.fix.cli',
+  'ui.fix.guide',
+  'ui.fix.owner',
+  'ui.flow.cause',
+  'ui.flow.from',
+  'ui.flow.section',
+  'ui.flow.tile',
+  'ui.flow.waits.totals',
+  'ui.gates.act',
+  'ui.gates.ask',
+  'ui.gates.confirm-title',
+  'ui.gates.decided',
+  'ui.gates.title',
+  'ui.health.cap',
+  'ui.health.checks',
+  'ui.health.folded',
+  'ui.health.meter',
+  'ui.health.none',
+  'ui.health.reason',
+  'ui.health.section',
+  'ui.health.tab',
+  'ui.home.before',
+  'ui.home.cap',
+  'ui.home.checks',
+  'ui.home.checks-more',
+  'ui.home.logs',
+  'ui.home.logs.all',
+  'ui.home.logs.none',
+  'ui.home.tile',
+  'ui.home.trend',
+  'ui.inbox.all',
+  'ui.inbox.close',
+  'ui.inbox.group',
+  'ui.inbox.groups',
+  'ui.inbox.keys',
+  'ui.inbox.none',
+  'ui.inbox.open',
+  'ui.inbox.owner',
+  'ui.inbox.proposals',
+  'ui.inbox.proposals-failed',
+  'ui.job.status',
+  'ui.kaizen.chart',
+  'ui.kaizen.dated',
+  'ui.kaizen.empty',
+  'ui.kaizen.issue',
+  'ui.kaizen.kind',
+  'ui.kaizen.local',
+  'ui.kaizen.section',
+  'ui.kaizen.status',
+  'ui.kaizen.tab',
+  'ui.kaizen.tile',
+  'ui.kaizen.tokens-parts',
+  'ui.kaizen.tokens-unread',
+  'ui.kept',
+  'ui.kept.failed',
+  'ui.loading',
+  'ui.logs.cut',
+  'ui.logs.filter',
+  'ui.logs.hours',
+  'ui.logs.level',
+  'ui.logs.levels',
+  'ui.logs.lines',
+  'ui.logs.none',
+  'ui.logs.since',
+  'ui.merge-state',
+  'ui.nav',
+  'ui.nav.close',
+  'ui.nav.group',
+  'ui.nav.open',
+  'ui.operation.kind',
+  'ui.operation.status',
+  'ui.overview.health',
+  'ui.overview.merged',
+  'ui.overview.never',
+  'ui.overview.section',
+  'ui.overview.watcher',
+  'ui.palette.action',
+  'ui.palette.back',
+  'ui.palette.close',
+  'ui.palette.empty',
+  'ui.palette.feature',
+  'ui.palette.fix-ask',
+  'ui.palette.group',
+  'ui.palette.hint',
+  'ui.palette.keywords',
+  'ui.palette.running',
+  'ui.palette.search',
+  'ui.palette.setting',
+  'ui.palette.shortcut',
+  'ui.palette.stop-ask',
+  'ui.palette.title',
+  'ui.palette.trigger',
+  'ui.plugins.approve',
+  'ui.plugins.approved.empty',
+  'ui.plugins.approved.lead',
+  'ui.plugins.confirm.button',
+  'ui.plugins.confirm.label',
+  'ui.plugins.confirm.prompt',
+  'ui.plugins.confirm.type-id',
+  'ui.plugins.done',
+  'ui.plugins.install',
+  'ui.plugins.installed-badge',
+  'ui.plugins.installed.empty',
+  'ui.plugins.installed.lead',
+  'ui.plugins.remove',
+  'ui.plugins.tab',
+  'ui.plugins.update',
+  'ui.plugins.url.id.hint',
+  'ui.plugins.url.id.invalid',
+  'ui.plugins.url.id.label',
+  'ui.plugins.url.install',
+  'ui.plugins.url.preview.empty',
+  'ui.plugins.url.repo.hint',
+  'ui.plugins.url.repo.invalid',
+  'ui.plugins.url.repo.label',
+  'ui.plugins.url.warning',
+  'ui.plugins.url.warning.label',
+  'ui.priority',
+  'ui.projects.empty',
+  'ui.projects.link',
+  'ui.proposals.act',
+  'ui.proposals.close',
+  'ui.proposals.close-dialog',
+  'ui.proposals.confirm',
+  'ui.proposals.confirm-title',
+  'ui.proposals.dismiss-ask',
+  'ui.proposals.dismissed',
+  'ui.proposals.empty',
+  'ui.proposals.field',
+  'ui.proposals.file-ask',
+  'ui.proposals.filed',
+  'ui.proposals.origin',
+  'ui.proposals.removal',
+  'ui.proposals.removal-note',
+  'ui.queue.all',
+  'ui.queue.empty',
+  'ui.queue.filter',
+  'ui.queue.later',
+  'ui.queue.move',
+  'ui.queue.move-label',
+  'ui.queue.moved',
+  'ui.queue.order',
+  'ui.queue.state',
+  'ui.queue.unreached',
+  'ui.reading',
+  'ui.repo.github',
+  'ui.resources.component',
+  'ui.resources.compressed',
+  'ui.resources.cores',
+  'ui.resources.disk-free',
+  'ui.resources.gate',
+  'ui.resources.gib',
+  'ui.resources.hold',
+  'ui.resources.idle',
+  'ui.resources.jobs',
+  'ui.resources.load',
+  'ui.resources.memory',
+  'ui.resources.no-past',
+  'ui.resources.of',
+  'ui.resources.part',
+  'ui.resources.pressure',
+  'ui.resources.ring',
+  'ui.resources.section',
+  'ui.resources.shared',
+  'ui.resources.started',
+  'ui.resources.tile',
+  'ui.resources.total',
+  'ui.resources.used',
+  'ui.resources.vm',
+  'ui.resources.watcher',
+  'ui.runs.freshness',
+  'ui.runs.step-status',
+  'ui.runs.verdict',
+  'ui.score.cancel',
+  'ui.score.confirm',
+  'ui.score.empty',
+  'ui.score.estimate',
+  'ui.score.job',
+  'ui.score.open',
+  'ui.score.session',
+  'ui.settings.all',
+  'ui.settings.area',
+  'ui.settings.ask',
+  'ui.settings.ask.label',
+  'ui.settings.clone',
+  'ui.settings.clone-none',
+  'ui.settings.confirm',
+  'ui.settings.confirm-off',
+  'ui.settings.confirm-off-action',
+  'ui.settings.decided',
+  'ui.settings.default',
+  'ui.settings.description',
+  'ui.settings.effect',
+  'ui.settings.held',
+  'ui.settings.intro',
+  'ui.settings.list-add',
+  'ui.settings.list-item',
+  'ui.settings.map-key',
+  'ui.settings.map-remove',
+  'ui.settings.map-value',
+  'ui.settings.model',
+  'ui.settings.no-matches',
+  'ui.settings.none',
+  'ui.settings.remove',
+  'ui.settings.role-grade',
+  'ui.settings.role-mode',
+  'ui.settings.role-mode-option',
+  'ui.settings.save',
+  'ui.settings.saved',
+  'ui.settings.scope-note',
+  'ui.settings.scope-short',
+  'ui.settings.scopes',
+  'ui.settings.search',
+  'ui.settings.search-placeholder',
+  'ui.settings.section-count',
+  'ui.settings.set-only',
+  'ui.settings.source',
+  'ui.settings.tab',
+  'ui.settings.unavailable',
+  'ui.shortcuts.command',
+  'ui.shortcuts.command-repo',
+  'ui.shortcuts.list',
+  'ui.shortcuts.local',
+  'ui.shortcuts.logs',
+  'ui.shortcuts.needs-owner',
+  'ui.shortcuts.none',
+  'ui.shortcuts.open-report',
+  'ui.shortcuts.report',
+  'ui.shortcuts.repos',
+  'ui.shortcuts.state',
+  'ui.shortcuts.watcher',
+  'ui.show-all',
+  'ui.sidebar.link',
+  'ui.skip',
+  'ui.start.started',
+  'ui.steps.empty',
+  'ui.steps.machine',
+  'ui.steps.script',
+  'ui.tasks.all',
+  'ui.tasks.back',
+  'ui.tasks.costs',
+  'ui.tasks.counted',
+  'ui.tasks.duration',
+  'ui.tasks.filter',
+  'ui.tasks.gone',
+  'ui.tasks.idle',
+  'ui.tasks.link',
+  'ui.tasks.none',
+  'ui.tasks.outcome',
+  'ui.tasks.period',
+  'ui.tasks.phase',
+  'ui.tasks.section',
+  'ui.tasks.slow',
+  'ui.tasks.sort',
+  'ui.tasks.summary',
+  'ui.tasks.tab',
+  'ui.tasks.tile',
+  'ui.tasks.trend',
+  'ui.theme',
+  'ui.tiles',
+  'ui.title',
+  'ui.top',
+  'ui.top.bell',
+  'ui.top.free',
+  'ui.top.usage',
+  'ui.top.watcher',
+  'ui.undo',
+  'ui.undo.apply',
+  'ui.undo.done',
+  'ui.undo.nothing',
+  'ui.undo.recorded',
+  'ui.undo.settle',
+  'ui.undo.settled',
+  'ui.unreachable',
+  'ui.uptime.band',
+  'ui.uptime.band.planned',
+  'ui.uptime.edge',
+  'ui.uptime.planned.heading',
+  'ui.uptime.planned.item',
+  'ui.uptime.reason',
+  'ui.uptime.state',
+  'ui.uptime.tile',
+  'ui.uptime.title',
+  'ui.usage.account',
+  'ui.usage.ago',
+  'ui.usage.calls-sort',
+  'ui.usage.chart',
+  'ui.usage.intro',
+  'ui.usage.line',
+  'ui.usage.meter',
+  'ui.usage.no-repo',
+  'ui.usage.none',
+  'ui.usage.resets',
+  'ui.usage.section',
+  'ui.usage.series',
+  'ui.usage.since',
+  'ui.usage.tag',
+  'ui.usage.tile',
+  'ui.usage.title',
+  'ui.usage.value',
+  'ui.usage.window',
+  'ui.view',
+  'ui.view.failed',
+  'ui.work',
+] as const;
+
+/**
+ * The ICU arguments of each message, by id: the parameter names of its code.
+ * @public a catalog lists every id's arguments, whether its package reads the map or not.
+ */
+export interface MessagePlaceholders {
+  'ui.again': never;
+  'ui.agents.add-agent': never;
+  'ui.agents.agent': never;
+  'ui.agents.command-reviewer': never;
+  'ui.agents.day': never;
+  'ui.agents.day-group': 'group';
+  'ui.agents.effort': never;
+  'ui.agents.enabled': never;
+  'ui.agents.intro': never;
+  'ui.agents.layer': 'layer';
+  'ui.agents.merges': 'count';
+  'ui.agents.model': never;
+  'ui.agents.move-down': never;
+  'ui.agents.move-up': never;
+  'ui.agents.order-hint': never;
+  'ui.agents.remove-agent': never;
+  'ui.agents.reset': never;
+  'ui.agents.role-saved': 'role' | 'scope';
+  'ui.agents.schedule-saved': 'run' | 'scope';
+  'ui.agents.schedules-off': never;
+  'ui.agents.scopes': never;
+  'ui.agents.section': 'section';
+  'ui.agents.state': 'state';
+  'ui.agents.time': never;
+  'ui.agents.verifier': never;
+  'ui.artifacts.download': 'name';
+  'ui.artifacts.open': never;
+  'ui.artifacts.size': 'amount' | 'unit';
+  'ui.attention.check': 'check';
+  'ui.attention.choices': never;
+  'ui.attention.details': never;
+  'ui.attention.group': 'kind';
+  'ui.attention.pill': 'pill';
+  'ui.attention.problem': 'code';
+  'ui.attention.problem-icon': never;
+  'ui.bench.add': never;
+  'ui.bench.axis': 'axis';
+  'ui.bench.card': 'card';
+  'ui.bench.cell': 'k' | 'part' | 'passAtK' | 'passHatK' | 'solved' | 'time' | 'tokens';
+  'ui.bench.chart': 'x' | 'y';
+  'ui.bench.checks': 'count';
+  'ui.bench.confirm': never;
+  'ui.bench.empty': never;
+  'ui.bench.file': 'file';
+  'ui.bench.filter': 'filter';
+  'ui.bench.interval': 'high' | 'low';
+  'ui.bench.legend': never;
+  'ui.bench.name-rule': never;
+  'ui.bench.new-name': never;
+  'ui.bench.new-suite': never;
+  'ui.bench.reason': 'reason';
+  'ui.bench.scope': never;
+  'ui.bench.scope-option': 'scope';
+  'ui.bench.section': 'section';
+  'ui.bench.suite': never;
+  'ui.bench.summary': 'runs' | 'tokens';
+  'ui.bench.tags': 'kind' | 'size';
+  'ui.bench.unranked': never;
+  'ui.bench.unseparated': 'difference' | 'first' | 'interval' | 'part' | 'second';
+  'ui.bench.value': 'card' | 'interval' | 'rate' | 'tokens';
+  'ui.board.blocked': 'count';
+  'ui.board.blocked-by': 'blocker';
+  'ui.board.column': 'column';
+  'ui.board.columns': never;
+  'ui.board.count': 'count';
+  'ui.board.done-more': 'count';
+  'ui.board.follow-ups': 'count';
+  'ui.board.matrix.action': 'state';
+  'ui.board.matrix.all': never;
+  'ui.board.matrix.details': never;
+  'ui.board.matrix.empty-cell': never;
+  'ui.board.matrix.hint': never;
+  'ui.board.matrix.repo': never;
+  'ui.board.matrix.state': 'state';
+  'ui.board.matrix.table': never;
+  'ui.board.matrix.tasks': 'count';
+  'ui.board.needs-owner': 'reason';
+  'ui.board.next': 'next';
+  'ui.board.next-label': never;
+  'ui.board.position': 'position';
+  'ui.board.size': 'size';
+  'ui.board.slots': 'max' | 'workers';
+  'ui.board.steps': 'count';
+  'ui.board.tokens': 'cap' | 'used';
+  'ui.board.tokens-meter': 'job';
+  'ui.board.unblocks': 'count';
+  'ui.bypass': never;
+  'ui.bypass.detail': never;
+  'ui.cap.choice': 'choice';
+  'ui.cap.lift-ask': 'task';
+  'ui.cap.lift-confirm': 'confirm';
+  'ui.cap.open': 'action';
+  'ui.cap.open-task': 'action' | 'task';
+  'ui.cap.tokens': never;
+  'ui.change.empty': never;
+  'ui.change.status': 'status';
+  'ui.changes.back': never;
+  'ui.changes.clones': never;
+  'ui.changes.docs': never;
+  'ui.changes.empty': never;
+  'ui.changes.no-clones': never;
+  'ui.chart.week': 'week';
+  'ui.checks': 'checks';
+  'ui.choices.filter': 'filter';
+  'ui.choices.level': 'level';
+  'ui.choices.link': never;
+  'ui.choices.none': never;
+  'ui.choices.risk': 'risk';
+  'ui.choices.since': 'since';
+  'ui.cli.releases': never;
+  'ui.cli.report': never;
+  'ui.cli.update': never;
+  'ui.column': 'column';
+  'ui.config.actual': 'value';
+  'ui.config.agents': never;
+  'ui.config.change-line': 'actual' | 'suggested';
+  'ui.config.compare': 'actual' | 'suggested';
+  'ui.config.confirm-one': 'key' | 'value';
+  'ui.config.intro': never;
+  'ui.config.saved': 'key' | 'value';
+  'ui.config.set-all': never;
+  'ui.config.set-all-ask': 'agent' | 'count';
+  'ui.config.set-all-confirm': 'count';
+  'ui.config.set-all-done': 'agent' | 'count';
+  'ui.config.set-one': never;
+  'ui.config.set-one-label': 'key';
+  'ui.config.state': 'state';
+  'ui.config.suggested': 'value';
+  'ui.config.summary': 'differs' | 'total';
+  'ui.copy': 'copied';
+  'ui.cost.by': 'by';
+  'ui.cost.chart': 'by';
+  'ui.cost.empty': 'count' | 'shown';
+  'ui.cost.filter': 'filter';
+  'ui.cost.legend': never;
+  'ui.cost.section': 'period' | 'section';
+  'ui.cost.since': 'since';
+  'ui.cost.tile': 'tile';
+  'ui.details.back': never;
+  'ui.details.github': never;
+  'ui.details.held.back': never;
+  'ui.details.held.blockers': never;
+  'ui.details.held.none': never;
+  'ui.details.held.reason': never;
+  'ui.details.held.section': 'section';
+  'ui.details.mishap.back': never;
+  'ui.details.mishap.gone': never;
+  'ui.details.mishap.proposal': 'reason' | 'runs' | 'score' | 'surface';
+  'ui.details.mishap.section': 'section';
+  'ui.details.score.calls': 'failed' | 'repeated';
+  'ui.details.score.ci': 'green' | 'red';
+  'ui.details.score.findings': 'blocking' | 'important' | 'minor';
+  'ui.details.score.followups': 'conflicts' | 'followUps' | 'questions';
+  'ui.details.score.no-task': never;
+  'ui.details.score.note': never;
+  'ui.details.score.outcome': 'failure' | 'outcome';
+  'ui.details.score.part': 'part';
+  'ui.details.score.section': 'section';
+  'ui.details.score.status': 'status';
+  'ui.details.score.time': 'hours' | 'phases';
+  'ui.details.score.time-clean': 'hours';
+  'ui.details.score.tokens': 'build' | 'fix' | 'total';
+  'ui.details.score.tokens-total': 'total';
+  'ui.details.score.waits': 'ci' | 'limit' | 'owner' | 'queue';
+  'ui.details.tool.back': never;
+  'ui.details.tool.none': never;
+  'ui.details.tool.section': 'section';
+  'ui.details.tool.tile': 'tile';
+  'ui.diff': never;
+  'ui.diff.withheld': 'reason';
+  'ui.doctor.check': 'id';
+  'ui.doctor.plugin': never;
+  'ui.doctor.status': 'status';
+  'ui.empty': never;
+  'ui.extension.actions': never;
+  'ui.extension.ask': 'action' | 'id';
+  'ui.extension.ask.label': 'action';
+  'ui.extension.ask.row': 'action' | 'id' | 'row';
+  'ui.extension.ask.row-label': 'action' | 'row';
+  'ui.extension.empty': never;
+  'ui.extension.from': 'id';
+  'ui.extension.no-settings': never;
+  'ui.extension.row-action': 'action' | 'row';
+  'ui.extension.run': never;
+  'ui.extension.saved': 'setting';
+  'ui.extension.settings': never;
+  'ui.extension.unapproved': never;
+  'ui.extension.yes-no': 'value';
+  'ui.factory.filter': 'filter';
+  'ui.factory.for': 'age';
+  'ui.factory.github': never;
+  'ui.factory.grid': never;
+  'ui.factory.legend': never;
+  'ui.factory.legend-item': 'item';
+  'ui.factory.live': never;
+  'ui.factory.open-details': never;
+  'ui.factory.queued-for': 'age';
+  'ui.factory.repos': never;
+  'ui.factory.scope-all': never;
+  'ui.factory.scope-repo': 'repo';
+  'ui.factory.show': never;
+  'ui.factory.stat': 'stat';
+  'ui.factory.state': 'state';
+  'ui.factory.stuck': never;
+  'ui.factory.summary': 'count' | 'repos';
+  'ui.factory.title': never;
+  'ui.feature.cancel': never;
+  'ui.feature.change': 'file' | 'key' | 'scope' | 'value';
+  'ui.feature.confirm': 'on';
+  'ui.feature.details': never;
+  'ui.feature.does': 'feature';
+  'ui.feature.enable': never;
+  'ui.feature.off': 'feature';
+  'ui.feature.on': 'feature' | 'on';
+  'ui.feature.scope': 'scope';
+  'ui.feature.scopes': 'on';
+  'ui.feature.source': 'layer';
+  'ui.filter': never;
+  'ui.filter.all': 'filter';
+  'ui.filter.by': 'filter';
+  'ui.filter.clear': never;
+  'ui.filter.count': 'count';
+  'ui.filter.hidden': 'count';
+  'ui.filter.most': 'count';
+  'ui.filter.narrowed': 'names';
+  'ui.filter.none': never;
+  'ui.filter.shown': 'kept' | 'names' | 'total';
+  'ui.filter.unknown': 'count';
+  'ui.findings': never;
+  'ui.fix.cli': 'label';
+  'ui.fix.guide': never;
+  'ui.fix.owner': 'label';
+  'ui.flow.cause': 'cause';
+  'ui.flow.from': 'day';
+  'ui.flow.section': 'section';
+  'ui.flow.tile': 'tile';
+  'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
+  'ui.gates.act': 'decision';
+  'ui.gates.ask': 'decision' | 'task';
+  'ui.gates.confirm-title': 'decision';
+  'ui.gates.decided': 'decision';
+  'ui.gates.title': never;
+  'ui.health.cap': 'cap' | 'used';
+  'ui.health.checks': 'failed' | 'warned';
+  'ui.health.folded': 'count';
+  'ui.health.meter': 'cap' | 'scope';
+  'ui.health.none': never;
+  'ui.health.reason': 'key' | 'reason';
+  'ui.health.section': 'section';
+  'ui.health.tab': 'tab';
+  'ui.home.before': 'count';
+  'ui.home.cap': 'cap';
+  'ui.home.checks': 'passed' | 'total';
+  'ui.home.checks-more': 'count';
+  'ui.home.logs': never;
+  'ui.home.logs.all': never;
+  'ui.home.logs.none': 'filtered';
+  'ui.home.tile': 'tile';
+  'ui.home.trend': 'counts' | 'days';
+  'ui.inbox.all': never;
+  'ui.inbox.close': never;
+  'ui.inbox.group': 'group';
+  'ui.inbox.groups': never;
+  'ui.inbox.keys': never;
+  'ui.inbox.none': 'picked';
+  'ui.inbox.open': never;
+  'ui.inbox.owner': 'owner';
+  'ui.inbox.proposals': 'count';
+  'ui.inbox.proposals-failed': never;
+  'ui.job.status': 'key' | 'status';
+  'ui.kaizen.chart': 'scorer';
+  'ui.kaizen.dated': 'date' | 'status';
+  'ui.kaizen.empty': 'section';
+  'ui.kaizen.issue': 'number' | 'state';
+  'ui.kaizen.kind': 'kind';
+  'ui.kaizen.local': never;
+  'ui.kaizen.section': 'section';
+  'ui.kaizen.status': 'status';
+  'ui.kaizen.tab': 'tab';
+  'ui.kaizen.tile': 'tile';
+  'ui.kaizen.tokens-parts': 'cacheWrite' | 'input' | 'output';
+  'ui.kaizen.tokens-unread': 'parts' | 'unread';
+  'ui.kept': 'ago';
+  'ui.kept.failed': 'ago' | 'reason';
+  'ui.loading': never;
+  'ui.logs.cut': 'count';
+  'ui.logs.filter': 'filter';
+  'ui.logs.hours': never;
+  'ui.logs.level': 'level';
+  'ui.logs.levels': 'level';
+  'ui.logs.lines': never;
+  'ui.logs.none': never;
+  'ui.logs.since': 'since';
+  'ui.merge-state': 'state';
+  'ui.nav': never;
+  'ui.nav.close': never;
+  'ui.nav.group': 'group';
+  'ui.nav.open': never;
+  'ui.operation.kind': 'kind';
+  'ui.operation.status': 'status';
+  'ui.overview.health': 'item';
+  'ui.overview.merged': 'since';
+  'ui.overview.never': never;
+  'ui.overview.section': 'section';
+  'ui.overview.watcher': 'pid' | 'running';
+  'ui.palette.action': 'action';
+  'ui.palette.back': never;
+  'ui.palette.close': never;
+  'ui.palette.empty': never;
+  'ui.palette.feature': 'feature' | 'on';
+  'ui.palette.fix-ask': 'action';
+  'ui.palette.group': 'group';
+  'ui.palette.hint': never;
+  'ui.palette.keywords': 'link';
+  'ui.palette.running': 'label';
+  'ui.palette.search': never;
+  'ui.palette.setting': 'key' | 'removed' | 'scope' | 'value';
+  'ui.palette.shortcut': 'os';
+  'ui.palette.stop-ask': never;
+  'ui.palette.title': never;
+  'ui.palette.trigger': never;
+  'ui.plugins.approve': never;
+  'ui.plugins.approved.empty': never;
+  'ui.plugins.approved.lead': never;
+  'ui.plugins.confirm.button': 'action';
+  'ui.plugins.confirm.label': 'action' | 'id';
+  'ui.plugins.confirm.prompt': 'action' | 'id';
+  'ui.plugins.confirm.type-id': 'id';
+  'ui.plugins.done': 'action' | 'id';
+  'ui.plugins.install': never;
+  'ui.plugins.installed-badge': never;
+  'ui.plugins.installed.empty': never;
+  'ui.plugins.installed.lead': never;
+  'ui.plugins.remove': never;
+  'ui.plugins.tab': 'tab';
+  'ui.plugins.update': never;
+  'ui.plugins.url.id.hint': never;
+  'ui.plugins.url.id.invalid': never;
+  'ui.plugins.url.id.label': never;
+  'ui.plugins.url.install': never;
+  'ui.plugins.url.preview.empty': never;
+  'ui.plugins.url.repo.hint': never;
+  'ui.plugins.url.repo.invalid': never;
+  'ui.plugins.url.repo.label': never;
+  'ui.plugins.url.warning': never;
+  'ui.plugins.url.warning.label': never;
+  'ui.priority': 'priority';
+  'ui.projects.empty': never;
+  'ui.projects.link': 'repo' | 'view';
+  'ui.proposals.act': 'act';
+  'ui.proposals.close': never;
+  'ui.proposals.close-dialog': never;
+  'ui.proposals.confirm': 'act';
+  'ui.proposals.confirm-title': 'act' | 'title';
+  'ui.proposals.dismiss-ask': never;
+  'ui.proposals.dismissed': never;
+  'ui.proposals.empty': never;
+  'ui.proposals.field': 'field';
+  'ui.proposals.file-ask': 'repo';
+  'ui.proposals.filed': never;
+  'ui.proposals.origin': 'origin';
+  'ui.proposals.removal': never;
+  'ui.proposals.removal-note': never;
+  'ui.queue.all': 'filter';
+  'ui.queue.empty': never;
+  'ui.queue.filter': 'filter';
+  'ui.queue.later': never;
+  'ui.queue.move': 'to';
+  'ui.queue.move-label': 'issue' | 'to';
+  'ui.queue.moved': 'issue' | 'to';
+  'ui.queue.order': never;
+  'ui.queue.state': 'state';
+  'ui.queue.unreached': never;
+  'ui.reading': 'reads';
+  'ui.repo.github': 'repo';
+  'ui.resources.component': 'id';
+  'ui.resources.compressed': 'amount';
+  'ui.resources.cores': 'cores' | 'used';
+  'ui.resources.disk-free': 'amount';
+  'ui.resources.gate': 'part';
+  'ui.resources.gib': 'amount';
+  'ui.resources.hold': 'amount' | 'part';
+  'ui.resources.idle': never;
+  'ui.resources.jobs': 'count';
+  'ui.resources.load': 'load';
+  'ui.resources.memory': 'ram' | 'used';
+  'ui.resources.no-past': never;
+  'ui.resources.of': 'total' | 'used';
+  'ui.resources.part': 'part';
+  'ui.resources.pressure': 'pressure';
+  'ui.resources.ring': 'cedarloom' | 'cedarloomPercent' | 'free' | 'parts' | 'total' | 'used' | 'usedPercent';
+  'ui.resources.section': 'section';
+  'ui.resources.shared': never;
+  'ui.resources.started': 'at';
+  'ui.resources.tile': 'tile';
+  'ui.resources.total': never;
+  'ui.resources.used': never;
+  'ui.resources.vm': 'amount';
+  'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.runs.freshness': 'current' | 'tree';
+  'ui.runs.step-status': 'status';
+  'ui.runs.verdict': 'verdict';
+  'ui.score.cancel': never;
+  'ui.score.confirm': never;
+  'ui.score.empty': 'task';
+  'ui.score.estimate': 'task' | 'tokens';
+  'ui.score.job': 'job' | 'scorers' | 'tokens';
+  'ui.score.open': never;
+  'ui.score.session': never;
+  'ui.settings.all': never;
+  'ui.settings.area': 'area';
+  'ui.settings.ask': 'effects' | 'key' | 'removed' | 'scope' | 'value';
+  'ui.settings.ask.label': never;
+  'ui.settings.clone': never;
+  'ui.settings.clone-none': never;
+  'ui.settings.confirm': never;
+  'ui.settings.confirm-off': 'feature' | 'scope';
+  'ui.settings.confirm-off-action': 'feature';
+  'ui.settings.decided': 'layer';
+  'ui.settings.default': 'value';
+  'ui.settings.description': 'feature';
+  'ui.settings.effect': 'effect';
+  'ui.settings.held': 'held';
+  'ui.settings.intro': never;
+  'ui.settings.list-add': never;
+  'ui.settings.list-item': 'key';
+  'ui.settings.map-key': 'key';
+  'ui.settings.map-remove': 'entry' | 'key';
+  'ui.settings.map-value': 'entry' | 'key';
+  'ui.settings.model': never;
+  'ui.settings.no-matches': never;
+  'ui.settings.none': never;
+  'ui.settings.remove': never;
+  'ui.settings.role-grade': 'key';
+  'ui.settings.role-mode': 'key';
+  'ui.settings.role-mode-option': 'mode';
+  'ui.settings.save': never;
+  'ui.settings.saved': 'key' | 'removed' | 'scope';
+  'ui.settings.scope-note': 'file' | 'repo' | 'scope';
+  'ui.settings.scope-short': 'scope';
+  'ui.settings.scopes': never;
+  'ui.settings.search': never;
+  'ui.settings.search-placeholder': never;
+  'ui.settings.section-count': 'set' | 'total';
+  'ui.settings.set-only': never;
+  'ui.settings.source': 'layer';
+  'ui.settings.tab': 'tab';
+  'ui.settings.unavailable': never;
+  'ui.shortcuts.command': 'command';
+  'ui.shortcuts.command-repo': 'command' | 'repo';
+  'ui.shortcuts.list': never;
+  'ui.shortcuts.local': never;
+  'ui.shortcuts.logs': never;
+  'ui.shortcuts.needs-owner': never;
+  'ui.shortcuts.none': never;
+  'ui.shortcuts.open-report': never;
+  'ui.shortcuts.report': never;
+  'ui.shortcuts.repos': never;
+  'ui.shortcuts.state': 'paused';
+  'ui.shortcuts.watcher': never;
+  'ui.show-all': 'count';
+  'ui.sidebar.link': 'link';
+  'ui.skip': never;
+  'ui.start.started': never;
+  'ui.steps.empty': never;
+  'ui.steps.machine': never;
+  'ui.steps.script': never;
+  'ui.tasks.all': 'filter';
+  'ui.tasks.back': never;
+  'ui.tasks.costs': 'phases';
+  'ui.tasks.counted': 'failed' | 'merged';
+  'ui.tasks.duration': 'amount' | 'unit';
+  'ui.tasks.filter': 'filter';
+  'ui.tasks.gone': never;
+  'ui.tasks.idle': 'time';
+  'ui.tasks.link': 'item' | 'kind';
+  'ui.tasks.none': never;
+  'ui.tasks.outcome': 'key' | 'outcome';
+  'ui.tasks.period': 'period';
+  'ui.tasks.phase': 'phase';
+  'ui.tasks.section': 'section';
+  'ui.tasks.slow': never;
+  'ui.tasks.sort': 'sort';
+  'ui.tasks.summary': 'rounds' | 'score' | 'toMerge' | 'tokens';
+  'ui.tasks.tab': 'tab';
+  'ui.tasks.tile': 'tile';
+  'ui.tasks.trend': 'trend';
+  'ui.theme': 'scheme';
+  'ui.tiles': never;
+  'ui.title': never;
+  'ui.top': never;
+  'ui.top.bell': 'complete' | 'count';
+  'ui.top.free': 'name' | 'until';
+  'ui.top.usage': 'five' | 'name' | 'week';
+  'ui.top.watcher': 'light';
+  'ui.undo': never;
+  'ui.undo.apply': never;
+  'ui.undo.done': 'change';
+  'ui.undo.nothing': never;
+  'ui.undo.recorded': 'change';
+  'ui.undo.settle': never;
+  'ui.undo.settled': never;
+  'ui.unreachable': never;
+  'ui.uptime.band': 'down' | 'restarts' | 'running';
+  'ui.uptime.band.planned': 'down' | 'planned' | 'restarts' | 'running';
+  'ui.uptime.edge': 'edge';
+  'ui.uptime.planned.heading': never;
+  'ui.uptime.planned.item': 'duration' | 'reason';
+  'ui.uptime.reason': 'key' | 'reason';
+  'ui.uptime.state': 'state';
+  'ui.uptime.tile': 'tile';
+  'ui.uptime.title': never;
+  'ui.usage.account': 'account';
+  'ui.usage.ago': 'hours';
+  'ui.usage.calls-sort': 'sort';
+  'ui.usage.chart': never;
+  'ui.usage.intro': never;
+  'ui.usage.line': 'line';
+  'ui.usage.meter': 'account' | 'agent' | 'window';
+  'ui.usage.no-repo': never;
+  'ui.usage.none': never;
+  'ui.usage.resets': 'when';
+  'ui.usage.section': 'section';
+  'ui.usage.series': 'account' | 'agent';
+  'ui.usage.since': never;
+  'ui.usage.tag': 'tag';
+  'ui.usage.tile': 'tile';
+  'ui.usage.title': never;
+  'ui.usage.value': 'line' | 'pct';
+  'ui.usage.window': 'window';
+  'ui.view': 'view';
+  'ui.view.failed': never;
+  'ui.work': 'key' | 'work';
+}

@@ -1,0 +1,46 @@
+import './confirm-box.css';
+import { Box, Button, Group, Stack, Text } from '@mantine/core';
+import type { ReactNode } from 'react';
+import { focused } from './load.tsx';
+import { text } from './message.ts';
+
+/**
+ * Inline confirmation banner: focuses `prompt`, renders `children` (command or change list), and offers confirm and cancel
+ * buttons while locking Cancel during `sending`.
+ */
+export const ConfirmBox = ({
+  label,
+  prompt,
+  sending,
+  disabled = false,
+  confirmLabel,
+  onConfirm,
+  onCancel,
+  children,
+}: {
+  label: string;
+  prompt: string;
+  sending: boolean;
+  disabled?: boolean;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}): ReactNode => (
+  <Box className="confirm-box" role="group" aria-label={label}>
+    <Stack gap="xs" align="flex-start">
+      <Text size="sm" tabIndex={-1} ref={focused}>
+        {prompt}
+      </Text>
+      {children}
+      <Group gap="xs">
+        <Button size="xs" loading={sending} disabled={disabled} onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+        <Button size="xs" variant="default" disabled={sending} onClick={onCancel}>
+          {text('ui.feature.cancel')}
+        </Button>
+      </Group>
+    </Stack>
+  </Box>
+);

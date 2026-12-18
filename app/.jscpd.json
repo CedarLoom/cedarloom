@@ -1,0 +1,13 @@
+{
+  "threshold": 0,
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/package.json",
+    "packages/app/openapi.json",
+    "packages/use-cases/src/fixtures/config-schema.json",
+    "packages/ui/src/openapi.d.ts"
+  ],
+  "reporters": ["console"],
+  "exitCode": 1
+}

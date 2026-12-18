@@ -1,0 +1,21 @@
+/* A segmented bar: segments side by side, scaled to their share of the whole, and the color key of its legend. */
+.segment-bar {
+  display: flex;
+  height: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--cl-control-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-raised);
+}
+
+.segment-bar > span {
+  height: 100%;
+  min-width: 2px;
+}
+
+.segment-key {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}

@@ -29,9 +29,16 @@ export const USAGE = `usage: cedarloom <command>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
                                    unlimited removes them
-  take <owner/repo#n>              take a task's running job from the watcher: from its next poll until release it holds the job's
-                                   slot and does not stop, follow up, continue or merge it
-  release <owner/repo#n>           hand a task you took back to the watcher, which goes on from the job's status
+  take <owner/repo#n> [--json] [--open]
+                                   take a task's running job from the watcher: stops its worker and hands you its worktree; until
+                                   its handback the watcher holds the job's slot and does not follow up, continue or merge it;
+                                   --open then opens the worker's session where its session provider links one
+  handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>] [--json]
+                                   hand a task you took back to the watcher, which goes on from the job's status; --push first
+                                   pushes the worktree's head to the job's branch, --discard first resets the worktree to the
+                                   head origin holds; --stage build continues the worker, review starts a review follow-up on the
+                                   head, merge starts no follow-up and leaves the pull request to the merge checks; --summary
+                                   records what you did
   cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others
   gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]
                                    resolve the open owner gate of a task's pull request at its current head; refused when a
@@ -180,7 +187,9 @@ export type Command =
   | { name: 'list'; json: boolean }
   | { name: 'resources'; json: boolean; since?: string }
   | { name: 'cap'; task: string; value: string }
-  | { name: 'take' | 'release' | 'cancel'; task: string }
+  | { name: 'take'; task: string; json: boolean; open: boolean }
+  | { name: 'handback'; task: string; push: boolean; discard: boolean; json: boolean; summary?: string; stage?: string }
+  | { name: 'cancel'; task: string }
   | { name: 'gate'; args: string[]; json?: true }
   | { name: 'ready'; issue: string }
   | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
@@ -280,6 +289,29 @@ export function parse(argv: string[]): Command {
     if (!second || !ISSUE.test(second) || flags.some((f, i) => !['--dry-run', '--json'].includes(f) || flags.indexOf(f) !== i)) throw new Usage('score <owner/repo#n> [--dry-run] [--json]');
     return { name: 'score', target: second, dryRun: flags.includes('--dry-run'), json: flags.includes('--json') };
   }
+  if (first === 'handback') {
+    const usage = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>] [--json]';
+    const flags = argv.slice(2);
+    let summary: string | undefined;
+    let stage: string | undefined;
+    const seen: string[] = [];
+    for (let i = 0; i < flags.length; i++) {
+      const f = flags[i] ?? '';
+      if (!['--push', '--discard', '--json', '--summary', '--stage'].includes(f) || seen.includes(f)) throw new Usage(usage);
+      seen.push(f);
+      if (f === '--summary') {
+        summary = flags[++i];
+        if (summary === undefined) throw new Usage(usage);
+      }
+      if (f === '--stage') {
+        stage = flags[++i];
+        if (!['build', 'review', 'merge'].includes(stage ?? '')) throw new Usage(usage);
+      }
+    }
+    if (seen.includes('--push') && seen.includes('--discard')) throw new Usage(`--push and --discard exclude each other: ${usage}`);
+    if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
+    return { name: 'handback', task: second, push: seen.includes('--push'), discard: seen.includes('--discard'), json: seen.includes('--json'), ...(summary === undefined ? {} : { summary }), ...(stage === undefined ? {} : { stage }) };
+  }
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -301,10 +333,16 @@ export function parse(argv: string[]): Command {
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
       return { name: 'cap', task: second, value: third ?? '' };
-    case 'take': case 'release': case 'cancel':
+    case 'take': {
+      const flags = argv.slice(2);
+      if (flags.some((f) => f !== '--json' && f !== '--open') || new Set(flags).size < flags.length) throw new Usage('take <owner/repo#n> [--json] [--open]');
+      if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
+      return { name: 'take', task: second, json: flags.includes('--json'), open: flags.includes('--open') };
+    }
+    case 'cancel':
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
-      return { name: first, task: second };
+      return { name: 'cancel', task: second };
     case 'ready':
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);

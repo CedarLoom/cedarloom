@@ -1,0 +1,2 @@
+# The bins keep LF on every checkout: pnpm refuses to pack a bin whose shebang line ends with CRLF.
+packages/*/bin/*.js text eol=lf

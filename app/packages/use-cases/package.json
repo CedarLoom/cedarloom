@@ -1,0 +1,25 @@
+{
+  "name": "@cedarloom/use-cases",
+  "version": "0.48.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=26"
+  },
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@cedarloom/core": "workspace:*",
+    "diff": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "ajv": "catalog:",
+    "ajv-formats": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}
