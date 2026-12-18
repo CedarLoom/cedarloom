@@ -385,6 +385,16 @@
       ["since", "select", { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "other": ["Last 30 days"] }]
     ],
     "ui.cli.report": ["Report an issue"],
+    "ui.cli.restart-failed": ["CedarLoom did not come back. Start it in a terminal with: ", ["step"]],
+    "ui.cli.restart-manual": [
+      "This app runs from ",
+      ["from"],
+      " and cannot restart itself at ",
+      ["version"],
+      ". Start that version in a terminal with: ",
+      ["step"]
+    ],
+    "ui.cli.restarting": ["Restarting CedarLoom at ", ["version"], ". This page reconnects by itself."],
     "ui.cli.update": ["Update CedarLoom"],
     "ui.column": [
       [
@@ -524,6 +534,7 @@
           "reviewer": ["Reviewer"],
           "verdict": ["Verdict"],
           "freshness": ["Freshness"],
+          "findings": ["Findings"],
           "size": ["Size"],
           "head": ["Head"],
           "other": [["column"]]
@@ -799,6 +810,8 @@
       "? It runs the extension's code as you, with your files and network."
     ],
     "ui.extension.ask.row-label": ["Confirm the action ", ["action"], " for ", ["row"]],
+    "ui.extension.close": ["Close"],
+    "ui.extension.dialog": [["action"], " of the extension ", ["id"]],
     "ui.extension.empty": ["This view holds nothing yet."],
     "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
     "ui.extension.no-settings": ["No installed extension has settings."],
@@ -808,6 +821,8 @@
     "ui.extension.settings": [
       "Each installed extension's settings, checked against the schema the extension declares and saved with cedarloom ext set. Saving runs no extension code."
     ],
+    "ui.extension.stat-failed": [["view"], " not read"],
+    "ui.extension.toolbar": ["Extension controls"],
     "ui.extension.unapproved": ["Not approved"],
     "ui.extension.yes-no": [["value", "select", { "true": ["Yes"], "other": ["No"] }]],
     "ui.factory.filter": [
@@ -1186,6 +1201,37 @@
       ["count", "plural", { "one": ["#", " proposal waiting"], "other": ["#", " proposals waiting"] }]
     ],
     "ui.inbox.proposals-failed": ["Proposals could not be read"],
+    "ui.inventory.empty": [
+      [
+        "part",
+        "select",
+        {
+          "skills": ["No CedarLoom skill is active."],
+          "hooks": ["No agent with CedarLoom reports its hooks."],
+          "rules": ["The rules hook adds no rule layer."],
+          "extensions": ["No extension is approved."],
+          "other": ["None."]
+        }
+      ]
+    ],
+    "ui.inventory.hooks": [["state", "select", { "on": ["On"], "off": ["Off"], "other": ["Not read"] }]],
+    "ui.inventory.lead": [
+      "What CedarLoom adds to the agents on this machine, from cedarloom capabilities --json, config compare, config show --json and ext list --json."
+    ],
+    "ui.inventory.notAdded": ["Not added: ", ["error"]],
+    "ui.inventory.part": [
+      [
+        "part",
+        "select",
+        {
+          "skills": ["Skills"],
+          "hooks": ["Hooks"],
+          "rules": ["Rules"],
+          "extensions": ["Extensions"],
+          "other": [["part"]]
+        }
+      ]
+    ],
     "ui.job.status": [
       [
         "key",
@@ -1457,6 +1503,7 @@
           "actions": ["Actions"],
           "suggested": ["Suggested"],
           "repos": ["Repositories"],
+          "projects": ["Projects"],
           "features": ["Features"],
           "settings": ["Settings"],
           "pulls": ["Pull requests"],
@@ -1592,7 +1639,13 @@
       [
         "tab",
         "select",
-        { "installed": ["Installed"], "approved": ["Approved"], "url": ["Add from URL"], "other": [["tab"]] }
+        {
+          "installed": ["Installed"],
+          "approved": ["Approved"],
+          "inventory": ["Inventory"],
+          "url": ["Add from URL"],
+          "other": [["tab"]]
+        }
       ]
     ],
     "ui.plugins.update": ["Update"],
@@ -1622,12 +1675,32 @@
     "ui.proposals.act": [["act", "select", { "file": ["File as issue"], "other": ["Dismiss"] }]],
     "ui.proposals.close": ["Close"],
     "ui.proposals.close-dialog": ["Close this dialog"],
-    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss for good"] }]],
+    "ui.proposals.confirm": [["act", "select", { "file": ["File the issue"], "other": ["Dismiss"] }]],
     "ui.proposals.confirm-title": [
       ["act", "select", { "file": ["File as issue: ", ["title"]], "other": ["Dismiss: ", ["title"]] }]
     ],
-    "ui.proposals.dismiss-ask": ["Dismissed proposals are not proposed again, and a dismissal cannot be undone."],
-    "ui.proposals.dismissed": ["Dismissed. It is not proposed again."],
+    "ui.proposals.dismiss-ask": ["Why dismiss it? A dismissal cannot be undone."],
+    "ui.proposals.dismiss-type": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Not worth fixing: never propose it again"],
+          "fixed": ["Already fixed: propose it again if it comes back"],
+          "other": ["The analysis is wrong: propose it again if it comes back"]
+        }
+      ]
+    ],
+    "ui.proposals.dismissed": [
+      [
+        "type",
+        "select",
+        {
+          "wontfix": ["Dismissed. It is not proposed again."],
+          "other": ["Dismissed. It is proposed again if it comes back."]
+        }
+      ]
+    ],
     "ui.proposals.empty": ["No open proposals. The watcher's backlog, kaizen and maintain runs add them here."],
     "ui.proposals.field": [["field", "select", { "why": ["Why:"], "impact": ["Impact:"], "other": ["Evidence:"] }]],
     "ui.proposals.file-ask": [
@@ -1648,6 +1721,7 @@
         }
       ]
     ],
+    "ui.proposals.recurs": ["Back after ", ["id"], " was dismissed"],
     "ui.proposals.removal": ["Drops scope"],
     "ui.proposals.removal-note": [
       "It drops scope: each issue it closes, or whose Done when items it drops, needs the cl:removal-ok label first."
@@ -1781,6 +1855,9 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.runs.findings": [
+      ["raised", "select", { "none": [["taken"], " taken"], "other": [["taken"], " of ", ["raised"], " taken"] }]
+    ],
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],
@@ -2004,6 +2081,13 @@
     "ui.start.started": ["Started"],
     "ui.steps.empty": ["No open steps."],
     "ui.steps.machine": ["This machine"],
+    "ui.steps.option": [
+      ["letter"],
+      ": ",
+      ["label"],
+      ["recommended", "select", { "yes": [" (recommended)"], "other": [] }]
+    ],
+    "ui.steps.options": ["Answer options for ", ["target"]],
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],

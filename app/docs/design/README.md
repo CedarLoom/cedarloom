@@ -4,7 +4,7 @@
 
 ## Views
 
-The sidebar holds thirteen views in three groups, and the views of approved extensions in a group of their own between Monitor and Setup. Below `48em` a top bar opens them in a drawer. A view with tabs names the open tab in its address (`?tab=`), and the addresses of former views lead to the view and tab that hold them now.
+The sidebar holds thirteen views in three groups, and the views of approved extensions that name no built-in page slot in a group of their own between Monitor and Setup. Below `48em` a top bar opens them in a drawer. A view with tabs names the open tab in its address (`?tab=`), and the addresses of former views lead to the view and tab that hold them now.
 
 - **Work**
   - **Home**: what waits for the owner first, then tiles, the watcher's health, work in progress, open and merged pull requests, and held and next starts.
@@ -20,7 +20,7 @@ The sidebar holds thirteen views in three groups, and the views of approved exte
   - **Health**: tabs Overview (the watcher and its checks), Resources (what CedarLoom uses on the machine, with memory over the last 24 hours) and Logs.
   - **Kaizen**: tabs Scores, Mishaps and Choices made for you.
 - **Setup**
-  - **Plugins**: tabs Installed (the extensions `cedarloom ext` stores), Approved (the pinned catalog, installed and approved in one step) and Add from URL; an extension runs only once approved.
+  - **Plugins**: tabs Installed (the extensions `cedarloom ext` stores), Approved (the pinned catalog, installed and approved in one step), Inventory (the skills, hooks, rule layers and approved extensions CedarLoom adds to the agents) and Add from URL; an extension runs only once approved.
   - **Settings**: tabs All settings, Features, Agents, Config and Shortcuts.
 
 [app.html](app.html) keeps its earlier menu, with Overview, Queue, Runs, Owner steps, Doctor, Setup, Config and Shortcuts as views of their own.

@@ -39,7 +39,7 @@ export const USAGE = `usage: cedarloom <command>
                                    head origin holds; --stage build continues the worker, review starts a review follow-up on the
                                    head, merge starts no follow-up and leaves the pull request to the merge checks; --summary
                                    records what you did
-  cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others
+  cancel <owner/repo#n>            end a task's running or waiting watcher job without stopping the others, else its open flow run
   gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]
                                    resolve the open owner gate of a task's pull request at its current head; refused when a
                                    worker of the task ran without a sandbox
@@ -88,6 +88,8 @@ export const USAGE = `usage: cedarloom <command>
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin in the plugin agent (pluginAgent), the repository host login, Claude Code, cswap, free disk, the user config, the heartbeat, usage lines, rulesets, the watcher and each agent's hooks; advise on installed skills
+  accounts [--json]                each agent's accounts as its accounts provider reads them now: id, active, disabled, status,
+                                   5-hour, 7-day and model windows with their resets, and the usage lines in force
   usage [--json]                   each agent's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
@@ -162,8 +164,9 @@ export const USAGE = `usage: cedarloom <command>
   proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json]
                                    list local proposals in the watcher's state folder (open by default)
   proposals file <id> [--json]     file an open local proposal as an issue through its repository's configured issue provider
-  proposals dismiss <id> [--reason <text>] [--json]
-                                   dismiss a local proposal so its fingerprint stays suppressed across future runs
+  proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]
+                                   dismiss a local proposal: as wontfix (the default) its fingerprint stays suppressed; as fixed or wrong
+                                   a later proposal of it opens again, naming the dismissed one in recurrenceOf
   flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
   flow catalog [--json]            list what template steps can name: skills that resolve, static scripts and model roles
   flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
@@ -174,6 +177,11 @@ export const USAGE = `usage: cedarloom <command>
                                    compare a flow template file with the saved template of its id: planHash and steps changed
   flow save <file> --expect <planHash|none> [--scope user|project] [--json]
                                    save a flow template to the user or project folder while the saved one has the expected planHash
+  triggers list [--json]           list merged flow triggers with layer, enabled state, event support and cursor
+  triggers enable|disable <name> [--scope user|local|project] [--json]
+                                   switch a flow trigger on or off in the chosen config layer (off wins)
+  triggers test <name> [--json]    dry-run a flow trigger against current state with no side effects
+  triggers run <name> [--json]     fire a flow trigger now, checking supportedEvents, readyHold and locks
   run show <runId> [--json]        print a run of the watcher's run journal: its state and, with --json, its events
   run list [--since <t>] [--json]  each open run of the watcher, and each that ended since then (m, h, d or a date), as its state:
                                    task, flow, current step, status, claim, verdicts and gates
@@ -202,7 +210,7 @@ export type Command =
   | { name: 'config schema' }
   | { name: 'capabilities' }
   | { name: 'doctor'; json: boolean }
-  | { name: 'usage'; json: boolean }
+  | { name: 'usage' | 'accounts'; json: boolean }
   | { name: 'mishaps'; json: boolean }
   | { name: 'clean'; dryRun: boolean; json: boolean }
   | { name: 'todo'; json: boolean; refresh: boolean; script?: string; check?: { kind: string; target: string } }
@@ -228,6 +236,8 @@ export type Command =
   | { name: 'backlog'; args: string[] }
   | { name: 'proposals'; args: string[] }
   | { name: 'flow'; args: string[] }
+  | { name: 'triggers'; sub: 'list' | 'test' | 'run'; nameArg?: string; json: boolean }
+  | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
@@ -275,6 +285,7 @@ export function parse(argv: string[]): Command {
   if (first === 'backlog') return backlogArgs(argv.slice(1));
   if (first === 'proposals') return proposalsArgs(argv.slice(1));
   if (first === 'flow') return flowArgs(argv.slice(1));
+  if (first === 'triggers') return triggersArgs(argv.slice(1));
   if (first === 'run') return runArgs(argv.slice(1));
   if (first === 'issue') return issueArgs(argv.slice(1));
   if (first === 'kaizen') return kaizenArgs(argv.slice(1));
@@ -352,8 +363,9 @@ export function parse(argv: string[]): Command {
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
     case 'usage':
-      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('usage [--json]');
-      return { name: 'usage', json: second === '--json' };
+    case 'accounts':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage(`${first} [--json]`);
+      return { name: first, json: second === '--json' };
     case 'clean': {
       const flags = argv.slice(1);
       if (flags.some((f) => f !== '--dry-run' && f !== '--json') || new Set(flags).size !== flags.length) throw new Usage('clean [--dry-run] [--json]');
@@ -717,7 +729,7 @@ function backlogArgs(args: string[]): Command {
   }
   throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only], backlog apply --plan <file> [--apply] or backlog propose <file> [--dry-run]');
 }
-// proposals's arguments: list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json], file <id> [--json], dismiss <id> [--reason <text>] [--json].
+// proposals's arguments: list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json], file <id> [--json], dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json].
 function proposalsArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub, ...rest] = args;
@@ -745,18 +757,20 @@ function proposalsArgs(args: string[]): Command {
     return { name: 'proposals', args: ['file', id, ...(json ? ['--json'] : [])] };
   }
   if (sub === 'dismiss') {
-    let id: string | undefined, reason: string | undefined, json = false;
+    let id: string | undefined, type: string | undefined, reason: string | undefined, json = false;
+    const usage = 'proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]';
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i] ?? '', value = rest[i + 1];
       if (arg === '--json' && !json) json = true;
+      else if (arg === '--type' && type === undefined && value !== undefined && ['wontfix', 'fixed', 'wrong'].includes(value)) { type = value; i++; }
       else if (arg === '--reason' && reason === undefined && value !== undefined && value !== '' && !value.startsWith('-')) { reason = value; i++; }
       else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
-      else throw new Usage('proposals dismiss <id> [--reason <text>] [--json]');
+      else throw new Usage(usage);
     }
-    if (id === undefined) throw new Usage('proposals dismiss <id> [--reason <text>] [--json]');
-    return { name: 'proposals', args: ['dismiss', id, ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
+    if (id === undefined) throw new Usage(usage);
+    return { name: 'proposals', args: ['dismiss', id, ...(type === undefined ? [] : ['--type', type]), ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
   }
-  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--reason <text>] [--json]');
+  throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json] or proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]');
 }
 const FLOW_USAGE = 'flow list|catalog [--json], flow show|resolve <id> [--json], flow validate|preview <file> [--scope user|project] [--json] or flow save <file> --expect <planHash|none> [--scope user|project] [--json]';
 // flow's arguments, forwarded to the plugin's core/flows.mts, which checks the ids, files and templates: a file as an absolute path.
@@ -781,6 +795,28 @@ function flowArgs(args: string[]): Command {
   if (!ok) throw new Usage(FLOW_USAGE);
   const target = positional.map((p) => (sub === 'show' || sub === 'resolve' ? p : resolve(p)));
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
+}
+
+const TRIGGERS_USAGE = 'triggers list [--json], triggers enable|disable <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
+function triggersArgs(args: string[]): Command {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
+  const [sub = '', ...rest] = args;
+  let nameArg: string | undefined;
+  let scope: ConfigScope | undefined;
+  let json = false;
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i] ?? '', value = rest[i + 1];
+    if (arg === '--json' && !json) json = true;
+    else if (arg === '--scope' && scope === undefined && value && SCOPES.includes(value as ConfigScope)) { scope = value as ConfigScope; i++; }
+    else if (arg && !arg.startsWith('-') && nameArg === undefined) nameArg = arg;
+    else throw new Usage(TRIGGERS_USAGE);
+  }
+  if (sub === 'list' && nameArg === undefined && scope === undefined) return { name: 'triggers', sub: 'list', json };
+  if ((sub === 'test' || sub === 'run') && nameArg !== undefined && scope === undefined) return { name: 'triggers', sub, nameArg, json };
+  if ((sub === 'enable' || sub === 'disable') && nameArg !== undefined) {
+    return { name: 'triggers toggle', enable: sub === 'enable', trigger: nameArg, scope: scope ?? 'user', json };
+  }
+  throw new Usage(TRIGGERS_USAGE);
 }
 
 // run's arguments: show <runId> [--json], list [--since <t>] [--json] or artifact <runId> <artifactId>, forwarded to the plugin's

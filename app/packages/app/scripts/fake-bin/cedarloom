@@ -18,7 +18,7 @@ const configShow = () => {
 };
 const args = process.argv.slice(2);
 const answers = {
-  'capabilities --json': () => JSON.stringify({ version }),
+  'capabilities --json': () => JSON.stringify({ version, skills: ['assistant', 'away', 'setup', 'workflow'] }),
   'config compare': () => recorded('config-compare.json'),
   'config show --json': configShow,
   'config schema --json': () => recorded('config-schema.json'),
@@ -61,10 +61,11 @@ const answers = {
   'run list --json': () => recorded('run-list.json'),
   // run list --since <time> --json: the recorded open runs, whatever the time.
   'run list --since': () => recorded('run-list.json'),
-  // proposals file|dismiss <id> --json: filed as issue 90 of its repository, or dismissed, whatever the id.
+  // proposals file|dismiss <id> [--type <type>] --json: filed as issue 90 of its repository, or dismissed as the type asked for
+  // (wontfix without one), whatever the id.
   'proposals file': () =>
     JSON.stringify({ id: args[2], repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
-  'proposals dismiss': () => JSON.stringify({ id: args[2], status: 'dismissed' }),
+  'proposals dismiss': () => JSON.stringify({ id: args[2], status: 'dismissed', type: args[3] === '--type' ? args[4] : 'wontfix' }),
 };
 // run show <runId> --json: the recorded run under the id asked for.
 const runShow = () => {
@@ -139,8 +140,12 @@ const gate = () =>
     head: args[4],
     decision: args[1] === 'approve' ? 'approved' : 'rejected',
   });
+// answer <owner/repo#n> <letter> --question <id>: answered with that letter, whatever the task and question.
+const isAnswer =
+  args.length === 5 && args[0] === 'answer' && ['A', 'B', 'C', 'D'].includes(args[2]) && args[3] === '--question';
 const answer =
   answers[args.join(' ')] ??
+  (isAnswer ? () => `${args[1]}: answered ${args[2]} (option ${args[2]})\n` : undefined) ??
   (isGate ? gate : undefined) ??
   (isConfigSet ? configSet : undefined) ??
   (isExtRun ? extRun : undefined) ??
@@ -161,6 +166,7 @@ const answer =
     ? answers['run list --since']
     : undefined) ??
   (args[0] === 'score' && args.length >= 2 ? scoreTask : undefined) ??
+  (args[0] === 'proposals' && args[1] === 'dismiss' && args.length === 6 && args[3] === '--type' ? answers['proposals dismiss'] : undefined) ??
   (args.length === 2 || args[0] === 'cap' ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);

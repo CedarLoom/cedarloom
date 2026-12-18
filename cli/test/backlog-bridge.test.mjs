@@ -56,6 +56,7 @@ test('cli backlog and proposals: parse valid forms and reject invalid arguments'
     [['proposals', 'list', '--status', 'all', '--repo', 'acme/app', '--origin', 'backlog', '--json'], { name: 'proposals', args: ['list', '--status', 'all', '--repo', 'acme/app', '--origin', 'backlog', '--json'] }],
     [['proposals', 'file', 'abcdef012345', '--json'], { name: 'proposals', args: ['file', 'abcdef012345', '--json'] }],
     [['proposals', 'dismiss', 'abcdef012345', '--reason', 'out of scope', '--json'], { name: 'proposals', args: ['dismiss', 'abcdef012345', '--reason', 'out of scope', '--json'] }],
+    [['proposals', 'dismiss', 'abcdef012345', '--type', 'fixed', '--json'], { name: 'proposals', args: ['dismiss', 'abcdef012345', '--type', 'fixed', '--json'] }],
   ]) {
     assert.deepEqual(parse(argv), expected, argv.join(' '));
   }
@@ -76,6 +77,7 @@ test('cli backlog and proposals: parse valid forms and reject invalid arguments'
     ['proposals', 'dismiss'],
     ['proposals', 'dismiss', 'abcdef012345', '--reason', ''],
     ['proposals', 'dismiss', 'abcdef012345', '--reason', '--json'],
+    ['proposals', 'dismiss', 'abcdef012345', '--type', 'later'],
   ]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }

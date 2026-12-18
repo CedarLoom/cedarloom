@@ -6,6 +6,7 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { agentPost, byAgent } from './thread.mjs';
+import { ownImages } from '../core/images.mts';
 import { escaped } from './policy.mjs';
 import { trusts, writers } from './precheck.mjs';
 import type { Run } from '../providers/repository/contract.mts';
@@ -239,7 +240,7 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }:
     if (i.issue) continue;
     const body = issueBody(repo, n, i, names.removalOk);
     const label = readyOn && !ready(body).length ? names.ready : names.plan;
-    const url = tracker.create(repo, i.title, [label], body);
+    const url = tracker.create(repo, i.title, [label], ownImages(body).text);
     const created = repository.parseWebUrl(url);
     if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${escaped(url)}`);
     i.issue = created.number;

@@ -37,7 +37,7 @@ import {
   runDir,
   runsRoot,
 } from '../core/journal.mts';
-import { foldProposalEvents, fingerprintOf, listProposals, proposalIdOf, readProposalEvents, recordProposals } from '../watcher/proposals.mts';
+import { dismissProposal, foldProposalEvents, fingerprintOf, listProposals, proposalIdOf, readProposalEvents, recordProposals } from '../watcher/proposals.mts';
 import { fold as foldTasks, read as readTasks } from '../watcher/tasks.mts';
 
 const JOURNAL_URL = fileURLToPath(new URL('../core/journal.mts', import.meta.url));
@@ -179,6 +179,46 @@ test('journal trigger fields: run.started records and reduces trigger, dedupKey,
     [{ parentRunId: 'refused', chainDepth: 1 }, /names the run itself/],
   ]) {
     assert.throws(() => appendEvent('refused', { ...start, ...extra }, { env }), why, JSON.stringify(extra));
+  }
+  assert.equal(readJournal('refused', { env }).events.length, 0);
+});
+
+test('journal flow resume fields: step.ended records its transition, run.started its planHash, and run.escalated the template and planHash it goes on with', (t) => {
+  const { env } = makeEnv(t);
+  const hash = 'a'.repeat(64), next = 'b'.repeat(64);
+  const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' };
+  appendEvent('resumed', { ...start, planHash: hash }, { env });
+  appendEvent('resumed', { event: 'step.started', step: 'review', kind: 'agent' }, { env });
+  appendEvent('resumed', { event: 'step.ended', step: 'review', outcome: 'ok', transition: 'findings' }, { env });
+  appendEvent('resumed', { event: 'step.started', step: 'fix', kind: 'agent' }, { env });
+  appendEvent('resumed', { event: 'step.ended', step: 'fix', outcome: 'stopped' }, { env });
+  let run = reduceRun('resumed', readJournal('resumed', { env }).events);
+  assert.deepEqual([run.planHash, run.steps.map((s) => s.transition)], [hash, ['findings', undefined]]);
+  // An escalation that keeps the template keeps its hash; one that plans anew names both.
+  appendEvent('resumed', { event: 'run.escalated', fromRisk: 'routine', toRisk: 'elevated', reason: 'paths' }, { env });
+  appendEvent('resumed', { event: 'run.escalated', fromRisk: 'elevated', toRisk: 'critical', reason: 'auth', template: 'builtin/deliver', planHash: next }, { env });
+  run = reduceRun('resumed', readJournal('resumed', { env }).events);
+  assert.deepEqual([run.template, run.planHash, run.risk, run.escalations.map((e) => e.template ?? null)], ['builtin/deliver', next, 'critical', [null, 'builtin/deliver']]);
+  appendEvent('plain', start, { env });
+  assert.equal(reduceRun('plain', readJournal('plain', { env }).events).planHash, null);
+
+  for (const [extra, why] of [[{ planHash: 'A'.repeat(64) }, /planHash must be 64/], [{ planHash: 'a'.repeat(63) }, /planHash must be 64/], [{ planHash: 7 }, /planHash must be 64/]]) {
+    assert.throws(() => appendEvent('refused', { ...start, ...extra }, { env }), why, JSON.stringify(extra));
+  }
+  appendEvent('steps', start, { env });
+  for (const [ended, why] of [
+    [{ outcome: 'ok', transition: 'done' }, /transition is invalid/],
+    [{ outcome: 'ok', transition: 1 }, /transition is invalid/],
+    [{ outcome: 'stopped', transition: 'ok' }, /goes only with the outcome ok or failed/],
+    [{ outcome: 'skipped', transition: 'ok' }, /goes only with the outcome ok or failed/],
+  ]) {
+    appendEvent('steps', { event: 'step.started', step: 'build', kind: 'agent' }, { env });
+    assert.throws(() => appendEvent('steps', { event: 'step.ended', step: 'build', ...ended }, { env }), why, JSON.stringify(ended));
+    appendEvent('steps', { event: 'step.ended', step: 'build', outcome: 'stopped' }, { env });
+  }
+  const escalated = { event: 'run.escalated', fromRisk: 'routine', toRisk: 'critical', reason: 'auth' };
+  for (const [extra, why] of [[{ template: 'builtin/deliver' }, /template goes with its planHash/], [{ template: '', planHash: next }, /template must be non-empty/], [{ planHash: 'x' }, /planHash must be 64/]]) {
+    assert.throws(() => appendEvent('plain', { ...escalated, ...extra }, { env }), why, JSON.stringify(extra));
   }
   assert.equal(readJournal('refused', { env }).events.length, 0);
 });
@@ -835,4 +875,43 @@ test('journal: stale generation step: a step.started fenced on the claim generat
   mkdirSync(join(runsRoot(env), 'broken.take'));
   writeFileSync(join(runsRoot(env), 'broken.take', 'journal.jsonl'), '{"seq":1,"event":"bad"}\n');
   assert.throws(() => step('fix', 1), /broken\.take/);
+});
+
+test('journal: proposal recurrence: a fingerprint dismissed as fixed or wrong opens again with recurrenceOf, one dismissed as wontfix or with no type stays dismissed', (t) => {
+  const { root, env } = makeEnv(t);
+  const file = join(root, 'proposals.jsonl');
+  const item = (key) => ({ key, title: `Fix ${key}`, why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b' });
+  const record = (keys, at) => recordProposals({ origin: 'kaizen', repo: 'acme/app', items: keys.map(item), now: new Date(at), file });
+  const ids = Object.fromEntries(record(['fixed', 'wrong', 'wontfix', 'untyped'], '2026-12-16T09:00:00Z').added.map((a) => [a.title.slice(4), a.id]));
+  dismissProposal({ id: ids.fixed, type: 'fixed', file });
+  dismissProposal({ id: ids.wrong, type: 'wrong', file });
+  dismissProposal({ id: ids.wontfix, type: 'wontfix', file });
+  // A dismissal written before the type existed reads as wontfix.
+  appendFileSync(file, `${JSON.stringify({ event: 'proposal.dismissed', id: ids.untyped, fingerprint: fingerprintOf('kaizen', 'acme/app', 'untyped'), at: '2026-12-16T09:01:00Z' })}\n`);
+
+  const again = record(['fixed', 'wrong', 'wontfix', 'untyped'], '2026-12-17T09:00:00Z');
+  assert.deepEqual(again.added.map((a) => [a.title, a.recurrenceOf]), [['Fix fixed', ids.fixed], ['Fix wrong', ids.wrong]]);
+  assert.deepEqual(again.skipped.map((s) => [s.title, s.why]), [['Fix wontfix', 'suppressed (dismissed)'], ['Fix untyped', 'suppressed (dismissed)']]);
+  const open = listProposals({ file });
+  assert.deepEqual(open.map((p) => [p.title, p.recurrenceOf]), [['Fix fixed', ids.fixed], ['Fix wrong', ids.wrong]]);
+  assert.ok(open.every((p) => !Object.values(ids).includes(p.id)), 'a recurrence takes an id of its own');
+  // The dismissed proposals stay listed beside their recurrences.
+  assert.deepEqual(listProposals({ status: 'dismissed', file }).map((p) => [p.id, p.dismissType]).sort(), [[ids.fixed, 'fixed'], [ids.untyped, 'wontfix'], [ids.wontfix, 'wontfix'], [ids.wrong, 'wrong']].sort());
+  // Proposed a third time while the recurrence is open: no second proposal.
+  assert.deepEqual(record(['fixed'], '2026-12-18T09:00:00Z').added, []);
+
+  // The run journal folds the same way.
+  const fp = fingerprintOf('kaizen', 'acme/app', 'journal');
+  const id = proposalIdOf(fp);
+  const created = { event: 'proposal.created', id, fingerprint: fp, origin: 'kaizen', repo: 'acme/app', key: 'journal', title: 't', why: 'w', impact: 'i', evidence: 'e', removal: false, body: 'b' };
+  appendEvent('run-recur', { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
+  appendEvent('run-recur', created, { env, at: '2026-12-16T10:01:00.000Z' });
+  appendEvent('run-recur', { event: 'proposal.dismissed', id, fingerprint: fp }, { env, at: '2026-12-16T10:02:00.000Z' });
+  appendEvent('run-recur', { ...created, id: 'aaaaaaaaaaaa', recurrenceOf: id }, { env, at: '2026-12-16T10:03:00.000Z' });
+  assert.equal(reduceRun('run-recur', readJournal('run-recur', { env }).events).proposals[fp].status, 'dismissed');
+  appendEvent('run-recur', { event: 'proposal.undismissed', id, fingerprint: fp }, { env, at: '2026-12-16T10:04:00.000Z' });
+  appendEvent('run-recur', { event: 'proposal.dismissed', id, fingerprint: fp, type: 'wrong' }, { env, at: '2026-12-16T10:05:00.000Z' });
+  appendEvent('run-recur', { ...created, id: 'bbbbbbbbbbbb', recurrenceOf: id }, { env, at: '2026-12-16T10:06:00.000Z' });
+  const recurred = reduceRun('run-recur', readJournal('run-recur', { env }).events).proposals[fp];
+  assert.deepEqual([recurred.id, recurred.status, recurred.recurrenceOf], ['bbbbbbbbbbbb', 'open', id]);
 });

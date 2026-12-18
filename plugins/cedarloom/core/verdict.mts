@@ -21,6 +21,8 @@ export type Verdict = {
   baseSha: string;
   ruleHash: string;
   findings?: Findings;
+  // What the reviewers raised, of which findings holds what the session took.
+  raised?: Findings;
 };
 
 // A time as review.mts writes it (Date.toISOString).
@@ -29,8 +31,11 @@ const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const HASH = /^[0-9a-f]{64}$/;
 // A reviewer's name: one line without control or format characters, which a terminal would run.
 export const REVIEWER = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
-const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings']);
+const KEYS = new Set(['at', 'reviewer', 'round', 'verdict', 'headSha', 'treeSha', 'baseSha', 'ruleHash', 'findings', 'raised']);
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const isFindings = (f: unknown): f is Findings => typeof f === 'object' && f !== null && !Array.isArray(f) && Object.keys(f).length === 3 && ['blocking', 'important', 'minor'].every((k) => count((f as Record<string, unknown>)[k]));
+// A finding's total: a review.findings step may raise a taken finding's severity, so raised and taken compare as totals.
+export const total = (f: Findings): number => f.blocking + f.important + f.minor;
 
 // The hash of the rule a review ran under: its risk class and that class's gates (flow.gates), in a fixed key order.
 export const ruleHashOf = (risk: Risk, gate: Gate) => createHash('sha256').update(JSON.stringify([risk, ...GATE_FIELDS.map((f) => gate[f])])).digest('hex');
@@ -53,10 +58,14 @@ export function parseVerdict(line: string): Verdict | string {
   for (const k of ['headSha', 'treeSha', 'baseSha'] as const) if (typeof v[k] !== 'string' || !SHA.test(v[k])) return `${k} is no object id`;
   if (typeof v['ruleHash'] !== 'string' || !HASH.test(v['ruleHash'])) return 'ruleHash is no sha256';
   const f = v['findings'];
-  if (f !== undefined) {
-    if (typeof f !== 'object' || f === null || Array.isArray(f) || Object.keys(f).length !== 3 || !['blocking', 'important', 'minor'].every((k) => count((f as Record<string, unknown>)[k]))) return 'findings is no count of blocking, important and minor';
+  if (f !== undefined && !isFindings(f)) return 'findings is no count of blocking, important and minor';
+  const r = v['raised'];
+  if (r !== undefined) {
+    if (!isFindings(r)) return 'raised is no count of blocking, important and minor';
+    if (f === undefined) return 'raised without findings';
+    if (total(r) < total(f)) return 'raised is fewer findings than taken';
   }
-  if (v['verdict'] !== verdictOf((f as Findings | undefined) ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;
+  if (v['verdict'] !== verdictOf(f ?? null)) return `verdict ${String(v['verdict'])} does not match its findings`;
   return v as Verdict;
 }
 
@@ -64,7 +73,7 @@ export function parseVerdict(line: string): Verdict | string {
 // base. The expected tree is the reviewed tree with the default branch's moves since merged in (git merge-tree, the reviewed base as the
 // merge base, with no attributes, so no merge driver keeps one side). carry: the merge had no conflict and the head's tree is that tree,
 // so the head only merged the default branch; recheck, of the files where the head differs from it (a new commit, a conflict
-// resolution), when those files' changed lines are at most recheckShare of the pull request's changed lines, each is a regular text file
+// resolution), when those files' changed lines are at most recheckShare of the pull request's changed lines outside lockfiles, each is a regular text file
 // with its mode kept, every conflicted file is among them and sensitive names none of them; review, in any other case, also at
 // recheckShare 0, with a repository's own attributes file, or where git cannot read a commit or tree. git runs git in a clone that
 // holds all four (core/git.mts hookFreeGit) and throws as execFileSync does, with status and stdout on its error.
@@ -112,10 +121,15 @@ export function freshness(git: (...args: string[]) => string, reviewed: Pick<Ver
   if (special || opaque.length) return { result: 'review', reason: `the change moved in a link, a submodule, a mode or a binary file${opaque.length ? `: ${opaque.join(', ')}` : ''}` };
   // A moved file counts with all its changed lines: the most of its own change on either side and its move.
   const moved = files.reduce((sum, f) => sum + Math.max(own.get(f) ?? 0, before.get(f) ?? 0, delta.get(f) ?? 0), 0);
-  const total = [...own.values()].reduce<number>((sum, n) => sum + (n ?? 0), 0);
+  // Lockfile lines stay out of the total, so a large lockfile diff cannot keep a new code change under the share; a moved lockfile still counts as moved.
+  const total = [...own].reduce<number>((sum, [f, n]) => sum + (isLockfile(f) ? 0 : (n ?? 0)), 0);
   if (moved > rule.recheckShare * total) return { result: 'review', reason: `the moved files hold ${moved} of the ${total} changed lines, more than ${rule.recheckShare} of them` };
   return { result: 'recheck', files };
 }
+
+// Lockfiles by name, in any folder: their lines do not count in the share of freshness.
+const LOCKFILES = new Set(['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'Cargo.lock', 'poetry.lock', 'uv.lock', 'Gemfile.lock', 'composer.lock', 'go.sum']);
+const isLockfile = (path: string): boolean => LOCKFILES.has(path.slice(path.lastIndexOf('/') + 1));
 
 // Each setting that shapes a diff is fixed here, so neither the repository's git config nor its .gitmodules can hide a change.
 const DIFF = ['-c', 'core.quotePath=true', 'diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-relative', '--no-color', '--ignore-submodules=none', '--submodule=short', `-O${devNull}`];

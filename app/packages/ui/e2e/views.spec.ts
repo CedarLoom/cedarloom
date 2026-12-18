@@ -2988,9 +2988,7 @@ test('kaizen proposals: the tab lists each open proposal as text, and File asks 
   await expect(panel.getByRole('article')).toHaveCount(1);
 });
 
-test('kaizen proposals: Dismiss asks first and says it cannot be undone, shows a refusal, and drops the proposal once dismissed', async ({
-  page,
-}) => {
+test('kaizen proposals: Dismiss asks why, shows a refusal, and drops the proposal once dismissed', async ({ page }) => {
   const refused = {
     code: 'command.failed',
     params: {
@@ -3001,28 +2999,29 @@ test('kaizen proposals: Dismiss asks first and says it cannot be undone, shows a
   };
   let refuse = true;
   const { panel, sent } = await proposalsOn(page, {
-    'POST /api/proposals/dismiss': () => (refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed' }]),
+    'POST /api/proposals/dismiss': () =>
+      refuse ? [502, refused] : [200, { id: '8c41e2a95b07', status: 'dismissed', type: 'fixed' }],
   });
   const card = panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' });
+  await expect(card).toContainText('5d0b7e31c4a9');
   await card.getByRole('button', { name: 'Dismiss' }).click();
   const dialog = page.getByRole('dialog', { name: 'Dismiss: Drop the CSV export that no screen links to' });
-  await expect(dialog).toContainText('a dismissal cannot be undone');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
   expect(sent).toEqual([]);
   await card.getByRole('button', { name: 'Dismiss' }).click();
-  await dialog.getByRole('button', { name: 'Dismiss for good' }).click();
+  await dialog.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('proposal 8c41e2a95b07 is already filed');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   refuse = false;
   await card.getByRole('button', { name: 'Dismiss' }).click();
-  await dialog.getByRole('button', { name: 'Dismiss for good' }).click();
-  await expect(dialog).toContainText('Dismissed. It is not proposed again.');
+  await dialog.getByRole('radio', { name: 'Already fixed: propose it again if it comes back' }).check();
+  await dialog.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(card).toBeHidden();
   expect(sent).toEqual([
-    ['/api/proposals/dismiss', { id: '8c41e2a95b07' }],
-    ['/api/proposals/dismiss', { id: '8c41e2a95b07' }],
+    ['/api/proposals/dismiss', { id: '8c41e2a95b07', type: 'wontfix' }],
+    ['/api/proposals/dismiss', { id: '8c41e2a95b07', type: 'fixed' }],
   ]);
 });
 
@@ -3277,6 +3276,74 @@ test('the Config and Owner steps views show what cedarloom prints, with editable
   await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toBeVisible();
   await expect(page.getByText('cedarloom todo --script owner-steps.sh')).toBeVisible();
   await inBothSchemes(page, 'steps');
+});
+
+test('an Owner step with an open question posts the pressed option as the answer to that question', async ({
+  page,
+}) => {
+  const sent: unknown[] = [];
+  const asked = {
+    kind: 'owner-issue',
+    target: 'acme/docs#9',
+    reason: 'labeled cl:needs-decision: week start',
+    page: 'https://github.com/acme/docs/issues/9',
+    question: {
+      id: 'IC_kwDOA1b2',
+      options: [
+        { letter: 'A', label: 'Keep Sunday', recommended: true },
+        { letter: 'B', label: 'Start on Monday' },
+      ],
+    },
+  };
+  await changesWith(
+    page,
+    {
+      ...machine,
+      'GET /api/todo': () => [200, { steps: [asked], findings: [] }],
+      'POST /api/answer': () => [200, { output: 'acme/docs#9: answered B (Start on Monday)\n' }],
+    },
+    '/board?tab=steps',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/answer')) sent.push(request.postDataJSON());
+  });
+  const options = page.getByRole('group', { name: 'Answer options for acme/docs#9' });
+  await expect(options.getByRole('button', { name: 'A: Keep Sunday (recommended)' })).toBeVisible();
+  await accessible(page);
+  await options.getByRole('button', { name: 'B: Start on Monday' }).click();
+  await expect(page.getByText('acme/docs#9: answered B (Start on Monday)')).toBeVisible();
+  expect(sent).toEqual([{ target: 'acme/docs#9', letter: 'B', question: 'IC_kwDOA1b2' }]);
+  await expect(options.getByRole('button', { name: 'A: Keep Sunday (recommended)' })).toBeDisabled();
+});
+
+test('an Owner step shows a refused answer in its row and reads the steps again', async ({ page }) => {
+  const step = {
+    kind: 'owner-issue',
+    target: 'acme/docs#9',
+    reason: 'r',
+    page: 'https://github.com/acme/docs/issues/9',
+  };
+  const first = { id: 'IC_kwDOA1b2', options: [{ letter: 'A', label: 'Keep Sunday' }] };
+  const newer = { id: 'IC_kwDOA1c3', options: [{ letter: 'A', label: 'Start on Monday' }] };
+  let question = first;
+  const command = 'cedarloom answer acme/docs#9 A --question IC_kwDOA1b2';
+  await changesWith(
+    page,
+    {
+      ...machine,
+      'GET /api/todo': () => [200, { steps: [{ ...step, question }], findings: [] }],
+      'POST /api/answer': () => {
+        question = newer;
+        return [502, { code: 'command.failed', params: { command, exitCode: 1, message: 'a newer question exists' } }];
+      },
+    },
+    '/board?tab=steps',
+  );
+  const options = page.getByRole('group', { name: 'Answer options for acme/docs#9' });
+  await options.getByRole('button', { name: 'A: Keep Sunday' }).click();
+  await expect(page.getByText(`${command} stopped with exit code 1: a newer question exists`)).toBeVisible();
+  await expect(options.getByRole('button', { name: 'A: Start on Monday' })).toBeEnabled();
+  await accessible(page);
 });
 
 const editableCompare = {
@@ -3929,6 +3996,96 @@ const extensions: Answers = {
   ),
 };
 
+// An approved extension with parts in the Home, Board and Settings slots and a view of its own, and an unapproved one with
+// a Home widget.
+const slottedList = [
+  {
+    id: 'pulse',
+    version: '1.0.0',
+    approved: true,
+    views: [
+      { name: 'today', kind: 'stat', command: 'today', slot: 'home.widgets' },
+      { name: 'open', kind: 'stat', command: 'open', slot: 'board.toolbar' },
+      { name: 'own', kind: 'list', command: 'own' },
+    ],
+    actions: [
+      { name: 'sync', description: 'Sync the board.', slot: 'board.toolbar', when: { repo: 'acme/app' } },
+      { name: 'reread', description: 'Read the board again.', slot: 'board.toolbar' },
+      { name: 'escalate', description: 'Ask for a second review.', slot: 'task.detail', when: { risk: 'elevated' } },
+    ],
+    settings: [
+      {
+        name: 'days',
+        description: 'Days to count.',
+        schema: { type: 'integer', minimum: 1 },
+        slot: 'settings.section',
+        value: 7,
+      },
+    ],
+  },
+  {
+    id: 'held',
+    version: '0.1.0',
+    approved: false,
+    views: [{ name: 'waiting', kind: 'stat', command: 'waiting', slot: 'home.widgets' }],
+    actions: [],
+    settings: [],
+  },
+];
+const stats = (label: string, value: number): Reply => [200, { kind: 'stat', data: { stats: [{ label, value }] } }];
+const slotAnswers: Answers = {
+  ...machine,
+  'GET /api/extensions': () => [200, slottedList],
+  'GET /api/extensions/pulse/views/today': () => stats('Merged today', 4),
+  'GET /api/extensions/pulse/views/open': () => stats('Open now', 12),
+};
+
+test('slot: approved extensions mount their slot parts on Home, the Board toolbar and Settings; their own tab keeps the rest', async ({
+  page,
+}) => {
+  await changesWith(page, slotAnswers, '/');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'today' })).toBeVisible();
+  await expect(main.getByText('Merged today')).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'waiting' })).toHaveCount(0);
+  const nav = page.getByRole('navigation', { name: 'Views' });
+  await expect(nav.getByRole('group', { name: 'Extensions' }).getByRole('link')).toHaveText(['own pulse']);
+  await accessibleInBoth(page);
+
+  await changesWith(page, slotAnswers, '/board');
+  const toolbar = main.getByRole('group', { name: 'Extension controls' });
+  await expect(toolbar).toContainText('Open now 12');
+  // sync shows only where the filter keeps acme/app.
+  await expect(toolbar.getByRole('button')).toHaveText(['reread']);
+  await accessibleInBoth(page);
+  await toolbar.getByRole('button', { name: 'reread' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('cedarloom ext run pulse reread --json');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // An organization and one of its repositories keep that one repository.
+  await changesWith(page, slotAnswers, '/board?org=acme&repo=acme%2Fapp');
+  await expect(toolbar.getByRole('button')).toHaveText(['sync', 'reread']);
+
+  await changesWith(page, slotAnswers, '/settings');
+  await expect(main.getByRole('group', { name: 'days' })).toBeVisible();
+
+  // escalate matches the risk of the open run for acme/site#7.
+  await tasksView(page, {
+    ...slotAnswers,
+    'GET /api/journal': () => [
+      200,
+      {
+        runs: [{ runId: 'run-7', repo: 'acme/site', issue: 7, pr: null, risk: 'elevated', step: 'build', gates: {} }],
+        findings: [],
+      },
+    ],
+  });
+  await main.getByRole('button', { name: 'acme/site#7' }).click();
+  await expect(main.getByRole('button', { name: 'escalate' })).toBeVisible();
+});
+
 test('extension views: one Extensions group links the approved views, each kind drawn by the app, its text as text', async ({
   page,
 }) => {
@@ -4368,7 +4525,7 @@ test('cli compat banner: a CLI at another version offers Update CedarLoom and re
       'GET /api/cli/compat': () => [200, updated ? compatAnswer('ok', '0.12.0') : compatAnswer('mismatch', '0.11.0')],
       'POST /api/cli/update': () => {
         updated = true;
-        return [200, { output: 'updated to 0.12.0\n' }];
+        return [200, { output: 'updated to 0.12.0\n', restart: null }];
       },
       'GET /api/tasks': () =>
         updated ? [200, { tasks: [] }] : [502, { code: 'cli.mismatch', params: { version: '0.11.0', app: '0.12.0' } }],
@@ -4382,6 +4539,58 @@ test('cli compat banner: a CLI at another version offers Update CedarLoom and re
   await alerts.first().getByRole('button', { name: 'Update CedarLoom' }).click();
   await expect(alerts).toHaveCount(0);
   await expect(page.getByRole('main')).toContainText('0 merged, 0 failed');
+});
+
+// The Tasks view of an app whose cedarloom is at 0.13.0, after Update CedarLoom answered `restart`; `restarted` says whether
+// the app that followed answers on the port yet, with its proof and at 0.13.0. Returns the banner.
+const updatedWith = async (page: Page, restart: unknown, restarted: () => boolean) => {
+  await changesWith(
+    page,
+    {
+      'GET /api/cli/compat': () => [
+        200,
+        restarted() ? { status: 'ok', version: '0.13.0', app: '0.13.0' } : compatAnswer('mismatch', '0.13.0'),
+      ],
+      'POST /api/cli/update': () => [200, { output: 'updated to 0.13.0\n', restart }],
+      'GET /api/session/proof': () => [200, { proof: restarted() ? PROOF : null }],
+      'POST /api/session': () => [200, { csrf: 'csrf' }],
+      'GET /api/tasks': () => [200, { tasks: [] }],
+    },
+    '/tasks',
+  );
+  const banner = page.getByRole('alert').first();
+  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  return banner;
+};
+const STEP = 'npx @cedarloom/app@0.13.0';
+const PROOF = 'p'.repeat(43);
+
+test('cli restart: an update to another version restarts the app, keeps the banner while it reconnects, then signs in there', async ({
+  page,
+}) => {
+  let restarted = false;
+  const exchanged: unknown[] = [];
+  const token = 't'.repeat(43);
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/session')) exchanged.push(request.postDataJSON());
+  });
+  const restart = { kind: 'restarting', version: '0.13.0', step: STEP, token, proof: PROOF };
+  const banner = await updatedWith(page, restart, () => restarted);
+  await expect(banner.getByRole('status')).toHaveText(
+    'Restarting CedarLoom at 0.13.0. This page reconnects by itself.',
+  );
+  await inBothSchemes(page, 'cli-restarting');
+  expect(exchanged).toEqual([]);
+  restarted = true;
+  await expect.poll(() => exchanged, { timeout: 10_000 }).toEqual([{ token }]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('cli restart: an app that cannot restart itself says where it runs from and the step', async ({ page }) => {
+  const from = '/opt/app/bin/cedarloom-app.js';
+  const banner = await updatedWith(page, { kind: 'manual', version: '0.13.0', from, step: STEP }, () => false);
+  await expect(banner).toContainText(from);
+  await expect(banner).toContainText(STEP);
 });
 
 test('cli compat parse mismatch: a failure at the app version keeps the report link', async ({ page }) => {
@@ -4456,19 +4665,16 @@ const projectCost = [
   { repo: 'acme/app', tokens: 1_200_000 },
   { repo: 'acme/app', tokens: 300_000 },
 ];
+const projectAnswers: Answers = {
+  ...dashboards,
+  'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
+  'GET /api/projects': () => [200, { projects, findings: [] }],
+  'GET /api/cost?by=day&since=7d': () => [200, { periods: [], rows: projectCost, tasks: [], repos: ['acme/app'] }],
+};
 test('projects: each watched repository under its organization shows what the watcher and GitHub say of it and links its views', async ({
   page,
 }) => {
-  await changesWith(
-    page,
-    {
-      ...dashboards,
-      'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
-      'GET /api/projects': () => [200, { projects, findings: [] }],
-      'GET /api/cost?by=day&since=7d': () => [200, { periods: [], rows: projectCost, tasks: [], repos: ['acme/app'] }],
-    },
-    '/projects',
-  );
+  await changesWith(page, projectAnswers, '/projects');
   await expect(viewLink(page, 'Projects')).toHaveAttribute('aria-current', 'page');
   const acme = page.getByRole('region', { name: 'acme' });
   await expect(acme.getByRole('row')).toHaveCount(3);
@@ -4500,4 +4706,67 @@ test('projects: each watched repository under its organization shows what the wa
   await page.getByRole('button', { name: /^acme/ }).click();
   await expect(acme.getByRole('table')).toHaveCount(0);
   await accessibleInBoth(page);
+});
+
+test('inventory: Plugins lists the skills, hooks, rules and approved extensions CedarLoom adds to the agents', async ({
+  page,
+}) => {
+  const inventory = {
+    skills: ['workflow', 'kaizen'],
+    hooks: [
+      { agent: 'claude-code', state: 'on', fix: null },
+      { agent: 'codex', state: 'off', fix: 'trust hooks in Codex' },
+    ],
+    rules: [
+      { name: 'organization', file: '/org/rules.md', error: 'EACCES' },
+      { name: 'working rules', file: '/plugin/instructions/global.md', error: null },
+    ],
+    extensions: [{ id: 'ponytail', version: '0.2.0' }],
+  };
+  await changesWith(page, { ...machine, 'GET /api/inventory': () => [200, inventory] }, '/plugins?tab=inventory');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'Skills' })).toBeVisible();
+  await expect(main.getByText('kaizen', { exact: true })).toBeVisible();
+  const codex = main.getByRole('row', { name: /codex/ });
+  await expect(codex.getByText('Off')).toBeVisible();
+  await expect(codex.getByText('trust hooks in Codex')).toBeVisible();
+  await expect(main.getByText('/plugin/instructions/global.md')).toBeVisible();
+  await expect(
+    main
+      .getByRole('listitem')
+      .filter({ hasText: '/org/rules.md' })
+      .getByText(/EACCES/),
+  ).toBeVisible();
+  await expect(main.getByText('ponytail', { exact: true })).toBeVisible();
+  await accessibleInBoth(page);
+});
+
+test('inventory: each empty part of the inventory says so', async ({ page }) => {
+  const empty = { skills: [], hooks: [], rules: [], extensions: [] };
+  await changesWith(page, { ...machine, 'GET /api/inventory': () => [200, empty] }, '/plugins?tab=inventory');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { level: 2 })).toHaveCount(4);
+  await expect(main.getByRole('table')).toHaveCount(0);
+  await expect(main.getByRole('list')).toHaveCount(0);
+  await expect(main.locator('code')).toHaveCount(0);
+  await accessibleInBoth(page);
+});
+
+test('palette: lists watched projects in a Projects group and opens a searched project', async ({ page }) => {
+  await changesWith(page, projectAnswers, '/');
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  const { palette, search } = await openPalette(page);
+  await expect(palette.getByRole('group', { name: 'Projects' }).getByRole('option')).toHaveText([
+    /^acme\/app/,
+    /^acme\/site/,
+    /^beta\/docs/,
+  ]);
+  await search.fill('acme/site');
+  const options = palette.getByRole('option');
+  await expect(options.first()).toHaveAccessibleName(/^acme\/site/);
+  await expect(options.nth(1)).toHaveAccessibleName(/^Pause acme\/site/);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/projects\?repo=acme(%2F|\/)site$/);
+  await expect(page.getByRole('region', { name: 'acme' }).getByRole('row', { name: /^site/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'beta' })).toHaveCount(0);
 });

@@ -115,6 +115,9 @@ export const MESSAGE_IDS = [
   'ui.choices.risk',
   'ui.choices.since',
   'ui.cli.report',
+  'ui.cli.restart-failed',
+  'ui.cli.restart-manual',
+  'ui.cli.restarting',
   'ui.cli.update',
   'ui.column',
   'ui.config.actual',
@@ -183,6 +186,8 @@ export const MESSAGE_IDS = [
   'ui.extension.ask.label',
   'ui.extension.ask.row',
   'ui.extension.ask.row-label',
+  'ui.extension.close',
+  'ui.extension.dialog',
   'ui.extension.empty',
   'ui.extension.from',
   'ui.extension.no-settings',
@@ -190,6 +195,8 @@ export const MESSAGE_IDS = [
   'ui.extension.run',
   'ui.extension.saved',
   'ui.extension.settings',
+  'ui.extension.stat-failed',
+  'ui.extension.toolbar',
   'ui.extension.unapproved',
   'ui.extension.yes-no',
   'ui.factory.filter',
@@ -273,6 +280,11 @@ export const MESSAGE_IDS = [
   'ui.inbox.owner',
   'ui.inbox.proposals',
   'ui.inbox.proposals-failed',
+  'ui.inventory.empty',
+  'ui.inventory.hooks',
+  'ui.inventory.lead',
+  'ui.inventory.notAdded',
+  'ui.inventory.part',
   'ui.job.status',
   'ui.kaizen.chart',
   'ui.kaizen.dated',
@@ -359,12 +371,14 @@ export const MESSAGE_IDS = [
   'ui.proposals.confirm',
   'ui.proposals.confirm-title',
   'ui.proposals.dismiss-ask',
+  'ui.proposals.dismiss-type',
   'ui.proposals.dismissed',
   'ui.proposals.empty',
   'ui.proposals.field',
   'ui.proposals.file-ask',
   'ui.proposals.filed',
   'ui.proposals.origin',
+  'ui.proposals.recurs',
   'ui.proposals.removal',
   'ui.proposals.removal-note',
   'ui.queue.all',
@@ -403,6 +417,7 @@ export const MESSAGE_IDS = [
   'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
+  'ui.runs.findings',
   'ui.runs.freshness',
   'ui.runs.step-status',
   'ui.runs.verdict',
@@ -470,6 +485,8 @@ export const MESSAGE_IDS = [
   'ui.start.started',
   'ui.steps.empty',
   'ui.steps.machine',
+  'ui.steps.option',
+  'ui.steps.options',
   'ui.steps.script',
   'ui.tasks.all',
   'ui.tasks.back',
@@ -654,6 +671,9 @@ export interface MessagePlaceholders {
   'ui.choices.risk': 'risk';
   'ui.choices.since': 'since';
   'ui.cli.report': never;
+  'ui.cli.restart-failed': 'step';
+  'ui.cli.restart-manual': 'from' | 'step' | 'version';
+  'ui.cli.restarting': 'version';
   'ui.cli.update': never;
   'ui.column': 'column';
   'ui.config.actual': 'value';
@@ -722,6 +742,8 @@ export interface MessagePlaceholders {
   'ui.extension.ask.label': 'action';
   'ui.extension.ask.row': 'action' | 'id' | 'row';
   'ui.extension.ask.row-label': 'action' | 'row';
+  'ui.extension.close': never;
+  'ui.extension.dialog': 'action' | 'id';
   'ui.extension.empty': never;
   'ui.extension.from': 'id';
   'ui.extension.no-settings': never;
@@ -729,6 +751,8 @@ export interface MessagePlaceholders {
   'ui.extension.run': never;
   'ui.extension.saved': 'setting';
   'ui.extension.settings': never;
+  'ui.extension.stat-failed': 'view';
+  'ui.extension.toolbar': never;
   'ui.extension.unapproved': never;
   'ui.extension.yes-no': 'value';
   'ui.factory.filter': 'filter';
@@ -812,6 +836,11 @@ export interface MessagePlaceholders {
   'ui.inbox.owner': 'owner';
   'ui.inbox.proposals': 'count';
   'ui.inbox.proposals-failed': never;
+  'ui.inventory.empty': 'part';
+  'ui.inventory.hooks': 'state';
+  'ui.inventory.lead': never;
+  'ui.inventory.notAdded': 'error';
+  'ui.inventory.part': 'part';
   'ui.job.status': 'key' | 'status';
   'ui.kaizen.chart': 'scorer';
   'ui.kaizen.dated': 'date' | 'status';
@@ -898,12 +927,14 @@ export interface MessagePlaceholders {
   'ui.proposals.confirm': 'act';
   'ui.proposals.confirm-title': 'act' | 'title';
   'ui.proposals.dismiss-ask': never;
-  'ui.proposals.dismissed': never;
+  'ui.proposals.dismiss-type': 'type';
+  'ui.proposals.dismissed': 'type';
   'ui.proposals.empty': never;
   'ui.proposals.field': 'field';
   'ui.proposals.file-ask': 'repo';
   'ui.proposals.filed': never;
   'ui.proposals.origin': 'origin';
+  'ui.proposals.recurs': 'id';
   'ui.proposals.removal': never;
   'ui.proposals.removal-note': never;
   'ui.queue.all': 'filter';
@@ -942,6 +973,7 @@ export interface MessagePlaceholders {
   'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';
   'ui.runs.step-status': 'status';
   'ui.runs.verdict': 'verdict';
@@ -1009,6 +1041,8 @@ export interface MessagePlaceholders {
   'ui.start.started': never;
   'ui.steps.empty': never;
   'ui.steps.machine': never;
+  'ui.steps.option': 'label' | 'letter' | 'recommended';
+  'ui.steps.options': 'target';
   'ui.steps.script': never;
   'ui.tasks.all': 'filter';
   'ui.tasks.back': never;

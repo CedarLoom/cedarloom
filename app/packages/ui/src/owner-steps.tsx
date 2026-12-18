@@ -1,6 +1,8 @@
-import { shellLine } from '@cedarloom/core';
-import { Anchor, Group, Text } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { QuestionLetter, shellLine } from '@cedarloom/core';
+import { Anchor, Button, Group, Stack, Text } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
+import { type Sent, SentAnswer, useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { CopyLine } from './copy-line.tsx';
 import { WithFindings } from './findings.tsx';
@@ -11,10 +13,98 @@ import { Scoped } from './repo-scope.tsx';
 import { RowAction } from './row-action.tsx';
 import { ownerStepFix } from './row-actions.ts';
 import { ItemLink } from './starts.tsx';
+import type { components } from './openapi.d.ts';
 
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
-/** The steps of `cedarloom todo --json` in scope, a machine's always, each with its reason and its command or page, then the script of them all. */
+type Step = components['schemas']['OwnerSteps']['steps'][number];
+
+/** Whether a press posted an answer: what cedarloom printed, not a refusal. */
+const postedAnswer = (sent: Sent): boolean => sent !== null && sent !== 'sending' && 'shown' in sent;
+
+/** One button per option of a question with a letter A to D, the recommended one filled; none without such an option. */
+const OptionButtons = ({
+  target,
+  question,
+  disabled,
+  press,
+}: {
+  target: string;
+  question: NonNullable<Step['question']>;
+  disabled: boolean;
+  press: (letter: QuestionLetter) => void;
+}): ReactNode => {
+  const options = question.options.flatMap(({ letter, ...option }) => {
+    const read = QuestionLetter.safeParse(letter);
+    return read.success ? [{ ...option, letter: read.data }] : [];
+  });
+  if (options.length === 0) return null;
+  return (
+    <Group gap="xs" wrap="wrap" role="group" aria-label={text('ui.steps.options', { target })}>
+      {options.map(({ letter, label, recommended }) => (
+        <Button
+          key={letter}
+          size="compact-xs"
+          variant={recommended === true ? 'filled' : 'default'}
+          disabled={disabled}
+          onClick={() => press(letter)}
+        >
+          {text('ui.steps.option', { letter, label, recommended: recommended === true ? 'yes' : 'no' })}
+        </Button>
+      ))}
+    </Group>
+  );
+};
+
+/**
+ * The options of a step's open question: a press posts that letter as the owner's answer to that question and reads the steps again, after a refusal too. What cedarloom said stays with the step,
+ * and takes the focus, after the answered question leaves; a posted question takes no second press, a newer one of the
+ * step takes one.
+ */
+const QuestionOptions = ({
+  client,
+  target,
+  question,
+}: {
+  client: Api;
+  target: string;
+  question: Step['question'];
+}): ReactNode => {
+  const { sent, send } = useSent();
+  const [asked, setAsked] = useState<string | null>(null);
+  const queries = useQueryClient();
+  const answer = postedAnswer(sent);
+  const posted = answer && asked === question?.id;
+  // A posted answer to an earlier question would read as the answer to the newer one; a refusal stays, as it says why.
+  const earlier = answer && question !== undefined && asked !== question.id;
+  const press = async (id: string, letter: QuestionLetter): Promise<void> => {
+    setAsked(id);
+    await send(
+      () => client.POST('/api/answer', { body: { target, letter, question: id } }),
+      ({ output }) => output,
+    );
+    await queries.invalidateQueries({ queryKey: ['todo'] });
+  };
+  if (question === undefined && sent === null) return null;
+  return (
+    <Stack gap={4} align="flex-start">
+      {question !== undefined && (
+        <OptionButtons
+          target={target}
+          question={question}
+          disabled={sent === 'sending' || posted}
+          press={(letter) => void press(question.id, letter)}
+        />
+      )}
+      {!earlier && <SentAnswer sent={sent} focus />}
+    </Stack>
+  );
+};
+
+/**
+ * The steps of `cedarloom todo --json` in scope, a machine's always, each with its reason, the options of its open
+ * question, and its command or page, then the script of them all.
+ */
 export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['todo']} request={() => client.GET('/api/todo')} reads="steps">
     {({ steps, findings }) => (
@@ -30,6 +120,9 @@ export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
                   step.target === '' ? text('ui.steps.machine') : <ItemLink item={step.target} />,
                   step.reason,
                   <Group gap="xs" wrap="wrap" align="flex-start">
+                    {step.target !== '' && (
+                      <QuestionOptions client={client} target={step.target} question={step.question} />
+                    )}
                     <RowAction client={client} fix={ownerStepFix(step)} />
                     {'page' in step ? (
                       <Anchor href={step.page}>{step.page}</Anchor>

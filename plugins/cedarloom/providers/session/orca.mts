@@ -1,20 +1,22 @@
 // The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// Usage: node orca.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
-import { capabilitiesAgent, continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { capabilitiesAgent, clearRun, continuedBrief, createdSince, git, inside, otherHolder, realOr, jobContainers, mergeArg, mergeInto, NUDGE, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
 import type { Capabilities, SessionLink } from './run.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 
 // nudged: nudge sent the worker its one nudge.
-type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean };
+// given: the worktree is its caller's (start --worktree), when the job took it (ISO): cleanup closes the worker's terminal, removes the
+// containers created since and keeps the worktree. settings: the job wrote the worker settings there, which cleanup removes.
+type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean; given?: string; settings?: true };
 type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
@@ -166,6 +168,14 @@ function writeSettings(worktree: string) {
   writeFileSync(join(worktree, SETTINGS), settings, { flag: 'wx' });
 }
 
+// Removes the worker settings from a worktree its caller keeps: only a file in a real .claude folder, so a link there sends no removal
+// elsewhere.
+function dropSettings(worktree: string) {
+  let folder = false;
+  try { folder = lstatSync(join(worktree, '.claude')).isDirectory(); } catch { /* none */ }
+  if (folder) rmSync(join(worktree, SETTINGS), { force: true });
+}
+
 // Starts the worker's agent in the job's worktree as an Orca terminal agent with the brief as its first prompt, and records its pane key in job.json before the prompt check, so stop reaches its terminal.
 // Every value goes in the --flag=value form, so a brief that starts with "-" is no option.
 function launch(job: Job, worker: Worker, brief: string) {
@@ -191,10 +201,11 @@ const WORKER_OPTIONS = ['agent', 'permission-mode', 'model', 'effort', 'brief-fi
 const strings = (names: string[]) => Object.fromEntries(names.map((o) => [o, { type: 'string' as const }]));
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: strings(['repo', 'branch', 'base', 'merge', ...WORKER_OPTIONS]), strict: true });
-  const { repo, branch, base, merge, 'brief-file': briefFile } = values;
+  const { values } = parseArgs({ args: argv, options: strings(['repo', 'branch', 'base', 'merge', 'worktree', ...WORKER_OPTIONS]), strict: true });
+  const { repo, branch, base, merge, worktree: given, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
+  if (given !== undefined && (!isAbsolute(given) || base !== undefined || merge !== undefined)) throw new Error('usage: --worktree takes an absolute path, without --base or --merge');
   mergeArg(merge);
   const worker = workerFrom(values);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
@@ -205,10 +216,18 @@ function start(argv: string[]) {
   const brief = readBrief(briefFile);
   // Every value: fetch takes the first, --get prints the last.
   if (git(repo, 'config', '--get-all', 'remote.origin.url').split('\n').some((url) => HELPER.test(url))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
+  // A worktree its caller made must be a linked worktree of the clone, which Orca lists with the clone's repository, at its top folder.
+  const common = (path: string) => git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir');
+  if (given !== undefined) {
+    let top = '';
+    try { if (lstatSync(given).isDirectory()) top = git(given, 'rev-parse', '--show-toplevel'); } catch { /* refused below */ }
+    if (!top || realpathSync(top) !== realpathSync(given) || common(given) !== common(repo) || git(given, 'rev-parse', '--absolute-git-dir') === common(repo)) throw new Error(`--worktree ${given} is no top folder of a linked worktree of ${repo}`);
+    if (worker.agent === 'codex') agent(worker.agent).refuseBranchHooks(given, dirname(common(repo)));
+  }
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
-  git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
+  if (given === undefined) git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   // Read from the branch's commit, and the one --merge merges in, before Orca makes a worktree.
-  if (worker.agent === 'codex') for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  if (worker.agent === 'codex' && given === undefined) for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // Orca works in a repository it knows: one it does not know is added first.
   try {
     orca('repo', 'show', `--repo=path:${repo}`);
@@ -217,6 +236,7 @@ function start(argv: string[]) {
     orca('repo', 'add', `--path=${repo}`);
   }
   excludeFiles(repo);
+  if (given !== undefined) return startIn(given, repo, branch, worker, brief);
 
   const job = randomUUID();
   const name = worktreeName(repo, branch, job);
@@ -250,6 +270,46 @@ function start(argv: string[]) {
   return { job, worktree: created.worktree.path, branch };
 }
 
+// A job in a worktree its caller made (start --worktree), which Orca knows as one of the clone's: no worktree is made, and none goes.
+// The result file an earlier job left goes (clearRun). It refuses a worktree with an agent running, or with worker settings in place,
+// which may be its caller's own. A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost,
+// and takes the job's folder and the worker settings.
+function startIn(worktree: string, repo: string, branch: string, worker: Worker, brief: string) {
+  // The session providers' folders hold every built-in provider's job folders and slots, as the folder beside the clone holds the plain
+  // and terminal providers' slots there.
+  if ([dirname(jobsDir()), `${dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'))}.worktrees`].some((own) => inside(realOr(worktree), realOr(own)))) throw new Error(`--worktree ${worktree} lies in the session providers' own folders`);
+  mkdirSync(jobsDir(), { recursive: true, mode: 0o700 });
+  // A job that ended still reads its result there until its cleanup.
+  const holder = otherHolder(jobsDir(), '', worktree);
+  if (holder) throw new Error(`--worktree ${worktree}: job ${holder} holds it; clean it up first`);
+  if (worker.agent === 'claude' && existsSync(join(worktree, SETTINGS))) throw new Error(`--worktree ${worktree} holds ${SETTINGS}, where the worker settings go`);
+  const shown = orca<{ worktree: { id: string; path: string } }>('worktree', 'show', `--worktree=path:${worktree}`);
+  const job = randomUUID();
+  const dir = join(jobsDir(), job);
+  const record: Job = { job, repo, worktreeId: shown.worktree.id, worktree: shown.worktree.path, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false, given: new Date().toISOString(), ...(worker.agent === 'claude' ? { settings: true as const } : {}) };
+  const terminals = terminalsOf(record);
+  if (terminals.some((t) => t.agentIdentity)) throw new Error(`--worktree ${worktree}: an agent runs in it`);
+  const before = new Set(terminals.map(paneOf));
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    clearRun(record.worktree);
+    writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
+    writeJob(record);
+    if (worker.agent === 'claude') writeSettings(record.worktree);
+    launch(record, worker, brief);
+  } catch (e) {
+    rmSync(dir, { recursive: true, force: true });
+    if (record.settings) dropSettings(record.worktree);
+    try {
+      for (const t of terminalsOf(record)) if (t.agentIdentity && !before.has(paneOf(t))) orca('terminal', 'close', `--terminal=${t.handle}`);
+    } catch (undo) {
+      throw new Error(`${(e as Error).message}; closing the agent it started failed too (${(undo as Error).message}): close the agent's terminal in ${worktree} in Orca by hand`);
+    }
+    throw e;
+  }
+  return { job, worktree: record.worktree, branch };
+}
+
 // A new run of an ended job, after its run stopped at its usage limit or its usage cap or a take stopped it, on the agent, model and effort given: a new agent in the job's Orca worktree, which stays where it is with the branch and uncommitted edits as they are.
 // Its brief is the --brief-file's text, else the old job's copy with CONTINUE added (continuedBrief). An agent of the old job still open at its prompt closes first. The old job's folder goes once the new agent runs, so no later call reaches the worktree through it; one that cannot go stays, named in left.
 // A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost, and leaves the old job as it was but for that closed agent.
@@ -264,6 +324,13 @@ function continueJob(id: string, argv: string[]) {
   agent(worker.agent).refuseBranchHooks(old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // A job of an earlier provider version may predate the settings' exclude line.
   excludeFiles(old.repo);
+  // In a worktree its caller made, only the job's own settings are replaced.
+  if (old.given && worker.agent === 'claude' && !old.settings) {
+    if (existsSync(join(old.worktree, SETTINGS))) throw new Error(`the worktree ${old.worktree} holds ${SETTINGS}, where the worker settings go`);
+    // Recorded before they are written, so the old job's cleanup removes them when this continue fails.
+    old.settings = true;
+    writeJob(old);
+  }
   if (worker.agent === 'claude') writeSettings(old.worktree);
   const open = workerTerminal(old);
   if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
@@ -326,6 +393,21 @@ function cleanup(id: string, mode: Mode) {
   const job = readJob(id);
   const { status: now } = jobStatus(job);
   if (now === 'running' || now === 'needs-you') return { job: id, removed: false, reason: `the worker is ${now}; stop it first` };
+  if (job.given) {
+    if (mode.salvage !== undefined) return { job: id, removed: false, reason: 'its worktree is its caller\'s, which cleanup keeps: nothing to salvage' };
+    if (mode.dryRun) return { job: id, removed: false, dryRun: true, wouldRemove: true, worktree: 'kept: its caller\'s' };
+    let open: Terminal | undefined;
+    try {
+      open = existsSync(job.worktree) ? workerTerminal(job) : undefined;
+    } catch (e) {
+      if (!gone(e)) throw e;
+    }
+    if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
+    const containers = createdSince(jobContainers([job.worktree]), job.given);
+    if (job.settings) dropSettings(job.worktree);
+    rmSync(join(jobsDir(), id), { recursive: true, force: true });
+    return { job: id, removed: true, worktree: 'kept: its caller\'s', containers: removeContainers(containers) };
+  }
   // Read before the checks, so the removal follows them at once; a dry run removes none.
   const containers = mode.dryRun ? { containers: [], kept: [] } : jobContainers([job.worktree]);
   const go = decide(id, job, mode);
@@ -351,7 +433,7 @@ function refuseOpenCode(name: string) {
 
 function capabilities(argv: string[]): Capabilities {
   refuseOpenCode(capabilitiesAgent(argv));
-  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false };
+  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false, worktree: true };
 }
 
 const [command, ...rest] = process.argv.slice(2);

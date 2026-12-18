@@ -1597,6 +1597,55 @@
         "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
         "additionalProperties": false
       },
+      "InventoryInput": {
+        "type": "object",
+        "properties": {
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "unknown"] },
+                "fix": { "type": ["string", "null"] }
+              },
+              "required": ["agent", "state", "fix"],
+              "additionalProperties": false
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "error": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "error"],
+              "additionalProperties": false
+            }
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                },
+                "version": { "type": "string" }
+              },
+              "required": ["id", "version"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["skills", "hooks", "rules", "extensions"],
+        "additionalProperties": false
+      },
       "OwnerStepsInput": {
         "type": "object",
         "properties": {
@@ -1610,6 +1659,25 @@
                     "kind": { "type": "string" },
                     "target": { "type": "string" },
                     "reason": { "type": "string" },
+                    "question": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "letter": { "type": "string" },
+                              "label": { "type": "string" },
+                              "recommended": { "type": "boolean" }
+                            },
+                            "required": ["letter", "label"]
+                          }
+                        }
+                      },
+                      "required": ["id", "options"]
+                    },
                     "command": { "minItems": 1, "type": "array", "items": { "type": "string" } }
                   },
                   "required": ["kind", "target", "reason", "command"]
@@ -1620,6 +1688,25 @@
                     "kind": { "type": "string" },
                     "target": { "type": "string" },
                     "reason": { "type": "string" },
+                    "question": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "letter": { "type": "string" },
+                              "label": { "type": "string" },
+                              "recommended": { "type": "boolean" }
+                            },
+                            "required": ["letter", "label"]
+                          }
+                        }
+                      },
+                      "required": ["id", "options"]
+                    },
                     "page": { "type": "string", "format": "uri" }
                   },
                   "required": ["kind", "target", "reason", "page"]
@@ -4211,7 +4298,8 @@
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                }
+                },
+                "recurrenceOf": { "type": "string", "pattern": "^[a-f0-9]{12}$" }
               },
               "required": ["id", "origin", "repo", "title", "why", "impact", "evidence", "removal", "body", "createdAt"]
             }
@@ -4417,6 +4505,19 @@
         "required": ["repo", "pr", "head", "decision"],
         "additionalProperties": false
       },
+      "QuestionAnswerInput": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" }
+        },
+        "required": ["target", "letter", "question"],
+        "additionalProperties": false
+      },
       "GateDecidedInput": {
         "type": "object",
         "properties": {
@@ -4481,7 +4582,25 @@
                       "reviewer": { "type": "string" },
                       "verdict": { "type": "string" },
                       "treeSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
-                      "current": { "type": ["boolean", "null"] }
+                      "current": { "type": ["boolean", "null"] },
+                      "findings": {
+                        "type": "object",
+                        "properties": {
+                          "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                        },
+                        "required": ["blocking", "important", "minor"]
+                      },
+                      "raised": {
+                        "type": "object",
+                        "properties": {
+                          "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                        },
+                        "required": ["blocking", "important", "minor"]
+                      }
                     },
                     "required": ["step", "reviewer", "verdict", "treeSha", "current"]
                   }
@@ -4638,6 +4757,15 @@
         "required": ["id"],
         "additionalProperties": false
       },
+      "ProposalDismissInput": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-f0-9]{12}$" },
+          "type": { "type": "string", "enum": ["wontfix", "fixed", "wrong"] }
+        },
+        "required": ["id", "type"],
+        "additionalProperties": false
+      },
       "ProposalFiledInput": {
         "type": "object",
         "properties": {
@@ -4657,9 +4785,10 @@
         "type": "object",
         "properties": {
           "id": { "type": "string", "pattern": "^[a-f0-9]{12}$" },
-          "status": { "type": "string", "const": "dismissed" }
+          "status": { "type": "string", "const": "dismissed" },
+          "type": { "type": "string", "enum": ["wontfix", "fixed", "wrong"] }
         },
-        "required": ["id", "status"]
+        "required": ["id", "status", "type"]
       },
       "BenchRunsInput": {
         "type": "object",
@@ -5315,6 +5444,46 @@
           "app": { "type": "string" }
         },
         "required": ["status", "version", "app"],
+        "additionalProperties": false
+      },
+      "CliUpdatedInput": {
+        "type": "object",
+        "properties": {
+          "output": { "type": "string" },
+          "restart": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "restarting" },
+                      "version": { "type": "string" },
+                      "step": { "type": "string" },
+                      "token": { "type": "string" },
+                      "proof": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "step", "token", "proof"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "manual" },
+                      "version": { "type": "string" },
+                      "from": { "type": "string" },
+                      "step": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "from", "step"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["output", "restart"],
         "additionalProperties": false
       },
       "CliFixInput": {
@@ -6057,7 +6226,19 @@
                 "properties": {
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "kind": { "type": "string" },
-                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  }
                 },
                 "required": ["name", "kind", "command"]
               }
@@ -6070,6 +6251,25 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
+                  "when": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                    }
+                  },
                   "row": { "type": "string" },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                 },
@@ -6084,6 +6284,18 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "schema": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
                   "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                 },
                 "required": ["name", "description", "schema"]
@@ -6295,6 +6507,12 @@
         "type": "object",
         "properties": { "csrf": { "type": "string" } },
         "required": ["csrf"],
+        "additionalProperties": false
+      },
+      "SessionProofInput": {
+        "type": "object",
+        "properties": { "proof": { "type": ["string", "null"] } },
+        "required": ["proof"],
         "additionalProperties": false
       },
       "__shared": {
@@ -7949,6 +8167,55 @@
         "required": ["stalePollMinutes", "failedTaskHours", "usageNearPoints"],
         "additionalProperties": false
       },
+      "Inventory": {
+        "type": "object",
+        "properties": {
+          "skills": { "type": "array", "items": { "type": "string" } },
+          "hooks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string" },
+                "state": { "type": "string", "enum": ["on", "off", "unknown"] },
+                "fix": { "type": ["string", "null"] }
+              },
+              "required": ["agent", "state", "fix"],
+              "additionalProperties": false
+            }
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "file": { "type": "string" },
+                "error": { "type": ["string", "null"] }
+              },
+              "required": ["name", "file", "error"],
+              "additionalProperties": false
+            }
+          },
+          "extensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+                },
+                "version": { "type": "string" }
+              },
+              "required": ["id", "version"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["skills", "hooks", "rules", "extensions"],
+        "additionalProperties": false
+      },
       "OwnerSteps": {
         "type": "object",
         "properties": {
@@ -7962,6 +8229,27 @@
                     "kind": { "type": "string" },
                     "target": { "type": "string" },
                     "reason": { "type": "string" },
+                    "question": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "letter": { "type": "string" },
+                              "label": { "type": "string" },
+                              "recommended": { "type": "boolean" }
+                            },
+                            "required": ["letter", "label"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": ["id", "options"],
+                      "additionalProperties": false
+                    },
                     "command": { "minItems": 1, "type": "array", "items": { "type": "string" } }
                   },
                   "required": ["kind", "target", "reason", "command"],
@@ -7973,6 +8261,27 @@
                     "kind": { "type": "string" },
                     "target": { "type": "string" },
                     "reason": { "type": "string" },
+                    "question": {
+                      "type": "object",
+                      "properties": {
+                        "id": { "type": "string" },
+                        "options": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "letter": { "type": "string" },
+                              "label": { "type": "string" },
+                              "recommended": { "type": "boolean" }
+                            },
+                            "required": ["letter", "label"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": ["id", "options"],
+                      "additionalProperties": false
+                    },
                     "page": { "type": "string", "format": "uri" }
                   },
                   "required": ["kind", "target", "reason", "page"],
@@ -10647,7 +10956,8 @@
                   "type": "string",
                   "format": "date-time",
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                }
+                },
+                "recurrenceOf": { "type": "string", "pattern": "^[a-f0-9]{12}$" }
               },
               "required": [
                 "id",
@@ -10869,6 +11179,19 @@
         "required": ["repo", "pr", "head", "decision"],
         "additionalProperties": false
       },
+      "QuestionAnswer": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "letter": { "type": "string", "enum": ["A", "B", "C", "D"] },
+          "question": { "type": "string", "pattern": "^[A-Za-z0-9_][\\x21-\\x7E]{0,199}$" }
+        },
+        "required": ["target", "letter", "question"],
+        "additionalProperties": false
+      },
       "GateDecided": {
         "type": "object",
         "properties": {
@@ -10935,7 +11258,27 @@
                       "reviewer": { "type": "string" },
                       "verdict": { "type": "string" },
                       "treeSha": { "type": "string", "pattern": "^[0-9a-f]{40,64}$" },
-                      "current": { "type": ["boolean", "null"] }
+                      "current": { "type": ["boolean", "null"] },
+                      "findings": {
+                        "type": "object",
+                        "properties": {
+                          "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                        },
+                        "required": ["blocking", "important", "minor"],
+                        "additionalProperties": false
+                      },
+                      "raised": {
+                        "type": "object",
+                        "properties": {
+                          "blocking": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "important": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          "minor": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                        },
+                        "required": ["blocking", "important", "minor"],
+                        "additionalProperties": false
+                      }
                     },
                     "required": ["step", "reviewer", "verdict", "treeSha", "current"],
                     "additionalProperties": false
@@ -11096,6 +11439,15 @@
         "required": ["id"],
         "additionalProperties": false
       },
+      "ProposalDismiss": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-f0-9]{12}$" },
+          "type": { "type": "string", "enum": ["wontfix", "fixed", "wrong"] }
+        },
+        "required": ["id", "type"],
+        "additionalProperties": false
+      },
       "ProposalFiled": {
         "type": "object",
         "properties": {
@@ -11116,9 +11468,10 @@
         "type": "object",
         "properties": {
           "id": { "type": "string", "pattern": "^[a-f0-9]{12}$" },
-          "status": { "type": "string", "const": "dismissed" }
+          "status": { "type": "string", "const": "dismissed" },
+          "type": { "type": "string", "enum": ["wontfix", "fixed", "wrong"] }
         },
-        "required": ["id", "status"],
+        "required": ["id", "status", "type"],
         "additionalProperties": false
       },
       "BenchRuns": {
@@ -11792,6 +12145,46 @@
           "app": { "type": "string" }
         },
         "required": ["status", "version", "app"],
+        "additionalProperties": false
+      },
+      "CliUpdated": {
+        "type": "object",
+        "properties": {
+          "output": { "type": "string" },
+          "restart": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "restarting" },
+                      "version": { "type": "string" },
+                      "step": { "type": "string" },
+                      "token": { "type": "string" },
+                      "proof": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "step", "token", "proof"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "manual" },
+                      "version": { "type": "string" },
+                      "from": { "type": "string" },
+                      "step": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "from", "step"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["output", "restart"],
         "additionalProperties": false
       },
       "CliFix": {
@@ -12567,7 +12960,19 @@
                 "properties": {
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "kind": { "type": "string" },
-                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" }
+                  "command": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  }
                 },
                 "required": ["name", "kind", "command"],
                 "additionalProperties": false
@@ -12581,6 +12986,25 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "view": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
+                  "when": {
+                    "type": "object",
+                    "propertyNames": { "type": "string" },
+                    "additionalProperties": {
+                      "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+                    }
+                  },
                   "row": { "type": "string" },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                 },
@@ -12596,6 +13020,18 @@
                   "name": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
                   "description": { "type": "string" },
                   "schema": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                  "slot": {
+                    "type": "string",
+                    "enum": [
+                      "accounts.header",
+                      "accounts.section",
+                      "accounts.row",
+                      "home.widgets",
+                      "board.toolbar",
+                      "task.detail",
+                      "settings.section"
+                    ]
+                  },
                   "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                 },
                 "required": ["name", "description", "schema"],
@@ -12811,6 +13247,12 @@
         "properties": { "csrf": { "type": "string" } },
         "required": ["csrf"],
         "additionalProperties": false
+      },
+      "SessionProof": {
+        "type": "object",
+        "properties": { "proof": { "type": ["string", "null"] } },
+        "required": ["proof"],
+        "additionalProperties": false
       }
     }
   },
@@ -12841,6 +13283,24 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionCsrf" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/session/proof": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SessionProof" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -13517,12 +13977,52 @@
         }
       }
     },
+    "/api/inventory": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Inventory" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
     "/api/todo": {
       "get": {
         "responses": {
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OwnerSteps" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/answer": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuestionAnswerInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -13872,7 +14372,7 @@
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CliUpdated" } } }
           },
           "4XX": {
             "description": "Default Response",
@@ -14265,7 +14765,7 @@
       "post": {
         "requestBody": {
           "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProposalPickInput" } } }
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ProposalDismissInput" } } }
         },
         "responses": {
           "200": {

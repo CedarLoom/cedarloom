@@ -24,7 +24,11 @@ const claimed = (issue, at) => ({ event: 'claimed', at, repo: REPO, issue, pr: n
 const ended = (issue, job, start, exitAt, outcome) => ({ event: 'ended', at: exitAt, repo: REPO, issue, pr: null, job, kind: 'build', start, exitAt, active: 30, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: 'high', tokens, sessions: ['s1'], calls: { failed: 0, repeated: 0 }, version: '0.0.0' });
 const merged = (issue, pr, opened, at) => ({ event: 'closed', at, repo: REPO, issue, pr, state: 'merged', pushed: opened, opened, ci: [{ start: opened, end: at, result: 'green' }], reviews: [{ start: opened, end: at, findings: { blocking: 0, important: 1, minor: 0 } }], questions: 0, owner: [], mergeCommit: 'a'.repeat(40) });
 
-const { home, cli: inHome } = setup(JSON.stringify({ features: { bench: true, judge: true, kaizen: true }, watch: { repos: { [REPO]: {} } } }));
+const { home, cli: inHome } = setup(JSON.stringify({
+  features: { bench: true, judge: true, kaizen: true },
+  watch: { repos: { [REPO]: {} } },
+  flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' } } },
+}));
 const clone = join(home, 'widget');
 execFileSync('git', ['init', '-q', clone]);
 execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`]);
@@ -40,6 +44,10 @@ const repository = { nameWithOwner: ${JSON.stringify(REPO)} };
 for (const [, n] of query.matchAll(/i(\\d+): issue/g)) repository['i' + n] = n === '1' ? ${JSON.stringify(issue)} : null;
 console.log(JSON.stringify({ data: { repository } }));
 `, { mode: 0o755 });
+// cswap lists one Claude account with both windows and a model window, so accounts prints an account to check.
+const cswapWindow = { pct: 10, resetsAt: ago(-2) };
+const cswapList = { schemaVersion: 1, accounts: [{ number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: cswapWindow, sevenDay: cswapWindow, scoped: [{ name: 'Fable', ...cswapWindow }] } }] };
+writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) echo '${JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95, isSet: true }] })}' ;; *) echo '${JSON.stringify(cswapList)}' ;; esac\n`, { mode: 0o755 });
 // Offline: a fetch of CedarLoom's latest release answers v0.0.0, any other fetch fails.
 const cli = inHome.env({ PATH: `${bin}${delimiter}${process.env.PATH}`, ...released(home, 'v0.0.0', true) });
 const watcher = join(home, 'state', 'cedarloom', 'watcher');
@@ -117,6 +125,7 @@ const DOCUMENTS = [
   ['report', () => ['report', '--json', '--since', '7d']],
   ['doctor', () => ['doctor', '--json'], 1],
   ['usage', () => ['usage', '--json']],
+  ['accounts', () => ['accounts', '--json']],
   ['status', () => ['status', '--json'], 1],
   ['resources', () => ['resources', '--json']],
   ['resources-since', () => ['resources', '--json', '--since', '24h']],
@@ -136,6 +145,11 @@ const DOCUMENTS = [
   ['flow-preview', () => ['flow', 'preview', flowFile, '--scope', 'user', '--json']],
   ['flow-save', () => ['flow', 'save', flowFile, '--scope', 'user', '--expect', 'none', '--json']],
   ['flow-resolve', () => ['flow', 'resolve', 'triage', '--json']],
+  ['triggers-list', () => ['triggers', 'list', '--json']],
+  ['triggers-disable', () => ['triggers', 'disable', 'nightly', '--scope', 'user', '--json']],
+  ['triggers-enable', () => ['triggers', 'enable', 'nightly', '--scope', 'user', '--json']],
+  ['triggers-test', () => ['triggers', 'test', 'nightly', '--json']],
+  ['triggers-run', () => ['triggers', 'run', 'nightly', '--json']],
 ];
 
 test('contract: every schema in cli/contract/ has a document checked here', () => {
@@ -152,6 +166,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     const fits = schema(name);
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
+    if (name === 'accounts') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['b3.gate', 'routine', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the schema takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);

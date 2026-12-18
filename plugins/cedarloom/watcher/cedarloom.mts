@@ -47,7 +47,8 @@ import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, lat
 import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { openBlockers } from './issues.mts';
+import { flowEnded, openBlockers } from './issues.mts';
+import { advanceFlowRuns, openFlowRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
@@ -1360,6 +1361,7 @@ async function run(level: LogLevel) {
       self.machine = machine;
       pollEnded();
       probe.watch(handled, unread);
+      await advanceFlowRuns({ ended: flowEnded, untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
       let asked = false;
@@ -1862,7 +1864,9 @@ function handBack(args: string[]) {
 // watcher merges an approved head while it is the pull request's head. It refuses a task with no open owner gate or no open pull
 // request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker that
 // ran outside a sandbox, listed or left after the build job started (run-journal.mts unsandboxed): such a worker could write the run
-// journal, so an approval would not be the owner's alone.
+// journal, so an approval would not be the owner's alone. A task without such a gate whose flow run waits on a gate (flow-runner.mts)
+// gets that gate resolved, the newest open one of its newest such run, under the same sandbox and --head checks; a flow run fails at its
+// gate once a worker ran without a sandbox since it started.
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
@@ -1881,7 +1885,20 @@ export function gateCommand(args: string[]) {
   const built = jobs.filter((j) => !j.followUp && !j.regenerate && !j.schedule && j.pr !== undefined && keysOf(j, jobs).includes(key)).at(-1);
   const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
   const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
-  if (!built?.pr || !run || !owners.length) throw new Error(`${target}: no open owner gate`);
+  const decision = verb === 'approve' ? 'approved' : 'rejected';
+  const reason = options.get('--reason');
+  if (!built?.pr || !run || !owners.length) {
+    // A flow run's open gate (flow-runner.mts), owner or spec, which waits on no pull request.
+    const openGate = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open').at(-1);
+    const flow = openFlowRuns().find((r) => r.taskKeys.includes(key) && openGate(r));
+    const open = flow && openGate(flow);
+    if (!flow || !open) throw new Error(`${target}: no open owner gate`);
+    const outside = unsandboxed(jobs, flow.startedAt ?? '');
+    if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone`);
+    if (asked !== undefined && asked !== open.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${open.headSha}`);
+    appendEvent(flow.runId, { event: 'gate.resolved', gateId: open.gateId, decision, actor: 'owner', authenticated: true, headSha: open.headSha, ...(reason === undefined ? {} : { reason }) });
+    return { task: target, run: flow.runId, gate: open.gateId, head: open.headSha, decision };
+  }
   const outside = unsandboxed(jobs, built.started);
   if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone: merge it yourself`);
   const pr = repositoryOf(repo).pullRequest(repo, built.pr);
@@ -1889,8 +1906,6 @@ export function gateCommand(args: string[]) {
   const gate = owners.find((g) => g.headSha === pr.headRefOid);
   if (!gate) throw new Error(`${target}: its gate is on ${owners.map((g) => g.headSha).join(', ')}, an older head than ${pr.headRefOid}`);
   if (asked !== undefined && asked !== gate.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${gate.headSha}`);
-  const decision = verb === 'approve' ? 'approved' : 'rejected';
-  const reason = options.get('--reason');
   appendEvent(run.runId, { event: 'gate.resolved', gateId: gate.gateId, decision, actor: 'owner', authenticated: true, headSha: gate.headSha, ...(reason === undefined ? {} : { reason }) });
   return { task: target, pr: built.pr, head: gate.headSha, decision };
 }
@@ -1898,14 +1913,21 @@ export function gateCommand(args: string[]) {
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;
 
 // `cancel <owner/repo#n>`: ends one task's running or waiting watcher job (including one waiting on a usage limit or set aside)
-// without stopping other workers, records the stopped outcome in tasks.jsonl, and releases any active take claim in the run journal.
+// without stopping other workers, records the stopped outcome in tasks.jsonl, and releases any active take claim in the run journal. A
+// task with no such job whose flow run is open gets that run ended stopped, its worktree removed and its issue handed back.
 function cancelCommand(target: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
   if (!repo) throw new Error(`usage: cedarloom.mts ${CANCEL_USAGE}`);
   const key = `${repo.toLowerCase()}#${n}`;
   const initial = readJobs().jobs;
   const matched = initial.filter((j) => isCancellable(j) && keysOf(j, initial).includes(key)).at(-1);
-  if (!matched) throw new Error(`${target}: no running or waiting job of the watcher works on it`);
+  if (!matched) {
+    // A task with no such job whose flow run is open (flow-runner.mts): that run ends stopped, its newest one.
+    const flow = openFlowRuns().find((r) => r.taskKeys.includes(key));
+    if (!flow) throw new Error(`${target}: no running or waiting job or open flow run of the watcher works on it`);
+    stopFlowRun(flow.runId, { ended: flowEnded });
+    return { task: key, run: flow.runId, stopped: true };
+  }
   let stopped = false;
   // A job waiting on a usage limit has no live worker process; every other job (including a non-limited set-aside job) stops its worker.
   if (!matched.limited) {

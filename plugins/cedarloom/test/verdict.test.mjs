@@ -128,6 +128,22 @@ test('verdict: freshness review: a delta over the share, on a sensitive path, or
   assert.equal(gone.result, 'review');
 });
 
+test('verdict: freshness: lockfile lines stay out of the share, so a new code change over it asks for a review', () => {
+  const f = fixture();
+  f.write('pnpm-lock.yaml', lines(400));
+  f.git('add', 'pnpm-lock.yaml');
+  f.git('commit', '-qm', 'lockfile');
+  const out = (...a) => f.git(...a).toString().trim();
+  const reviewed = { treeSha: out('rev-parse', 'HEAD^{tree}'), baseSha: out('merge-base', 'HEAD', 'main') };
+  // 20 new lines: under 0.25 of the 462 changed lines (a.txt 40, b.txt 2), over 0.25 of the 62 outside the lockfile.
+  f.write('c.txt', lines(20));
+  f.git('add', 'c.txt');
+  f.git('commit', '-qm', 'code');
+  const result = freshness((...a) => f.git(...a).toString(), reviewed, { headSha: out('rev-parse', 'HEAD'), baseSha: reviewed.baseSha }, { recheckShare: 0.25, sensitive: () => [] });
+  assert.equal(result.result, 'review');
+  assert.match(result.reason, /20 of the 62 changed lines/);
+});
+
 test('verdict: standing: a pass holds on its tree, carried or rechecked; a carried fail keeps its findings', () => {
   const [t1, t2, head] = ['1', '2', '3'].map((c) => c.repeat(40));
   const v = (reviewer, verdict, treeSha, at, headSha = 'c'.repeat(40)) => ({ reviewer, verdict, treeSha, baseSha: 'b'.repeat(40), headSha, recordedAt: `2026-12-01T1${at}:00:00.000Z` });

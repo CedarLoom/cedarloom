@@ -1,5 +1,6 @@
 import './views.css';
 import { Burger, Drawer, Text, Title } from '@mantine/core';
+import { standalone } from '@cedarloom/core';
 import {
   createLazyRoute,
   createRootRouteWithContext,
@@ -78,6 +79,7 @@ import {
   toolCallSearch,
 } from './view-search.ts';
 import type { BoardTab } from './board-tabs.tsx';
+import { BoardToolbar } from './extension-slot.tsx';
 import { TopBar, useWatcherState } from './top-bar.tsx';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { WatcherEvents } from './watcher-events.tsx';
@@ -182,7 +184,7 @@ const Nav = ({
   );
 };
 
-// The views of the approved extensions. A list that fails, as with a CLI without `ext`, shows no group: the app reads
+// The views of the approved extensions outside the slots the app's pages mount. A list that fails, as with a CLI without `ext`, shows no group: the app reads
 // CLIs without extensions too, and an extension's view by its address shows the refusal.
 const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
   const listed = dataOf(
@@ -190,7 +192,7 @@ const useExtensionLinks = (client: Api | null): ExtensionLink[] => {
   );
   return (listed ?? [])
     .filter(({ approved }) => approved)
-    .flatMap(({ id, views }) => views.map(({ name }) => ({ id, view: name })));
+    .flatMap(({ id, views }) => views.filter(standalone).map(({ name }) => ({ id, view: name })));
 };
 
 // A phone's width, where the navigation and the filter move into a drawer.
@@ -309,13 +311,14 @@ const Brand = (): ReactNode => (
   </Text>
 );
 
-// The view's heading.
-const PageHeader = ({ title }: { title: string | undefined }): ReactNode =>
+// The view's heading, and the toolbar of the view where it has one.
+const PageHeader = ({ title, toolbar }: { title: string | undefined; toolbar: ReactNode }): ReactNode =>
   title === undefined ? null : (
     <div className="page-header">
       <Title order={1} size="h2">
         {title}
       </Title>
+      {toolbar}
     </div>
   );
 
@@ -497,7 +500,7 @@ const useShellRoute = () => {
   const filtered = useFiltered(active);
   const main = useMainFocus(extensionView === undefined ? top : pathname);
   const title = active === undefined ? extensionView : text('ui.view', { view: active.view });
-  return { filtered, main, title };
+  return { filtered, main, title, top };
 };
 
 const usePaletteControl = (extensions: readonly ExtensionLink[], footer: { bugUrl: string; notesUrl: string }) => {
@@ -522,12 +525,13 @@ const SessionPalette = ({
 }): ReactNode => {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { actions, fitting } = usePaletteActions(client, watched, palette.opened, pathname);
-  const { entities, needed } = usePaletteEntities(client, palette.opened);
+  const { projects, entities, needed } = usePaletteEntities(client, watched, palette.opened);
   return (
     <CommandPalette
       opened={palette.opened}
       onClose={palette.close}
-      commands={[...palette.commands, ...actions, ...entities]}
+      // Projects precede actions so a repository query wins matchScore ties over "Pause <repo>"; each group caps at 4 rows.
+      commands={[...palette.commands, ...projects, ...actions, ...entities]}
       fitting={[...needed, ...fitting]}
     />
   );
@@ -598,7 +602,7 @@ const Sidebar = ({
 // The shell: the sidebar with views, filter and GitHub footer, the top bar, command palette, and the active view.
 const Shell = (): ReactNode => {
   const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
-  const { filtered, main, title } = useShellRoute();
+  const { filtered, main, title, top } = useShellRoute();
   const [offer, setOffer] = useState<Offer | null>(null);
   const narrow = useNarrow();
   const extensions = useExtensionLinks(opened.client);
@@ -630,7 +634,10 @@ const Shell = (): ReactNode => {
             />
           )}
           <main id="main" tabIndex={-1} ref={main}>
-            <PageHeader title={title} />
+            <PageHeader
+              title={title}
+              toolbar={top === '/board' && opened.client !== null ? <BoardToolbar client={opened.client} /> : null}
+            />
             <OfferContext value={setOffer}>
               <Views {...opened} />
             </OfferContext>

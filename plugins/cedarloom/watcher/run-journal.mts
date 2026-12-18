@@ -82,7 +82,7 @@ export function ownerGate(job: Job, pr: number, head: string, summary: string, j
   } catch (e) { log(`${job.repo}#${pr}: owner gate at ${head} not recorded: ${message(e)}`, 'warn'); }
 }
 
-// Why the owner gate of a build job that started at since is not the owner's alone, or null: a worker of the watcher, of any task, that
+// Why a gate of a build job or flow run that started at since is not the owner's alone, or null: a worker of the watcher, of any task, that
 // ran outside a sandbox could write every run journal, a gate's decision too. Any such worker in jobs.json counts, and so does one that
 // left jobs.json (cleanup) after since, as UNSANDBOXED records; an unreadable record or start counts as such a worker.
 export function unsandboxed(jobs: Job[], since: string): string | null {
@@ -93,8 +93,8 @@ export function unsandboxed(jobs: Job[], since: string): string | null {
   try { left = readJson<{ job?: unknown; until?: unknown } | null>(UNSANDBOXED, null); } catch (e) { return `${unreadable}: ${message(e)}`; }
   if (left === null) return null;
   if (typeof left !== 'object' || typeof left.job !== 'string' || typeof left.until !== 'string' || Number.isNaN(Date.parse(left.until))) return unreadable;
-  if (Number.isNaN(Date.parse(since))) return `its build job's start, ${since}, is unreadable`;
-  return Date.parse(left.until) >= Date.parse(since) ? `worker ${left.job} ran without a sandbox until ${left.until}, after its build job started` : null;
+  if (Number.isNaN(Date.parse(since))) return `its job's or run's start, ${since}, is unreadable`;
+  return Date.parse(left.until) >= Date.parse(since) ? `worker ${left.job} ran without a sandbox until ${left.until}, after ${since}, when its job or run started` : null;
 }
 // The decision on the owner gate of head in the gate run of job (gateRun), null while it is open or missing; an unreadable run throws.
 export function gateDecision(job: string, head: string): GateDecision | null {
@@ -329,7 +329,7 @@ function verdicts(job: Job, step: string, say: Say) {
       const why = typeof v === 'string' ? v : job.review && v.headSha !== job.head ? `head ${v.headSha} is not the head the review job was started on` : unbound(git, head, rules, v, asked);
       if (why !== null || typeof v === 'string') { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${why}`, 'warn'); continue; }
       try {
-        appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), artifactId: copy.event.id });
+        appendEvent(job.job, { event: 'verdict.recorded', step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}), artifactId: copy.event.id });
       } catch (e) { say(`${job.repo}: job ${job.job}: verdict on line ${i + 1} not recorded: ${message(e)}`, 'warn'); }
     }
   } catch (e) { say(`${job.repo}: job ${job.job}: verdicts not recorded: ${message(e)}`, 'warn'); }
