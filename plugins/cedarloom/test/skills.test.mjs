@@ -117,10 +117,10 @@ test('config skills: the triggers and flows scripts refuse an invalid change wit
     { id: 'look', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'done' } },
     { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
   ] };
-  const noEntry = run('flows/scripts/save.mts', ['-'], JSON.stringify({ ...flow, entry: 'missing' }));
+  const noEntry = run('flows/scripts/save.mts', ['-', '--expect', 'none'], JSON.stringify({ ...flow, entry: 'missing' }));
   assert.equal(noEntry.status, 1);
   assert.match(noEntry.stderr, /missing/);
-  const saved = run('flows/scripts/save.mts', ['-'], JSON.stringify(flow));
+  const saved = run('flows/scripts/save.mts', ['-', '--expect', 'none'], JSON.stringify(flow));
   assert.equal(saved.status, 0, saved.stderr);
   assert.deepEqual([JSON.parse(saved.stdout).id, JSON.parse(saved.stdout).previousPlanHash, JSON.parse(saved.stdout).file], ['quick', null, join(home, 'config', 'cedarloom', 'flows', 'quick.flow.json')]);
 

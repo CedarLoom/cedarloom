@@ -1,7 +1,8 @@
-// Usage: node save.mts <file|-> [--scope user|project]
+// Usage: node save.mts <file|-> --expect <planHash|none> [--scope user|project]
 //        node save.mts --select <file|-> [--scope user|local|project]
-// Saves a flow template, the file (or stdin for -): `cedarloom flow preview` checks it and reads the saved one's planHash, then
-// `cedarloom flow save --expect` that planHash writes it, so a template changed in between is not overwritten. With --select the file
+// Saves a flow template, the file (or stdin for -), with `cedarloom flow save` only while the saved one still has the planHash the
+// approved `cedarloom flow preview` read (--expect, its previousPlanHash, none for a new flow), so a flow changed since is not
+// overwritten. With --select the file
 // holds the scope's whole flow.select list, which `cedarloom config set` checks as the config loader does. Prints the saved result as
 // JSON: the template's id, file and planHash, or the merged flow.select. Exit 0 saved, 1 refused or failed with the command's own
 // message, 2 bad input.
@@ -10,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { help } from '../../../core/help.mts';
 
-const USAGE = 'usage: node save.mts <file|-> [--scope user|project] | node save.mts --select <file|-> [--scope user|local|project]';
+const USAGE = 'usage: node save.mts <file|-> --expect <planHash|none> [--scope user|project] | node save.mts --select <file|-> [--scope user|local|project]';
 
 type Result = { status: number; stdout: string; stderr: string };
 function cedarloom(args: string[], input?: string): Result {
@@ -20,11 +21,8 @@ function cedarloom(args: string[], input?: string): Result {
 }
 const failed = (r: Result) => { process.stderr.write(r.stderr || r.stdout); return r.status; };
 
-function template(text: string, scope: string): number {
-  const preview = cedarloom(['flow', 'preview', '-', '--scope', scope, '--json'], text);
-  if (preview.status !== 0) return failed(preview);
-  const { previousPlanHash } = JSON.parse(preview.stdout) as { previousPlanHash: string | null };
-  const save = cedarloom(['flow', 'save', '-', '--expect', previousPlanHash ?? 'none', '--scope', scope, '--json'], text);
+function template(text: string, expect: string, scope: string): number {
+  const save = cedarloom(['flow', 'save', '-', '--expect', expect, '--scope', scope, '--json'], text);
   if (save.status !== 0) return failed(save);
   process.stdout.write(save.stdout);
   return 0;
@@ -44,16 +42,17 @@ function select(rules: unknown, scope: string): number {
 function main(): number {
   let parsed;
   try {
-    parsed = parseArgs({ allowPositionals: true, options: { scope: { type: 'string' }, select: { type: 'boolean', default: false } } });
+    parsed = parseArgs({ allowPositionals: true, options: { scope: { type: 'string' }, expect: { type: 'string' }, select: { type: 'boolean', default: false } } });
   } catch { console.error(USAGE); return 2; }
   const [source, ...extra] = parsed.positionals;
-  if (source === undefined || extra.length > 0) { console.error(USAGE); return 2; }
+  const { expect, select: rules } = parsed.values;
+  if (source === undefined || extra.length > 0 || rules === (expect !== undefined)) { console.error(USAGE); return 2; }
   let text: string, value: unknown;
   try { text = readFileSync(source === '-' ? 0 : source, 'utf8'); value = JSON.parse(text); } catch (e) {
     console.error(`${source === '-' ? 'stdin' : source}: ${e instanceof SyntaxError ? 'not JSON' : (e as Error).message}`);
     return 2;
   }
-  return parsed.values.select ? select(value, parsed.values.scope ?? 'user') : template(text, parsed.values.scope ?? 'user');
+  return expect === undefined ? select(value, parsed.values.scope ?? 'user') : template(text, expect, parsed.values.scope ?? 'user');
 }
 
 if (!help(import.meta.url, process.argv.slice(2))) process.exitCode = main();

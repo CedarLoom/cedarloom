@@ -4,7 +4,7 @@ description: "Creates or changes a flow template, one of its steps, or a flow.se
 disable-model-invocation: true
 argument-hint: "[the flow, step or rule to create or change]"
 metadata:
-  writes: "After you approve it: a flow template through cedarloom flow save, in your user folder or with --scope project the repository's .cedarloom/flows, only while the saved one is the one read; or the scope's flow.select list through cedarloom config set."
+  writes: "After you approve it: a flow template through cedarloom flow save, in your user folder or with --scope project the repository's .cedarloom/flows, only while the saved one is the one you previewed; or the scope's flow.select list through cedarloom config set."
 ---
 
 # Flows
@@ -17,12 +17,12 @@ A flow is a template of steps a run follows. `flow.select` rules pick the flow o
 
 1. Read. `cedarloom flow list --json` lists the flows with their layer. `cedarloom flow show <id> --json` prints a flow's steps and transitions, and a builtin one is the model for a new one. `cedarloom flow catalog --json` lists the skills, scripts and model roles a step may name.
 2. Draft it in your scratch folder: a new flow as a copy of the closest builtin one under its own id (lowercase letters, digits and `-`, without `builtin/`), a change from the flow's current file. Builtin flows are read-only: copy one to change it.
-3. `cedarloom flow preview <file> --scope <user|project> --json` checks it and lists the steps added, removed and changed. Fix what it refuses.
-4. Show that change. Save only after the user says yes: `node <this skill's folder>/scripts/save.mts <file> --scope <user|project>`, user by default. It prints the saved id, file and planHash, or the command's refusal; it never overwrites a flow changed since its preview.
+3. `cedarloom flow preview <file> --scope <user|project> --json` checks it and lists the steps added, removed and changed, and the saved flow's `previousPlanHash`. Fix what it refuses.
+4. Show that change. Save only after the user says yes: `node <this skill's folder>/scripts/save.mts <file> --expect <previousPlanHash, none for a new flow> --scope <user|project>`, user by default. It prints the saved id, file and planHash, or the command's refusal; a flow changed since that preview is not overwritten: preview it again.
 
 ## A rule
 
-1. `cedarloom config show --json` lists the rules in `flow.select`, each with its layer. A rule is `{ when: { risk?, labels?, paths?, repo? }, template, step? }`, and the first match wins, a later layer's first.
+1. `cedarloom config show --json` lists the rules in `flow.select`, each with its layer. A rule is `{ when: { risk?, labels?, paths?, repo? }, template, step? }`, and the first match wins, a later layer's first. A run follows only a builtin or user flow, and a project rule picks among those.
 2. Draft the scope's whole list in your scratch folder: that layer's rules with the change.
 3. Show it. Save only after the user says yes: `node <this skill's folder>/scripts/save.mts --select <file> --scope <user|local|project>`. It prints the merged rules, or the loader's refusal, and then writes nothing. A project rule only tightens.
 

@@ -453,9 +453,21 @@ const TriggersListBody = ({
   onChanged: () => void;
 }): ReactNode => {
   const visible = filterByFlow(data.triggers, flow);
-  if (visible.length === 0) return <Text c="dimmed">{text('ui.triggers.empty')}</Text>;
+  // The flow filtered to by its display name, then its id, as a trigger card shows it.
+  const name = visible.find((row) => row.flowName !== null)?.flowName;
   return (
     <Stack gap="sm">
+      {flow !== undefined && (
+        <div className="triggers-filter-bar">
+          <Text size="sm">
+            {text('ui.triggers.filtered', { flow: name === undefined ? flow : `${name} (${flow})` })}
+          </Text>
+          <Anchor size="sm" renderRoot={(linkProps) => <Link to="/triggers" search={{ clone }} {...linkProps} />}>
+            {text('ui.triggers.clear-filter')}
+          </Anchor>
+        </div>
+      )}
+      {visible.length === 0 && <Text c="dimmed">{text('ui.triggers.empty')}</Text>}
       {visible.map((row) => (
         <TriggerCard
           key={row.name}
@@ -499,17 +511,6 @@ const TriggersToolbar = ({
         <Text size="xs" c="dimmed">
           {text('ui.triggers.clone-hint')}
         </Text>
-      )}
-      {search.flow !== undefined && (
-        <div className="triggers-filter-bar">
-          <Text size="sm">{text('ui.triggers.filtered', { flow: search.flow })}</Text>
-          <Anchor
-            size="sm"
-            renderRoot={(linkProps) => <Link to="/triggers" search={{ clone: search.clone }} {...linkProps} />}
-          >
-            {text('ui.triggers.clear-filter')}
-          </Anchor>
-        </div>
       )}
     </>
   );

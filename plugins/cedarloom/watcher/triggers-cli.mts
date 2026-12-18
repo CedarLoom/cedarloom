@@ -11,7 +11,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
-import { loadFlowById, projectTop } from '../core/flows.mts';
+import { loadFlowById } from '../core/flows.mts';
 import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { hosted, standalone } from '../core/registry.mts';
@@ -27,7 +27,7 @@ const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | previ
 class BadInput extends Error {}
 
 // layer: the last layer that sets the trigger, default for a default trigger no layer changed; builtin: a default trigger; flowName: the
-// flow's display name, null when the flow does not load.
+// flow's display name as a run loads the flow (a builtin or the user's), null when it does not load.
 type TriggerRow = {
   name: string;
   layer: TriggerLayer | 'default';
@@ -91,10 +91,11 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
   const repo = originRepo(process.cwd()) ?? null;
   const cfg = resolveConfig({ project: process.cwd(), ...(repo !== null ? { repo } : {}), env });
   const providers = { issues: cfg.providers.issues, repository: cfg.providers.repository };
-  const top = projectTop(), names = new Map<string, string | null>();
-  // A flow that does not load leaves its trigger listed by id: the list shows the config as it is, a broken flow included.
+  const names = new Map<string, string | null>();
+  // As a run loads it (watcher/flow-runner.mts), never from the repository's own folder, which a clone controls. A flow that does not
+  // load leaves its trigger listed by id: the list shows the config as it is, a broken flow included.
   const flowName = (id: string) => {
-    if (!names.has(id)) { try { names.set(id, loadFlowById(id, { project: top, env }).template.name); } catch { names.set(id, null); } }
+    if (!names.has(id)) { try { names.set(id, loadFlowById(id, { project: null, owner: true, env }).template.name); } catch { names.set(id, null); } }
     return names.get(id) ?? null;
   };
   const rows = Object.entries(cfg.flow.triggers)

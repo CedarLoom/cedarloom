@@ -27,7 +27,7 @@ const merged = (issue, pr, opened, at) => ({ event: 'closed', at, repo: REPO, is
 const { home, cli: inHome } = setup(JSON.stringify({
   features: { bench: true, judge: true, kaizen: true },
   watch: { repos: { [REPO]: {} } },
-  flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' } } },
+  flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' } } },
 }));
 const clone = join(home, 'widget');
 execFileSync('git', ['init', '-q', clone]);
@@ -96,7 +96,7 @@ writeFileSync(join(flows, 'triage.flow.json'), triage('triage'));
 const flowFile = join(home, 'fresh.flow.json');
 writeFileSync(flowFile, triage('fresh'));
 const triggerFile = join(home, 'draft.trigger.json');
-writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', template: 'builtin/default' }));
+writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', flow: 'builtin/default' }));
 
 // GitHub through the provider: a default branch without cedarloom.json; any other call fails, as offline.
 fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));

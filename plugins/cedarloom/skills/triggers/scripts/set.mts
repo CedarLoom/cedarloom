@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { help } from '../../../core/help.mts';
+import { TRIGGER_NAME } from '../../../core/journal.mts';
 
 const USAGE = 'usage: node set.mts <name> <file|-> [--scope user|local|project]';
 
@@ -22,6 +23,8 @@ function main(): number {
   } catch { console.error(USAGE); return 2; }
   const [name, source, ...extra] = parsed.positionals;
   if (name === undefined || source === undefined || extra.length > 0) { console.error(USAGE); return 2; }
+  // The name is a key segment of config set: a dotted one would reach into another trigger.
+  if (!TRIGGER_NAME.test(name)) { console.error(`${name}: a trigger name is 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit`); return 2; }
   let draft: unknown;
   try { draft = JSON.parse(readFileSync(source === '-' ? 0 : source, 'utf8')); } catch (e) {
     console.error(`${source === '-' ? 'stdin' : source}: ${e instanceof SyntaxError ? 'not JSON' : (e as Error).message}`);
