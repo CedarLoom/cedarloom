@@ -455,6 +455,31 @@ test('watcher merge: gate approve head: approve on the open owner gate appends g
   }
 });
 
+test('watcher merge: gate flow run pull request: a pull request a flow run holds gets its owner gate in the run\'s journal at merge grade high, not its build job\'s gate run, which gate approve resolves by the pull request, and the next poll merges that head', () => {
+  holdsMain();
+  const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) } };
+  const runId = 'flow-pr-10';
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
+  // Every listed worker, a build worker of #10 too, ran in the srt sandbox, so none could write the run journal.
+  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' })), { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } }]));
+  try {
+    gate([10], held);
+    assert.deepEqual(readJournal('boxed-10.gate').events, []);
+    assert.deepEqual(Object.values(reduceRun(runId, readJournal(runId).events).gates).map((g) => [g.gateId, g.kind, g.status]), [[`owner-${head}`, 'owner', 'open']]);
+    const m = memory(), labels = [{ name: 'cl:needs-human' }];
+    m.green.set('o/a#10', { head, since: 0 });
+    writeFileSync(headFile, `${head}\n`);
+    assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, run: runId, gate: `owner-${head}`, head, decision: 'approved' });
+    const merged = gate([10], { ...held, labels, m });
+    assert.ok(merged.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith(`; the owner approved its gate at ${head} past merge grade high (merge risk lines high)`)), merged.lines.join('\n'));
+  } finally {
+    writeFileSync(jobsFile, before);
+    rmSync(runDir(runId), { recursive: true, force: true });
+  }
+});
+
 test('watcher merge: gate flow run: a task whose flow run waits on a gate gets that gate resolved, while no worker ran without a sandbox', () => {
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   const runId = 'flow-gate-77', head = 'a'.repeat(40);

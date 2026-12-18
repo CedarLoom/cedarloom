@@ -22,7 +22,8 @@ import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, tr
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
-import { claimRun, gateDecision, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
+import { claimRun, gateDecision, type GateHolder, gateRun, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
+import { openFlowRuns } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -750,13 +751,20 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
-      // Whether the owner approved the owner gate of head (`cedarloom gate approve`), in the gate run of its build job; only where no
-      // worker that ran without a sandbox since that job started could have written the approval (unsandboxed). An unreadable run approves
+      // The run that holds the pull request's owner gate (GateHolder): its open flow run, else the gate run of its build job.
+      const holder = (): GateHolder | null => {
+        const run = openFlowRuns().find((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.pr === pr.number);
+        if (run) return { runId: run.runId, since: run.startedAt ?? '' };
+        const built = poll.jobs.findLast(buildOf(repo, pr));
+        return built ? { runId: gateRun(built.job), since: built.started, job: built } : null;
+      };
+      // Whether the owner approved the owner gate of head (`cedarloom gate approve`) in the run that holds it; only where no worker that
+      // ran without a sandbox since that run or job started could have written the approval (unsandboxed). An unreadable run approves
       // nothing.
       const approved = (head: string) => {
-        const built = poll.jobs.findLast(buildOf(repo, pr));
-        if (!built || unsandboxed(poll.jobs, built.started) !== null) return false;
-        try { return gateDecision(built.job, head) === 'approved'; } catch (e) { note(poll, `${at} owner gate`, `not read: ${message(e)}`, 'warn'); return false; }
+        const held = holder();
+        if (!held || unsandboxed(poll.jobs, held.since) !== null) return false;
+        try { return gateDecision(held.runId, head) === 'approved'; } catch (e) { note(poll, `${at} owner gate`, `not read: ${message(e)}`, 'warn'); return false; }
       };
       // The watcher's own pull request, which its review gate holds (reviewGate).
       const ours = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
@@ -1035,9 +1043,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
             fence();
             line = `not merged, labelled ${names.needsHuman}: ${why}`;
-            // The owner gate of the head, beside the run of its build job, where it has one.
-            const built = poll.jobs.findLast(buildOf(repo, pr));
-            if (built) ownerGate(built, pr.number, pr.headRefOid, why, poll.jobs);
+            // The owner gate of the head, in the run that holds it, where one does.
+            const held = holder();
+            if (held) ownerGate(held, repo, pr.number, pr.headRefOid, why, poll.jobs);
             ownerTakes(pr, line, 'owner merge');
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;

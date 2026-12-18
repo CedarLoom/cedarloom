@@ -71,16 +71,25 @@ export function runStarted(job: Job, step: string, jobs: Job[], takes: TakesSnap
   try { start(job, step, jobs, takes); } catch (e) { log(`${job.repo}: job ${job.job}: run journal not started: ${message(e)}`, 'warn'); }
 }
 
-// Opens the owner gate of head on pull request pr, built by job, in its gate run, once per head: summary says why the merge waits. A gate
-// on an older head stays open and no longer matches. A failed write is logged: the journal records, it decides nothing.
-export function ownerGate(job: Job, pr: number, head: string, summary: string, jobs: Job[]) {
-  const runId = gateRun(job.job), gateId = `owner-${head}`;
+// The run that holds the owner gate of a pull request: the open flow run whose pull request it is, else the gate run of its build job
+// (gateRun), which job names; since: when the run or job started, after which a worker that ran without a sandbox makes a decision in
+// its journal not the owner's alone (unsandboxed).
+export type GateHolder = { runId: string; since: string; job?: Job };
+
+// Opens the owner gate of head on pull request pr in the run of holder, once per head: summary says why the merge waits. A build job's
+// gate run starts with its first gate. A gate on an older head stays open and no longer matches. A failed write is logged: the journal
+// records, it decides nothing.
+export function ownerGate(holder: GateHolder, repo: string, pr: number, head: string, summary: string, jobs: Job[]) {
+  const { runId, job } = holder, gateId = `owner-${head}`;
   try {
     const { events } = readJournal(runId);
     if (events.length && Object.hasOwn(reduceRun(runId, events).gates, gateId)) return;
-    if (!events.length) appendEvent(runId, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, pr, branch: job.branch, taskKeys: keysOf(job, jobs), jobId: job.job });
+    if (!events.length) {
+      if (!job) throw new Error(`run ${runId} has no journal`);
+      appendEvent(runId, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, pr, branch: job.branch, taskKeys: keysOf(job, jobs), jobId: job.job });
+    }
     appendEvent(runId, { event: 'gate.opened', gateId, kind: 'owner', headSha: head, summary });
-  } catch (e) { log(`${job.repo}#${pr}: owner gate at ${head} not recorded: ${message(e)}`, 'warn'); }
+  } catch (e) { log(`${repo}#${pr}: owner gate at ${head} not recorded: ${message(e)}`, 'warn'); }
 }
 
 // Why a gate of a build job or flow run that started at since is not the owner's alone, or null: a worker of the watcher, of any task, that
@@ -97,10 +106,10 @@ export function unsandboxed(jobs: Job[], since: string): string | null {
   if (Number.isNaN(Date.parse(since))) return `its job's or run's start, ${since}, is unreadable`;
   return Date.parse(left.until) >= Date.parse(since) ? `worker ${left.job} ran without a sandbox until ${left.until}, after ${since}, when its job or run started` : null;
 }
-// The decision on the owner gate of head in the gate run of job (gateRun), null while it is open or missing; an unreadable run throws.
-export function gateDecision(job: string, head: string): GateDecision | null {
-  const { events } = readJournal(gateRun(job));
-  return events.length ? reduceRun(gateRun(job), events).gates[`owner-${head}`]?.decision ?? null : null;
+// The decision on the owner gate of head in run runId (GateHolder), null while it is open or missing; an unreadable run throws.
+export function gateDecision(runId: string, head: string): GateDecision | null {
+  const { events } = readJournal(runId);
+  return events.length ? reduceRun(runId, events).gates[`owner-${head}`]?.decision ?? null : null;
 }
 
 // A job's outcome as its step's.

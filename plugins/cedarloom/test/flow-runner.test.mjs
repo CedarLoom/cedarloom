@@ -36,7 +36,7 @@ else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) ou
 else if (ctl.ownerAsk && args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: { text: JSON.stringify({ ownerAsk: ctl.ownerAsk }), isTruncated: false } } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
-else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else out('[]');
 `, { mode: 0o755 });
@@ -219,6 +219,10 @@ template('pair', 'both', [
   end('built', 'escalated'),
 ]);
 // A checks gate.
+template('merged', 'merge', [
+  { id: 'merge', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'merged', transitions: { approved: 'done', rejected: 'stopped' } },
+  end('done', 'merged'), end('stopped', 'stopped'),
+]);
 template('checks', 'checks', [
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
@@ -672,6 +676,24 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.equal(hidden.outcome, 'failed');
   // git's read of the forged tree, or the check of its hash, names it.
   assert.match(hidden.reason, new RegExp(id));
+});
+
+test('flow runner merged gate: the gate opens the run\'s pull request and waits on it, approved once it merged and rejected once it closed unmerged', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A run whose worktree gained a commit, then whose pull request reads as state; gives the run's state.
+  const run = async (state) => {
+    const s = start('merged');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s);
+    git(flowWorktree(runId), 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    const open = await advanceFlowRun(runId);
+    assert.deepEqual([open.status, open.pr], ['open', 7]);
+    gh({ origin, branch: s.branch, checks: [], state });
+    return advanceFlowRun(runId);
+  };
+  assert.equal((await run('MERGED')).outcome, 'merged');
+  assert.equal((await run('CLOSED')).outcome, 'stopped');
 });
 
 test('flow runner checks gate follow-up: the head the watcher\'s follow-up on the run\'s pull request left becomes the run\'s, also where it merged a main commit that skips CI, and the gate waits on its checks; a push by anyone else fails the run', async () => {

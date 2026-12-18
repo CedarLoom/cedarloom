@@ -24,7 +24,7 @@ export interface FlowDraft {
 
 export const STEP_KINDS = ['agent', 'script', 'gate', 'terminal', 'parallel', 'fanOut', 'merge'] as const;
 export const WRITE_ACCESS = ['read-only', 'workspace'] as const;
-export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
+export const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
 export const TERMINAL_OUTCOMES = [
   'done',
   'merged',

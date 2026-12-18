@@ -3,7 +3,7 @@
 // the template for the run's risk class under that worktree's config, and records run.started with the template's planHash and the step
 // it starts at; advanceFlowRun, on each poll, replays the steps that ended (step.ended with its transition) through core/flow-exec.mts
 // advanceFlow and runs the rest as far as they go: a read-only script step to its end, under a time limit, a gate step until its
-// gate.resolved, a checks or review gate until the run's pull request decides it (pullRequestGate), an agent step until the worker the
+// gate.resolved, a checks, review or merged gate until the run's pull request decides it (pullRequestGate), an agent step until the worker the
 // poll starts for it in the worktree ends (queueFlowSteps, flowStepEnded), a parallel step's branches and a fanOut step's targets side by
 // side, each target in a worktree of its own and each read-only branch too (side worktrees), a merge step until its worker, given its
 // fanOut's targets fetched into its worktree, ends (a pick's head moves to the target it picks), and a terminal step ends the run (run.ended,
@@ -87,8 +87,8 @@ function runStart(state: RunState): { sandbox: string | null; baseBranch: string
 // worktree's object store changes it, and the subtree IDs a check of what a run changed takes as the base's (verifyHead) are bound. core.quotePath=true: each byte past ASCII is quoted, so names that are not UTF-8 stay distinct in the decoded text.
 // shortcut: the listing is held whole, up to sh's 64 MiB of output (about 700,000 files); stream it for larger trees.
 const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '-t', '--full-tree', commit)).digest('hex');
-// Whether a step reads the run's pull request: a checks or review gate, or a script whose context is pr.
-const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' || s.gateKind === 'review' : s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'pr');
+// Whether a step reads the run's pull request: a checks, review or merged gate, or a script whose context is pr.
+const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' || s.gateKind === 'review' || s.gateKind === 'merged' : s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'pr');
 // Whether steps, in parallel branches too, compare with the run's base: a script that does, a step that reads a pull request, whose
 // push checks what the run changed since it, an agent step that writes, after which the run's changes may escalate it (changesOf), or a
 // review step, whose standing reads the head from it (reviewStanding).
@@ -584,16 +584,18 @@ function pushPullRequest(runId: string, state: RunState) {
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
 }
 
-// A checks or review gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
+// A checks, review or merged gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
 // at the head the run last pushed into its base branch. A checks gate reads that head's checks as the watcher judges a pull request's
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
 // passed, rejected where one did not; a head that lacks a required check, or reports none, 10 minutes after its push fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
-// decides.
+// decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged, rejected
+// once it closed unmerged, at whatever head.
 function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>): { outcome: TransitionOutcome } | typeof STEP_PENDING {
   const repo = state.repo ?? '', { baseBranch } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
   const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
   const login = read('the login', () => provider.login());
+  if (step.gateKind === 'merged' && pr.state !== 'OPEN') return { outcome: pr.state === 'MERGED' ? 'approved' : 'rejected' };
   if (pr.state === 'OPEN' && pr.headRefOid !== push.headSha) {
     const followed = followUpOf(state, push);
     if (followed === 'running') return STEP_PENDING;
@@ -610,6 +612,7 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
     if (checks.some((c) => c.state === 'pending')) return STEP_PENDING;
     return { outcome: checks.every((c) => c.state === 'green') ? 'approved' : 'rejected' };
   }
+  if (step.gateKind === 'merged') return STEP_PENDING;
   const decided = read(`the reviews of #${push.pr}`, () => {
     const on = new Set(provider.reviewersAt(repo, push.pr, push.headSha));
     return provider.reviews(repo, push.pr, true).filter((r) => r.author !== null && on.has(r.author) && Date.parse(r.at) > Date.parse(push.at) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
