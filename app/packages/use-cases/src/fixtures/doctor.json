@@ -1,0 +1,8 @@
+{
+  "checks": [
+    { "id": "plugin", "status": "pass", "text": "cedarloom 0.25.0 in Claude Code, the plugin host" },
+    { "id": "ruleset:acme/site", "status": "pass", "text": "acme/site: rulesets: 2" },
+    { "id": "ruleset:acme/docs", "status": "fail", "text": "acme/docs: no ruleset" },
+    { "id": "watcher", "status": "pass", "text": "watcher running" }
+  ]
+}

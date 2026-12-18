@@ -1,0 +1,14 @@
+[
+  {
+    "id": "cswap",
+    "repository": "https://github.com/CedarLoom/cedarloom-cswap.git",
+    "commit": "4f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+    "description": "Switch accounts and track usage limits across providers."
+  },
+  {
+    "id": "changelog",
+    "repository": "https://github.com/CedarLoom/cedarloom-changelog.git",
+    "commit": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+    "description": "Summarize merged pull requests into release notes."
+  }
+]

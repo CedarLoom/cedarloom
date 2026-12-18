@@ -1,0 +1,138 @@
+import { timingSafeEqual } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import type { Code } from '@cedarloom/core';
+import type { FastifyError, FastifyReply, FastifyRequest } from 'fastify';
+
+/** The URL token works once and for this long, so a printed link does not stay valid while the server runs. */
+export const TOKEN_MS = 10 * 60_000;
+const CSRF_HEADER = 'x-cedarloom-csrf';
+/** Named per port: browsers send a 127.0.0.1 cookie to every port, so two servers must not take each other's. */
+export const cookieName = (port: number): string => `cedarloom_session_${port}`;
+
+/** The port a TCP server is bound to; 0 before it listens. */
+export const portOf = (server: { address: () => AddressInfo | string | null }): number => {
+  const address = server.address();
+  return typeof address === 'object' && address !== null ? address.port : 0;
+};
+
+// Byte lengths: timingSafeEqual throws on buffers of different lengths, and one character can be several bytes.
+const same = (given: unknown, expected: string): boolean => {
+  if (typeof given !== 'string') return false;
+  const [a, b] = [Buffer.from(given), Buffer.from(expected)];
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+/** Every value of the named cookie in a raw Cookie header, in the order the browser sent them. */
+export const cookieValues = (header: string | undefined, name: string): string[] =>
+  (header ?? '')
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(`${name}=`))
+    .map((part) => part.slice(name.length + 1));
+
+/** Where a session takes the time and its 256-bit base64url secrets from; tests pass their own. */
+export interface SessionSource {
+  now: () => number;
+  secret: () => string;
+}
+
+interface Grant {
+  cookie: string;
+  csrf: string;
+}
+
+/** One browser session: a URL token exchanged once, before it expires, for a session cookie value and a CSRF value. */
+export class Session {
+  readonly token: string;
+  readonly #source: SessionSource;
+  readonly #expires: number;
+  readonly #spent: () => void;
+  #pending: string | null;
+  #grant: Grant | null = null;
+
+  /** `spent` runs once the token is exchanged. */
+  constructor(source: SessionSource, spent: () => void = () => undefined) {
+    this.#source = source;
+    this.#spent = spent;
+    this.token = source.secret();
+    this.#pending = this.token;
+    this.#expires = source.now() + TOKEN_MS;
+  }
+
+  /** The cookie value and CSRF value for the URL token, once and before it expires; null otherwise. */
+  exchange(token: string): Grant | null {
+    if (this.#pending === null || this.#source.now() >= this.#expires || !same(token, this.#pending)) return null;
+    this.#pending = null;
+    this.#grant = { cookie: this.#source.secret(), csrf: this.#source.secret() };
+    this.#spent();
+    return this.#grant;
+  }
+
+  /** The grant when the request sent the session's cookie and no other value under its name; null otherwise. */
+  grantFor(values: readonly string[]): Grant | null {
+    const grant = this.#grant;
+    if (grant === null || values.length === 0) return null;
+    return values.every((value) => same(value, grant.cookie)) ? grant : null;
+  }
+}
+
+type Denial = [status: number, code: Code];
+
+const SAFE_METHODS = new Set(['GET', 'HEAD']);
+
+// The API by its path and by its matched route, since the router decodes percent-escapes the raw path keeps.
+const api = (req: FastifyRequest): boolean =>
+  req.url.startsWith('/api/') || (req.routeOptions.url?.startsWith('/api/') ?? false);
+
+// The redirect page is a file:// page, so its refresh to the UI arrives as a cross-site top-level navigation.
+const navigation = (req: FastifyRequest): boolean =>
+  req.headers['sec-fetch-site'] === 'cross-site' &&
+  req.headers['sec-fetch-mode'] === 'navigate' &&
+  req.headers['sec-fetch-dest'] === 'document' &&
+  req.method === 'GET' &&
+  !api(req);
+
+// This port's literal 127.0.0.1 Host (421 stops DNS rebinding), its Origin, same-origin: other ports are same-site too.
+const foreign = (req: FastifyRequest, self: string): Denial | null => {
+  const { host, origin } = req.headers;
+  const site = req.headers['sec-fetch-site'];
+  if (host !== self) return [421, 'session.host'];
+  if (origin !== undefined && origin !== `http://${self}`) return [403, 'session.origin'];
+  if (site !== undefined && site !== 'same-origin' && site !== 'none' && !navigation(req))
+    return [403, 'session.origin'];
+  return null;
+};
+
+// Without a session: the exchange, and outside /api/ only GET and HEAD (the UI's files).
+const open = (req: FastifyRequest): boolean =>
+  (req.method === 'POST' && req.routeOptions.url === '/api/session') || (!api(req) && SAFE_METHODS.has(req.method));
+
+const outside = (req: FastifyRequest, session: Session, port: number): Denial | null => {
+  if (open(req)) return null;
+  const grant = session.grantFor(cookieValues(req.headers.cookie, cookieName(port)));
+  if (grant === null) return [401, 'session.cookie'];
+  if (SAFE_METHODS.has(req.method) || same(req.headers[CSRF_HEADER], grant.csrf)) return null;
+  return [403, 'session.csrf'];
+};
+
+/** Checks every request, unknown paths too: the Host and Origin rules, then the session cookie and the CSRF header. */
+export const guard =
+  (session: Session) =>
+  async (req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> => {
+    const port = portOf(req.server.server);
+    const denial = foreign(req, `127.0.0.1:${port}`) ?? outside(req, session, port);
+    if (denial === null) return undefined;
+    // Sent before the body is read: on an open connection Node would go on parsing the refused request's body.
+    return reply.code(denial[0]).header('connection', 'close').send({ code: denial[1], params: {} });
+  };
+
+/** Router errors (a malformed URL) are answered before any hook runs: the Host and Origin rules first, no details. */
+export const frameworkErrors = (_error: FastifyError, req: FastifyRequest, reply: FastifyReply): void => {
+  // 400, not the router's 414 for a parameter over maxParamLength: an id that long is an invalid id, not a long URI.
+  const [status, code] = foreign(req, `127.0.0.1:${portOf(req.server.server)}`) ?? [400, 'api.bad-request'];
+  // These replies skip the hooks, helmet's too, so they get no-store and nosniff here and no CSP (they hold no page).
+  void reply
+    .code(status)
+    .headers({ 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
+    .send({ code, params: {} });
+};

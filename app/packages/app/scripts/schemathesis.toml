@@ -1,0 +1,12 @@
+# openapi.json declares no security scheme, so only this warning fails a run whose cookie or CSRF header the server refuses.
+[warnings]
+fail-on = ["missing_auth"]
+
+# The defaults plus 431: Node refuses a request line or headers over its size limit with 431 before any route.
+[checks]
+negative_data_rejection.expected-statuses = [400, 401, 403, 404, 405, 406, 409, 415, 422, 428, 429, 431, "5XX"]
+
+# The session exchange refuses every generated token with 401 by design; Schemathesis 4.34 reports that as missing auth.
+[[operations]]
+include-name = "POST /api/session"
+warnings = false

@@ -1,0 +1,128 @@
+name: Release
+
+# This workflow releases nothing until a maintainer merges the release pull request (docs/releasing.md). release-please
+# keeps one release pull request open from the Conventional Commits on main (release-please-config.json: one version for
+# the root and every package). On the merge of that pull request it creates the tag v<x.y.z> and the GitHub Release; then
+# `publish` puts @cedarloom/app of that tag on npm with provenance through npm trusted publishing (no npm token), and
+# `smoke` runs the published command on Linux and Windows.
+#
+# The release pull request opens with a GitHub App token when one is configured, so that its required checks run without
+# approval (a pull request changed with GITHUB_TOKEN starts no runs until someone approves them). Without one the job
+# falls back to GITHUB_TOKEN, and a maintainer starts the runs on the release pull request; the tag ruleset on v* lets
+# only the App create the release tag (docs/releasing.md).
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+# Concurrency is per job, not per workflow: GitHub keeps one pending run per group and cancels the one waiting before
+# it. `publish` runs only in the run whose release-please job created the release, so rerun that run's failed jobs only.
+jobs:
+  release-please:
+    if: github.repository == 'CedarLoom/app'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: ${{ github.workflow }}-release-please
+      cancel-in-progress: false
+    outputs:
+      released: ${{ steps.release.outputs.release_created }}
+      tag: ${{ steps.release.outputs.tag_name }}
+    # The App's private key is a secret of this environment (deployment branch main only), so a workflow pushed on
+    # another branch cannot read it, as it could a repository secret.
+    environment: release
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - id: app-token
+        if: ${{ vars.RELEASE_APP_CLIENT_ID != '' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+      - id: release
+        uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        with:
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+
+  # npm checks this calling workflow's file name and environment: each trusted publisher names release.yml and npm.
+  publish:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.released == 'true' }}
+    concurrency:
+      group: ${{ github.workflow }}-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    uses: LandinHaus/workflows/.github/workflows/publish-npm.yml@b29080a88f77a0bde04a87417b3eeb05133ad5d0 # v0.8.0
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+      node-version: "26"
+      build-command: pnpm run build
+      environment: npm
+
+  # The published command from the registry.
+  smoke:
+    needs: [release-please, publish]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - name: Published packages run
+        env:
+          TAG: ${{ needs.release-please.outputs.tag }}
+        run: |
+          VERSION=${TAG#v}
+          cd "$(mktemp -d)"
+          # Up to 10 minutes until the registry lists the package at the version.
+          attempt=1
+          until [ "$(npm view "@cedarloom/app@$VERSION" version 2>/dev/null)" = "$VERSION" ]; do
+            if [ "$attempt" -ge 20 ]; then echo "::error::@cedarloom/app@$VERSION is not on npm"; exit 1; fi
+            attempt=$((attempt + 1))
+            sleep 30
+          done
+          # Up to 5 times, since a registry edge may lag behind npm view.
+          expect_version() {
+            attempt=1
+            while true; do
+              found=$(npx --yes --prefer-online "$@" --version) || found=
+              if [ "$found" = "$VERSION" ]; then echo "$* --version: $found"; return 0; fi
+              if [ "$attempt" -ge 5 ]; then echo "::error::$* --version printed '$found', expected $VERSION"; return 1; fi
+              attempt=$((attempt + 1))
+              sleep 30
+            done
+          }
+          expect_version "@cedarloom/app@$VERSION"
+
+  # Names the release "<repository> v<version>" and rewrites its notes as one flat list (LandinHaus/handbook decision
+  # 0020). A job of its own, so a failed rename reruns alone and holds back nothing else.
+  finish:
+    needs: release-please
+    if: ${{ needs.release-please.outputs.released == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: LandinHaus/workflows/actions/finish-release@6fe14e791cbdc68042392a4b56dddb51f34a96ba # v0.10.0
+        with:
+          tag: ${{ needs.release-please.outputs.tag }}

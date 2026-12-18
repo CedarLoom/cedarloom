@@ -1,0 +1,446 @@
+{
+  "files": {
+    "default": "/plugin/skills/workflow/models.json",
+    "user": "/home/owner/.config/cedarloom/cedarloom.json",
+    "local": "/home/owner/.config/cedarloom/cedarloom.json repos[\"acme/app\"]",
+    "project": "/work/acme/app/cedarloom.json"
+  },
+  "sources": {
+    "features.rules": "default",
+    "features.guard": "default",
+    "features.away": "default",
+    "features.scores": "default",
+    "features.judge": "user",
+    "features.bench": "default",
+    "features.improve": "user",
+    "mode": "default",
+    "merge": "user",
+    "sensitivePaths": "default",
+    "hotFiles": "default",
+    "trustedAuthors": "project",
+    "alerts": "default",
+    "resumeOnReply": "default",
+    "daysKept": "default",
+    "dispatchWorkflows": "default",
+    "scoring": "default",
+    "readyIssues.enabled": "user",
+    "readyIssues.label": "user",
+    "schedules.enabled": "user",
+    "schedules.minRoom": "default",
+    "schedules.runs": "user",
+    "agents": "default",
+    "grades": "default",
+    "pluginAgent": "default",
+    "usage": "default",
+    "caps": "default",
+    "maxWorkers": "default",
+    "maxOpenPullRequests": "default",
+    "workerPermissionMode": "default",
+    "workers": "default",
+    "runtime": "default",
+    "terminalCommand": "default",
+    "worktreesBesideClone": "default",
+    "scheduleHours": "default",
+    "sessionHours": "default",
+    "watch": "user",
+    "notify": "default",
+    "containerEngine": "user",
+    "priority": "default",
+    "monitor.scripts": "default",
+    "monitor.mishaps": "user",
+    "monitor.analyze": "user",
+    "limits.maxWorkers": "user",
+    "limits.maxOpenPullRequests": "user",
+    "ownerAsk": "user"
+  },
+  "ignored": [],
+  "agents": ["claude"],
+  "grades": {
+    "claude": {
+      "frontier": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "standard": {
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      "fast": {
+        "model": "haiku",
+        "effort": "medium"
+      }
+    },
+    "codex": {
+      "frontier": {
+        "model": "gpt-6.2-sol",
+        "effort": "high"
+      },
+      "standard": {
+        "model": "gpt-6.1-terra",
+        "effort": "medium"
+      },
+      "fast": {
+        "model": "gpt-6-luna",
+        "effort": "medium"
+      }
+    },
+    "antigravity": {
+      "frontier": {
+        "model": "gemini-4-neon-high"
+      },
+      "standard": {
+        "model": "gemini-4-hydrogen-high"
+      },
+      "fast": {
+        "model": "gemini-4-hydrogen-medium"
+      }
+    },
+    "opencode": {
+      "frontier": [
+        {
+          "model": "moonshotai/Kimi-K3.1-Pro"
+        },
+        {
+          "model": "zai-org/GLM-5.3"
+        }
+      ],
+      "standard": [
+        {
+          "model": "zai-org/GLM-5.3-Flash"
+        }
+      ],
+      "fast": [
+        {
+          "model": "zai-org/GLM-5.3-Flash"
+        }
+      ]
+    }
+  },
+  "models": {
+    "build": {
+      "candidates": [
+        {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high"
+        },
+        {
+          "agent": "antigravity",
+          "model": "gemini-4-neon-high"
+        }
+      ],
+      "layer": "user"
+    },
+    "light": {
+      "candidates": [
+        {
+          "agent": "claude",
+          "model": "sonnet",
+          "effort": "medium"
+        },
+        {
+          "agent": "antigravity",
+          "model": "gemini-4-neon-medium"
+        }
+      ],
+      "layer": "user"
+    },
+    "judge": {
+      "candidates": [
+        {
+          "agent": "claude",
+          "model": "sonnet",
+          "effort": "medium"
+        },
+        {
+          "agent": "antigravity",
+          "model": "gemini-4-neon-medium"
+        }
+      ],
+      "layer": "user",
+      "from": "light"
+    },
+    "improve": {
+      "candidates": [
+        {
+          "agent": "claude",
+          "model": "sonnet",
+          "effort": "medium"
+        },
+        {
+          "agent": "antigravity",
+          "model": "gemini-4-neon-medium"
+        }
+      ],
+      "layer": "user",
+      "from": "light"
+    },
+    "analyze": {
+      "candidates": [
+        {
+          "agent": "claude",
+          "model": "sonnet",
+          "effort": "medium"
+        },
+        {
+          "agent": "antigravity",
+          "model": "gemini-4-neon-medium"
+        }
+      ],
+      "layer": "user",
+      "from": "light"
+    },
+    "review": [
+      {
+        "grade": "frontier",
+        "candidates": [
+          {
+            "agent": "claude",
+            "model": "opus",
+            "effort": "high"
+          }
+        ],
+        "layer": "default"
+      }
+    ]
+  },
+  "verifier": {
+    "agent": "claude",
+    "model": "opus",
+    "effort": "high"
+  },
+  "features": {
+    "rules": true,
+    "guard": true,
+    "away": true,
+    "scores": true,
+    "judge": true,
+    "bench": false,
+    "improve": true
+  },
+  "monitor": {
+    "scripts": true,
+    "mishaps": true,
+    "analyze": true
+  },
+  "mode": "here",
+  "merge": true,
+  "sensitivePaths": [],
+  "hotFiles": [],
+  "trustedAuthors": ["coderabbitai[bot]", "dependabot[bot]"],
+  "dispatchWorkflows": [],
+  "alerts": true,
+  "daysKept": 7,
+  "pluginAgent": "claude",
+  "usage": {
+    "lines": {
+      "claude": {
+        "fiveHour": 90,
+        "weekly": 95,
+        "layer": "default"
+      },
+      "codex": {
+        "fiveHour": 90,
+        "weekly": 95,
+        "layer": "default"
+      },
+      "antigravity": {
+        "fiveHour": 90,
+        "weekly": 95,
+        "layer": "default"
+      }
+    }
+  },
+  "caps": {
+    "tokens": true,
+    "outputTokens": false
+  },
+  "maxWorkers": "auto",
+  "maxOpenPullRequests": 20,
+  "workerPermissionMode": "auto",
+  "workers": {
+    "plugins": []
+  },
+  "runtime": "plain",
+  "terminalCommand": null,
+  "containerEngine": "podman",
+  "worktreesBesideClone": false,
+  "scheduleHours": 8,
+  "sessionHours": 2,
+  "resumeOnReply": true,
+  "readyIssues": {
+    "enabled": true,
+    "label": "cl:ready-for-agent"
+  },
+  "priority": null,
+  "ownerAsk": "autonomous",
+  "schedules": {
+    "enabled": true,
+    "minRoom": 30,
+    "runs": {
+      "maintain": {
+        "enabled": true,
+        "time": {
+          "on": true,
+          "at": "Mon 04:00"
+        },
+        "merges": {
+          "on": false,
+          "count": 25
+        }
+      },
+      "backlog": {
+        "enabled": true,
+        "time": {
+          "on": true,
+          "at": "Thu 04:00"
+        },
+        "merges": {
+          "on": false,
+          "count": 25
+        }
+      }
+    }
+  },
+  "scoring": {
+    "sample": 20,
+    "scorers": null
+  },
+  "limits": {
+    "maxWorkers": 4,
+    "maxOpenPullRequests": 4
+  },
+  "watch": {
+    "owners": {
+      "acme": {
+        "maxOpenPullRequests": 8,
+        "ownerAsk": "autonomous",
+        "repos": {
+          "acme/repo1": {
+            "path": "/home/owner/dev/acme/repo1",
+            "enabled": true,
+            "priority": "high"
+          },
+          "acme/repo2": {
+            "path": "/home/owner/dev/acme/repo2",
+            "enabled": true,
+            "priority": "high"
+          },
+          "acme/repo3": {
+            "path": "/home/owner/dev/acme/repo3",
+            "enabled": false,
+            "priority": "normal"
+          },
+          "acme/repo4": {
+            "path": "/home/owner/dev/acme/repo4",
+            "enabled": true,
+            "priority": "normal",
+            "maxWorkers": 3,
+            "maxOpenPullRequests": 3
+          },
+          "acme/repo5": {
+            "path": "/home/owner/dev/acme/repo5"
+          },
+          "acme/repo6": {
+            "path": "/home/owner/dev/acme/repo6"
+          },
+          "acme/repo7": {
+            "enabled": true,
+            "priority": "high"
+          },
+          "acme/repo8": {
+            "enabled": true,
+            "priority": "normal",
+            "maxWorkers": 3,
+            "maxOpenPullRequests": 3
+          }
+        }
+      },
+      "owner2": {
+        "enabled": false,
+        "ownerAsk": "autonomous",
+        "repos": {
+          "owner2/repo1": {
+            "path": "/home/owner/dev/owner2/repo1",
+            "enabled": true,
+            "priority": "normal",
+            "maxWorkers": 3,
+            "maxOpenPullRequests": 3
+          },
+          "owner2/repo2": {
+            "enabled": true,
+            "priority": "normal",
+            "maxWorkers": 3,
+            "maxOpenPullRequests": 3
+          },
+          "owner2/repo3": {
+            "enabled": true,
+            "priority": "normal",
+            "maxWorkers": 3,
+            "maxOpenPullRequests": 3,
+            "path": "/home/owner/dev/owner2/repo3"
+          },
+          "owner2/repo4": {
+            "enabled": true,
+            "priority": "normal",
+            "maxWorkers": 3,
+            "maxOpenPullRequests": 3,
+            "path": "/home/owner/dev/owner2/repo4"
+          }
+        }
+      },
+      "owner3": {
+        "enabled": false,
+        "ownerAsk": "autonomous",
+        "repos": {
+          "owner3/repo1": {
+            "path": "/home/owner/dev/owner3/repo1",
+            "enabled": true,
+            "priority": "normal",
+            "maxWorkers": 3,
+            "maxOpenPullRequests": 3
+          },
+          "owner3/repo2": {
+            "enabled": true,
+            "priority": "normal",
+            "maxWorkers": 3,
+            "maxOpenPullRequests": 3
+          }
+        }
+      },
+      "owner4": {
+        "enabled": false,
+        "ownerAsk": "autonomous",
+        "repos": {
+          "owner4/repo1": {
+            "path": "/home/owner/dev/owner4/repo1",
+            "enabled": true,
+            "priority": "normal",
+            "maxWorkers": 3,
+            "maxOpenPullRequests": 3
+          }
+        }
+      },
+      "owner5": {
+        "enabled": false,
+        "ownerAsk": "autonomous",
+        "repos": {
+          "owner5/repo1": {
+            "enabled": false
+          }
+        }
+      }
+    },
+    "repos": {},
+    "paused": [],
+    "cleanupTime": "03:00",
+    "logLevel": "info"
+  },
+  "instructions": [
+    {
+      "name": "working rules",
+      "file": "/plugin/instructions/global.md"
+    }
+  ],
+  "repo": "acme/app"
+}

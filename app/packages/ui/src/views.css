@@ -1,0 +1,468 @@
+/* Focused controls and section anchors stop below the sticky top bar. */
+html {
+  scroll-padding-top: 3.5rem;
+}
+
+/* The page: the brand, the navigation and the theme switch beside the main content, above it on a phone. */
+.shell {
+  display: grid;
+  grid-template-columns: 14.75rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--cl-line);
+}
+
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  min-height: 2.75rem;
+  padding: 0 calc(var(--cl-space-sm-md) + var(--cl-space-xs));
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+/* The navigation and filter scroll independently so the brand and footer stay pinned at any height. */
+.side-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--cl-space-md);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  padding: var(--cl-space-xs) var(--cl-space-sm-md) var(--cl-space-md);
+}
+
+/* A fixed box, so the mark never moves the name. */
+.brand-mark {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* Lets the grid column shrink below its content's width. */
+.column {
+  min-width: 0;
+}
+
+/* The line of Home's watcher card for a failing check, kept at a button's height while none fails. */
+.watcher-check {
+  min-height: 1.625rem;
+}
+
+/* A section a link leads to stops below the sticky top bar. */
+[id^="overview-"] {
+  scroll-margin-top: 3.5rem;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-md);
+}
+
+.nav-label {
+  display: block;
+  padding: 0 var(--cl-space-xs) var(--cl-space-2xs);
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-caption-font-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nav ul {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav a,
+.side-link,
+.side-whats-new,
+.side-action {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  min-height: 2rem;
+  padding: 0 var(--cl-space-xs);
+  border-radius: var(--cl-radius-md);
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-small-font-size);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* The extension of a view in the Extensions group, after the view's name. */
+.nav-extension {
+  margin-left: auto;
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-caption-font-size);
+  font-weight: 400;
+}
+
+.nav a:hover,
+.nav a[aria-current="page"],
+.side-link:hover,
+.side-whats-new:hover,
+.side-action:hover {
+  background: var(--cl-raised);
+  color: var(--cl-ink);
+}
+
+.nav a[aria-current="page"] {
+  box-shadow: inset 2px 0 0 var(--cl-accent);
+}
+
+.nav a[aria-current="page"] svg {
+  color: var(--cl-accent);
+}
+
+@media (forced-colors: active) {
+  .nav a {
+    border-left: 2px solid transparent;
+  }
+
+  .nav a[aria-current="page"] {
+    border-left-color: Highlight;
+  }
+}
+
+:where(.shell, .bell-drawer) a:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}
+
+.side-footer {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--cl-space-2xs);
+  padding: var(--cl-space-xs) var(--cl-space-sm-md) var(--cl-space-sm-md);
+  border-top: 1px solid var(--cl-line);
+}
+
+.side-links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2xs);
+}
+
+.side-link {
+  min-height: 1.75rem;
+}
+
+.side-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-xs);
+  min-height: 1.75rem;
+  padding: 0 0 0 var(--cl-space-xs);
+  font-size: var(--cl-type-caption-font-size);
+}
+
+.side-version-num {
+  color: var(--cl-ink-2);
+  font-family: var(--cl-font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.side-whats-new {
+  display: inline-flex;
+  gap: var(--cl-space-2xs);
+  min-height: 1.75rem;
+  font-size: var(--cl-type-caption-font-size);
+}
+
+/* Report a bug and the theme switch share one control box in the sidebar footer. */
+.side-action {
+  width: 100%;
+  margin-top: var(--cl-space-2xs);
+  border: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+}
+
+.side-footer .theme {
+  width: 100%;
+  min-height: 2rem;
+  --button-height: 2rem;
+  --button-padding-x: var(--cl-space-xs);
+  --button-radius: var(--cl-radius-md);
+  --button-fz: var(--cl-type-small-font-size);
+  border: 1px solid var(--cl-line);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  font-weight: 500;
+}
+
+.side-footer .theme:hover {
+  background: var(--cl-raised);
+  color: var(--cl-ink);
+}
+
+.side-footer .theme .mantine-Button-inner {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.side-footer .theme .mantine-Button-section[data-position="left"] {
+  margin-inline-end: var(--cl-space-xs);
+}
+
+.side-footer .theme .mantine-Button-section[data-position="right"] {
+  margin-inline-start: auto;
+}
+
+/* The repository filter under the navigation, and the note of a view it narrows. */
+.filter-fields {
+  padding: 0 var(--cl-space-xs);
+}
+
+.filter-check {
+  width: 10px;
+  flex: none;
+}
+
+.filter-name {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.filter-note svg {
+  flex: none;
+}
+
+.filter-note {
+  padding: var(--cl-space-xs) var(--cl-space-sm-md);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-raised);
+  color: var(--cl-ink);
+}
+
+/* A chart: its text at the caption size whatever its width, and the tooltip of the band or point it shows. */
+.chart {
+  position: relative;
+}
+
+.chart svg {
+  display: block;
+}
+
+.chart svg:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}
+
+.chart text {
+  font-size: var(--cl-type-caption-font-size);
+  fill: var(--cl-ink-2);
+}
+
+.chart-tip {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  min-width: 9rem;
+  padding: var(--cl-space-xs) var(--cl-space-sm-md);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-page);
+  box-shadow: var(--cl-shadow-raised);
+  color: var(--cl-ink);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* The top bar above holds the first space, so the view starts close below it. */
+main {
+  min-width: 0;
+  padding: var(--cl-space-sm) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
+}
+
+/* The view title. */
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cl-space-xs) var(--cl-space-md);
+  margin-bottom: var(--mantine-spacing-lg);
+}
+
+.bypass-badge {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.bypass-badge:hover {
+  text-decoration: underline;
+}
+
+/* The main content takes the focus only to start the next Tab there. */
+main:focus {
+  outline: none;
+}
+
+.skip {
+  position: absolute;
+  top: var(--cl-space-xs);
+  left: var(--cl-space-xs);
+  z-index: 10;
+  padding: var(--cl-space-xs) var(--cl-space-sm-md);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-page);
+  color: var(--cl-ink);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+/* Mantine places the drawer's fixed layer only vertically; in the top bar it would start after the menu button. */
+.side .mantine-Drawer-inner {
+  inset-inline-start: 0;
+}
+
+/* The navigation, filter and footer links in the drawer a phone opens. */
+.drawer-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-md);
+}
+
+.drawer-footer {
+  padding-top: var(--cl-space-sm);
+  border-top: 1px solid var(--cl-line);
+}
+
+/* On a phone one top bar holds the brand, the theme switch and the menu button. */
+@media (max-width: 48em) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .side {
+    position: static;
+    height: auto;
+    overflow: visible;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--cl-space-xs);
+    padding: var(--cl-space-xs) var(--cl-space-md);
+    border-right: 0;
+    border-bottom: 1px solid var(--cl-line);
+  }
+
+  .brand {
+    min-height: 0;
+    padding: 0;
+  }
+
+  .theme {
+    margin: 0 0 0 auto;
+  }
+
+  .side .menu {
+    width: var(--cl-size-target-coarse);
+    height: var(--cl-size-target-coarse);
+  }
+
+  main {
+    padding: var(--cl-space-lg) var(--cl-space-md) var(--cl-space-xl);
+  }
+}
+
+/* On a phone or coarse pointer, every control is at least 44 px tall and inputs stay at 16 px so mobile browsers never zoom them. */
+@media (max-width: 48em), (pointer: coarse) {
+  .skip,
+  .bypass-badge,
+  .inbox-header a,
+  .bell-drawer .mantine-Anchor-root,
+  .shell td .mantine-Anchor-root,
+  .shell .mantine-Anchor-root[type="button"],
+  .shell .mantine-Radio-label {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  [data-combobox-option] {
+    display: flex;
+    align-items: center;
+  }
+
+  .skip,
+  .bypass-badge,
+  .watcher-check,
+  .top-watcher,
+  .top-usage,
+  .top-palette,
+  .top-bell,
+  .attention-chip,
+  .inbox-groups a,
+  .inbox-header a,
+  .bell-drawer .mantine-Anchor-root,
+  .bell-drawer .mantine-Button-root,
+  .shell td .mantine-Anchor-root,
+  .shell .mantine-Anchor-root[type="button"],
+  .nav a,
+  .side-link,
+  .side-whats-new,
+  .side-action,
+  .shell .mantine-Button-root,
+  .shell .mantine-Input-input,
+  .shell .mantine-Tabs-tab,
+  .shell .mantine-Radio-label,
+  [data-combobox-option] {
+    min-height: var(--cl-size-target-coarse);
+  }
+
+  .side-footer .theme {
+    --button-height: var(--cl-size-target-coarse);
+  }
+
+  .shell .mantine-Radio-body,
+  .shell .mantine-Switch-body {
+    align-items: center;
+  }
+
+  .shell .mantine-Switch-body {
+    min-height: var(--cl-size-target-coarse);
+  }
+
+  .shell summary {
+    min-height: var(--cl-size-target-coarse);
+    padding-block: var(--cl-space-sm);
+  }
+
+  .shell .mantine-ActionIcon-root {
+    min-width: var(--cl-size-target-coarse);
+    min-height: var(--cl-size-target-coarse);
+  }
+
+  .shell .mantine-Input-input {
+    font-size: 1rem;
+  }
+}

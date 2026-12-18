@@ -1,0 +1,62 @@
+{
+  "file": "/home/owner/.local/state/cedarloom/watcher/watcher.log",
+  "bytes": 3864713,
+  "level": "info",
+  "lines": [
+    {
+      "time": "2026-12-14T14:29:15.075Z",
+      "level": "error",
+      "ref": null,
+      "text": "ended: signal SIGTERM after 13 min, 5 workers alive"
+    },
+    {
+      "time": "2026-12-14T14:30:03.183Z",
+      "level": "error",
+      "ref": null,
+      "text": "started"
+    },
+    {
+      "time": "2026-12-14T14:30:54.103Z",
+      "level": "info",
+      "ref": "acme/app#45",
+      "text": "acme/app#45 worker 4e9145a5-f682-44e9-8014-e5ab8c5eb40b: merged, kept: uncommitted changes in 4 paths"
+    },
+    {
+      "time": "2026-12-14T14:31:29.822Z",
+      "level": "info",
+      "ref": "acme/app#89",
+      "text": "acme/app#89: skip: it waits for the owner (needs-owner)"
+    },
+    {
+      "time": "2026-12-14T14:31:48.782Z",
+      "level": "info",
+      "ref": "acme/app",
+      "text": "acme/app ready issues: held: host: claude opus: limit 4, full; load: load 20.5 at or above 18 cores",
+      "reason": "machine"
+    },
+    {
+      "time": "2026-12-14T14:31:50.575Z",
+      "level": "info",
+      "ref": "acme/app",
+      "text": "acme/app dependabot alerts: read"
+    },
+    {
+      "time": "2026-12-14T14:32:54.825Z",
+      "level": "warn",
+      "ref": "acme/site",
+      "text": "acme/site code-scanning alerts: not read: gh: no analysis found (HTTP 404)"
+    },
+    {
+      "time": "2026-12-14T14:33:16.683Z",
+      "level": "error",
+      "ref": "acme/notes",
+      "text": "acme/notes ready issues: gh: No server is currently available to service your request. Sorry about that. Please try resubmitting your request and contact us if the problem persists. (HTTP 503)"
+    },
+    {
+      "time": "2026-12-14T14:38:43.011Z",
+      "level": "info",
+      "ref": null,
+      "text": "cleanup started"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+/* An account's use of a window: the accent fill, amber within the near points of its line, which a tick marks. */
+.usage-bar {
+  position: relative;
+  flex: none;
+  width: 8rem;
+  height: 0.5rem;
+  border: 1px solid var(--cl-control-line);
+  border-radius: 999px;
+  background: var(--cl-raised);
+}
+
+.usage-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cl-accent);
+}
+
+.usage-bar[data-near="true"] .usage-bar-fill {
+  background: var(--cl-warn-line);
+}
+
+.usage-bar-line {
+  position: absolute;
+  top: -0.25rem;
+  bottom: -0.25rem;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--cl-ink);
+}

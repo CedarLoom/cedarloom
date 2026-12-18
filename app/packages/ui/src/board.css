@@ -1,0 +1,12 @@
+.board-steps {
+  text-decoration: none;
+}
+
+@media (max-width: 48em), (pointer: coarse) {
+  /* On a phone or coarse pointer, every control is at least 44 px tall. */
+  .board-steps {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--cl-size-target-coarse);
+  }
+}

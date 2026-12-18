@@ -1,0 +1,138 @@
+import './badge.css';
+import {
+  ArrowDown,
+  Check,
+  CheckCheck,
+  CircleDot,
+  CirclePause,
+  CircleSlash,
+  CircleStop,
+  CircleX,
+  Clock,
+  Coins,
+  GitMerge,
+  Hand,
+  Info,
+  Lock,
+  type LucideIcon,
+  Minus,
+  PencilLine,
+  Play,
+  ShieldAlert,
+  Tag,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+
+type Tone = 'ok' | 'bad' | 'warn' | 'accent' | 'neutral';
+
+type Looks = Record<string, readonly [Tone, LucideIcon]>;
+
+// Each kind's statuses as their tone and icon; a status this app does not know shows neutral, without an icon.
+const LOOKS = {
+  checks: {
+    success: ['ok', Check],
+    failure: ['bad', X],
+    error: ['bad', X],
+    pending: ['warn', Clock],
+    none: ['neutral', Minus],
+  },
+  merge: {
+    clean: ['ok', GitMerge],
+    blocked: ['neutral', Lock],
+    behind: ['warn', ArrowDown],
+    dirty: ['bad', TriangleAlert],
+    unstable: ['warn', TriangleAlert],
+    draft: ['neutral', PencilLine],
+  },
+  change: {
+    running: ['accent', CircleDot],
+    done: ['ok', Check],
+    failed: ['bad', X],
+    interrupted: ['warn', CirclePause],
+  },
+  operation: {
+    pending: ['neutral', Clock],
+    done: ['ok', Check],
+    failed: ['bad', X],
+    settled: ['ok', CheckCheck],
+    untouched: ['neutral', Minus],
+  },
+  job: { running: ['accent', CircleDot], 'needs-you': ['warn', Hand], 'waited out': ['warn', CirclePause] },
+  outcome: {
+    running: ['accent', CircleDot],
+    owner: ['warn', Hand],
+    merged: ['ok', GitMerge],
+    closed: ['neutral', CircleSlash],
+    failed: ['bad', X],
+    stopped: ['warn', CircleStop],
+    'timed out': ['bad', Clock],
+  },
+  doctor: {
+    pass: ['ok', Check],
+    warn: ['warn', TriangleAlert],
+    fail: ['bad', X],
+    skipped: ['neutral', Minus],
+    advice: ['neutral', Info],
+  },
+  config: { match: ['ok', Check], differs: ['warn', TriangleAlert], missing: ['bad', CircleX] },
+  watcher: { running: ['ok', Check], stopped: ['bad', X] },
+  attention: {
+    'needs-owner': ['warn', Hand],
+    'needs-human': ['warn', Hand],
+    'merge-ready': ['ok', GitMerge],
+    release: ['accent', Tag],
+    plan: ['accent', PencilLine],
+    'owner-step': ['warn', Hand],
+    'check-warned': ['warn', TriangleAlert],
+    'job-capped': ['warn', Coins],
+    'job-set-aside': ['warn', CirclePause],
+    'usage-near': ['warn', Clock],
+    'watcher-restarted': ['warn', TriangleAlert],
+    'choices-made': ['neutral', Info],
+  },
+  start: { held: ['warn', Lock], started: ['accent', Play] },
+  queue: {
+    started: ['accent', Play],
+    waiting: ['neutral', Clock],
+    blocked: ['warn', Lock],
+    'needs-owner': ['warn', Hand],
+    held: ['warn', CirclePause],
+  },
+  schedule: { on: ['ok', Check], off: ['neutral', Minus] },
+  feature: {
+    on: ['ok', Check],
+    off: ['neutral', Minus],
+    model: ['warn', Coins],
+    security: ['warn', ShieldAlert],
+    merging: ['warn', GitMerge],
+  },
+  watch: { active: ['ok', Play], paused: ['warn', CirclePause] },
+  phase: { slow: ['warn', TriangleAlert] },
+  score: { ok: ['ok', Check], deducted: ['warn', TriangleAlert], unknown: ['neutral', Minus] },
+  level: { error: ['bad', X], warn: ['warn', TriangleAlert], info: ['neutral', Info], debug: ['neutral', Minus] },
+  risk: { routine: ['neutral', Minus], elevated: ['warn', TriangleAlert], critical: ['bad', X] },
+  ask: { balanced: ['neutral', Hand], auto: ['accent', Play], bypass: ['warn', TriangleAlert] },
+  proposal: { removal: ['warn', TriangleAlert] },
+} satisfies Record<string, Looks>;
+
+/** A status of `kind` as a badge: an icon and its text `children`, colored from the brand's status tokens. */
+export const StatusBadge = ({
+  kind,
+  status,
+  children,
+}: {
+  kind: keyof typeof LOOKS;
+  status: string;
+  children: ReactNode;
+}): ReactNode => {
+  const looks: Looks = LOOKS[kind];
+  const [tone, Icon] = (Object.hasOwn(looks, status) ? looks[status] : undefined) ?? (['neutral', null] as const);
+  return (
+    <span className="badge" data-tone={tone}>
+      {Icon !== null && <Icon size={12} strokeWidth={2.25} aria-hidden />}
+      {children}
+    </span>
+  );
+};

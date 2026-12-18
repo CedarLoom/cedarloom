@@ -1,0 +1,393 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=utf-8\n"
+"Language: de\n"
+
+#. js-lingui-explicit-id
+msgid "store.version-unsupported"
+msgstr "Der CedarLoom-Zustandsspeicher hat die Version {found}, und diese Version von CedarLoom liest nur Version {supported}."
+
+#. js-lingui-explicit-id
+msgid "store.locked"
+msgstr "Der CedarLoom-Zustandsspeicher {path} wird von einem anderen CedarLoom-Prozess verwendet, zum Beispiel von einer laufenden cedarloom-app. Beenden Sie ihn, oder nehmen Sie die Änderung in der UI vor."
+
+#. js-lingui-explicit-id
+msgid "store.unreadable"
+msgstr "Der CedarLoom-Zustandsspeicher {path} lässt sich nicht lesen oder schreiben."
+
+#. js-lingui-explicit-id
+msgid "plan.file-changed"
+msgstr "{path} wurde geändert, nachdem CedarLoom die Datei gelesen hat, daher hat CedarLoom sie nicht überschrieben. Prüfen Sie die Datei und führen Sie den Befehl dann erneut aus."
+
+#. js-lingui-explicit-id
+msgid "plan.stale"
+msgstr "Der Plan hat sich geändert, seit er angezeigt wurde. Prüfen Sie den neuen Plan, bevor Sie ihn anwenden."
+
+#. js-lingui-explicit-id
+msgid "plan.path-outside-roots"
+msgstr "{path} liegt außerhalb der Ordner, in die CedarLoom schreibt (.claude/ und .cedarloom/workflows/)."
+
+#. js-lingui-explicit-id
+msgid "plan.symlink"
+msgstr "{path} ist ein symbolischer Link. CedarLoom schreibt nicht durch Links hindurch."
+
+#. js-lingui-explicit-id
+msgid "plan.not-text"
+msgstr "{path} ist keine UTF-8-Textdatei von höchstens 16 MiB, oder CedarLoom darf sie nicht lesen. CedarLoom schreibt nur Textdateien, die es lesen kann."
+
+#. js-lingui-explicit-id
+msgid "plan.text-mismatch"
+msgstr "Der neue Text von {path} passt nicht zum Hash des Plans, daher kann der Plan nicht angewendet werden. Erstellen Sie den Plan neu."
+
+#. js-lingui-explicit-id
+msgid "plan.name-too-long"
+msgstr "Der Pfad von {path} lässt keinen Platz für die temporären Namen, die CedarLoom daneben schreibt, daher kann der Plan nicht angewendet werden. Verwenden Sie kürzere Namen oder einen Projektordner mit einem kürzeren Pfad."
+
+#. js-lingui-explicit-id
+msgid "plan.path-nested"
+msgstr "{path} und ein anderer Pfad des Plans verwenden einen Namen zugleich als Datei und als Ordner, daher kann der Plan nicht angewendet werden."
+
+#. js-lingui-explicit-id
+msgid "plan.path-through-file"
+msgstr "Ein Ordner auf dem Weg zu {path} ist eine Datei, daher kann CedarLoom {path} nicht schreiben."
+
+#. js-lingui-explicit-id
+msgid "plan.folder-denied"
+msgstr "Die Berechtigungen von {denied} hindern CedarLoom daran, {path} zu lesen oder zu schreiben, daher lässt es {path} unverändert. Prüfen Sie diese Berechtigungen und versuchen Sie es dann erneut."
+
+#. js-lingui-explicit-id
+msgid "plan.name-not-portable"
+msgstr "{path} enthält einen Namen, den Windows nicht wie geschrieben behält (einen mit < > \" | ? * oder einem Steuerzeichen, einem Punkt oder Leerzeichen am Ende, oder einen Gerätenamen wie NUL), daher kann der Plan nicht angewendet werden."
+
+#. js-lingui-explicit-id
+msgid "plan.spelling-clash"
+msgstr "{path} und {other} unterscheiden sich nur in Groß- und Kleinschreibung oder in der Unicode-Form, und dieses Volume speichert sie als zwei Dateien. CedarLoom behandelt sie als einen Pfad, daher kann der Plan nicht angewendet werden."
+
+#. js-lingui-explicit-id
+msgid "apply.no-hard-links"
+msgstr "{path} liegt auf einem Volume ohne Hardlinks, etwa exFAT, FAT oder manche Netzwerkfreigaben. CedarLoom braucht sie, um eine Datei zu ersetzen oder wiederherzustellen, ohne sie halb geschrieben zu hinterlassen. Verschieben Sie das Projekt auf ein Volume mit Hardlinks, etwa APFS, NTFS oder ext4."
+
+#. js-lingui-explicit-id
+msgid "apply.backup-failed"
+msgstr "Die Sicherung von {path} ist fehlgeschlagen ({cause, select, mismatch {die Sicherung passte beim erneuten Lesen nicht zur Datei} other {{cause}}}), daher wurde Änderung {change} angehalten und die Datei nicht geändert."
+
+#. js-lingui-explicit-id
+msgid "apply.write-mismatch"
+msgstr "{path} passt nach dem Schreiben nicht zum Plan. Änderung {change} wurde angehalten; die Ansicht Änderungen von cedarloom-app zeigt, welche Schritte geschrieben wurden."
+
+#. js-lingui-explicit-id
+msgid "apply.recovered"
+msgstr "{path} war von der unterbrochenen Änderung {change} übrig und wurde bereinigt."
+
+#. js-lingui-explicit-id
+msgid "apply.unsettled"
+msgstr "Die unterbrochene Änderung {change} ist bei {path} noch nicht bereinigt, daher wurde nichts geändert. Prüfen Sie, ob CedarLoom die Dateien dort ändern darf und kein Link im Weg ist, und versuchen Sie es dann erneut."
+
+#. js-lingui-explicit-id
+msgid "recovery.skipped"
+msgstr "{path} war von der unterbrochenen Änderung {change} übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
+
+#. js-lingui-explicit-id
+msgid "change.not-found"
+msgstr "Keine Änderung mit der ID {change}."
+
+#. js-lingui-explicit-id
+msgid "change.already-undone"
+msgstr "Änderung {change} wurde bereits durch Änderung {by} rückgängig gemacht."
+
+#. js-lingui-explicit-id
+msgid "undo.replaced"
+msgstr "Änderung {change} wurde später durch Änderung {by} erneut rückgängig gemacht, daher lässt sich ein älteres Rückgängigmachen davon nicht mehr zurückholen."
+
+#. js-lingui-explicit-id
+msgid "undo.file-changed"
+msgstr "{path} wurde nach der Änderung bearbeitet, daher würde das Rückgängigmachen diese Bearbeitung verlieren. Nichts wurde wiederhergestellt."
+
+#. js-lingui-explicit-id
+msgid "undo.result-kept"
+msgstr "{path} ist noch so, wie Änderung {change} die Datei hinterlassen hat, und dieses Rückgängigmachen würde Änderung {change} als rückgängig gemacht zählen. Nichts wurde wiederhergestellt."
+
+#. js-lingui-explicit-id
+msgid "undo.backup-missing"
+msgstr "Die Sicherung von {path} fehlt, daher kann die Änderung nicht rückgängig gemacht werden."
+
+#. js-lingui-explicit-id
+msgid "undo.backup-changed"
+msgstr "Die Sicherung von {path} passt nicht mehr zu ihrem gespeicherten Hash, daher kann die Änderung nicht rückgängig gemacht werden."
+
+#. js-lingui-explicit-id
+msgid "undo.unsettled"
+msgstr "Änderung {unsettled} läuft noch, oder sie wurde unterbrochen und ist noch nicht bereinigt, daher wird kein Rückgängigmachen von Änderung {change} geplant. Warten Sie, bis sie endet, oder wählen Sie Bereinigen, um eine unterbrochene Änderung zu bereinigen und das Rückgängigmachen neu zu planen."
+
+#. js-lingui-explicit-id
+msgid "node.version-unsupported"
+msgstr "Node.js {found} läuft; CedarLoom braucht Node.js {required}."
+
+#. js-lingui-explicit-id
+msgid "project.path-unresolvable"
+msgstr "Der echte Pfad von {path} lässt sich nicht auflösen, daher kann CedarLoom nicht erkennen, welcher Zustandsspeicher zu diesem Projekt gehört. Nichts wurde geändert."
+
+#. js-lingui-explicit-id
+msgid "project.clone-unknown"
+msgstr "{clone} ist kein beobachtetes Repository, in dessen Klon der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. Prüfen Sie cedarloom watch list."
+
+#. js-lingui-explicit-id
+msgid "session.host"
+msgstr "Dieser Server antwortet nur unter 127.0.0.1."
+
+#. js-lingui-explicit-id
+msgid "session.origin"
+msgstr "Anfragen von anderen Websites werden abgelehnt."
+
+#. js-lingui-explicit-id
+msgid "session.token"
+msgstr "Dieser Link wurde bereits verwendet oder ist abgelaufen. Starten Sie cedarloom-app erneut für einen neuen Link."
+
+#. js-lingui-explicit-id
+msgid "session.cookie"
+msgstr "Keine gültige Sitzung. Öffnen Sie den Link, den cedarloom-app ausgegeben hat."
+
+#. js-lingui-explicit-id
+msgid "session.csrf"
+msgstr "Der Anfrage fehlt ihre Sitzungsprüfung. Laden Sie die Seite neu."
+
+#. js-lingui-explicit-id
+msgid "server.port-in-use"
+msgstr "Port {port} ist belegt. Wählen Sie mit --port einen anderen, oder lassen Sie die Option weg, um einen freien Port zu verwenden."
+
+#. js-lingui-explicit-id
+msgid "server.listen-failed"
+msgstr "Der Server kann nicht auf {port, plural, =0 {einem freien Port} other {Port #}} von 127.0.0.1 lauschen: Das System antwortete {error}."
+
+#. js-lingui-explicit-id
+msgid "api.bad-request"
+msgstr "Die Anfrage ist ungültig."
+
+#. js-lingui-explicit-id
+msgid "api.bad-fields"
+msgstr "Die Anfrage ist ungültig. Felder mit Fehlern: {issues}"
+
+#. js-lingui-explicit-id
+msgid "api.not-found"
+msgstr "Nicht gefunden."
+
+#. js-lingui-explicit-id
+msgid "api.internal"
+msgstr "In CedarLoom ist etwas schiefgegangen. Die Details stehen im Terminal, in dem cedarloom-app läuft."
+
+#. js-lingui-explicit-id
+msgid "cli.surplus-argument"
+msgstr "{command} nimmt das Argument {argument} nicht an. Führen Sie {command} --help aus, um die Hilfe zu sehen."
+
+#. js-lingui-explicit-id
+msgid "cli.unknown-flag"
+msgstr "{command} hat keine Option {flag}."
+
+#. js-lingui-explicit-id
+msgid "cli.missing-argument"
+msgstr "{command} braucht {argument}."
+
+#. js-lingui-explicit-id
+msgid "cli.bad-value"
+msgstr "{value} ist kein gültiger Wert für {flag}."
+
+#. js-lingui-explicit-id
+msgid "cli.flag-conflict"
+msgstr "Diese Optionen können nicht zusammen verwendet werden: {flags}."
+
+#. js-lingui-explicit-id
+msgid "cli.internal"
+msgstr "CedarLoom wurde durch einen unerwarteten Fehler beendet. Bitte melden Sie ihn mit der Ausgabe oben."
+
+#. js-lingui-explicit-id
+msgid "command.missing"
+msgstr "Der Befehl {command} ist nicht installiert oder nicht im PATH von cedarloom-app. {command, select, cedarloom {Installieren Sie ihn mit npm install --global @cedarloom/cli} other {Installieren Sie ihn}} und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
+msgid "command.failed"
+msgstr "{command} wurde mit dem Exit-Code {exitCode} beendet{message, select, null {. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen.} other {: {message}}}"
+
+#. js-lingui-explicit-id
+msgid "command.unreadable"
+msgstr "{command} hat eine Ausgabe geschrieben, die diese App nicht lesen kann. Aktualisieren Sie diesen Befehl und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
+msgid "command.shape"
+msgstr "{command} hat {field} in einer Form geschrieben, die cedarloom-app {app} nicht lesen kann{version, select, null {} other {; installiert ist {program} {version}}}. {version, select, null {Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues.} other {{program, select, cedarloom {Sein JSON-Vertrag passt zu dieser App; melden Sie es unter https://github.com/CedarLoom/app/issues.} other {Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues.}}}}"
+
+#. js-lingui-explicit-id
+msgid "cli.too-old"
+msgstr "cedarloom {version} schreibt {contract, select, null {keinen JSON-Vertrag} other {den JSON-Vertrag {contract}}}, älter als der Vertrag {required}, den cedarloom-app {app} liest. Aktualisieren Sie CedarLoom und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
+msgid "app.too-old"
+msgstr "cedarloom {version} schreibt den JSON-Vertrag {contract}, neuer als der Vertrag {required}, den cedarloom-app {app} liest. Aktualisieren Sie cedarloom-app mit npm install --global @cedarloom/app@latest, oder sehen Sie unter https://github.com/CedarLoom/app/releases nach."
+
+#. js-lingui-explicit-id
+msgid "command.stopped"
+msgstr "{command} wurde vor seinem Ende gestoppt: Der Befehl lief über sein Zeitlimit, schrieb über sein Ausgabelimit hinaus oder erhielt ein Signal. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen."
+
+#. js-lingui-explicit-id
+msgid "command.partial"
+msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
+
+#. js-lingui-explicit-id
+msgid "journal.unreadable"
+msgstr "{count, plural, one {# Lauf im Laufjournal des Watchers kann nicht gelesen werden, daher fehlt er in dieser Ansicht} other {# Läufe im Laufjournal des Watchers können nicht gelesen werden, daher fehlen sie in dieser Ansicht}}."
+
+#. js-lingui-explicit-id
+msgid "artifact.unknown"
+msgstr "Der Lauf {run} hat kein Artefakt {id} gespeichert."
+
+#. js-lingui-explicit-id
+msgid "extension.unknown"
+msgstr "Keine installierte Erweiterung {id} hat eine Ansicht {view}. Führen Sie cedarloom ext list aus, um die Ansichten zu sehen."
+
+#. js-lingui-explicit-id
+msgid "extension.unapproved"
+msgstr "Die Erweiterung {id} ist für ihren festgelegten Commit nicht freigegeben, daher läuft keine ihrer Ansichten. Geben Sie sie mit cedarloom ext approve {id} frei und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
+msgid "extension.kind"
+msgstr "Die Ansicht {view} der Erweiterung {id} hat die Art {kind}, die diese App nicht zeichnet. Sie zeichnet table, list, stat und chart."
+
+#. js-lingui-explicit-id
+msgid "extension.ambiguous"
+msgstr "Die Ansicht {view} der Erweiterung {id} führt den Befehl {command} aus, der auch der Name einer ihrer Aktionen ist, daher läuft die Ansicht nicht: cedarloom ext run könnte ihn für die Aktion halten. Die Erweiterung muss sie verschieden benennen."
+
+#. js-lingui-explicit-id
+msgid "extension.data"
+msgstr "Die Ansicht {view} der Erweiterung {id} gab {field} in einer Form aus, die eine Ansicht der Art {kind} nicht zeigen kann, daher wird nichts davon gezeigt."
+
+#. js-lingui-explicit-id
+msgid "extension.action-unknown"
+msgstr "Keine installierte Erweiterung {id} hat eine Aktion {action}. Führen Sie cedarloom ext list aus, um die Aktionen zu sehen."
+
+#. js-lingui-explicit-id
+msgid "extension.action-size"
+msgstr "Zeile und Eingabe der Aktion {action} der Erweiterung {id} umfassen als JSON mehr als {max} Zeichen."
+
+#. js-lingui-explicit-id
+msgid "extension.setting-unknown"
+msgstr "Keine installierte Erweiterung {id} hat eine Einstellung {setting}. Führen Sie cedarloom ext list aus, um die Einstellungen zu sehen."
+
+#. js-lingui-explicit-id
+msgid "extension.not-installed"
+msgstr "Es ist keine Erweiterung {id} installiert. Führen Sie cedarloom ext list aus, um installierte Erweiterungen zu sehen."
+
+#. js-lingui-explicit-id
+msgid "extension.catalog-unknown"
+msgstr "Der Katalog nennt keine Erweiterung {id}. Führen Sie cedarloom ext list --catalog aus, um den Katalog zu sehen."
+
+#. js-lingui-explicit-id
+msgid "extension.installed"
+msgstr "Die Erweiterung {id} ist bereits installiert. Entfernen oder aktualisieren Sie sie zuerst unter Installiert."
+
+#. js-lingui-explicit-id
+msgid "extension.confirm-id"
+msgstr "Die Erweiterung {id} stimmt nicht mit dem Katalog überein, daher erfordert die Freigabe die Eingabe von {id}."
+
+#. js-lingui-explicit-id
+msgid "extension.id-mismatch"
+msgstr "Das Repository unter dieser URL gab die Erweiterung {actual} statt {expected} an und wurde ohne Freigabe entfernt."
+
+#. js-lingui-explicit-id
+msgid "extension.id-mismatch-kept"
+msgstr "Das Repository unter dieser URL gab die Erweiterung {actual} statt {expected} an, und das automatische Entfernen schlug für {kept} fehl. Entfernen Sie sie mit cedarloom ext remove."
+
+#. js-lingui-explicit-id
+msgid "extension.commit-changed"
+msgstr "Der installierte Commit der Erweiterung {id} hat sich vor der Freigabe geändert. Laden Sie neu und prüfen Sie ihn vor der Freigabe."
+
+#. js-lingui-explicit-id
+msgid "config.feature"
+msgstr "cedarloom config show nennt kein Feature {key}"
+
+#. js-lingui-explicit-id
+msgid "config.refused"
+msgstr "cedarloom config set hat {key} nicht geändert: {reason}"
+
+#. js-lingui-explicit-id
+msgid "config.scope"
+msgstr "{key} kann nicht in der {scope}-Konfiguration gesetzt werden: {reason, select, spends {Eine Projektkonfiguration darf es nicht setzen, da es die Nutzung dieses Rechners verbraucht} on_only {Eine Projektkonfiguration schaltet ein Feature nur ein, nie aus} user_only {nur die Benutzerkonfiguration setzt es} overridden {Ihre {layer}-Konfiguration setzt es und überschreibt jene} no_repo {Die lokale und die Projektkonfiguration gehören zu einem beobachteten Repository, und keines mit Klon ist gewählt} schema {cedarlooms Konfigurationsschema erlaubt es dort nicht} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "setting.size"
+msgstr "Der Wert von {key} braucht als JSON mehr als {max} Zeichen, mehr als eine Einstellung nimmt"
+
+#. js-lingui-explicit-id
+msgid "setting.unknown"
+msgstr "{key} ist keine Einstellung, die die Einstellungsansicht in dieser Konfiguration ändern kann: cedarlooms Konfigurationsschema nennt sie dort nicht, oder sie nennt einen Eintrag, den diese Konfiguration nicht hat"
+
+#. js-lingui-explicit-id
+msgid "setting.file"
+msgstr "Die Konfigurationsdatei {path} ist nicht lesbar: {reason, select, name {sie ist kein absoluter Pfad zu einer cedarloom.json} kind {sie ist keine reguläre Datei} link {die Projektkonfiguration ist ein Link, den cedarloom nicht liest} size {sie ist größer als 1.000.000 Bytes} json {sie enthält kein JSON-Objekt} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "bench.truncated"
+msgstr "Zeile {line} von {path} enthält einen abgeschnittenen Bench-Lauf, der übersprungen wurde."
+
+#. js-lingui-explicit-id
+msgid "bench.unreadable"
+msgstr "Zeile {line} von {path} ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
+msgid "attention.watcher-stopped"
+msgstr "Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."
+
+#. js-lingui-explicit-id
+msgid "attention.poll-stale"
+msgstr "Der letzte Poll des Watchers endete vor {minutes} Minuten, mehr als die {limit} Minuten von app.stalePollMinutes."
+
+#. js-lingui-explicit-id
+msgid "attention.task-gave-up"
+msgstr "{task} hat aufgegeben: {outcome}."
+
+#. js-lingui-explicit-id
+msgid "attention.check-failed"
+msgstr "Die Prüfung {check} ist fehlgeschlagen: {detail}"
+
+#. js-lingui-explicit-id
+msgid "attention.pull-needs-owner"
+msgstr "{pull} braucht Sie: {reason}"
+
+#. js-lingui-explicit-id
+msgid "attention.owner-step"
+msgstr "Schritt für Sie {step}: {reason}"
+
+#. js-lingui-explicit-id
+msgid "attention.check-warned"
+msgstr "Die Prüfung {check} warnt: {detail}"
+
+#. js-lingui-explicit-id
+msgid "attention.job-capped"
+msgstr "Der Job {job} für {at} wurde an seiner Nutzungsgrenze gestoppt."
+
+#. js-lingui-explicit-id
+msgid "attention.usage-near"
+msgstr "{agent}-Konto {account} hat {pct} % seiner {window, select, fiveHour {5-Stunden} other {7-Tage}}-Nutzung verbraucht, {over, select, true {an oder über} other {nahe}} seiner Linie von {line} %."
+
+#. js-lingui-explicit-id
+msgid "attention.watcher-restarted"
+msgstr "Der Watcher wurde in den letzten 24 Stunden {count, plural, one {einmal} other {# Mal}} neu gestartet; der Lauf vor dem letzten Start endete {cause, select, null {ohne Ende in seinem Log} other {mit {cause}}}."
+
+#. js-lingui-explicit-id
+msgid "attention.choices-critical"
+msgstr "{count, plural, one {# kritische Entscheidung wurde} other {# kritische Entscheidungen wurden}} am letzten Tag für Sie getroffen."
+
+#. js-lingui-explicit-id
+msgid "attention.choices-made"
+msgstr "{count, plural, one {# routinemäßige oder erhöhte Entscheidung wurde} other {# routinemäßige oder erhöhte Entscheidungen wurden}} am letzten Tag für Sie getroffen."
+
+#. js-lingui-explicit-id
+msgid "attention.job-set-aside"
+msgstr "Der Job {job} für {task} wurde nach langer Wartezeit zurückgestellt; seine Arbeit bleibt, bis Sie nachsehen."
+
+#. js-lingui-explicit-id
+msgid "attention.verdict"
+msgstr "{problems, plural, =0 {Keine Probleme} one {# Problem} other {# Probleme}}, {waiting, plural, =0 {nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{complete, select, true {} other { in den Abfragen, die geantwortet haben; die anderen haben nicht geantwortet}}."
+
+#. js-lingui-explicit-id
+msgid "attention.clear"
+msgstr "Alles in Ordnung"
+

@@ -1,0 +1,143 @@
+import { type AttentionReads, CliFix, type Finding, type OwnerSteps, RepoName } from '@cedarloom/core';
+import type { CompareRow } from './config-rows.ts';
+import { GITHUB, referencePage } from './github-page.ts';
+import type { components } from './openapi.d.ts';
+
+type Pull = components['schemas']['WatcherOverview']['pullRequests'][number];
+type FixLabel = 'update' | 'start' | 'poll' | 'apply' | 'resume' | 'cap';
+type OwnerLabel = 'merge' | 'rulesets' | 'open';
+
+/** The action control a warning or table row offers: a CLI fix, an owner-only GitHub link, manual guidance, or none. */
+export type RowFix =
+  | { kind: 'cli'; fix: CliFix; label: FixLabel }
+  | { kind: 'owner'; url: string; label: OwnerLabel }
+  | { kind: 'guide'; text: string; label: 'hooks' }
+  | null;
+
+const pullUrl = (ref: string): string | null => {
+  const match = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(ref);
+  return match?.[1] === undefined || match[2] === undefined
+    ? referencePage(ref)
+    : `${GITHUB}/${match[1]}/pull/${match[2]}`;
+};
+
+const SIMPLE_CLI = new Map<string, RowFix>([
+  ['update', { kind: 'cli', fix: { kind: 'update' }, label: 'update' }],
+  ['start', { kind: 'cli', fix: { kind: 'watcher-start' }, label: 'start' }],
+  ['poll', { kind: 'cli', fix: { kind: 'watcher-poll' }, label: 'poll' }],
+]);
+
+const validatedFix = (input: unknown, label: FixLabel): RowFix => {
+  const parsed = CliFix.safeParse(input);
+  return parsed.success ? { kind: 'cli', fix: parsed.data, label } : null;
+};
+
+const parseCliCommand = (argv: readonly string[]): RowFix => {
+  const [program, sub, a, b, c] = argv;
+  if (program !== 'cedarloom') return null;
+  if (argv.length === 2) return SIMPLE_CLI.get(sub ?? '') ?? null;
+  if (argv.length === 3 && sub === 'resume') return validatedFix({ kind: 'repo-resume', repo: a }, 'resume');
+  if (argv.length === 5 && sub === 'config' && a === 'set') {
+    return validatedFix({ kind: 'config-set', key: b, value: c }, 'apply');
+  }
+  return null;
+};
+
+/** The fix or owner action for a health/doctor check; passed, skipped and advice checks show no button. */
+export const checkFix = (check: { id: string; status: string; detail: string }): RowFix => {
+  if (check.status !== 'fail' && check.status !== 'warn') return null;
+  if (check.id === 'plugin') return { kind: 'cli', fix: { kind: 'update' }, label: 'update' };
+  if (check.id === 'watcher') return { kind: 'cli', fix: { kind: 'watcher-start' }, label: 'start' };
+  if (check.id.startsWith('hooks:')) return { kind: 'guide', text: check.detail, label: 'hooks' };
+  if (check.id.startsWith('ruleset:')) {
+    const repo = check.id.slice('ruleset:'.length);
+    return RepoName.safeParse(repo).success
+      ? { kind: 'owner', url: `${GITHUB}/${repo}/settings/rules`, label: 'rulesets' }
+      : null;
+  }
+  return null;
+};
+
+/** The fix or manual guidance for a `cedarloom config compare` row; matching rows show no button. */
+export const configRowFix = (row: CompareRow): RowFix => {
+  if (row.state === 'match' || row.fix === undefined) return null;
+  const cli = parseCliCommand(row.fix.trim().split(/\s+/));
+  if (cli !== null) return cli;
+  if (row.key === 'hooks') return { kind: 'guide', text: row.fix, label: 'hooks' };
+  return null;
+};
+
+const stepTargetUrl = (step: OwnerSteps['steps'][number]): string | null => {
+  if ('page' in step) return step.page;
+  return step.kind === 'merge' ? pullUrl(step.target) : referencePage(step.target);
+};
+
+/** The action for an owner step from `cedarloom todo --json`: CLI fix when allowlisted, else GitHub page. */
+export const ownerStepFix = (step: OwnerSteps['steps'][number]): RowFix => {
+  if ('command' in step) {
+    const cli = parseCliCommand(step.command);
+    if (cli !== null) return cli;
+  }
+  const label: OwnerLabel = step.kind === 'merge' ? 'merge' : 'open';
+  const url = stepTargetUrl(step);
+  return url === null ? null : { kind: 'owner', url, label };
+};
+
+/** The action for a pull request row on Home: double cap if capped, open to merge if ready, open if needs-owner, else none. */
+export const pullFix = (pull: Pull): RowFix => {
+  if (pull.capped) {
+    const parsed = CliFix.safeParse({ kind: 'cap-double', task: `${pull.repo}#${String(pull.number)}` });
+    return parsed.success ? { kind: 'cli', fix: parsed.data, label: 'cap' } : null;
+  }
+  if (pull.checks === 'success' && pull.mergeState === 'clean') {
+    return { kind: 'owner', url: pull.url, label: 'merge' };
+  }
+  if (pull.needsOwner !== null) return { kind: 'owner', url: pull.url, label: 'open' };
+  return null;
+};
+
+const stringOf = (params: Finding['params'], key: string): string =>
+  typeof params[key] === 'string' ? params[key] : '';
+
+const stepName = ({ kind, target }: OwnerSteps['steps'][number]): string =>
+  target === '' ? kind : `${kind} ${target}`;
+
+const ownerStepAttentionFix = (stepText: string, steps: OwnerSteps | null): RowFix => {
+  const matched = steps?.steps.find((one) => stepName(one) === stepText);
+  if (matched !== undefined) return ownerStepFix(matched);
+  const space = stepText.indexOf(' ');
+  if (space === -1) return null;
+  const kind = stepText.slice(0, space);
+  const target = stepText.slice(space + 1);
+  const url = kind === 'merge' ? pullUrl(target) : referencePage(target);
+  return url === null ? null : { kind: 'owner', url, label: kind === 'merge' ? 'merge' : 'open' };
+};
+
+const cappedAttentionFix = (at: string): RowFix => {
+  const match = /^([\w.-]+\/[\w.-]+)\s+#(\d+)/.exec(at);
+  if (match?.[1] === undefined || match[2] === undefined) return null;
+  const parsed = CliFix.safeParse({ kind: 'cap-double', task: `${match[1]}#${match[2]}` });
+  return parsed.success ? { kind: 'cli', fix: parsed.data, label: 'cap' } : null;
+};
+
+const pullAttentionFix = (pull: string, overview: AttentionReads['overview']): RowFix => {
+  const found = overview?.pullRequests.find(
+    ({ repo, number }) => `${repo}#${String(number)}`.toLowerCase() === pull.toLowerCase(),
+  );
+  const url = found?.url ?? pullUrl(pull);
+  return url === null ? null : { kind: 'owner', url, label: 'open' };
+};
+
+/** The fix or owner action for a Home attention problem or warning; items without a fix return null. */
+export const attentionFix = (item: Finding, reads: Pick<AttentionReads, 'overview' | 'steps'>): RowFix => {
+  if (item.code === 'attention.watcher-stopped') return { kind: 'cli', fix: { kind: 'watcher-start' }, label: 'start' };
+  if (item.code === 'attention.poll-stale') return { kind: 'cli', fix: { kind: 'watcher-poll' }, label: 'poll' };
+  if (item.code === 'attention.check-failed' || item.code === 'attention.check-warned') {
+    return checkFix({ id: stringOf(item.params, 'check'), status: 'fail', detail: stringOf(item.params, 'detail') });
+  }
+  if (item.code === 'attention.pull-needs-owner')
+    return pullAttentionFix(stringOf(item.params, 'pull'), reads.overview);
+  if (item.code === 'attention.owner-step') return ownerStepAttentionFix(stringOf(item.params, 'step'), reads.steps);
+  if (item.code === 'attention.job-capped') return cappedAttentionFix(stringOf(item.params, 'at'));
+  return null;
+};

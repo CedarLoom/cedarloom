@@ -1,0 +1,150 @@
+import { type SettingsRead, settingFields, type TaskRecords, type WatcherOverview } from '@cedarloom/core';
+import { useNavigate } from '@tanstack/react-router';
+import { CircleDot, GitPullRequest, Inbox, KeyRound, Workflow } from 'lucide-react';
+import { outcomeOf } from './action.tsx';
+import type { Api } from './api.ts';
+import { useAttention } from './attention.tsx';
+import type { PaletteCommand } from './command-palette.ts';
+import { configKey } from './config-clone.ts';
+import { GITHUB } from './github-page.ts';
+import { inboxRows } from './inbox-rows.ts';
+import { dataOf, useAnswer } from './load.tsx';
+import { REREAD_MS } from './palette-actions.tsx';
+import { text } from './message.ts';
+import { attentionFix } from './row-actions.ts';
+
+// The Inbox rows Suggested shows first, problems before warnings.
+const NEEDED = 3;
+
+type Jobs = WatcherOverview['inProgress'];
+
+const groupOf = (group: 'pulls' | 'issues' | 'jobs' | 'keys' | 'inbox'): string => text('ui.palette.group', { group });
+
+const itemUrl = (repo: string, number: number, pull: boolean): string =>
+  `${GITHUB}/${repo}/${pull ? 'pull' : 'issues'}/${String(number)}`;
+
+// The pull request of each task, else its issue, once each, with the title a running job gives it; each opens on GitHub.
+const taskEntries = (tasks: TaskRecords, jobs: Jobs): PaletteCommand[] => {
+  const titles = new Map<string, string>(
+    jobs.flatMap(({ repo, numbers, titles: named }) =>
+      numbers.map((number, at): [string, string] => [`${repo}#${String(number)}`, named[at] ?? '']),
+    ),
+  );
+  const seen = new Map<string, PaletteCommand>();
+  for (const { repo, issue, pr, outcome } of tasks) {
+    const number = pr ?? issue;
+    const ref = `${repo}#${String(number)}`;
+    if (number === null || seen.has(ref)) continue;
+    const title = titles.get(ref) ?? '';
+    seen.set(ref, {
+      id: `item:${ref}`,
+      label: title === '' ? ref : `${ref} ${title}`,
+      group: groupOf(pr === null ? 'issues' : 'pulls'),
+      kind: 'issue',
+      keywords: outcome ?? undefined,
+      icon: pr === null ? <CircleDot size={16} aria-hidden /> : <GitPullRequest size={16} aria-hidden />,
+      href: itemUrl(repo, number, pr !== null),
+    });
+  }
+  return [...seen.values()];
+};
+
+// Each running job by its title, found by its id, repository and status too; it opens its pull request or issue.
+const jobEntries = (jobs: Jobs): PaletteCommand[] =>
+  jobs.flatMap(({ job, repo, numbers, titles, status }) => {
+    const [number] = numbers;
+    if (number === undefined) return [];
+    return [
+      {
+        id: `job:${job}`,
+        label: `${titles[0] ?? job} (${repo}#${String(number)})`,
+        group: groupOf('jobs'),
+        kind: 'item' as const,
+        keywords: `${job} ${status}`,
+        icon: <Workflow size={16} aria-hidden />,
+        // GitHub sends an issue's address on to the pull request of that number.
+        href: itemUrl(repo, number, false),
+      },
+    ];
+  });
+
+// Each settings key once, which opens Settings filtered to it.
+const keyEntries = (read: SettingsRead | null, open: (key: string) => void): PaletteCommand[] => {
+  if (read === null) return [];
+  const keys = new Set(
+    (['user', 'local', 'project'] as const).flatMap((scope) =>
+      settingFields(read, scope).map(({ path }) => path.join('.')),
+    ),
+  );
+  return [...keys].map((key) => ({
+    id: `key:${key}`,
+    label: key,
+    group: groupOf('keys'),
+    kind: 'item' as const,
+    icon: <KeyRound size={16} aria-hidden />,
+    navigates: true,
+    run: () => open(key),
+  }));
+};
+
+// An Inbox row in the palette: it opens its owner link, confirms and sends its CLI fix in place, else shows its Inbox group.
+const inboxEntry = (
+  { group, item }: ReturnType<typeof inboxRows>[number],
+  reads: Parameters<typeof attentionFix>[1],
+  client: Api,
+  show: (group: string) => void,
+): PaletteCommand => {
+  const command: PaletteCommand = {
+    id: `inbox:${item.code}:${JSON.stringify(item.params)}`,
+    label: text(item.code, item.params),
+    group: groupOf('inbox'),
+    kind: 'item',
+    ephemeral: true,
+    icon: <Inbox size={16} aria-hidden />,
+  };
+  const fix = attentionFix(item, reads);
+  if (fix?.kind === 'owner') command.href = fix.url;
+  else if (fix?.kind === 'cli') {
+    const body = fix.fix;
+    command.send = {
+      ask: text('ui.palette.fix-ask', { action: text('ui.fix.cli', { label: fix.label }) }),
+      run: () =>
+        outcomeOf(
+          () => client.POST('/api/fix', { body }),
+          ({ output }) => output,
+        ),
+    };
+  } else {
+    command.navigates = true;
+    command.run = () => show(group);
+  }
+  return command;
+};
+
+/**
+ * The palette's entities, read while it is open: pull requests and issues of the tasks, running jobs, settings keys and
+ * the Inbox's rows, each Inbox row doing what its own action does there; and the first Inbox rows, which need the owner now.
+ */
+export const usePaletteEntities = (
+  client: Api,
+  opened: boolean,
+): { entities: PaletteCommand[]; needed: PaletteCommand[] } => {
+  const navigate = useNavigate();
+  // While open, the Inbox's own reads, so its rows and checks are those the Inbox shows.
+  const attention = useAttention(client, opened);
+  const { reads } = attention;
+  const settings = dataOf(
+    useAnswer(configKey('settings', undefined), opened ? () => client.GET('/api/settings') : null, REREAD_MS).answered,
+  );
+  const jobs = reads.overview?.inProgress ?? [];
+  const inbox = inboxRows(attention.layout, reads).map((row) =>
+    inboxEntry(row, reads, client, (group) => void navigate({ to: '/inbox', search: { group } })),
+  );
+  const entities = [
+    ...inbox,
+    ...taskEntries(reads.tasks ?? [], jobs),
+    ...jobEntries(jobs),
+    ...keyEntries(settings, (key) => void navigate({ to: '/settings', search: { key } })),
+  ];
+  return { entities, needed: inbox.slice(0, NEEDED) };
+};

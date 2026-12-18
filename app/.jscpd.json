@@ -1,0 +1,18 @@
+{
+  "threshold": 0,
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/pnpm-lock.yaml",
+    "**/package-lock.json",
+    "**/LICENSES/**",
+    "**/package.json",
+    ".github/dependabot.yml",
+    "packages/app/openapi.json",
+    "packages/use-cases/src/fixtures/config-schema.json",
+    "packages/ui/src/openapi.d.ts",
+    "brand/tokens.css"
+  ],
+  "reporters": ["console"],
+  "exitCode": 1
+}

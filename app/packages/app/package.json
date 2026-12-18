@@ -1,0 +1,63 @@
+{
+  "name": "@cedarloom/app",
+  "version": "0.21.0",
+  "type": "module",
+  "license": "MIT AND OFL-1.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CedarLoom/app.git",
+    "directory": "packages/app"
+  },
+  "engines": {
+    "node": ">=26"
+  },
+  "bin": {
+    "cedarloom-app": "bin/cedarloom-app.js"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./core-messages.*.json": "./dist/core-messages.*.json",
+    "./language.js": "./dist/language.js",
+    "./node-range.js": "./dist/node-range.js"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": "./dist/index.js",
+      "./core-messages.*.json": "./dist/core-messages.*.json",
+      "./language.js": "./dist/language.js",
+      "./node-range.js": "./dist/node-range.js"
+    }
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "scripts": {
+    "build": "vite build --ssr src/index.ts --outDir dist --emptyOutDir --target esnext && node --eval \"for (const language of ['en', 'de']) fs.cpSync('../core/src/messages/' + language + '.json', 'dist/core-messages.' + language + '.json')\" && node --eval \"for (const file of ['language.js', 'node-range.js']) fs.cpSync('../core/src/' + file, 'dist/' + file)\" && node --eval \"fs.cpSync('../../brand/fonts/OFL.txt', 'dist/OFL.txt')\" && node scripts/copy-ui.ts",
+    "prepack": "pnpm run build && node --eval \"if (!fs.existsSync('dist/ui/index.html')) { console.error('pack: dist/ui/index.html is missing; build @cedarloom/ui first'); process.exit(1); }\"",
+    "messages": "node ../core/scripts/compile-messages.ts && biome format --write src/messages",
+    "typecheck": "tsc",
+    "openapi": "node scripts/openapi.ts && biome format --write openapi.json"
+  },
+  "dependencies": {
+    "@fastify/helmet": "catalog:",
+    "@fastify/swagger": "catalog:",
+    "diff": "catalog:",
+    "fastify": "catalog:",
+    "fastify-type-provider-zod": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "@cedarloom/core": "workspace:*",
+    "@cedarloom/use-cases": "workspace:*",
+    "@types/node": "catalog:",
+    "openapi-types": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  },
+  "cedarloom": {
+    "cli": ">=0.47.0"
+  }
+}

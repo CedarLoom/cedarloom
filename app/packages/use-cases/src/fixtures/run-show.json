@@ -1,0 +1,103 @@
+{
+  "state": {
+    "runId": "1c968edc-c2d6-4511-a2ff-6b5f32c70743",
+    "status": "open",
+    "lastSeq": 8,
+    "startedAt": "2026-12-11T09:02:00.000Z",
+    "endedAt": null,
+    "repo": "acme/site",
+    "issue": null,
+    "pr": 71,
+    "branch": "fix/71-sync",
+    "template": "builtin/default",
+    "risk": "elevated",
+    "taskKeys": ["acme/site#71"],
+    "jobId": "follow-up-acme-site-71",
+    "agent": "claude-code",
+    "model": "opus",
+    "effort": "high",
+    "sessionProvider": "plain",
+    "outcome": null,
+    "reason": null,
+    "steps": [
+      {
+        "step": "build",
+        "kind": "agent",
+        "status": "ok",
+        "startedAt": "2026-12-11T09:02:00.000Z",
+        "endedAt": "2026-12-11T09:48:00.000Z",
+        "agent": "claude-code",
+        "model": "opus",
+        "durationMs": 2760000
+      },
+      {
+        "step": "follow-up",
+        "kind": "agent",
+        "status": "running",
+        "startedAt": "2026-12-11T10:15:00.000Z",
+        "endedAt": null,
+        "agent": "claude-code",
+        "model": "opus"
+      }
+    ],
+    "claim": {
+      "active": false,
+      "holder": null,
+      "generation": 0,
+      "acquiredAt": null,
+      "releasedAt": null,
+      "taskKeys": []
+    },
+    "artifacts": [
+      {
+        "id": "art-5f0c2a9e1b7d",
+        "name": "result.json",
+        "kind": "result",
+        "sha256": "ad132f3b7cb4c9fb67fb310c0013c67b3f15abc25b18b94462c41749b9d0f4ae",
+        "bytes": 73,
+        "path": "artifacts/ad132f3b7cb4c9fb67fb310c0013c67b3f15abc25b18b94462c41749b9d0f4ae-result.json",
+        "recordedAt": "2026-12-11T09:48:00.000Z",
+        "step": "build"
+      }
+    ],
+    "verdicts": [
+      {
+        "step": "build",
+        "reviewer": "claude opus",
+        "verdict": "pass",
+        "treeSha": "1b78fdb7de17eeba002b8215c1096f96bbfb4dc8",
+        "baseSha": "f8a48d61c39022bcac18e6778da27500db5946e9",
+        "ruleHash": "ebba54344264baf655b6aae76d4dcfc3b3a7b5cff81403e85536fbebff947c6b",
+        "recordedAt": "2026-12-11T09:40:00.000Z",
+        "findings": {
+          "blocking": 0,
+          "important": 0,
+          "minor": 1
+        },
+        "current": true
+      },
+      {
+        "step": "build",
+        "reviewer": "antigravity gemini-4-neon-high",
+        "verdict": "fail",
+        "treeSha": "ebfb02380aca6b67eb7cf9b95aa6afbdd17babba",
+        "baseSha": "f8a48d61c39022bcac18e6778da27500db5946e9",
+        "ruleHash": "ebba54344264baf655b6aae76d4dcfc3b3a7b5cff81403e85536fbebff947c6b",
+        "recordedAt": "2026-12-11T09:30:00.000Z",
+        "findings": {
+          "blocking": 1,
+          "important": 0,
+          "minor": 0
+        },
+        "current": false
+      }
+    ],
+    "gates": {},
+    "questions": {},
+    "proposals": {},
+    "scores": [],
+    "escalations": []
+  },
+  "events": [],
+  "recoveredTail": false
+}

@@ -1,0 +1,106 @@
+/* Shared task state squares for the Home factory map (14px) and Board matrix (12px). */
+.task-square {
+  display: block;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  flex: none;
+  transition: opacity 150ms ease;
+}
+
+.task-square[data-size="sm"] {
+  width: 12px;
+  height: 12px;
+}
+
+.task-square[data-size="xs"] {
+  width: 10px;
+  height: 10px;
+}
+
+.task-square[data-state="queued"] {
+  background: repeating-linear-gradient(45deg, #5c5f66 0 1.5px, transparent 1.5px 3.5px);
+  box-shadow: inset 0 0 0 1px #4a4d54;
+}
+
+.task-square[data-state="working"] {
+  background: #5c7cfa;
+}
+
+.task-square[data-state="review"] {
+  background: repeating-linear-gradient(45deg, #5c7cfa 0 1.5px, transparent 1.5px 3.5px);
+  box-shadow: inset 0 0 0 1.5px #5c7cfa;
+}
+
+.task-square[data-state="needs"] {
+  background: #fd7e14;
+}
+
+.task-square[data-state="shipped"] {
+  box-shadow: inset 0 0 0 1.5px #5c7cfa;
+}
+
+.task-square[data-stuck="true"] {
+  outline: 1.5px solid #5c7cfa;
+  outline-offset: 2px;
+}
+
+.task-square[data-dim="true"] {
+  opacity: 0.14;
+}
+
+/* Shared segmented filter button for the Home factory map and Board matrix; constant weight prevents width shift. */
+.filter-seg {
+  min-height: 2rem;
+  padding-inline: var(--cl-space-sm-md);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cl-ink-2);
+  font: inherit;
+  font-size: var(--cl-type-ui-small-font-size);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.filter-seg[aria-pressed="true"] {
+  background: var(--cl-raised);
+  color: var(--cl-ink);
+  box-shadow: inset 0 0 0 1px var(--cl-accent);
+}
+
+.filter-seg:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .filter-seg {
+    border: 1px solid transparent;
+  }
+
+  .filter-seg[aria-pressed="true"] {
+    border-color: Highlight;
+  }
+}
+
+@media (max-width: 48em), (pointer: coarse) {
+  .filter-seg {
+    min-height: var(--cl-size-target-coarse);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .task-square[data-state="working"][data-static="false"],
+  .live-dot {
+    animation: cl-task-pulse 2.6s ease-in-out infinite;
+  }
+
+  @keyframes cl-task-pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+}

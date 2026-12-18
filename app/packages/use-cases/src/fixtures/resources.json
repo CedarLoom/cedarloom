@@ -1,0 +1,82 @@
+{
+  "at": "2026-12-15T19:42:00.300Z",
+  "machine": {
+    "totalBytes": 38654705664,
+    "usedBytes": 24468307968,
+    "compressedBytes": 6687834112,
+    "freeBytes": 1610612736,
+    "pressure": "normal",
+    "load": 9.7,
+    "cores": 18
+  },
+  "holds": {
+    "compressedBytes": 9663676416,
+    "freeBytes": 67108864
+  },
+  "total": { "rssBytes": 12257460224, "cpuPercent": 48.2, "processes": 37 },
+  "components": [
+    {
+      "id": "workers",
+      "rssBytes": 1714044928,
+      "cpuPercent": 20.7,
+      "processes": 28,
+      "children": [
+        {
+          "job": "b68bcb9a-4e31-4496-a5af-5ffbc19d1858",
+          "repo": "acme/app",
+          "number": 14,
+          "agent": "claude",
+          "model": "opus",
+          "started": "2026-12-15T19:09:18.800Z",
+          "rssBytes": 327106560,
+          "cpuPercent": 0.8,
+          "processes": 6
+        },
+        {
+          "job": "9256470b-ac01-449f-8af3-560284ec4c61",
+          "repo": "acme/site",
+          "number": 7,
+          "agent": "codex",
+          "model": "gpt-6.2-sol",
+          "started": "2026-12-15T19:32:11.598Z",
+          "rssBytes": 552730624,
+          "cpuPercent": 0.6,
+          "processes": 6
+        },
+        {
+          "job": "61988755-e1b3-4151-8fd2-1a58067e140a",
+          "repo": "acme/app",
+          "number": 20,
+          "agent": "claude",
+          "model": "opus",
+          "started": "2026-12-15T19:38:44.535Z",
+          "rssBytes": 834207744,
+          "cpuPercent": 19.3,
+          "processes": 16
+        }
+      ]
+    },
+    {
+      "id": "watcher",
+      "rssBytes": 565002240,
+      "cpuPercent": 3.8,
+      "processes": 6,
+      "children": [
+        { "id": "supervisor", "rssBytes": 40894464, "cpuPercent": 0, "processes": 1 },
+        { "id": "run", "rssBytes": 141754368, "cpuPercent": 0, "processes": 1 },
+        { "id": "children", "rssBytes": 382353408, "cpuPercent": 3.8, "processes": 4 }
+      ]
+    },
+    { "id": "app", "rssBytes": 0, "cpuPercent": 0, "processes": 0, "children": [] },
+    {
+      "id": "sandbox",
+      "rssBytes": 9978413056,
+      "cpuPercent": 23.7,
+      "processes": 3,
+      "vmBytes": 12884901888,
+      "shared": true,
+      "children": []
+    },
+    { "id": "other", "rssBytes": 0, "cpuPercent": 0, "processes": 0, "children": [] }
+  ]
+}

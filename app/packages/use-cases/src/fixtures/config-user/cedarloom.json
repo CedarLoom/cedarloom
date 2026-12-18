@@ -1,0 +1,16 @@
+{
+  "//": "The user config the e2e tests and Schemathesis read through the fake cedarloom.",
+  "merge": false,
+  "maxWorkers": 3,
+  "workerPermissionMode": "auto",
+  "daysKept": 10,
+  "watch": {
+    "owners": {
+      "acme": { "priority": "normal", "repos": { "acme/site.github.io": { "priority": "low" } } }
+    },
+    "repos": { "acme/app": { "path": "/work/acme/app", "priority": "high", "areas": { "ui": ["packages/ui/**"] } } },
+    "logLevel": "info"
+  },
+  "notify": { "ntfy": "https://ntfy.example/acme-topic-k3y" },
+  "repos": { "Acme/App": { "mode": "away", "daysKept": 14 }, "other/repo": { "merge": true } }
+}

@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "pnpm": "12.29.0"
+  },
+  "allowScripts": {
+    "pnpm": true
+  }
+}

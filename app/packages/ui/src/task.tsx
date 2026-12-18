@@ -1,0 +1,333 @@
+import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
+import type { ReactNode } from 'react';
+import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
+import { AddToBench } from './bench-add.tsx';
+import { chartColor } from './chart-color.ts';
+import { Empty, Listing } from './listing.tsx';
+import { focused } from './load.tsx';
+import { language, text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { ScoreBreakdown } from './score-breakdown.tsx';
+import { taskGithubLinks } from './score-parts.ts';
+import { ScoreTask } from './score-task.tsx';
+import { Section } from './section.tsx';
+import { itemOf } from './starts.tsx';
+import { durationText, numberText, percentText, tokensText } from './task-format.ts';
+import {
+  hoursToMerge,
+  jobTokens,
+  outliersOf,
+  type Phase,
+  PHASES,
+  phaseTime,
+  phaseTokens,
+  roundsOf,
+  scoreCosts,
+  statusOf,
+  type Task,
+  tokensOf,
+  typicalTimes,
+} from './task-measures.ts';
+import { TaskArtifacts } from './task-artifacts.tsx';
+import { LoadRuns, TaskRuns } from './task-runs.tsx';
+import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
+
+/** A task's status: its outcome, or Running or Waiting for you while it has none. */
+export const statusText = (status: string): string =>
+  text('ui.tasks.outcome', { key: status.replaceAll(' ', '_'), outcome: status });
+
+const percent = (fraction: number): string => `${String(fraction * 100)}%`;
+
+// Bars on a track of the task's time, filled in `color` without labels; a bar with a label shows it, and the track without
+// labels is hidden from readers.
+const Track = ({
+  bars,
+  color,
+  label,
+}: {
+  bars: readonly Bar[];
+  color?: string;
+  label?: (bar: Bar) => string;
+}): ReactNode => (
+  <Box
+    pos="relative"
+    // Each labeled bar gets its own row, so the labels of close gaps never overlap.
+    h={label === undefined ? 12 : 20 * bars.length}
+    miw={240}
+    // A label may run past its bar, so a short gap still shows its length.
+    style={{ overflow: label === undefined ? 'hidden' : 'visible' }}
+    bg={label === undefined ? 'var(--cl-line)' : 'transparent'}
+    aria-hidden={label === undefined}
+  >
+    {bars.map((bar, index) => (
+      <Box
+        // Two reviews after one CI round share their start.
+        key={index}
+        pos="absolute"
+        top={label === undefined ? 0 : 20 * index}
+        h={label === undefined ? '100%' : 20}
+        bg={color ?? 'transparent'}
+        style={{
+          left: percent(bar.from),
+          width: `max(2px, ${percent(bar.to - bar.from)})`,
+          border: label === undefined ? undefined : '1px dashed var(--mantine-color-dimmed)',
+        }}
+      >
+        {label !== undefined && (
+          // A label runs away from the nearer end of the track, so it stays inside the chart.
+          <Text
+            size="xs"
+            px={4}
+            pos="absolute"
+            style={{ whiteSpace: 'nowrap', ...(bar.from > 1 - bar.to ? { right: 0 } : { left: 0 }) }}
+          >
+            {label(bar)}
+          </Text>
+        )}
+      </Box>
+    ))}
+  </Box>
+);
+
+const idleText = (bar: Bar): string => text('ui.tasks.idle', { time: durationText(bar.ms) });
+
+const timeOf = (bars: readonly Bar[]): string => durationText(bars.reduce((sum, { ms }) => sum + ms, 0));
+
+// A lane per role with its time and its phases' bars, then the gaps in which the task sat idle.
+const Lanes = ({ task, now }: { task: Task; now: number }): ReactNode => {
+  const { lanes, idle } = timelineOf(task, now);
+  return (
+    <Listing
+      columns={['phase', 'time', 'timeline']}
+      numbers={['time']}
+      rows={[
+        ...lanes.map(({ lane, bars }, index): [string, ...ReactNode[]] => [
+          lane,
+          text('ui.tasks.phase', { phase: lane }),
+          timeOf(bars),
+          <Track bars={bars} color={chartColor(index)} />,
+        ]),
+        ...(idle.length === 0
+          ? []
+          : [
+              [
+                'wait',
+                text('ui.tasks.phase', { phase: 'wait' }),
+                timeOf(idle),
+                <Track bars={idle} label={idleText} />,
+              ] as const,
+            ]),
+      ]}
+    />
+  );
+};
+
+// Each phase the task spent time in: its time, marked when over twice its typical time in the repository, that typical
+// time, its share of time and tokens, then the phases that cost the score's time part its points; the owner's wait apart,
+// as owner time, not agent time.
+const Phases = ({ task, tasks, now }: { task: Task; tasks: readonly Task[]; now: number }): ReactNode => {
+  const tokens = phaseTokens(task);
+  const typical = typicalTimes(tasks, task.repo);
+  const slow = outliersOf(task, typical, now);
+  const shown = PHASES.filter((phase) => (task.shares.time[phase] ?? 0) > 0 || spansOf(task, phase).length > 0);
+  const costs = scoreCosts(task);
+  const row = (phase: Phase): [string, ...ReactNode[]] => {
+    const spent = phase === 'build' || phase === 'fix' ? tokens[phase] : undefined;
+    return [
+      phase,
+      text('ui.tasks.phase', { phase }),
+      <Group gap="xs" wrap="nowrap">
+        {durationText(phaseTime(task, phase, now))}
+        {slow.includes(phase) && (
+          <StatusBadge kind="phase" status="slow">
+            {text('ui.tasks.slow')}
+          </StatusBadge>
+        )}
+      </Group>,
+      durationText(typical[phase] ?? null),
+      percentText(task.shares.time[phase] ?? 0),
+      spent === undefined ? '' : tokensText(spent),
+    ];
+  };
+  const columns = ['phase', 'time', 'typical', 'share', 'tokens'] as const;
+  const numbers = ['time', 'typical', 'share', 'tokens'] as const;
+  return (
+    <>
+      <Section title={text('ui.tasks.section', { section: 'phases' })}>
+        <Listing columns={columns} numbers={numbers} rows={shown.filter((phase) => phase !== 'owner').map(row)} />
+        {costs.length > 0 && (
+          <Text>
+            {text('ui.tasks.costs', {
+              phases: new Intl.ListFormat(language).format(costs.map((phase) => text('ui.tasks.phase', { phase }))),
+            })}
+          </Text>
+        )}
+      </Section>
+      {shown.includes('owner') && (
+        <Section title={text('ui.tasks.section', { section: 'owner' })}>
+          <Listing columns={columns} numbers={numbers} rows={[row('owner')]} />
+        </Section>
+      )}
+    </>
+  );
+};
+
+// The issue and the pull request of the task, then the files its runs recorded.
+const Artifacts = ({ task, client }: { task: Task; client: Api }): ReactNode =>
+  task.issue === null && task.pr === null ? (
+    <Empty>{text('ui.empty')}</Empty>
+  ) : (
+    <Stack gap="lg">
+      <Group>
+        {task.issue !== null && (
+          <Anchor href={`https://github.com/${task.repo}/issues/${String(task.issue)}`}>
+            {text('ui.tasks.link', { kind: 'issue', item: itemOf({ repo: task.repo, number: task.issue }) })}
+          </Anchor>
+        )}
+        {task.pr !== null && (
+          <Anchor href={`https://github.com/${task.repo}/pull/${String(task.pr)}`}>
+            {text('ui.tasks.link', { kind: 'pr', item: itemOf({ repo: task.repo, number: task.pr }) })}
+          </Anchor>
+        )}
+      </Group>
+      <LoadRuns task={task} client={client}>
+        {(runs) => <TaskArtifacts runs={runs} client={client} />}
+      </LoadRuns>
+    </Stack>
+  );
+
+// Each worker of the task: its agent, the models and hashed accounts its tokens went to, and its tokens.
+const Metadata = ({ task }: { task: Task }): ReactNode => (
+  <Listing
+    columns={['kind', 'agent', 'model', 'account', 'tokens']}
+    numbers={['tokens']}
+    empty={text('ui.empty')}
+    rows={task.jobs.map((job, index): [string, ...ReactNode[]] => [
+      String(index),
+      job.kind,
+      job.agent ?? text('ui.tasks.none'),
+      [...new Set(job.tokens?.map(({ model }) => model))].join(', ') || text('ui.tasks.none'),
+      [...new Set(job.tokens?.flatMap(({ account }) => (account === null ? [] : [account])))].join(', ') ||
+        text('ui.tasks.none'),
+      tokensText(jobTokens(job)),
+    ])}
+  />
+);
+
+const TABS = ['timeline', 'runs', 'scores', 'artifacts', 'metadata'] as const;
+type TaskTab = (typeof TABS)[number];
+type RubricFailure = components['schemas']['RubricScores']['failed'][number];
+
+type Detail = {
+  task: Task;
+  tasks: readonly Task[];
+  now: number;
+  back: () => void;
+  client: Api;
+  defaultTab?: TaskTab;
+  rubricFailed?: readonly RubricFailure[];
+};
+
+// The actions on a task's page: adding an issue to a bench suite, and scoring an issue or pull request.
+const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode => {
+  const target = task.issue ?? task.pr;
+  if (target === null) return null;
+  const ref = `${task.repo}#${String(target)}`;
+  return (
+    <Group align="flex-start">
+      {task.issue !== null && <AddToBench client={client} issue={`${task.repo}#${String(task.issue)}`} />}
+      <ScoreTask key={ref} client={client} task={ref} />
+    </Group>
+  );
+};
+
+const TaskHeader = ({ task, back, client }: { task: Task; back: () => void; client: Api }): ReactNode => {
+  const links = taskGithubLinks(task);
+  const primaryGithub = links.pr ?? links.issue ?? links.repo;
+  return (
+    <>
+      {/* The button that opened the task is gone: focus moves into the task. */}
+      <Button variant="subtle" onClick={back} ref={focused}>
+        {text('ui.tasks.back')}
+      </Button>
+      <Group gap="md" align="center">
+        <Title order={2}>{itemOf({ repo: task.repo, number: task.issue ?? task.pr })}</Title>
+        {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
+      </Group>
+      <StatusBadge kind="outcome" status={statusOf(task)}>
+        {statusText(statusOf(task))}
+      </StatusBadge>
+      <TaskActions task={task} client={client} />
+    </>
+  );
+};
+
+// A task's score, time to merge, rounds and tokens, its score's parts, and its time per phase against `tasks`.
+const Scores = ({
+  task,
+  tasks,
+  now,
+  rubricFailed,
+}: Pick<Detail, 'task' | 'tasks' | 'now'> & { rubricFailed: readonly RubricFailure[] }): ReactNode => {
+  const hours = hoursToMerge(task);
+  return (
+    <Stack gap="lg">
+      <Text>
+        {text('ui.tasks.summary', {
+          score: numberText(task.score),
+          toMerge: durationText(hours === null ? null : hours * 3_600_000),
+          rounds: String(roundsOf(task)),
+          tokens: tokensText(tokensOf(task)),
+        })}
+      </Text>
+      <ScoreBreakdown task={task} rubricFailed={rubricFailed} />
+      <Phases task={task} tasks={tasks} now={now} />
+    </Stack>
+  );
+};
+
+/**
+ * A task's outcome and, for a task of an issue or pull request, the actions to add it to a bench suite or score it,
+ * then tabs of its timeline, runs, scores, artifacts and metadata; its phase times compare with those of `tasks`; `back`
+ * returns to the list.
+ */
+export const TaskDetail = ({
+  task,
+  tasks,
+  now,
+  back,
+  client,
+  defaultTab = 'timeline',
+  rubricFailed = [],
+}: Detail): ReactNode => {
+  return (
+    <Stack align="flex-start">
+      <TaskHeader task={task} back={back} client={client} />
+      <Tabs defaultValue={defaultTab} w="100%">
+        <Tabs.List>
+          {TABS.map((tab) => (
+            <Tabs.Tab key={tab} value={tab}>
+              {text('ui.tasks.tab', { tab })}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        <Tabs.Panel value="timeline" pt="md">
+          <Lanes task={task} now={now} />
+        </Tabs.Panel>
+        <Tabs.Panel value="runs" pt="md">
+          <TaskRuns task={task} client={client} />
+        </Tabs.Panel>
+        <Tabs.Panel value="scores" pt="md">
+          <Scores task={task} tasks={tasks} now={now} rubricFailed={rubricFailed} />
+        </Tabs.Panel>
+        <Tabs.Panel value="artifacts" pt="md">
+          <Artifacts task={task} client={client} />
+        </Tabs.Panel>
+        <Tabs.Panel value="metadata" pt="md">
+          <Metadata task={task} />
+        </Tabs.Panel>
+      </Tabs>
+    </Stack>
+  );
+};

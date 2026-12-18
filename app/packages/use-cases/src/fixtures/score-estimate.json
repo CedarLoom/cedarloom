@@ -1,0 +1,16 @@
+{
+  "task": "acme/site#7",
+  "jobs": [
+    {
+      "job": "acme-site-7-1",
+      "scorers": ["efficiency", "procedure-compliance"],
+      "tokens": 14200
+    },
+    {
+      "job": "acme-site-7-2",
+      "scorers": ["efficiency"],
+      "tokens": 6800
+    }
+  ],
+  "tokens": 21000
+}

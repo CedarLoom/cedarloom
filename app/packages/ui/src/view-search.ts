@@ -1,0 +1,131 @@
+import { ChoiceLevel, ChoiceQuery, ChoiceRisk, type CostWindow, MeasureWindow } from '@cedarloom/core';
+import { AXES, type Axis } from './bench-measures.ts';
+import { INBOX_PICKS, type InboxPick } from './inbox-rows.ts';
+import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period, STATUS_NAMES, type Status } from './task-measures.ts';
+
+// A value the view knows, else none: a stale or edited link opens the view's default.
+const oneOf = <T extends string>(values: readonly T[], value: unknown): T | undefined =>
+  values.find((known) => known === value);
+
+const named = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+
+/** The filters and order of Tasks, kept in the address of the list and of a task's detail. */
+export type TasksSearch = {
+  model?: string | undefined;
+  status?: Status | undefined;
+  period?: Period | undefined;
+  order?: Order | undefined;
+};
+export const tasksSearch = (search: Record<string, unknown>): TasksSearch => ({
+  model: named(search['model']),
+  status: oneOf(STATUS_NAMES, search['status']),
+  period: oneOf(PERIOD_NAMES, search['period']),
+  order: oneOf(ORDER_NAMES, search['order']),
+});
+
+/** The window of Cost, whether it draws days or weeks, and its tab other than the first, `?tab=usage`. */
+export type CostSearch = {
+  since?: CostWindow['since'] | undefined;
+  by?: CostWindow['by'] | undefined;
+  tab?: 'usage' | undefined;
+};
+export const costSearch = (search: Record<string, unknown>): CostSearch => ({
+  since: oneOf(MeasureWindow.options, search['since']),
+  by: oneOf(['day', 'week'] as const, search['by']),
+  tab: oneOf(['usage'] as const, search['tab']),
+});
+
+/** The group the Inbox shows alone, `?group=merge`; none shows every group. */
+export type InboxSearch = { group?: InboxPick | undefined };
+export const inboxSearch = (search: Record<string, unknown>): InboxSearch => ({
+  group: oneOf(INBOX_PICKS, search['group']),
+});
+
+/** The window of Flow. */
+export type FlowSearch = { since?: MeasureWindow | undefined };
+export const flowSearch = (search: Record<string, unknown>): FlowSearch => ({
+  since: oneOf(MeasureWindow.options, search['since']),
+});
+
+/** The window of Kaizen's Choices made for you and the risk and level it keeps, every one where none is named. */
+export type ChoicesSearch = {
+  since?: ChoiceQuery['since'] | undefined;
+  risk?: ChoiceRisk | undefined;
+  level?: ChoiceLevel | undefined;
+};
+export const choicesSearch = (search: Record<string, unknown>): ChoicesSearch => ({
+  since: oneOf(ChoiceQuery.shape.since.options, search['since']),
+  risk: oneOf(ChoiceRisk.options, search['risk']),
+  level: oneOf(ChoiceLevel.options, search['level']),
+});
+
+/** The suite of Bench and the axes of its chart. */
+export type BenchSearch = { suite?: string | undefined; x?: Axis | undefined; y?: Axis | undefined };
+export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
+  suite: named(search['suite']),
+  x: oneOf(AXES, search['x']),
+  y: oneOf(AXES, search['y']),
+});
+
+/** The watched repository whose clone Changes or Settings shows; Changes keeps it to a change and back. */
+export type ChangesSearch = { clone?: string | undefined };
+export const changesSearch = (search: Record<string, unknown>): ChangesSearch => ({ clone: named(search['clone']) });
+
+const asNumber = (value: unknown): number => {
+  if (typeof value === 'number') return value;
+  return typeof value === 'string' && value !== '' ? Number(value) : NaN;
+};
+
+const positiveInt = (value: unknown): number | undefined => {
+  const num = asNumber(value);
+  return Number.isInteger(num) && num > 0 ? num : undefined;
+};
+
+const finiteNumber = (value: unknown): number | undefined => {
+  const num = asNumber(value);
+  return Number.isFinite(num) ? num : undefined;
+};
+
+/** Parameters for opening a scored task's details page from Usage report or another view. */
+export type ScoredTaskSearch = {
+  repo?: string | undefined;
+  issue?: number | undefined;
+  pr?: number | undefined;
+  day?: string | undefined;
+  outcome?: string | undefined;
+  score?: number | undefined;
+};
+export const scoredTaskSearch = (search: Record<string, unknown>): ScoredTaskSearch => ({
+  repo: named(search['repo']),
+  issue: positiveInt(search['issue']),
+  pr: positiveInt(search['pr']),
+  day: named(search['day']),
+  outcome: named(search['outcome']),
+  score: finiteNumber(search['score']),
+});
+
+/** Parameters for opening a held start's details page. */
+export type HeldSearch = {
+  at?: string | undefined;
+  time?: string | undefined;
+  reason?: string | undefined;
+};
+export const heldSearch = (search: Record<string, unknown>): HeldSearch => ({
+  at: named(search['at']),
+  time: named(search['time']),
+  reason: named(search['reason']),
+});
+
+/** Parameters for opening a tools table row's details page. */
+export type ToolCallSearch = {
+  kind?: string | undefined;
+  name?: string | undefined;
+  agent?: string | undefined;
+  since?: MeasureWindow | undefined;
+};
+export const toolCallSearch = (search: Record<string, unknown>): ToolCallSearch => ({
+  kind: named(search['kind']),
+  name: named(search['name']),
+  agent: named(search['agent']),
+  since: oneOf(MeasureWindow.options, search['since']),
+});

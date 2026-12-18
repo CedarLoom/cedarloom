@@ -1,0 +1,217 @@
+import type { MeasureWindow } from '@cedarloom/core';
+import { Anchor, Group, SimpleGrid, Stack, Text } from '@mantine/core';
+import { useSearch } from '@tanstack/react-router';
+import { type ReactNode, useState } from 'react';
+import type { Api } from './api.ts';
+import { chartColor } from './chart-color.ts';
+import { ChoicesView } from './choices.tsx';
+import { pageOf } from './github-page.ts';
+import { proposalCounts, scoreTimelines, scoreTokens, type Timeline, type TokenFigure } from './kaizen-measures.ts';
+import { Empty, Listing } from './listing.tsx';
+import { dataOf, Load } from './load.tsx';
+import { text } from './message.ts';
+import { Mishaps } from './mishaps.tsx';
+import { ProposalsView } from './proposals.tsx';
+import type { components } from './openapi.d.ts';
+import { RateChart } from './rate-chart.tsx';
+import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
+import { Section } from './section.tsx';
+import { numberText, percentText, timeText, tokensText } from './task-format.ts';
+import { Tiles } from './tiles.tsx';
+import { ViewTabs } from './view-tabs.tsx';
+import type { WatchedRepos } from './watched-repos.ts';
+import { WindowPicker } from './window-picker.tsx';
+
+type Scores = components['schemas']['RubricScores'];
+type Improvements = components['schemas']['Improvements'];
+
+// A scorer's pass rate per day as a line from 0 to 100 percent, broken on a day without a graded run.
+const ScorerChart = ({ days, timeline, color }: { days: string[]; timeline: Timeline; color: string }): ReactNode => {
+  const name = text('ui.kaizen.chart', { scorer: timeline.scorer });
+  return (
+    <Stack gap={4}>
+      <Text fw={600}>{timeline.scorer}</Text>
+      <RateChart label={name} name={timeline.scorer} color={color} bands={days} titles={days} rates={timeline.rates} />
+    </Stack>
+  );
+};
+
+// Each scorer's pass rate per day, then its graded and passed runs of the window.
+const PassRates = ({ scores }: { scores: Scores }): ReactNode => {
+  const { days, timelines } = scoreTimelines(scores);
+  if (timelines.length === 0) return <Empty>{text('ui.kaizen.empty', { section: 'rates' })}</Empty>;
+  return (
+    <Stack>
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
+        {timelines.map((timeline, index) => (
+          <ScorerChart key={timeline.scorer} days={days} timeline={timeline} color={chartColor(index)} />
+        ))}
+      </SimpleGrid>
+      <Listing
+        columns={['scorer', 'graded', 'passed', 'rate']}
+        numbers={['graded', 'passed', 'rate']}
+        rows={timelines.map(({ scorer, graded, passed }) => [
+          scorer,
+          scorer,
+          String(graded),
+          String(passed),
+          percentText(passed / graded),
+        ])}
+      />
+    </Stack>
+  );
+};
+
+// A run's issue, else its pull request, linked on GitHub; its repository alone without either, a local session without one.
+const RunPlace = ({ repo, issue, pr }: Pick<Scores['failed'][number], 'repo' | 'issue' | 'pr'>): ReactNode => {
+  if (repo === null) return text('ui.kaizen.local');
+  const number = issue ?? pr;
+  const name = number === null ? repo : `${repo}#${String(number)}`;
+  return <Anchor href={pageOf(repo, number)}>{name}</Anchor>;
+};
+
+// The failed runs, newest first, each with the judge's label, score and reason.
+const FailedRuns = ({ failed }: { failed: Scores['failed'] }): ReactNode => (
+  <Listing
+    columns={['time', 'scorer', 'task', 'label', 'score', 'reason']}
+    numbers={['score']}
+    empty={text('ui.kaizen.empty', { section: 'failed' })}
+    rows={failed.map((run, index) => [
+      String(index),
+      timeText(run.at),
+      run.scorer,
+      <RunPlace repo={run.repo} issue={run.issue} pr={run.pr} />,
+      run.label,
+      numberText(run.score),
+      run.reason,
+    ])}
+  />
+);
+
+// The causes that yield a proposal and their issues by state, then each cause in the order of its rank.
+const Causes = ({ report }: { report: Improvements }): ReactNode => {
+  const counts = proposalCounts(report);
+  return (
+    <Stack>
+      <Tiles
+        tiles={(['proposals', 'open', 'closed'] as const).map((tile) => ({
+          name: text('ui.kaizen.tile', { tile }),
+          value: String(counts[tile]),
+        }))}
+      />
+      <Listing
+        columns={['cause', 'surface', 'runs', 'score', 'issue', 'reason']}
+        numbers={['runs', 'score']}
+        empty={text('ui.kaizen.empty', { section: 'causes' })}
+        rows={report.causes.map(({ cause, surface, runs, score, issue, reason }) => [
+          cause,
+          cause,
+          surface,
+          String(runs),
+          numberText(score),
+          issue === null ? null : (
+            <Anchor href={issue.url}>{text('ui.kaizen.issue', { number: issue.number, state: issue.state })}</Anchor>
+          ),
+          reason,
+        ])}
+      />
+    </Stack>
+  );
+};
+
+// Breakdown of a bucket's tokens: input, output and cache write, plus any runs whose tokens could not be read.
+const tokenDetail = ({ input, output, cacheWrite, unread }: TokenFigure): string => {
+  const parts = text('ui.kaizen.tokens-parts', {
+    input: tokensText(input),
+    output: tokensText(output),
+    cacheWrite: tokensText(cacheWrite),
+  });
+  return unread === 0 ? parts : text('ui.kaizen.tokens-unread', { parts, unread });
+};
+
+// Scorer (judge) and tune (kaizen) run tokens as their own figure, separate from task tokens.
+const RunTokens = ({ scores }: { scores: Scores }): ReactNode => {
+  const figures = scoreTokens(scores);
+  return (
+    <Section title={text('ui.kaizen.section', { section: 'tokens' })}>
+      <Tiles
+        tiles={(['scorer', 'tune'] as const).map((tile) => ({
+          name: text('ui.kaizen.tile', { tile }),
+          value: tokensText(figures[tile].total),
+          detail: tokenDetail(figures[tile]),
+        }))}
+      />
+    </Section>
+  );
+};
+
+// For the picked window and scope, the rubric scores, plus the ranked causes (which name no repository).
+const Scores = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+  const [since, setSince] = useState<MeasureWindow>('7d');
+  const scope = useMeasureQuery();
+  const watchedNames = dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [];
+  return (
+    <Stack gap="xl">
+      <Group align="flex-end">
+        <WindowPicker value={since} choose={setSince} />
+      </Group>
+      <Load
+        key={JSON.stringify(['scores', since, scope])}
+        queryKey={['scores', { since, ...scope }]}
+        request={() => client.GET('/api/scores', { params: { query: { since, ...scope } } })}
+      >
+        {(scores) => (
+          <ServerScoped
+            names={[
+              ...new Set([...watchedNames, ...scores.failed.flatMap(({ repo }) => (repo === null ? [] : [repo]))]),
+            ]}
+            refs={null}
+            matched={scores.scorers.some(({ days }) => days.length > 0) || scores.failed.length > 0}
+          >
+            <Stack gap="xl">
+              <RunTokens scores={scores} />
+              <Section title={text('ui.kaizen.section', { section: 'rates' })}>
+                <PassRates scores={scores} />
+              </Section>
+              <Section title={text('ui.kaizen.section', { section: 'failed' })}>
+                <FailedRuns failed={scores.failed} />
+              </Section>
+            </Stack>
+          </ServerScoped>
+        )}
+      </Load>
+      <Section title={text('ui.kaizen.section', { section: 'causes' })}>
+        <Load
+          key={`improvements ${since}`}
+          queryKey={['improvements', { since }]}
+          request={() => client.GET('/api/improvements', { params: { query: { since } } })}
+        >
+          {(report) => <Causes report={report} />}
+        </Load>
+      </Section>
+    </Stack>
+  );
+};
+
+/**
+ * Kaizen, on the tab the address names. Scores: for the picked window and filter scope, each rubric scorer's pass rate
+ * per UTC day from `cedarloom scores` and the failed runs with the judge's reason; plus the kaizen skill's unfiltered
+ * ranked causes for the picked window with their proposal issues from `cedarloom improvements` (`cedarloom improvements`
+ * takes no repository filter). Each read loads on its own and another window or filter asks the server again. Mishaps:
+ * the causes of `cedarloom mishaps` of the filter's repositories, named as `watched` names them. Proposals: the
+ * watcher's open local proposals, to file or dismiss. Choices made for you:
+ * the defaults CedarLoom took in place of asking the owner. Only the open tab reads.
+ */
+export const Kaizen = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
+  <ViewTabs
+    tabs={['scores', 'mishaps', 'proposals', 'choices']}
+    tab={useSearch({ from: '/kaizen', select: ({ tab }) => tab })}
+    name={(tab) => text('ui.kaizen.tab', { tab })}
+    panels={{
+      scores: <Scores client={client} watched={watched} />,
+      mishaps: <Mishaps client={client} watched={watched} />,
+      proposals: <ProposalsView client={client} />,
+      choices: <ChoicesView client={client} />,
+    }}
+  />
+);

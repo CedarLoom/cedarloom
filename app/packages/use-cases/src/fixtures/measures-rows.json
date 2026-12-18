@@ -1,0 +1,50 @@
+[
+  {
+    "repo": "acme/site",
+    "issue": 7,
+    "pr": 9,
+    "job": "build-acme-site-7",
+    "kind": "build",
+    "agent": "codex",
+    "start": "2026-11-30T09:02:00.000Z",
+    "end": "2026-11-30T10:30:00.000Z",
+    "outcome": null,
+    "tokens": 2900000,
+    "calls": null,
+    "taskOutcome": "merged",
+    "taskScore": 57,
+    "scores": {}
+  },
+  {
+    "repo": "acme/site",
+    "issue": 7,
+    "pr": 9,
+    "job": "follow-up-acme-site-7",
+    "kind": "follow-up",
+    "agent": "codex",
+    "start": "2026-12-01T07:30:00.000Z",
+    "end": "2026-12-01T09:00:00.000Z",
+    "outcome": null,
+    "tokens": 1000000,
+    "calls": null,
+    "taskOutcome": "merged",
+    "taskScore": 57,
+    "scores": {}
+  },
+  {
+    "repo": "acme/app",
+    "issue": 15,
+    "pr": null,
+    "job": "build-acme-app-15",
+    "kind": "build",
+    "agent": "claude-code",
+    "start": "2026-12-02T13:01:00.000Z",
+    "end": "2026-12-02T14:00:00.000Z",
+    "outcome": "failed",
+    "tokens": null,
+    "calls": null,
+    "taskOutcome": "failed",
+    "taskScore": 33,
+    "scores": {}
+  }
+]

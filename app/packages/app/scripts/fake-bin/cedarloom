@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// A cedarloom for Schemathesis and the UI's e2e tests, first on their PATH: the recorded documents of use-cases' fixtures,
+// and fixed text for the watcher's commands, so it needs no installed cedarloom and changes no real watcher.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { notRecorded } from './not-recorded.mjs';
+
+const fixture = (name) => new URL(`../../../use-cases/src/fixtures/${name}`, import.meta.url);
+const recorded = (name) => readFileSync(fixture(name), 'utf8');
+// config show --json: the recorded document, naming the fixtures' user and project configs as its files.
+const configShow = () => {
+  const shown = JSON.parse(recorded('config-show.json'));
+  shown.files.user = fileURLToPath(fixture('config-user/cedarloom.json'));
+  shown.files.project = fileURLToPath(fixture('config-project/cedarloom.json'));
+  return JSON.stringify(shown);
+};
+const args = process.argv.slice(2);
+const answers = {
+  'capabilities --json': () => JSON.stringify({ version: '0.47.0', contract: { major: 1, minor: 2 } }),
+  update: () => 'cedarloom updated\n',
+  'config compare': () => recorded('config-compare.json'),
+  'config show --json': configShow,
+  'config schema --json': () => recorded('config-schema.json'),
+  'todo --json': () => recorded('todo.json'),
+  'doctor --json': () => recorded('doctor.json'),
+  // The watch list CEDARLOOM_FAKE_WATCH_LIST holds, as Schemathesis sets it to name its clone, else the recorded one.
+  'watch list --json': () => process.env.CEDARLOOM_FAKE_WATCH_LIST ?? recorded('watch-list.json'),
+  'overview --json': () => recorded('overview.json'),
+  'list --json': () => recorded('list.json'),
+  'queue --json': () => recorded('queue.json'),
+  'tasks --json': () => recorded('tasks.json'),
+  'report --json': () => recorded('report.json'),
+  // scores and improvements --json --since <window>: the recorded window, whatever the one asked for.
+  'scores --json': () => recorded('scores.json'),
+  'improvements --json': () => recorded('improvements.json'),
+  'mishaps --json': () => recorded('mishaps.json'),
+  'usage --json': () => recorded('usage.json'),
+  'status --json': () => recorded('status.json'),
+  'resources --json': () => recorded('resources.json'),
+  // The recorded reading with the watcher's readings of the 24 hours before it.
+  'resources --json --since 24h': () =>
+    JSON.stringify({ ...JSON.parse(recorded('resources.json')), ...JSON.parse(recorded('resources-past.json')) }),
+  // choices --json --since <window>: the recorded defaults, whatever the window.
+  'choices --json': () => recorded('choices.json'),
+  'queue move': () => `1. ${args[2]}\n`,
+  'bench list --json': () => recorded('bench-list.json'),
+  'ext list --json': () => recorded('ext-list.json'),
+  'ext list --catalog --json': () => recorded('ext-catalog.json'),
+  status: () => 'watcher: running, process 4\n',
+  'logs -n 20': () => 'polled acme/site\n',
+  list: () => 'no workers\n',
+  poll: () => 'watcher: woken\n',
+  start: () => 'watcher: started\n',
+  stop: () => 'watcher: stopped\n',
+  update: () => 'cedarloom: updated\n',
+  pause: () => `paused ${args[1]}\n`,
+  resume: () => `resumed ${args[1]}\n`,
+  cap: () => `${args[1]}: cap ${args[2]}\n`,
+  'proposals list --json': () => recorded('proposals.json'),
+  'run list --json': () => recorded('run-list.json'),
+  // run list --since <time> --json: the recorded open runs, whatever the time.
+  'run list --since': () => recorded('run-list.json'),
+  // proposals file|dismiss <id> --json: filed as issue 90 of its repository, or dismissed, whatever the id.
+  'proposals file': () =>
+    JSON.stringify({ id: args[2], repo: 'acme/site', issue: 90, url: 'https://github.com/acme/site/issues/90' }),
+  'proposals dismiss': () => JSON.stringify({ id: args[2], status: 'dismissed' }),
+};
+// run show <runId> --json: the recorded run under the id asked for.
+const runShow = () => {
+  const shown = JSON.parse(recorded('run-show.json'));
+  shown.state.runId = args[2];
+  return JSON.stringify(shown);
+};
+// run artifact <runId> <id>: the recorded result file of every run, else the refusal of an artifact it did not record.
+const runArtifact = () => {
+  if (args[3] === 'art-5f0c2a9e1b7d') return recorded('artifact-result.json');
+  process.stderr.write(`run ${args[2]}: no artifact ${args[3]}\n`);
+  process.exit(2);
+};
+// measures --json --since <window>, then nothing, --by day|week or --rows, then any --repo and --owner flags: the window's
+// total serves as its one period, whatever the scope.
+const isScope = (arg) => arg === '--repo' || arg === '--owner';
+const unscoped = args.slice(4).filter((arg, index, rest) => !isScope(arg) && !isScope(rest[index - 1]));
+const measures = {
+  '': () => recorded('measures.json'),
+  '--by day': () => `[${recorded('measures.json')}]`,
+  '--by week': () => `[${recorded('measures.json')}]`,
+  '--rows': () => recorded('measures-rows.json'),
+};
+// logs --json with any window and level: the recorded lines.
+const logs = () => recorded('logs.json');
+// bench add <issue> --suite <name> --scope <scope>, and with --dry-run --json the recorded candidate, whatever the task.
+const benchAdd = () =>
+  args.includes('--dry-run') ? recorded('bench-add.json') : `added ${args[2]} to the ${args[4]} suite\n`;
+// score <task>, and with --dry-run --json the recorded estimate for that task.
+const scoreTask = () => {
+  if (!args.includes('--dry-run')) {
+    return `${args[1]}: efficiency efficient (1, passed): Used tools cleanly.\n`;
+  }
+  const estimate = JSON.parse(recorded('score-estimate.json'));
+  estimate.task = args[1];
+  return JSON.stringify(estimate);
+};
+// ext run cswap <command or action> --json: the recorded output of the sample extension; ext set cswap <setting> <value>:
+// stored, whatever the value.
+const extRun = () => recorded(`ext-run-${args[3]}.json`);
+const isExtRun = args[0] === 'ext' && args[1] === 'run' && args[2] === 'cswap' && args[4] === '--json';
+const isExtSet = args[0] === 'ext' && args[1] === 'set' && args[2] === 'cswap' && args.length === 5;
+const isExtAdd = args[0] === 'ext' && args[1] === 'add' && args.length === 3;
+const isExtApprove =
+  args[0] === 'ext' &&
+  args[1] === 'approve' &&
+  ((args.length === 4 && args[3] === '--yes') || (args.length === 5 && args[3] === '--confirm' && args[4] === args[2]));
+const isExtUpdate = args[0] === 'ext' && args[1] === 'update' && args.length === 3;
+const isExtRemove = args[0] === 'ext' && args[1] === 'remove' && args.length === 3;
+// config set --scope <scope> <key> <value>: written, whatever the key, scope and value; watch.logDays 0 is refused, as
+// cedarloom's loader refuses it.
+const configSet = () => {
+  if (args[4] !== 'watch.logDays' || args[5] !== '0') return 'written: /home/owner/.config/cedarloom/cedarloom.json\n';
+  process.stderr.write('not written: the loader refuses the result:\nwatch.logDays: must be at least 1\n');
+  process.exit(1);
+};
+const isConfigSet =
+  args[0] === 'config' &&
+  args[1] === 'set' &&
+  ((args[2] === '--scope' && args.length === 6) || args.length === 4);
+// gate approve|reject <owner/repo#n> --head <sha> --json: resolved at that head, whatever the task.
+const isGate =
+  args.length === 6 &&
+  args[0] === 'gate' &&
+  (args[1] === 'approve' || args[1] === 'reject') &&
+  args[3] === '--head' &&
+  args[5] === '--json';
+const gate = () =>
+  JSON.stringify({
+    task: args[2],
+    pr: Number(args[2].split('#')[1]),
+    head: args[4],
+    decision: args[1] === 'approve' ? 'approved' : 'rejected',
+  });
+const answer =
+  answers[args.join(' ')] ??
+  (isGate ? gate : undefined) ??
+  (isConfigSet ? configSet : undefined) ??
+  (isExtRun ? extRun : undefined) ??
+  (isExtSet ? () => `cswap: ${args[3]} set\n` : undefined) ??
+  (isExtAdd ? () => `${args[2]}: added\n` : undefined) ??
+  (isExtApprove ? () => `Approved ${args[2]}.\n` : undefined) ??
+  (isExtUpdate ? () => `${args[2]}: updated\n` : undefined) ??
+  (isExtRemove ? () => `Removed ${args[2]}.\n` : undefined) ??
+  (args[0] === 'measures' ? measures[unscoped.join(' ')] : undefined) ??
+  (args[0] === 'scores' && args[1] === '--json' && args[2] === '--since' && unscoped.length === 0
+    ? answers['scores --json']
+    : undefined) ??
+  (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
+  (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
+  (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
+  (args[0] === 'run' && args[1] === 'artifact' && args.length === 4 ? runArtifact : undefined) ??
+  (args[0] === 'run' && args[1] === 'list' && args[2] === '--since' && args.length === 5 && args[4] === '--json'
+    ? answers['run list --since']
+    : undefined) ??
+  (args[0] === 'score' && args.length >= 2 ? scoreTask : undefined) ??
+  (args.length === 2 || args[0] === 'cap' ? answers[args[0]] : undefined) ??
+  (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
+  (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);
+if (answer === undefined) notRecorded('cedarloom', args, 2);
+process.stdout.write(answer());

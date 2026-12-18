@@ -1,0 +1,37 @@
+{
+  "proposals": [
+    {
+      "id": "3f9a1c0b7d2e",
+      "fingerprint": "kaizen:acme/site:retry-flaky-e2e",
+      "origin": "kaizen",
+      "repo": "acme/site",
+      "key": "retry-flaky-e2e",
+      "title": "Run the flaky checkout e2e test once more before a fix job starts",
+      "why": "Four fix jobs this week started on a checkout test that passed on its second run.",
+      "impact": "Saves about 40 minutes of fix work a week.",
+      "evidence": "acme/site#71, acme/site#74, acme/site#79 and acme/site#82 each passed on a rerun.",
+      "removal": false,
+      "body": "## Goal\n\nRun the checkout e2e test a second time before a fix job starts on its failure.\n\n## Done when\n\n- A failure that passes on its second run starts no fix job.",
+      "status": "open",
+      "createdAt": "2026-12-01T09:12:00.000Z",
+      "updatedAt": "2026-12-01T09:12:00.000Z"
+    },
+    {
+      "id": "8c41e2a95b07",
+      "fingerprint": "backlog:acme/app:drop-legacy-export",
+      "origin": "backlog",
+      "repo": "acme/app",
+      "key": "drop-legacy-export",
+      "issues": [12],
+      "title": "Drop the CSV export that no screen links to",
+      "why": "No view links the legacy export since the reports page moved.",
+      "impact": "Removes 300 lines and one dependency.",
+      "evidence": "acme/app#12 asks for the export; nothing calls exportLegacyCsv.",
+      "removal": true,
+      "body": "## Goal\n\nRemove the legacy CSV export.\n\n## Done when\n\n- exportLegacyCsv and its route are gone.",
+      "status": "open",
+      "createdAt": "2026-12-02T14:30:00.000Z",
+      "updatedAt": "2026-12-02T14:30:00.000Z"
+    }
+  ]
+}

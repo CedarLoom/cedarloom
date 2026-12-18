@@ -1,0 +1,112 @@
+import { BenchRuns } from '@cedarloom/core';
+import { expect, it } from 'vitest';
+import { pointsOf, recommendationsOf, suitesOf, summaryOf, tieShifts, totalsOf } from './bench-measures.ts';
+import recorded from './fixtures/bench.jsonl?raw';
+
+// The runs of a bench.jsonl, each after a line break.
+const lines = recorded.split('\n').slice(1);
+const { runs } = BenchRuns.parse({ runs: lines.map((line): unknown => JSON.parse(line)), findings: [] });
+const suite = runs.filter((run) => run.suite === 'default');
+const totals = totalsOf(suite);
+
+it('bench view points: one per configuration on the chosen axes', () => {
+  expect(suitesOf(runs)).toEqual(['default', 'smoke']);
+  expect(pointsOf(totals, 'tokensPerSolved', 'passAtK')).toMatchObject([
+    { label: 'claude/claude-opus-5-5/high/full', x: 433_333, y: 1 },
+    { label: 'claude/claude-sonnet-5-5/medium/full', x: 337_500, y: 2 / 3 },
+    { label: 'claude/claude-opus-5-5/high/no-review', x: 281_250, y: 1 },
+    { label: 'claude/claude-opus-5-5/high/full@v0.30.0', x: 525_000, y: 1 },
+  ]);
+  expect(pointsOf(totals, 'wallMs', 'passHatK')).toMatchObject([
+    { label: 'claude/claude-opus-5-5/high/full', x: 1_800_000, y: 1 },
+    { label: 'claude/claude-sonnet-5-5/medium/full', x: 900_000, y: 1 / 3 },
+    { label: 'claude/claude-opus-5-5/high/no-review', x: 1_100_000, y: 2 / 3 },
+    { label: 'claude/claude-opus-5-5/high/full@v0.30.0', x: 1_320_000, y: 0 },
+  ]);
+  // The failed run of the pinned version counts in no cell, but its tokens count in the suite's.
+  expect(summaryOf(suite)).toEqual({ tokens: 8_600_000, runs: 31 });
+});
+
+it('bench recommendations: no pass pick the tasks cannot separate, the fewest tokens per solved task and per run', () => {
+  const { pass, unseparated, tokens, cost } = recommendationsOf(totals);
+  expect([pass?.label, unseparated?.first.label, unseparated?.second.label, tokens?.label, cost?.label]).toEqual([
+    undefined,
+    'claude/claude-opus-5-5/high/full',
+    'claude/claude-opus-5-5/high/no-review',
+    'claude/claude-opus-5-5/high/no-review',
+    'claude/claude-sonnet-5-5/medium/full',
+  ]);
+  expect(cost?.tokensPerRun).toBe(150_000);
+});
+
+it('bench totals: configurations whose labels read alike stay apart', () => {
+  const alike = suite.slice(0, 1).flatMap((run) => [
+    { ...run, configuration: { agent: 'claude', model: 'a/b', variant: 'full' } },
+    { ...run, configuration: { agent: 'claude', model: 'a', effort: 'b', variant: 'full' } },
+  ]);
+  expect(totalsOf(alike).map(({ label, k }) => [label, k])).toEqual([
+    ['claude/a/b/full', 1],
+    ['claude/a/b/full', 1],
+  ]);
+});
+
+// Runs of a configuration on tasks, one string of outcomes per task: s solved, x not.
+const runsOf = (model: string, outcomes: Record<string, string>) =>
+  suite.slice(0, 1).flatMap((run) =>
+    Object.entries(outcomes).flatMap(([task, solved]) =>
+      solved.split('').map((outcome) =>
+        Object.assign({}, run, {
+          task,
+          configuration: { agent: 'claude', model, variant: 'full' },
+          solved: outcome === 's',
+        }),
+      ),
+    ),
+  );
+
+it('bench totals: two configurations on three tasks give each solve rate with its 95% interval clustered by task', () => {
+  const bench = [
+    ...runsOf('a', { t1: 'sss', t2: 'sss', t3: 'ssx' }),
+    ...runsOf('b', { t1: 'xxx', t2: 'sxx', t3: 'xxx' }),
+  ];
+  expect(totalsOf(bench).map(({ solveRate, interval }) => ({ solveRate, interval }))).toEqual([
+    { solveRate: expect.closeTo(0.8889, 4), interval: { low: expect.closeTo(0.6711, 4), high: 1 } },
+    { solveRate: expect.closeTo(0.1111, 4), interval: { low: 0, high: expect.closeTo(0.3289, 4) } },
+  ]);
+  // The paired difference, 78% with the interval 56% to 100%, holds no 0.
+  expect(recommendationsOf(totalsOf(bench))).toMatchObject({ pass: { label: 'claude/a/full' }, unseparated: null });
+});
+
+it('bench recommendations: two configurations whose paired difference holds 0 are not separable', () => {
+  const bench = [
+    ...runsOf('a', { t1: 'sss', t2: 'sss', t3: 'sxx' }),
+    ...runsOf('b', { t1: 'sss', t2: 'ssx', t3: 'sxx' }),
+  ];
+  expect(recommendationsOf(totalsOf(bench))).toMatchObject({
+    pass: null,
+    unseparated: {
+      first: { label: 'claude/a/full' },
+      second: { label: 'claude/b/full' },
+      difference: { low: expect.closeTo(-0.1067, 4), high: expect.closeTo(0.3289, 4) },
+    },
+  });
+});
+
+const shifts = (points: { x: number; y: number }[]): number[] => tieShifts(points).map(({ shift }) => shift);
+
+it('chart: tied bench points sit side by side around their position, a lone point stays on it', () => {
+  expect(
+    shifts([
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 1, y: 1 },
+      { x: 1, y: 1 },
+    ]),
+  ).toEqual([-1, 0, 0, 1]);
+  expect(
+    shifts([
+      { x: 3, y: 0.5 },
+      { x: 3, y: 0.5 },
+    ]),
+  ).toEqual([-0.5, 0.5]);
+});

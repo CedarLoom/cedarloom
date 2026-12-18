@@ -1,0 +1,271 @@
+import { Group, Text } from '@mantine/core';
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useId, useState } from 'react';
+import { ChartCard } from './chart-card.tsx';
+
+/** A series by its name and color, as the legend and the tooltip name it, and its swatch where a square of its color is not. */
+export type Key = { name: string; color: string; swatch?: ReactNode };
+
+/** An axis: the values of its ticks from 0, the last one its top, and the text of a value. */
+export type Ticks = { ticks: readonly number[]; text: (value: number) => string };
+
+/** An x axis of bands, each by its label, or a linear one. */
+type XAxis = { bands: readonly string[] } | Ticks;
+
+/**
+ * A band or point as its tooltip shows it: its title and each series' value; `x` is its band's index or its value on a
+ * linear axis, `y` the value its tooltip points at, `dx` the pixels its mark sits beside that place.
+ */
+export type Tip = { title: string; x: number; y: number; dx?: number; values: readonly (Key & { value: string })[] };
+
+/** Where the marks go: the middle of a band (by its index) or a value of a linear axis, a band's width, and a value's height. */
+export type Place = {
+  left: number;
+  plot: number;
+  band: number;
+  base: number;
+  xOf: (x: number) => number;
+  yOf: (y: number) => number;
+};
+
+const HEIGHT = 200;
+const TOP = 8;
+const BOTTOM = 24;
+const RIGHT = 12;
+// The room of a character at the caption size, and the least room of an x label, so labels skip bands rather than overlap.
+const CHAR = 7;
+const LABEL = 48;
+
+// The keys that step through the tips, from the open one to the one they name; Escape closes it.
+const STEPS: Record<string, (at: number | null, last: number) => number | null> = {
+  ArrowLeft: (at, last) => (at === null ? last : Math.max(0, at - 1)),
+  ArrowRight: (at, last) => (at === null ? last : Math.min(last, at + 1)),
+  Home: () => 0,
+  End: (_, last) => last,
+  Escape: () => null,
+};
+
+// The plot of a chart `width` wide and `height` tall: the y labels' room on its left, then the bands or the linear x axis.
+const placeOf = (width: number, x: XAxis, y: Ticks, height: number): Place => {
+  const left = Math.max(...y.ticks.map((tick) => y.text(tick).length)) * CHAR + 12;
+  const plot = Math.max(0, width - left - RIGHT);
+  const base = height - BOTTOM;
+  const yTop = y.ticks.at(-1) ?? 1;
+  const yOf = (value: number): number => base - (value / yTop) * (base - TOP);
+  if ('bands' in x) {
+    const band = plot / Math.max(x.bands.length, 1);
+    return { left, plot, band, base, yOf, xOf: (index) => left + band * (index + 0.5) };
+  }
+  const xTop = x.ticks.at(-1) ?? 1;
+  // The label of the last tick sits centered under the right end, so the plot leaves it half its room.
+  const room = Math.max(0, plot - (x.text(xTop).length * CHAR) / 2);
+  return { left, plot: room, band: 0, base, yOf, xOf: (value) => left + (value / xTop) * room };
+};
+
+// Where a tip's mark sits along x.
+const tipX = (place: Place, { x, dx = 0 }: Tip): number => place.xOf(x) + dx;
+
+// The index of the tip nearest a point of the plot: along x for bands, in both directions for points.
+const nearestOf = (
+  tips: readonly Tip[],
+  place: Place,
+  banded: boolean,
+  [px, py]: readonly [number, number],
+): number | null => {
+  const distances = tips.map((tip) =>
+    banded ? Math.abs(tipX(place, tip) - px) : Math.hypot(tipX(place, tip) - px, place.yOf(tip.y) - py),
+  );
+  const nearest = distances.indexOf(Math.min(...distances));
+  return nearest < 0 ? null : nearest;
+};
+
+// The width of the element `ref` is set on, 0 until it is laid out.
+const useWidth = (): [number, (node: HTMLDivElement | null) => (() => void) | undefined] => {
+  const [width, setWidth] = useState(0);
+  const ref = useCallback((node: HTMLDivElement | null) => {
+    if (node === null) return undefined;
+    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return [width, ref];
+};
+
+const Swatch = ({ color }: { color: string }): ReactNode => (
+  <svg width={10} height={10} aria-hidden style={{ flex: 'none' }}>
+    <rect width={10} height={10} rx={2} fill={color} />
+  </svg>
+);
+
+// Each series by its color and name, so no series is told by color alone; two series may share a name, so the place keys
+// each.
+const Legend = ({ keys, label }: { keys: readonly Key[]; label: string | undefined }): ReactNode => (
+  <Group gap="md" component="ul" aria-label={label} m={0} p={0} style={{ listStyle: 'none' }}>
+    {keys.map(({ name, color, swatch }, index) => (
+      <Group key={index} gap={6} component="li" wrap="nowrap">
+        {swatch ?? <Swatch color={color} />}
+        <Text size="sm">{name}</Text>
+      </Group>
+    ))}
+  </Group>
+);
+
+// A gridline and a label per y tick, the one of 0 the baseline.
+const Grid = ({ place: { left, plot, yOf }, y }: { place: Place; y: Ticks }): ReactNode =>
+  y.ticks.map((tick) => (
+    <g key={tick}>
+      <line
+        x1={left}
+        x2={left + plot}
+        y1={yOf(tick)}
+        y2={yOf(tick)}
+        stroke={tick === 0 ? 'var(--cl-ink-2)' : 'var(--cl-line)'}
+        strokeDasharray={tick === 0 ? undefined : '2 4'}
+      />
+      <text x={left - 8} y={yOf(tick)} textAnchor="end" dominantBaseline="middle">
+        {y.text(tick)}
+      </text>
+    </g>
+  ));
+
+// The x labels: under the bands, from the last one back as many as fit, or under each tick of a linear axis.
+const XLabels = ({ place, x }: { place: Place; x: XAxis }): ReactNode => {
+  const every = Math.ceil(LABEL / Math.max(place.band, 1));
+  const labels =
+    'bands' in x
+      ? x.bands.flatMap((name, at) => ((x.bands.length - 1 - at) % every === 0 ? [{ at, name }] : []))
+      : x.ticks.map((at) => ({ at, name: x.text(at) }));
+  return labels.map(({ at, name }) => (
+    <text key={at} x={place.xOf(at)} y={place.base + 16} textAnchor="middle">
+      {name}
+    </text>
+  ));
+};
+
+// The tooltip beside the band or point at `at`, growing away from the nearer edge of a chart `width` wide.
+const TipBox = ({ id, tip, at, width }: { id: string; tip: Tip; at: number; width: number }): ReactNode => (
+  <div
+    id={id}
+    role="tooltip"
+    className="chart-tip"
+    style={at < width / 2 ? { left: at + 16 } : { right: width - at + 16 }}
+  >
+    <Text size="xs" fw={600}>
+      {tip.title}
+    </Text>
+    {tip.values.map(({ name, color, swatch, value }, index) => (
+      <Group key={index} gap={6} wrap="nowrap">
+        {swatch ?? <Swatch color={color} />}
+        <Text size="xs">{name}</Text>
+        <Text size="xs" fw={600} ml="auto">
+          {value}
+        </Text>
+      </Group>
+    ))}
+  </div>
+);
+
+// The open tip, and the handlers that open, step through and close it: focus opens the last, the pointer the nearest.
+const useTip = (tips: readonly Tip[], place: Place, banded: boolean) => {
+  const [active, setActive] = useState<number | null>(null);
+  const close = (): void => setActive(null);
+  return {
+    tip: active === null ? undefined : tips[active],
+    handlers: {
+      onKeyDown: (event: KeyboardEvent<SVGSVGElement>): void => {
+        const next = STEPS[event.key];
+        if (next === undefined || tips.length === 0) return;
+        event.preventDefault();
+        setActive(next(active, tips.length - 1));
+      },
+      onFocus: () => setActive((at) => at ?? (tips.length > 0 ? tips.length - 1 : null)),
+      onBlur: close,
+      onPointerMove: (event: PointerEvent<SVGSVGElement>): void => {
+        const box = event.currentTarget.getBoundingClientRect();
+        setActive(nearestOf(tips, place, banded, [event.clientX - box.left, event.clientY - box.top]));
+      },
+      onPointerLeave: close,
+    },
+  };
+};
+
+// The plot: the open band's shade, the grid and labels, the marks, and the ring of the open point.
+const Plot = ({
+  place,
+  x,
+  y,
+  tip,
+  marks,
+}: {
+  place: Place;
+  x: XAxis;
+  y: Ticks;
+  tip: Tip | undefined;
+  marks: (place: Place) => ReactNode;
+}): ReactNode => (
+  <>
+    {tip && 'bands' in x && (
+      <rect
+        x={place.xOf(tip.x) - place.band / 2}
+        y={TOP}
+        width={place.band}
+        height={place.base - TOP}
+        fill="var(--cl-raised)"
+      />
+    )}
+    <Grid place={place} y={y} />
+    <XLabels place={place} x={x} />
+    {marks(place)}
+    {tip && 'ticks' in x && (
+      <circle cx={tipX(place, tip)} cy={place.yOf(tip.y)} r={9} fill="none" stroke="var(--cl-ink)" strokeWidth={1.5} />
+    )}
+  </>
+);
+
+/**
+ * A chart in one frame: the legend above it, y ticks with gridlines from a 0 baseline, x labels under the bands or the
+ * ticks of a linear axis, all at the caption size whatever the width, and the marks `marks` draws. A band or point shows
+ * its tooltip on hover and on keyboard focus, where the arrow keys, Home and End step through them and Escape closes it.
+ */
+export const ChartFrame = ({
+  label,
+  legend,
+  legendLabel,
+  x,
+  y,
+  tips,
+  marks,
+  height = HEIGHT,
+}: {
+  label: string;
+  legend: readonly Key[];
+  legendLabel?: string;
+  x: XAxis;
+  y: Ticks;
+  tips: readonly Tip[];
+  marks: (place: Place) => ReactNode;
+  height?: number;
+}): ReactNode => {
+  const [width, measured] = useWidth();
+  const id = useId();
+  const place = placeOf(width, x, y, height);
+  const { tip, handlers } = useTip(tips, place, 'bands' in x);
+  return (
+    <ChartCard>
+      {legend.length > 0 && <Legend keys={legend} label={legendLabel} />}
+      <div ref={measured} className="chart">
+        <svg
+          width={width}
+          height={height}
+          role="img"
+          aria-label={label}
+          aria-describedby={tip && id}
+          tabIndex={0}
+          {...handlers}
+        >
+          {place.plot > 0 && <Plot place={place} x={x} y={y} tip={tip} marks={marks} />}
+        </svg>
+        {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={width} />}
+      </div>
+    </ChartCard>
+  );
+};
