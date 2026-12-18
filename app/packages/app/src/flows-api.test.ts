@@ -1,11 +1,11 @@
+import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import type { Exec, Executed } from '@cedarloom/use-cases';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
-import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import type { Machine } from './watcher-api.ts';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
-import type { Machine } from './watcher-api.ts';
 
 const HOST = '127.0.0.1:0';
 const HASH_A = '1'.repeat(64);
@@ -65,28 +65,19 @@ const WATCH_LIST = JSON.stringify({
   repos: [{ repo: 'acme/app', paused: false, merge: true, clone: CLONE, cloned: true }],
 });
 const ok = (body: unknown): Executed => ({ exitCode: 0, stdout: JSON.stringify(body), stderr: '' });
-const toBytes =
-  (exec: Exec): ExecBytes =>
-  async (command, args) => {
-    const done = await exec(command, args);
-    return done === null ? null : { ...done, stdout: Buffer.from(done.stdout, 'latin1') };
-  };
-const machineOf = (makeExec: (folder: string | null) => Exec): Machine => {
-  const exec = makeExec(null);
-  return {
-    exec,
-    execIn: makeExec,
-    execBytes: toBytes(exec),
-    read: async (path) => {
-      throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
-    },
-    config: async () => ({ ok: true, value: null }),
-    now: () => 0,
-    version: '0.49.0',
-    bench: '/state/bench.jsonl',
-    watcher: '/state/watcher',
-  };
-};
+const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
+  exec: makeExec(null),
+  execIn: makeExec,
+  execBytes: async () => null,
+  read: async (path) => {
+    throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
+  },
+  config: async () => ({ ok: true, value: null }),
+  now: () => 0,
+  version: '0.49.0',
+  bench: '/state/bench.jsonl',
+  watcher: '/state/watcher',
+});
 
 const start = async (handle: (args: readonly string[], folder: string | null) => Executed | null) => {
   let count = 0;
