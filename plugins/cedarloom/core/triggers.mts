@@ -61,6 +61,8 @@ const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isWhole = (v: unknown, [min, max]: readonly [number, number]) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+// A trigger map without its comment keys (`//`) at any depth, as every config section takes them.
+const bare = (o: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('//')).map(([k, v]) => [k, isObject(v) ? bare(v) : v]));
 const unknownKeys = (value: Record<string, unknown>, path: string, allowed: readonly string[]) =>
   Object.keys(value).filter((k) => !allowed.includes(k)).map((k) => `${path}.${JSON.stringify(k)}: unknown key, expected one of ${allowed.join(', ')}`);
 
@@ -181,7 +183,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
   if (override === undefined) return { triggers, errors: [] };
   if (!isObject(override)) return { triggers, errors: [`${path}: must be an object`] };
   const errors: string[] = [];
-  for (const [name, entry] of Object.entries(override)) {
+  for (const [name, entry] of Object.entries(bare(override))) {
     if (!TRIGGER_NAME.test(name)) { errors.push(`${path}.${JSON.stringify(name)}: a trigger name is 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit`); continue; }
     const at = `${path}.${name}`;
     if (!isObject(entry)) { errors.push(`${at}: must be an object`); continue; }
@@ -213,6 +215,35 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     triggers[name] = merged;
   }
   return { triggers, errors };
+}
+
+// The default triggers, the default layer's: the ready label starts flow.defaultTemplate, the shape label builtin/shape. The watcher's
+// labelled-issue read starts them (watcher/issues.mts), which the worker cap and limits pace, so a layer sets only their switch and
+// activeHours; their event, label and template come from labels and flow.defaultTemplate, each set in one place.
+export const DEFAULT_TRIGGERS = ['ready', 'shape'] as const;
+const DEFAULT_FIELDS = ['enabled', 'activeHours'];
+const BOUND: Record<string, string> = { trigger: 'is issue.labeled', filter: 'comes from labels.ready or labels.shape', template: 'comes from flow.defaultTemplate for ready and is builtin/shape for shape', step: 'is the template\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
+// Each starts on: resolveConfig switches off the ones no layer switches (defaultsOff), so this layer's on is no off vote under mergeTriggers.
+export function defaultTriggers(labels: { ready: string; shape: string }, template: string): Record<string, TriggerSpec> {
+  return {
+    ready: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.ready] }, template },
+    shape: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.shape] }, template: 'builtin/shape' },
+  };
+}
+// The errors of a layer's flow.triggers (override) at path against the default triggers: a field of one besides its switch and
+// activeHours. The names whose switch it sets go into switched.
+export function defaultTriggerErrors(override: unknown, path: string, switched: Set<string>): string[] {
+  if (!isObject(override)) return [];
+  const found: string[] = [];
+  for (const name of DEFAULT_TRIGGERS) {
+    const entry = override[name];
+    if (!isObject(entry)) continue;
+    if (typeof entry['enabled'] === 'boolean') switched.add(name);
+    for (const key of Object.keys(entry).filter((k) => !DEFAULT_FIELDS.includes(k) && !k.startsWith('//'))) {
+      found.push(`${path}.${name}.${key}: a default trigger takes only enabled and activeHours; its ${key} ${BOUND[key] ?? 'is not a trigger field'}`);
+    }
+  }
+  return found;
 }
 
 // Whether now lies in the trigger's activeHours, the watcher machine's local time; always without any.
