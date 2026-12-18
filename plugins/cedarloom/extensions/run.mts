@@ -408,6 +408,8 @@ export async function runExtensionCommand(store: string, id: string, commandName
   if (kind === 'command') {
     if (hasInput) throw new Error(`extension ${id} command ${commandName} takes no --input`);
     if (opts.row !== undefined) throw new Error(`extension ${id} command ${commandName} takes no --row`);
+    // Imported here: the watcher's common module leads back to this one through the provider registry.
+    if (own(entry, 'repos') === true) extraArgs.push(JSON.stringify({ repos: (await import('../watcher/common.mts')).watchedClones() }));
   } else {
     if (rowColumn === undefined && opts.row !== undefined) throw new Error(`extension ${id} action ${commandName} acts on no row`);
     if (rowColumn !== undefined && opts.row === undefined) throw new Error(`extension ${id} action ${commandName} requires --row`);
