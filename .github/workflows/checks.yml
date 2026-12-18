@@ -310,7 +310,7 @@ jobs:
           node app/packages/app/scripts/schemathesis.ts
 
   # The app's UI: Playwright and axe tests in Chromium, and the showcase screenshots, against the built app. Firefox
-  # runs on the release pull request only (app-e2e-firefox), as LandinHaus/handbook decision 0011 allows.
+  # runs on the release pull request only (app-e2e-firefox).
   app-e2e:
     needs: [release-pr, app-changes]
     if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' }}
@@ -370,9 +370,11 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-screenshots-firefox
+          # app/docs/screenshots roots the artifact at app/, as e2e-screenshots, so scripts/screenshots.ts finds its files.
           path: |
             app/packages/ui/test-results
             app/packages/ui/e2e/*-snapshots
+            app/docs/screenshots
           retention-days: 7
 
   # The app on Windows, on the release pull request only (its branch starts with release-please--): typecheck, tests, and
