@@ -688,9 +688,11 @@ export function cycle(memory: Memory) {
         if (job.conflict) merging.add(job.repo.toLowerCase());
         continue;
       }
-      // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
-      if (s.status === 'needs-you') { running.add(live(job)); waiting.set(live(job), job); }
-      if (s.status === 'needs-you' && job.asked) continue;
+      // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it. A flow run's
+      // asked step worker goes to its own branch below, which also holds a set-aside one, whose stop failed, out of the slots.
+      const flowAsked = job.flow !== undefined && job.asked;
+      if (s.status === 'needs-you' && !flowAsked) { running.add(live(job)); waiting.set(live(job), job); }
+      if (s.status === 'needs-you' && job.asked && !flowAsked) continue;
       // Reconcile any concurrent `cedarloom cancel` written on disk before handling a non-running status (avoids crash/retry comments or duplicate tasks.jsonl rows).
       syncCancelled(job);
       // `stop` found it already ended at its usage limit: it ends as stopped, as one that waited to continue would.
@@ -806,10 +808,15 @@ export function cycle(memory: Memory) {
         if (typeof done === 'string') { try { may = mayEndDone(flow, s); } catch (e) { log(`${job.repo}#${n}: ${what} ${job.job}: its flow run ${run} not read: ${message(e)}`, 'warn'); } }
         if (typeof done === 'string' && may) {
           const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
-          const closed = sha === null ? null : closeDone({ ...job, ready: labelsOf(job.repo).ready }, sha, appBot);
+          // An issue this job closed already, on a poll whose run end failed, is not read again: closeDone would find it finished.
+          const closed = job.doneClosed ?? (sha === null ? null : closeDone({ ...job, ready: labelsOf(job.repo).ready }, sha, appBot));
           if (closed === undefined) {
             note(memory, `${job.repo}#${n}`, `${what} ${job.job} reports its issue done, by a bot, and the GitHub App bot login was not read this poll: it waits for the next poll`);
             continue;
+          }
+          if (closed !== null && job.doneClosed === undefined) {
+            job.doneClosed = closed;
+            writeJobs(jobs);
           }
           // The run ends first: a poll that fails after it finds the run ended and records the step's end as any other.
           try { endFlowRun(run, closed === null ? 'escalated' : 'done', closed ?? `its step's worker reports every done check passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`, { ended: flowEnded }); } catch (e) {
