@@ -103,8 +103,8 @@ function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   wake(quiet ? () => undefined : console.log);
 }
 
-// triggers events: the plugin's event catalog for the folder here, with the repository's labels for the label fields; a failed label read
-// leaves labels null and names its error in labelsError.
+// triggers events: the plugin's event catalog for the folder here, with the repository's labels for the label fields. labels is null
+// with no repository, an issues provider without labels (null from labelNames) or a failed read, whose error labelsError names.
 async function triggerEvents(json: boolean) {
   const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'triggers-cli.mts'), 'events', '--json']);
   if (out.status !== 0) throw new Error(out.stderr.trimEnd() || `the watcher's triggers events failed with exit status ${out.status}`);
@@ -113,7 +113,7 @@ async function triggerEvents(json: boolean) {
   if (doc.repo) try { labels = await host<string[] | null>('issues', 'labelNames', doc.repo, doc.repo); } catch (e) { labelsError = (e as Error).message; }
   if (json) return console.log(JSON.stringify({ ...doc, labels, labelsError }));
   for (const e of doc.events) console.log(`${e.name} (${e.category}): ${e.description}${e.supported ? '' : ` [${e.unsupportedReason ?? 'unsupported'}]`}`);
-  console.log(printable(labelsError ? `labels: not read, ${labelsError}` : `labels: ${labels === null ? 'no repository here' : labels.join(', ') || 'none'}`));
+  console.log(printable(labelsError ? `labels: not read, ${labelsError}` : `labels: ${labels !== null ? labels.join(', ') || 'none' : doc.repo ? 'the issues provider has none' : 'no repository here'}`));
 }
 
 // Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never

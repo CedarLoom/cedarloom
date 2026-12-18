@@ -1,7 +1,6 @@
 // The trigger event catalog (docs/decisions/0019-trigger-event-catalog.md): every event a flow trigger can fire on, each with its
-// category, the capability that reports it, a one-line description and its filter fields. Trigger validation, `cedarloom triggers
-// events` and the app's trigger form read it, so a new event is one entry here, plus a reader in each provider whose supportedEvents
-// lists it.
+// category, the capability that reports it, a one-line description and its filter fields. Trigger validation and `cedarloom triggers
+// events` read it, so a new event is one entry here, plus a reader in each provider whose supportedEvents lists it.
 
 // A filter field: key, its name in a trigger's filter; required, whether the event needs it; values, where its names come from
 // (labels: the repository's labels; branches: branch names). Each holds 1 to 50 different names.

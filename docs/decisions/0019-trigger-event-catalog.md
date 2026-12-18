@@ -11,7 +11,7 @@ Builds on [0018](0018-declarative-flow-triggers.md): the events a flow trigger f
 - The catalog maps each event name to its declaration: its category (issues, pull requests, CI, releases, code or schedule), the capability that reports it (`issues`, `repository`, or the watcher's clock for `schedule`), a one-line description, and its filter fields. A filter field has a key, whether it is required, and where its values come from (`labels`: the repository's labels; `branches`: branch names).
 - The catalog is the closed list of 0018: `trigger` must name one of its events, and a trigger's filter may hold only the fields its event declares, with each required one set. A field list holds 1 to 50 different names, as in 0018.
 - A provider reports an event when its `supportedEvents` lists it. Each provider lists only the events it has a reader for; experimental providers stay experimental.
-- `cedarloom triggers events [--json]` prints the catalog for the folder here: each event with whether the configured provider reports it, and the repository's label names for label fields. The app's form and the skills read it, so a new event needs no form or validation code.
+- `cedarloom triggers events [--json]` prints the catalog for the folder here: each event with whether the configured provider reports it, and the repository's label names for label fields. Validation reads the catalog, so a new event needs no validation code; the app's trigger form and the skills build on `triggers events`, so it needs no form code once they do.
 - A layer that changes a trigger's event drops the filter fields the new event does not declare, and `at` unless the new event is `schedule`.
 
 ## Consequences

@@ -723,7 +723,7 @@ Prints merged `flow.triggers` entries across the user, local and project layers 
 
 ### `cedarloom triggers events [--json]`
 
-Prints the trigger event catalog: each event a flow trigger can fire on, with its category, the capability that reports it (`issues`, `repository` or `clock`), a one-line description, its filter fields (`key`, `required`, and `values`: `labels` or `branches`), and whether the providers configured for the current folder report it (`supported`, `unsupportedReason`). Inside a clone it also reads the repository's label names for label fields; `--json` prints `{"repo", "providers", "events", "labels", "labelsError"}`, with `labels` null and the reason in `labelsError` when the read fails.
+Prints the trigger event catalog: each event a flow trigger can fire on, with its category, the capability that reports it (`issues`, `repository` or `clock`), a one-line description, its filter fields (`key`, `required`, and `values`: `labels` or `branches`), and whether the providers configured for the current folder report it (`supported`, `unsupportedReason`). Inside a clone it also reads the repository's label names for label fields; `--json` prints `{"repo", "providers", "events", "labels", "labelsError"}`, with `labels` null outside a clone, for an issues provider without labels, and for a failed read, whose error `labelsError` names.
 
 ### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
 
