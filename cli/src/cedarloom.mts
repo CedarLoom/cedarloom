@@ -422,6 +422,8 @@ async function status(json: boolean) {
   if (host) console.log(host);
   console.log(`log: ${String(s['log'])}`);
   if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
+  const marks = s['attention'] as Record<'seen' | 'resolved', number> | null;
+  if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);
   const r = resourcesRead();
   if (r) {
     console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);
@@ -1230,6 +1232,16 @@ function accountsCommand(json: boolean) {
   for (const h of agents) if (!h.accounts.length) console.log(printable(`${h.agent} (${h.provider}): ${h.state === 'unknown' ? `not read: ${h.why}` : 'no accounts'}`));
 }
 
+type Marks = { marks: { id: string; state: 'seen' | 'resolved'; at: string }[] };
+// The owner's attention marks, or an edit of them, through the plugin's watcher/cedarloom.mts: its JSON, or a row per mark or the edit.
+function attention({ verb, ids, json }: Extract<Command, { name: 'attention' }>) {
+  const { marks } = watcher<Marks>('attention', verb, ...ids);
+  if (json) return console.log(JSON.stringify({ marks }, null, 2));
+  if (verb !== 'list') return console.log(`${verb === 'restore' ? 'restored' : `marked ${verb === 'seen' ? 'seen' : 'resolved'}`}: ${ids.join(', ')}`);
+  if (!marks.length) return console.log('no attention marks');
+  console.log(table(['ID', 'STATE', 'SET'], marks.map((m) => [m.id, m.state, m.at]), 0));
+}
+
 async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${agentLine()}`);
@@ -1424,6 +1436,7 @@ async function main(c: Command) {
     }
     case 'config compare': return console.log(JSON.stringify({ rows: (await compare()).rows }, null, 2));
     case 'setup': return setupCommand(c);
+    case 'attention': return attention(c);
     case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
     default: return write(c);
   }

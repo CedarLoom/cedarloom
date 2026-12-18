@@ -42,11 +42,11 @@ Stops the watcher, every worker it started and a running leftover run, and remov
 
 ### `cedarloom status [--json]`
 
-First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it). These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1). Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, the machine-wide readings (`free`, `available`, macOS `compressor`, `load`, `pressure` and `disk`), its log file, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), two lines on what CedarLoom uses, its total with the machine's memory and load, then each component's memory ([`cedarloom resources`](#cedarloom-resources---json---since-t); a warning when they cannot be read), and the versions of the command and the plugin, with the reason Claude Code gives when it refuses to load the plugin (`claude plugin list --json`).
+First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it). These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1). Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, the machine-wide readings (`free`, `available`, macOS `compressor`, `load`, `pressure` and `disk`), its log file, how many of your [attention marks](#cedarloom-attention-list---json) are seen and resolved, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), two lines on what CedarLoom uses, its total with the machine's memory and load, then each component's memory ([`cedarloom resources`](#cedarloom-resources---json---since-t); a warning when they cannot be read), and the versions of the command and the plugin, with the reason Claude Code gives when it refuses to load the plugin (`claude plugin list --json`).
 
 - It writes the counts it read live to `status-line.json`, which the plugin's `watcher/status-line.mts` prints; with a step it could not read, it keeps the earlier counts there.
 - A count line that fails prints a warning and the other lines still follow.
-- `status --json` prints the same as one JSON document, without the count line's text: `counts` (`at`, `running`, `steps` and `next`, read as the count line reads them; `null` when they cannot be read, with a warning), the watcher script's `running`, `pid`, `ended`, `polled`, `scopes`, `machine`, `log` and, while bypass is on, `ownerAsk`, then `started` (when the running watcher started, `null` while none runs), `supervisor` (the running supervisor's `pid` and `started`, else `null`), `runs`, `resources` (as `resources --json` prints it, `null` with a warning when not read), `version` and `plugin` (`agent` and `version`, `null` when not installed).
+- `status --json` prints the same as one JSON document, without the count line's text: `counts` (`at`, `running`, `steps` and `next`, read as the count line reads them; `null` when they cannot be read, with a warning), the watcher script's `running`, `pid`, `ended`, `polled`, `scopes`, `machine`, `log`, `attention` (`seen` and `resolved`, the counts of your marks; `null` with a warning when `attention.json` cannot be read) and, while bypass is on, `ownerAsk`, then `started` (when the running watcher started, `null` while none runs), `supervisor` (the running supervisor's `pid` and `started`, else `null`), `runs`, `resources` (as `resources --json` prints it, `null` with a warning when not read), `version` and `plugin` (`agent` and `version`, `null` when not installed).
 - `runs` holds the watcher's runs of the last 7 days from its [log](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#log), oldest first: each `start`, `end`, `cause` and `planned` (`true` for planned stops such as `stop`, `update`, `restart`, `handover`, `shutdown` or `no work`; `false` for unplanned ends such as `signal SIGTERM`, `signal SIGKILL`, `exit code 1`, an uncaught exception or a missing end; `null` while running), from its `started` line to its first end line, its own or the supervisor's; `end` and `cause` are `null` while it runs or when no end was logged (a `SIGKILL` of both, a power loss).
 
 ### `cedarloom statusline`
@@ -280,6 +280,21 @@ Moves a queued issue to the position and wakes the watcher.
 ### `cedarloom queue remove <owner/repo#n>`
 
 Takes an issue out of the queue and wakes the watcher.
+
+### `cedarloom attention list [--json]`
+
+Prints your marks on the entries that ask for you in the app ([attention states](https://github.com/CedarLoom/cedarloom/blob/main/docs/decisions/0019-attention-states.md)): each entry's id, `seen` or `resolved`, and when you set it, from `attention.json` in the watcher's state folder.
+
+- An entry's id is its kind, then its subject where it has one: `task-gave-up:owner/repo#12`, `check-failed:<check>`, `mishap:<slug>`, `proposal:<id>`.
+- A mark holds while the entry's latest event, such as the end of a task that gave up, is no newer than the mark: an entry that recurs is new again. An entry without an event time, such as a failed setup check, keeps its mark until you restore it.
+- A mark older than 90 days is dropped on the next edit.
+- `--json` prints `{ "marks": [{ "id", "state", "at" }] }`, a document of the [JSON contract](#json-contract).
+
+### `cedarloom attention seen|resolve|restore <id>... [--json]`
+
+Marks one or more entries at once: `seen` takes them off Home, the bell and the badges and keeps them in their list; `resolve` takes them out of their list too, where a filter still shows them; `restore` makes them new again and refuses an id that has no mark. `--json` prints the marks after the edit, as `attention list --json` does.
+
+- A proposal resolves through [`cedarloom proposals file` or `dismiss`](#cedarloom-proposals-file-id---json), which decide whether the backlog proposes it again: `resolve` refuses it, `seen` takes it.
 
 ### `cedarloom update`
 

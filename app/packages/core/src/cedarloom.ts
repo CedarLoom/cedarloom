@@ -1247,6 +1247,22 @@ export type DismissType = z.infer<typeof DismissType>;
 export const ProposalDismissed = z.object({ id: ProposalId, status: z.literal('dismissed'), type: DismissType });
 export type ProposalDismissed = z.infer<typeof ProposalDismissed>;
 
+/** An attention entry's id, as `cedarloom attention` takes it: its kind, then its subject where it has one; never a flag or a space. */
+export const EntryId = z.string().regex(/^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/);
+
+/** What `cedarloom attention` does to entries: seen leaves Home, the bell and the badges; resolve leaves the list too; restore makes them new. */
+export const MarkAction = z.enum(['seen', 'resolve', 'restore']);
+export type MarkAction = z.infer<typeof MarkAction>;
+
+/**
+ * `cedarloom attention list --json`, and `seen`, `resolve` and `restore` with `--json`, which print the marks after their
+ * edit: each marked entry, its state and when it was set.
+ */
+export const AttentionMarks = z.object({
+  marks: z.array(z.object({ id: EntryId, state: z.enum(['seen', 'resolved']), at: z.iso.datetime() })),
+});
+export type AttentionMarks = z.infer<typeof AttentionMarks>;
+
 /** A config key `cedarloom config set` accepts from a suggested fix; never starts with "-". */
 const FixConfigKey = z.string().regex(/^[A-Za-z][A-Za-z0-9._-]{0,63}$/);
 /** A scalar value `cedarloom config set` accepts from a suggested fix; single-line and never starts with "-". */

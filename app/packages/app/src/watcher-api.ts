@@ -59,7 +59,10 @@ import {
   MeasureScope,
   MeasureWindow,
   MishapLog,
+  AttentionMarks,
   DismissType,
+  EntryId,
+  MarkAction,
   ProposalDismissed,
   ProposalFiled,
   ProposalId,
@@ -139,6 +142,8 @@ import {
   gateDecide,
   improvements,
   mishapLog,
+  attentionMark,
+  attentionMarks,
   proposalDismiss,
   proposalFile,
   proposalList,
@@ -248,6 +253,8 @@ const BODIES = {
   dismiss: z.strictObject({ id: ProposalId, type: DismissType }).meta({ id: 'ProposalDismiss' }),
   filed: ProposalFiled.meta({ id: 'ProposalFiled' }),
   dismissed: ProposalDismissed.meta({ id: 'ProposalDismissed' }),
+  marks: AttentionMarks.meta({ id: 'AttentionMarks' }),
+  mark: z.strictObject({ action: MarkAction, ids: z.array(EntryId).min(1).max(500) }).meta({ id: 'AttentionMark' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   suites: BenchSuites.meta({ id: 'BenchSuites' }),
@@ -933,6 +940,18 @@ const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void 
   );
 };
 
+// GET /api/attention: the owner's seen and resolved marks. POST /api/attention marks entries seen or resolved, or restores them; only
+// checked entry ids reach the command line.
+const attentionRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/attention', read(BODIES.marks), async (_req, reply) => answer(reply, await attentionMarks(exec)));
+  const mark = { schema: { body: BODIES.mark, response: { 200: BODIES.marks, ...ERRORS } } };
+  routes.post('/api/attention', mark, async ({ body }, reply) =>
+    answer(reply, await attentionMark(exec, body.action, body.ids)),
+  );
+};
+
 // The issue or pull request number of a task runs query.
 const numberOf = (text: string | undefined): number | null => (text === undefined ? null : Number(text));
 
@@ -1155,6 +1174,7 @@ export const watcherRoutes = (
   measureRoutes(app, machine, reset);
   kaizenRoutes(app, machine);
   proposalRoutes(app, machine);
+  attentionRoutes(app, machine);
   journalRoutes(app, machine);
   flowRoutes(app, machine, lists);
   benchRoutes(app, machine, lists);

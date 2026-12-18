@@ -30,6 +30,8 @@ export {
   flow,
   improvements,
   gateDecide,
+  attentionMark,
+  attentionMarks,
   proposalDismiss,
   proposalFile,
   proposalList,
