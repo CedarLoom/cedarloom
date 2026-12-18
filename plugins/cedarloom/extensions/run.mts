@@ -1,8 +1,9 @@
-// Runs one declared command or provider of an approved extension from its verified approved commit, with a scrubbed environment,
-// a process-group timeout and output cap, extension settings on stdin, and JSON Schema validation on stdout.
+// Runs one declared command, check or provider of an approved extension from its verified approved commit, with a scrubbed environment,
+// a process-group timeout and output cap, extension settings on stdin, a check's input in a file only the user reads, and JSON Schema
+// validation on stdout.
 // These limits are not a sandbox: the process runs as the user with their files and network.
 import { spawn } from 'node:child_process';
-import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
@@ -24,7 +25,7 @@ export type RunOptions = {
   env?: NodeJS.ProcessEnv;
   hasInput?: boolean;
   input?: unknown;
-  // A flow point: runs the extension's check of that name, which must name the point, with input as its last argument.
+  // A flow point: runs the extension's check of that name, which must name the point, with the input file path as its last argument.
   point?: string;
   // The key of the table row a row action acts on.
   row?: string | number;
@@ -416,8 +417,8 @@ export function checkNotAt(ext: string, point: string, env: NodeJS.ProcessEnv = 
   } catch (e) { return (e as Error).message.split('\n')[0] ?? ''; }
 }
 
-// Runs the check of an approved extension (verified) that names point, with input as its last argument, in a step environment: git
-// without the system or global config and gh with an empty config folder, so no token of this machine reaches it (core/point-step.mts).
+// Runs the check of an approved extension (verified) that names point, with the path of its input file (mode 0600, in a folder of mode
+// 0700 that it removes after) as its last argument, in a step environment: git without the system or global config and gh with an empty config folder, so no token of this machine reaches it (core/point-step.mts).
 async function runCheck(verified: VerifiedWithStore, id: string, name: string, point: string, opts: RunOptions, limits: { timeoutMs: number; maxOutputBytes: number; env: NodeJS.ProcessEnv }): Promise<unknown> {
   const entry = checkAt(verified.manifest, id, name, point);
   const argv = own(entry, 'argv');
@@ -426,15 +427,18 @@ async function runCheck(verified: VerifiedWithStore, id: string, name: string, p
   const sErrors = schemaErrors(outputSchema);
   if (sErrors.length) throw new Error(`extension ${id} check ${name} output schema is invalid:\n${sErrors.map((e) => `  ${e}`).join('\n')}`);
   const serialized = JSON.stringify(opts.input);
-  if (serialized === undefined) throw new Error(`extension ${id} check ${name} takes --input`);
+  if (serialized === undefined) throw new Error(`extension ${id} check ${name} requires point input`);
   const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
   const label = `extension ${id} check ${name}`;
-  const gh = mkdtempSync(join(tmpdir(), 'cedarloom-check-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cedarloom-check-'));
   let res: RawProcessResult;
   try {
-    res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), serialized], settings, { ...limits, extraEnv: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GH_CONFIG_DIR: gh } });
-  } finally { rmSync(gh, { recursive: true, force: true }); }
+    const gh = mkdtempSync(join(dir, 'gh-'));
+    const inputFile = resolve(dir, 'input.json');
+    writeFileSync(inputFile, serialized, { flag: 'wx', mode: 0o600 });
+    res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), inputFile], settings, { ...limits, extraEnv: { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull, GH_CONFIG_DIR: gh } });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
   if (res.signal !== null || res.code !== 0) throw new Error(`${label} failed (${res.signal ? `signal ${res.signal}` : `exit ${res.code}`})${res.stderr ? `: ${escaped(res.stderr)}` : ''}`);
   let parsed: unknown;
   try { parsed = JSON.parse(res.stdout); } catch (e) { throw new Error(`${label} output is not valid JSON: ${escaped((e as Error).message)}`); }

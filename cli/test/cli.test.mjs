@@ -2679,7 +2679,8 @@ test('cli: take and release record generation-fenced claims in the run journal t
   assert.equal(cli('release', 'o/r#5').status, 0);
 });
 
-test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate on an older head, a --head that is not the gate\'s head and a task one of whose workers ran without a sandbox; approve resolves the open gate', () => {
+// A home with the owner gate of o/r#9 at head a (gates), and gh reading the pull request's head from head.txt.
+function ownerGate() {
   const { home, cli: plain } = setup('{}\n');
   const [a, b] = ['a'.repeat(40), 'b'.repeat(40)];
   const dir = join(home, 'state', 'cedarloom', 'watcher');
@@ -2705,6 +2706,11 @@ test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate
   const cli = plain.env({ PATH: `${bin}:${process.env.PATH}` });
   const refused = (r, text) => { assert.equal(r.status, 2, r.stderr); assert.match(r.stderr, text); };
   writeFileSync(join(home, 'head.txt'), `${a}\n`);
+  return { home, dir, a, b, gates, cli, refused };
+}
+
+test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate on an older head, a --head that is not the gate\'s head and a task one of whose workers ran without a sandbox; approve resolves the open gate', () => {
+  const { home, a, b, gates, cli, refused } = ownerGate();
   gates('srt');
   refused(cli('gate', 'approve', 'o/r#6'), /no open owner gate/);
   refused(cli('gate', 'approve', 'o/r#9', '--head', b), new RegExp(`--head ${b} is not the head of its gate, ${a}`));
@@ -2726,6 +2732,21 @@ test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate
   assert.deepEqual(JSON.parse(approved.stdout), { task: 'o/r#5', pr: 9, head: a, decision: 'approved' });
   assert.deepEqual(events().slice(2).map((e) => [e.event, e.decision, e.headSha, e.authenticated]), [['gate.resolved', 'approved', a, true]]);
   refused(cli('gate', 'reject', 'o/r#5'), /no open owner gate/);
+});
+
+test('cli: gate refuses after a cleaned unsandboxed job: a worker without a sandbox that left jobs.json after the build job started refuses approve, exit 2, and one that left before it does not', () => {
+  const { dir, a, gates, cli, refused } = ownerGate();
+  const record = join(dir, 'unsandboxed.json');
+  // Every listed worker ran in a sandbox; #9's build job j1 started 2026-12-01T00:00:00Z.
+  gates('srt');
+  writeFileSync(record, JSON.stringify({ job: 'loose', until: '2026-12-02T00:00:00.000Z' }));
+  refused(cli('gate', 'approve', 'o/r#5'), /worker loose ran without a sandbox until 2026-12-02T00:00:00.000Z, after its build job started/);
+  writeFileSync(record, '{');
+  refused(cli('gate', 'approve', 'o/r#5'), /the record of the workers that ran without a sandbox is unreadable/);
+  writeFileSync(record, JSON.stringify({ job: 'loose', until: '2026-11-30T00:00:00.000Z' }));
+  const approved = cli('gate', 'approve', 'o/r#5', '--json');
+  assert.equal(approved.status, 0, approved.stderr);
+  assert.deepEqual(JSON.parse(approved.stdout), { task: 'o/r#5', pr: 9, head: a, decision: 'approved' });
 });
 
 // Stateful fake gh for `cedarloom answer` through the GitHub issue provider: serves GraphQL reads (including backward pagination

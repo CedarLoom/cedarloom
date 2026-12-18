@@ -730,11 +730,12 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
-      // Whether the owner approved the owner gate of head (`cedarloom gate approve`), in the gate run of its build job; only where each
-      // worker ran in a sandbox, so none could write the approval. An unreadable run approves nothing.
+      // Whether the owner approved the owner gate of head (`cedarloom gate approve`), in the gate run of its build job; only where no
+      // worker that ran without a sandbox since that job started could have written the approval (unsandboxed). An unreadable run approves
+      // nothing.
       const approved = (head: string) => {
         const built = poll.jobs.findLast(buildOf(repo, pr));
-        if (!built || unsandboxed(poll.jobs) !== null) return false;
+        if (!built || unsandboxed(poll.jobs, built.started) !== null) return false;
         try { return gateDecision(built.job, head) === 'approved'; } catch (e) { note(poll, `${at} owner gate`, `not read: ${message(e)}`, 'warn'); return false; }
       };
       // The watcher's own pull request, which its review gate holds (reviewGate).
@@ -768,9 +769,14 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
       const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
-      // An approval changes nothing GitHub shows, so it is part of the state a cached skip holds for.
-      const state = JSON.stringify([capRaised, redo, hasLabel(pr, names.needsHuman) && approved(pr.headRefOid), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
-      const skipped = (taken ? `taken: \`cedarloom release ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names) ?? (quiet?.state === state ? quiet.reason : null);
+      let threads: Thread[] | undefined;
+      const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
+      const approvedHead = hasLabel(pr, names.needsHuman) && approved(pr.headRefOid);
+      const heldBy = (taken ? `taken: \`cedarloom release ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names);
+      // An approval, and the unresolved review threads of an approved head, change nothing GitHub shows on the pull request, so both are
+      // part of the state a cached skip holds for. A head without an approval reads no threads for it.
+      const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
+      const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
       if (skipped) {
@@ -805,8 +811,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const built = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.followUp);
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green.
         const review = ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
-        let threads: Thread[] | undefined;
-        d = decide(judged, { threads: () => (threads ??= reviewThreads(repo, pr.number)), fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(repo).issue(repo, built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -1109,9 +1114,11 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
 // goes through the provider's cleanup (worktree, job folder, containers), and its review request is forgotten. A build worker and a
 // job that waits after its usage limit get their pull request by their branch first (prOf).
 // The provider refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup,
-// which salvages that work daysKept days after the close.
+// which salvages that work daysKept days after the close. A job it drops leaves jobs.json at once, so a worker without a sandbox among
+// them is recorded (common.mts UNSANDBOXED) before this poll reads any owner gate approval.
 export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>[], poll: Poll) {
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
+  const drop = (job: Job) => { poll.jobs.splice(poll.jobs.indexOf(job), 1); writeJobs(poll.jobs); };
   const open = new Set(prs.map((pr) => pr.number));
   // A fork's pull request on the same branch name is not the worker's.
   const heads = new Set(prs.filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRefName));
@@ -1142,11 +1149,11 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       settle(job, `The pull request #${job.pr} of the CedarLoom worker for this issue ${state === 'MERGED' ? 'merged' : 'closed'} without closing it`);
       ended(job, job.handled ? null : 'stopped', { status: 'stopped', result: null, reason: `its pull request ${state.toLowerCase()} while it ran` }, true);
       const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
-      if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
+      if (out.removed) drop(job);
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${cleaned(out)}`);
     } catch (e) {
       if (job.handled && job.count === undefined && missingJob(e)) {
-        poll.jobs.splice(poll.jobs.indexOf(job), 1);
+        drop(job);
         note(poll, `${repo}#${job.pr} worker ${job.job}`, 'state gone, removed from jobs.json');
       } else {
         note(poll, `${repo}#${job.pr} worker ${job.job}`, `cleanup failed: ${message(e)}`, 'warn');
