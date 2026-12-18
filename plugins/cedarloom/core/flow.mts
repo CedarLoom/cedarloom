@@ -18,19 +18,21 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import type { LayeredRule } from './flow-select.mts';
 import { withLock } from './lock.mts';
 import { SKILL_NAME } from './skills.mts';
 import { workerOf, type Agent } from '../providers/agent/contract.mts';
 import { rank } from '../providers/agent/claude.mts';
+import type { TriggerSpec } from './triggers.mts';
 
 export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
-// defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it). recheckShare:
-// the most of a pull request's changed lines a new head may move and still get a recheck of the moved files in place of a review
-// (core/verdict.mts freshness).
-export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string };
+// defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
+// rules, the later layer's first (core/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
+// new head may move and still get a recheck of the moved files in place of a review (core/verdict.mts freshness).
+export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec> };
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,
@@ -42,6 +44,8 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
   defaultTemplate: 'builtin/default',
+  select: [],
+  triggers: {},
 };
 export const GATE_FIELDS = Object.keys(FLOW.gates.routine) as (keyof Gate)[];
 
@@ -133,6 +137,22 @@ function validateProposalsListArgs(args: readonly string[]): string | null {
   return null;
 }
 
+// A git revision a bisect takes, as a commit id, a branch or tag name or such a name with ~ or ^ steps: no leading -, which git would
+// read as an option, no space or control character, no .. range, : path or @{ reflog part.
+const BISECT_REF = /^(?![-./~^])(?!.*\.\.)(?!.*@\{)[A-Za-z0-9._/~^-]{1,200}$/;
+
+// git-bisect's arguments: --good <ref> and --bad <ref>, each once, in either order; null when they hold, else why not.
+export function validateBisectArgs(args: readonly string[]): string | null {
+  const given: Record<string, string> = {};
+  for (let i = 0; i < args.length; i += 2) {
+    const [flag = '', ref] = [args[i], args[i + 1]];
+    if ((flag !== '--good' && flag !== '--bad') || given[flag] !== undefined) return `disallowed arg ${flag}`;
+    if (ref === undefined || !BISECT_REF.test(ref)) return `invalid ${flag} ref`;
+    given[flag] = ref;
+  }
+  return given['--good'] === undefined || given['--bad'] === undefined ? 'needs --good <ref> and --bad <ref>' : null;
+}
+
 // Static allowlist of executable plugin CLI scripts: every entry pins its subcommand via fixedArgs, requires an exact
 // writeAccess matching its real capability, and validates any template-supplied args.
 export const STATIC_SCRIPTS = Object.freeze({
@@ -146,6 +166,7 @@ export const STATIC_SCRIPTS = Object.freeze({
   'backlog-fetch': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['fetch']), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: NO_ARGS }),
   'backlog-propose': Object.freeze({ scriptPath: 'watcher/backlog.mts', fixedArgs: Object.freeze(['propose']), requiredWriteAccess: 'read-only', watcherSafe: false, validateArgs: NO_ARGS }),
   'proposals-list': Object.freeze({ scriptPath: 'watcher/proposals.mts', fixedArgs: Object.freeze(['list']), requiredWriteAccess: 'read-only', watcherSafe: true, validateArgs: validateProposalsListArgs }),
+  'git-bisect': Object.freeze({ scriptPath: 'skills/workflow/scripts/bisect.mts', fixedArgs: Object.freeze([]), requiredWriteAccess: 'workspace', watcherSafe: false, validateArgs: validateBisectArgs }),
 } satisfies Record<string, StaticScriptDescriptor>);
 
 export type StaticScriptId = keyof typeof STATIC_SCRIPTS;
@@ -310,11 +331,10 @@ export class FlowPlanHashMismatchError extends Error {
   }
 }
 
-// The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json) a run follows, the ones flow.defaultTemplate may name: the
-// watcher runs builtin/default only, so builtin/shape and builtin/deliver are for cedarloom flow until it runs another.
-export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default'];
-const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
-const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
+// The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json), the ones flow.defaultTemplate may name.
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default', 'builtin/shape', 'builtin/deliver'];
+export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const TERMINAL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
@@ -553,10 +573,11 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
         if (!Array.isArray(raw['args']) || !raw['args'].every((a) => typeof a === 'string' && !a.includes('\0'))) {
           throw new FlowValidationError(`${at}.args: must be an array of strings without NUL`);
         }
-        const argErr = desc.validateArgs(raw['args'] as string[]);
-        if (argErr !== null) throw new FlowValidationError(`${at}.args: script ${scriptId} ${argErr}`);
         args = [...(raw['args'] as string[])];
       }
+      // A step without args runs the script with none, which its own rule may refuse.
+      const argErr = desc.validateArgs(args ?? []);
+      if (argErr !== null) throw new FlowValidationError(`${at}.args: script ${scriptId} ${argErr}`);
       const transitions = validateTransitions(raw['transitions'], at);
       return {
         id,

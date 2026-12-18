@@ -50,12 +50,31 @@ export type AttentionThresholds = z.infer<typeof AttentionThresholds>;
 /** The thresholds `cedarloom config show --json` prints under `app`, each its user setting or its default. */
 export const ConfigThresholds = z.object({ app: z.object(AttentionThresholds.shape) }).transform(({ app }) => app);
 
-/** `cedarloom todo --json`: the steps only the owner can take, each with its command (an argv) or its page. */
+/** An option letter of a CedarLoom question. */
+export const QuestionLetter = z.enum(['A', 'B', 'C', 'D']);
+export type QuestionLetter = z.infer<typeof QuestionLetter>;
+/** The id `cedarloom answer --question` checks a question by: a comment or issue id or a timestamp in printable ASCII, never a flag. */
+const QuestionId = z.string().regex(/^[A-Za-z0-9_][\x21-\x7E]{0,199}$/);
+
+/**
+ * The open CedarLoom question of a step's issue or pull request: its id and options, the recommended one marked. A letter is
+ * read as any text, as the contract types it, so one the app cannot answer leaves the other steps readable.
+ */
+const StepQuestion = z.object({
+  id: z.string(),
+  options: z.array(z.object({ letter: z.string(), label: z.string(), recommended: z.boolean().optional() })),
+});
+const Step = z.object({ kind: z.string(), target: z.string(), reason: z.string(), question: StepQuestion.optional() });
+
+/**
+ * `cedarloom todo --json`: the steps only the owner can take, each with its command (an argv) or its page, and the open
+ * question of its issue or pull request where it has one.
+ */
 export const OwnerSteps = z.object({
   steps: z.array(
     z.union([
-      z.object({ kind: z.string(), target: z.string(), reason: z.string(), command: z.array(z.string()).min(1) }),
-      z.object({ kind: z.string(), target: z.string(), reason: z.string(), page: z.url({ protocol: /^https?$/ }) }),
+      Step.extend({ command: z.array(z.string()).min(1) }),
+      Step.extend({ page: z.url({ protocol: /^https?$/ }) }),
     ]),
   ),
 });
@@ -285,6 +304,38 @@ export const UsageReport = z.object({
 });
 export type UsageReport = z.infer<typeof UsageReport>;
 
+// A window of an account as its reader gives it, null where it gives none.
+const AccountWindow = UsageWindow.nullable();
+
+/**
+ * `cedarloom accounts --json`: each agent's accounts as its accounts provider reads them now, by their opaque ids, with their
+ * state, windows, model windows and the usage lines in force; an unknown reading says why and lists no accounts.
+ */
+export const AccountsReport = z.object({
+  agents: z.array(
+    z.object({
+      agent: z.string(),
+      provider: z.string(),
+      state: z.enum(['read', 'unknown']),
+      why: z.string().optional(),
+      accounts: z.array(
+        z.object({
+          id: z.string(),
+          active: z.boolean(),
+          disabled: z.boolean(),
+          status: z.string(),
+          readAt: z.iso.datetime().nullable(),
+          fiveHour: AccountWindow,
+          sevenDay: AccountWindow,
+          models: z.record(z.string(), z.object({ fiveHour: AccountWindow, sevenDay: AccountWindow })),
+          lines: z.object({ fiveHour: z.number(), weekly: z.number(), from: z.enum(['account', 'user', 'default']) }),
+        }),
+      ),
+    }),
+  ),
+});
+export type AccountsReport = z.infer<typeof AccountsReport>;
+
 /** A reading of an agent's usage the app took: the 5-hour use of each account at its time. */
 export const UsageReading = z.strictObject({
   agent: z.string(),
@@ -416,6 +467,10 @@ export type CapChange = z.infer<typeof CapChange>;
 /** Moves an entry of the local queue to its top or its bottom. */
 export const QueueMove = z.strictObject({ issue: IssueRef, to: z.enum(['top', 'bottom']) });
 export type QueueMove = z.infer<typeof QueueMove>;
+
+/** The owner's answer to the open question of an issue or pull request: an option letter, bound to the question's id. */
+export const QuestionAnswer = z.strictObject({ target: IssueRef, letter: QuestionLetter, question: QuestionId });
+export type QuestionAnswer = z.infer<typeof QuestionAnswer>;
 
 // A phase's span: its end null when it never closed, so it lasts to the task's end, or to now while the task runs.
 // Times as toISOString writes them, so they order as text.

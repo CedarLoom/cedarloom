@@ -3,14 +3,17 @@ import {
   AgentScheduleEdit,
   AgentSetup,
   AttentionThresholds,
+  Inventory,
   BenchAdd,
   type BenchScope,
+  type AppRestart,
   BenchCandidate,
   BenchRuns,
   BenchSuites,
   CapChange,
   CliCompat,
   CliFix,
+  CliUpdated,
   CommandOutput,
   ConfigCompare,
   type ConfigScope,
@@ -26,6 +29,7 @@ import {
   ExtensionList,
   ExtensionPath,
   ExtensionSettingPath,
+  extractCliVersion,
   ExtensionSettingSet,
   ExtensionViewData,
   ExtensionViewPath,
@@ -56,6 +60,7 @@ import {
   NeedsOwner,
   Owner,
   OwnerStepsResult,
+  QuestionAnswer,
   ProjectStates,
   QueueMove,
   RepoName,
@@ -82,6 +87,7 @@ import {
   agentScheduleSet,
   agentSetup,
   attentionThresholds,
+  inventory,
   benchAdd,
   benchCandidate,
   benchRuns,
@@ -128,6 +134,7 @@ import {
   watchedRepos,
   type WatchedClones,
   ownerSteps,
+  questionAnswer,
   queueMove,
   report,
   resources,
@@ -172,6 +179,8 @@ export interface Machine {
   now: () => number;
   /** This app's version, which a refusal of a command's output shape names. */
   version: string;
+  /** The app's restart at a version: the answer for the browser, and the handover to start once that answer is sent. */
+  restart: (version: string) => Promise<{ answer: AppRestart; handOver?: () => void } | null>;
 }
 
 const BODIES = {
@@ -180,6 +189,7 @@ const BODIES = {
   agentRole: AgentRoleEdit.meta({ id: 'AgentRoleEdit' }),
   agentSchedule: AgentScheduleEdit.meta({ id: 'AgentScheduleEdit' }),
   thresholds: AttentionThresholds.meta({ id: 'AttentionThresholds' }),
+  inventory: Inventory.meta({ id: 'Inventory' }),
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
   needsOwner: NeedsOwner.meta({ id: 'NeedsOwner' }),
   repos: WatchedRepos.meta({ id: 'WatchedRepos' }),
@@ -201,6 +211,7 @@ const BODIES = {
   proposals: ProposalList.meta({ id: 'ProposalList' }),
   journal: RunListResult.meta({ id: 'RunList' }),
   gate: GateDecision.meta({ id: 'GateDecision' }),
+  answer: QuestionAnswer.meta({ id: 'QuestionAnswer' }),
   gateDecided: GateDecided.meta({ id: 'GateDecided' }),
   taskRuns: TaskRuns.meta({ id: 'TaskRuns' }),
   proposal: z.strictObject({ id: ProposalId }).meta({ id: 'ProposalPick' }),
@@ -218,6 +229,7 @@ const BODIES = {
   switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),
   cap: CapChange.meta({ id: 'CapChange' }),
   cliCompat: CliCompat.meta({ id: 'CliCompat' }),
+  cliUpdated: CliUpdated.meta({ id: 'CliUpdated' }),
   fix: CliFix.meta({ id: 'CliFix' }),
   logs: LogRead.meta({ id: 'LogRead' }),
   usage: UsageResult.meta({ id: 'Usage' }),
@@ -594,7 +606,7 @@ const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owners: stri
   owners: owner === undefined ? [] : [owner].flat(),
 });
 
-// GET /api/cost and /api/flow: the measures of a window for a scope. GET /api/report: the usage report's data of a window.
+// GET /api/cost and /api/metrics: the measures of a window for a scope. GET /api/report: the usage report's data of a window.
 const measureRoutes = (
   app: FastifyInstance,
   { exec, now, version }: Machine,
@@ -615,7 +627,7 @@ const measureRoutes = (
       response: { 200: BODIES.flow, ...ERRORS },
     },
   };
-  routes.get('/api/flow', window, async ({ query: { since, ...scope } }, reply) =>
+  routes.get('/api/metrics', window, async ({ query: { since, ...scope } }, reply) =>
     answer(reply, await flow(exec, since, scopeOf(scope))),
   );
   // cedarloom report takes a minute or more, so each window answers with its last read while a fresh one runs. The read is
@@ -750,19 +762,26 @@ const shortcutRoutes = (
 // update and its allowlisted fix actions; a successful update or watcher start/stop drops every kept answer, so the next read is fresh.
 const cliRoutes = (
   app: FastifyInstance,
-  { exec, version }: Machine,
+  { exec, version, restart }: Machine,
   controls: { log: (error: unknown) => void; reset: ((log: (error: unknown) => void) => void)[] },
 ): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { output } = replies(version);
+  const { output, refuse } = replies(version);
   routes.get('/api/cli/compat', read(BODIES.cliCompat), async () => cliCompatibility(exec, version));
   const forgetAnswers = (): void => {
     for (const clear of controls.reset) clear(controls.log);
   };
-  routes.post('/api/cli/update', read(BODIES.output), async (_req, reply) => {
+  // An update that leaves the command at another version than the app restarts the app at that version, once the answer
+  // that says so is sent.
+  routes.post('/api/cli/update', read(BODIES.cliUpdated), async (_req, reply) => {
     const done = await cliUpdate(exec);
-    if (done.ok) forgetAnswers();
-    return output(reply, done);
+    if (!done.ok) return refuse(reply, done.refusal);
+    forgetAnswers();
+    const compat = await cliCompatibility(exec, version);
+    const target = compat.status === 'mismatch' && compat.version !== null ? extractCliVersion(compat.version) : null;
+    const planned = target === null ? null : await restart(target);
+    if (planned?.handOver !== undefined) reply.raw.once('finish', planned.handOver);
+    return { output: done.value, restart: planned?.answer ?? null };
   });
   // Only allowlisted, schema-checked cedarloom CLI fix actions reach the command line.
   const fix = { schema: { body: BODIES.fix, response: { 200: BODIES.output, ...ERRORS } } };
@@ -771,6 +790,19 @@ const cliRoutes = (
     if (done.ok && (body.kind === 'update' || body.kind === 'watcher-start' || body.kind === 'watcher-stop')) {
       forgetAnswers();
     }
+    return output(reply, done);
+  });
+};
+
+// POST /api/answer: posts the owner's choice on the open question of a todo step with `cedarloom answer`. Only a checked
+// owner/repo#n, letter and question id reach the command line. A posted answer closes the question and a refusal says the
+// steps changed (a newer question, a reply already there), so `stale` drops the steps read before either.
+const answerRoute = (app: FastifyInstance, { exec, version }: Machine, stale: () => void): void => {
+  const { output } = replies(version);
+  const schema = { body: BODIES.answer, response: { 200: BODIES.output, ...ERRORS } };
+  app.withTypeProvider<ZodTypeProvider>().post('/api/answer', { schema }, async ({ body }, reply) => {
+    const done = await questionAnswer(exec, body);
+    stale();
     return output(reply, done);
   });
 };
@@ -824,16 +856,17 @@ const configRoute = (
 
 /**
  * The watcher routes and the bench routes:
- * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
+ * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
- * /api/flow, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
+ * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
  * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/bypass, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, projects, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/score: grades one task's due
- * jobs with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope.
+ * jobs with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
+ * posts the owner's choice on the open question of a todo step with `cedarloom answer`.
  */
 export const watcherRoutes = (
   app: FastifyInstance,
@@ -852,8 +885,10 @@ export const watcherRoutes = (
   routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
     answer(reply, await attentionThresholds(exec)),
   );
+  routes.get('/api/inventory', read(BODIES.inventory), async (_req, reply) => answer(reply, await inventory(exec)));
   const todo = lastAnswer(() => ownerSteps(exec), machine.now);
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
+  answerRoute(app, machine, () => todo.reset(log));
   const overview = lastAnswer(() => watcherOverview(exec), machine.now);
   routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => kept(reply, await overview()));
   const projects = projectRoute(app, machine, repos);

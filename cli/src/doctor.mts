@@ -5,7 +5,7 @@ import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, rea
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { run, started } from './process.mts';
+import { run, started, startedLine } from './process.mts';
 import { type Doc, HOUR, isObject, same } from './command.mts';
 import { AGY_INSTALL, agyPlugin, agyPlugins, agySkillsInstall, below, claudeInstall, codexCache, codexHome, configsOf, copilotHome, entries, entryNames, GITHUB_REPO, host, hostEach, type Install, installedList, installOf, loaderOf, loaderPath, MARKETPLACE, newest, onPath, PLUGIN, PLUGIN_AGENTS, pluginAgent, readSkillsPin, REPO_SOURCE, type Resolved, type SkillsPin, SOURCE, stateFolder, userFile, VERSION, versionOf, watcherAsync } from './plugin.mts';
 import { printable, quoted, releasedTag } from './todo.mts';
@@ -901,9 +901,10 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
 // The forbidden call doctor plants in the guard's input.
 const PLANTED = 'gh pr merge 1 --squash';
 type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; args?: string[] };
-// The hooks agent runs at a session's startup and before its shell tool, as argvs from the plugin's hook file in folder, with the
-// folder each runs in and the shell tool's name.
-function hooksOf(agent: AgentName, folder: string): { event: string; argv: string[]; cwd: string; tool: string }[] {
+// The hooks agent runs at a session's startup and before its shell tool, as argvs, or command lines for the shell, from the plugin's
+// hook file in folder, with the folder each runs in and the shell tool's name.
+type Hook = { event: string; cwd: string; tool: string } & ({ argv: string[] } | { line: string });
+function hooksOf(agent: AgentName, folder: string): Hook[] {
   const program = (name: string) => (isAbsolute(name) ? name : onPath(name) ?? name);
   if (agent === 'opencode') {
     const hooks = (readJson(join(folder, 'opencode', 'plugin.json')) as { hooks?: { SessionStart?: HookEntry[]; PreToolUse?: Record<string, HookEntry[]> } } | undefined)?.hooks;
@@ -915,7 +916,7 @@ function hooksOf(agent: AgentName, folder: string): { event: string; argv: strin
   const events = agent === 'antigravity' ? doc?.cedarloom : doc?.hooks;
   // An entry with args runs without a shell, as Claude Code runs it; a command line runs in the shell, which expands $PLUGIN_ROOT.
   const of = (event: string, name: string) => (events?.[event] ?? []).filter((g) => g.matcher === undefined || new RegExp(`^(?:${g.matcher})$`).test(name)).flatMap((g) => g.hooks ?? [g])
-    .map((h) => ({ event, cwd, tool, argv: h.args ? [program(h.command ?? ''), ...h.args.map((a) => a.replaceAll('${CLAUDE_PLUGIN_ROOT}', folder))] : ['/bin/sh', '-c', h.command ?? ''] }));
+    .map((h): Hook => ({ event, cwd, tool, ...(h.args ? { argv: [program(h.command ?? ''), ...h.args.map((a) => a.replaceAll('${CLAUDE_PLUGIN_ROOT}', folder))] } : { line: h.command ?? '' }) }));
   return [...of('SessionStart', 'startup'), ...of('PreToolUse', tool)];
 }
 // Runs each hook of hooksOf once with planted input, as the agent would, in a temporary state and plugin data folder, so no state is
@@ -934,15 +935,19 @@ async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules:
     if (!hooks.length) problems.push(`no hook read from the plugin's hook file in ${folder}`);
     const outs: ReturnType<typeof run>[] = [];
     for (const step of ['SessionStart', 'PreToolUse']) {
-      await Promise.all(hooks.map(async ({ event, argv: [file = '', ...args], cwd, tool }, i) => {
+      await Promise.all(hooks.map(async (hook, i) => {
+        const { event, cwd, tool } = hook;
         if (event !== step) return;
         const input = agent === 'antigravity'
           ? { hookEventName: event, cwd: process.cwd(), ...(event === 'PreToolUse' ? { toolCall: { name: tool, args: { CommandLine: PLANTED } } } : {}) }
           : { hook_event_name: event, session_id: 'cedarloom-doctor', cwd: process.cwd(), ...(event === 'PreToolUse' ? { tool_name: tool, tool_input: { command: PLANTED }, permission_mode: 'default' } : { source: 'startup' }) };
-        outs[i] = await started(file, args, { cwd, env, input: JSON.stringify(input), timeout: 30_000, killSignal: 'SIGKILL' });
+        const options = { cwd, env, input: JSON.stringify(input), timeout: 30_000, killSignal: 'SIGKILL' } as const;
+        outs[i] = await ('line' in hook ? startedLine(hook.line, options) : started(hook.argv[0] ?? '', hook.argv.slice(1), options));
       }));
     }
-    for (const [i, { event, argv: [file = '', ...args] }] of hooks.entries()) {
+    for (const [i, entry] of hooks.entries()) {
+      const { event } = entry;
+      const [file = '', ...args] = 'line' in entry ? ['/bin/sh', '-c', entry.line] : entry.argv;
       const out = outs[i] ?? { status: 1, stdout: '', stderr: `no ${event} hook run` };
       // The hook by its script, the last one its command names (Antigravity's adapter names the script it runs after its own).
       const script = args.join(' ').split(/[\s"]+/).filter((w) => /\.m[jt]s$/.test(w)).at(-1);

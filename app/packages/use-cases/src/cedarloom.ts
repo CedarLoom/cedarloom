@@ -11,7 +11,7 @@ import {
   BenchScope,
   BenchSuiteName,
   type BenchSuites,
-  Capabilities,
+  PrintedVersion,
   type CliCompat,
   cliCompat,
   type CommandOutput,
@@ -39,6 +39,7 @@ import {
   type JsonValue,
   GateDecided,
   type GateDecision,
+  type QuestionAnswer,
   Improvements,
   ProposalDismissed,
   ProposalFiled,
@@ -61,6 +62,10 @@ import {
   type ExtensionInstallApproved,
   type ExtensionInstallUrl,
   ExtensionList,
+  ActiveSkills,
+  type Inventory,
+  inventoryOf,
+  RuleLayers,
   type ExtensionPath,
   type ExtensionSettingPath,
   type ExtensionSettingSet,
@@ -673,6 +678,13 @@ export const runArtifact = async (
 export const gateDecide = (exec: Exec, { repo, pr, head, decision }: GateDecision): Promise<Opened<GateDecided>> =>
   whole(exec, 'cedarloom', ['gate', decision, `${repo}#${String(pr)}`, '--head', head, '--json'], GateDecided);
 
+/**
+ * Posts the owner's choice on the open question of an issue or pull request with `cedarloom answer`, bound to the
+ * question's id: the command reads the question again and refuses a newer one, a reply already there, or a wrong letter.
+ */
+export const questionAnswer = (exec: Exec, { target, letter, question }: QuestionAnswer): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['answer', target, letter, '--question', question]);
+
 /** Files an open proposal as an issue in its repository with `cedarloom proposals file`, and answers that issue. */
 export const proposalFile = (exec: Exec, id: ProposalId): Promise<Opened<ProposalFiled>> =>
   whole(exec, 'cedarloom', ['proposals', 'file', id, '--json'], ProposalFiled);
@@ -1163,11 +1175,11 @@ const askCedarloom = async (exec: Exec, args: readonly string[]): Promise<Execut
 
 // The version `cedarloom capabilities --json` printed: `missing` when cedarloom is not installed, `unknown` when its answer is
 // unreadable. A command that refuses it (one without its plugin) still tells its own version.
-const capabilities = async (exec: Exec): Promise<Capabilities | 'missing' | 'unknown'> => {
+const capabilities = async (exec: Exec): Promise<PrintedVersion | 'missing' | 'unknown'> => {
   const asked = await askCedarloom(exec, ['capabilities', '--json']);
   if (asked === null) return 'missing';
   if (asked === 'stopped') return 'unknown';
-  const parsed = Capabilities.safeParse(asked.exitCode === 0 ? parsedJson(asked.stdout) : undefined);
+  const parsed = PrintedVersion.safeParse(asked.exitCode === 0 ? parsedJson(asked.stdout) : undefined);
   if (parsed.success) return parsed.data;
   if (asked.exitCode === 0) return 'unknown';
   const told = await askCedarloom(exec, ['--version']);
@@ -1250,6 +1262,24 @@ export const benchCandidate = async (exec: Exec, add: BenchAdd): Promise<Opened<
 /** Each installed extension with its approval and views, from `cedarloom ext list --json`. */
 export const extensionList = (exec: Exec): Promise<Opened<ExtensionList>> =>
   whole(exec, 'cedarloom', ['ext', 'list', '--json'], ExtensionList);
+
+/**
+ * What CedarLoom adds to the agents on this machine, from `cedarloom capabilities --json`, `config compare`, `config show
+ * --json` and `ext list --json`; the first refusal when one of them fails.
+ */
+export const inventory = async (exec: Exec): Promise<Opened<Inventory>> => {
+  const [skills, compare, rules, extensions] = await Promise.all([
+    whole(exec, 'cedarloom', ['capabilities', '--json'], ActiveSkills),
+    configCompare(exec),
+    whole(exec, 'cedarloom', ['config', 'show', '--json'], RuleLayers),
+    extensionList(exec),
+  ]);
+  if (!skills.ok) return skills;
+  if (!compare.ok) return compare;
+  if (!rules.ok) return rules;
+  if (!extensions.ok) return extensions;
+  return { ok: true, value: inventoryOf(skills.value, compare.value, rules.value, extensions.value) };
+};
 
 /** Each extension in the catalog, from `cedarloom ext list --catalog --json`. */
 export const extensionCatalog = (exec: Exec): Promise<Opened<ExtensionCatalog>> =>

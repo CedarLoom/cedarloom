@@ -24,9 +24,9 @@ It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes
 days, last use times, session ids, model names, hashed account ids, repository and project labels, token totals and CI-watch times only.
 It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'calls', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'last_used', 'model', 'account', 'subagent', 'subagent_type', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
 const AGENTS = ['claude', 'codex', 'antigravity'] as const;
 const AGENT_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
@@ -51,7 +51,8 @@ type Kind = 'tool' | 'skill' | 'subagent';
 type Spent = Record<(typeof TOKENS)[number], number>;
 type Usage = { agent: Agent; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; last_used: string; repeats?: number; ci_waits?: [string, string][] } & Spent;
 type CallRow = { agent: Agent; repo: string | null; kind: Kind; name: string; count: number; errors: number; sessions: number; last_used: string } & Spent;
-type Tokens = { agent: Agent; project: string; session: string; day: string; model: string; account: string | null; subagent: boolean } & Spent;
+// subagent_type: the type a subagent's transcript names (Claude Code's agentType, Codex's agent_role), where it names one.
+type Tokens = { agent: Agent; project: string; session: string; day: string; model: string; account: string | null; subagent: boolean; subagent_type?: string } & Spent;
 // The counts of one session: a tool call's rows (call: the tool's, with its input), and the tokens of a model response.
 type Counter = { bump: (time: string, kind: Kind, n: string) => Usage; call: (time: string, tool: string, input: string) => Usage; spend: (day: string, model: string, used: Spent, account?: string | null) => void };
 type Block = { type?: unknown; id?: unknown; name?: unknown; input?: Record<string, unknown>; text?: unknown; tool_use_id?: unknown; is_error?: unknown };
@@ -237,8 +238,8 @@ async function scan(args: string[], scores: boolean) {
     if (typeof cwd === 'string' && isAbsolute(cwd) && seen.at(-1) !== cwd) seen.push(cwd);
   };
   const read: [folder: string, session: string][] = [];
-  // subagent: the transcript is a subagent's, whose tokens count for its session in rows of their own.
-  const counter = (agent: Agent, project: string, session: string, subagent = false): Counter => {
+  // subagent: the transcript is a subagent's, whose tokens count for its session in rows of their own, per type where it names one.
+  const counter = (agent: Agent, project: string, session: string, subagent = false, type?: string): Counter => {
     const bump = (time: string, kind: Kind, n: string) => {
       const day = time.slice(0, 10);
       const key = [agent, project, session, day, kind, n].join('\0');
@@ -260,8 +261,8 @@ async function scan(args: string[], scores: boolean) {
       return row;
     };
     return { bump, call, spend: (day, model, used, account = null) => {
-      const key = [agent, project, session, day, model, account, subagent].join('\0');
-      const row = tokens.get(key) ?? { agent, project, session, day, model, account, subagent, ...zero() };
+      const key = [agent, project, session, day, model, account, subagent, type].join('\0');
+      const row = tokens.get(key) ?? { agent, project, session, day, model, account, subagent, ...(type === undefined ? {} : { subagent_type: type }), ...zero() };
       addSpent(row, used);
       tokens.set(key, row);
     } };
@@ -324,7 +325,9 @@ async function scan(args: string[], scores: boolean) {
           passed.add(session);
         }
       }
-      const count = counter('claude', folder, session, subagent);
+      // A subagent's sibling meta file, written at its start, names its type.
+      const meta = subagent ? readObject(`${file.slice(0, -'.jsonl'.length)}.meta.json`) : undefined;
+      const count = counter('claude', folder, session, subagent, typeof meta?.agentType === 'string' ? name(meta.agentType) : undefined);
       let command: string | undefined;
       let activeSkill: Usage | undefined;
       let unmatchedSkill: Usage | undefined;
@@ -473,7 +476,6 @@ async function scan(args: string[], scores: boolean) {
       if (!away.has(session)) {
         for (const { used, tools } of turns.values()) if (used && tools.length) splitSpent(tools, used);
         if (subagent) {
-          const meta = readObject(`${file.slice(0, -'.jsonl'.length)}.meta.json`);
           if (typeof meta?.toolUseId === 'string') claudeMetaTools.add(meta.toolUseId);
           if (hasTokens(subSpent)) claudeSubagents.push({ session, file, agentId: subAgentId, meta, firstTime: subFirstTime, spent: subSpent });
         }
@@ -549,7 +551,7 @@ async function scan(args: string[], scores: boolean) {
         sessionId = name(parent ?? p?.id);
         read.push([folder, sessionId]);
         note(sessionId, p?.cwd);
-        count = counter('codex', folder, sessionId, isSubagent);
+        count = counter('codex', folder, sessionId, isSubagent, isSubagent ? parentRole : undefined);
         continue;
       }
       const time = timeOf(line?.timestamp);

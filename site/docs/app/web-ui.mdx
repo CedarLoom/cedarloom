@@ -31,12 +31,12 @@ The app imports no plugin code, and these views change files only through five k
 
 ## Filter
 
-The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Changes, Tasks, Cost, Usage report, Flow, Bench, Owner steps, Choices made for you, the Mishaps tab of Kaizen and the Logs tab of Health to the organizations and repositories you choose. With none chosen, they show everything.
+The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Changes, Tasks, Cost, Usage report, Metrics, Bench, Owner steps, Choices made for you, the Mishaps tab of Kaizen and the Logs tab of Health to the organizations and repositories you choose. With none chosen, they show everything.
 
 - It offers the repositories the watcher polls and their organizations on every view, as soon as the app opens, and any other the current view holds. Once the view's items arrive, each shows how many it has, where the view counts them.
 - While it is on, a note above the view says what the counts cover. Clear filter shows everything again.
 - The choice stays in the address, so a link shares it. The next page you open without one starts from your last choice.
-- Cost and Flow pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. While no filter is on, Cost counts the tasks of each repository that ended in the window; with one on, and always on Flow, the repositories go without a count.
+- Cost and Metrics pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. While no filter is on, Cost counts the tasks of each repository that ended in the window; with one on, and always on Metrics, the repositories go without a count.
 - A change belongs to the GitHub repository of the project folder's `origin`. A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
 - An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
 - On Kaizen the filter shows on the Mishaps tab only: a pass rate counts the runs of every repository, and a ranked cause names none. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
@@ -176,11 +176,11 @@ From `cedarloom report --json`, for the last 7, 30 or 90 days:
 
 The report reads every session transcript of the window and GitHub, so its first read takes a minute or more; the view then answers at once with that read while a fresh one runs. Shortcuts links here.
 
-### Flow
+### Metrics
 
 See how long changes take to merge and how often you step in.
 
-![Flow: median hours from claim to merge, your touches per merged change, where the time went by cause, and pull requests and jobs per day.](/img/app/flow-light.png#gh-light-mode-only)![Flow: median hours from claim to merge, your touches per merged change, where the time went by cause, and pull requests and jobs per day.](/img/app/flow-dark.png#gh-dark-mode-only)
+![Metrics: median hours from claim to merge, your touches per merged change, where the time went by cause, and pull requests and jobs per day.](/img/app/metrics-light.png#gh-light-mode-only)![Metrics: median hours from claim to merge, your touches per merged change, where the time went by cause, and pull requests and jobs per day.](/img/app/metrics-dark.png#gh-dark-mode-only)
 
 From `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days:
 
@@ -275,10 +275,11 @@ A link to Usage report, the watcher's status, its last log lines and `cedarloom 
 
 ## Options
 
-| Option            | Effect                                                      |
-| ----------------- | ----------------------------------------------------------- |
-| `--port <n>`      | Listens on port `<n>`. `0`, the default, takes a free port. |
-| `--no-open`       | Prints the URL without opening the browser.                 |
-| `--json`          | Prints one JSON document instead of text.                   |
-| `--help`, `-h`    | Shows the usage.                                            |
-| `--version`, `-V` | Prints the version of `cedarloom-app`.                      |
+| Option            | Effect                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------ |
+| `--port <n>`      | Listens on port `<n>`. `0`, the default, takes a free port.                                      |
+| `--no-open`       | Prints the URL without opening the browser.                                                      |
+| `--json`          | Prints one JSON document instead of text.                                                        |
+| `--resume`        | Takes the sign-in the app before hands over on stdin: the app restarting itself after an update. |
+| `--help`, `-h`    | Shows the usage.                                                                                 |
+| `--version`, `-V` | Prints the version of `cedarloom-app`.                                                           |

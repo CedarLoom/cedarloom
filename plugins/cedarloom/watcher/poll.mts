@@ -5,6 +5,7 @@ import { join, sep } from 'node:path';
 import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/repository/contract.mts';
+import { isManifest, manifestChanges } from './merge-checks.mjs';
 import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { listRuns, type RunState } from '../core/journal.mts';
@@ -93,7 +94,7 @@ const COMPARED_FILES = 300;
 // directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head and tip
 // (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
 // merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
-function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | string {
+function landedFiles(repo: string, pr: Pr, baseTip: string): { files: ComparedFile[]; merge: string } | string {
   const { head, merge } = repositoryOf(repo).testMerge(repo, pr.number);
   if (head !== pr.headRefOid) return `the head moved to ${head}`;
   if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
@@ -102,7 +103,17 @@ function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | st
   const files = repositoryOf(repo).comparedFiles(repo, baseTip, merge);
   if (!Array.isArray(files)) return 'GitHub compared no files';
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
-  return files;
+  return { files, merge };
+}
+// The package.json files of files whose scripts or pnpm settings the test merge changes against the base's tip (merge-checks.mjs
+// manifestChanges), each side read from GitHub pinned to its commit, as landedFiles reads the files; a tree GitHub truncates counts as one.
+function manifestHolds(repo: string, files: ComparedFile[], baseTip: string, merge: string): string[] {
+  if (!files.some((f) => [f.path, f.previousPath].some((p) => p !== null && isManifest(p)))) return [];
+  const base = repositoryOf(repo).treeBlobs(repo, baseTip, 'package.json');
+  const head = repositoryOf(repo).treeBlobs(repo, merge, 'package.json');
+  if (base.truncated || head.truncated) return [`unread: the tree of ${(base.truncated ? baseTip : merge).slice(0, 7)} is more than GitHub lists`];
+  const text = (blobs: [string, string][], path: string) => { const sha = blobs.find(([p]) => p === path)?.[1]; return sha === undefined ? null : repositoryOf(repo).blobText(repo, sha); };
+  return manifestChanges(files, (path) => ({ base: text(base.blobs, path), head: text(head.blobs, path) }));
 }
 // The tip of base, read from GitHub when a merge is decided: the poll's read of the default branch can be minutes old.
 function baseTipOf(repo: string, base: string): string {
@@ -1002,8 +1013,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         } else {
           const landed = landedFiles(repo, pr, tip);
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
-          const files = typeof links === 'string' ? links : landed;
-          const hold = mergeHold(files, typeof links === 'string' ? [] : links, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict', d.pass === true);
+          const files = typeof landed === 'string' ? landed : typeof links === 'string' ? links : landed.files;
+          const manifests = typeof landed === 'string' || typeof files === 'string' ? [] : manifestHolds(repo, landed.files, tip, landed.merge);
+          const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict', d.pass === true);
           // No grade holds the default branch red for its own fix; a fix the owner must merge is named as the fix, and its notice says so at once.
           // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
           // so does a red fix branch's, which may be the App's own fix.

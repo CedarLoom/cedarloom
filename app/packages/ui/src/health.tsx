@@ -178,8 +178,8 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
   const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
   const doctor = useAnswer(['doctor'], () => client.GET('/api/doctor'));
   const setup = useAnswer(['setup'], () => client.GET('/api/setup'));
-  const flow = useAnswer(['flow', { since: '7d' }], () =>
-    client.GET('/api/flow', { params: { query: { since: '7d' } } }),
+  const flow = useAnswer(['metrics', { since: '7d' }], () =>
+    client.GET('/api/metrics', { params: { query: { since: '7d' } } }),
   );
   const app = dataOf(doctor.answered);
   const cli = dataOf(setup.answered);

@@ -1,0 +1,230 @@
+// CLI backend for `cedarloom triggers list|test|run` (enable/disable mutate config through cli/src/cedarloom.mts write()).
+// Usage: node watcher/triggers-cli.mts list [--json]
+//        node watcher/triggers-cli.mts test <name> [--json]
+//        node watcher/triggers-cli.mts run <name> [--json]
+//        node watcher/triggers-cli.mts show <name> [--json]
+// Exit 0 ok, 1 unknown trigger, missing repo, unsupported event or readyHold refusal, 2 bad input.
+import { randomBytes } from 'node:crypto';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { originRepo, resolveConfig } from '../core/config.mts';
+import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
+import { eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
+import { help } from '../core/help.mts';
+import { escaped, printableJson } from './policy.mjs';
+import { readyHold } from './start-points.mts';
+import { startTriggered, triggerCursor } from './trigger-state.mts';
+
+const USAGE = 'usage: node watcher/triggers-cli.mts list [--json] | show|test|run <name> [--json]';
+
+class BadInput extends Error {}
+
+type TriggerRow = {
+  name: string;
+  layer: TriggerLayer;
+  enabled: boolean;
+  supported: boolean;
+  unsupportedReason: string | null;
+  cursor: string | null;
+  trigger: TriggerSpec['trigger'];
+  template: string;
+  step: string | null;
+  at: string | null;
+  filter: { labels?: string[]; branches?: string[] } | null;
+  activeHours: string | null;
+  maxRunsPerWindow: { runs: number; minutes: number } | null;
+};
+
+function layerOf(sources: Record<string, string>, name: string): TriggerLayer {
+  const found = sources[`flow.triggers.${name}`];
+  return found === 'local' || found === 'project' ? found : 'user';
+}
+
+function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
+  if (filter === undefined) return null;
+  const out: { labels?: string[]; branches?: string[] } = {};
+  if (filter.labels !== undefined) out.labels = [...filter.labels];
+  if (filter.branches !== undefined) out.branches = [...filter.branches];
+  return out;
+}
+
+function buildRows(env: NodeJS.ProcessEnv): {
+  repo: string | null;
+  cfg: ReturnType<typeof resolveConfig>;
+  rows: TriggerRow[];
+} {
+  const repo = originRepo(process.cwd()) ?? null;
+  const cfg = resolveConfig({ project: process.cwd(), ...(repo !== null ? { repo } : {}), env });
+  const providers = { issues: cfg.providers.issues, repository: cfg.providers.repository };
+  const rows = Object.entries(cfg.flow.triggers)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, spec]): TriggerRow => {
+      const support = eventSupport(spec, providers);
+      return {
+        name,
+        layer: layerOf(cfg.sources, name),
+        enabled: spec.enabled,
+        supported: support.supported,
+        unsupportedReason: support.reason,
+        cursor: repo === null ? null : triggerCursor(repo, name, { env }),
+        trigger: spec.trigger,
+        template: spec.template,
+        step: spec.step ?? null,
+        at: spec.at ?? null,
+        filter: cleanFilter(spec.filter),
+        activeHours: spec.activeHours ?? null,
+        maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
+      };
+    });
+  return { repo, cfg, rows };
+}
+
+function recentStartsOf(repo: string | null, name: string, env: NodeJS.ProcessEnv): Date[] {
+  if (repo === null) return [];
+  const lower = repo.toLowerCase();
+  const { runs } = listRuns({ env });
+  const dates: Date[] = [];
+  for (const run of runs) {
+    if (run.trigger === name && run.repo?.toLowerCase() === lower && run.startedAt !== null) {
+      const d = new Date(run.startedAt);
+      if (!Number.isNaN(d.getTime())) dates.push(d);
+    }
+  }
+  return dates;
+}
+
+function makeRunId(name: string, at: string): string {
+  const stamp = at.replace(/[:.]/g, '-');
+  const suffix = randomBytes(4).toString('hex');
+  const prefix = `trigger-${name}`.slice(0, 80);
+  return `${prefix}-${stamp}-${suffix}`.slice(0, 128);
+}
+
+function parse(argv: string[]): { sub: string; name: string | undefined; json: boolean } {
+  let values: { json?: boolean };
+  let positionals: string[];
+  try {
+    ({ values, positionals } = parseArgs({ args: argv, allowPositionals: true, options: { json: { type: 'boolean', default: false } } }));
+  } catch {
+    throw new BadInput(USAGE);
+  }
+  const [sub = '', name, ...extra] = positionals;
+  if (extra.length > 0) throw new BadInput(USAGE);
+  if (sub === 'list') {
+    if (name !== undefined) throw new BadInput(USAGE);
+    return { sub, name: undefined, json: values.json === true };
+  }
+  if (sub === 'show' || sub === 'test' || sub === 'run') {
+    if (name === undefined || !TRIGGER_NAME.test(name)) throw new BadInput(`${USAGE}\ntrigger name must be 2 to 64 lowercase letters, digits and -`);
+    return { sub, name, json: values.json === true };
+  }
+  throw new BadInput(USAGE);
+}
+
+function main(argv = process.argv.slice(2), env = process.env): void {
+  if (help(import.meta.url, argv)) return;
+  const { sub, name, json } = parse(argv);
+  const emit = (payload: unknown, lines: string[]) => console.log(json ? printableJson(payload) : lines.map((l) => escaped(l)).join('\n'));
+  const { repo, cfg, rows } = buildRows(env);
+
+  if (sub === 'list') {
+    const lines = rows.length === 0
+      ? ['no flow triggers configured']
+      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${r.template}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}`);
+    emit({ repo, triggers: rows }, lines);
+    return;
+  }
+
+  const row = rows.find((r) => r.name === name);
+  const spec = name === undefined ? undefined : cfg.flow.triggers[name];
+  if (row === undefined || spec === undefined || name === undefined) {
+    throw new Error(`trigger ${name ?? '(none)'}: not found`);
+  }
+
+  if (sub === 'show') {
+    emit(row, [`${row.name} (${row.layer}): ${row.enabled ? 'enabled' : 'disabled'}, ${row.trigger} -> ${row.template}`]);
+    return;
+  }
+
+  const now = new Date();
+  if (sub === 'test') {
+    const reasons: string[] = [];
+    if (repo === null) reasons.push('no repository');
+    if (!row.enabled) reasons.push('disabled');
+    if (!row.supported && row.unsupportedReason !== null) reasons.push(row.unsupportedReason);
+    if (!inActiveHours(spec, now)) reasons.push(`outside activeHours ${spec.activeHours ?? ''}`);
+    if (!withinRunWindow(spec, recentStartsOf(repo, name, env), now)) reasons.push('maxRunsPerWindow reached');
+    const wouldRun = reasons.length === 0;
+    const payload = {
+      name: row.name,
+      repo,
+      dryRun: true,
+      wouldRun,
+      reasons,
+      readyChecks: cfg.flow.points.ready.before.length,
+      trigger: row.trigger,
+      template: row.template,
+      step: row.step,
+      cursor: row.cursor,
+      supported: row.supported,
+      enabled: row.enabled,
+    };
+    emit(payload, [`${row.name}: ${wouldRun ? 'would run' : `blocked (${reasons.join('; ')})`}`]);
+    return;
+  }
+
+  // sub === 'run': check cheap guards before invoking ready.before hooks.
+  if (repo === null) throw new Error(`trigger ${name}: no repository found here; run inside a git repository clone`);
+  if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
+  if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
+  const hold = readyHold(cfg.flow.points.ready.before, {
+    repo,
+    issue: 0,
+    title: name,
+    labels: spec.filter?.labels ?? [],
+    risk: 'routine',
+    branch: 'main',
+  });
+  if (hold !== null) throw new Error(`trigger ${name}: held by ${hold}`);
+  const at = now.toISOString();
+  const runId = makeRunId(name, at);
+  const dedupKey = `manual:${runId}`;
+  // Manual runs leave the trigger's event cursor untouched (null stays null) so unseen provider events are not skipped.
+  const cursor = row.cursor;
+  const started = startTriggered(
+    { repo, trigger: name, dedupKey, cursor, runId },
+    (id) => {
+      // run.started in core/journal.mts records template, trigger, and dedupKey (no step field).
+      appendEvent(
+        id,
+        { event: 'run.started', repo, template: spec.template, risk: 'routine', trigger: name, dedupKey },
+        { env, at },
+      );
+    },
+    { env, at },
+  );
+  const payload = {
+    name,
+    repo,
+    started: started.started,
+    runId: started.runId,
+    template: spec.template,
+    step: spec.step ?? null,
+    cursor,
+  };
+  emit(payload, [`${name}: ${started.started ? 'started' : 'already started'} run ${started.runId}`]);
+}
+
+const isMain = () => {
+  try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; }
+};
+
+if (isMain()) {
+  try {
+    main();
+  } catch (e) {
+    console.error(escaped(e instanceof Error ? e.message : String(e)));
+    process.exitCode = e instanceof BadInput ? 2 : 1;
+  }
+}

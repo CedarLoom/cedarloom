@@ -101,7 +101,7 @@ msgstr "Try again"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Changes} projects {Projects} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} plugins {Plugins} settings {Settings} other {{view}}}"
+msgstr "{view, select, changes {Changes} projects {Projects} steps {Owner steps} board {Board} inbox {Inbox} home {Home} queue {Queue} tasks {Tasks} cost {Cost} metrics {Metrics} bench {Bench} health {Health} kaizen {Kaizen} usage {Usage report} plugins {Plugins} settings {Settings} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -402,6 +402,14 @@ msgstr "This machine"
 #. js-lingui-explicit-id
 msgid "ui.steps.empty"
 msgstr "No open steps."
+
+#. js-lingui-explicit-id
+msgid "ui.steps.options"
+msgstr "Answer options for {target}"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.option"
+msgstr "{letter}: {label}{recommended, select, yes { (recommended)} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.steps.script"
@@ -745,7 +753,27 @@ msgstr "Not approved"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.tab"
-msgstr "{tab, select, installed {Installed} approved {Approved} url {Add from URL} other {{tab}}}"
+msgstr "{tab, select, installed {Installed} approved {Approved} inventory {Inventory} url {Add from URL} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.lead"
+msgstr "What CedarLoom adds to the agents on this machine, from cedarloom capabilities --json, config compare, config show --json and ext list --json."
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.part"
+msgstr "{part, select, skills {Skills} hooks {Hooks} rules {Rules} extensions {Extensions} other {{part}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.empty"
+msgstr "{part, select, skills {No CedarLoom skill is active.} hooks {No agent with CedarLoom reports its hooks.} rules {The rules hook adds no rule layer.} extensions {No extension is approved.} other {None.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.hooks"
+msgstr "{state, select, on {On} off {Off} other {Not read}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.notAdded"
+msgstr "Not added: {error}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.installed.lead"
@@ -1664,6 +1692,18 @@ msgid "ui.cli.update"
 msgstr "Update CedarLoom"
 
 #. js-lingui-explicit-id
+msgid "ui.cli.restarting"
+msgstr "Restarting CedarLoom at {version}. This page reconnects by itself."
+
+#. js-lingui-explicit-id
+msgid "ui.cli.restart-failed"
+msgstr "CedarLoom did not come back. Start it in a terminal with: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.cli.restart-manual"
+msgstr "This app runs from {from} and cannot restart itself at {version}. Start that version in a terminal with: {step}"
+
+#. js-lingui-explicit-id
 msgid "ui.cli.report"
 msgstr "Report an issue"
 
@@ -2021,7 +2061,7 @@ msgstr "No matching commands."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} repos {Repositories} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
+msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} repos {Repositories} projects {Projects} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"

@@ -7,6 +7,7 @@ import { byAgent } from '../../watcher/thread.mjs';
 import type { Post } from '../issues/contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../issues/http.mts';
 import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, RequiredReviewer, Ruleset, Run, RunJob, RunStep, Thread } from './contract.mts';
+import { mayBeNamed } from './contract.mts';
 
 const API_VERSION = '7.1';
 const POLICY_EVAL_VERSION = '7.1-preview.1';
@@ -656,6 +657,18 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
     }
   };
 
+  // Every entry of a commit's tree, its path without the leading slash.
+  const treeOf = (repo: string, sha: string): { path: string; sha: string; type: string; mode: string }[] => {
+    const t = targetOf(repo);
+    const c = reqJson<AzureCommit>('GET', `${t.gitApi}/commits/${validateSha(sha)}?api-version=${API_VERSION}`);
+    if (!c.treeId) return [];
+    const tree = reqJson<{ treeEntries?: { relativePath?: string; objectId?: string; mode?: string; gitObjectType?: string }[] }>(
+      'GET',
+      `${t.gitApi}/trees/${enc(c.treeId)}?recursive=true&api-version=${API_VERSION}`,
+    );
+    return (tree.treeEntries ?? []).flatMap((e) => (e.relativePath && e.objectId ? [{ path: e.relativePath.replace(/^\/+/, ''), sha: e.objectId, type: e.gitObjectType ?? '', mode: e.mode ?? '' }] : []));
+  };
+
   const reqText = (url: string, headers: Record<string, string> = {}): string => {
     guardRate();
     try {
@@ -1101,19 +1114,8 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
         .map((i) => i.path!.replace(/^\/+/, ''));
     },
 
-    treeLinks: (repo, sha) => {
-      const t = targetOf(repo);
-      const c = reqJson<AzureCommit>('GET', `${t.gitApi}/commits/${validateSha(sha)}?api-version=${API_VERSION}`);
-      if (!c.treeId) return { truncated: false, links: [] };
-      const tree = reqJson<{ treeEntries?: { relativePath?: string; objectId?: string; mode?: string }[] }>(
-        'GET',
-        `${t.gitApi}/trees/${enc(c.treeId)}?recursive=true&api-version=${API_VERSION}`,
-      );
-      const links: [string, string][] = (tree.treeEntries ?? [])
-        .filter((e) => e.mode === '120000' && e.relativePath && e.objectId)
-        .map((e) => [e.relativePath!.replace(/^\/+/, ''), e.objectId!]);
-      return { truncated: false, links };
-    },
+    treeLinks: (repo, sha) => ({ truncated: false, links: treeOf(repo, sha).filter((e) => e.mode === '120000').map((e) => [e.path, e.sha]) }),
+    treeBlobs: (repo, sha, name) => ({ truncated: false, blobs: treeOf(repo, sha).filter((e) => e.type === 'blob' && e.mode !== '120000' && mayBeNamed(e.path, name)).map((e) => [e.path, e.sha]) }),
 
     blobText: (repo, sha) => {
       const t = targetOf(repo);

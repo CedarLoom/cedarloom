@@ -20,7 +20,7 @@ The sidebar holds thirteen views in three groups, and the views of approved exte
   - **Health**: tabs Overview (the watcher and its checks), Resources (what CedarLoom uses on the machine, with memory over the last 24 hours) and Logs.
   - **Kaizen**: tabs Scores, Mishaps and Choices made for you.
 - **Setup**
-  - **Plugins**: tabs Installed (the extensions `cedarloom ext` stores), Approved (the pinned catalog, installed and approved in one step) and Add from URL; an extension runs only once approved.
+  - **Plugins**: tabs Installed (the extensions `cedarloom ext` stores), Approved (the pinned catalog, installed and approved in one step), Inventory (the skills, hooks, rule layers and approved extensions CedarLoom adds to the agents) and Add from URL; an extension runs only once approved.
   - **Settings**: tabs All settings, Features, Agents, Config and Shortcuts.
 
 [app.html](app.html) keeps its earlier menu, with Overview, Queue, Runs, Owner steps, Doctor, Setup, Config and Shortcuts as views of their own.

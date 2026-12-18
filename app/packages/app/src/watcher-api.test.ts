@@ -40,6 +40,7 @@ const bytesOf =
 const served = async (
   answers: Record<string, string | string[] | Promise<string> | Executed | null>,
   files: Record<string, string> = {},
+  restart: Machine['restart'] = async () => null,
 ) => {
   const read = async (path: string) => {
     const text = files[path];
@@ -67,7 +68,7 @@ const served = async (
   };
   const machine = { exec, execIn, execBytes: bytesOf(exec), ...FILES, read, config, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
-  const { app, headers } = await withSession(machine, (text) => void logged.push(text));
+  const { app, headers } = await withSession({ ...machine, restart }, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
@@ -312,8 +313,52 @@ describe('CLI compatibility routes', () => {
       { code: 'session.csrf', params: {} },
     ]);
     expect(ran).not.toContain('cedarloom update');
-    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n' }]);
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n', restart: null }]);
     expect(ran).toContain('cedarloom update');
+  });
+});
+
+const RESTARTING = {
+  kind: 'restarting',
+  version: '1.0.0',
+  step: 'npx @cedarloom/app@1.0.0',
+  token: 't',
+  proof: 'p',
+} as const;
+
+describe('CLI update and the app restart', () => {
+  it('an update that leaves the command at another version answers the restart, then hands over once the answer is sent', async () => {
+    const asked: string[] = [];
+    let handedOver = false;
+    const { send } = await served(
+      { 'cedarloom capabilities --json': '{"version": "cedarloom 1.0.0"}', 'cedarloom update': 'updated\n' },
+      {},
+      async (version) => {
+        asked.push(version);
+        return {
+          answer: RESTARTING,
+          handOver: () => {
+            handedOver = true;
+          },
+        };
+      },
+    );
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated\n', restart: RESTARTING }]);
+    expect([asked, handedOver]).toEqual([['1.0.0'], true]);
+  });
+
+  it('an update that leaves the command at the app version restarts nothing', async () => {
+    const asked: string[] = [];
+    const { send } = await served(
+      { 'cedarloom capabilities --json': '{"version": "0.9.0"}', 'cedarloom update': 'updated\n' },
+      {},
+      async (version) => {
+        asked.push(version);
+        return null;
+      },
+    );
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated\n', restart: null }]);
+    expect(asked).toEqual([]);
   });
 
   it('clears remembered failed reads after a successful CLI update so the next read runs at once', async () => {
@@ -731,6 +776,17 @@ describe('the artifact route', () => {
   });
 });
 
+// The replies to a POST without the session cookie, then with it but without the CSRF value.
+const unguarded = (post: Awaited<ReturnType<typeof served>>['post'], route: string, body: object) =>
+  Promise.all([
+    post(route, body, { host: HOST }),
+    post(route, body, { host: HOST, cookie: 'cedarloom_session_0=secret-1' }),
+  ]);
+const REFUSED = [
+  [401, { code: 'session.cookie', params: {} }],
+  [403, { code: 'session.csrf', params: {} }],
+];
+
 describe('the gate route', () => {
   const HEAD = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
   const APPROVE = `cedarloom gate approve acme/app#14 --head ${HEAD} --json`;
@@ -740,11 +796,7 @@ describe('the gate route', () => {
   it("gate route guard: runs only with the session and CSRF value, with the row's head as --head", async () => {
     const decided = (decision: string) => JSON.stringify({ task: 'acme/app#14', pr: 14, head: HEAD, decision });
     const { send, post, ran } = await served({ [APPROVE]: decided('approved'), [REJECT]: decided('rejected') });
-    const cookie = { host: HOST, cookie: 'cedarloom_session_0=secret-1' };
-    expect(await Promise.all([post('/api/gate', BODY, { host: HOST }), post('/api/gate', BODY, cookie)])).toEqual([
-      [401, { code: 'session.cookie', params: {} }],
-      [403, { code: 'session.csrf', params: {} }],
-    ]);
+    expect(await unguarded(post, '/api/gate', BODY)).toEqual(REFUSED);
     expect(ran).toEqual([]);
     expect(await send('POST', '/api/gate', BODY)).toEqual([
       200,
@@ -763,6 +815,138 @@ describe('the gate route', () => {
       decisions.map(() => [400, { code: 'api.bad-fields', params: { issues: ['decision'] } }]),
     );
     expect(ran).toEqual([APPROVE, REJECT]);
+  });
+});
+
+// The four reads of the inventory route.
+const INVENTORY_READS = {
+  'cedarloom capabilities --json': JSON.stringify({ version: '0.9.0', skills: ['workflow', 'kaizen'] }),
+  'cedarloom config compare': JSON.stringify({
+    rows: [
+      { agent: 'antigravity', key: 'hooks', suggested: true, actual: true, state: 'match' },
+      { agent: 'claude-code', key: 'enabled', suggested: true, actual: false, state: 'differs', fix: 'enable it' },
+      { agent: 'claude-code', key: 'hooks', suggested: true, actual: true, state: 'match' },
+      { agent: 'codex', key: 'enabled', suggested: true, actual: true, state: 'match' },
+      { agent: 'codex', key: 'hooks', suggested: true, actual: null, state: 'missing', fix: 'trust not read' },
+      { agent: 'codex', key: 'mode', suggested: 'here', actual: 'away', state: 'differs' },
+    ],
+  }),
+  'cedarloom config show --json': JSON.stringify({
+    instructions: [
+      { name: 'working rules', file: '/plugin/instructions/global.md' },
+      { name: 'organization', file: '/org/rules.md', error: 'ENOENT' },
+    ],
+  }),
+  'cedarloom ext list --json': JSON.stringify([
+    { id: 'ponytail', version: '0.2.0', approved: true, views: [], actions: [], settings: [] },
+    { id: 'cswap', version: '0.1.0', approved: false, views: [], actions: [], settings: [] },
+  ]),
+};
+
+describe('the inventory route', () => {
+  it('answers the active skills, each agent hooks with its enabled row, the rule layers with their errors and the approved extensions', async () => {
+    const { send } = await served(INVENTORY_READS);
+    expect(await send('GET', '/api/inventory')).toEqual([
+      200,
+      {
+        skills: ['workflow', 'kaizen'],
+        hooks: [
+          { agent: 'antigravity', state: 'on', fix: null },
+          { agent: 'claude-code', state: 'off', fix: 'enable it' },
+          { agent: 'codex', state: 'unknown', fix: 'trust not read' },
+        ],
+        rules: [
+          { name: 'working rules', file: '/plugin/instructions/global.md', error: null },
+          { name: 'organization', file: '/org/rules.md', error: 'ENOENT' },
+        ],
+        extensions: [{ id: 'ponytail', version: '0.2.0' }],
+      },
+    ]);
+  });
+
+  it('answers the refusal of a read that fails', async () => {
+    const { send } = await served({ ...INVENTORY_READS, 'cedarloom config compare': '' });
+    expect(await send('GET', '/api/inventory')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: 'cedarloom config compare', exitCode: 1, message: null } },
+    ]);
+  });
+});
+
+// A todo step with its open question, as todo prints it before the answer.
+const asked = {
+  kind: 'owner-issue',
+  target: 'acme/app#14',
+  reason: 'r',
+  page: 'https://github.com/acme/app/issues/14',
+};
+const question = {
+  id: 'IC_kwDOA1b2',
+  options: [
+    { letter: 'A', label: 'Keep' },
+    { letter: 'B', label: 'Drop' },
+  ],
+};
+
+describe('the answer route', () => {
+  const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
+  const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
+
+  it("runs cedarloom answer only with the session and CSRF value, with the step's question as --question", async () => {
+    const { send, post, ran } = await served({ [ANSWER]: 'acme/app#14: answered B (Drop)\n' });
+    expect(await unguarded(post, '/api/answer', BODY)).toEqual(REFUSED);
+    expect(ran).toEqual([]);
+    expect(await send('POST', '/api/answer', BODY)).toEqual([200, { output: 'acme/app#14: answered B (Drop)\n' }]);
+    const bad = [
+      [{ ...BODY, target: '--help' }, 'target'],
+      [{ ...BODY, letter: 'E' }, 'letter'],
+      [{ ...BODY, letter: 'b' }, 'letter'],
+      [{ ...BODY, question: '--json' }, 'question'],
+      [{ ...BODY, question: 'IC_1 --x' }, 'question'],
+      [{ ...BODY, question: 'IC_1\u0000' }, 'question'],
+    ] as const;
+    expect(await Promise.all(bad.map(([body]) => send('POST', '/api/answer', body)))).toEqual(
+      bad.map(([, field]) => [400, { code: 'api.bad-fields', params: { issues: [field] } }]),
+    );
+    expect(ran).toEqual([ANSWER]);
+  });
+
+  it('reads the steps anew after an answer, so the answered question leaves', async () => {
+    const { send } = await served({
+      'cedarloom todo --json': [
+        JSON.stringify({ steps: [{ ...asked, question }] }),
+        JSON.stringify({ steps: [asked] }),
+      ],
+      [ANSWER]: 'answered\n',
+    });
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question }], findings: [] }]);
+    await send('POST', '/api/answer', BODY);
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [asked], findings: [] }]);
+  });
+});
+
+describe('the answer route after a refusal', () => {
+  const ANSWER = 'cedarloom answer acme/app#14 B --question IC_kwDOA1b2';
+  const BODY = { target: 'acme/app#14', letter: 'B', question: 'IC_kwDOA1b2' };
+
+  it('answers a refusal with what cedarloom said, and reads the steps anew after it too', async () => {
+    const newer = { ...question, id: 'IC_kwDOA1c3' };
+    const { send } = await served({
+      'cedarloom todo --json': [
+        JSON.stringify({ steps: [{ ...asked, question }] }),
+        JSON.stringify({ steps: [{ ...asked, question: newer }] }),
+      ],
+      [ANSWER]: { exitCode: 1, stdout: '', stderr: 'acme/app#14: a newer CedarLoom question exists\n' },
+    });
+    await send('GET', '/api/todo');
+    expect(await send('POST', '/api/answer', BODY)).toEqual([
+      502,
+      {
+        code: 'command.failed',
+        params: { command: ANSWER, exitCode: 1, message: 'acme/app#14: a newer CedarLoom question exists' },
+      },
+    ]);
+    expect(await send('GET', '/api/todo')).toEqual([200, { steps: [{ ...asked, question: newer }], findings: [] }]);
   });
 });
 
@@ -857,8 +1041,8 @@ const TASKS = [
   taskOf(5, null, null),
 ];
 
-describe('the payload of the cost and flow routes', () => {
-  it('Cost answers only the tasks that ended in its window and distinct repositories, and Flow distinct repositories', async () => {
+describe('the payload of the cost and api metrics routes', () => {
+  it('Cost answers only the tasks that ended in its window and distinct repositories, and Metrics distinct repositories', async () => {
     const { send } = await served({
       'cedarloom measures --json --since 7d --by day': JSON.stringify(PERIODS),
       'cedarloom measures --json --since 7d --rows': JSON.stringify(ROWS),
@@ -872,12 +1056,12 @@ describe('the payload of the cost and flow routes', () => {
       [2, 3],
       ['acme/site', 'acme/app'],
     ]);
-    const [, flow] = await send('GET', '/api/flow?since=7d');
-    expect(flow.repos).toEqual(['acme/site', 'acme/app']);
+    const [metricsStatus, flow] = await send('GET', '/api/metrics?since=7d');
+    expect([metricsStatus, flow.repos]).toEqual([200, ['acme/site', 'acme/app']]);
   });
 });
 
-describe('the scope of the cost and flow routes', () => {
+describe('the scope of the cost and api metrics routes', () => {
   it('passes one repository or several owners as flags, and runs nothing for a name a command could take for a flag', async () => {
     const { send, ran } = await served({
       'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
@@ -888,7 +1072,7 @@ describe('the scope of the cost and flow routes', () => {
     const empty = { periods: [], rows: [], tasks: [], repos: [] };
     expect(await send('GET', '/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, empty]);
     expect(await send('GET', '/api/cost?since=7d&by=day&owner=acme&owner=beta')).toEqual([200, empty]);
-    expect(await send('GET', '/api/flow?since=7d&repo=--help/x')).toEqual([
+    expect(await send('GET', '/api/metrics?since=7d&repo=--help/x')).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['repo'] } },
     ]);
@@ -899,15 +1083,15 @@ describe('the scope of the cost and flow routes', () => {
   });
 });
 
-describe('the flow route', () => {
+describe('the api metrics route', () => {
   it('passes a window of the flow to cedarloom as --since, and runs nothing for another', async () => {
     const { send, ran } = await served({});
-    expect(await send('GET', '/api/flow?since=1y')).toEqual([
+    expect(await send('GET', '/api/metrics?since=1y')).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['since'] } },
     ]);
     expect(ran).toEqual([]);
-    expect(await send('GET', '/api/flow?since=30d')).toEqual([
+    expect(await send('GET', '/api/metrics?since=30d')).toEqual([
       503,
       { code: 'command.missing', params: { command: 'cedarloom' } },
     ]);

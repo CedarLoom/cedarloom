@@ -24,6 +24,7 @@ import { NETWORK } from '../providers/sandbox/container.mts';
 import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
+import { AT, AT_RULE, mergeTriggers, sooner, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
 import { onlyInLowerLevel } from '../watcher/model-pick.mts';
@@ -39,6 +40,7 @@ import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
+import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { BYPASSES, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
 
@@ -208,10 +210,6 @@ const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
 const MIN_ROOM = 30;
 const SPACING = 10;
 const MERGES = 25;
-// A run's time: a weekday (Mon 04:00), every 2 weeks on a weekday (2w Tue 04:00) or a day of the month from 1 to 28 (1st 04:00).
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const AT = /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\d|2[0-3]):([0-5]\d)$/;
-const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
 const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 // A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
@@ -685,7 +683,7 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
 // The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
 // tighter is checked against the layers before it on resolving.
 function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
-  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'points', 'defaultTemplate'], ignored);
+  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'points', 'defaultTemplate', 'select', 'triggers'], ignored);
   if (bad.length || !isObject(flow)) return bad;
   const found = flow['followUps'] === undefined || isWhole(flow['followUps'], RANGE.followUps) ? [] : [`${path}.followUps: ${wholeRule(RANGE.followUps)}`];
   const share = flow['recheckShare'];
@@ -695,6 +693,9 @@ function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: st
   if (layer === 'project') found.push(...ownerOnly(template, `${path}.defaultTemplate`, true));
   else if (template !== undefined && (typeof template !== 'string' || !BUILTIN_TEMPLATES.includes(template))) found.push(`${path}.defaultTemplate: must be a shipped flow template: ${BUILTIN_TEMPLATES.join(', ')}`);
   if (flow['points'] !== undefined) found.push(...pointsErrors(flow['points'], `${path}.points`, layer, ignored));
+  // A project's rules may pick its own templates; selectTemplate holds them to the owner's pick for each run.
+  found.push(...mergeSelectRules([], flow['select'], layer, (v, at, allowed) => unknownKeys(v, at, allowed, ignored), `${path}.select`).errors);
+  if (flow['triggers'] !== undefined && !isObject(flow['triggers'])) found.push(`${path}.triggers: must be an object`);
   const gates = flow['gates'];
   if (gates === undefined) return found;
   const badGates = unknownKeys(gates, `${path}.gates`, [...RISKS], ignored);
@@ -786,13 +787,6 @@ function pointsOf(found: { layer: Layer; settings: Record<string, unknown> }[]):
   const steps = (step: string, point: string): PointStep[] => found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, step, point) as ({ run?: string[]; ext?: string })[] | undefined) ?? [])
     .map(({ run, ext }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer })));
   return { ready: { before: steps('ready', 'before') }, gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null, redCi: steps('followUp', 'redCi') }, merge: { before: merge }, review: { before: steps('review', 'before'), findings: steps('review', 'findings') }, pr: { before: steps('pr', 'before') } };
-}
-
-// A checked time's frequency (0 weekly, 1 every 2 weeks, 2 monthly) and its place in its period in minutes, Monday or the 1st first.
-function placed(at: string): { kind: number; place: number } {
-  const [, twice, day = '', date, hours, minutes] = AT.exec(at) ?? [];
-  const time = Number(hours) * 60 + Number(minutes);
-  return date ? { kind: 2, place: parseInt(date, 10) * 1440 + time } : { kind: twice ? 1 : 0, place: DAYS.indexOf(day) * 1440 + time };
 }
 
 // The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
@@ -1728,7 +1722,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const lastOf = <T,>(layers: Found[], keys: string[], fallback: T) => (valuesIn(layers, keys).at(-1) as T | undefined) ?? fallback;
   const owners = found.filter(({ layer }) => layer !== 'project');
   const repoFile = found.find(({ layer }) => layer === 'project');
-  const sooner: string[] = [];
+  const earlier: string[] = [];
   const runs = {} as Resolved['schedules']['runs'];
   for (const [name, time] of Object.entries(RUN_TIMES) as [keyof typeof RUN_TIMES, string][]) {
     const key = (...keys: string[]) => ['schedules', 'runs', name, ...keys];
@@ -1736,10 +1730,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const count = lastOf(owners, key('merges', 'count'), MERGES);
     const [repoAt] = repoFile ? valuesIn([repoFile], key('time', 'at')) as string[] : [];
     const [repoCount] = repoFile ? valuesIn([repoFile], key('merges', 'count')) as number[] : [];
-    const before = placed(at);
-    const after = repoAt === undefined ? before : placed(repoAt);
-    if (after.kind < before.kind || (after.kind === before.kind && after.place < before.place)) sooner.push(`schedules.runs.${name}.time.at: ${repoAt} is earlier or more often than ${at} from the layers before it; a project config may only name a later or rarer time`);
-    if (repoCount !== undefined && repoCount < count) sooner.push(`schedules.runs.${name}.merges.count: ${repoCount} is below ${count} from the layers before it; a project config may only raise it`);
+    if (repoAt !== undefined && sooner(repoAt, at)) earlier.push(`schedules.runs.${name}.time.at: ${repoAt} is earlier or more often than ${at} from the layers before it; a project config may only name a later or rarer time`);
+    if (repoCount !== undefined && repoCount < count) earlier.push(`schedules.runs.${name}.merges.count: ${repoCount} is below ${count} from the layers before it; a project config may only raise it`);
     const models = lastOf<Candidate[] | undefined>(owners, key('models'), undefined);
     runs[name] = {
       enabled: switched(key('enabled'), false),
@@ -1757,12 +1749,36 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     if (reason) loosened.push(`flow.${keys.join('.')}: ${String(value)} ${reason}`);
     return value;
   };
+  const mergedTriggers: Record<string, TriggerSpec> = {};
+  const triggerLayer = new Map<string, TriggerLayer>();
+  const triggerSources: [string, TriggerLayer][] = [];
+  for (const { layer, path, settings } of found) {
+    if (layer !== 'user' && layer !== 'local' && layer !== 'project') continue;
+    const raw = valueAt(settings, ['flow', 'triggers']);
+    if (raw === undefined) continue;
+    const res = mergeTriggers(mergedTriggers, raw, layer, 'flow.triggers');
+    if (res.errors.length) throw new Refused(res.errors.map((e) => `${path}: ${e}`).join('\n'), layer === 'project' ? 'project' : 'user');
+    for (const [k, v] of Object.entries(res.triggers)) mergedTriggers[k] = v;
+    if (isObject(raw)) {
+      for (const name of Object.keys(raw)) {
+        if (!Object.hasOwn(mergedTriggers, name)) continue;
+        triggerLayer.set(name, layer);
+        triggerSources.push([`flow.triggers.${name}`, layer]);
+      }
+    }
+  }
+  for (const [name, spec] of Object.entries(mergedTriggers)) {
+    const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
+    if (errs.length) throw new Refused(errs.join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
+  }
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     defaultTemplate: lastOf(owners, ['flow', 'defaultTemplate'], FLOW.defaultTemplate),
+    select: found.filter(({ layer }) => layer !== 'default').reduce<LayeredRule[]>((rules, { layer, settings }) => mergeSelectRules(rules, valueAt(settings, ['flow', 'select']), layer as SelectLayer, (v, at, allowed) => unknownKeys(v, at, allowed, layer === 'project' ? [] : undefined)).rules, []),
+    triggers: mergedTriggers,
   };
   const given = (user['watch'] as Partial<Watch> | undefined) ?? {};
   const watch: Watch = {
@@ -1784,7 +1800,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const value = lowered?.[key];
     if (limits && value !== undefined) limits[key] = Math.min(limits[key], value);
   }
-  const refused = [...sooner, ...loosened];
+  const refused = [...earlier, ...loosened];
   if (refused.length && repoFile) throw new Refused(refused.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
   const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false) };
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
@@ -1843,7 +1859,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const defaultSession = (user['session'] as string | undefined) ?? 'plain';
   const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
   const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
-  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource]);
+  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource, ...sessionSource, ...triggerSources]);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   const providers = Object.fromEntries(HOSTED.map((c) => [c, (found.findLast(({ settings }) => isObject(settings['providers']) && settings['providers'][c] !== undefined)?.settings['providers'] as Record<Hosted, string> | undefined)?.[c] ?? 'github'])) as Record<Hosted, string>;
   return {
@@ -2232,6 +2248,10 @@ function main() {
   const layerOf = (key: string) => result.sources[`flow.${key}`];
   console.log(`flow: followUps ${result.flow.followUps} (${layerOf('followUps')}), recheckShare ${result.flow.recheckShare} (${layerOf('recheckShare')})`);
   console.log(`flow.defaultTemplate: ${result.flow.defaultTemplate} (${layerOf('defaultTemplate')})`);
+  for (const [i, r] of result.flow.select.entries()) {
+    const when = Object.entries(r.when).map(([k, v]) => `${k} ${(v as string[]).map(shown).join(', ')}`).join('; ') || 'any run';
+    console.log(`flow.select[${i}] (${r.layer}): ${when} -> ${r.template}${r.step !== undefined ? ` at ${r.step}` : ''}`);
+  }
   for (const r of RISKS) console.log(`flow.gates.${r}: ${GATE_FIELDS.map((f) => `${f} ${result.flow.gates[r][f]} (${layerOf(`gates.${r}.${f}`)})`).join(', ')}`);
   const p = result.flow.points, { before } = p.gate, { conflict } = p.followUp;
   for (const name of POINT_NAMES) {
@@ -2412,8 +2432,10 @@ export function configSchema(): Schema {
         securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
       }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
-      recheckShare: { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines a new head may move and still get a recheck of the moved files in place of a full review.' },
+      recheckShare: { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' },
       defaultTemplate: { enum: [...BUILTIN_TEMPLATES], description: 'The flow template a run follows when no rule picks another; the user and local configs set it.', default: d.flow.defaultTemplate },
+      select: SELECT_SCHEMA,
+      triggers: TRIGGERS_SCHEMA,
       points: fields({
         ready: fields({ before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the issue as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks the watcher runs before a ready issue's worker starts, the local config's after the user's and the project config's ext steps last; each stops after ${POINTS['ready.before'].timeout} seconds, and one that does not pass holds the start.` } }, 'The ready step\'s points.'),
         gate: fields({

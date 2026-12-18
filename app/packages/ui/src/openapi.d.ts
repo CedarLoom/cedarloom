@@ -95,6 +95,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/session/proof': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SessionProof'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/doctor': {
     parameters: {
       query?: never;
@@ -1338,6 +1391,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/inventory': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Inventory'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/todo': {
     parameters: {
       query?: never;
@@ -1385,6 +1491,63 @@ export interface paths {
     };
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/answer': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['QuestionAnswerInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;
@@ -2280,7 +2443,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['CommandOutput'];
+            'application/json': components['schemas']['CliUpdated'];
           };
         };
         /** @description Default Response */
@@ -2424,7 +2587,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/flow': {
+  '/api/metrics': {
     parameters: {
       query?: never;
       header?: never;
@@ -5200,18 +5363,52 @@ export interface components {
       failedTaskHours: number;
       usageNearPoints: number;
     };
+    InventoryInput: {
+      skills: string[];
+      hooks: {
+        agent: string;
+        /** @enum {string} */
+        state: 'on' | 'off' | 'unknown';
+        fix: string | null;
+      }[];
+      rules: {
+        name: string;
+        file: string;
+        error: string | null;
+      }[];
+      extensions: {
+        id: string;
+        version: string;
+      }[];
+    };
     OwnerStepsInput: {
       steps: (
         | {
             kind: string;
             target: string;
             reason: string;
+            question?: {
+              id: string;
+              options: {
+                letter: string;
+                label: string;
+                recommended?: boolean;
+              }[];
+            };
             command: string[];
           }
         | {
             kind: string;
             target: string;
             reason: string;
+            question?: {
+              id: string;
+              options: {
+                letter: string;
+                label: string;
+                recommended?: boolean;
+              }[];
+            };
             /** Format: uri */
             page: string;
           }
@@ -6503,6 +6700,12 @@ export interface components {
       /** @enum {string} */
       decision: 'approve' | 'reject';
     };
+    QuestionAnswerInput: {
+      target: string;
+      /** @enum {string} */
+      letter: 'A' | 'B' | 'C' | 'D';
+      question: string;
+    };
     GateDecidedInput: {
       task: string;
       pr: number;
@@ -7093,6 +7296,28 @@ export interface components {
       version: string | null;
       app: string;
     };
+    CliUpdatedInput: {
+      output: string;
+      restart:
+        | (
+            | {
+                /** @constant */
+                kind: 'restarting';
+                version: string;
+                step: string;
+                token: string;
+                proof: string;
+              }
+            | {
+                /** @constant */
+                kind: 'manual';
+                version: string;
+                from: string;
+                step: string;
+              }
+          )
+        | null;
+    };
     CliFixInput:
       | {
           /** @constant */
@@ -7570,6 +7795,9 @@ export interface components {
     };
     SessionCsrfInput: {
       csrf: string;
+    };
+    SessionProofInput: {
+      proof: string | null;
     };
     __shared: {
       $defs: {
@@ -8731,18 +8959,52 @@ export interface components {
       failedTaskHours: number;
       usageNearPoints: number;
     };
+    Inventory: {
+      skills: string[];
+      hooks: {
+        agent: string;
+        /** @enum {string} */
+        state: 'on' | 'off' | 'unknown';
+        fix: string | null;
+      }[];
+      rules: {
+        name: string;
+        file: string;
+        error: string | null;
+      }[];
+      extensions: {
+        id: string;
+        version: string;
+      }[];
+    };
     OwnerSteps: {
       steps: (
         | {
             kind: string;
             target: string;
             reason: string;
+            question?: {
+              id: string;
+              options: {
+                letter: string;
+                label: string;
+                recommended?: boolean;
+              }[];
+            };
             command: string[];
           }
         | {
             kind: string;
             target: string;
             reason: string;
+            question?: {
+              id: string;
+              options: {
+                letter: string;
+                label: string;
+                recommended?: boolean;
+              }[];
+            };
             /** Format: uri */
             page: string;
           }
@@ -10034,6 +10296,12 @@ export interface components {
       /** @enum {string} */
       decision: 'approve' | 'reject';
     };
+    QuestionAnswer: {
+      target: string;
+      /** @enum {string} */
+      letter: 'A' | 'B' | 'C' | 'D';
+      question: string;
+    };
     GateDecided: {
       task: string;
       pr: number;
@@ -10630,6 +10898,28 @@ export interface components {
       version: string | null;
       app: string;
     };
+    CliUpdated: {
+      output: string;
+      restart:
+        | (
+            | {
+                /** @constant */
+                kind: 'restarting';
+                version: string;
+                step: string;
+                token: string;
+                proof: string;
+              }
+            | {
+                /** @constant */
+                kind: 'manual';
+                version: string;
+                from: string;
+                step: string;
+              }
+          )
+        | null;
+    };
     CliFix:
       | {
           /** @constant */
@@ -11107,6 +11397,9 @@ export interface components {
     };
     SessionCsrf: {
       csrf: string;
+    };
+    SessionProof: {
+      proof: string | null;
     };
   };
   responses: never;

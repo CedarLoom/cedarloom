@@ -385,6 +385,16 @@
       ["since", "select", { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "other": ["Last 30 days"] }]
     ],
     "ui.cli.report": ["Report an issue"],
+    "ui.cli.restart-failed": ["CedarLoom did not come back. Start it in a terminal with: ", ["step"]],
+    "ui.cli.restart-manual": [
+      "This app runs from ",
+      ["from"],
+      " and cannot restart itself at ",
+      ["version"],
+      ". Start that version in a terminal with: ",
+      ["step"]
+    ],
+    "ui.cli.restarting": ["Restarting CedarLoom at ", ["version"], ". This page reconnects by itself."],
     "ui.cli.update": ["Update CedarLoom"],
     "ui.column": [
       [
@@ -1186,6 +1196,37 @@
       ["count", "plural", { "one": ["#", " proposal waiting"], "other": ["#", " proposals waiting"] }]
     ],
     "ui.inbox.proposals-failed": ["Proposals could not be read"],
+    "ui.inventory.empty": [
+      [
+        "part",
+        "select",
+        {
+          "skills": ["No CedarLoom skill is active."],
+          "hooks": ["No agent with CedarLoom reports its hooks."],
+          "rules": ["The rules hook adds no rule layer."],
+          "extensions": ["No extension is approved."],
+          "other": ["None."]
+        }
+      ]
+    ],
+    "ui.inventory.hooks": [["state", "select", { "on": ["On"], "off": ["Off"], "other": ["Not read"] }]],
+    "ui.inventory.lead": [
+      "What CedarLoom adds to the agents on this machine, from cedarloom capabilities --json, config compare, config show --json and ext list --json."
+    ],
+    "ui.inventory.notAdded": ["Not added: ", ["error"]],
+    "ui.inventory.part": [
+      [
+        "part",
+        "select",
+        {
+          "skills": ["Skills"],
+          "hooks": ["Hooks"],
+          "rules": ["Rules"],
+          "extensions": ["Extensions"],
+          "other": [["part"]]
+        }
+      ]
+    ],
     "ui.job.status": [
       [
         "key",
@@ -1457,6 +1498,7 @@
           "actions": ["Actions"],
           "suggested": ["Suggested"],
           "repos": ["Repositories"],
+          "projects": ["Projects"],
           "features": ["Features"],
           "settings": ["Settings"],
           "pulls": ["Pull requests"],
@@ -1592,7 +1634,13 @@
       [
         "tab",
         "select",
-        { "installed": ["Installed"], "approved": ["Approved"], "url": ["Add from URL"], "other": [["tab"]] }
+        {
+          "installed": ["Installed"],
+          "approved": ["Approved"],
+          "inventory": ["Inventory"],
+          "url": ["Add from URL"],
+          "other": [["tab"]]
+        }
       ]
     ],
     "ui.plugins.update": ["Update"],
@@ -2004,6 +2052,13 @@
     "ui.start.started": ["Started"],
     "ui.steps.empty": ["No open steps."],
     "ui.steps.machine": ["This machine"],
+    "ui.steps.option": [
+      ["letter"],
+      ": ",
+      ["label"],
+      ["recommended", "select", { "yes": [" (recommended)"], "other": [] }]
+    ],
+    "ui.steps.options": ["Answer options for ", ["target"]],
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],
@@ -2324,7 +2379,7 @@
           "queue": ["Queue"],
           "tasks": ["Tasks"],
           "cost": ["Cost"],
-          "flow": ["Flow"],
+          "metrics": ["Metrics"],
           "bench": ["Bench"],
           "health": ["Health"],
           "kaizen": ["Kaizen"],

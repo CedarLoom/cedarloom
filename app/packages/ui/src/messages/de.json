@@ -399,6 +399,16 @@
       ["since", "select", { "24h": ["Letzte 24 Stunden"], "7d": ["Letzte 7 Tage"], "other": ["Letzte 30 Tage"] }]
     ],
     "ui.cli.report": ["Problem melden"],
+    "ui.cli.restart-failed": ["CedarLoom kam nicht zurück. Starten Sie es in einem Terminal mit: ", ["step"]],
+    "ui.cli.restart-manual": [
+      "Diese App läuft aus ",
+      ["from"],
+      " und kann sich nicht selbst mit ",
+      ["version"],
+      " neu starten. Starten Sie diese Version in einem Terminal mit: ",
+      ["step"]
+    ],
+    "ui.cli.restarting": ["CedarLoom startet mit ", ["version"], " neu. Diese Seite verbindet sich von selbst wieder."],
     "ui.cli.update": ["CedarLoom aktualisieren"],
     "ui.column": [
       [
@@ -1235,6 +1245,37 @@
       ["count", "plural", { "one": ["#", " Vorschlag wartet"], "other": ["#", " Vorschläge warten"] }]
     ],
     "ui.inbox.proposals-failed": ["Vorschläge nicht gelesen"],
+    "ui.inventory.empty": [
+      [
+        "part",
+        "select",
+        {
+          "skills": ["Kein CedarLoom-Skill ist aktiv."],
+          "hooks": ["Kein Agent mit CedarLoom meldet seine Hooks."],
+          "rules": ["Der Regel-Hook fügt keine Regelebene hinzu."],
+          "extensions": ["Keine Erweiterung ist freigegeben."],
+          "other": ["Keine."]
+        }
+      ]
+    ],
+    "ui.inventory.hooks": [["state", "select", { "on": ["An"], "off": ["Aus"], "other": ["Nicht gelesen"] }]],
+    "ui.inventory.lead": [
+      "Was CedarLoom den Agenten auf diesem Rechner hinzufügt, aus cedarloom capabilities --json, config compare, config show --json und ext list --json."
+    ],
+    "ui.inventory.notAdded": ["Nicht hinzugefügt: ", ["error"]],
+    "ui.inventory.part": [
+      [
+        "part",
+        "select",
+        {
+          "skills": ["Skills"],
+          "hooks": ["Hooks"],
+          "rules": ["Regeln"],
+          "extensions": ["Erweiterungen"],
+          "other": [["part"]]
+        }
+      ]
+    ],
     "ui.job.status": [
       [
         "key",
@@ -1529,6 +1570,7 @@
           "actions": ["Aktionen"],
           "suggested": ["Vorschläge"],
           "repos": ["Repositories"],
+          "projects": ["Projekte"],
           "features": ["Funktionen"],
           "settings": ["Einstellungen"],
           "pulls": ["Pull Requests"],
@@ -1674,6 +1716,7 @@
         {
           "installed": ["Installiert"],
           "approved": ["Freigegeben"],
+          "inventory": ["Inventar"],
           "url": ["Über URL hinzufügen"],
           "other": [["tab"]]
         }
@@ -2148,6 +2191,13 @@
     "ui.start.started": ["Gestartet"],
     "ui.steps.empty": ["Keine offenen Schritte."],
     "ui.steps.machine": ["Dieser Rechner"],
+    "ui.steps.option": [
+      ["letter"],
+      ": ",
+      ["label"],
+      ["recommended", "select", { "yes": [" (empfohlen)"], "other": [] }]
+    ],
+    "ui.steps.options": ["Antwortoptionen für ", ["target"]],
     "ui.steps.script": [
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
     ],
@@ -2489,7 +2539,7 @@
           "queue": ["Warteschlange"],
           "tasks": ["Aufgaben"],
           "cost": ["Kosten"],
-          "flow": ["Fluss"],
+          "metrics": ["Metriken"],
           "bench": ["Bench"],
           "health": ["Systemzustand"],
           "kaizen": ["Kaizen"],

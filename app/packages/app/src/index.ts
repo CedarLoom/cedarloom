@@ -1,13 +1,17 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { printable } from '@cedarloom/core';
 import { cedarloomState, execBytesIn, execIn, readConfigFile, stateDir, storeDir } from '@cedarloom/use-cases';
+import { z } from 'zod';
 import { opener } from './opener.ts';
+import type { StartedAs } from './restart.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
 
 const openFile = (path: string): void => {
@@ -19,6 +23,39 @@ const openFile = (path: string): void => {
   });
   child.on('error', (error) => process.stderr.write(`${printable(error.message)}\n`));
   child.unref();
+};
+
+// The bin this process runs, by its real path: under npx the .bin link leads into npm's cache.
+const binPath = (): string => {
+  const bin = process.argv[1] ?? '';
+  try {
+    return realpathSync.native(bin);
+  } catch {
+    return bin;
+  }
+};
+
+const Manifest = z.object({ version: z.string() });
+
+// The version of the package the bin lies in now, which an update may have replaced; null when unreadable.
+export const installedVersion = (bin: string): string | null => {
+  try {
+    const manifest = Manifest.safeParse(JSON.parse(readFileSync(join(dirname(bin), '..', 'package.json'), 'utf8')));
+    return manifest.success ? manifest.data.version : null;
+  } catch {
+    return null;
+  }
+};
+
+const startedAs = (): StartedAs => {
+  const bin = binPath();
+  return {
+    execPath: process.execPath,
+    bin,
+    argv: process.argv.slice(2),
+    npm: process.env['npm_execpath'],
+    installed: installedVersion(bin),
+  };
 };
 
 /** What a listening server needs of its process: the signals that stop it, and the exit with a code. */
@@ -45,6 +82,34 @@ const exit = (exitCode: number): void => {
   process.exitCode = exitCode;
   process.stdout.write('', () => process.stderr.write('', () => process.exit()));
 };
+
+// Under npx the first run of a version downloads it, which can take a while on a slow network.
+const PROBE_MS = 5 * 60_000;
+const execFileText = promisify(execFile);
+
+/** Runs a program to its end and gives its stdout; null when it does not start, fails or runs past PROBE_MS. */
+export const probe: AppIo['probe'] = async (command, args) => {
+  try {
+    return (await execFileText(command, args, { timeout: PROBE_MS, encoding: 'utf8' })).stdout;
+  } catch {
+    return null;
+  }
+};
+
+/** Starts the app that follows a restart, not detached and on this terminal, so Ctrl+C reaches it; the handover goes
+ *  through a pipe, never argv or env. `end` ends this process with the child's exit code. */
+export const respawner =
+  (end: (exitCode: number) => void): AppIo['respawn'] =>
+  (command, args, input) => {
+    const child = spawn(command, args, { stdio: ['pipe', 'inherit', 'inherit'] });
+    child.on('error', (error) => {
+      process.stderr.write(`${printable(error.message)}\n`);
+      end(1);
+    });
+    child.on('exit', (code) => end(code ?? 1));
+    child.stdin.end(input);
+    return () => child.kill('SIGTERM');
+  };
 
 /** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
 export const run = (manifest: { version: string; engines: { node: string } }): void => {
@@ -82,8 +147,12 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     read: (path) => readFile(path, 'utf8'),
     config: readConfigFile,
     platform: process.platform,
-    stdout: (text) => process.stdout.write(text),
-    stderr: (text) => process.stderr.write(text),
+    stdout: (line) => process.stdout.write(line),
+    stderr: (line) => process.stderr.write(line),
+    input: () => text(process.stdin),
+    startedAs,
+    probe,
+    respawn: respawner(exit),
   };
   start(io).then(
     (started) => {

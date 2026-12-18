@@ -101,7 +101,7 @@ msgstr "Erneut versuchen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
+msgstr "{view, select, changes {Änderungen} projects {Projekte} steps {Ihre Schritte} board {Board} inbox {Eingang} home {Start} queue {Warteschlange} tasks {Aufgaben} cost {Kosten} metrics {Metriken} bench {Bench} health {Systemzustand} kaizen {Kaizen} usage {Nutzungsbericht} plugins {Plugins} settings {Einstellungen} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -402,6 +402,14 @@ msgstr "Dieser Rechner"
 #. js-lingui-explicit-id
 msgid "ui.steps.empty"
 msgstr "Keine offenen Schritte."
+
+#. js-lingui-explicit-id
+msgid "ui.steps.options"
+msgstr "Antwortoptionen für {target}"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.option"
+msgstr "{letter}: {label}{recommended, select, yes { (empfohlen)} other {}}"
 
 #. js-lingui-explicit-id
 msgid "ui.steps.script"
@@ -745,7 +753,27 @@ msgstr "Nicht freigegeben"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.tab"
-msgstr "{tab, select, installed {Installiert} approved {Freigegeben} url {Über URL hinzufügen} other {{tab}}}"
+msgstr "{tab, select, installed {Installiert} approved {Freigegeben} inventory {Inventar} url {Über URL hinzufügen} other {{tab}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.lead"
+msgstr "Was CedarLoom den Agenten auf diesem Rechner hinzufügt, aus cedarloom capabilities --json, config compare, config show --json und ext list --json."
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.part"
+msgstr "{part, select, skills {Skills} hooks {Hooks} rules {Regeln} extensions {Erweiterungen} other {{part}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.empty"
+msgstr "{part, select, skills {Kein CedarLoom-Skill ist aktiv.} hooks {Kein Agent mit CedarLoom meldet seine Hooks.} rules {Der Regel-Hook fügt keine Regelebene hinzu.} extensions {Keine Erweiterung ist freigegeben.} other {Keine.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.hooks"
+msgstr "{state, select, on {An} off {Aus} other {Nicht gelesen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.inventory.notAdded"
+msgstr "Nicht hinzugefügt: {error}"
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.installed.lead"
@@ -1664,6 +1692,18 @@ msgid "ui.cli.update"
 msgstr "CedarLoom aktualisieren"
 
 #. js-lingui-explicit-id
+msgid "ui.cli.restarting"
+msgstr "CedarLoom startet mit {version} neu. Diese Seite verbindet sich von selbst wieder."
+
+#. js-lingui-explicit-id
+msgid "ui.cli.restart-failed"
+msgstr "CedarLoom kam nicht zurück. Starten Sie es in einem Terminal mit: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.cli.restart-manual"
+msgstr "Diese App läuft aus {from} und kann sich nicht selbst mit {version} neu starten. Starten Sie diese Version in einem Terminal mit: {step}"
+
+#. js-lingui-explicit-id
 msgid "ui.cli.report"
 msgstr "Problem melden"
 
@@ -2021,7 +2061,7 @@ msgstr "Keine passenden Befehle."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {Ansicht} links {GitHub} actions {Aktionen} suggested {Vorschläge} repos {Repositories} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
+msgstr "{group, select, views {Ansicht} links {GitHub} actions {Aktionen} suggested {Vorschläge} repos {Repositories} projects {Projekte} features {Funktionen} settings {Einstellungen} pulls {Pull Requests} issues {Issues} jobs {Jobs} keys {Einstellungsschlüssel} inbox {Eingang} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"
