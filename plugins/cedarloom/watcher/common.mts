@@ -104,7 +104,7 @@ export const ORDER = join(DIR, 'order.json');
 export const READY = join(DIR, 'ready.json');
 // ready-comments.json: per repository, each issue whose body failed the ready check and the hash of the body it got a comment on (readyComments).
 export const READY_COMMENTS = join(DIR, 'ready-comments.json');
-// limits.json: each agent at its usage limit and its reset time (ISO), before which it gets no start (limitEnd).
+// limits.json: each account (agent@id, else the whole agent) at its usage limit and its reset time (ISO), before which it gets no start (limitEnd, heldBy).
 export const LIMITS = join(DIR, 'limits.json');
 // leftover.json: the leftover runs' state (leftover.mts keptOf) and the run that runs (pollLeftover); leftover.log, the output and
 // exit status of the last run; leftover-suite.json, the suite of the last bench run: a suite's configurations on one agent.
