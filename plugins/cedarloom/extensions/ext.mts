@@ -21,9 +21,9 @@ import { escaped, sh } from '../watcher/policy.mjs';
 import { catalogStatus, DEFAULT_CATALOG, loadCatalog } from './catalog.mts';
 import { contributions, FULL_SHA, ID, isObject, manifestErrors, NAME, parseUrl, type Scheme } from './manifest.mts';
 import { escapeLines, runExtensionCommand, safeJson } from './run.mts';
-import { forgetViews, viewData } from './views.mts';
+import { forgetViews, hasKeptViews, viewData } from './views.mts';
 import { hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
-import { MAX_JSON_FILE_BYTES, readRegularJsonFile, verifyStoreDir } from './verify.mts';
+import { MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
 
 const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
@@ -32,7 +32,8 @@ const UNADVERTISED = /unadvertised object|not our ref|Server does not allow requ
 const MANIFEST_FILE = 'cedarloom-extension.json';
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const GIT_TIMEOUT_MS = 300_000;
-const LOCK_WAIT_MS = 10_000;
+// A view's run holds the store lock up to its 30 s timeout (views.mts), so a change waits that long and more.
+const LOCK_WAIT_MS = 45_000;
 
 // NO_FSCK_CFG for the source-ref fetch, whose objects are thrown away (onSourceRef); REMOTE_CFG for every other remote call.
 const NO_FSCK_CFG = [
@@ -98,7 +99,6 @@ const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn
 const storeDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'extensions');
 const recordsPath = (store: string) => join(store, 'extensions.json');
 const settingsPath = (store: string) => join(store, 'settings.json');
-const lockPath = (store: string) => join(store, 'extensions.lock');
 
 function gitStderr(error: unknown): string {
   const err = error as { stderr?: unknown; message?: unknown };
@@ -374,7 +374,7 @@ function addExtension(args: string[], rt: Runtime): void {
   mkdirSync(store, { recursive: true, mode: 0o700 });
   const fetched = fetchAndValidate(store, git, url, scheme, given, expectedId);
   try {
-    withLock(lockPath(store), () => {
+    withLock(storeLock(store), () => {
       const records = readRecords(store);
       const existsInStore = readdirSync(store).some((e) => e.toLowerCase() === fetched.id);
       if (Object.hasOwn(records, fetched.id) || existsInStore) fail(`${fetched.id} is in the store already; ext remove ${fetched.id} first`);
@@ -551,7 +551,7 @@ async function approveExtension(args: string[], rt: Runtime): Promise<void> {
     }
   }
 
-  withLock(lockPath(store), () => {
+  withLock(storeLock(store), () => {
     const records = readRecords(store);
     const cur = Object.hasOwn(records, id) ? records[id] : undefined;
     const folderPresent = readdirSync(store).some((e) => e.toLowerCase() === id);
@@ -616,7 +616,7 @@ function updateExtension(args: string[], rt: Runtime): void {
   if (!git) fail('git is in no absolute folder of PATH');
   const fetched = fetchAndValidate(store, git, parsed.url, parsed.scheme, given, id);
   try {
-    const changed = withLock(lockPath(store), () => {
+    const changed = withLock(storeLock(store), () => {
       const records = readRecords(store);
       const cur = Object.hasOwn(records, id) ? records[id] : undefined;
       if (!isObject(cur) || own(cur, 'source') !== parsed.url) {
@@ -813,11 +813,12 @@ function removeExtension(args: string[], rt: Runtime): void {
     fail(e instanceof Error ? e.message : escaped(String(e)));
   }
   if (!realStore) fail(`${id} is not in the store`);
-  withLock(lockPath(realStore), () => {
+  withLock(storeLock(realStore), () => {
     const records = readRecords(realStore);
     const hasRecord = Object.hasOwn(records, id);
     const folder = readdirSync(realStore).find((e) => e.toLowerCase() === id);
-    if (!hasRecord && !folder) fail(`${id} is not in the store`);
+    // A removal that failed while it deleted the kept view output leaves only that output, which this one deletes.
+    if (!hasRecord && !folder && !hasKeptViews(rt.env, id)) fail(`${id} is not in the store`);
     // Validate settings.json BEFORE mutating extensions.json so a corrupt or symlinked settings file leaves state intact.
     const allSettings = readAllSettings(realStore);
     const hasSettings = Object.hasOwn(allSettings, id);
@@ -859,7 +860,7 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
   }
   if (!realStore) fail(`${id} is not in the store`);
 
-  withLock(lockPath(realStore), () => {
+  withLock(storeLock(realStore), () => {
     let parsedRecords: unknown;
     try {
       parsedRecords = readRegularJsonFile(recordsPath(realStore), 'extensions.json');

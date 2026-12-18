@@ -26,8 +26,11 @@ export function gitStderr(error: unknown): string {
   return escaped(text.trim());
 }
 
-// Reads a regular JSON file without following symlinks or blocking on FIFOs, capped in size. Returns undefined on ENOENT.
-export function readRegularJsonFile(filePath: string, label: string): unknown {
+// The lock that every change to the extension store, and every run of a view, holds (extensions/ext.mts, views.mts).
+export const storeLock = (realStore: string) => join(realStore, 'extensions.lock');
+
+// Reads a regular JSON file without following symlinks or blocking on FIFOs, capped at maxBytes. Returns undefined on ENOENT.
+export function readRegularJsonFile(filePath: string, label: string, maxBytes = MAX_JSON_FILE_BYTES): unknown {
   let fd: number;
   try {
     fd = openSync(filePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
@@ -40,7 +43,7 @@ export function readRegularJsonFile(filePath: string, label: string): unknown {
   try {
     const st = fstatSync(fd);
     if (!st.isFile()) throw new Error(`${label}: must be a regular file`);
-    if (st.size > MAX_JSON_FILE_BYTES) throw new Error(`${label}: larger than ${MAX_JSON_FILE_BYTES} bytes`);
+    if (st.size > maxBytes) throw new Error(`${label}: larger than ${maxBytes} bytes`);
     const raw = readFileSync(fd, 'utf8');
     try {
       return JSON.parse(raw);
