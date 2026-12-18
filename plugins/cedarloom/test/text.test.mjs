@@ -12,6 +12,12 @@ const check = (text, template) => lint(text, template).problems;
 // The five merge risk lines a pull request needs (grade.mts).
 const MERGE = ['Alignment: low - it builds what the issue asks.', 'Impact: low - one theme file.', 'Verification: low - the theme test covers it.', 'Door: two-way - a revert undoes it.', 'Error detection: low - the theme test fails on a wrong color.'];
 
+test('check reports an outside-host image embed in a body, not an attachment image or one in code', () => {
+  assert.deepEqual(check('A chart: ![c](https://example.com/c.png)'), ['an image embed from an outside host: ![c](https://example.com/c.png) (make it a link)']);
+  assert.deepEqual(check('| a |\n| - |\n| <img src="https://example.com/a.png"> |'), ['an image embed from an outside host: <img src="https://example.com/a.png"> (make it a link)']);
+  assert.deepEqual(check('![s](https://github.com/user-attachments/assets/1) and `![c](https://example.com/c.png)`'), []);
+});
+
 test('fill writes a comment with only the parts given, and the agent line when asked', () => {
   assert.deepEqual(fill('comment', { summary: 'The fix landed.', points: ['The retry now covers empty bodies.'], next: 'The owner reruns the refresh.' }), {
     text: 'The fix landed.\n\n- The retry now covers empty bodies.\n\n**Next:** The owner reruns the refresh.\n',
