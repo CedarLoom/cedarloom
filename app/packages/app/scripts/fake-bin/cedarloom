@@ -131,14 +131,15 @@ const isConfigSet =
   args[0] === 'config' &&
   args[1] === 'set' &&
   ((args[2] === '--scope' && args.length === 6) || args.length === 4);
-// triggers enable|disable <name> --scope <scope> --json and test|run <name> --json.
+// triggers enable|disable|remove <name> --scope <scope> --json and test|run <name> --json.
 const isTriggerToggle =
   args.length === 6 &&
   args[0] === 'triggers' &&
-  (args[1] === 'enable' || args[1] === 'disable') &&
+  (args[1] === 'enable' || args[1] === 'disable' || args[1] === 'remove') &&
   args[3] === '--scope' &&
   args[5] === '--json';
 const triggerToggle = () => {
+  if (args[1] === 'remove') return JSON.stringify({ name: args[2], scope: args[4], removed: true });
   const enable = args[1] === 'enable';
   return JSON.stringify({ name: args[2], scope: args[4], enabled: enable, effective: enable });
 };

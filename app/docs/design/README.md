@@ -1,6 +1,6 @@
 # UI design
 
-[app.html](app.html) is the reference design of the web UI in `packages/ui`. Open it in a browser from a clone: it uses the fonts in `brand/fonts` at the repository root. Its data is synthetic and embedded in the page.
+[app.html](app.html) is the reference design of the web UI in `packages/ui`. Open it in a browser from a clone: after `pnpm install` it uses the fonts of `@cedarloom/brand`, which `packages/ui` installs. Its data is synthetic and embedded in the page.
 
 ## Views
 

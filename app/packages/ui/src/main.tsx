@@ -26,6 +26,7 @@ import '@mantine/core/styles/Drawer.css';
 import '@mantine/core/styles/Modal.css';
 import '@mantine/core/styles/Kbd.css';
 import '@mantine/core/styles/List.css';
+import '@mantine/core/styles/Menu.css';
 import '@mantine/core/styles/Pill.css';
 import '@mantine/core/styles/PillsInput.css';
 import '@mantine/core/styles/Radio.css';
@@ -58,7 +59,7 @@ import { restoreScope } from './repo-scope.tsx';
 import { openSession } from './session.ts';
 import { routerFor } from './views.tsx';
 
-// The accent from brand/tokens.css, mixed toward white (0 to 5) and black (7 to 9) around shade 6, the shade that fills use.
+// The accent from the brand tokens, mixed toward white (0 to 5) and black (7 to 9) around shade 6, the shade that fills use.
 const accent = (share: number, end: 'white' | 'black'): string =>
   `color-mix(in srgb, var(--cl-accent) ${share}%, ${end})`;
 // Mantine's surface, text, link and control colors take the brand tokens in both schemes.

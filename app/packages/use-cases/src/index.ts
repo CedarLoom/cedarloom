@@ -21,6 +21,7 @@ export {
   extensionInstallUrl,
   extensionList,
   extensionRemove,
+  extensionRunStart,
   extensionSettingSet,
   extensionUpdate,
   inventory,
@@ -67,7 +68,16 @@ export {
 } from './cedarloom.ts';
 export { changeRoots, rootOf, watchedClone } from './change-roots.ts';
 export { type ArtifactType } from './artifact-type.ts';
-export { type Exec, type ExecBytes, type Executed, execBytesIn, execIn } from './command-runner.ts';
+export {
+  type Exec,
+  type ExecBytes,
+  type Executed,
+  execBytesIn,
+  execIn,
+  type Spawn,
+  spawnIn,
+} from './command-runner.ts';
+export { extensionRuns } from './extension-run.ts';
 export { readConfigFile } from './config-file.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';
 export { resolvedStoreDir, stateDir, storeDir } from './state-dir.ts';
@@ -83,6 +93,14 @@ export { changeDiff } from './change-diff.ts';
 export { cedarloomState } from './cedarloom-state.ts';
 export { recover } from './recover.ts';
 export { previewUndo, undo } from './undo.ts';
-export { triggerDisable, triggerEnable, triggerPut, triggerRun, triggersList, triggerTest } from './triggers.ts';
+export {
+  triggerDisable,
+  triggerEnable,
+  triggerPut,
+  triggerRemove,
+  triggerRun,
+  triggersList,
+  triggerTest,
+} from './triggers.ts';
 export { type WatcherEvent, watchWatcher } from './watcher-events.ts';
 export { flowCatalog, flowList, flowPreview, flowSave, flowShow, flowValidate } from './flows.ts';

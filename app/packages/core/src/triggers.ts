@@ -37,10 +37,12 @@ const TriggerFilterInput = z.strictObject({
   branches: z.array(FilterEntry).min(1).max(50).optional(),
 });
 
-// One merged declarative flow trigger row printed by `cedarloom triggers list --json`.
+// One merged declarative flow trigger row printed by `cedarloom triggers list --json`: layer is the last layer that sets it, default
+// for a default trigger no layer changed; builtin marks the default triggers (ready and shape).
 const TriggerRow = z.object({
   name: TriggerName,
-  layer: TriggerLayer,
+  layer: z.enum(['default', ...TriggerLayer.options]),
+  builtin: z.boolean(),
   enabled: z.boolean(),
   supported: z.boolean(),
   unsupportedReason: z.string().nullable(),
@@ -79,6 +81,14 @@ export const TriggerDisabled = z.object({
 });
 export type TriggerDisabled = z.infer<typeof TriggerDisabled>;
 
+/** `cedarloom triggers remove <name> --json`. */
+export const TriggerRemoved = z.object({
+  name: TriggerName,
+  scope: TriggerLayer,
+  removed: z.literal(true),
+});
+export type TriggerRemoved = z.infer<typeof TriggerRemoved>;
+
 /** `cedarloom triggers test <name> --json`. */
 export const TriggerTestResult = z.object({
   name: TriggerName,
@@ -108,7 +118,7 @@ export const TriggerRunResult = z.object({
 });
 export type TriggerRunResult = z.infer<typeof TriggerRunResult>;
 
-/** Request body for `POST /api/triggers/:name/enable` and `/disable`. */
+/** Request body for `POST /api/triggers/:name/enable`, `/disable` and `/remove`. */
 export const TriggerToggleBody = z.strictObject({
   scope: ConfigScope,
 });
@@ -126,6 +136,12 @@ export const TriggerPutBody = z.union([
     filter: TriggerFilterInput.optional(),
     activeHours: ActiveHours.optional(),
     maxRunsPerWindow: RunWindow.optional(),
+  }),
+  // A default trigger's override at user or local scope: its switch and hours alone (plugins/cedarloom/core/triggers.mts).
+  z.strictObject({
+    scope: z.enum(['user', 'local']),
+    enabled: z.boolean(),
+    activeHours: ActiveHours.optional(),
   }),
   z
     .strictObject({

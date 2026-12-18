@@ -1,14 +1,33 @@
-import { type KeyboardEvent, type PointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import '@xyflow/react/dist/style.css';
+import { Menu } from '@mantine/core';
+import {
+  Background,
+  type Edge,
+  type EdgeChangeset,
+  type FinalConnectionState,
+  getNodesBounds,
+  getViewportForBounds,
+  MarkerType,
+  MiniMap,
+  type NodeChangeset,
+  ReactFlow,
+  type ReactFlowInstance,
+  type Viewport,
+  type XYPosition,
+} from '@xyflow/react';
+import { type DragEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { ADD_HANDLE, SIDE_HANDLE, StepCard, type StepCardNode } from './flow-card.tsx';
+import type { DraftCheck } from './flow-check.ts';
+import { ControlBar, FIT, type HistoryControls, PALETTE_TYPE } from './flow-controls.tsx';
 import {
   activeRunPaths,
   checksForStep,
   type FlowCheck,
   type FlowRun,
   type FlowStep,
-  type LayoutEdge,
-  type LayoutNode,
+  freeOutcomes,
   layoutFlow,
-  stepField,
+  type PlacedEdge,
 } from './flow-layout.ts';
 import { text } from './message.ts';
 
@@ -19,609 +38,392 @@ interface DiagramProps {
   selectedId: string | undefined;
   checks: readonly FlowCheck[];
   runsMap: ReadonlyMap<string, FlowRun[]>;
-  readOnly?: boolean;
-  onSelect: (stepId: string) => void;
-  onReorderStep?: (stepId: string, targetId: string | null) => void;
-  onShiftStep?: (stepId: string, delta: -1 | 1, columnIds: readonly string[]) => void;
-  onConnect?: (fromId: string, toId: string) => void;
-  onDisconnect?: ((fromId: string, outcome: string) => void) | undefined;
-}
-
-interface DragState {
-  id: string;
-  startX: number;
-  startY: number;
-  dx: number;
-  dy: number;
-}
-
-interface NodeViewProps {
-  node: LayoutNode;
-  selected: boolean;
-  active: boolean;
-  animated: boolean;
-  runCount: number;
-  stepChecks: readonly FlowCheck[];
   readOnly: boolean;
-  connecting: boolean;
-  dropTarget: boolean;
-  dragOffset: { dx: number; dy: number } | null;
-  onActivateNode: (stepId: string) => void;
-  onKeyDownNode: (event: KeyboardEvent<SVGGElement>, step: FlowStep) => void;
-  onPointerDownNode: (event: PointerEvent<SVGGElement>, stepId: string) => void;
-  onStartConnect: (stepId: string) => void;
+  moved: Readonly<Record<string, XYPosition>>;
+  onMove: (stepId: string, position: XYPosition) => void;
+  invalidStep: string | undefined;
+  check: DraftCheck;
+  history: HistoryControls;
+  onResetLayout: () => void;
+  onSelect: (stepId: string | undefined) => void;
+  onRename: (stepId: string) => void;
+  onConnect: (fromId: string, outcome: string, toId: string) => void;
+  onDelete: (stepIds: readonly string[], transitions: readonly { from: string; outcome: string }[]) => void;
+  onAddStep: (kind: string, position: XYPosition) => void;
 }
 
-const stepShortcuts = (readOnly: boolean, canConnect: boolean): string | undefined => {
-  if (readOnly) return undefined;
-  return canConnect ? 'c Alt+ArrowUp Alt+ArrowDown' : 'Alt+ArrowUp Alt+ArrowDown';
-};
-const DRAG_THRESHOLD = 6;
-const badgeFill = (attached: boolean): string => (attached ? 'var(--cl-accent)' : 'var(--mantine-color-dimmed)');
+interface Picking {
+  from: string;
+  to: string;
+  x: number;
+  y: number;
+}
 
-const useReducedMotion = (): boolean => {
-  const query = '(prefers-reduced-motion: reduce)';
-  const read = (): boolean =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
-  const [reduced, setReduced] = useState(read);
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const media = window.matchMedia(query);
-    setReduced(media.matches);
-    const onChange = (event: MediaQueryListEvent): void => setReduced(event.matches);
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, []);
-  return reduced;
-};
+const NODE_TYPES = { step: StepCard };
+const READABLE_ZOOM = 0.7;
+const EDGE_INSET = 24;
+// Below the control bar and the palette.
+const TOP_INSET = 120;
+// Where a step added beside the selected one goes: below it, this far.
+const BESIDE_GAP = 28;
 
-const subtitleOf = (node: LayoutNode): string => {
-  if (node.laneKind === 'branch') return text('ui.flows.canvas.branch-steps', { count: node.branchCount ?? 0 });
-  if (node.laneKind === 'target') return node.targetSubtitle ?? '';
-  const { step } = node;
-  const sub =
-    stepField(step, 'skill') ??
-    stepField(step, 'scriptId') ??
-    stepField(step, 'gateKind') ??
-    stepField(step, 'outcome') ??
-    step.writeAccess;
-  return sub === '' ? step.kind : `${step.kind} · ${sub}`;
-};
+const ariaLabels = () => ({
+  'node.a11yDescription.default': text('ui.flows.canvas.a11y-node'),
+  'node.a11yDescription.keyboardDisabled': text('ui.flows.canvas.a11y-node-static'),
+  'node.a11yDescription.ariaLiveMessage': ({ x, y }: { x: number; y: number }) =>
+    text('ui.flows.canvas.a11y-moved', { x: Math.round(x), y: Math.round(y) }),
+  'edge.a11yDescription.default': text('ui.flows.canvas.a11y-edge'),
+  'minimap.ariaLabel': text('ui.flows.canvas.minimap'),
+});
 
-const NodeBadges = ({
-  width,
-  height,
-  runCount,
-  stepChecks,
-}: {
-  width: number;
-  height: number;
-  runCount: number;
-  stepChecks: readonly FlowCheck[];
-}): ReactNode => (
-  <>
-    {runCount > 0 && (
-      <g transform={`translate(${width - 34}, 10)`}>
-        <rect width={24} height={18} rx={9} fill="var(--cl-accent)" />
-        <text x={12} y={13} textAnchor="middle" fill="#fff" fontSize={10} fontWeight={600}>
-          {runCount}
-        </text>
-      </g>
-    )}
-    {stepChecks.length > 0 && (
-      <g transform={`translate(12, ${height - 18})`}>
-        <circle cx={4} cy={6} r={3.5} fill={badgeFill(stepChecks.some((c) => c.attached))} />
-        <text x={12} y={10} className="flows-edge-label">
-          {text('ui.flows.checks-count', { count: stepChecks.length })}
-        </text>
-      </g>
-    )}
-  </>
-);
-
-const PortHandle = ({
-  stepId,
-  width,
-  height,
-  active,
-  onStart,
-}: {
-  stepId: string;
-  width: number;
-  height: number;
-  active: boolean;
-  onStart: (stepId: string) => void;
-}): ReactNode => (
-  <circle
-    className="flows-port"
-    data-port={stepId}
-    data-connecting={String(active)}
-    cx={width}
-    cy={height / 2}
-    r={6}
-    tabIndex={-1}
-    aria-hidden="true"
-    onPointerDown={(e) => e.stopPropagation()}
-    onClick={(e) => {
-      e.stopPropagation();
-      onStart(stepId);
-    }}
-  />
-);
-
-const LaneNode = ({ node }: { node: LayoutNode }): ReactNode => (
-  <g
-    className="flows-node flows-node-lane"
-    data-kind={node.laneKind ?? node.step.kind}
-    data-parent={node.parentId}
-    data-virtual="true"
-    transform={`translate(${node.x},${node.y})`}
-  >
-    <rect className="flows-node-box" width={node.width} height={node.height} rx={6} ry={6} />
-    <text className="flows-node-title" x={12} y={22}>
-      {node.laneTitle ?? node.step.id}
-    </text>
-    <text className="flows-node-meta" x={12} y={39}>
-      {subtitleOf(node)}
-    </text>
-  </g>
-);
-
-const isPastDrag = (offset: { dx: number; dy: number } | null): boolean =>
-  offset !== null && Math.hypot(offset.dx, offset.dy) >= DRAG_THRESHOLD;
-
-const stepLabel = (step: FlowStep, runCount: number, checks: number): string =>
-  text('ui.flows.node-label', { id: step.id, kind: step.kind, runs: runCount, checks });
-
-const StepNode = (p: NodeViewProps): ReactNode => {
-  const { node, selected, active, animated, runCount, stepChecks, readOnly, dragOffset } = p;
-  const { step, x, y, width, height } = node;
-  const canConnect = !readOnly && step.kind !== 'terminal';
-  return (
-    <g
-      className="flows-node"
-      data-step-id={step.id}
-      data-kind={step.kind}
-      data-editable={String(!readOnly)}
-      data-selected={String(selected)}
-      data-active={String(active)}
-      data-animated={String(animated)}
-      data-dragging={String(isPastDrag(dragOffset))}
-      data-drop-target={String(p.dropTarget)}
-      data-connecting={String(p.connecting)}
-      transform={`translate(${x + (dragOffset?.dx ?? 0)},${y + (dragOffset?.dy ?? 0)})`}
-      role="button"
-      tabIndex={0}
-      aria-label={stepLabel(step, runCount, stepChecks.length)}
-      aria-pressed={selected}
-      aria-keyshortcuts={stepShortcuts(readOnly, canConnect)}
-      onClick={(e) => {
-        e.stopPropagation();
-        p.onActivateNode(step.id);
-      }}
-      onKeyDown={(event) => p.onKeyDownNode(event, step)}
-      onPointerDown={(event) => p.onPointerDownNode(event, step.id)}
-    >
-      <rect className="flows-node-box" width={width} height={height} rx={8} ry={8} />
-      <text className="flows-node-title" x={12} y={24}>
-        {step.id}
-      </text>
-      <text className="flows-node-meta" x={12} y={42}>
-        {subtitleOf(node)}
-      </text>
-      <NodeBadges width={width} height={height} runCount={runCount} stepChecks={stepChecks} />
-      {canConnect && (
-        <PortHandle stepId={step.id} width={width} height={height} active={p.connecting} onStart={p.onStartConnect} />
-      )}
-    </g>
-  );
-};
-
-const DISCONNECT_KEYS = new Set(['Delete', 'Backspace', 'Enter', ' ']);
-
-const edgeInteractiveProps = (edge: LayoutEdge, interactive: boolean, trigger: () => void) => {
-  if (!interactive) return { className: 'flows-edge-group' };
-  return {
-    className: 'flows-edge-group flows-edge-btn',
-    role: 'button' as const,
-    tabIndex: 0,
-    'aria-label': text('ui.flows.canvas.disconnect', {
-      label: edge.label,
-      from: edge.sourceFrom ?? edge.from,
-      to: edge.to,
-    }),
-    onClick: (e: { stopPropagation: () => void }) => {
-      e.stopPropagation();
-      trigger();
-    },
-    onKeyDown: (e: KeyboardEvent<SVGGElement>) => {
-      if (!DISCONNECT_KEYS.has(e.key)) return;
-      e.preventDefault();
-      trigger();
-    },
-  };
-};
-
-const EdgeItem = ({
-  edge,
-  active,
-  animated,
-  editable,
-  onDisconnect,
-}: {
-  edge: LayoutEdge;
-  active: boolean;
-  animated: boolean;
-  editable: boolean;
-  onDisconnect: ((fromId: string, outcome: string) => void) | undefined;
-}): ReactNode => {
-  const owner = edge.sourceFrom ?? edge.from;
-  const interactive = editable && (!edge.virtual || edge.sourceFrom !== undefined) && edge.label !== '';
-  const bind = edgeInteractiveProps(edge, interactive, () => onDisconnect?.(owner, edge.label));
-  return (
-    <g {...bind} data-edge-id={edge.id} data-virtual={String(edge.virtual === true)}>
-      {interactive && <path className="flows-edge-hit" d={edge.path} />}
-      <path
-        className="flows-edge"
-        data-back={String(edge.back)}
-        data-active={String(active)}
-        data-animated={String(animated)}
-        d={edge.path}
-        markerEnd="url(#flows-arrow)"
-      />
-      {edge.label !== '' && (
-        <text className="flows-edge-label" x={edge.labelX} y={edge.labelY} textAnchor="middle">
-          {edge.label}
-        </text>
-      )}
-    </g>
-  );
-};
-
-const inBox = (node: LayoutNode, cx: number, cy: number): boolean =>
-  cx >= node.x && cx <= node.x + node.width && cy >= node.y && cy <= node.y + node.height;
-
-const belowNode = (node: LayoutNode | undefined, dragId: string, cx: number, cy: number): boolean =>
-  node !== undefined &&
-  node.step.id !== dragId &&
-  cx >= node.x &&
-  cx <= node.x + node.width &&
-  cy > node.y + node.height;
-
-const anchorForHit = (col: readonly LayoutNode[], hitIndex: number, dy: number): string | null => {
-  const hit = col[hitIndex];
-  if (hit === undefined) return null;
-  return dy > 0 ? (col[hitIndex + 1]?.step.id ?? null) : hit.step.id;
-};
-
-/** Finds the same-column drop target and `reorderStep` insertion anchor for a dragged step once past the drag threshold. */
-export const findDropTarget = (
-  nodes: readonly LayoutNode[],
-  drag: DragState | null,
-): { highlightId: string; beforeId: string | null } | null => {
-  if (drag === null || !isPastDrag(drag)) return null;
-  const src = nodes.find((n) => !n.virtual && n.step.id === drag.id);
-  if (src === undefined) return null;
-  const col = nodes.filter((n) => !n.virtual && n.rank === src.rank);
-  const cx = src.x + src.width / 2 + drag.dx;
-  const cy = src.y + src.height / 2 + drag.dy;
-  const hitIndex = col.findIndex((n) => n.step.id !== drag.id && inBox(n, cx, cy));
-  const hit = col[hitIndex];
-  if (hit !== undefined) return { highlightId: hit.step.id, beforeId: anchorForHit(col, hitIndex, drag.dy) };
-  const last = col.at(-1);
-  return belowNode(last, drag.id, cx, cy) && last !== undefined ? { highlightId: last.step.id, beforeId: null } : null;
-};
-
-const isVirtualEdgeActive = (
-  edge: LayoutEdge,
-  traversedSteps: ReadonlySet<string>,
-  parentByLane: ReadonlyMap<string, string>,
-): boolean => {
-  if (parentByLane.has(edge.to)) return traversedSteps.has(edge.from);
-  const parent = parentByLane.get(edge.from);
-  return parent !== undefined && traversedSteps.has(parent) && traversedSteps.has(edge.to);
-};
-
-const shiftDelta = (key: string): -1 | 1 | null => {
-  if (key === 'ArrowUp') return -1;
-  return key === 'ArrowDown' ? 1 : null;
-};
-
-type StepKeyEvent = Pick<KeyboardEvent<SVGGElement>, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'preventDefault'>;
-
-const isConnectKey = (event: StepKeyEvent, kind: string): boolean =>
-  !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'c' && kind !== 'terminal';
-
-/** Handles keyboard activation, connect (`c`), cancel (`Escape`), and reorder (`Alt+ArrowUp`/`ArrowDown`) on a step node. */
-export const handleStepKey = (
-  event: StepKeyEvent,
-  step: FlowStep,
-  readOnly: boolean,
-  actions: {
-    activate: (id: string) => void;
-    connect: (id: string) => void;
-    cancel: () => void;
-    shift: (id: string, delta: -1 | 1) => void;
-  },
-): void => {
-  if (event.key === 'Enter' || event.key === ' ') {
-    event.preventDefault();
-    return actions.activate(step.id);
-  }
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    return actions.cancel();
-  }
-  if (readOnly) return;
-  if (isConnectKey(event, step.kind)) {
-    event.preventDefault();
-    return actions.connect(step.id);
-  }
-  const delta = event.altKey ? shiftDelta(event.key) : null;
-  if (delta !== null) {
-    event.preventDefault();
-    actions.shift(step.id, delta);
-  }
-};
-
-const useCanvasDrag = (
-  readOnly: boolean,
-  nodes: readonly LayoutNode[],
-  onReorderStep?: (stepId: string, targetId: string | null) => void,
-) => {
-  const [drag, setDrag] = useState<DragState | null>(null);
-  const movedRef = useRef(false);
-  const drop = findDropTarget(nodes, drag);
-  const start = (event: PointerEvent<SVGGElement>, stepId: string): void => {
-    if (readOnly || event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    movedRef.current = false;
-    setDrag({ id: stepId, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0 });
-  };
-  const move = (event: PointerEvent<SVGSVGElement>): void => {
-    if (drag === null) return;
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    if (Math.hypot(dx, dy) >= DRAG_THRESHOLD) movedRef.current = true;
-    setDrag({ ...drag, dx, dy });
-  };
-  const end = (): void => {
-    if (drag === null) return;
-    if (drop !== null) onReorderStep?.(drag.id, drop.beforeId);
-    setDrag(null);
-  };
-  const cancel = (): void => setDrag(null);
-  const consumeMoved = (): boolean => {
-    if (!movedRef.current) return false;
-    movedRef.current = false;
-    return true;
-  };
-  return { drag, dropTarget: drop?.highlightId ?? null, start, move, end, cancel, consumeMoved };
-};
-
-const DiagramEdges = ({
-  edges,
-  traversedSteps,
-  activeEdges,
-  parentByLane,
-  reducedMotion,
-  editable,
-  onDisconnect,
-}: {
-  edges: readonly LayoutEdge[];
-  traversedSteps: ReadonlySet<string>;
-  activeEdges: ReadonlySet<string>;
-  parentByLane: ReadonlyMap<string, string>;
-  reducedMotion: boolean;
-  editable: boolean;
-  onDisconnect: ((fromId: string, outcome: string) => void) | undefined;
-}): ReactNode =>
-  edges.map((edge) => {
-    const active = edge.virtual ? isVirtualEdgeActive(edge, traversedSteps, parentByLane) : activeEdges.has(edge.id);
-    return (
-      <EdgeItem
-        key={edge.id}
-        edge={edge}
-        active={active}
-        animated={active && !reducedMotion}
-        editable={editable}
-        onDisconnect={onDisconnect}
-      />
-    );
+const toNodes = (p: DiagramProps, placed: ReturnType<typeof layoutFlow>['steps'], active: ReadonlySet<string>) =>
+  placed.map((card): StepCardNode => {
+    const id = card.step.id;
+    const stepChecks = checksForStep(p.checks, card.step);
+    const runCount = p.runsMap.get(id)?.length ?? 0;
+    return {
+      id,
+      type: 'step',
+      position: p.moved[id] ?? { x: card.x, y: card.y },
+      width: card.width,
+      height: card.height,
+      selected: id === p.selectedId,
+      deletable: !p.readOnly,
+      connectable: !p.readOnly,
+      ariaLabel: text('ui.flows.node-label', { id, kind: card.step.kind, runs: runCount, checks: stepChecks.length }),
+      data: {
+        placed: card,
+        runCount,
+        checks: stepChecks.length,
+        attached: stepChecks.some((c) => c.attached),
+        active: active.has(id),
+        entry: id === p.entry,
+        editable: !p.readOnly,
+        canAdd: !p.readOnly && freeOutcomes(card.step).length > 0,
+        invalid: id === p.invalidStep,
+      },
+    };
   });
 
-const DiagramNodes = ({
-  nodes,
-  p,
-  readOnly,
-  activeSteps,
-  reducedMotion,
-  connectingFrom,
-  drag,
-  activate,
-  toggleConnect,
-  keyActions,
+interface EdgeView {
+  focus: ReadonlySet<string>;
+  selectedEdge: string | null;
+  activeEdges: ReadonlySet<string>;
+  xOf: (id: string) => number;
+}
+
+const edgeClass = (edge: PlacedEdge, view: EdgeView): string => {
+  const back = view.xOf(edge.to) <= view.xOf(edge.from);
+  return ['flows-edge', edge.side ? 'flows-edge-side' : '', back ? 'flows-edge-back' : ''].filter(Boolean).join(' ');
+};
+
+const toEdges = (edges: readonly PlacedEdge[], view: EdgeView, editable: boolean): Edge[] =>
+  edges.map((edge) => {
+    const hidden = edge.side && !view.focus.has(edge.from) && !view.focus.has(edge.to);
+    return {
+      id: edge.id,
+      source: edge.from,
+      sourceHandle: edge.outcome,
+      target: edge.to,
+      targetHandle: edge.side ? SIDE_HANDLE : 'in',
+      type: edge.side ? 'default' : 'smoothstep',
+      hidden,
+      selected: !hidden && edge.id === view.selectedEdge,
+      selectable: editable,
+      deletable: editable && !hidden,
+      focusable: editable && !hidden,
+      animated: view.activeEdges.has(edge.id),
+      className: edgeClass(edge, view),
+      markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14 },
+      ariaLabel: text('ui.flows.canvas.edge', { from: edge.from, outcome: edge.outcome, to: edge.to }),
+    };
+  });
+
+// The whole flow when it fits at a readable zoom; a longer flow opens at that zoom from its entry side, with the
+// selected step in view.
+const openingView = (nodes: readonly StepCardNode[], box: HTMLElement | null): Viewport => {
+  const bounds = getNodesBounds([...nodes]);
+  const { clientWidth: width, clientHeight: height } = box ?? { clientWidth: 0, clientHeight: 0 };
+  const view = getViewportForBounds(bounds, width, height, READABLE_ZOOM, FIT.maxZoom, FIT.padding);
+  if (bounds.width * view.zoom <= width && bounds.height * view.zoom <= height) return view;
+  const left = EDGE_INSET - bounds.x * view.zoom;
+  const picked = nodes.find((n) => n.selected);
+  const centered = picked ? width / 2 - (picked.position.x + (picked.width ?? 0) / 2) * view.zoom : left;
+  return { zoom: view.zoom, x: Math.min(left, centered), y: TOP_INSET - bounds.y * view.zoom };
+};
+
+const OutcomeMenu = ({
+  picking,
+  steps,
+  onConnect,
+  onClose,
 }: {
-  nodes: readonly LayoutNode[];
-  p: DiagramProps;
-  readOnly: boolean;
-  activeSteps: ReadonlySet<string>;
-  reducedMotion: boolean;
-  connectingFrom: string | null;
-  drag: ReturnType<typeof useCanvasDrag>;
-  activate: (id: string) => void;
-  toggleConnect: (id: string) => void;
-  keyActions: Parameters<typeof handleStepKey>[3];
-}): ReactNode =>
-  nodes.map((node) =>
-    node.virtual ? (
-      <LaneNode key={node.step.id} node={node} />
-    ) : (
-      <StepNode
-        key={node.step.id}
-        node={node}
-        selected={node.step.id === p.selectedId}
-        active={activeSteps.has(node.step.id)}
-        animated={activeSteps.has(node.step.id) && !reducedMotion}
-        runCount={p.runsMap.get(node.step.id)?.length ?? 0}
-        stepChecks={checksForStep(p.checks, node.step)}
-        readOnly={readOnly}
-        connecting={connectingFrom === node.step.id}
-        dropTarget={drag.dropTarget === node.step.id}
-        dragOffset={drag.drag?.id === node.step.id ? { dx: drag.drag.dx, dy: drag.drag.dy } : null}
-        onActivateNode={activate}
-        onKeyDownNode={(e, step) => handleStepKey(e, step, readOnly, keyActions)}
-        onPointerDownNode={drag.start}
-        onStartConnect={toggleConnect}
-      />
-    ),
+  picking: Picking;
+  steps: readonly FlowStep[];
+  onConnect: DiagramProps['onConnect'];
+  onClose: () => void;
+}): ReactNode => {
+  const source = steps.find((s) => s.id === picking.from);
+  return (
+    <Menu opened onChange={(opened) => !opened && onClose()} position="bottom-start" withinPortal>
+      <Menu.Target>
+        <span className="flows-menu-anchor" style={{ left: picking.x, top: picking.y }} />
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>{text('ui.flows.canvas.pick-outcome', { from: picking.from, to: picking.to })}</Menu.Label>
+        {(source === undefined ? [] : freeOutcomes(source)).map((outcome) => (
+          <Menu.Item
+            key={outcome}
+            onClick={() => {
+              onConnect(picking.from, outcome, picking.to);
+              onClose();
+            }}
+          >
+            {outcome}
+          </Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
   );
+};
 
-const ArrowDefs = (): ReactNode => (
-  <defs>
-    <marker
-      id="flows-arrow"
-      viewBox="0 0 10 10"
-      refX={9}
-      refY={5}
-      markerWidth={6}
-      markerHeight={6}
-      orient="auto-start-reverse"
-    >
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--mantine-color-dimmed)" />
-    </marker>
-  </defs>
-);
+const pointerOf = (event: MouseEvent | TouchEvent): { clientX: number; clientY: number } =>
+  'changedTouches' in event ? (event.changedTouches[0] ?? { clientX: 0, clientY: 0 }) : event;
 
-const useDiagramController = (p: DiagramProps, readOnly: boolean, nodes: readonly LayoutNode[]) => {
-  const [connectingFrom, setConnectingFrom] = useState<string | null>(null);
-  const drag = useCanvasDrag(readOnly, nodes, p.onReorderStep);
-  useEffect(() => {
-    setConnectingFrom(null);
-  }, [readOnly, p.entry, p.steps]);
-  const activate = (stepId: string): void => {
-    if (drag.consumeMoved()) return;
-    if (!readOnly && connectingFrom !== null) {
-      if (connectingFrom !== stepId) p.onConnect?.(connectingFrom, stepId);
-      setConnectingFrom(null);
-      return;
+// The finished connection a drag made, from an outcome handle to another step.
+const linkOf = (state: FinalConnectionState): { from: string; outcome: string; to: string } | null => {
+  const outcome = state.fromHandle?.id;
+  if (state.isValid !== true || state.fromHandle?.type !== 'source' || state.fromNode === null || state.toNode === null)
+    return null;
+  if (!outcome) return null;
+  return { from: state.fromNode.id, outcome, to: state.toNode.id };
+};
+
+// Where a step added from the palette goes: under the pointer that dropped it, else below the selected step, else in
+// the middle of the canvas.
+type Point = { clientX: number; clientY: number };
+
+const middleOf = (box: HTMLElement | null): Point => {
+  const rect = box?.getBoundingClientRect();
+  return rect === undefined
+    ? { clientX: 0, clientY: 0 }
+    : { clientX: rect.left + rect.width / 2, clientY: rect.top + TOP_INSET * 2 };
+};
+
+const placeOf = (
+  flow: ReactFlowInstance<StepCardNode> | null,
+  box: HTMLElement | null,
+  nodes: readonly StepCardNode[],
+  point: Point | null,
+): XYPosition => {
+  const picked = point === null ? nodes.find((n) => n.selected) : undefined;
+  if (picked !== undefined) return { x: picked.position.x, y: picked.position.y + (picked.height ?? 0) + BESIDE_GAP };
+  const at = point ?? middleOf(box);
+  return flow === null ? { x: 0, y: 0 } : flow.screenToFlowPosition({ x: at.clientX, y: at.clientY });
+};
+
+// One change for all a Delete removes, so a step and its transitions go together.
+const deleteHandler =
+  (p: DiagramProps, edges: readonly PlacedEdge[], clearEdge: (ids: ReadonlySet<string>) => void) =>
+  ({ nodes, edges: removed }: { nodes: readonly { id: string }[]; edges: readonly { id: string }[] }): void => {
+    const ids = new Set(removed.map((e) => e.id));
+    clearEdge(ids);
+    const transitions = edges.filter((e) => ids.has(e.id)).map((e) => ({ from: e.from, outcome: e.outcome }));
+    p.onDelete(
+      nodes.map((n) => n.id),
+      transitions,
+    );
+  };
+
+// How long a selected edge may take to be drawn again before its focus is given up.
+const REFOCUS_MS = 2000;
+
+// React Flow draws the edges again after one is selected, which drops the keyboard focus; once the selected edge is
+// drawn again, this gives the focus back to it.
+const refocusEdge = (box: HTMLElement | null, id: string): void => {
+  if (box === null) return;
+  const selector = `.react-flow__edge[data-id="${CSS.escape(id)}"]`;
+  const drawn = box.querySelector(selector);
+  const observer = new MutationObserver(() => {
+    const edge = box.querySelector(selector);
+    if (!(edge instanceof SVGElement) || edge === drawn) return;
+    observer.disconnect();
+    if (document.activeElement === document.body) edge.focus();
+  });
+  observer.observe(box, { childList: true, subtree: true });
+  setTimeout(() => observer.disconnect(), REFOCUS_MS);
+};
+
+const useCanvasEvents = (p: DiagramProps, edges: readonly PlacedEdge[]) => {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const flowRef = useRef<ReactFlowInstance<StepCardNode> | null>(null);
+  useDeleteKey(flowRef, !p.readOnly);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [selectedEdge, setSelectedEdge] = useState<string | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const onNodesChange = (changes: NodeChangeset<StepCardNode>): void => {
+    for (const change of changes) {
+      if (change.type === 'position' && change.position !== undefined) p.onMove(change.id, change.position);
+      if (change.type === 'select' && change.selected) p.onSelect(change.id);
     }
-    p.onSelect(stepId);
   };
-  const toggleConnect = (stepId: string): void => setConnectingFrom((prev) => (prev === stepId ? null : stepId));
-  const cancel = (): void => setConnectingFrom(null);
-  const shift = (id: string, delta: -1 | 1): void => {
-    const rank = nodes.find((n) => !n.virtual && n.step.id === id)?.rank;
-    if (rank === undefined) return;
-    const columnIds = nodes.filter((n) => !n.virtual && n.rank === rank).map((n) => n.step.id);
-    p.onShiftStep?.(id, delta, columnIds);
+  const onEdgesChange = (changes: EdgeChangeset): void => {
+    for (const change of changes) {
+      if (change.type !== 'select') continue;
+      if (change.selected) {
+        setSelectedEdge(change.id);
+        refocusEdge(wrapRef.current, change.id);
+      } else setSelectedEdge((prev) => (prev === change.id ? null : prev));
+    }
   };
-  const disconnect = (fromId: string, outcome: string): void => {
-    if (connectingFrom !== null) return cancel();
-    p.onDisconnect?.(fromId, outcome);
+  const onDelete = deleteHandler(p, edges, (ids) =>
+    setSelectedEdge((prev) => (prev !== null && ids.has(prev) ? null : prev)),
+  );
+  const onConnectEnd = (event: MouseEvent | TouchEvent, state: FinalConnectionState): void => {
+    const link = linkOf(state);
+    if (link === null) return;
+    if (link.outcome !== ADD_HANDLE) return p.onConnect(link.from, link.outcome, link.to);
+    const box = wrapRef.current?.getBoundingClientRect();
+    const { clientX, clientY } = pointerOf(event);
+    setPicking({ from: link.from, to: link.to, x: clientX - (box?.left ?? 0), y: clientY - (box?.top ?? 0) });
   };
   return {
-    connectingFrom,
-    drag,
-    activate,
-    toggleConnect,
-    cancel,
-    disconnect,
-    keyActions: { activate, connect: toggleConnect, cancel, shift },
+    wrapRef,
+    flowRef,
+    hovered,
+    setHovered,
+    selectedEdge,
+    picking,
+    setPicking,
+    onNodesChange,
+    onEdgesChange,
+    onDelete,
+    onConnectEnd,
   };
 };
 
-const GroupRects = ({ groups }: { groups: ReturnType<typeof layoutFlow>['groups'] }): ReactNode =>
-  groups.map((g) => (
-    <rect
-      key={g.id}
-      className="flows-lane-group"
-      role="img"
-      data-group-parent={g.parentId}
-      aria-label={text('ui.flows.canvas.lane-group', { id: g.parentId })}
-      x={g.x}
-      y={g.y}
-      width={g.width}
-      height={g.height}
-      rx={10}
-      ry={10}
-    />
-  ));
-
-const DiagramContent = ({
-  p,
-  readOnly,
-  reducedMotion,
-  ctrl,
-  layout,
-}: {
-  p: DiagramProps;
-  readOnly: boolean;
-  reducedMotion: boolean;
-  ctrl: ReturnType<typeof useDiagramController>;
-  layout: ReturnType<typeof layoutFlow>;
-}): ReactNode => {
-  const { activeSteps, traversedSteps, activeEdges } = activeRunPaths(p.steps, p.entry, p.runsMap);
-  const parentByLane = new Map(
-    layout.nodes.filter((n) => n.parentId !== undefined).map((n) => [n.step.id, n.parentId ?? '']),
-  );
-  return (
-    <>
-      <ArrowDefs />
-      <GroupRects groups={layout.groups} />
-      <DiagramEdges
-        edges={layout.edges}
-        traversedSteps={traversedSteps}
-        activeEdges={activeEdges}
-        parentByLane={parentByLane}
-        reducedMotion={reducedMotion}
-        editable={!readOnly}
-        onDisconnect={ctrl.disconnect}
-      />
-      <DiagramNodes
-        nodes={layout.nodes}
-        p={p}
-        readOnly={readOnly}
-        activeSteps={activeSteps}
-        reducedMotion={reducedMotion}
-        connectingFrom={ctrl.connectingFrom}
-        drag={ctrl.drag}
-        activate={ctrl.activate}
-        toggleConnect={ctrl.toggleConnect}
-        keyActions={ctrl.keyActions}
-      />
-    </>
-  );
+// What Delete removes: the focused kind, or on the page itself (a just-selected transition is being drawn again) the
+// selected transitions, else the selected steps. Elsewhere, such as on a button, Delete removes nothing.
+const deleteKindOf = (target: EventTarget | null, flow: ReactFlowInstance<StepCardNode>): 'node' | 'edge' | null => {
+  if (target === document.body) return flow.getEdges().some((e) => e.selected) ? 'edge' : 'node';
+  if (!(target instanceof Element)) return null;
+  if (target.closest('.react-flow__edge') !== null) return 'edge';
+  return target.closest('.react-flow__node') === null ? null : 'node';
 };
 
-/** Interactive auto-layout SVG DAG diagram for a flow template, with parallel lanes, drag/keyboard editing, and live run animation. */
+// React Flow's own Delete key acts wherever the focus is, so the canvas listens itself and asks deleteKindOf.
+const useDeleteKey = (flowRef: RefObject<ReactFlowInstance<StepCardNode> | null>, editable: boolean): void =>
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      const flow = flowRef.current;
+      if (!editable || flow === null || (event.key !== 'Delete' && event.key !== 'Backspace')) return;
+      const kind = deleteKindOf(event.target, flow);
+      if (kind === null) return;
+      event.preventDefault();
+      void flow.deleteElements(
+        kind === 'edge'
+          ? { edges: flow.getEdges().filter((e) => e.selected) }
+          : { nodes: flow.getNodes().filter((n) => n.selected) },
+      );
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [flowRef, editable]);
+
+const onDragOver = (event: DragEvent): void => {
+  if (!event.dataTransfer.types.includes(PALETTE_TYPE)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+};
+
+/**
+ * The flow canvas: React Flow with a dagre layout, the main path left to right, zoom, pan, a minimap and a control bar.
+ * Side outcomes into terminal steps show as rows on their step and draw their edges while that step or its target is
+ * hovered or selected. Moved steps keep their position for the session; the flow file holds no layout. On an editable
+ * draft, steps come from the palette, outcomes connect by drag, and Delete removes the selected steps and transitions.
+ */
+// The canvas props of an editable draft: Delete, connecting outcomes, and steps added from the palette where they are
+// dropped, or with Enter below the selected step.
+const editingOf = (p: DiagramProps, ev: ReturnType<typeof useCanvasEvents>, nodes: readonly StepCardNode[]) => {
+  const addStep = (kind: string, point: Point | null): void => {
+    const at = placeOf(ev.flowRef.current, ev.wrapRef.current, nodes, point);
+    p.onAddStep(kind, { x: Math.round(at.x), y: Math.round(at.y) });
+  };
+  const onDrop = (event: DragEvent): void => {
+    const kind = event.dataTransfer.getData(PALETTE_TYPE);
+    if (kind === '') return;
+    event.preventDefault();
+    addStep(kind, event);
+  };
+  const props = p.readOnly ? {} : { nodesConnectable: true, onDragOver, onDrop };
+  return { addStep, props };
+};
+
+// The nodes and edges React Flow draws: side edges show while their step or target is hovered or selected.
+const modelOf = (p: DiagramProps, layout: ReturnType<typeof layoutFlow>, ev: ReturnType<typeof useCanvasEvents>) => {
+  const { activeSteps, activeEdges } = activeRunPaths(p.steps, p.entry, p.runsMap);
+  const nodes = toNodes(p, layout.steps, activeSteps);
+  const xOf = (id: string): number => nodes.find((n) => n.id === id)?.position.x ?? 0;
+  const focus = new Set([ev.hovered, p.selectedId].filter((id): id is string => id !== null && id !== undefined));
+  const edges = toEdges(layout.edges, { focus, selectedEdge: ev.selectedEdge, activeEdges, xOf }, !p.readOnly);
+  return { activeSteps, nodes, edges };
+};
+
+const CANVAS = {
+  deleteKeyCode: null,
+  minZoom: 0.2,
+  maxZoom: 2,
+  connectionRadius: 48,
+  attributionPosition: 'bottom-left',
+} as const;
+
 export const FlowDiagram = (p: DiagramProps): ReactNode => {
-  const readOnly = p.readOnly ?? true;
-  const layout = layoutFlow(p.steps, p.entry);
-  const reducedMotion = useReducedMotion();
-  const ctrl = useDiagramController(p, readOnly, layout.nodes);
-  const status = ctrl.connectingFrom === null ? '' : text('ui.flows.canvas.connecting', { id: ctrl.connectingFrom });
+  const layout = layoutFlow(p.steps, p.entry, !p.readOnly);
+  const ev = useCanvasEvents(p, layout.edges);
+  const { activeSteps, nodes, edges } = modelOf(p, layout, ev);
+  const editing = editingOf(p, ev, nodes);
+  const controls = (
+    <ControlBar
+      editable={!p.readOnly}
+      history={p.history}
+      check={p.check}
+      onPick={p.onSelect}
+      onAdd={(kind) => editing.addStep(kind, null)}
+      onResetLayout={p.onResetLayout}
+      opening={() => openingView(toNodes({ ...p, moved: {} }, layout.steps, activeSteps), ev.wrapRef.current)}
+    />
+  );
   return (
-    <div className="flows-canvas-wrap">
-      <svg
-        className="flows-svg"
-        width={layout.width}
-        height={layout.height}
-        viewBox={`0 0 ${layout.width} ${layout.height}`}
-        role="group"
+    <div className="flows-canvas" ref={ev.wrapRef}>
+      <ReactFlow
         aria-label={text('ui.flows.diagram-label', { name: p.name })}
-        data-reduced-motion={String(reducedMotion)}
-        data-connecting-from={ctrl.connectingFrom ?? ''}
-        onClick={ctrl.cancel}
-        onPointerMove={ctrl.drag.move}
-        onPointerUp={ctrl.drag.end}
-        onPointerCancel={ctrl.drag.cancel}
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NODE_TYPES}
+        onInit={(flow) => {
+          ev.flowRef.current = flow;
+          void flow.setViewport(openingView(nodes, ev.wrapRef.current));
+        }}
+        {...CANVAS}
+        {...editing.props}
+        isValidConnection={(c) => c.source !== c.target}
+        ariaLabelConfig={ariaLabels()}
+        onNodesChange={ev.onNodesChange}
+        onEdgesChange={ev.onEdgesChange}
+        onDelete={ev.onDelete}
+        onConnectEnd={ev.onConnectEnd}
+        onPaneClick={() => p.onSelect(undefined)}
+        onNodeDoubleClick={(_, node) => !p.readOnly && p.onRename(node.id)}
+        onNodeMouseEnter={(_, node) => ev.setHovered(node.id)}
+        onNodeMouseLeave={() => ev.setHovered(null)}
       >
-        <DiagramContent p={p} readOnly={readOnly} reducedMotion={reducedMotion} ctrl={ctrl} layout={layout} />
-      </svg>
-      <span className="flows-sr-only" role="status" aria-live="polite">
-        {status}
-      </span>
+        <Background gap={20} size={1} />
+        {controls}
+        <MiniMap pannable zoomable className="flows-minimap" nodeColor="var(--cl-ink-2)" />
+      </ReactFlow>
+      {ev.picking !== null && (
+        <OutcomeMenu picking={ev.picking} steps={p.steps} onConnect={p.onConnect} onClose={() => ev.setPicking(null)} />
+      )}
     </div>
   );
 };

@@ -2,36 +2,39 @@ import './flows.css';
 import { Anchor, Box, Button, Group, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import type { XYPosition } from '@xyflow/react';
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { Choice } from './choice.tsx';
 import { cloneQuery, configKey } from './config-clone.ts';
+import { useDraftCheck } from './flow-check.ts';
+import type { HistoryControls } from './flow-controls.tsx';
 import { FlowDiagram } from './flow-diagram.tsx';
 import {
   addStep,
-  connectStep,
   draftFromShown,
   duplicateDraft,
   type FlowCatalog,
   type FlowDraft,
   type FlowPreview,
   type FlowShowResult,
+  type FlowTemplate,
   type KnownModels,
   newDraft,
+  nextStepId,
   parseDefinitionJson,
   previewFlow,
   removeStep,
-  reorderStep,
   saveFlow,
   setTransition,
-  shiftStep,
   updateGate,
   updateMeta,
   updateStep,
 } from './flow-draft.ts';
-import { FlowInspector } from './flow-inspector.tsx';
+import { type History, historyOf, record, redo, undo } from './flow-history.ts';
+import { FlowInspector, STEP_ID_FIELD } from './flow-inspector.tsx';
 import { openGateCount, runsByStep } from './flow-layout.ts';
-import { DefinitionPanel, ExtensionChecks, NeedsYouDrawer, StepSelection, TemplateList } from './flow-panels.tsx';
+import { DefinitionPanel, ExtensionChecks, NeedsYouDrawer, TemplateList } from './flow-panels.tsx';
 import { FlowPreviewModal } from './flow-preview-modal.tsx';
 import { type Answered, dataOf, Load, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -125,14 +128,8 @@ const FlowsToolbar = (p: ToolbarProps): ReactNode => (
   </Group>
 );
 
-const nextStepId = (steps: readonly { id: string }[]): string => {
-  const used = new Set(steps.map((s) => s.id));
-  let index = steps.length + 1;
-  while (used.has(`step-${String(index)}`)) index++;
-  return `step-${String(index)}`;
-};
-
 interface WorkspaceProps {
+  client: Api;
   draft: FlowDraft;
   shown: FlowShowResult | null;
   tab: FlowsSearch['tab'];
@@ -142,8 +139,12 @@ interface WorkspaceProps {
   knownModels: KnownModels;
   clone: string | undefined;
   hasClone: boolean;
-  onPickStep: (step: string) => void;
+  history: HistoryControls;
+  onDuplicate: () => void;
+  onPickStep: (step: string | undefined) => void;
   onChange: (next: FlowDraft) => void;
+  /** The session layout key of a draft not saved yet: each new or duplicated draft keeps its own moved steps. */
+  layoutKey: string | undefined;
 }
 
 const applyJson = (
@@ -157,64 +158,161 @@ const applyJson = (
   return { ok: true, formatted: JSON.stringify(parsed.template, null, 2) };
 };
 
-const selectionPanel = (
-  p: WorkspaceProps,
-  selected: FlowDraft['template']['steps'][number] | undefined,
-  runsMap: ReadonlyMap<string, RunList['runs']>,
-): ReactNode => {
-  const checks = p.shown?.extensionChecks ?? [];
-  const resolved = selected === undefined ? undefined : p.shown?.resolvedSteps?.find((r) => r.step === selected.id);
-  const activeRuns = selected === undefined ? [] : (runsMap.get(selected.id) ?? []);
-  return (
-    <StepSelection
-      step={selected}
-      resolved={resolved}
-      resolveError={p.shown?.resolveError ?? null}
-      checks={checks}
-      runs={activeRuns}
-    />
-  );
+interface SessionLayout {
+  key: string;
+  moved: Readonly<Record<string, XYPosition>>;
+  onMove: (stepId: string, position: XYPosition) => void;
+  onReset: () => void;
+}
+
+// Moved steps keep their place while the template stays open; the flow file holds no layout.
+const useSessionLayout = (key: string): SessionLayout => {
+  const [state, setState] = useState<{ key: string; moved: Record<string, XYPosition> }>({ key, moved: {} });
+  const moved = state.key === key ? state.moved : {};
+  return {
+    key,
+    moved,
+    onMove: (stepId, position) =>
+      setState((prev) => ({ key, moved: { ...(prev.key === key ? prev.moved : {}), [stepId]: position } })),
+    onReset: () => setState({ key, moved: {} }),
+  };
+};
+
+type Mutate = (fn: (template: FlowTemplate) => FlowTemplate) => void;
+
+interface Editing {
+  mutate: Mutate;
+  check: ReturnType<typeof useDraftCheck>;
+  invalidStep: string | undefined;
+  onDelete: (stepIds: readonly string[], transitions: readonly { from: string; outcome: string }[]) => void;
+  onAddStep: (kind: string, position: XYPosition) => void;
+  onRename: (stepId: string) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+}
+
+const isTyping = (target: EventTarget): boolean =>
+  target instanceof HTMLInputElement ||
+  target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement ||
+  (target instanceof HTMLElement && target.isContentEditable);
+
+// Focuses the step id field once the panel shows the step to rename.
+const focusIdField = (): void =>
+  void requestAnimationFrame(() => {
+    const field = document.getElementById(STEP_ID_FIELD);
+    if (field instanceof HTMLInputElement) {
+      field.focus();
+      field.select();
+    }
+  });
+
+type KeyAction = 'deselect' | 'undo' | 'redo' | 'rename';
+
+const undoKeyOf = (event: KeyboardEvent): KeyAction | null => {
+  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return null;
+  return event.shiftKey ? 'redo' : 'undo';
+};
+
+// What a key pressed in the workspace does; keys typed into a field keep their own meaning.
+const keyActionOf = (event: KeyboardEvent, editable: boolean, selected: boolean): KeyAction | null => {
+  if (isTyping(event.target)) return null;
+  if (event.key === 'Escape') return 'deselect';
+  if (!editable) return null;
+  return event.key === 'F2' && selected ? 'rename' : undoKeyOf(event);
+};
+
+const useEditing = (p: WorkspaceProps, selected: string | undefined, positions: SessionLayout): Editing => {
+  const { draft, onChange, onPickStep, history } = p;
+  const check = useDraftCheck(p.client, p.clone, draft);
+  const mutate: Mutate = (fn) => {
+    const next = fn(draft.template);
+    if (next !== draft.template) onChange({ ...draft, template: next, dirty: true });
+  };
+  const actions: Record<KeyAction, () => void> = {
+    deselect: () => onPickStep(undefined),
+    undo: history.onUndo,
+    redo: history.onRedo,
+    rename: focusIdField,
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    // Keys in a menu or popover bubble here through the portal; they belong to it.
+    if (event.defaultPrevented || !(event.target instanceof Node && event.currentTarget.contains(event.target))) return;
+    const action = keyActionOf(event, !draft.readOnly, selected !== undefined);
+    if (action === null) return;
+    event.preventDefault();
+    actions[action]();
+  };
+  return {
+    mutate,
+    check,
+    invalidStep: check.state === 'invalid' ? check.step : undefined,
+    onDelete: (stepIds, transitions) => {
+      // A flow keeps at least one step.
+      const removed = stepIds.length < draft.template.steps.length ? stepIds : [];
+      mutate((t) =>
+        transitions.reduce((acc, e) => setTransition(acc, e.from, e.outcome, ''), removed.reduce(removeStep, t)),
+      );
+      if (selected !== undefined && removed.includes(selected)) onPickStep(undefined);
+    },
+    onAddStep: (kind, position) => {
+      const id = nextStepId(draft.template.steps, kind);
+      mutate((t) => addStep(t, id, kind));
+      positions.onMove(id, position);
+      onPickStep(id);
+    },
+    onRename: (stepId) => {
+      onPickStep(stepId);
+      focusIdField();
+    },
+    onKeyDown,
+  };
 };
 
 const FlowTabs = ({
   p,
   selected,
+  positions,
+  editing,
 }: {
   p: WorkspaceProps;
-  selected: FlowDraft['template']['steps'][number] | undefined;
+  selected: string | undefined;
+  positions: SessionLayout;
+  editing: Editing;
 }): ReactNode => {
   const { template, readOnly } = p.draft;
-  const runsMap = runsByStep(p.runs, p.shown?.id ?? template.id);
-  const mutate = (fn: (t: FlowDraft['template']) => FlowDraft['template']): void => {
-    const next = fn(template);
-    if (next !== template) p.onChange({ ...p.draft, template: next, dirty: true });
-  };
+  const { mutate } = editing;
   const diagram = (
     <FlowDiagram
+      key={positions.key}
       name={template.name}
       steps={template.steps}
       entry={template.entry}
-      selectedId={selected?.id}
+      selectedId={selected}
       checks={p.shown?.extensionChecks ?? []}
-      runsMap={runsMap}
+      runsMap={runsByStep(p.runs, p.shown?.id ?? template.id)}
       readOnly={readOnly}
+      moved={positions.moved}
+      invalidStep={editing.invalidStep}
+      check={editing.check}
+      history={p.history}
+      onMove={positions.onMove}
+      onResetLayout={positions.onReset}
       onSelect={p.onPickStep}
-      onReorderStep={(id, targetId) => mutate((t) => reorderStep(t, id, targetId))}
-      onShiftStep={(id, delta, columnIds) => mutate((t) => shiftStep(t, id, delta, columnIds))}
-      onConnect={(fromId, toId) => mutate((t) => connectStep(t, fromId, toId))}
-      onDisconnect={(fromId, outcome) => mutate((t) => setTransition(t, fromId, outcome, ''))}
+      onRename={editing.onRename}
+      onConnect={(fromId, outcome, toId) => mutate((t) => setTransition(t, fromId, outcome, toId))}
+      onDelete={editing.onDelete}
+      onAddStep={editing.onAddStep}
     />
   );
   const definition = (
     <DefinitionPanel template={template} readOnly={readOnly} onApply={(raw) => applyJson(p.draft, raw, p.onChange)} />
   );
-  const selection = selectionPanel(p, selected, runsMap);
   return (
     <ViewTabs
       tabs={FLOWS_TABS}
       tab={p.tab}
       name={(one) => text('ui.flows.tab', { tab: one })}
-      panels={{ diagram, definition, selection }}
+      panels={{ diagram, definition }}
     />
   );
 };
@@ -259,12 +357,50 @@ const FlowHeader = ({
   </Stack>
 );
 
-const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
+const WorkspacePanel = ({
+  p,
+  selected,
+  editing,
+}: {
+  p: WorkspaceProps;
+  selected: FlowTemplate['steps'][number] | undefined;
+  editing: Editing;
+}): ReactNode => {
   const { draft, shown, onChange, onPickStep } = p;
+  const { mutate, check } = editing;
+  const runs = runsByStep(p.runs, shown?.id ?? draft.template.id);
+  return (
+    <FlowInspector
+      draft={draft}
+      step={selected}
+      shown={shown}
+      runs={selected === undefined ? [] : (runs.get(selected.id) ?? [])}
+      catalog={p.catalog}
+      knownModels={p.knownModels}
+      hasClone={p.hasClone}
+      error={check.state === 'invalid' && check.step === selected?.id ? check.message : undefined}
+      onPick={onPickStep}
+      onDuplicate={p.onDuplicate}
+      onPatchStep={(id, patch) => {
+        mutate((t) => updateStep(t, id, patch));
+        const nextId = patch['id'];
+        if (typeof nextId === 'string' && nextId !== '' && nextId !== id) onPickStep(nextId);
+      }}
+      onSetTransition={(id, outcome, target) => mutate((t) => setTransition(t, id, outcome, target))}
+      onRemoveStep={(id) => editing.onDelete([id], [])}
+      onPatchMeta={(patch) => mutate((t) => updateMeta(t, patch))}
+      onScope={(scope) => onChange({ ...draft, scope, dirty: true })}
+      onGate={(risk, field, value) => mutate((t) => updateGate(t, risk, field, value))}
+    />
+  );
+};
+
+const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
+  const { draft, shown } = p;
   const { template } = draft;
-  const selected = template.steps.find((s) => s.id === p.stepId) ?? template.steps.find((s) => s.id === template.entry);
-  const mutate = (fn: (t: FlowDraft['template']) => FlowDraft['template']): void =>
-    onChange({ ...draft, template: fn(template), dirty: true });
+  const selected = template.steps.find((s) => s.id === p.stepId);
+  const positions = useSessionLayout(p.layoutKey ?? shown?.id ?? template.id);
+  const editing = useEditing(p, selected?.id, positions);
   return (
     <Stack gap="md">
       <FlowHeader
@@ -274,30 +410,10 @@ const FlowWorkspace = (p: WorkspaceProps): ReactNode => {
         clone={p.clone}
         checks={shown?.extensionChecks ?? []}
       />
-      <div className="flows-workspace">
-        <FlowTabs p={p} selected={selected} />
-        <FlowInspector
-          draft={draft}
-          step={selected}
-          catalog={p.catalog}
-          knownModels={p.knownModels}
-          hasClone={p.hasClone}
-          onPatchStep={(id, patch) => {
-            mutate((t) => updateStep(t, id, patch));
-            const nextId = patch['id'];
-            if (typeof nextId === 'string' && nextId !== '' && nextId !== id) onPickStep(nextId);
-          }}
-          onSetTransition={(id, outcome, target) => mutate((t) => setTransition(t, id, outcome, target))}
-          onAddStep={() => {
-            const id = nextStepId(template.steps);
-            mutate((t) => addStep(t, id));
-            onPickStep(id);
-          }}
-          onRemoveStep={(id) => mutate((t) => removeStep(t, id))}
-          onPatchMeta={(patch) => mutate((t) => updateMeta(t, patch))}
-          onScope={(scope) => onChange({ ...draft, scope, dirty: true })}
-          onGate={(risk, field, value) => mutate((t) => updateGate(t, risk, field, value))}
-        />
+      {/* Focusable by click alone, so the keys reach it after a click on the canvas background. */}
+      <div className="flows-workspace" tabIndex={-1} onKeyDown={editing.onKeyDown}>
+        <FlowTabs p={p} selected={selected?.id} positions={positions} editing={editing} />
+        <WorkspacePanel p={p} selected={selected} editing={editing} />
       </div>
     </Stack>
   );
@@ -327,6 +443,9 @@ const StaleNotice = ({ onReload }: { onReload: () => void }): ReactNode => (
 
 const FlowStage = (p: StageProps): ReactNode => {
   const shared = {
+    client: p.client,
+    history: p.history,
+    onDuplicate: p.onDuplicate,
     tab: p.tab,
     stepId: p.stepId,
     runs: p.runs,
@@ -336,6 +455,7 @@ const FlowStage = (p: StageProps): ReactNode => {
     hasClone: p.clone !== undefined,
     onPickStep: p.onPickStep,
     onChange: p.onChange,
+    layoutKey: p.layoutKey,
   };
   const draft = p.draft;
   const stale = draft !== null && draft.expect !== 'none' && p.stale;
@@ -450,16 +570,18 @@ const useSaveModal = (client: Api, clone: string | undefined, searchId: string |
 interface KeyedDraft {
   clone: string | undefined;
   templateId: string | undefined;
-  draft: FlowDraft;
+  history: History<FlowDraft>;
+  /** Set on a started (new or duplicated) draft. */
+  layoutKey?: string;
 }
 
 const matchesKey = (
   entry: KeyedDraft | null,
   clone: string | undefined,
   activeId: string | undefined,
-): FlowDraft | null => {
+): KeyedDraft | null => {
   if (entry === null || entry.clone !== clone) return null;
-  return entry.draft.expect === 'none' || entry.templateId === activeId ? entry.draft : null;
+  return entry.history.present.expect === 'none' || entry.templateId === activeId ? entry : null;
 };
 
 const isDraftStale = (draft: FlowDraft | null, matched: FlowShowResult | null): boolean =>
@@ -486,48 +608,114 @@ const matchShown = (
 ): FlowShowResult | null =>
   entry !== null && entry.clone === clone && entry.shown.id === activeId ? entry.shown : null;
 
+const historyControls = (
+  entry: KeyedDraft | null,
+  put: (next: KeyedDraft) => void,
+  onMoved: (present: FlowDraft) => void,
+): HistoryControls => {
+  const move = (step: (history: History<FlowDraft>) => History<FlowDraft>) => (): void => {
+    if (entry === null) return;
+    const history = step(entry.history);
+    put({ ...entry, history });
+    onMoved(history.present);
+  };
+  return {
+    canUndo: (entry?.history.past.length ?? 0) > 0,
+    canRedo: (entry?.history.future.length ?? 0) > 0,
+    onUndo: move(undo),
+    onRedo: move(redo),
+  };
+};
+
+const activeIdOf = (templates: FlowList['templates'], id: string | undefined): string | undefined => {
+  const valid = templates.filter((entry) => !('error' in entry));
+  return valid.some((entry) => entry.id === id) ? id : valid[0]?.id;
+};
+
+// New starts an empty draft; Duplicate copies the shown template and keeps the selected step.
+const startersOf = (
+  matched: FlowShowResult | null,
+  scope: FlowDraft['scope'],
+  step: string | undefined,
+  start: (next: FlowDraft, step?: string) => void,
+) => ({
+  onNew: () => start(newDraft(scope, text('ui.flows.edit.custom-name'))),
+  onDuplicate: () =>
+    matched !== null &&
+    start(duplicateDraft(matched, scope, text('ui.flows.edit.copy-name', { name: matched.template.name })), step),
+});
+
+// An undo or redo that takes away the selected step takes it out of the address too.
+const dropMissingStep =
+  (step: string | undefined, onUpdate: BodyProps['onUpdate']) =>
+  (present: FlowDraft): void => {
+    if (step !== undefined && !present.template.steps.some((s) => s.id === step)) onUpdate({ step: undefined });
+  };
+
+// The draft entry after one edit: the edit joins the entry's history, or starts one from the shown template.
+const edited = (
+  entry: KeyedDraft | null,
+  at: { clone: string | undefined; activeId: string | undefined; current: FlowDraft | null },
+  next: FlowDraft,
+): KeyedDraft => ({
+  ...entry,
+  clone: at.clone,
+  templateId: entry?.templateId ?? at.activeId,
+  history: record(entry?.history ?? historyOf(at.current ?? next), next),
+});
+
+// A new or duplicated draft starts its own history and its own session layout.
+const useStartDraft = (
+  clone: string | undefined,
+  putDraft: (next: KeyedDraft) => void,
+  onUpdate: BodyProps['onUpdate'],
+): ((next: FlowDraft, step?: string) => void) => {
+  const started = useRef(0);
+  return (next, step) => {
+    started.current += 1;
+    putDraft({ clone, templateId: undefined, history: historyOf(next), layoutKey: `draft-${String(started.current)}` });
+    onUpdate({ step });
+  };
+};
+
 const useFlowsBody = (props: BodyProps) => {
   const { client, search, templates, journal, onUpdate } = props;
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [keyed, setKeyed] = useState<KeyedDraft | null>(null);
   const { lastShown, onSyncDraft } = useShownSync(search.clone);
   const runs = dataOf(journal)?.runs ?? [];
-  const valid = templates.filter((entry) => !('error' in entry));
-  const activeId = valid.some((entry) => entry.id === search.id) ? search.id : valid[0]?.id;
+  const activeId = activeIdOf(templates, search.id);
   const matched = matchShown(lastShown, search.clone, activeId);
-  const draft = matchesKey(keyed, search.clone, activeId);
-  const scope = search.clone === undefined ? 'user' : 'project';
+  const entry = matchesKey(keyed, search.clone, activeId);
+  const draft = entry?.history.present ?? null;
+  const current = draft ?? (matched === null ? null : draftFromShown(matched));
   const viewRef = useRef({ clone: search.clone, searchId: search.id, draft });
   viewRef.current = { clone: search.clone, searchId: search.id, draft };
   const putDraft = (next: KeyedDraft | null, nextSearchId = viewRef.current.searchId): void => {
-    viewRef.current = { ...viewRef.current, searchId: nextSearchId, draft: next?.draft ?? null };
+    viewRef.current = { ...viewRef.current, searchId: nextSearchId, draft: next?.history.present ?? null };
     setKeyed(next);
   };
   const saver = useSaveModal(client, search.clone, search.id, (savedId, savedDraft, owner, savedSearchId) => {
-    setKeyed((prev) => (prev !== null && prev.draft === savedDraft && prev.clone === owner ? null : prev));
+    setKeyed((prev) => (prev !== null && prev.history.present === savedDraft && prev.clone === owner ? null : prev));
     const cur = viewRef.current;
     if (cur.clone === owner && cur.searchId === savedSearchId && cur.draft === savedDraft) onUpdate({ id: savedId });
   });
-  const startDraft = (next: FlowDraft): void => {
-    putDraft({ clone: search.clone, templateId: undefined, draft: next });
-    onUpdate({ step: undefined });
-  };
+  const startDraft = useStartDraft(search.clone, putDraft, onUpdate);
   return {
     drawerOpen,
     setDrawerOpen,
     draft,
-    setDraft: (next: FlowDraft): void => putDraft({ clone: search.clone, templateId: activeId, draft: next }),
+    setDraft: (next: FlowDraft): void => putDraft(edited(entry, { clone: search.clone, activeId, current }, next)),
+    history: historyControls(entry, putDraft, dropMissingStep(search.step, onUpdate)),
+    layoutKey: entry?.layoutKey,
     runs,
     activeId,
     matched,
-    current: draft ?? (matched === null ? null : draftFromShown(matched)),
+    current,
     stale: isDraftStale(draft, matched),
     saver,
     onSyncDraft,
-    onNew: () => startDraft(newDraft(scope, text('ui.flows.edit.custom-name'))),
-    onDuplicate: () =>
-      matched &&
-      startDraft(duplicateDraft(matched, scope, text('ui.flows.edit.copy-name', { name: matched.template.name }))),
+    ...startersOf(matched, search.clone === undefined ? 'user' : 'project', search.step, startDraft),
     onSelect: (next: string) => {
       putDraft(null, next);
       onUpdate({ id: next, step: undefined });
@@ -601,10 +789,13 @@ const FlowsBody = (props: BodyProps): ReactNode => {
           knownModels={knownModels}
           draft={s.draft}
           stale={s.stale}
+          history={s.history}
+          onDuplicate={s.onDuplicate}
           onSyncDraft={s.onSyncDraft}
           onReload={s.onReload}
           onChange={s.setDraft}
           onPickStep={(next) => onUpdate({ step: next })}
+          layoutKey={s.layoutKey}
         />
       </div>
       <FlowsOverlays client={client} journal={journal} s={s} />
@@ -613,9 +804,9 @@ const FlowsBody = (props: BodyProps): ReactNode => {
 };
 
 /**
- * The `/flows` viewer and structured editor: lists builtin, user, project, and invalid templates, shows an accessible
- * SVG DAG diagram with live run tiles and extension checks, allows editing drafts via the inspector and JSON tab
- * (keeping builtins read-only), and saves atomically with `planHash` preview and confirmation.
+ * The `/flows` viewer and editor: lists builtin, user, project, and invalid templates, shows the flow on a canvas with
+ * live runs and extension checks, edits drafts on the canvas, in the step panel and in the Definition tab with undo,
+ * redo and a live check (keeping builtins read-only), and saves atomically with `planHash` preview and confirmation.
  */
 export const FlowsView = ({
   client,

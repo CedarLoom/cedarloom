@@ -14,7 +14,7 @@ import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { budget, provider as registered } from '../core/registry.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { claudeProjects } from '../core/state.mts';
-import { roomOf, routed, unpaused, type Usage } from './account-usage.mts';
+import { heldBy, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { nonColabCandidates, planColabRoutine, provisionColabRoutine, type AnyCandidate, type ColabPoolState, type EnsureSessionResult } from './colab-routing.mts';
 import { bucketKeyOf, pickModel } from './model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved, type Measured } from './capacity.mts';
@@ -222,9 +222,10 @@ export function hostRoom(poll: Poll, role: Role) {
   if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker since the watcher started, until it restarts: ${poll.refused.get(usable[0].agent) ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex, Antigravity and OpenCode run in auto and bypassPermissions only${refused}`, candidate: null, room: null, role };
   const fallback = cfg.models.fableFallback && cfg.models.fableFallback !== 'wait' && !poll.refused.has(cfg.models.fableFallback.agent) && (claude ? cfg.models.fableFallback.agent === 'claude' : judge || runs(cfg.models.fableFallback.agent, cfg.workerPermissionMode)) ? cfg.models.fableFallback : undefined;
   const agentsToMeasure = [...new Set([...candidates.map((c) => c.agent), ...(fallback ? [fallback.agent] : [])])];
-  const measured = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
   const now = Date.now();
-  const paused = Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([h, t]) => [h, Date.parse(t)]));
+  const read = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
+  const { usage, paused, held } = heldBy(read.usage, Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([k, t]) => [k, Date.parse(t)])), now);
+  const measured = { ...read, usage };
   const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;
   let order: Candidate[];
   let skipWhy = '';
@@ -241,7 +242,7 @@ export function hostRoom(poll: Poll, role: Role) {
     order = unpaused(routed(candidates, { graded: build.grade !== undefined, critical: alone && candidates[0] === usable[0], usage: measured.usage, started: poll.started, now }), paused, now).filter((c) => quiet(c.agent) <= now);
   }
   if (!order.length) {
-    const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
+    const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}${held[h]?.length ? ` (account ${held[h].join(', ')})` : ''}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
     return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `no agent starts: ${why.length ? why.join(', ') : skipWhy || 'every candidate is at its usage limit'}`, candidate: null, room: null, role };
   }
   const decision = local(poll, measured, order);

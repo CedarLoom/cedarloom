@@ -2,7 +2,7 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { api } from './api.ts';
-import { layoutFlow, openGateCount, runsByStep } from './flow-layout.ts';
+import { openGateCount, runsByStep } from './flow-layout.ts';
 import { InboxGates } from './inbox-gates.tsx';
 import { FlowsView } from './flows.tsx';
 import type { components } from './openapi.d.ts';
@@ -123,10 +123,10 @@ const WATCHED: WatchedRepos = {
   refresh: () => {},
 };
 
-const renderFlows = (tab?: 'diagram' | 'definition' | 'selection', runs: RunList = RUNS_INITIAL) =>
+const renderFlows = (tab?: 'diagram' | 'definition', runs: RunList = RUNS_INITIAL, step?: string) =>
   renderView(
     '/flows',
-    () => createElement(FlowsView, { client: api(), watched: WATCHED, search: { id: 'builtin/default', tab } }),
+    () => createElement(FlowsView, { client: api(), watched: WATCHED, search: { id: 'builtin/default', tab, step } }),
     [
       [['flows', 'list', null], okAnswer(LIST)],
       [['flows', 'show', null, 'builtin/default'], okAnswer(SHOWN)],
@@ -135,46 +135,20 @@ const renderFlows = (tab?: 'diagram' | 'definition' | 'selection', runs: RunList
   );
 
 describe('flows view', () => {
-  it('renders the template list (including invalid error), tabs, SVG nodes, and extension check badges', async () => {
+  it('renders the template list (including invalid error), tabs, step cards, and extension check badges', async () => {
     const html = await renderFlows();
     expect(html).toContain('Default');
     expect(html).toContain('Quick check');
     expect(html).toContain('broken-flow');
     expect(html).toContain('entry step missing');
-    expect(html).toContain('Diagram');
-    expect(html).toContain('Definition');
-    expect(html).toContain('Selection');
-    expect(html).toContain('role="group"');
     expect(html).toContain('gate · cswap/quota-check');
-    expect(html).toContain('1 check');
-    expect(html).toContain('Step build (agent), 1 active run, 0 extension checks');
-    const layout = layoutFlow(SHOWN.template.steps, SHOWN.template.entry);
-    expect(layout.nodes.map((n) => [n.step.id, n.rank])).toEqual([
-      ['build', 0],
-      ['review', 1],
-      ['gate', 2],
-      ['merged', 3],
-    ]);
-    expect(layout.edges.find((e) => e.from === 'review' && e.to === 'build')?.back).toBe(true);
-    const edgeCases = layoutFlow(
-      [
-        { id: 'a', kind: 'agent', writeAccess: 'read-only', transitions: { retry: 'a', b: 'b', c: 'c' } },
-        { id: 'b', kind: 'agent', writeAccess: 'read-only', transitions: { next: 'c' } },
-        { id: 'c', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
-      ],
-      'a',
-    );
-    expect(edgeCases.edges.find((e) => e.label === 'retry')?.path).toContain('C');
-    const sameRank = edgeCases.edges.find((e) => e.from === 'b' && e.to === 'c');
-    expect(sameRank?.labelX).toBeGreaterThan(edgeCases.nodes.find((n) => n.step.id === 'b')?.x ?? 0);
   });
 
-  it('renders Definition JSON and Selection details for the active step', async () => {
+  it('renders Definition JSON, and the resolved skill and runs of the selected step in its panel', async () => {
     const def = await renderFlows('definition');
     expect(def).toContain('schemaVersion');
-    const sel = await renderFlows('selection');
+    const sel = await renderFlows(undefined, RUNS_INITIAL, 'build');
     expect(sel).toContain('workflow (core)');
-    expect(sel).toContain('ok -&gt; review');
     expect(sel).toContain('acme/app#11');
   });
 });

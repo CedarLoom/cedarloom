@@ -40,7 +40,7 @@ The capability lives in `plugins/cedarloom/providers/accounts/`:
 ## Safety and privacy
 
 - Accounts providers never run a global account switch or write tool settings. Non-active Claude Code workers run in isolated `cswap` session profiles through `cswap run <n> --require-session --` with `--settings` and `--plugin-dir`.
-- `cswap` reads only account numbers, status codes, reading ages, usage windows and numeric thresholds; it never reads or prints email addresses or raw tool stderr/stdout on failure (including during worker plugin listing).
+- `cswap` reads only account numbers, aliases, status codes, reading ages, usage windows and numeric thresholds; it drops an alias that holds an `@`, and never reads or prints email addresses or raw tool stderr/stdout on failure (including during worker plugin listing).
 - `plugins/cedarloom/providers/accounts/` is on `OWNER_ONLY` ([Sensitive paths](../watcher/follow-ups.md#sensitive-paths)): usage readings hold and admit workers, so changes require owner merge.
 
 ## Extending the Accounts page
@@ -48,7 +48,7 @@ The capability lives in `plugins/cedarloom/providers/accounts/`:
 In the CedarLoom app, the built-in Accounts page shows every local account and usage window supplied by `accounts` providers (Claude, Codex, Antigravity, OpenCode, and any extension-declared `accounts` provider). Approved extensions attach provider-specific controls and extra sections directly onto that page through three named UI slots ([decision 0015](../decisions/0015-app-extension-slots.md), [Extensions](../../site/docs/extensions.mdx#ui-slots)):
 
 - `accounts.header`: toolbar actions, `stat` summary views, and global settings (such as `cswap`'s `apply-limits`, `five-hour-limit`, and `weekly-limit`).
-- `accounts.section`: extra `table`, `list`, `stat`, or `chart` views, actions, and settings sections below the accounts table.
+- `accounts.section`: extra `table`, `list`, `stat`, `chart`, or `cards` views, actions, and settings sections below the accounts table.
 - `accounts.row`: row-level actions requiring `"row": "id"`, keyed by the account's opaque `id` (`--row <json>` in `cedarloom ext run`) and scoped with optional `when` (`provider`, `agent`, `vendor`), such as `cswap`'s `use`, `set-limit`, `reset-limit`, and `login` with `"when": { "provider": "cswap" }`.
 
 Every accounts provider must emit an opaque, non-PII `id` (never an email address or secret) so row-slot actions never expose account emails to extension code: `cswap` uses numeric slot strings (`"1"`, `"2"`), `codex` uses opaque `account_key` or `"signed-in"`, `claude` and `antigravity` use `"signed-in"`, and `opencode` uses `"api-keys"`.

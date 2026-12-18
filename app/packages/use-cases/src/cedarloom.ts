@@ -56,6 +56,7 @@ import {
   ConfigBypass,
   type ExtensionActionPath,
   type ExtensionActionRun,
+  type ExtensionRunState,
   type ExtensionApprove,
   ExtensionCatalog,
   ExtensionId,
@@ -117,6 +118,7 @@ import { z } from 'zod';
 import { type ArtifactType, artifactType } from './artifact-type.ts';
 import { type Exec, type ExecBytes, type Executed, stoppedEarly } from './command-runner.ts';
 import type { ConfigFileRead } from './config-file.ts';
+import type { ExtensionRuns } from './extension-run.ts';
 import type { Opened } from './store.ts';
 
 type Command = Parameters<Exec>[0];
@@ -1302,15 +1304,14 @@ export const extensionView = async (exec: Exec, path: ExtensionViewPath): Promis
   return { ok: false, refusal: { code: 'extension.data', params: { ...path, kind, field } } };
 };
 
-/**
- * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app, with the row key
- * and the input the confirmation carries as JSON arguments, and answers with the JSON it printed, as text.
- */
-export const extensionAction = async (
+// The `ext run` arguments of an action of an approved extension that the owner confirmed, with its row key and input as JSON
+// arguments; refused where the action is unknown, its extension unapproved, or it runs the other way (`long`: as a run).
+const confirmedAction = async (
   exec: Exec,
   { id, action }: ExtensionActionPath,
   { row, input }: ExtensionActionRun,
-): Promise<Opened<string>> => {
+  long: boolean,
+): Promise<Opened<string[]>> => {
   if (JSON.stringify([row ?? null, input ?? null]).length > VALUE_MAX)
     return { ok: false, refusal: { code: 'extension.action-size', params: { id, action, max: VALUE_MAX } } };
   const list = await extensionList(exec);
@@ -1318,12 +1319,50 @@ export const extensionAction = async (
   const unknown: Refusal = { code: 'extension.action-unknown', params: { id, action } };
   const declared = approvedEntry(list.value, id, ({ actions }) => actions.find(({ name }) => name === action), unknown);
   if (!declared.ok) return declared;
-  const args = [
-    ...(row === undefined ? [] : ['--row', JSON.stringify(row)]),
-    ...(input === undefined ? [] : ['--input', JSON.stringify(input)]),
-  ];
-  const ran = await whole(exec, 'cedarloom', ['ext', 'run', id, action, ...args, '--json'], z.json());
+  if ((declared.value.timeout !== undefined) !== long)
+    return {
+      ok: false,
+      refusal: { code: long ? 'extension.action-short' : 'extension.action-long', params: { id, action } },
+    };
+  return {
+    ok: true,
+    value: [
+      id,
+      action,
+      ...(row === undefined ? [] : ['--row', JSON.stringify(row)]),
+      ...(input === undefined ? [] : ['--input', JSON.stringify(input)]),
+    ],
+  };
+};
+
+/**
+ * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app, with the row key
+ * and the input the confirmation carries as JSON arguments, and answers with the JSON it printed, as text. A long-running
+ * action is refused: it runs as a run (`extensionRunStart`).
+ */
+export const extensionAction = async (
+  exec: Exec,
+  path: ExtensionActionPath,
+  body: ExtensionActionRun,
+): Promise<Opened<string>> => {
+  const args = await confirmedAction(exec, path, body, false);
+  if (!args.ok) return args;
+  const ran = await whole(exec, 'cedarloom', ['ext', 'run', ...args.value, '--json'], z.json());
   return ran.ok ? { ok: true, value: JSON.stringify(ran.value, null, 2) } : ran;
+};
+
+/**
+ * Starts a long-running action of an approved extension, which the owner confirmed in the app, as a run of `runs` the page
+ * follows; an action without a timeout is refused, as it runs as one call (`extensionAction`).
+ */
+export const extensionRunStart = async (
+  exec: Exec,
+  runs: ExtensionRuns,
+  path: ExtensionActionPath,
+  body: ExtensionActionRun,
+): Promise<Opened<ExtensionRunState>> => {
+  const args = await confirmedAction(exec, path, body, true);
+  return args.ok ? runs.start(args.value) : args;
 };
 
 /**

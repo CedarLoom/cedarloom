@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../providers/agent/contract.mts';
-import { resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
+import { heldBy, resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
 import { accountsReport } from '../watcher/accounts-report.mts';
 import { codexHome } from './codex-home.mjs';
 import { initRepo } from './git-repo.mjs';
@@ -70,6 +70,28 @@ test('usage limit: without a reset in the output the pause lasts until the readi
   assert.equal(resetOf(null, { state: 'on', agents: [{ ...usage.agents[0], accounts: [{ ...account, five: window(80, two) }] }] }, 'codex', at), at + 3_600_000);
 });
 
+test('usage limit: a limit held on two cswap accounts leaves the signed-in one with room to start, and holds claude while the signed-in one is held', () => {
+  const until = Date.parse('2026-12-21T06:59:59.732Z');
+  const cswap = (id, active, p5, p7) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: two }, seven: { pct: p7, resetsAt: until }, models: {} });
+  const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts: [cswap('4', false, 0, 100), cswap('7', false, 0, 100), cswap('9', true, 7, 3)] }] };
+  const opus = [{ agent: 'claude', model: 'opus' }];
+  // A whole-agent key holds no start while the reading is read.
+  const room = heldBy(usage, { claude: until, 'claude@4': until, 'claude@7': until - 60_000 }, at);
+  assert.deepEqual(room.paused, {});
+  assert.deepEqual(room.usage.agents[0].accounts.map((a) => [a.id, a.disabled]), [['4', true], ['7', true], ['9', false]]);
+  assert.deepEqual(unpaused(opus, room.paused, at), opus);
+  const signedIn = heldBy(usage, { 'claude@9': two }, at);
+  assert.deepEqual([signedIn.paused, signedIn.held], [{ claude: two }, { claude: ['9'] }]);
+  assert.deepEqual(unpaused(opus, signedIn.paused, at), []);
+  // No reachable account left: claude waits for the earliest held reset.
+  const usedUp = { state: 'on', agents: [{ ...usage.agents[0], accounts: [cswap('4', false, 0, 100), cswap('7', false, 0, 100)] }] };
+  const none = heldBy(usedUp, { 'claude@4': until, 'claude@7': until - 60_000 }, at);
+  assert.deepEqual([none.paused, none.held], [{ claude: until - 60_000 }, { claude: ['4', '7'] }]);
+  // A hold past its reset holds nothing; an unread reading keeps a held account's agent until the latest held reset.
+  assert.deepEqual(heldBy(usage, { 'claude@9': at - 1 }, at).paused, {});
+  assert.deepEqual(heldBy({ state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'unknown', why: 'test' }] }, { claude: two, 'claude@9': until, 'claude@4': two }, at).paused, { claude: until });
+});
+
 // The usage report script with a state folder holding samples, if given, and a user config.
 const report = (samples, config) => {
   const root = mkdtempSync(join(tmpdir(), 'usage-report-'));
@@ -102,17 +124,17 @@ test('usage report: each account of the kept readings prints by its number with 
   ] });
 });
 
-test('accounts report: each agent prints its provider and each account by its id with its state, windows, model windows and lines, or why it is unknown', () => {
+test('accounts report: each agent prints its provider and reader and each account by its id and name with its state, windows, model windows and lines, or why it is unknown', () => {
   const now = Date.parse('2026-12-14T09:00:00Z'), five = Date.parse('2026-12-14T12:00:00Z');
   const base = { disabled: false, status: 'ok', age: 60, five: null, seven: null, models: {} };
   const readings = [
     { agent: 'claude', reader: 'cswap', state: 'read', accounts: [
-      { ...base, agent: 'claude', id: '2', active: true, five: { pct: 91, resetsAt: five }, seven: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95 } },
+      { ...base, agent: 'claude', id: '2', name: 'work', active: true, five: { pct: 91, resetsAt: five }, seven: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95 } },
       { ...base, agent: 'claude', id: '3', active: false, disabled: true, status: 'relogin_required', age: Infinity },
     ] },
     // An age past what a Date holds reads as no time.
     { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...base, agent: 'codex', id: 'someone@example.com', active: true, age: 1e13 }] },
-    { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [{ ...base, agent: 'antigravity', id: 'signed-in', active: true, age: 0, models: { 'gemini-3-pro': { five: { pct: 20, resetsAt: five }, seven: null } } }] },
+    { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [{ ...base, agent: 'antigravity', id: 'signed-in', active: true, age: 0, models: { 'gemini-3-pro': { five: { pct: 20, resetsAt: five }, seven: null, group: 'Gemini Models' }, 'claude-opus': { five: null, seven: null } } }] },
     { agent: 'opencode', reader: 'opencode', state: 'unknown', why: 'opencode not on PATH' },
   ];
   const lines = (fiveHour, weekly, layer) => ({ fiveHour, weekly, layer });
@@ -120,19 +142,19 @@ test('accounts report: each agent prints its provider and each account by its id
     accounts: { claude: { provider: 'cswap' }, codex: { provider: 'signed-in' }, antigravity: { provider: 'signed-in' }, opencode: { provider: 'signed-in' } },
     usage: { lines: { claude: lines(90, 95, 'default'), codex: lines(70, 95, 'user'), antigravity: lines(90, 95, 'default'), opencode: lines(90, 95, 'default') } },
   };
-  const account = (id, extra) => ({ id, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
+  const account = (id, extra) => ({ id, name: null, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
   assert.deepEqual(accountsReport(readings, resolved, now), { agents: [
-    { agent: 'claude', provider: 'cswap', vendor: 'anthropic', state: 'read', accounts: [
-      account('2', { fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
+    { agent: 'claude', provider: 'cswap', reader: 'cswap', vendor: 'anthropic', state: 'read', accounts: [
+      account('2', { name: 'work', fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
       account('3', { active: false, disabled: true, status: 'relogin_required', readAt: null, lines: { fiveHour: 90, weekly: 95, from: 'default' } }),
     ] },
-    { agent: 'codex', provider: 'signed-in', vendor: 'openai', state: 'read', accounts: [account('#1', { readAt: null, lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
-    { agent: 'antigravity', provider: 'signed-in', vendor: 'google', state: 'read', accounts: [account('signed-in', {
+    { agent: 'codex', provider: 'signed-in', reader: 'codex-auth', vendor: 'openai', state: 'read', accounts: [account('#1', { readAt: null, lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
+    { agent: 'antigravity', provider: 'signed-in', reader: 'agy usage', vendor: 'google', state: 'read', accounts: [account('signed-in', {
       readAt: '2026-12-14T09:00:00.000Z',
-      models: { 'gemini-3-pro': { fiveHour: { pct: 20, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: null } },
+      models: { 'gemini-3-pro': { fiveHour: { pct: 20, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: null, group: 'Gemini Models' }, 'claude-opus': { fiveHour: null, sevenDay: null, group: null } },
       lines: { fiveHour: 90, weekly: 95, from: 'default' },
     })] },
-    { agent: 'opencode', provider: 'signed-in', vendor: null, state: 'unknown', why: 'opencode not on PATH', accounts: [] },
+    { agent: 'opencode', provider: 'signed-in', reader: 'opencode', vendor: null, state: 'unknown', why: 'opencode not on PATH', accounts: [] },
   ] });
 });
 

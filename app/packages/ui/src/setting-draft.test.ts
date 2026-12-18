@@ -35,9 +35,9 @@ const schema: SchemaNode = {
       'x-scopes': ['user'],
       properties: { lines: { properties: { claude: { properties: { fiveHour: { type: 'number' } } } } } },
     },
-    readyIssues: {
+    labels: {
       'x-scopes': ['user', 'local'],
-      properties: { label: { type: 'string', description: 'Issue label that starts workers.' } },
+      properties: { ready: { type: 'string', description: 'Issue label that starts workers.' } },
     },
     session: {
       'x-scopes': ['user'],
@@ -178,7 +178,7 @@ describe('all settings typed inputs', () => {
     expect(kindOf('workerPermissionMode')).toBe('enum');
     expect(kindOf('daysKept')).toBe('integer');
     expect(kindOf('usage.lines.claude.fiveHour')).toBe('number');
-    expect(kindOf('readyIssues.label')).toBe('string');
+    expect(kindOf('labels.ready')).toBe('string');
     expect(kindOf('session')).toBe('string');
     expect(kindOf('sensitivePaths')).toBe('list');
     expect(kindOf('agents')).toBe('list');

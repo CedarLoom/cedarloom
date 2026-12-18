@@ -18,6 +18,7 @@ export {
   TriggerList,
   TriggerNameParam,
   TriggerPutBody,
+  TriggerRemoved,
   TriggerRunResult,
   TriggerTestResult,
   TriggerToggleBody,
@@ -46,6 +47,9 @@ export {
 export {
   ExtensionActionPath,
   ExtensionActionRun,
+  ExtensionRunPath,
+  ExtensionRunReply,
+  ExtensionRunState,
   ExtensionApprove,
   ExtensionCatalog,
   ExtensionConfirm,

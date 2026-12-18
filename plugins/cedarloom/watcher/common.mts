@@ -2,7 +2,7 @@
 // processes, the providers of each repository, owner labels and the read of a repository's default branch and config.
 import { type RunState, type Stage } from '../core/journal.mts';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,7 +84,7 @@ export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCa
 // alone (claude), is a red default branch's fix (fix), critical work (critical) or the retry of a failed build worker's issue (retry).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 export type Role = { build: Build; risk?: Risk; session?: string; disallowColab?: true; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true };
-export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean }; labels: Labels; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[] }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; experimental: Hosted[]; alerts: boolean; resumeOnReply: boolean; labels: Labels; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 // A paused repository stays watched, but nothing new starts or merges there.
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
 export const HOUR = 60 * 60_000;
@@ -105,7 +105,7 @@ export const ORDER = join(DIR, 'order.json');
 export const READY = join(DIR, 'ready.json');
 // ready-comments.json: per repository, each issue whose body failed the ready check and the hash of the body it got a comment on (readyComments).
 export const READY_COMMENTS = join(DIR, 'ready-comments.json');
-// limits.json: each agent at its usage limit and its reset time (ISO), before which it gets no start (limitEnd).
+// limits.json: each account (agent@id, else the whole agent) at its usage limit and its reset time (ISO), before which it gets no start (limitEnd, heldBy).
 export const LIMITS = join(DIR, 'limits.json');
 // leftover.json: the leftover runs' state (leftover.mts keptOf) and the run that runs (pollLeftover); leftover.log, the output and
 // exit status of the last run; leftover-suite.json, the suite of the last bench run: a suite's configurations on one agent.
@@ -176,6 +176,14 @@ export function namesOf(repo: string) {
   const cfg = loader(['--repo', repo]);
   remember(repo, cfg);
   return cfg.providers;
+}
+// Reads the providers and labels of each of repos not read yet in one config process, as namesOf and labelsOf would one process each; a
+// repository the config refuses is left to them.
+export function rememberAll(repos: readonly string[]) {
+  const unread = repos.filter((repo) => !providerNames.has(repo.toLowerCase()));
+  if (!unread.length) return;
+  const read = JSON.parse(exec(process.execPath, [LOADER, '--repos'], JSON.stringify(Object.fromEntries(unread.map((repo) => [repo, null]))))) as Record<string, Config | { error: string }>;
+  for (const [repo, cfg] of Object.entries(read)) if (!('error' in cfg)) remember(repo, cfg);
 }
 // Whether a label's name is label, case aside.
 export const sameLabel = (name: string, label: string) => name.toLowerCase() === label.toLowerCase();
@@ -578,6 +586,31 @@ export function cloneOf(repo: string, path: string | undefined, make = true): st
   if (origin === undefined) throw new Error(`the clone's origin names no repository on the host gh asks: set GH_HOST for an origin on another host`);
   if (origin.toLowerCase() !== repo.toLowerCase()) throw new Error(`the clone's origin is ${origin}, not ${repo}`);
   return dir;
+}
+// Whether the watcher would work in repo's clone: the folder is the top folder of a Git working tree whose origin names repo, as cloneOf
+// checks it, read by hook-free git. Any error or refusal gives false.
+export function isClone(repo: string, path: string | undefined): boolean {
+  const clone = cloneDir(repo, path);
+  // realpathSync.native: git names the folder in its case on disk, which a configured path may not use.
+  try { return cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ return false; }
+}
+// Each watched repository with the clone the watcher works in, where isClone holds: the repositories of the watcher's last poll
+// (pulls.json) of an enabled watch.owners login and those with a watch entry, of them those enabledOf keeps, by name. It reads the config,
+// pulls.json and git, no GitHub.
+export function watchedClones(): { repo: string; clone: string }[] {
+  const { watch } = loader([]);
+  const entries = watchEntries(watch);
+  const polled = readJson<{ repos?: unknown } | null>(PULLS, null)?.repos;
+  // A poll's repository of an owner no longer watched stays in pulls.json until the next poll.
+  const owners = new Set(Object.keys(watch.owners).filter((owner) => watch.owners[owner]?.enabled !== false).map((owner) => owner.toLowerCase()));
+  const all = new Map(Object.keys(polled !== null && typeof polled === 'object' ? polled : {}).filter((repo) => REPO_NAME.test(repo) && owners.has((repo.split('/')[0] ?? '').toLowerCase())).map((repo) => [repo.toLowerCase(), repo]));
+  for (const [lower, [repo]] of entries) all.set(lower, repo);
+  const repos = [...all.values()].filter((repo) => enabledOf(watch, repo)).sort();
+  rememberAll(repos);
+  return repos.flatMap((repo) => {
+    const path = entries.get(repo.toLowerCase())?.[1];
+    return isClone(repo, path) ? [{ repo, clone: cloneDir(repo, path) }] : [];
+  });
 }
 // The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or the
 // watcher runs, as ISO (at); level: the log level start gave them; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or

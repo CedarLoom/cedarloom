@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 
-// brand/cedarloom-icon.svg; the accent tokens hold the colors of the light and dark logos.
+// cedarloom-icon.svg of @cedarloom/brand; the accent tokens hold the colors of the light and dark logos.
 const LINES = [
   [128, 56, 92, 108],
   [128, 56, 164, 108],

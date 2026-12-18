@@ -8,6 +8,7 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Choice } from './choice.tsx';
 import { cloneQuery } from './config-clone.ts';
+import { ConfirmBox } from './confirm-box.tsx';
 import { dataOf, Load } from './load.tsx';
 import { text } from './message.ts';
 import { ScopePick } from './scope-pick.tsx';
@@ -18,6 +19,7 @@ import {
   filterByTemplate,
   formatFilter,
   formatWindow,
+  removeTrigger,
   runTrigger,
   saveTrigger,
   switchDraftScope,
@@ -81,8 +83,9 @@ interface CardProps {
 }
 
 const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => {
-  const [busy, setBusy] = useState<'toggle' | 'test' | 'run' | null>(null);
+  const [busy, setBusy] = useState<'toggle' | 'test' | 'run' | 'delete' | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
+  const [confirming, setConfirming] = useState(false);
   const runToggle = async (enabled: boolean): Promise<void> => {
     setBusy('toggle');
     setFeedback(null);
@@ -116,7 +119,20 @@ const useCardActions = ({ client, clone, scope, row, onChanged }: CardProps) => 
     setFeedback({ tone: 'ok', message: text('ui.triggers.run-started', { runId: res.data.runId }) });
     onChanged();
   };
-  return { busy, feedback, runToggle, runDry, runNow };
+  // Deletes the entry of the layer the card names; where a lower layer still sets the trigger, the card stays, naming that layer.
+  // A default trigger no layer changed has none, and its card shows no Delete button.
+  const runDelete = async (): Promise<void> => {
+    if (row.layer === 'default') return;
+    setBusy('delete');
+    setFeedback(null);
+    const res = await removeTrigger(client, clone, row.name, row.layer);
+    setBusy(null);
+    setConfirming(false);
+    if (!res.ok) return setFeedback({ tone: 'bad', message: res.error });
+    setFeedback({ tone: 'ok', message: text('ui.triggers.deleted', { name: row.name, layer: row.layer }) });
+    onChanged();
+  };
+  return { busy, feedback, confirming, setConfirming, runToggle, runDry, runNow, runDelete };
 };
 
 const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
@@ -127,6 +143,11 @@ const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
     <StatusBadge kind="trigger" status={row.enabled ? 'on' : 'off'}>
       {text('ui.triggers.state', { state: row.enabled ? 'on' : 'off' })}
     </StatusBadge>
+    {row.builtin && (
+      <StatusBadge kind="trigger" status="builtin">
+        {text('ui.triggers.builtin')}
+      </StatusBadge>
+    )}
     {!row.supported && (
       <StatusBadge kind="trigger" status="unsupported">
         {text('ui.triggers.unsupported')}
@@ -170,21 +191,45 @@ const CardControls = ({
       >
         {text('ui.triggers.action.test')}
       </Button>
-      <Button
-        size="compact-xs"
-        variant="default"
-        disabled={!hasClone || busy !== null}
-        loading={busy === 'run'}
-        onClick={() => void runNow()}
-      >
-        {text('ui.triggers.action.run')}
-      </Button>
+      {!row.builtin && (
+        <Button
+          size="compact-xs"
+          variant="default"
+          disabled={!hasClone || busy !== null}
+          loading={busy === 'run'}
+          onClick={() => void runNow()}
+        >
+          {text('ui.triggers.action.run')}
+        </Button>
+      )}
       <Button size="compact-xs" variant="default" disabled={busy !== null} onClick={() => onEdit(row)}>
         {text('ui.triggers.action.edit')}
       </Button>
+      {row.layer !== 'default' && <DeleteButton row={row} hasClone={hasClone} actions={actions} />}
     </Group>
   );
 };
+
+// Opens the confirm step; the entry goes from the layer the card names, which needs the clone unless it is the user config.
+const DeleteButton = ({
+  row,
+  hasClone,
+  actions,
+}: {
+  row: TriggerRow;
+  hasClone: boolean;
+  actions: ReturnType<typeof useCardActions>;
+}): ReactNode => (
+  <Button
+    size="compact-xs"
+    variant="default"
+    color="red"
+    disabled={actions.busy !== null || actions.confirming || !(hasClone || row.layer === 'user')}
+    onClick={() => actions.setConfirming(true)}
+  >
+    {text('ui.triggers.action.delete')}
+  </Button>
+);
 
 const CardGrid = ({ row, clone }: { row: TriggerRow; clone: string | undefined }): ReactNode => {
   const none = text('ui.settings.none');
@@ -212,7 +257,7 @@ const CardGrid = ({ row, clone }: { row: TriggerRow; clone: string | undefined }
 const TriggerCard = (props: CardProps): ReactNode => {
   const { clone, scope, row, onEdit } = props;
   const actions = useCardActions(props);
-  const { feedback } = actions;
+  const { feedback, confirming, setConfirming, runDelete, busy } = actions;
   const id = `trigger-card-${row.name}`;
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={id}>
@@ -222,6 +267,18 @@ const TriggerCard = (props: CardProps): ReactNode => {
           <CardControls row={row} hasClone={clone !== undefined} scope={scope} actions={actions} onEdit={onEdit} />
         </Group>
         <CardGrid row={row} clone={clone} />
+        {confirming && (
+          <ConfirmBox
+            label={text('ui.triggers.delete-label', { name: row.name })}
+            prompt={text('ui.triggers.delete-prompt', { name: row.name, layer: row.layer })}
+            sending={busy === 'delete'}
+            confirmLabel={text('ui.triggers.action.delete')}
+            onConfirm={() => void runDelete()}
+            onCancel={() => setConfirming(false)}
+          >
+            {null}
+          </ConfirmBox>
+        )}
         {!row.supported && row.unsupportedReason !== null && (
           <Text size="xs" c="dimmed">
             {row.unsupportedReason}

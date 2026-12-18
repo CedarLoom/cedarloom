@@ -52,7 +52,7 @@ flowchart LR
 
 The Claude Code files are the source of the agent files: `agent-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Agents](plugins/index.md#agents)). Every agent runs the same hook scripts.
 
-Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 An agent-neutral core with runtime adapters](decisions/0002-agent-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md), [0011 Extensions](decisions/0011-extensions.md), [0014 GitHub App tokens for sandboxed workers](decisions/0014-github-app-tokens.md), [0015 App extension slots](decisions/0015-app-extension-slots.md), [0016 Guided setup](decisions/0016-guided-setup.md), [0017 The app in this repository](decisions/0017-app-in-this-repository.md), [0018 Declarative flow triggers](decisions/0018-declarative-flow-triggers.md).
+Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 An agent-neutral core with runtime adapters](decisions/0002-agent-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md), [0011 Extensions](decisions/0011-extensions.md), [0014 GitHub App tokens for sandboxed workers](decisions/0014-github-app-tokens.md), [0015 App extension slots](decisions/0015-app-extension-slots.md), [0016 Guided setup](decisions/0016-guided-setup.md), [0017 The app in this repository](decisions/0017-app-in-this-repository.md), [0018 Declarative flow triggers](decisions/0018-declarative-flow-triggers.md), [0019 The flow editor canvas](decisions/0019-flow-editor-canvas.md).
 
 Reference pages: [The plugin](plugins/index.md), [Skills](skills.md), [Risk classes and flows](workflow.md), [The review loop](review-loop.md), [Session providers](providers/session.md), [The watcher](watcher/index.md).
 
@@ -95,7 +95,7 @@ flowchart TD
 
 Each step names the part that takes it.
 
-1. **Ready.** You label an issue `cl:ready-for-agent` in a repository where `readyIssues` is on. The watcher picks it when the labeler has write access, its body passes the ready check, no open issue blocks it, and each item of its Starts after line has passed or merged ([Ready issues](watcher/start-order.md#ready-issues)).
+1. **Ready.** You label an issue `cl:ready-for-agent` in a repository where the default trigger `ready` is on ([`flow.triggers`](watcher/config.md#flowtriggers)). The watcher picks it when the labeler has write access, its body passes the ready check, no open issue blocks it, and each item of its Starts after line has passed or merged ([Ready issues](watcher/start-order.md#ready-issues)).
 2. **Order and room.** The watcher puts every start of the poll in one [start order](watcher/start-order.md#start-order): red default branch fixes, alert fixes and follow-ups go before ready issues. Each start needs room under the [worker cap](watcher/start-order.md#worker-cap) and the [limits per scope](watcher/start-order.md#limits-per-scope).
 3. **Brief.** The watcher reads the issue's trusted text and fills the [worker brief](../plugins/cedarloom/instructions/worker.md) in code (`plugins/cedarloom/watcher/ready.mts`). An issue whose body's author is not trusted starts nothing.
 4. **Worker.** The watcher starts one build worker per issue with the session provider's `start` and claims the issue with `cl:session`. The provider creates a worktree on a new branch and runs the agent's CLI with the prompt to read `.cedarloom/brief.md`.
@@ -140,7 +140,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 | Provider jobs | one folder per job, for the plain provider `$XDG_STATE_HOME/cedarloom/session/plain/<job>/`: `job.json`, the brief and the agent's output | the provider |
 | Worker files | `.cedarloom/brief.md` and `.cedarloom/result.json` in the worker's worktree, excluded from git ([Result file](providers/session.md#result-file)) | the provider and the worker |
 | Away state | `ask/all.json` and one file per Claude Code process in the plugin's data folder ([Terminal questions](plugins/questions.md#terminal-questions)) | the away hook |
-| Questions | issues labeled `cl:needs-decision`, and the clone's `.cedarloom/questions/` ([Questions and away](questions.md)) | sessions while you are away |
+| Questions | issues labeled `cl:needs-decision`, and workers' questions on pull requests and issues labeled `cl:needs-human` ([Questions and away](questions.md)) | the watcher, and sessions while you are away |
 | Mishap log | `$XDG_STATE_HOME/cedarloom/mishaps`, or `monitor.folder` ([Mishap log](plugins/rules.md#mishap-log)) | sessions with `monitor.mishaps` on |
 | Extensions store | `$XDG_STATE_HOME/cedarloom/extensions/`: `extensions.json`, `extensions.lock` and one pinned checkout folder per extension id ([0011](decisions/0011-extensions.md)) | `cedarloom ext` |
 | Pull request state | GitHub: the labels `cl:session`, `cl:needs-human`, `cl:ready-for-agent` and `cl:p<n>`, and the watcher's `CedarLoom follow-up` comments, which it counts | the watcher, the workers and you |
@@ -160,7 +160,7 @@ flowchart LR
   project -- "a user-only key or a wrong value" --> refused["Refused whole"]
 ```
 
-The lists `trustedAuthors`, `reviewBots.logins` and `sensitivePaths` add up over the layers, and `dispatchWorkflows` over the user and local config. `merge`, `alerts`, `resumeOnReply`, each class of `reviewBots.fix` and the `readyIssues` and `schedules` switches are off once any layer switches them off, and `merge` is on only where the user or local config turns it on. A project config's model role keeps the earlier layers' candidates on each agent it does not name ([Model map](plugins/index.md#model-map)). Every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on ready issues or a scheduled run. An unknown key there is ignored and logged.
+The lists `trustedAuthors`, `reviewBots.logins` and `sensitivePaths` add up over the layers, and `dispatchWorkflows` over the user and local config. `merge`, `alerts`, `resumeOnReply`, each class of `reviewBots.fix`, the switch of each flow trigger and the `schedules` switches are off once any layer switches them off, and `merge` is on only where the user or local config turns it on. A project config's model role keeps the earlier layers' candidates on each agent it does not name ([Model map](plugins/index.md#model-map)). Every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on ready issues or a scheduled run. An unknown key there is ignored and logged.
 
 ## Trust boundaries
 

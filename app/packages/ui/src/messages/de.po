@@ -684,8 +684,24 @@ msgid "ui.extension.stat-failed"
 msgstr "{view} nicht gelesen"
 
 #. js-lingui-explicit-id
-msgid "ui.accounts.provider"
-msgstr "Kontenanbieter: {provider}"
+msgid "ui.accounts.source"
+msgstr "{reader, select, opencode {Die API-Schlüssel von OpenCode haben keine Nutzungsfenster.} other {Vom Befehl {reader} auf diesem Rechner.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.lines"
+msgstr "{from, select, account {cswap legt die Linien jedes Kontos fest.} user {Die Linien stammen aus usage.lines Ihrer Benutzerkonfiguration.} other {Standardlinien: usage.lines in Ihrer Benutzerkonfiguration ändert sie.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.group"
+msgstr "{name} ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.stop"
+msgstr "Neue Arbeit stoppt bei {line} %"
+
+#. js-lingui-explicit-id
+msgid "ui.usage.stop-tip"
+msgstr "Ab {line} % startet der Watcher keine neue Arbeit, die dieses Fenster nutzt. Laufende Arbeit geht bis zum Limit bei 100 % weiter."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.unknown"
@@ -720,6 +736,10 @@ msgid "ui.extension.actions"
 msgstr "Aktionen"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.no-action"
+msgstr "{action}: Die Ansicht hat keine solche Aktion"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.ask.label"
 msgstr "Aktion {action} bestätigen"
 
@@ -742,6 +762,26 @@ msgstr "{action} für {row}"
 #. js-lingui-explicit-id
 msgid "ui.extension.run"
 msgstr "Ausführen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.stop"
+msgstr "Stoppen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.send"
+msgstr "Senden"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.reply"
+msgstr "Ihre Antwort auf die letzte Frage in den Zeilen darüber."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run-lines"
+msgstr "Zeilen von {action}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.run-waiting"
+msgstr "Sein Fortschritt erscheint hier, während es läuft."
 
 #. js-lingui-explicit-id
 msgid "ui.extension.settings"
@@ -1237,7 +1277,7 @@ msgstr "{agent}-Konto {account}: {window, select, fiveHour {5-Stunden-Nutzung} o
 
 #. js-lingui-explicit-id
 msgid "ui.usage.value"
-msgstr "{pct} %, Linie {line} %"
+msgstr "{pct} %, neue Arbeit stoppt bei {line} %"
 
 #. js-lingui-explicit-id
 msgid "ui.usage.account"
@@ -2209,7 +2249,7 @@ msgstr "{layer, select, builtin {Standard} user {Benutzer} project {Projekt} oth
 
 #. js-lingui-explicit-id
 msgid "ui.flows.tab"
-msgstr "{tab, select, diagram {Diagramm} definition {Definition} selection {Auswahl} other {{tab}}}"
+msgstr "{tab, select, diagram {Diagramm} definition {Definition} other {{tab}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.needs-you"
@@ -2230,10 +2270,6 @@ msgstr "Flow-Diagramm für {name}"
 #. js-lingui-explicit-id
 msgid "ui.flows.node-label"
 msgstr "Schritt {id} ({kind}), {runs, plural, one {# aktiver Lauf} other {# aktive Läufe}}, {checks, plural, one {# Erweiterungsprüfung} other {# Erweiterungsprüfungen}}"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.select-prompt"
-msgstr "Wählen Sie einen Schritt im Diagramm aus, um Details zu sehen."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.resolved-skill"
@@ -2293,27 +2329,71 @@ msgstr "Geändert"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.inspector"
-msgstr "Schritt- und Vorlagen-Inspektor"
+msgstr "Schritt- und Flow-Einstellungen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.readonly"
-msgstr "Standardvorlagen sind schreibgeschützt. Zum Bearbeiten duplizieren."
-
-#. js-lingui-explicit-id
-msgid "ui.flows.edit.step"
-msgstr "Schritt"
-
-#. js-lingui-explicit-id
-msgid "ui.flows.edit.add-step"
-msgstr "Schritt hinzufügen"
+msgstr "Standardvorlagen sind schreibgeschützt."
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-step"
 msgstr "Schritt entfernen"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.edit.template"
-msgstr "Vorlage"
+msgid "ui.flows.edit.targets"
+msgstr "Ziele"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.fan-target"
+msgstr "Ziel {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-target"
+msgstr "Ziel hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-target"
+msgstr "Ziel {n} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branches"
+msgstr "Zweige"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch"
+msgstr "Zweig {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-branch"
+msgstr "Zweig hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-branch"
+msgstr "Zweig {n} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch-id"
+msgstr "Zweig-ID"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch-id-invalid"
+msgstr "Zweig-ID muss ausgefüllt und unter den Zweigen eindeutig sein."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch-entry"
+msgstr "Erster Schritt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.branch-steps"
+msgstr "{count, plural, one {# Schritt, im Tab Definition bearbeitbar} other {# Schritte, im Tab Definition bearbeitbar}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.merge-from"
+msgstr "Führt die Ergebnisse zusammen von"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.strategy"
+msgstr "Strategie"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.kind"
@@ -2428,12 +2508,60 @@ msgid "ui.flows.edit.reload"
 msgstr "Neu laden"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.connecting"
-msgstr "Verbinde von {id}. Zielschritt wählen oder Escape drücken."
+msgid "ui.flows.canvas.a11y-node"
+msgstr "Enter oder Leertaste wählt den Schritt, dann verschieben ihn die Pfeiltasten."
 
 #. js-lingui-explicit-id
-msgid "ui.flows.canvas.disconnect"
-msgstr "Verbindung {label} von {from} nach {to} trennen"
+msgid "ui.flows.canvas.a11y-node-static"
+msgstr "Enter oder Leertaste wählt den Schritt."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.a11y-moved"
+msgstr "Schritt nach {x}, {y} verschoben"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.a11y-edge"
+msgstr "Entf entfernt diesen Übergang."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.minimap"
+msgstr "Übersichtskarte des Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.edge"
+msgstr "Übergang {outcome} von {from} nach {to}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.controls"
+msgstr "Steuerung der Arbeitsfläche"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.zoom-in"
+msgstr "Vergrößern"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.zoom-out"
+msgstr "Verkleinern"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.fit"
+msgstr "An Ansicht anpassen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.reset-layout"
+msgstr "Layout zurücksetzen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.pick-outcome"
+msgstr "Ergebnis von {from} nach {to}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.side-outcome"
+msgstr "{outcome} → {target}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.add-outcome"
+msgstr "+ Ergebnis"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.branch-steps"
@@ -2444,12 +2572,100 @@ msgid "ui.flows.canvas.lane-group"
 msgstr "Parallele Spuren von {id}"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.keys.title"
+msgstr "Tastenkürzel"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.tab"
+msgstr "Zwischen Schritten, Übergängen und Bedienelementen wechseln"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.select"
+msgstr "Den fokussierten Schritt oder Übergang auswählen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.move"
+msgstr "Den ausgewählten Schritt verschieben"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.rename"
+msgstr "Den ausgewählten Schritt umbenennen (auch per Doppelklick)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.delete"
+msgstr "Den ausgewählten Schritt oder Übergang entfernen (auch Rücktaste)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.escape"
+msgstr "Die Auswahl aufheben und die Flow-Einstellungen zeigen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.undo"
+msgstr "Die letzte Änderung rückgängig machen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.redo"
+msgstr "Die rückgängig gemachte Änderung wiederholen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.keys.palette"
+msgstr "Auf einem Palette-Eintrag: diesen Schritt unter dem ausgewählten einfügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.idle"
+msgstr "Unverändert"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.checking"
+msgstr "Prüfe…"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.valid"
+msgstr "Gültig"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.check.invalid"
+msgstr "{count, plural, one {# Fehler} other {# Fehler}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.label"
+msgstr "Schritt hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.add"
+msgstr "Schritt {kind} hinzufügen: auf die Fläche ziehen oder Eingabe drücken"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.undo"
+msgstr "Rückgängig"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.redo"
+msgstr "Wiederholen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.panel.go-to"
+msgstr "Zu Schritt {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.panel.settings"
+msgstr "Flow-Einstellungen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.panel.duplicate"
+msgstr "Zum Bearbeiten duplizieren"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.triggers-link"
 msgstr "Auslöser"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.back-to-flows"
 msgstr "Zurück zu Flows"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.builtin"
+msgstr "Eingebaut"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.empty"
@@ -2510,6 +2726,22 @@ msgstr "Testen"
 #. js-lingui-explicit-id
 msgid "ui.triggers.action.run"
 msgstr "Jetzt starten"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.action.delete"
+msgstr "Löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-label"
+msgstr "Trigger {name} löschen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.delete-prompt"
+msgstr "Trigger {name} aus der {layer, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{layer}-}}Konfiguration löschen? Andere Ebenen behalten ihre Einträge dafür."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.deleted"
+msgstr "{name} aus der {layer, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{layer}-}}Konfiguration gelöscht."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.name"

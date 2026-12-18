@@ -408,6 +408,8 @@ export async function runExtensionCommand(store: string, id: string, commandName
   if (kind === 'command') {
     if (hasInput) throw new Error(`extension ${id} command ${commandName} takes no --input`);
     if (opts.row !== undefined) throw new Error(`extension ${id} command ${commandName} takes no --row`);
+    // Imported here: the watcher's common module leads back to this one through the provider registry.
+    if (own(entry, 'repos') === true) extraArgs.push(JSON.stringify({ repos: (await import('../watcher/common.mts')).watchedClones() }));
   } else {
     if (rowColumn === undefined && opts.row !== undefined) throw new Error(`extension ${id} action ${commandName} acts on no row`);
     if (rowColumn !== undefined && opts.row === undefined) throw new Error(`extension ${id} action ${commandName} requires --row`);
@@ -481,7 +483,8 @@ async function* checkedReplies(label: string, schema: Record<string, unknown>, l
     try {
       value = JSON.parse(line);
     } catch (e) {
-      throw new Error(`${label} reply must be valid JSON: ${escaped((e as Error).message)}`);
+      // The parser quotes the text it read: a secret reply keeps it out of the error.
+      throw new Error(`${label} reply must be valid JSON${hasSecretSchema(schema) ? '' : `: ${escaped((e as Error).message)}`}`);
     }
     if (hasNonFiniteNumber(value)) throw new Error(`${label} reply must not hold a number too large for JSON`);
     const errs = validateSchema(schema, value);

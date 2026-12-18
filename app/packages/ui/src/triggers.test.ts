@@ -10,6 +10,7 @@ import {
   buildPutBody,
   draftFromRow,
   emptyDraft,
+  removeTrigger,
   runTrigger,
   saveTrigger,
   switchDraftScope,
@@ -34,6 +35,7 @@ const LIST: TriggerList = {
     {
       name: 'nightly',
       layer: 'user',
+      builtin: false,
       enabled: true,
       supported: true,
       unsupportedReason: null,
@@ -49,6 +51,7 @@ const LIST: TriggerList = {
     {
       name: 'ready-issues',
       layer: 'local',
+      builtin: false,
       enabled: false,
       supported: false,
       unsupportedReason: 'provider lacks issue.labeled',
@@ -61,6 +64,22 @@ const LIST: TriggerList = {
       activeHours: null,
       maxRunsPerWindow: null,
     },
+    ...(['ready', 'shape'] as const).map((name) => ({
+      name,
+      layer: 'default' as const,
+      builtin: true,
+      enabled: false,
+      supported: true,
+      unsupportedReason: null,
+      cursor: null,
+      trigger: 'issue.labeled' as const,
+      template: name === 'ready' ? 'builtin/default' : 'builtin/shape',
+      step: null,
+      at: null,
+      filter: { labels: [name === 'ready' ? 'cl:ready-for-agent' : 'cl:shape'] },
+      activeHours: null,
+      maxRunsPerWindow: null,
+    })),
   ],
 };
 
@@ -113,6 +132,7 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
   expect(all).toContain('Unsupported');
   expect(all).toContain('provider lacks issue.labeled');
   expect(all).toContain('href="/flows?clone=acme%2Fapp"');
+  expect(all.match(/Built-in/g)).toHaveLength(2);
   const filtered = await renderView(
     '/triggers',
     () =>
@@ -126,6 +146,16 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
   expect(filtered).toContain('ready-issues');
   expect(filtered).not.toContain('nightly');
   expect(filtered).toContain('Filtered to template quick-check.');
+});
+
+it('triggers view: a default trigger saves only its switch and active hours at user or local scope', () => {
+  const ready = LIST.triggers.find((row) => row.name === 'ready');
+  expect(ready?.builtin).toBe(true);
+  if (ready === undefined) return;
+  expect(buildPutBody({ ...draftFromRow(ready, 'local'), enabled: true, activeHours: '08:00-20:00' })).toEqual({
+    ok: true,
+    body: { scope: 'local', enabled: true, activeHours: '08:00-20:00' },
+  });
 });
 
 it('triggers view: builds user and project drafts and delegates enable, disable, test, run and edit', async () => {
@@ -177,6 +207,23 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
   expect((await runTrigger(client, 'acme/app', 'nightly')).ok).toBe(true);
   if (builtUser.ok) expect((await saveTrigger(client, 'acme/app', 'nightly', builtUser.body)).ok).toBe(true);
   expect(calls).toHaveBeenCalledTimes(5);
+});
+
+it('removeTrigger posts the layer to delete from to /api/triggers/:name/remove', async () => {
+  const sent: [string, string, string][] = [];
+  const client = jsonClient((url, init) => {
+    sent.push([
+      new URL(url).pathname + new URL(url).search,
+      init?.method ?? '',
+      typeof init?.body === 'string' ? init.body : '',
+    ]);
+    return { name: 'nightly', scope: 'local', removed: true };
+  });
+  expect(await removeTrigger(client, 'acme/app', 'nightly', 'local')).toEqual({
+    ok: true,
+    data: { name: 'nightly', scope: 'local', removed: true },
+  });
+  expect(sent).toEqual([['/api/triggers/nightly/remove?clone=acme%2Fapp', 'POST', '{"scope":"local"}']]);
 });
 
 it('flows trigger link: each /flows template header links to /triggers?template=<id>', async () => {

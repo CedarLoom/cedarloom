@@ -5,6 +5,7 @@ import {
   TriggerEnabled,
   TriggerList,
   type TriggerPutBody,
+  TriggerRemoved,
   TriggerRunResult,
   TriggerTestResult,
 } from '@cedarloom/core';
@@ -53,6 +54,13 @@ export const triggerDisable = async (exec: Exec, name: string, scope: ConfigScop
   classify(
     name,
     await whole(exec, 'cedarloom', ['triggers', 'disable', name, '--scope', scope, '--json'], TriggerDisabled),
+  );
+
+/** Deletes a trigger's entry from `scope` via `cedarloom triggers remove <name> --scope <scope> --json`. */
+export const triggerRemove = async (exec: Exec, name: string, scope: ConfigScope): Promise<Opened<TriggerRemoved>> =>
+  classify(
+    name,
+    await whole(exec, 'cedarloom', ['triggers', 'remove', name, '--scope', scope, '--json'], TriggerRemoved),
   );
 
 /** Runs a side-effect-free dry-run check via `cedarloom triggers test <name> --json`. */
