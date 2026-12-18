@@ -26,6 +26,7 @@ import { hosted, hostProgram, links, REPO_NAME, runner } from '../../../core/reg
 import type { RepositoryLinks } from '../../../providers/repository/contract.mts';
 import { CHECK, KIND_CHECKS, KINDS, SIZES, type Field, type Values } from './text-kinds.mts';
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../watcher/grade.mts';
+import { ownImages } from '../../../core/images.mts';
 import { help } from '../../../core/help.mts';
 
 const providersOf = (folder = '.') => resolveConfig({ project: folder, skipProject: true }).providers;
@@ -131,6 +132,7 @@ export function fill(kind: string, values: Values, issue?: string, repoLinks: Pi
   const { problems: found, warnings } = lint(pieces);
   problems.push(...found);
   const text = problems.length ? '' : spec.render(values, repoLinks.closingLine);
+  problems.push(...imageProblems(text));
   const count = words(text).length;
   if (spec.words !== undefined && count > spec.words) problems.push(`body: ${count} words, over ${spec.words}`);
   return problems.length ? { text: null, problems, warnings } : { text, problems: [], warnings };
@@ -153,9 +155,13 @@ export const check = (text: string, template = '', issue?: string, repoLinks: Pi
   if (empty.test(template) && (empty.test(body) || !closed.test(body))) {
     result.problems.push(`closing line: write ${example} for the task's issue, or None when it has none`);
   }
+  result.problems.push(...imageProblems(uncommented(text)));
   if (issue !== undefined) result.problems.push(...doneCount(doneItems(text).length, issue));
   return result;
 };
+
+// A body embeds no image from an outside host (core/images.mts): make it a link, or attach the image to the forge.
+const imageProblems = (text: string) => ownImages(text).found.map((embed) => `an image embed from an outside host: ${embed} (make it a link)`);
 
 const outsideCode = (body: string) => body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ');
 
