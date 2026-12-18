@@ -1,5 +1,5 @@
 import { readFile, realpath } from 'node:fs/promises';
-import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { extname, isAbsolute, resolve, sep } from 'node:path';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 
 // The file types a UI build emits; any other file goes out as bytes, and nosniff keeps the browser from guessing.
@@ -18,22 +18,18 @@ const absent = (error: unknown): boolean =>
   'code' in error &&
   ['ENOENT', 'ENOTDIR', 'EISDIR', 'ENAMETOOLONG', 'ELOOP', 'EACCES', 'EPERM', 'EINVAL'].includes(String(error.code));
 
-const inside = (base: string, real: string): boolean => {
-  const inner = relative(base, real);
-  return inner !== '..' && !inner.startsWith(`..${sep}`) && !isAbsolute(inner);
-};
+const invalidPath = (path: string): boolean => path.includes('\0') || path.includes('\\') || isAbsolute(path);
 
 /** The bytes of the file at `path` under `root`'s folder `scope`, links followed, when it stays inside both; null otherwise. */
 const readInside = async (root: string, scope: string, path: string): Promise<Buffer | null> => {
-  if (path.includes('\0')) return null;
+  if (invalidPath(path)) return null;
   try {
-    const [top, base, real] = await Promise.all([
-      realpath(root),
-      realpath(resolve(root, scope)),
-      // Joined first: as its own argument, an absolute path (a UNC path on Windows) would replace the folders before it.
-      realpath(resolve(root, join(scope, path))),
-    ]);
-    if (!inside(top, real) || !inside(base, real)) return null;
+    const [top, base] = await Promise.all([realpath(root), realpath(resolve(root, scope))]);
+    if (base !== top && !base.startsWith(`${top}${sep}`)) return null;
+    const candidate = resolve(base, path);
+    if (!candidate.startsWith(`${base}${sep}`)) return null;
+    const real = await realpath(candidate);
+    if (!real.startsWith(`${base}${sep}`)) return null;
     return await readFile(real);
   } catch (error) {
     if (absent(error)) return null;

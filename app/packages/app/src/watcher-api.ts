@@ -298,7 +298,7 @@ const BenchSuitesQuery = z.strictObject({ repo: RepoName });
 // project's in the clone of the repository `repo`, without one the user's alone. GET /api/bench/candidate: what adding the
 // task of an issue to a suite of a scope would add. POST /api/bench/add: adds it. Both run where benchIn says.
 const benchRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
-  const { answer, output } = replies(machine.version);
+  const { answer, output, refuse } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/bench', read(BODIES.bench), async (_req, reply) =>
     answer(reply, await benchRuns(machine.bench, machine.read)),
@@ -318,7 +318,8 @@ const benchRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<t
   const candidate = { schema: { querystring: BenchAdd, response: { 200: BODIES.candidate, ...ERRORS } } };
   routes.get('/api/bench/candidate', candidate, async ({ query }, reply) => {
     const exec = await benchIn(machine, lists.read, repoOf(query.issue), query.scope);
-    return answer(reply, exec.ok ? await benchCandidate(exec.value, query) : exec);
+    if (!exec.ok) return refuse(reply, exec.refusal);
+    return answer(reply, await benchCandidate(exec.value, query));
   });
   const add = { schema: { body: BODIES.benchAdd, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/bench/add', add, async ({ body }, reply) => {

@@ -1,7 +1,11 @@
 import {
+  closeSync,
+  constants,
+  fstatSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmdirSync,
@@ -56,10 +60,26 @@ export const writeRedirect = (parent: string, url: string): Redirect => {
 
 const missing = (error: unknown): boolean => error instanceof Error && 'code' in error && error.code === 'ENOENT';
 
-// The text of a real file no larger than a page, or undefined.
+const notRegular = (error: unknown): boolean =>
+  error instanceof Error &&
+  'code' in error &&
+  (error.code === 'ELOOP' || error.code === 'EMLINK' || error.code === 'EISDIR');
+
+// The text of a real file no larger than a page, or undefined; opened without following links so the stat matches the read.
 const pageText = (path: string): string | undefined => {
-  const stat = lstatSync(path);
-  return stat.isFile() && stat.size <= PAGE_LIMIT ? readFileSync(path, 'utf8') : undefined;
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  } catch (error) {
+    if (notRegular(error)) return undefined;
+    throw error;
+  }
+  try {
+    const stat = fstatSync(fd);
+    return stat.isFile() && stat.size <= PAGE_LIMIT ? readFileSync(fd, 'utf8') : undefined;
+  } finally {
+    closeSync(fd);
+  }
 };
 
 // A real folder, no link, holding nothing but a page this app wrote: an empty one or a word like open-source stays.
