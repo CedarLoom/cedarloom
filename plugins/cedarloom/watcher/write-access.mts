@@ -15,7 +15,7 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, read
 import { resolve } from 'node:path';
 import { FlowAccessError, type WriteAccess } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { settings } from './policy.mjs';
+import { OWN, settings } from './policy.mjs';
 
 export type WorktreeSnapshot = { head: string; ref: string; index: string; rules: string; paths: Record<string, string> };
 
@@ -108,6 +108,19 @@ export function snapshotWorktree(worktree: string): WorktreeSnapshot {
   const all = [...new Set([...hashed, ...lines(index).map((e) => unquoted(e.slice(e.indexOf('\t') + 1)))])].sort();
   const tags = new Map(flagged.map(([tag, path]) => [path, tag]));
   return { head, ref, index, rules, paths: Object.fromEntries(all.map((p) => [p, `${tags.get(p) ?? ''} ${hashed.has(p) ? pathState(resolve(worktree, p)) : statState(resolve(worktree, p))}`])) };
+}
+
+// The git folder of a worktree that is a repository of its own (a sandboxed flow run's, which its workers write), as a worker could set
+// it to run a command or fetch elsewhere once the watcher's own scripts run git there: its own config but branch.* (a push sets those),
+// its hooks folder, its info folder but exclude (which each session provider's start writes) and its alternates and commondir files.
+// null where .git is no folder: a linked worktree's git folder is its clone's, which only a worker without a sandbox reaches. A config
+// hookFreeGit refuses throws.
+export function gitFolderState(worktree: string): string | null {
+  const dir = resolve(worktree, '.git');
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) return null;
+  const own = settings(hookFreeGit(worktree)('config', '--list', '--show-scope', '-z')).filter(([scope, key]) => OWN.includes(scope) && !/^branch\./i.test(key));
+  const info = lstatSync(resolve(dir, 'info'), { throwIfNoEntry: false })?.isDirectory() ? readdirSync(resolve(dir, 'info')).filter((n) => n !== 'exclude').sort().map((n) => [n, pathState(resolve(dir, 'info', n))]) : pathState(resolve(dir, 'info'));
+  return JSON.stringify({ config: own, hooks: pathState(resolve(dir, 'hooks')), info, alternates: pathState(resolve(dir, 'objects', 'info', 'alternates')), commondir: pathState(resolve(dir, 'commondir')) });
 }
 
 // What differs between two snapshots, each item a line.

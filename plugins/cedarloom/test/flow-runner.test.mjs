@@ -17,17 +17,28 @@ const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
 writeFileSync(join(ghBin, 'gh'), '#!/bin/sh\ncat > /dev/null\ncase "$*" in "api user"*) echo me ;; *) echo "[]" ;; esac\n', { mode: 0o755 });
 process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
-// A session provider that starts a worker in the worktree its caller names, logging each command; a worker's status is the file
-// status-<job>.json, else running.
+// A session provider that starts worker job-<n> in the worktree its caller names, logging each start, and refuses one in a worktree that
+// another job's folder names until that job's cleanup, as the built-in providers do; a worker's status is the file status-<job>.json,
+// else running.
 const calls = join(root, 'provider.log');
 writeFileSync(calls, '');
-const provider = installSessionProvider(`import { appendFileSync, readFileSync } from 'node:fs';
+const provider = installSessionProvider(`import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 const args = process.argv.slice(2);
-appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+const file = (name) => ${JSON.stringify(root)} + '/' + name;
 const at = (name) => args[args.indexOf(name) + 1];
-const status = (id) => { try { return JSON.parse(readFileSync(${JSON.stringify(join(root, 'status-'))} + id + '.json', 'utf8')); } catch { return { status: 'running', result: null }; } };
-console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
-  : args[0] === 'start' ? { job: 'job-' + at('--worktree').split('/').pop(), worktree: at('--worktree') }
+const status = (id) => { try { return JSON.parse(readFileSync(file('status-' + id + '.json'), 'utf8')); } catch { return { status: 'running', result: null }; } };
+const holder = (tree) => file('holder-' + tree.split('/').pop());
+if (args[0] === 'start') {
+  if (existsSync(holder(at('--worktree')))) { console.error('the worktree is held by job ' + readFileSync(holder(at('--worktree')), 'utf8') + ': clean it up first'); process.exit(1); }
+  appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+  const job = 'job-' + readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').filter(Boolean).length;
+  writeFileSync(holder(at('--worktree')), job);
+  writeFileSync(file(job), at('--worktree'));
+  console.log(JSON.stringify({ job, worktree: at('--worktree') }));
+} else if (args[0] === 'cleanup') {
+  rmSync(holder(readFileSync(file(args[1]), 'utf8')), { force: true });
+  console.log(JSON.stringify({ removed: true }));
+} else console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
   : args[0] === 'status' ? { job: args[1], ...status(args[1]) } : { job: args[1], stopped: true }));
 `);
 const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
@@ -103,10 +114,10 @@ const poll = () => {
 };
 const starts = () => readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('start '));
 const jobs = () => JSON.parse(readFileSync(join(watcher, 'jobs.json'), 'utf8'));
-// An agent step that builds, which goes to the owner as no checks gate follows it, and one that only looks, each on its own agent and
-// model.
+// An agent step that builds and one that then looks, the run going to the owner as no checks gate follows, and a look alone; each step
+// on its own agent and model.
 const agent = (id, writeAccess, ok) => ({ id, kind: 'agent', writeAccess, agent: 'claude', model: 'opus', prompt: `Do ${id}.`, transitions: { ok, fail: 'failed' } });
-template('agent-build', 'build', [agent('build', 'workspace', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
+template('agent-build', 'build', [agent('build', 'workspace', 'look'), agent('look', 'read-only', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
 template('agent-look', 'look', [agent('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {
@@ -172,31 +183,38 @@ process.exit(spawnSync(${JSON.stringify(gitProgram())}, args, { stdio: 'inherit'
 
 test('flow runner agent step: a poll starts its worker in the run\'s worktree, the step waits across polls, and the worker\'s end, read after a restart, gives its transition', async () => {
   const runId = startFlowRun(start('agent-build'));
-  const tree = flowWorktree(runId), job = `job-${runId}`;
+  const tree = flowWorktree(runId);
   let state = await advanceFlowRun(runId);
   assert.deepEqual(state.steps.map((s) => [s.step, s.kind, s.status]), [['build', 'agent', 'running']]);
   poll();
-  // One start, from the watched clone in the run's worktree, with no base of its own; the job names its step.
-  assert.equal(starts().length, 1);
-  assert.match(starts()[0], new RegExp(`--repo ${watched} .*--worktree ${tree} `));
-  assert.doesNotMatch(starts()[0], /--base|--merge|--worktrees-beside-clone/);
-  assert.deepEqual(jobs().map((j) => [j.job, j.worktree, j.flow]), [[job, tree, { run: runId, step: 'build', occurrence: 1 }]]);
-  // While it runs, polls and advances start nothing more and record no end.
+  // Its worker starts from the watched clone in the run's worktree, with no base of its own; the job names its step.
+  const [build] = jobs();
+  assert.deepEqual([build.worktree, build.flow], [tree, { run: runId, step: 'build', occurrence: 1 }]);
+  const line = starts().at(-1);
+  assert.match(line, new RegExp(`--repo ${watched} .*--worktree ${tree} `));
+  assert.doesNotMatch(line, /--base|--merge|--worktrees-beside-clone/);
+  // While it runs, polls and advances start no second worker and record no end.
   for (let i = 0; i < 2; i++) {
     poll();
     state = await advanceFlowRun(runId);
   }
-  assert.equal(starts().length, 1);
+  assert.deepEqual(jobs().map((j) => j.job), [build.job]);
   assert.equal(startsOf(runId, 'build'), 1);
   assert.equal(state.steps[0].status, 'running');
-  // It ends done; a watcher just started reads it and records the step's end, and the next advance takes its transition.
-  status(job, { status: 'done', result: { summary: 'built', reason: null } });
+  // It ends done; a watcher just started reads it and records the step's end, and the next advance takes its transition to the next
+  // agent step, whose worker starts in the same worktree once the first one's job is cleaned up.
+  status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
   poll();
   assert.deepEqual(stateOf(runId).steps.map((s) => [s.step, s.status, s.transition]), [['build', 'ok', 'ok']]);
-  assert.equal(jobs()[0].handled, true);
   state = await advanceFlowRun(runId);
-  assert.equal(state.outcome, 'escalated');
-  assert.equal(starts().length, 1);
+  assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['look', 'running']]);
+  poll();
+  const [look] = jobs();
+  assert.deepEqual([look.worktree, look.flow], [tree, { run: runId, step: 'look', occurrence: 1 }]);
+  status(look.job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  assert.equal((await advanceFlowRun(runId)).outcome, 'escalated');
+  assert.deepEqual(jobs(), []);
 });
 
 test('flow runner agent read-only: a read-only agent step whose worker changed the worktree ends with transition fail, naming the change', async () => {
@@ -204,7 +222,7 @@ test('flow runner agent read-only: a read-only agent step whose worker changed t
   await advanceFlowRun(runId);
   poll();
   writeFileSync(join(flowWorktree(runId), 'touched'), 'x');
-  status(`job-${runId}`, { status: 'done', result: { summary: 'looked', reason: null } });
+  status(jobs()[0].job, { status: 'done', result: { summary: 'looked', reason: null } });
   poll();
   const look = stateOf(runId).steps.find((s) => s.step === 'look');
   assert.equal(look.transition, 'fail');
