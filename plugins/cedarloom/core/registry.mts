@@ -25,7 +25,7 @@ export type ProviderStatus = { experimental: boolean; guarded: boolean };
 // watcher's children never get. None holds a secret.
 export type ProviderEnv = { token: (host: string | undefined) => string; host: string; extra?: string[]; config: string[]; repo: string[] };
 // An event a flow trigger fires on that a provider reports: issue.labeled, a label added to an issue (the issue provider's); pr.merged,
-// a pull request merged into the default branch (the repository provider's).
+// a pull request merged into any base branch (the repository provider's).
 export type TriggerEvent = 'issue.labeled' | 'pr.merged';
 // A repository or issue provider as its capability's folder lists it, with the trigger events it reports.
 export type HostedProvider = ProviderStatus & { env: ProviderEnv; supportedEvents: readonly TriggerEvent[] };

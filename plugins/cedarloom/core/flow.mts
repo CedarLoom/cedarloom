@@ -313,8 +313,8 @@ export class FlowPlanHashMismatchError extends Error {
 // The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json) a run follows, the ones flow.defaultTemplate may name: the
 // watcher runs builtin/default only, so builtin/shape and builtin/deliver are for cedarloom flow until it runs another.
 export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default'];
-const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
-const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
+export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
+export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
 const SCRIPT_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
 const TERMINAL_FORBIDDEN_ROLES: ReadonlySet<StepRole> = new Set(['spec', 'build', 'review', 'recheck', 'securityReview', 'fix', 'gate']);
