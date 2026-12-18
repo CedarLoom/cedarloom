@@ -1,6 +1,6 @@
 // The CLI's JSON contract (cli/README.md#json-contract): each --json document the CLI prints on a test state fits its schema in
 // cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a running job with its run journal, a recorded artifact and its pull request's owner gate, a choice,
-// two proposals and log lines, written in the watcher's formats; GitHub answers through a faked provider and a fake gh. Each command runs in a clone of
+// two proposals and log lines, written in the watcher's formats, and a broken user flow template; GitHub answers through a faked provider and a fake gh. Each command runs in a clone of
 // acme/widget.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -75,11 +75,24 @@ assert.equal(proposed.status, 0, proposed.stderr);
 // The id of an open proposal: proposals file and dismiss each take one.
 const proposal = () => JSON.parse(cli('proposals', 'list', '--json').stdout).proposals.find((p) => p.status === 'open').id;
 
+// Flow templates: beside the builtin ones a broken user template and a user template triage, whose one agent step runs the core workflow
+// skill, so flow resolve finds it offline; and a template file of another id, which flow validate, preview and save take.
+const flows = join(home, 'config', 'cedarloom', 'flows');
+mkdirSync(flows, { recursive: true });
+writeFileSync(join(flows, 'broken.flow.json'), '{}');
+const triage = (id) => JSON.stringify({ schemaVersion: 1, id, name: 'Triage', description: 'Triage the backlog.', entry: 'triage', steps: [
+  { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'done' } },
+  { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+] });
+writeFileSync(join(flows, 'triage.flow.json'), triage('triage'));
+const flowFile = join(home, 'fresh.flow.json');
+writeFileSync(flowFile, triage('fresh'));
+
 // GitHub through the provider: a default branch without cedarloom.json; any other call fails, as offline.
 fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));
 
 // Each schema with the command line whose document it describes, and its exit status: 1 where a GitHub read fails offline and the
-// command prints the rest (todo, overview, status), or a check fails (doctor).
+// command prints the rest (todo, overview, status), or a check fails (doctor, and flow list with an invalid template).
 /** @type {[string, () => string[], number?][]} */
 const DOCUMENTS = [
   ['capabilities', () => ['capabilities', '--json']],
@@ -116,6 +129,13 @@ const DOCUMENTS = [
   ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
   ['run-list', () => ['run', 'list', '--json']],
   ['run-show', () => ['run', 'show', 'b3', '--json']],
+  ['flow-list', () => ['flow', 'list', '--json'], 1],
+  ['flow-catalog', () => ['flow', 'catalog', '--json']],
+  ['flow-show', () => ['flow', 'show', 'builtin/default', '--json']],
+  ['flow-validate', () => ['flow', 'validate', flowFile, '--scope', 'user', '--json']],
+  ['flow-preview', () => ['flow', 'preview', flowFile, '--scope', 'user', '--json']],
+  ['flow-save', () => ['flow', 'save', flowFile, '--scope', 'user', '--expect', 'none', '--json']],
+  ['flow-resolve', () => ['flow', 'resolve', 'triage', '--json']],
 ];
 
 test('contract: every schema in cli/contract/ has a document checked here', () => {
@@ -133,6 +153,8 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['b3.gate', 'routine', null, [`owner-${head}`]]]);
+    // A valid and an invalid template both fit: the schema takes either entry.
+    if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);
     if (name === 'run-show') {
       const { state } = JSON.parse(out.stdout);
       assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);

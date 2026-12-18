@@ -650,6 +650,10 @@ Lists every flow template (`*.flow.json`, [ADR 0013](../docs/decisions/0013-flow
 
 An invalid template, an unknown id or a failed read or write exits 1; bad arguments exit 2. `--json` prints each result as one JSON object. Control and format characters of template text are escaped in either output.
 
+### `cedarloom flow catalog [--json]`
+
+Lists what a template's steps can name, reading no network: each skill that resolves, by name, with the layer it resolves from (`project`, `user`, `external` or `core`, as `flow resolve` takes it), each static script with its `writeAccess` and whether it is `watcherSafe`, and the model roles. It looks for skills in the project's and user's skill folders, the `skills` folder of each `@cedarloom/skills` install it resolves from and the plugin's skills; a name that resolves nowhere is left out. A skill folder or `SKILL.md` that is a link, or one resolution refuses otherwise, exits 1, as a step naming it would fail.
+
 ### `cedarloom flow show <id> [--json]`
 
 Prints the template, its file and `planHash`, and the extension checks a run in the current folder takes at the flow points: each `ext` step of the config's `flow.points`, whichever template runs. In `extensionChecks`, each has its `point`, `extension` (the id), `check`, `layer` (`user`, `local` or `project`), `attached` (`true` where `ext run` would start the check there: the extension is approved, its store folder holds the approved commit unchanged, and its check names the point) and `why` it runs nothing (`null` where it is attached).
