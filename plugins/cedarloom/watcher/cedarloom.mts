@@ -705,11 +705,13 @@ export function cycle(memory: Memory) {
         } catch (e) { log(`${job.repo}: red fix worker ${job.job} head not read: ${message(e)}`, 'warn'); }
       }
       if (job.flow) {
-        // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run alone: no pull request, label or follow-up.
+        // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run, then its ended event with its usage to
+        // tasks.jsonl: no pull request, label or follow-up.
         if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
         const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: "stopped by the watcher: nobody answers a flow run's step" } : s;
         try {
           const line = flowStepEnded(job as Job & { flow: NonNullable<Job['flow']> }, end, { ended: flowEnded });
+          ended(job, end.status === 'done' && !job.stopped && !end.result?.question ? null : outcomeOf(job, end), end);
           job.handled = true;
           writeJobs(jobs);
           log(`${job.repo}: ${what} ${job.job} ${end.status}: ${line}`);
