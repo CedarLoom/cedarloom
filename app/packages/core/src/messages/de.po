@@ -149,7 +149,7 @@ msgstr "Keine gültige Sitzung. Öffnen Sie den Link, den cedarloom-app ausgegeb
 
 #. js-lingui-explicit-id
 msgid "session.csrf"
-msgstr "Der Anfrage fehlt ihre Sitzungsprüfung. Laden Sie die Seite neu."
+msgstr "Die Sitzungsprüfung der Anfrage passte nicht. Versuchen Sie es erneut."
 
 #. js-lingui-explicit-id
 msgid "server.port-in-use"

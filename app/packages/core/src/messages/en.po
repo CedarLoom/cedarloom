@@ -149,7 +149,7 @@ msgstr "No valid session. Open the link that cedarloom-app printed."
 
 #. js-lingui-explicit-id
 msgid "session.csrf"
-msgstr "The request is missing its session check. Reload the page."
+msgstr "The request's session check did not match. Try again."
 
 #. js-lingui-explicit-id
 msgid "server.port-in-use"

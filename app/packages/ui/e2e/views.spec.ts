@@ -4497,21 +4497,38 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('cli restart: a tab whose CSRF value the restarted app refuses reloads, which reads the value for its cookie again', async ({
+test('cli restart: a tab whose CSRF value the restarted app refuses reads it again and keeps its state, so the next try works', async ({
   page,
 }) => {
+  // The app that followed holds `renewed`: the cookie both tabs share is its own, while this tab still sends `csrf`.
+  let restarted = false;
+  const sent: (string | undefined)[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/cli/update'))
+      sent.push(request.headers()['x-cedarloom-csrf']);
+  });
   await changesWith(
     page,
     {
+      'GET /api/session': () => [200, { csrf: restarted ? 'renewed' : 'csrf' }],
       'GET /api/cli/compat': () => [200, compatAnswer('mismatch', '0.13.0')],
-      'POST /api/cli/update': () => [403, { code: 'session.csrf', params: {} }],
+      'POST /api/cli/update': () =>
+        sent.at(-1) === 'renewed'
+          ? [200, { output: 'updated to 0.13.0\n', restart: null }]
+          : [403, { code: 'session.csrf', params: {} }],
       'GET /api/tasks': () => [200, { tasks: [] }],
     },
     '/tasks',
   );
   await page.evaluate(() => Object.assign(window, { before: true }));
-  await page.getByRole('alert').first().getByRole('button', { name: 'Update CedarLoom' }).click();
-  await expect.poll(() => page.evaluate(() => 'before' in window)).toBe(false);
+  restarted = true;
+  const banner = page.getByRole('alert').first();
+  const renewed = page.waitForResponse((response) => response.url().endsWith('/api/session'));
+  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  await renewed;
+  await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
+  await expect(banner).toContainText('updated to 0.13.0');
+  expect([sent, await page.evaluate(() => 'before' in window)]).toEqual([['csrf', 'renewed'], true]);
 });
 
 test('cli restart: an app that cannot restart itself says where it runs from and the step', async ({ page }) => {
