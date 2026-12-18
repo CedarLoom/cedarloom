@@ -2512,6 +2512,7 @@
       ]
     ],
     "ui.triggers.action.add": ["Auslöser hinzufügen"],
+    "ui.triggers.action.delete": ["Löschen"],
     "ui.triggers.action.edit": ["Bearbeiten"],
     "ui.triggers.action.run": ["Jetzt starten"],
     "ui.triggers.action.test": ["Testen"],
@@ -2519,6 +2520,28 @@
     "ui.triggers.clear-filter": ["Alle Auslöser anzeigen"],
     "ui.triggers.clone-hint": [
       "Es werden nur Auslöser der Benutzerebene angezeigt. Wählen Sie einen überwachten Repository-Klon, um Überschreibungen zu sehen, zu testen oder sofort zu starten."
+    ],
+    "ui.triggers.delete-label": ["Trigger ", ["name"], " löschen"],
+    "ui.triggers.delete-prompt": [
+      "Trigger ",
+      ["name"],
+      " aus der ",
+      [
+        "layer",
+        "select",
+        { "user": ["Benutzer-"], "local": ["lokalen "], "project": ["Projekt-"], "other": [["layer"], "-"] }
+      ],
+      "Konfiguration löschen? Andere Ebenen behalten ihre Einträge dafür."
+    ],
+    "ui.triggers.deleted": [
+      ["name"],
+      " aus der ",
+      [
+        "layer",
+        "select",
+        { "user": ["Benutzer-"], "local": ["lokalen "], "project": ["Projekt-"], "other": [["layer"], "-"] }
+      ],
+      "Konfiguration gelöscht."
     ],
     "ui.triggers.empty": ["Keine passenden Flow-Auslöser."],
     "ui.triggers.err.duplicate": [

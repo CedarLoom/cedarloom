@@ -2358,6 +2358,7 @@
       ]
     ],
     "ui.triggers.action.add": ["Add trigger"],
+    "ui.triggers.action.delete": ["Delete"],
     "ui.triggers.action.edit": ["Edit"],
     "ui.triggers.action.run": ["Run now"],
     "ui.triggers.action.test": ["Test"],
@@ -2365,6 +2366,21 @@
     "ui.triggers.clear-filter": ["Show all triggers"],
     "ui.triggers.clone-hint": [
       "Showing user-layer triggers only. Pick a watched repository clone to view repository overrides, test, or run now."
+    ],
+    "ui.triggers.delete-label": ["Delete trigger ", ["name"]],
+    "ui.triggers.delete-prompt": [
+      "Delete trigger ",
+      ["name"],
+      " from the ",
+      ["layer", "select", { "user": ["user"], "local": ["local"], "project": ["project"], "other": [["layer"]] }],
+      " config? Other layers keep their entries for it."
+    ],
+    "ui.triggers.deleted": [
+      "Deleted ",
+      ["name"],
+      " from the ",
+      ["layer", "select", { "user": ["user"], "local": ["local"], "project": ["project"], "other": [["layer"]] }],
+      " config."
     ],
     "ui.triggers.empty": ["No flow triggers match."],
     "ui.triggers.err.duplicate": [
