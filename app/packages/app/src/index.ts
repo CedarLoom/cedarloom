@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { printable } from '@cedarloom/core';
 import { cedarloomState, execBytesIn, execIn, readConfigFile, stateDir, storeDir } from '@cedarloom/use-cases';
 import { z } from 'zod';
@@ -82,7 +83,20 @@ const exit = (exitCode: number): void => {
   process.stdout.write('', () => process.stderr.write('', () => process.exit()));
 };
 
-/** Starts the app that follows a restart, not detached and on this terminal, so Ctrl+C reaches it; the kept session goes
+// Under npx the first run of a version downloads it, which can take a while on a slow network.
+const PROBE_MS = 5 * 60_000;
+const execFileText = promisify(execFile);
+
+/** Runs a program to its end and gives its stdout; null when it does not start, fails or runs past PROBE_MS. */
+export const probe: AppIo['probe'] = async (command, args) => {
+  try {
+    return (await execFileText(command, args, { timeout: PROBE_MS, encoding: 'utf8' })).stdout;
+  } catch {
+    return null;
+  }
+};
+
+/** Starts the app that follows a restart, not detached and on this terminal, so Ctrl+C reaches it; the handover goes
  *  through a pipe, never argv or env. `end` ends this process with the child's exit code. */
 export const respawner =
   (end: (exitCode: number) => void): AppIo['respawn'] =>
@@ -137,6 +151,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     stderr: (line) => process.stderr.write(line),
     input: () => text(process.stdin),
     startedAs,
+    probe,
     respawn: respawner(exit),
   };
   start(io).then(

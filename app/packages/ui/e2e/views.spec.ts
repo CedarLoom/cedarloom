@@ -4385,7 +4385,7 @@ test('cli compat banner: a CLI at another version offers Update CedarLoom and re
 });
 
 // The Tasks view of an app whose cedarloom is at 0.13.0, after Update CedarLoom answered `restart`; `restarted` says whether
-// the app answers at 0.13.0 yet. Returns the banner.
+// the app that followed answers on the port yet, with its proof and at 0.13.0. Returns the banner.
 const updatedWith = async (page: Page, restart: unknown, restarted: () => boolean) => {
   await changesWith(
     page,
@@ -4395,6 +4395,8 @@ const updatedWith = async (page: Page, restart: unknown, restarted: () => boolea
         restarted() ? { status: 'ok', version: '0.13.0', app: '0.13.0' } : compatAnswer('mismatch', '0.13.0'),
       ],
       'POST /api/cli/update': () => [200, { output: 'updated to 0.13.0\n', restart }],
+      'GET /api/session/proof': () => [200, { proof: restarted() ? PROOF : null }],
+      'POST /api/session': () => [200, { csrf: 'csrf' }],
       'GET /api/tasks': () => [200, { tasks: [] }],
     },
     '/tasks',
@@ -4404,24 +4406,27 @@ const updatedWith = async (page: Page, restart: unknown, restarted: () => boolea
   return banner;
 };
 const STEP = 'npx @cedarloom/app@0.13.0';
+const PROOF = 'p'.repeat(43);
 
-test('cli restart: an update to another version restarts the app, keeps the banner while it reconnects, then reloads', async ({
+test('cli restart: an update to another version restarts the app, keeps the banner while it reconnects, then signs in there', async ({
   page,
 }) => {
   let restarted = false;
-  let loads = 0;
-  page.on('load', () => {
-    loads += 1;
+  const exchanged: unknown[] = [];
+  const token = 't'.repeat(43);
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/session')) exchanged.push(request.postDataJSON());
   });
-  const banner = await updatedWith(page, { kind: 'restarting', version: '0.13.0', step: STEP }, () => restarted);
+  const restart = { kind: 'restarting', version: '0.13.0', step: STEP, token, proof: PROOF };
+  const banner = await updatedWith(page, restart, () => restarted);
   await expect(banner.getByRole('status')).toHaveText(
     'Restarting CedarLoom at 0.13.0. This page reconnects by itself.',
   );
   await inBothSchemes(page, 'cli-restarting');
-  const before = loads;
+  expect(exchanged).toEqual([]);
   restarted = true;
-  await expect(page.getByRole('alert')).toHaveCount(0, { timeout: 10_000 });
-  expect(loads).toBeGreaterThan(before);
+  await expect.poll(() => exchanged, { timeout: 10_000 }).toEqual([{ token }]);
+  await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
 test('cli restart: an app that cannot restart itself says where it runs from and the step', async ({ page }) => {

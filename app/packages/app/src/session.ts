@@ -37,34 +37,37 @@ export interface SessionSource {
 }
 
 /** The session cookie value and CSRF value a browser holds once it exchanged the URL token. */
-export interface Grant {
+interface Grant {
   cookie: string;
   csrf: string;
 }
 
-/** One browser session: a URL token exchanged once, before it expires, for a session cookie value and a CSRF value; or,
- *  in an app that restarted itself, the grant of the app before it, so the browser keeps its session. */
+/** What an app that restarts itself hands to the app that follows: the URL token the page exchanges there, and the proof
+ *  that app shows before the page sends the token. */
+export interface Handover {
+  token: string;
+  proof: string;
+}
+
+/** One browser session: a URL token exchanged once, before it expires, for a session cookie value and a CSRF value. */
 export class Session {
   readonly token: string;
+  /** The proof of an app that a restart started, which the page checks before it sends the token; null otherwise. */
+  readonly proof: string | null;
   readonly #source: SessionSource;
   readonly #expires: number;
   readonly #spent: () => void;
   #pending: string | null;
   #grant: Grant | null = null;
 
-  /** `spent` runs once the token is exchanged. With `kept`, the token is spent already and the session holds that grant. */
-  constructor(source: SessionSource, spent: () => void = () => undefined, kept: Grant | null = null) {
+  /** `spent` runs once the token is exchanged. With `handover`, the session takes its token and proof. */
+  constructor(source: SessionSource, spent: () => void = () => undefined, handover: Handover | null = null) {
     this.#source = source;
     this.#spent = spent;
-    this.token = source.nonce();
-    this.#pending = kept === null ? this.token : null;
-    this.#grant = kept;
+    this.token = handover?.token ?? source.nonce();
+    this.proof = handover?.proof ?? null;
+    this.#pending = this.token;
     this.#expires = source.now() + TOKEN_MS;
-  }
-
-  /** The grant the browser holds, which a restart hands to the app that follows; null before the exchange. */
-  get grant(): Grant | null {
-    return this.#grant;
   }
 
   /** The cookie value and CSRF value for the URL token, once and before it expires; null otherwise. */
@@ -111,9 +114,11 @@ const foreign = (req: FastifyRequest, self: string): Denial | null => {
   return null;
 };
 
-// Without a session: the exchange, and outside /api/ only GET and HEAD (the UI's files).
+// Without a session: the exchange, the proof, and outside /api/ only GET and HEAD (the UI's files).
 const open = (req: FastifyRequest): boolean =>
-  (req.method === 'POST' && req.routeOptions.url === '/api/session') || (!api(req) && SAFE_METHODS.has(req.method));
+  (req.method === 'POST' && req.routeOptions.url === '/api/session') ||
+  (req.method === 'GET' && req.routeOptions.url === '/api/session/proof') ||
+  (!api(req) && SAFE_METHODS.has(req.method));
 
 const outside = (req: FastifyRequest, session: Session, port: number): Denial | null => {
   if (open(req)) return null;

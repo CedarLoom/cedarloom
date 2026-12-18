@@ -1,7 +1,7 @@
 {
   "messages": {
     "help.cedarloom-app": [
-      "Usage: cedarloom-app [--port <n>] [--no-open] [--json]\n\nStarts the CedarLoom app: a local server on 127.0.0.1 that runs until\ninterrupted. Prints its URL with a one-time token and opens it in the\ndefault browser.\n\nOptions:\n  --port <n>           Listen on port <n>. 0, the default, takes a free port.\n  --no-open            Print the URL without opening the browser.\n  --json               Print one JSON document instead of text.\n  --resume             Keep the browser session of the app before, read from\n                       stdin: the app restarting itself after an update.\n  --help, -h           Show this usage.\n  --version, -V        Print the version of cedarloom-app."
+      "Usage: cedarloom-app [--port <n>] [--no-open] [--json]\n\nStarts the CedarLoom app: a local server on 127.0.0.1 that runs until\ninterrupted. Prints its URL with a one-time token and opens it in the\ndefault browser.\n\nOptions:\n  --port <n>           Listen on port <n>. 0, the default, takes a free port.\n  --no-open            Print the URL without opening the browser.\n  --json               Print one JSON document instead of text.\n  --resume             Take the sign-in the app before hands over on stdin:\n                       the app restarting itself after an update.\n  --help, -h           Show this usage.\n  --version, -V        Print the version of cedarloom-app."
     ],
     "server.open-hint": ["If the browser shows an error about a file instead of CedarLoom, open the URL printed above."]
   }

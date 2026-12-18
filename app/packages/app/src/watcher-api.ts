@@ -176,7 +176,7 @@ export interface Machine {
   /** This app's version, which a refusal of a command's output shape names. */
   version: string;
   /** The app's restart at a version: the answer for the browser, and the handover to start once that answer is sent. */
-  restart: (version: string) => { answer: AppRestart; handOver?: () => void } | null;
+  restart: (version: string) => Promise<{ answer: AppRestart; handOver?: () => void } | null>;
 }
 
 const BODIES = {
@@ -773,7 +773,7 @@ const cliRoutes = (
     forgetAnswers();
     const compat = await cliCompatibility(exec, version);
     const target = compat.status === 'mismatch' && compat.version !== null ? extractCliVersion(compat.version) : null;
-    const planned = target === null ? null : restart(target);
+    const planned = target === null ? null : await restart(target);
     if (planned?.handOver !== undefined) reply.raw.once('finish', planned.handOver);
     return { output: done.value, restart: planned?.answer ?? null };
   });

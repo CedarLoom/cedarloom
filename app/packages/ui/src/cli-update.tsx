@@ -19,22 +19,26 @@ type UpdateState =
 const RECONNECT_MS = 1000;
 const RECONNECT_TRIES = 90;
 
-/** Whether the app answers at `version` again; a closed or starting server answers nothing yet. */
-const answersAt = async (client: Api, version: string): Promise<boolean> => {
+/** Whether the app on the port shows `proof`, which only the app the restart started holds; a closed port answers nothing. */
+const shows = async (client: Api, proof: string): Promise<boolean> => {
   try {
-    const answer = await client.GET('/api/cli/compat');
-    return answer.data?.app === version;
+    return (await client.GET('/api/session/proof')).data?.proof === proof;
   } catch {
     return false;
   }
 };
 
-// Waits for the restarted app, then reloads the page from it, which keeps the session; false when it never answered.
-const reconnected = async (client: Api, version: string, tries = RECONNECT_TRIES): Promise<boolean> => {
+// Waits for the restarted app, then signs the page in there with the token it was handed: main.tsx reloads the page for a
+// `#t=` fragment and exchanges it. False when the app never answered.
+const reconnected = async (
+  client: Api,
+  restart: Extract<AppRestart, { kind: 'restarting' }>,
+  tries = RECONNECT_TRIES,
+): Promise<boolean> => {
   if (tries === 0) return false;
   await new Promise((done) => setTimeout(done, RECONNECT_MS));
-  if (!(await answersAt(client, version))) return reconnected(client, version, tries - 1);
-  window.location.reload();
+  if (!(await shows(client, restart.proof))) return reconnected(client, restart, tries - 1);
+  window.location.hash = `t=${restart.token}`;
   return true;
 };
 
@@ -87,7 +91,7 @@ const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
           return;
         }
         setState({ output, restart });
-        if (restart.kind === 'restarting' && !(await reconnected(client, restart.version))) {
+        if (restart.kind === 'restarting' && !(await reconnected(client, restart))) {
           setState({ failed: text('ui.cli.restart-failed', { step: restart.step }) });
         }
         return;

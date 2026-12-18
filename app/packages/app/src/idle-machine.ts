@@ -11,5 +11,5 @@ export const idleMachine: Machine = {
   config: async () => ({ ok: true, value: null }),
   now: () => 0,
   version: '',
-  restart: () => null,
+  restart: async () => null,
 };

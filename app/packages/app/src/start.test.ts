@@ -14,7 +14,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { z } from 'zod';
 import { writeRedirect } from './redirect.ts';
 import { type AppIo, closed, crashed, openPage, type Started, start } from './start.ts';
 
@@ -68,6 +67,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
       npm: undefined,
       installed: '1.2.3',
     }),
+    probe: async () => null,
     respawn: () => () => undefined,
   };
   return { io, out, errors, opened, state };
@@ -141,28 +141,27 @@ describe('start', () => {
   });
 });
 
-const KEPT = { cookie: 'c'.repeat(43), csrf: 'x'.repeat(43) };
+const HANDOVER = { token: 't'.repeat(43), proof: 'p'.repeat(43) };
 
-describe('start, resuming the session of the app before', () => {
-  it('--resume keeps the session it reads from stdin, so the old cookie and CSRF value work and the URL has no token', async () => {
+describe('start, resuming after the app before', () => {
+  it('--resume shows the proof it reads from stdin without a session, its token signs in, and the URL has no token', async () => {
     const { io, out } = appIo(['--port', '0', '--no-open', '--resume', '--json']);
-    io.input = async () => JSON.stringify(KEPT);
+    io.input = async () => JSON.stringify(HANDOVER);
     const result = await start(io);
     if ('close' in result) servers.push(result.close);
     const { port, url } = JSON.parse(out.join('')).result;
     expect(url).toBe(`http://127.0.0.1:${port}/`);
-    const headers = { cookie: `cedarloom_session_${port}=${KEPT.cookie}` };
-    const read = await fetch(`http://127.0.0.1:${port}/api/session`, { headers });
-    expect([read.status, await read.json()]).toEqual([200, { csrf: KEPT.csrf }]);
+    const proof = await fetch(`http://127.0.0.1:${port}/api/session/proof`);
+    expect([proof.status, await proof.json()]).toEqual([200, { proof: HANDOVER.proof }]);
     const token = await fetch(`http://127.0.0.1:${port}/api/session`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: '{"token":"secret-0"}',
+      body: JSON.stringify({ token: HANDOVER.token }),
     });
-    expect(token.status).toBe(401);
+    expect(token.status).toBe(200);
   });
 
-  it.each(['', '{"cookie":"short","csrf":"short"}', 'not json'])(
+  it.each(['', '{"token":"short","proof":"short"}', 'not json'])(
     '--resume refuses stdin %j with exit 2',
     async (input) => {
       const { io, errors } = appIo(['--resume']);
@@ -181,12 +180,33 @@ const updating: AppIo['exec'] = () => async (command, args) => {
   return null;
 };
 
+// Starts the app with its global install at 2.0.0 now, signs in and runs Update CedarLoom: the update's answer, and the
+// session to read with after it.
+const updatedApp = async (io: AppIo, out: string[]) => {
+  io.exec = updating;
+  const bin = join(io.home, 'bin', 'cedarloom-app.js');
+  io.startedAs = () => ({ execPath: 'node', bin, argv: io.argv, npm: undefined, installed: '2.0.0' });
+  const result = await start(io);
+  if (!('close' in result)) throw new Error('the app did not start');
+  const { port } = JSON.parse(out.join('')).result;
+  const base = `http://127.0.0.1:${port}`;
+  const exchanged = await fetch(`${base}/api/session`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{"token":"secret-0"}',
+  });
+  const cookie = String(exchanged.headers.get('set-cookie')).split(';')[0] ?? '';
+  const updated = await fetch(`${base}/api/cli/update`, {
+    method: 'POST',
+    headers: { cookie, 'x-cedarloom-csrf': 'secret-2' },
+  });
+  return { result, port, base, bin, cookie, answer: [updated.status, await updated.json()] };
+};
+
 describe('start, handing over to the app that follows', () => {
-  it('after an update to another version, answers the restart, closes its server and hands the session to the app that follows', async () => {
+  it('after an update to another version, answers the restart, closes its server and hands a new token and the proof over', async () => {
     const { io, out } = appIo(['--no-open', '--json']);
-    io.exec = updating;
-    const bin = join(io.home, 'bin', 'cedarloom-app.js');
-    io.startedAs = () => ({ execPath: 'node', bin, argv: io.argv, npm: undefined, installed: '2.0.0' });
+    io.probe = async (_command, args) => (args.join(' ').endsWith('cedarloom-app.js --version') ? '2.0.0\n' : null);
     const respawned: [string, readonly string[], unknown][] = [];
     let stopped = false;
     const handedOver = Promise.withResolvers<void>();
@@ -197,37 +217,36 @@ describe('start, handing over to the app that follows', () => {
         stopped = true;
       };
     };
-    const result = await start(io);
-    if (!('close' in result)) throw new Error('the app did not start');
-    const { port } = JSON.parse(out.join('')).result;
-    const base = `http://127.0.0.1:${port}`;
-    const exchanged = await fetch(`${base}/api/session`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: '{"token":"secret-0"}',
-    });
-    const cookie = String(exchanged.headers.get('set-cookie')).split(';')[0] ?? '';
-    const { csrf } = z.object({ csrf: z.string() }).parse(await exchanged.json());
-    const updated = await fetch(`${base}/api/cli/update`, {
-      method: 'POST',
-      headers: { cookie, 'x-cedarloom-csrf': csrf },
-    });
-    expect([updated.status, await updated.json()]).toEqual([
-      200,
-      { output: 'updated\n', restart: { kind: 'restarting', version: '2.0.0', step: 'npx @cedarloom/app@2.0.0' } },
-    ]);
+    const { result, port, base, bin, answer } = await updatedApp(io, out);
+    const restart = { kind: 'restarting', version: '2.0.0', step: 'npx @cedarloom/app@2.0.0' };
+    expect(answer).toEqual([200, { output: 'updated\n', restart: { ...restart, token: 'secret-3', proof: 'secret-4' } }]);
     await handedOver.promise;
     expect(respawned).toEqual([
       [
         'node',
         [bin, '--port', String(port), '--no-open', '--resume', '--json'],
-        { cookie: cookie.split('=')[1], csrf },
+        { token: 'secret-3', proof: 'secret-4' },
       ],
     ]);
     await expect(fetch(`${base}/api/session`)).rejects.toThrow();
     // A signal to this process now stops the app that followed, whose end ends this one.
     void result.close();
     expect(stopped).toBe(true);
+  });
+
+  it('keeps serving and answers the step by hand when the app that would follow does not print its version', async () => {
+    const { io, out } = appIo(['--no-open', '--json']);
+    const respawned: string[] = [];
+    io.respawn = (command) => {
+      respawned.push(command);
+      return () => undefined;
+    };
+    const { result, base, bin, cookie, answer } = await updatedApp(io, out);
+    servers.push(result.close);
+    const restart = { kind: 'manual', version: '2.0.0', from: bin, step: 'npx @cedarloom/app@2.0.0' };
+    expect(answer).toEqual([200, { output: 'updated\n', restart }]);
+    const held = await fetch(`${base}/api/session`, { headers: { cookie } });
+    expect([held.status, respawned]).toEqual([200, []]);
   });
 });
 

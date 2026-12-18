@@ -40,7 +40,7 @@ const bytesOf =
 const served = async (
   answers: Record<string, string | string[] | Promise<string> | Executed | null>,
   files: Record<string, string> = {},
-  restart: Machine['restart'] = () => null,
+  restart: Machine['restart'] = async () => null,
 ) => {
   const read = async (path: string) => {
     const text = files[path];
@@ -325,10 +325,10 @@ describe('CLI update and the app restart', () => {
     const { send } = await served(
       { 'cedarloom capabilities --json': '{"version": "cedarloom 1.0.0"}', 'cedarloom update': 'updated\n' },
       {},
-      (version) => {
+      async (version) => {
         asked.push(version);
         return {
-          answer: { kind: 'restarting', version, step: `npx @cedarloom/app@${version}` },
+          answer: { kind: 'restarting', version, step: `npx @cedarloom/app@${version}`, token: 't', proof: 'p' },
           handOver: () => {
             handedOver = true;
           },
@@ -337,7 +337,10 @@ describe('CLI update and the app restart', () => {
     );
     expect(await send('POST', '/api/cli/update')).toEqual([
       200,
-      { output: 'updated\n', restart: { kind: 'restarting', version: '1.0.0', step: 'npx @cedarloom/app@1.0.0' } },
+      {
+        output: 'updated\n',
+        restart: { kind: 'restarting', version: '1.0.0', step: 'npx @cedarloom/app@1.0.0', token: 't', proof: 'p' },
+      },
     ]);
     expect([asked, handedOver]).toEqual([['1.0.0'], true]);
   });
@@ -347,7 +350,7 @@ describe('CLI update and the app restart', () => {
     const { send } = await served(
       { 'cedarloom capabilities --json': '{"version": "0.9.0"}', 'cedarloom update': 'updated\n' },
       {},
-      (version) => {
+      async (version) => {
         asked.push(version);
         return null;
       },

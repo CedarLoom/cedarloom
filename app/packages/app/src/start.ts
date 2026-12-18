@@ -23,7 +23,7 @@ import own from './messages/en.json' with { type: 'json' };
 import { type Redirect, sweepRedirects, writeRedirect } from './redirect.ts';
 import { type RestartPlan, restartPlan, type StartedAs } from './restart.ts';
 import { buildServer } from './server.ts';
-import { type Grant, portOf, Session, type SessionSource, TOKEN_MS } from './session.ts';
+import { type Handover, portOf, Session, type SessionSource, TOKEN_MS } from './session.ts';
 import type { Machine } from './watcher-api.ts';
 
 /** What cedarloom-app takes from its process; tests pass their own. */
@@ -60,10 +60,12 @@ export interface AppIo extends SessionSource {
   platform: NodeJS.Platform;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
-  /** All of stdin, which holds the kept session under --resume. */
+  /** All of stdin, which holds the handover under --resume. */
   input: () => Promise<string>;
   /** How this app was started, read when it restarts. */
   startedAs: () => StartedAs;
+  /** Runs a program to its end and gives its stdout; null when it does not start or exits with another code than 0. */
+  probe: (command: string, args: readonly string[]) => Promise<string | null>;
   /** Starts the app that follows with `input` on its stdin, and returns how to stop it; this process ends when it ends. */
   respawn: (command: string, args: readonly string[], input: string) => () => void;
 }
@@ -216,10 +218,10 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => ({
 
 // Two values the app before made with nonce(): 32 bytes, base64url.
 const NONCE = /^[A-Za-z0-9_-]{43}$/;
-const KeptGrant = z.strictObject({ cookie: z.string().regex(NONCE), csrf: z.string().regex(NONCE) });
+const HandedOver = z.strictObject({ token: z.string().regex(NONCE), proof: z.string().regex(NONCE) });
 
-/** The grant a restarted app reads from stdin, or null when stdin holds none. */
-const keptGrant = async (io: Pick<AppIo, 'input'>): Promise<Grant | null> => {
+/** The handover a restarted app reads from stdin, or null when stdin holds none. */
+const handedOver = async (io: Pick<AppIo, 'input'>): Promise<Handover | null> => {
   const input = await io.input();
   let value: unknown;
   try {
@@ -227,7 +229,7 @@ const keptGrant = async (io: Pick<AppIo, 'input'>): Promise<Grant | null> => {
   } catch {
     return null;
   }
-  const parsed = KeptGrant.safeParse(value);
+  const parsed = HandedOver.safeParse(value);
   return parsed.success ? parsed.data : null;
 };
 
@@ -280,21 +282,27 @@ const announce = async (
 };
 
 /** The restart of the running app at another version: the Machine's restart, and the server it closes once it listens. The
- *  port is free once the server closes; the app that follows takes it and the grant, and this process ends with it. */
-const restarter = (io: AppIo, session: Session, removePage: () => void) => {
+ *  app that follows must print the version first, so a version npm cannot fetch or start leaves this app running. Then
+ *  the port is free once the server closes; the app that follows takes it, and this process ends with it. */
+const restarter = (io: AppIo, removePage: () => void) => {
   const server = { port: 0, close: async (): Promise<void> => undefined };
   let stopNext: (() => void) | undefined;
-  const handOver = async (plan: Extract<RestartPlan, { kind: 'restart' }>, grant: Grant): Promise<void> => {
+  const handOver = async (plan: Extract<RestartPlan, { kind: 'restart' }>, handover: Handover): Promise<void> => {
     removePage();
     await closed(io, server.close());
-    stopNext = io.respawn(plan.command, plan.args, JSON.stringify(grant));
+    stopNext = io.respawn(plan.command, plan.args, JSON.stringify(handover));
   };
-  const restart: Machine['restart'] = (version) => {
-    const plan = restartPlan(io.startedAs(), version, server.port);
-    const { grant } = session;
-    if (plan === null || grant === null) return null;
-    if (plan.kind === 'manual') return { answer: { kind: 'manual', version, from: plan.from, step: plan.step } };
-    return { answer: { kind: 'restarting', version, step: plan.step }, handOver: () => void handOver(plan, grant) };
+  const restart: Machine['restart'] = async (version) => {
+    const started = io.startedAs();
+    const plan = restartPlan(started, version, server.port);
+    if (plan === null) return null;
+    const manual = { answer: { kind: 'manual', version, from: started.bin, step: plan.step } } as const;
+    if (plan.kind === 'manual' || (await io.probe(plan.command, plan.probe))?.trim() !== version) return manual;
+    const handover = { token: io.nonce(), proof: io.nonce() };
+    return {
+      answer: { kind: 'restarting', version, step: plan.step, ...handover },
+      handOver: () => void handOver(plan, handover),
+    };
   };
   return {
     restart,
@@ -325,12 +333,12 @@ export const start = async (io: AppIo): Promise<Started> => {
       io.stderr(message(error));
     }
   };
-  // An app that restarts itself hands the browser's grant to the one that follows, so the browser keeps its session.
-  const kept = options.resume ? await keptGrant(io) : null;
-  if (options.resume && kept === null)
+  // An app that restarts itself hands the token and proof to the one that follows, so the page signs in there by itself.
+  const handover = options.resume ? await handedOver(io) : null;
+  if (options.resume && handover === null)
     return stop({ code: 'cli.bad-value', params: { flag: '--resume', value: 'stdin' } }, 2);
-  const session = new Session(io, removePage, kept);
-  const restarts = restarter(io, session, removePage);
+  const session = new Session(io, removePage, handover);
+  const restarts = restarter(io, removePage);
   const project = { storeDir: io.storeDir, clock: io.clock, node: io.node, required: io.required };
   const machine = machineOf(io, restarts.restart);
   const app = await buildServer({ session, log: io.stderr, project, machine, ui: io.uiDir });
@@ -344,7 +352,7 @@ export const start = async (io: AppIo): Promise<Started> => {
   }
   const port = portOf(app.server);
   restarts.listening(port, () => app.close());
-  // A restarted app's session is the one the browser holds already: its URL carries no token.
+  // The page of a restarted app holds its token already: the printed URL carries none.
   const url = options.resume ? `http://127.0.0.1:${port}/` : `http://127.0.0.1:${port}/#t=${session.token}`;
   await announce(io, machine.exec, { port, url, json, close: () => app.close() });
   if (options.open) redirect = openPage(io, url, json);

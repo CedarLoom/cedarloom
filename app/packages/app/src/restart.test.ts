@@ -33,6 +33,7 @@ describe('restartPlan', () => {
       kind: 'restart',
       command: 'node',
       args: [GLOBAL, ...FLAGS, '--json'],
+      probe: [GLOBAL, '--version'],
       step: 'npx @cedarloom/app@0.49.0',
     });
   });
@@ -42,6 +43,7 @@ describe('restartPlan', () => {
       kind: 'restart',
       command: 'node',
       args: [NPM, 'exec', '--yes', '--package=@cedarloom/app@0.49.0', '--', 'cedarloom-app', ...FLAGS],
+      probe: [NPM, 'exec', '--yes', '--package=@cedarloom/app@0.49.0', '--', 'cedarloom-app', '--version'],
       step: 'npx @cedarloom/app@0.49.0',
     });
   });
