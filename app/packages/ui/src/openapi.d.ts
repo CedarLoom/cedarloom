@@ -8889,7 +8889,8 @@ export interface components {
       triggers: {
         name: string;
         /** @enum {string} */
-        layer: 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'local' | 'project';
+        builtin: boolean;
         enabled: boolean;
         supported: boolean;
         unsupportedReason: string | null;
@@ -8981,6 +8982,12 @@ export interface components {
             runs: number;
             minutes: number;
           };
+        }
+      | {
+          /** @enum {string} */
+          scope: 'user' | 'local';
+          enabled: boolean;
+          activeHours?: string;
         }
       | {
           /** @constant */
@@ -13067,7 +13074,8 @@ export interface components {
       triggers: {
         name: string;
         /** @enum {string} */
-        layer: 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'local' | 'project';
+        builtin: boolean;
         enabled: boolean;
         supported: boolean;
         unsupportedReason: string | null;
@@ -13159,6 +13167,12 @@ export interface components {
             runs: number;
             minutes: number;
           };
+        }
+      | {
+          /** @enum {string} */
+          scope: 'user' | 'local';
+          enabled: boolean;
+          activeHours?: string;
         }
       | {
           /** @constant */

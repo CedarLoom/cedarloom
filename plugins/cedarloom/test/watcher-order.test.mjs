@@ -27,7 +27,7 @@ if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: t
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: clone('hi'), priority: 'high' }, 'o/lo': { path: clone('lo'), priority: 'low' } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { path: clone('hi'), priority: 'high' }, 'o/lo': { path: clone('lo'), priority: 'low' } } } }));
 
 // gh: both default branches green, no pull requests or alerts but o/lo's Dependabot alerts of alerts-lo.json; o/hi has ready issue #2 (no priority label), or those of
 // issues-hi.json, o/lo ready issue #1 (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue
@@ -105,7 +105,7 @@ test('watcher queue: a queued issue without the ready label in the low repositor
 });
 
 test('watcher limits: a low repository starts one issue at a time, its default maxWorkers, and the log names that limit', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxOpenPullRequests: 2 } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxOpenPullRequests: 2 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   const { lines, started } = run();
   assert.deepEqual(started, [['o/lo', 3]]);
@@ -113,7 +113,7 @@ test('watcher limits: a low repository starts one issue at a time, its default m
 });
 
 test('watcher limits: a fix worker without a pull request yet counts toward maxOpenPullRequests and holds a ready issue', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   const fix = { job: 'fix-1', sessionProvider: provider, repo: 'o/lo', branch: 'cedarloom/dependabot-1', alerts: ['dependabot-1'], started: new Date().toISOString() };
   const { lines, started } = run([fix]);
@@ -122,7 +122,7 @@ test('watcher limits: a fix worker without a pull request yet counts toward maxO
 });
 
 test('watcher limits: only a pull request a worker opened counts toward maxOpenPullRequests, not a release or the owner\'s own', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(4, 'release-please--branches--main'), pr(5, 'my-own-change')]));
   try {
@@ -136,7 +136,7 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
 });
 
 test('watcher limits: an alert fix skips open limit, so in a low repository at its open limit a critical alert\'s fix starts and a ready issue stays held', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
   writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, severity: 'critical', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21' })}\n`);
@@ -160,7 +160,7 @@ test('watcher scheduled runs: a due maintain run waits while a pickable ready is
     // maintain last started two weeks ago at an older head, so its time is due with one merge since.
     const twoWeeks = new Date(Date.now() - 14 * 86_400_000).toISOString();
     writeFileSync(join(dir, 'schedules.json'), JSON.stringify({ 'o/lo maintain': { last: twoWeeks, slot: twoWeeks, head: 'e'.repeat(40) } }));
-    const config = (readyIssues) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, readyIssues: { enabled: readyIssues }, schedules: { runs: { maintain: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
+    const config = (ready) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, flow: { triggers: { ready: { enabled: ready } } }, schedules: { runs: { maintain: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
     config(true);
     writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
     const fix = { job: 'fix-1', sessionProvider: provider, repo: 'o/lo', branch: 'cedarloom/dependabot-1', alerts: ['dependabot-1'], started: new Date().toISOString() };
@@ -177,7 +177,7 @@ test('watcher scheduled runs: a due maintain run waits while a pickable ready is
 });
 
 test('watcher ready comment: an issue whose body fails the ready check waits with one comment per body version, none again after a restart', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi') }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi') }, 'o/lo': { enabled: false } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   const body = (text) => writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', text)}]`);
   const comments = join(root, 'comments');
@@ -201,7 +201,7 @@ test('watcher ready comment: an issue whose body fails the ready check waits wit
 
 test('watcher critical issue: a ready issue of Risk: critical waits alone while the first build candidate is at its usage limit, and one of another risk takes the one slot on the next candidate', () => {
   const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
-  writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
   const body = (level) => `**Goal:** A thing works.\n\n**Why:** Risk: ${level} (a test).\n\n**Done when:**\n- It works. Check: \`true\`\n\n**Size:** S\n`;
@@ -214,7 +214,7 @@ test('watcher critical issue: a ready issue of Risk: critical waits alone while 
 });
 
 test('watcher critical issue: while the first build candidate is at its usage limit, a critical issue starts on the next one only where the bench shows it within the margin', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
   writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', `${SPEC}\nRisk: critical\n`)}]`);
@@ -244,7 +244,7 @@ test('watcher critical issue: while the first build candidate is at its usage li
 
 test('watcher critical issue: a critical issue starts on the first build candidate that can run in workerPermissionMode', () => {
   const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
-  writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'acceptEdits', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'acceptEdits', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', `${SPEC}\nRisk: critical\n`)}]`);
   try {
@@ -254,7 +254,7 @@ test('watcher critical issue: a critical issue starts on the first build candida
 });
 
 test('watcher retry: an issue with the watcher\'s retry comment waits alone for the first build candidate at its usage limit, and one without it takes the one slot on the next', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
   writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z')},${issue(3, [], '2026-11-02T00:00:00Z')}]`);
