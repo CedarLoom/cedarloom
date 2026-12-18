@@ -253,11 +253,11 @@ const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactN
  * jobs by kind and the revert rate, of the filter's repositories. Another window or filter asks the server again.
  */
 export const FlowView = ({ client }: { client: Api }): ReactNode => {
-  const { since = '7d' } = useSearch({ from: '/flow' });
+  const { since = '7d' } = useSearch({ from: '/metrics' });
   const navigate = useNavigate();
   const setSince = (next: MeasureWindow): void =>
     void navigate({
-      to: '/flow',
+      to: '/metrics',
       search: (prev: ScopeSearch & FlowSearch) => ({ ...prev, since: next }),
       replace: true,
     });
@@ -269,8 +269,8 @@ export const FlowView = ({ client }: { client: Api }): ReactNode => {
       </Group>
       <Load
         key={JSON.stringify([since, scope])}
-        queryKey={['flow', { since, ...scope }]}
-        request={() => client.GET('/api/flow', { params: { query: { since, ...scope } } })}
+        queryKey={['metrics', { since, ...scope }]}
+        request={() => client.GET('/api/metrics', { params: { query: { since, ...scope } } })}
       >
         {(flow) => (
           <ServerScoped names={flow.repos} refs={null}>
