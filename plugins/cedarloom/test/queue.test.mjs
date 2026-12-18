@@ -49,6 +49,11 @@ test('queue: a closed entry leaves; cl:needs-human, an open pull request that cl
   ]);
 });
 
+test('queue: the head is the first entry that is not closed, also when it is held', () => {
+  assert.deepEqual(resolve(['o/r#6', 'o/r#11', 'o/r#4'], read, watched, () => LABELS).start, [{ ref: 'o/r#11', position: 0, head: true }, { ref: 'o/r#4', position: 1 }]);
+  assert.deepEqual(resolve(['o/r#7', 'o/r#11'], read, watched, () => LABELS).start, [{ ref: 'o/r#11', position: 0 }]);
+});
+
 test('queue: a blocker closed since its issue read it starts nothing', () => {
   assert.deepEqual(resolve(['o/r#14'], read, watched, () => LABELS), { start: [], held: [], closed: [] });
 });
