@@ -1122,6 +1122,7 @@
     "ui.flows.edit.branch": ["Branch ", ["n"]],
     "ui.flows.edit.branch-entry": ["First step"],
     "ui.flows.edit.branch-id": ["Branch ID"],
+    "ui.flows.edit.branch-id-invalid": ["Branch ID must be non-empty and unique among the branches."],
     "ui.flows.edit.branch-steps": [
       [
         "count",

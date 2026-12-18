@@ -70,12 +70,14 @@ const Select = ({
 const IdField = ({
   id,
   label,
+  invalidLabel,
   value,
   taken,
   onCommit,
 }: {
   id?: string;
   label: string;
+  invalidLabel: string;
   value: string;
   taken: readonly string[];
   onCommit: (nextId: string) => void;
@@ -100,7 +102,7 @@ const IdField = ({
       label={label}
       size="xs"
       value={local}
-      error={invalid ? text('ui.flows.edit.id-invalid') : undefined}
+      error={invalid ? invalidLabel : undefined}
       onChange={(e) => {
         setLocal(e.currentTarget.value);
         if (invalid) setInvalid(false);
@@ -215,7 +217,6 @@ const ListFields = ({
   <fieldset className="flows-fields">
     <legend>{legend}</legend>
     {items.map((entry, index) => (
-      // biome-ignore lint/suspicious/noArrayIndexKey: an item is its place in the list; it has no id of its own
       <div className="flows-fields-item" key={index}>
         {item(entry, index)}
         {items.length > LIST_BOUNDS.min && (
@@ -284,6 +285,7 @@ const BranchFields = ({
       <legend>{text('ui.flows.edit.branch', { n: index + 1 })}</legend>
       <IdField
         label={text('ui.flows.edit.branch-id')}
+        invalidLabel={text('ui.flows.edit.branch-id-invalid')}
         value={stepField(branch, 'id') ?? ''}
         taken={taken}
         onCommit={(id) => onPatch({ id })}
@@ -291,7 +293,7 @@ const BranchFields = ({
       <Select
         label={text('ui.flows.edit.branch-entry')}
         value={stepField(branch, 'entry') ?? ''}
-        options={steps}
+        options={['', ...steps]}
         onChange={(entry) => onPatch({ entry })}
       />
       <Text size="xs" c="dimmed">
@@ -335,7 +337,7 @@ const MergeFields = (p: KindProps): ReactNode => (
     <Select
       label={text('ui.flows.edit.strategy')}
       value={stepField(p.step, 'strategy') ?? ''}
-      options={MERGE_STRATEGIES}
+      options={['', ...MERGE_STRATEGIES]}
       onChange={(strategy) => p.onPatch({ strategy })}
     />
     <SkillField {...p} />
@@ -652,8 +654,9 @@ const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   );
 };
 
-// Gate and terminal steps are always read-only, so only the other kinds offer write access.
-const FIXED_ACCESS = new Set(['gate', 'terminal']);
+// Gate and terminal steps are always read-only and a parallel step's write access follows its branches, so only the
+// other kinds offer write access.
+const FIXED_ACCESS = new Set(['gate', 'terminal', 'parallel']);
 
 const RemoveStep = ({ onRemove }: { onRemove: () => void }): ReactNode => (
   <Button size="compact-xs" variant="subtle" color="red" onClick={onRemove}>
@@ -670,6 +673,7 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
       <IdField
         id={STEP_ID_FIELD}
         label={text('ui.flows.edit.step-id')}
+        invalidLabel={text('ui.flows.edit.id-invalid')}
         value={step.id}
         taken={stepIds}
         onCommit={(id) => onPatch({ id })}

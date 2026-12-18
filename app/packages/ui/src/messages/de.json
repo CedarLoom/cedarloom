@@ -1167,6 +1167,7 @@
     "ui.flows.edit.branch": ["Zweig ", ["n"]],
     "ui.flows.edit.branch-entry": ["Erster Schritt"],
     "ui.flows.edit.branch-id": ["Zweig-ID"],
+    "ui.flows.edit.branch-id-invalid": ["Zweig-ID muss ausgefüllt und unter den Zweigen eindeutig sein."],
     "ui.flows.edit.branch-steps": [
       [
         "count",

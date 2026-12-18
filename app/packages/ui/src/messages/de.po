@@ -2356,6 +2356,10 @@ msgid "ui.flows.edit.branch-id"
 msgstr "Zweig-ID"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.edit.branch-id-invalid"
+msgstr "Zweig-ID muss ausgefüllt und unter den Zweigen eindeutig sein."
+
+#. js-lingui-explicit-id
 msgid "ui.flows.edit.branch-entry"
 msgstr "Erster Schritt"
 

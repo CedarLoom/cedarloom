@@ -244,6 +244,14 @@ it('flows kinds: a parallel, fanOut or merge step starts with the fields the for
   if (merge === undefined) throw new Error('no merge step');
   const html = await renderInspector({ ...USER_SHOWN, template: { ...t, steps: [merge, ...t.steps] } });
   expect(html).toContain('<option value="fan">');
+  const merged = updateStep(t, 'pick', { from: 'fan' });
+  expect(removeStep(merged, 'fan').steps.at(-1)).toEqual({
+    id: 'pick',
+    kind: 'merge',
+    writeAccess: 'read-only',
+    strategy: 'pick',
+    transitions: {},
+  });
 });
 
 it('flows history: undo and redo step through every recorded change, and a new change drops what was undone', () => {

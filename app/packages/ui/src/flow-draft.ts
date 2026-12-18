@@ -144,7 +144,8 @@ const KIND_DEFAULTS: Record<string, () => Record<string, unknown>> = {
 const withKindDefaults = (step: FlowStep, kind: string): FlowStep => {
   const next: FlowStep = { ...step };
   for (const [key, value] of Object.entries(KIND_DEFAULTS[kind]?.() ?? {})) next[key] ??= value;
-  if (kind === 'terminal' || kind === 'gate') next.writeAccess = 'read-only';
+  // A parallel step's write access follows its branches, which start read-only.
+  if (kind === 'terminal' || kind === 'gate' || kind === 'parallel') next.writeAccess = 'read-only';
   if (kind !== 'terminal' && !isRecord(next['transitions'])) next['transitions'] = {};
   return next;
 };
@@ -208,10 +209,11 @@ export const addStep = (template: FlowTemplate, id: string, kind: string): FlowT
 
 const dropTarget = (step: FlowStep, stepId: string): FlowStep => {
   const raw = step['transitions'];
-  if (!isRecord(raw)) return step;
-  return Object.assign({}, step, {
-    transitions: Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== stepId)),
-  });
+  const next: FlowStep = isRecord(raw)
+    ? Object.assign({}, step, { transitions: Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== stepId)) })
+    : { ...step };
+  if (next['from'] === stepId) delete next['from'];
+  return next;
 };
 
 /** Removes a step and drops transitions targeting it. */

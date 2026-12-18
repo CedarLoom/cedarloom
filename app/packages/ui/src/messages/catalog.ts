@@ -282,6 +282,7 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.branch',
   'ui.flows.edit.branch-entry',
   'ui.flows.edit.branch-id',
+  'ui.flows.edit.branch-id-invalid',
   'ui.flows.edit.branch-steps',
   'ui.flows.edit.branches',
   'ui.flows.edit.changed',
@@ -991,6 +992,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.branch': 'n';
   'ui.flows.edit.branch-entry': never;
   'ui.flows.edit.branch-id': never;
+  'ui.flows.edit.branch-id-invalid': never;
   'ui.flows.edit.branch-steps': 'count';
   'ui.flows.edit.branches': never;
   'ui.flows.edit.changed': never;
