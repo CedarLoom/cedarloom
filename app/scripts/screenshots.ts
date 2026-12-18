@@ -1,7 +1,7 @@
-// Takes a failed e2e run's new screenshots into place: the `-actual.png` files of its artifacts `e2e-screenshots` and,
-// on the release pull request, `e2e-screenshots-firefox`.
+// Takes a failed e2e run's new screenshots into place from its artifacts `e2e-screenshots` and, on the release pull
+// request, `e2e-screenshots-firefox`: each `-actual.png` and each baseline Playwright wrote because it was missing.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, globSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, globSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 
@@ -18,6 +18,20 @@ export function baselineOf(actual: string): string {
     : `packages/ui/e2e/${spec}.spec.ts-snapshots/${name}-${project}-linux.png`;
 }
 
+// A baseline path; Playwright writes a missing one in place (updateSnapshots: 'missing') and attaches no -actual.png.
+const BASELINE = /^(?:packages\/ui\/e2e\/[^/]+\.spec\.ts-snapshots|docs\/screenshots)\/[^/]+\.png$/;
+
+/** Each artifact file (`<artifact>/<path from app/>`) that becomes a baseline, with that baseline: every `-actual.png`
+ * and every baseline the checkout lacks. */
+export function importsOf(files: string[], exists: (baseline: string) => boolean): [file: string, baseline: string][] {
+  return files.flatMap((file): [string, string][] => {
+    const path = file.slice(file.indexOf('/') + 1);
+    if (path.startsWith('packages/ui/test-results/'))
+      return path.endsWith('-actual.png') ? [[file, baselineOf(path)]] : [];
+    return BASELINE.test(path) && !exists(path) ? [[file, path]] : [];
+  });
+}
+
 if (import.meta.main) {
   const runId = process.argv[2];
   if (runId === undefined || !/^\d+$/.test(runId)) {
@@ -30,13 +44,13 @@ if (import.meta.main) {
     execFileSync('gh', ['run', 'download', runId, '--pattern', 'e2e-screenshots*', '--dir', folder], {
       stdio: 'inherit',
     });
-    const actuals = globSync('*/packages/ui/test-results/**/*-actual.png', { cwd: folder });
-    if (actuals.length === 0) throw new Error(`screenshots: the artifact of run ${runId} holds no -actual.png`);
+    const files = globSync('*/**/*.png', { cwd: folder }).map((file) => file.replaceAll(sep, '/'));
     // Every file maps before any is written, so a refusal leaves the baselines untouched.
-    const copies = actuals.map((actual) => [join(folder, actual), baselineOf(actual.replaceAll(sep, '/'))] as const);
-    for (const [actual, baseline] of copies) {
+    const copies = importsOf(files, existsSync);
+    if (copies.length === 0) throw new Error(`screenshots: the artifacts of run ${runId} hold no new screenshot`);
+    for (const [file, baseline] of copies) {
       mkdirSync(dirname(baseline), { recursive: true });
-      copyFileSync(actual, baseline);
+      copyFileSync(join(folder, file), baseline);
       console.log(baseline);
     }
   } finally {
