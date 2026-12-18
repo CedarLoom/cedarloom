@@ -2272,6 +2272,10 @@ msgid "ui.flows.node-label"
 msgstr "Step {id} ({kind}), {runs, plural, one {# active run} other {# active runs}}, {checks, plural, one {# extension check} other {# extension checks}}"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.outline.invalid"
+msgstr "Invalid"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.resolved-skill"
 msgstr "Resolved skill"
 
@@ -2540,8 +2544,16 @@ msgid "ui.flows.canvas.minimap"
 msgstr "Minimap of the flow"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.canvas.outline"
+msgstr "Steps in order"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.canvas.edge"
 msgstr "Transition {outcome} from {from} to {to}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.exit-full-screen"
+msgstr "Exit full screen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.controls"
@@ -2558,6 +2570,10 @@ msgstr "Zoom out"
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.fit"
 msgstr "Fit to view"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.canvas.full-screen"
+msgstr "Full screen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.reset-layout"

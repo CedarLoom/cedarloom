@@ -879,6 +879,18 @@ const FlowsBody = (props: BodyProps): ReactNode => {
   );
 };
 
+// Changes the search of the page in place; picking a step leaves the page where it is scrolled to.
+const useFlowsUpdate = (): ((patch: Partial<FlowsSearch>) => void) => {
+  const navigate = useNavigate();
+  return (patch) =>
+    void navigate({
+      to: '/flows',
+      search: (prev: FlowsSearch) => ({ ...prev, ...patch }),
+      replace: true,
+      resetScroll: !('step' in patch),
+    });
+};
+
 /**
  * The `/flows` viewer and editor: lists builtin, user, project, and invalid templates, shows the flow on a canvas with
  * live runs and extension checks, edits drafts on the canvas, in the step panel and in the Definition tab with undo,
@@ -894,7 +906,7 @@ export const FlowsView = ({
   watched: WatchedRepos;
   search: FlowsSearch;
 }): ReactNode => {
-  const navigate = useNavigate();
+  const onUpdate = useFlowsUpdate();
   const journal = useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered;
   const catalog = dataOf(
     useAnswer(
@@ -910,8 +922,6 @@ export const FlowsView = ({
       REFRESH_MS,
     ).answered,
   );
-  const onUpdate = (patch: Partial<FlowsSearch>): void =>
-    void navigate({ to: '/flows', search: (prev: FlowsSearch) => ({ ...prev, ...patch }), replace: true });
   return (
     <Stack gap="md">
       <Load

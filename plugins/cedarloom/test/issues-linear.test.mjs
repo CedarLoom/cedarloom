@@ -90,6 +90,7 @@ test('linear reads: list, updatedSince, view, read, closing, issue, labelled, id
     assert.deepEqual(linearIssues(run).read('ENG', 42), {
       author: 'jane@acme.example',
       association: 'OWNER',
+      editors: [],
       body: 'Users are logged out randomly.',
       at: '2026-12-10T10:00:00.000Z',
       url: 'https://linear.app/acme/issue/ENG-42/fix-oauth-token-expiration-bug',
@@ -195,8 +196,8 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
     const { run } = replay(['comments', 'comment']);
     const p = linearIssues(run);
     assert.deepEqual(p.comments('ENG', 42, false), [
-      { author: 'jane@acme.example', association: 'OWNER', body: 'First comment', at: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-1' },
-      { author: 'john@acme.example', association: 'NONE', body: 'Second comment', at: '2026-12-10T12:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-2' },
+      { author: 'jane@acme.example', association: 'OWNER', editors: [], body: 'First comment', at: '2026-12-10T11:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-1' },
+      { author: 'john@acme.example', association: 'NONE', editors: [], body: 'Second comment', at: '2026-12-10T12:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-2' },
     ]);
     assert.equal(p.comment('ENG', 42, 'New note'), 'https://linear.app/acme/issue/ENG-42#comment-3');
     assert.throws(() => p.commentPullRequest('ENG', 42, 'Note'), /no pull requests/);
@@ -285,4 +286,24 @@ test('linear inventory and solved', () => {
   assert.doesNotThrow(() => assertSafeUrl('https://api.linear.app/graphql'));
   assert.doesNotThrow(() => assertSafeUrl('http://127.0.0.1:8080/graphql'));
   assert.deepEqual(parseSearch('in:title "Main red at" author:@me'), { text: 'Main red at', inTitle: true, inBody: false, authorMe: true });
+});
+
+// A Linear issue as the read query returns it, with the given history entries; a comment as the comments query returns it.
+const issueWith = (nodes, hasNextPage = false) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { id: 'i', number: 42, title: 'T', description: 'Body', url: 'u', createdAt: '2026-12-10T10:00:00.000Z', state: { id: 's', name: 'Todo', type: 'unstarted' }, creator: { email: 'jane@acme.example' }, team: { id: 't', key: 'ENG' }, labels: { nodes: [] }, history: { pageInfo: { hasNextPage }, nodes } } } }) });
+const commentWith = (editedAt) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ data: { issue: { comments: { nodes: [{ body: 'C', createdAt: '2026-12-10T11:00:00.000Z', editedAt, url: 'c', user: { email: 'jane@acme.example' } }], pageInfo: { hasNextPage: false } } } } }) });
+
+test('linear outside edit: a description edit by another account, an unnamed one or a cut-short history is listed, an unedited one is not', () => {
+  const editors = (nodes, more) => linearIssues(replay([issueWith(nodes, more)]).run).read('ENG', 42).editors;
+  assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'mallory@acme.example' } }]), [{ author: 'mallory@acme.example', association: 'NONE' }]);
+  assert.deepEqual(editors([{ updatedDescription: true, actor: null }]), [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'jane@acme.example' }, descriptionUpdatedBy: [{ email: 'mallory@acme.example' }, { email: 'jane@acme.example' }] }]).map((e) => e.author), ['mallory@acme.example', 'jane@acme.example', 'jane@acme.example']);
+  assert.deepEqual(editors([{ updatedDescription: true, actor: { email: 'jane@acme.example' } }]), [{ author: 'jane@acme.example', association: 'NONE' }]);
+  assert.deepEqual(editors([{ updatedDescription: true, actorId: 'gone', actor: null, descriptionUpdatedBy: [{ email: 'jane@acme.example' }] }]).map((e) => e.author), [null, 'jane@acme.example']);
+  assert.deepEqual(editors([{ updatedDescription: false, actor: { email: 'mallory@acme.example' } }]), []);
+  assert.deepEqual(editors([], true), [{ author: null, association: 'NONE' }]);
+});
+
+test('linear outside edit: an edited comment names no editor and is listed as an unknown one', () => {
+  assert.deepEqual(linearIssues(replay([commentWith('2026-12-11T00:00:00.000Z')]).run).comments('ENG', 42, false)[0].editors, [{ author: null, association: 'NONE' }]);
+  assert.deepEqual(linearIssues(replay([commentWith(null)]).run).comments('ENG', 42, false)[0].editors, []);
 });

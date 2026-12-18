@@ -42,6 +42,7 @@ in=$(cat)
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}}}}' ;;
+  *userContentEdits*) cat '${join(root, 'edits.json')}' 2>/dev/null || echo '{"data":{"repository":{"issueOrPullRequest":{"userContentEdits":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}}' ;;
   *closedByPullRequestsReferences*name=tracker*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 5","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *"repos/o/tracker/issues/"*"/labels"*) printf '%s\\n' "$*" >> '${join(root, 'tracker-labels')}' ;;
   *closedByPullRequestsReferences*n=3*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
@@ -119,6 +120,24 @@ test('watcher queue: an outside tracker\'s entry starts a build worker in the re
   run();
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.repo, j.tracker, j.issue, j.branch]), [['o/lo', 'o/tracker', 5, 'feat/o-tracker-5-issue-5']]);
   assert.match(readFileSync(join(root, 'tracker-labels'), 'utf8'), /repos\/o\/tracker\/issues\/5\/labels -f labels\[\]=cl:session/);
+});
+
+test('watcher queue: an outside edit of a trusted author\'s body by an account that is not trusted, or unknown, holds the issue; an edit by a trusted one does not', () => {
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, trustedAuthors: ['me'], providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/lo' } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
+  const edits = (nodes) => writeFileSync(join(root, 'edits.json'), JSON.stringify({ data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes } } } } }));
+  try {
+    for (const editor of [{ login: 'mallory' }, null]) {
+      writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/tracker#5']));
+      edits([{ editor: { login: 'me' } }, { editor }]);
+      const { lines, started } = run();
+      assert.deepEqual(started, []);
+      assert.ok(lines.some((l) => l.startsWith('o/tracker#5: not started: its body is by me')), lines.join('\n'));
+    }
+    writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/tracker#5']));
+    edits([{ editor: { login: 'me' } }]);
+    run();
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.tracker, j.issue]), [['o/tracker', 5]]);
+  } finally { rmSync(join(root, 'edits.json'), { force: true }); }
 });
 
 test('watcher limits: a low repository starts one issue at a time, its default maxWorkers, and the log names that limit', () => {
