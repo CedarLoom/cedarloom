@@ -700,6 +700,22 @@ msgid "ui.extension.from"
 msgstr "Von der Erweiterung {id}, von der App aus den ausgegebenen Daten gezeichnet."
 
 #. js-lingui-explicit-id
+msgid "ui.extension.dialog"
+msgstr "{action} der Erweiterung {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.close"
+msgstr "Schließen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.stat-failed"
+msgstr "{view} nicht gelesen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.toolbar"
+msgstr "Erweiterungen"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.empty"
 msgstr "Diese Ansicht enthält noch nichts."
 

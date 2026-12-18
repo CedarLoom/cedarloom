@@ -103,6 +103,8 @@ export type JournalEventPayload =
       chainDepth?: number | undefined;
       // The hash of the flow template the run follows (core/flow-plan.mts planHash), so a resumed run follows the plan it started on.
       planHash?: string | undefined;
+      // The step a flow run starts at, where it does not start at its template's entry (watcher/flow-runner.mts).
+      entry?: string | undefined;
     }
   | {
       event: 'step.started';
@@ -424,6 +426,8 @@ export type RunState = {
   template: string | null;
   // The planHash of template, null for a run that recorded none.
   planHash: string | null;
+  // The step the run started at, null for its template's entry.
+  entry: string | null;
   risk: Risk | null;
   taskKeys: string[];
   jobId: string | null;
@@ -823,6 +827,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (depth !== undefined && !(isNonNegInt(depth) && depth <= MAX_CHAIN_DEPTH)) throw new Error(`run.started.chainDepth must be an integer from 0 to ${MAX_CHAIN_DEPTH}`);
       if ((raw['parentRunId'] !== undefined) !== ((depth ?? 0) > 0)) throw new Error('run.started.parentRunId goes with a chainDepth of 1 or more, and only with one');
       if (raw['planHash'] !== undefined && !isPlanHash(raw['planHash'])) throw new Error('run.started.planHash must be 64 lowercase hex characters');
+      checkOptionalString(raw, 'entry', true);
       return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
     case 'step.started': {
@@ -1032,6 +1037,7 @@ export function initialRunState(runId: string): RunState {
     branch: null,
     template: null,
     planHash: null,
+    entry: null,
     risk: null,
     taskKeys: [],
     jobId: null,
@@ -1080,6 +1086,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       branch: event.branch ?? null,
       template: event.template,
       planHash: event.planHash ?? null,
+      entry: event.entry ?? null,
       risk: event.risk,
       taskKeys,
       jobId: event.jobId ?? null,

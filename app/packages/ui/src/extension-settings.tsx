@@ -1,4 +1,4 @@
-import type { JsonValue, SettingField } from '@cedarloom/core';
+import { type JsonValue, type SettingField, standalone } from '@cedarloom/core';
 import { Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -17,10 +17,13 @@ const listed = (client: Api) => client.GET('/api/extensions');
 // An extension as the client reads it, whose schemas and values are any JSON.
 type Extension = NonNullable<Awaited<ReturnType<typeof listed>>['data']>[number];
 type Step = 'idle' | 'sending' | 'saved' | { failed: string };
+type SettingProps = { client: Api; id: string; field: SettingField };
 
-// A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list,
-// in the order the saves ran.
-const ExtensionSetting = ({ client, id, field }: { client: Api; id: string; field: SettingField }): ReactNode => {
+/**
+ * A setting's typed control from its schema, and Save once the value changed; the extensions it answers replace the list,
+ * in the order the saves ran.
+ */
+const ExtensionSetting = ({ client, id, field }: SettingProps): ReactNode => {
   const [draft, setDraft] = useState<FieldDraft>(() => initialDraft(field));
   const [step, setStep] = useState<Step>('idle');
   const queries = useQueryClient();
@@ -66,9 +69,35 @@ const ExtensionSetting = ({ client, id, field }: { client: Api; id: string; fiel
   );
 };
 
-// An extension's settings under its id, version and approval.
+/** A setting as the extension list gives it, as its typed control. */
+export const ListedSetting = ({
+  client,
+  id,
+  setting,
+}: {
+  client: Api;
+  id: string;
+  setting: Extension['settings'][number];
+}): ReactNode => (
+  <ExtensionSetting
+    client={client}
+    id={id}
+    field={extensionField({
+      name: setting.name,
+      description: setting.description,
+      schema: setting['schema'],
+      value: setting['value'],
+    })}
+  />
+);
+
+// The settings an extension shows here: all of an unapproved one, whose slots mount nothing, else those of no mounted slot.
+const shownHere = ({ approved, settings }: Extension) => (approved ? settings.filter(standalone) : settings);
+
+// An extension's settings shown here under its id, version and approval.
 const ExtensionSection = ({ client, extension }: { client: Api; extension: Extension }): ReactNode => {
-  const { id, version, approved, settings } = extension;
+  const { id, version, approved } = extension;
+  const settings = shownHere(extension);
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`extension-${id}`}>
       <Stack gap="md">
@@ -86,17 +115,7 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
           )}
         </Group>
         {settings.map((setting) => (
-          <ExtensionSetting
-            key={setting.name}
-            client={client}
-            id={id}
-            field={extensionField({
-              name: setting.name,
-              description: setting.description,
-              schema: setting['schema'],
-              value: setting['value'],
-            })}
-          />
+          <ListedSetting key={setting.name} client={client} id={id} setting={setting} />
         ))}
       </Stack>
     </Paper>
@@ -104,13 +123,14 @@ const ExtensionSection = ({ client, extension }: { client: Api; extension: Exten
 };
 
 /**
- * The Extensions tab of Settings: each installed extension's settings as a form from the JSON Schema its manifest gives
- * them, saved through `cedarloom ext set`, which checks the value against that schema. No extension code runs.
+ * The Extensions tab of Settings: each installed extension's settings outside the slots the app's pages mount as a form
+ * from the JSON Schema its manifest gives them, saved through `cedarloom ext set`, which checks the value against that schema. No
+ * extension code runs.
  */
 export const ExtensionSettings = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['extensions']} request={() => listed(client)}>
     {(extensions) => {
-      const withSettings = extensions.filter(({ settings }) => settings.length > 0);
+      const withSettings = extensions.filter((extension) => shownHere(extension).length > 0);
       return withSettings.length === 0 ? (
         <Empty>{text('ui.extension.no-settings')}</Empty>
       ) : (

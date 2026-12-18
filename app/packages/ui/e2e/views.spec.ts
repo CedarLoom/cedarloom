@@ -3996,6 +3996,96 @@ const extensions: Answers = {
   ),
 };
 
+// An approved extension with parts in the Home, Board and Settings slots and a view of its own, and an unapproved one with
+// a Home widget.
+const slottedList = [
+  {
+    id: 'pulse',
+    version: '1.0.0',
+    approved: true,
+    views: [
+      { name: 'today', kind: 'stat', command: 'today', slot: 'home.widgets' },
+      { name: 'open', kind: 'stat', command: 'open', slot: 'board.toolbar' },
+      { name: 'own', kind: 'list', command: 'own' },
+    ],
+    actions: [
+      { name: 'sync', description: 'Sync the board.', slot: 'board.toolbar', when: { repo: 'acme/app' } },
+      { name: 'reread', description: 'Read the board again.', slot: 'board.toolbar' },
+      { name: 'escalate', description: 'Ask for a second review.', slot: 'task.detail', when: { risk: 'elevated' } },
+    ],
+    settings: [
+      {
+        name: 'days',
+        description: 'Days to count.',
+        schema: { type: 'integer', minimum: 1 },
+        slot: 'settings.section',
+        value: 7,
+      },
+    ],
+  },
+  {
+    id: 'held',
+    version: '0.1.0',
+    approved: false,
+    views: [{ name: 'waiting', kind: 'stat', command: 'waiting', slot: 'home.widgets' }],
+    actions: [],
+    settings: [],
+  },
+];
+const stats = (label: string, value: number): Reply => [200, { kind: 'stat', data: { stats: [{ label, value }] } }];
+const slotAnswers: Answers = {
+  ...machine,
+  'GET /api/extensions': () => [200, slottedList],
+  'GET /api/extensions/pulse/views/today': () => stats('Merged today', 4),
+  'GET /api/extensions/pulse/views/open': () => stats('Open now', 12),
+};
+
+test('slot: approved extensions mount their slot parts on Home, the Board toolbar and Settings; their own tab keeps the rest', async ({
+  page,
+}) => {
+  await changesWith(page, slotAnswers, '/');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: 'today' })).toBeVisible();
+  await expect(main.getByText('Merged today')).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'waiting' })).toHaveCount(0);
+  const nav = page.getByRole('navigation', { name: 'Views' });
+  await expect(nav.getByRole('group', { name: 'Extensions' }).getByRole('link')).toHaveText(['own pulse']);
+  await accessibleInBoth(page);
+
+  await changesWith(page, slotAnswers, '/board');
+  const toolbar = main.getByRole('group', { name: 'Extension controls' });
+  await expect(toolbar).toContainText('Open now 12');
+  // sync shows only where the filter keeps acme/app.
+  await expect(toolbar.getByRole('button')).toHaveText(['reread']);
+  await accessibleInBoth(page);
+  await toolbar.getByRole('button', { name: 'reread' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('cedarloom ext run pulse reread --json');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  // An organization and one of its repositories keep that one repository.
+  await changesWith(page, slotAnswers, '/board?org=acme&repo=acme%2Fapp');
+  await expect(toolbar.getByRole('button')).toHaveText(['sync', 'reread']);
+
+  await changesWith(page, slotAnswers, '/settings');
+  await expect(main.getByRole('group', { name: 'days' })).toBeVisible();
+
+  // escalate matches the risk of the open run for acme/site#7.
+  await tasksView(page, {
+    ...slotAnswers,
+    'GET /api/journal': () => [
+      200,
+      {
+        runs: [{ runId: 'run-7', repo: 'acme/site', issue: 7, pr: null, risk: 'elevated', step: 'build', gates: {} }],
+        findings: [],
+      },
+    ],
+  });
+  await main.getByRole('button', { name: 'acme/site#7' }).click();
+  await expect(main.getByRole('button', { name: 'escalate' })).toBeVisible();
+});
+
 test('extension views: one Extensions group links the approved views, each kind drawn by the app, its text as text', async ({
   page,
 }) => {
