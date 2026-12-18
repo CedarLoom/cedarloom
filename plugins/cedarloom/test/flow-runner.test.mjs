@@ -23,6 +23,15 @@ template('check-approve', 'ready', [
   { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'stopped' } },
   end('done', 'done'), end('stopped', 'stopped'), end('failed', 'failed'),
 ]);
+// A ready check without a transition for rejected, which the check gives; a git-bisect, a workspace script.
+template('no-rejected', 'ready', [
+  { id: 'ready', kind: 'script', writeAccess: 'read-only', scriptId: 'ready-check', transitions: { ok: 'done', fail: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
+template('bisect', 'find', [
+  { id: 'find', kind: 'script', writeAccess: 'workspace', scriptId: 'git-bisect', args: ['--good', 'main', '--bad', 'main'], transitions: { ok: 'found', fail: 'failed' } },
+  end('found', 'escalated'), end('failed', 'failed'),
+]);
 // The behavior-free check, which fetches origin.
 template('behavior', 'check', [
   { id: 'check', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: 'done', ok: 'done', fail: 'failed' } },
@@ -49,7 +58,7 @@ const startsOf = (runId, step) => readJournal(runId).events.filter((e) => e.even
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {
   const ended = [];
   const runId = startFlowRun(start('check-approve'));
-  let state = await advanceFlowRun(runId, (s) => ended.push(s.outcome));
+  let state = await advanceFlowRun(runId, { ended: (s) => ended.push(s.outcome) });
   // The ready check exits 1 on the body, whose transition is rejected; the owner's gate opens on the worktree's head.
   assert.deepEqual(state.steps.map((s) => [s.step, s.status, s.transition]), [['ready', 'ok', 'rejected'], ['approve', 'running', undefined]]);
   assert.equal(state.gates['approve.1'].status, 'open');
@@ -61,7 +70,10 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
   assert.equal(startsOf(runId, 'approve'), 1);
   assert.equal(stateOf(runId).status, 'open');
   appendEvent(runId, { event: 'gate.resolved', gateId: 'approve.1', decision: 'approved', actor: 'owner', authenticated: true, headSha: state.gates['approve.1'].headSha });
-  state = await advanceFlowRun(runId, (s) => ended.push(s.outcome));
+  // A decision a worker outside a sandbox could have written holds the gate.
+  state = await advanceFlowRun(runId, { untrusted: () => 'worker w ran without a sandbox' });
+  assert.equal(state.status, 'open');
+  state = await advanceFlowRun(runId, { ended: (s) => ended.push(s.outcome), untrusted: () => null });
   assert.equal(state.status, 'ended');
   assert.equal(state.outcome, 'done');
   assert.equal(state.steps.at(-1).transition, 'approved');
@@ -73,8 +85,11 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
   assert.deepEqual(stateOf(later).steps.map((s) => s.step), ['approve']);
   assert.equal(stateOf(later).entry, 'approve');
   assert.throws(() => startFlowRun(start('check-approve', { step: 'nowhere' })), /no step nowhere/);
-  // A template with a step that needs a worker is refused before a run starts.
+  // A template with a step that needs a worker, a workspace script or a script step missing a transition its script gives is refused
+  // before a run starts.
   assert.throws(() => startFlowRun(start('builtin/shape')), /step plan is an agent step/);
+  assert.throws(() => startFlowRun(start('bisect')), /script git-bisect, which writes the workspace/);
+  assert.throws(() => startFlowRun(start('no-rejected')), /step ready has no transition for rejected/);
 });
 
 test('flow runner read-only guard: a read-only script that changes the worktree ends with transition fail, naming the change', async (t) => {

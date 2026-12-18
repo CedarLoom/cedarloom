@@ -47,7 +47,7 @@ import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, lat
 import { endRed, markRed } from './red.mts';
 import { COLAB_POOL_SESSION, emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { flowEnded, openBlockers } from './issues.mts';
-import { advanceFlowRuns, openFlowRun } from './flow-runner.mts';
+import { advanceFlowRuns, openFlowRuns } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
@@ -1360,7 +1360,7 @@ async function run(level: LogLevel) {
       self.machine = machine;
       pollEnded();
       probe.watch(handled, unread);
-      await advanceFlowRuns(flowEnded, (line) => log(line, 'warn'));
+      await advanceFlowRuns({ ended: flowEnded, untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
       let asked = false;
@@ -1865,7 +1865,8 @@ function handBack(args: string[]) {
 // request, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker that
 // ran outside a sandbox, listed or left after the build job started (run-journal.mts unsandboxed): such a worker could write the run
 // journal, so an approval would not be the owner's alone. A task without such a gate whose flow run waits on a gate (flow-runner.mts)
-// gets that gate resolved, the newest open one of the run, under the same sandbox and --head checks.
+// gets that gate resolved, the newest open one of its newest such run, under the same sandbox and --head checks; the run reads the
+// decision only while no worker ran without a sandbox since it started.
 export function gateCommand(args: string[]) {
   const usage = new Error(`usage: cedarloom.mts ${GATE_USAGE}`);
   const [verb = '', target = '', ...rest] = args;
@@ -1888,8 +1889,9 @@ export function gateCommand(args: string[]) {
   const reason = options.get('--reason');
   if (!built?.pr || !run || !owners.length) {
     // A flow run's open gate (flow-runner.mts), owner or spec, which waits on no pull request.
-    const flow = openFlowRun(key);
-    const open = Object.values(flow?.gates ?? {}).filter((g) => g.status === 'open').at(-1);
+    const openGate = (r: RunState) => Object.values(r.gates).filter((g) => g.status === 'open').at(-1);
+    const flow = openFlowRuns().find((r) => r.taskKeys.includes(key) && openGate(r));
+    const open = flow && openGate(flow);
     if (!flow || !open) throw new Error(`${target}: no open owner gate`);
     const outside = unsandboxed(jobs, flow.startedAt ?? '');
     if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone`);

@@ -360,7 +360,8 @@ function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string
   } catch (e) { return { unread: String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' }; }
 }
 // The issue of a flow run, once the run ends (flow-runner.mts), as settle leaves a build worker's: it loses cl:session and the ready
-// label, and goes to the owner unless the run ended done, merged or with proposals only.
+// label, and goes to the owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says
+// why: a reason can hold this machine's paths.
 export function flowEnded(state: RunState) {
   const { repo, issue } = state;
   if (repo === null || issue === null) return;
@@ -368,6 +369,6 @@ export function flowEnded(state: RunState) {
   try {
     dropLabel(repo, issue, session);
     dropLabel(repo, issue, ready);
-    if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) toOwner(repo, issue, `Flow run ${state.runId} of ${state.template} ended ${state.outcome}${state.reason ? `: ${state.reason}` : ''}`, ready, false, null);
+    if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) toOwner(repo, issue, `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why`, ready, false, null);
   } catch (e) { log(`${repo}#${issue}: flow run ${state.runId} ended, its labels not settled: ${message(e)}`, 'warn'); }
 }
