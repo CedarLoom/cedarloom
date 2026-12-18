@@ -1,0 +1,34 @@
+# 0018: Declarative flow triggers
+
+Builds on [0013](0013-flow-templates-and-run-journal.md): named triggers in `flow.triggers` start runs of flow templates on events. `plugins/cedarloom/core/triggers.mts` checks and merges them.
+
+## Context
+
+The watcher starts work in two fixed ways: `readyIssues` builds issues labelled ready, and `schedules` starts two named runs at a time or after a count of merges. Neither can start another template or one step of it, and a project cannot narrow when they run.
+
+## Decision
+
+- `flow.triggers` maps a trigger name (2 to 64 lowercase letters, digits and `-`, from a letter to a letter or digit) to `{ enabled, trigger, at?, filter?, template, step?, activeHours?, maxRunsPerWindow? }`. `enabled`, `trigger` and `template` are required. `step` starts one step of the template.
+- `trigger` is a closed list: `issue.labeled`, `pr.merged` and `schedule`. A later kind, such as `run.ended` for chained runs, joins the list.
+  - `issue.labeled` needs `filter.labels`. It matches an issue that carries one of those labels: when the label is added, and also when the trigger is switched on or the watcher starts, so open issues already labelled are not skipped. Each issue's event key (`dedupKey`) starts it once.
+  - `pr.merged` matches a merged pull request, narrowed by `filter.branches` (its base branch) and `filter.labels`.
+  - `schedule` needs `at`, in local time: a weekday and time (`Mon 04:00`), every 2 weeks (`2w Tue 04:00`) or a day of the month from the 1st to the 28th (`1st 04:00`). It takes no filter.
+- Each filter list holds 1 to 50 different names, each 1 to 255 characters without a control character or a space at either end.
+- An `issue.labeled` trigger needs an issues provider, and a `pr.merged` trigger a repository provider, that lists the event in its `supportedEvents`. Otherwise the trigger is refused.
+- `activeHours` is a window of local time, `HH:MM-HH:MM`, from its start to before its end. An end before the start runs across midnight.
+- `maxRunsPerWindow` is `{ runs, minutes }`, runs 1 to 100 and minutes 1 to 10,080. A trigger starts a run only while fewer than `runs` of its starts lie in the `minutes` before now. A start exactly that long ago lies outside.
+- The user, local and project configs merge in that order. A layer changes a trigger field by field and its filter list by list.
+  - Off wins: a trigger a layer switches off stays off in every later layer.
+  - The project config only narrows. It may switch a trigger off, drop names from a filter list or add a list, narrow `activeHours`, lower `runs` or raise `minutes`, and name a later or rarer `at`. It never adds a trigger, switches one on, or changes `trigger`, `template` or `step`.
+- The watcher keeps each trigger's cursor, the place its event reading reached, and each started event key in `triggers.json`. The run's `run.started` names its trigger and `dedupKey`, so one event never starts two runs.
+
+## Consequences
+
+- `readyIssues` becomes an `issue.labeled` trigger on the ready label, and each scheduled run becomes a `schedule` trigger.
+- A cloned repository cannot start runs on the owner's machine. Its config can only hold back the triggers the owner set.
+
+## Rejected options
+
+- **Open trigger kinds, named by each provider.** A misspelt kind would never fire and never fail. A closed list fails closed.
+- **`issue.labeled` on the label event alone.** Issues labelled while the watcher was stopped, or before the trigger was on, would never start.
+- **Triggers in the project config.** A repository would choose what runs, and when, on its owner's machine and account.

@@ -24,6 +24,7 @@ import { NETWORK } from '../providers/sandbox/container.mts';
 import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, type Hosted } from './registry.mts';
+import { AT, AT_RULE, sooner } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
 import { onlyInLowerLevel } from '../watcher/model-pick.mts';
@@ -203,10 +204,6 @@ const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
 const MIN_ROOM = 30;
 const SPACING = 10;
 const MERGES = 25;
-// A run's time: a weekday (Mon 04:00), every 2 weeks on a weekday (2w Tue 04:00) or a day of the month from 1 to 28 (1st 04:00).
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const AT = /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\d|2[0-3]):([0-5]\d)$/;
-const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
 const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 // A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
@@ -780,13 +777,6 @@ function pointsOf(found: { layer: Layer; settings: Record<string, unknown> }[]):
   const steps = (step: string, point: string): PointStep[] => found.filter(({ layer }) => layer !== 'default').flatMap(({ layer, settings }) => ((at(settings, step, point) as ({ run?: string[]; ext?: string })[] | undefined) ?? [])
     .map(({ run, ext }) => ({ ...(run ? { run } : { ext: ext as string }), layer: layer as PointLayer })));
   return { ready: { before: steps('ready', 'before') }, gate: { before }, followUp: { conflict: conflict ? { steps: conflict.steps.map(({ container }) => ({ container })), gate: { container: conflict.gate.container }, layer: 'project' } : null, redCi: steps('followUp', 'redCi') }, merge: { before: merge }, review: { before: steps('review', 'before'), findings: steps('review', 'findings') }, pr: { before: steps('pr', 'before') } };
-}
-
-// A checked time's frequency (0 weekly, 1 every 2 weeks, 2 monthly) and its place in its period in minutes, Monday or the 1st first.
-function placed(at: string): { kind: number; place: number } {
-  const [, twice, day = '', date, hours, minutes] = AT.exec(at) ?? [];
-  const time = Number(hours) * 60 + Number(minutes);
-  return date ? { kind: 2, place: parseInt(date, 10) * 1440 + time } : { kind: twice ? 1 : 0, place: DAYS.indexOf(day) * 1440 + time };
 }
 
 // The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
@@ -1716,7 +1706,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const lastOf = <T,>(layers: Found[], keys: string[], fallback: T) => (valuesIn(layers, keys).at(-1) as T | undefined) ?? fallback;
   const owners = found.filter(({ layer }) => layer !== 'project');
   const repoFile = found.find(({ layer }) => layer === 'project');
-  const sooner: string[] = [];
+  const earlier: string[] = [];
   const runs = {} as Resolved['schedules']['runs'];
   for (const [name, time] of Object.entries(RUN_TIMES) as [keyof typeof RUN_TIMES, string][]) {
     const key = (...keys: string[]) => ['schedules', 'runs', name, ...keys];
@@ -1724,10 +1714,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const count = lastOf(owners, key('merges', 'count'), MERGES);
     const [repoAt] = repoFile ? valuesIn([repoFile], key('time', 'at')) as string[] : [];
     const [repoCount] = repoFile ? valuesIn([repoFile], key('merges', 'count')) as number[] : [];
-    const before = placed(at);
-    const after = repoAt === undefined ? before : placed(repoAt);
-    if (after.kind < before.kind || (after.kind === before.kind && after.place < before.place)) sooner.push(`schedules.runs.${name}.time.at: ${repoAt} is earlier or more often than ${at} from the layers before it; a project config may only name a later or rarer time`);
-    if (repoCount !== undefined && repoCount < count) sooner.push(`schedules.runs.${name}.merges.count: ${repoCount} is below ${count} from the layers before it; a project config may only raise it`);
+    if (repoAt !== undefined && sooner(repoAt, at)) earlier.push(`schedules.runs.${name}.time.at: ${repoAt} is earlier or more often than ${at} from the layers before it; a project config may only name a later or rarer time`);
+    if (repoCount !== undefined && repoCount < count) earlier.push(`schedules.runs.${name}.merges.count: ${repoCount} is below ${count} from the layers before it; a project config may only raise it`);
     const models = lastOf<Candidate[] | undefined>(owners, key('models'), undefined);
     runs[name] = {
       enabled: switched(key('enabled'), false),
@@ -1772,7 +1760,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const value = lowered?.[key];
     if (limits && value !== undefined) limits[key] = Math.min(limits[key], value);
   }
-  const refused = [...sooner, ...loosened];
+  const refused = [...earlier, ...loosened];
   if (refused.length && repoFile) throw new Refused(refused.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
   const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false) };
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
