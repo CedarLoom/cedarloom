@@ -887,7 +887,7 @@ test('the sidebar footer stays pinned at short heights and exposes the GitHub li
   await expect(links.getByRole('link', { name: "What's new" })).toHaveAttribute('href', /\/tag\/v0\.15\.0$/);
   const bugHref = (await links.getByRole('link', { name: 'Report a bug' }).getAttribute('href')) ?? '';
   const bugBody = new URL(bugHref).searchParams.get('environment') ?? '';
-  expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.47\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
+  expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.15\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
   expect(bugBody).not.toContain('acme');
   await checkPinnedSidebar(page, 780, 700);
   await checkPinnedSidebar(page, 1280, 600);
