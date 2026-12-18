@@ -17,7 +17,7 @@ import { claudeProjects } from '../core/state.mts';
 import { roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { nonColabCandidates, planColabRoutine, provisionColabRoutine, type AnyCandidate, type ColabPoolState, type EnsureSessionResult } from './colab-routing.mts';
 import { bucketKeyOf, pickModel } from './model-pick.mts';
-import { capacity, measure, readings as hostReadings, reserved } from './capacity.mts';
+import { capacity, measure, readings as hostReadings, reserved, type Measured } from './capacity.mts';
 import { escaped, watcherEnv } from './policy.mjs';
 import { type Level } from './log.mts';
 import { accountsMap, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '../core/config.mts';
@@ -202,6 +202,9 @@ export function hostRoom(poll: Poll, role: Role) {
     disallowColab: Boolean(disallowColab || claude || fix || critical || retry || judge),
   });
   if (colabPlan.eligible) {
+    // The worker runs on this machine: its worker cap, memory, load and disk hold it as any other; the model server spends no usage.
+    const host = local(poll, measure(DIR, [], () => hostReadings(accountsMap(cfg.accounts))), []);
+    if (!host.fits) return { ...host, room: null, role };
     return { limit: 1, fits: true, limitedBy: null, line: 'colab routine candidate eligible', candidate: colabPlan.candidate, colabPlan, room: null, role };
   }
   const hostedCandidates = nonColabCandidates(build.candidates);
@@ -217,14 +220,6 @@ export function hostRoom(poll: Poll, role: Role) {
   const fallback = cfg.models.fableFallback && cfg.models.fableFallback !== 'wait' && !poll.refused.has(cfg.models.fableFallback.agent) && (claude ? cfg.models.fableFallback.agent === 'claude' : judge || runs(cfg.models.fableFallback.agent, cfg.workerPermissionMode)) ? cfg.models.fableFallback : undefined;
   const agentsToMeasure = [...new Set([...candidates.map((c) => c.agent), ...(fallback ? [fallback.agent] : [])])];
   const measured = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
-  // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
-  const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
-  // The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
-  // request counts under its own agent. A job that waits after its usage limit runs on no agent.
-  const held = new Map<string, Agent>();
-  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && running.has(live(j))) held.set(live(j), j.agent);
-  const byAgent: Partial<Record<Agent, number>> = {};
-  for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   const now = Date.now();
   const paused = Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([h, t]) => [h, Date.parse(t)]));
   const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;
@@ -246,10 +241,23 @@ export function hostRoom(poll: Poll, role: Role) {
     const why = [...new Set(candidates.map((c) => c.agent))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
     return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `no agent starts: ${why.length ? why.join(', ') : skipWhy || 'every candidate is at its usage limit'}`, candidate: null, room: null, role };
   }
+  const decision = local(poll, measured, order);
+  return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
+}
+// The host's room for the first of order that fits (capacity): its worker cap, memory, load, disk and each candidate's usage.
+function local<C extends Candidate>(poll: Poll, measured: Measured, order: C[]) {
+  const { cfg, running } = poll;
+  // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
+  const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
+  // The running workers on each agent. Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull
+  // request counts under its own agent. A job that waits after its usage limit runs on no agent.
+  const held = new Map<string, Agent>();
+  for (const j of poll.jobs) if (!j.handled && !j.limited && j.agent && running.has(live(j))) held.set(live(j), j.agent);
+  const byAgent: Partial<Record<Agent, number>> = {};
+  for (const h of held.values()) byAgent[h] = (byAgent[h] ?? 0) + 1;
   // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
   const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
-  const decision = capacity({ folder: DIR, working: running.size, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
-  return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
+  return capacity({ folder: DIR, working: running.size, byAgent, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
 }
 // The Colab model server for model (providers/model/colab.mts): ok where it answers with that model; else its start, run detached so the
 // poll goes on, holds the job until it answers, and a start that ended without a server is a failure.
@@ -285,7 +293,7 @@ export function resolveRoomBeforeStart(poll: Poll, room: ReturnType<typeof hostR
   }
   const provisioned = provisionColabRoutine({ plan: room.colabPlan, pool: poll.colabPool, ensureSession: (model) => colabServer(poll.colabPool, model) });
   if (provisioned.ok === 'wait') {
-    poll.waitingRoutine += 1;
+    poll.colabPool.waiting += 1;
     return { fits: false, line: `waits: ${provisioned.reason}`, candidate: null, role };
   }
   if (provisioned.ok) {

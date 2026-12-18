@@ -21,6 +21,8 @@ export type ColabPoolState = {
   activeJob: string | null;
   // The `up` process starting the server, or null.
   starting: { pid: number; started: string } | null;
+  // The routine jobs this poll held for the server while it starts: kept on the pool, which every repository's copy of the poll shares.
+  waiting: number;
   // Until when no start is tried after a failed one.
   unavailableUntil: number;
   lastError: string | null;
@@ -30,6 +32,7 @@ export const emptyColabPool = (existingSession: string | null = null): ColabPool
   session: existingSession,
   activeJob: null,
   starting: null,
+  waiting: 0,
   unavailableUntil: 0,
   lastError: null,
 });
@@ -131,6 +134,7 @@ export function syncColabPool(
 ): void {
   const liveColab = jobs.find((j) => j.colabSession && !j.handled && isLive(j));
   pool.activeJob = liveColab?.job ?? null;
+  pool.waiting = 0;
   if (!pool.session && serverOnDisk) pool.session = SESSION;
 }
 

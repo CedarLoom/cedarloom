@@ -15,9 +15,9 @@ node <plugin folder>/providers/model/colab.mts status
 node <plugin folder>/providers/model/colab.mts down
 ```
 
-- `up` starts the session on an A100, else an H100, and installs `vllm>=0.19.0`. It starts `vllm serve` on the VM's `127.0.0.1:8000` with a key made for this session, then opens `ssh -N -L 127.0.0.1:18000:127.0.0.1:8000` through `colab ssh --proxy-mode`, the Colab CLI's own signed-in WebSocket. It prints `{ session, gpu, model, baseUrl, reused }` once vLLM lists the model, and returns at once where the same model already answers. The default model is `Qwen/Qwen3.8-27B-FP8`. The first start downloads its weights; a start that gets no answer within 40 minutes, or fails at any step, stops the session.
+- `up` starts the session on an A100, else an H100, and installs `vllm>=0.19.0`. It starts `vllm serve` on the VM's `127.0.0.1:8000` with a key made for this session, then opens `ssh -N -L 127.0.0.1:18000:127.0.0.1:8000` through `colab ssh --proxy-mode`, the Colab CLI's own signed-in WebSocket. It prints `{ session, gpu, model, baseUrl, reused }` once vLLM lists the model, and returns at once where the same model already answers. The default model is `Qwen/Qwen3.8-27B-FP8`. The first start downloads its weights; a start that gets no answer within 40 minutes, fails at any step, or gets SIGINT or SIGTERM stops the session once its current step ends.
 - The key sits in `~/.local/state/cedarloom/model/colab/key` with mode `600`. It reaches the VM on ssh's standard input, and vLLM reads it from there into its environment, so it never goes on a command line, in a log or in the Colab CLI's history. A runtime takes one ssh connection at a time, which the tunnel holds: vLLM starts detached from the notebook kernel through `colab exec`. The tunnel uses an SSH key made for this server alone, in the same folder.
-- `down` closes the tunnel, stops the session, and deletes both keys. A session spends units until it stops: where `down` cannot stop it, it names the session for `colab stop -s <name>`.
+- `down` ends an `up` still starting and waits up to a minute for it to stop its session, then closes the tunnel, stops the session, and deletes both keys. A session spends units until it stops: where `down` cannot stop it, it names the session for `colab stop -s <name>`.
 
 OpenCode reaches the server as its `colab` provider. Add it to `~/.config/opencode/opencode.json` ([OpenCode providers](https://opencode.ai/docs/providers)):
 
@@ -55,7 +55,7 @@ To send routine jobs to the model server, list its model first under `models.bui
 
 The other levels keep their models: a per-level map replaces only the levels it names. Unlisted, Colab takes no job.
 
-- A routine job planned for Colab starts the server where it is down and waits while it starts. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
+- A routine job planned for Colab starts the server where it is down and waits while it starts, and only where this machine has room for one more worker under its worker cap, memory and disk. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
 - A start that fails, as when Colab has no A100 or H100 free (it answers within minutes), sends routine jobs to the level's next models for 30 minutes.
 - One routine job uses the server at a time; another meanwhile takes the level's next model. The server stops on the first poll with no routine job running on it or waiting for it, and at `cedarloom stop`.
 - Elevated and critical work, fixes of a red default branch, retries, judges and continued workers never run on Colab.

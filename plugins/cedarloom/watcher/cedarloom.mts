@@ -887,7 +887,7 @@ export function cycle(memory: Memory) {
     for (const [repo] of repos) memory.issuesRead.delete(repo.toLowerCase());
     memory.issuesRead.delete(QUEUE_READ);
   }
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool, waitingRoutine: 0 };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {
@@ -917,7 +917,7 @@ export function cycle(memory: Memory) {
   const reaped = reapIdleColabSession({
     pool: memory.colabPool,
     runningColabJobs,
-    waitingRoutineJobs: poll.waitingRoutine,
+    waitingRoutineJobs: memory.colabPool.waiting,
     stopSession: () => {
       try { exec(process.execPath, [COLAB_SERVER, 'down']); return { ok: true }; } catch (e) { return { ok: false, reason: message(e) }; }
     },
@@ -1576,11 +1576,9 @@ function stop() {
   const active = jobs.filter((j) => !j.handled && !kept.includes(j));
   const workers = active.map(stopOne);
   if (active.length) writeJobs(jobs);
-  // Stop the Colab model server so `cedarloom stop` never leaves a GPU VM burning units.
-  if (existsSync(join(colabFolder(process.env), 'server.json'))) {
-    try { exec(process.execPath, [COLAB_SERVER, 'down']); } catch (e) {
-      notStopped.push({ job: COLAB_SESSION, repo: 'colab', message: message(e) });
-    }
+  // Stop the Colab model server, and a start of it still running, so `cedarloom stop` never leaves a GPU VM burning units.
+  try { exec(process.execPath, [COLAB_SERVER, 'down']); } catch (e) {
+    notStopped.push({ job: COLAB_SESSION, repo: 'colab', message: message(e) });
   }
   if (notStopped.length) process.exitCode = 1;
   const leftover = stopLeftover('cedarloom stop');

@@ -6,12 +6,13 @@
 // Usage: node colab.mts up [--model <Hugging Face repo id>] [--gpu <T4|L4|G4|A100|H100>]... [--context <tokens>] | down | status
 //   up      starts or reuses the session on the first --gpu free (an A100, else an H100, by default), vLLM with a --context window
 //           (131,072 tokens by default) and the tunnel, and prints { session, gpu, model, baseUrl, reused } once vLLM answers
-//   down    closes the tunnel and stops the session
+//   down    ends an up still starting, closes the tunnel and stops the session
 //   status  prints the server's record and whether it answers now
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program } from '../../core/git.mts';
@@ -33,12 +34,13 @@ const VM_KEY = '/root/.cedarloom-vllm-key';
 const VM_LOG = '/content/cedarloom-vllm.log';
 const LEFT = "the account's Colab sessions changed; colab sessions lists them, and colab stop -s <name or endpoint> or colab stop --all stops one this run left";
 
-type Server = { session: string; gpu: string; model: string; tunnel?: { pid: number; started: string } };
+type Live = { pid: number; started: string };
+type Server = { session: string; gpu: string; model: string; tunnel?: Live };
 
 export const folder = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'model', 'colab');
 const paths = (env: NodeJS.ProcessEnv) => {
   const dir = folder(env);
-  return { dir, server: join(dir, 'server.json'), key: join(dir, 'key'), identity: join(dir, 'ssh', 'id_ed25519'), colabConfig: join(dir, 'colab.json'), tunnelLog: join(dir, 'tunnel.log') };
+  return { dir, server: join(dir, 'server.json'), key: join(dir, 'key'), identity: join(dir, 'ssh', 'id_ed25519'), colabConfig: join(dir, 'colab.json'), tunnelLog: join(dir, 'tunnel.log'), up: join(dir, 'up.json') };
 };
 
 const readServer = (env: NodeJS.ProcessEnv): Server | null => {
@@ -85,7 +87,18 @@ async function served(key: string): Promise<string[] | null> {
 const healthy = async () => { try { return (await fetch(`http://127.0.0.1:${PORT}/health`, { redirect: 'error', signal: AbortSignal.timeout(5_000) })).ok; } catch { return false; } };
 
 export async function down(env: NodeJS.ProcessEnv = process.env): Promise<{ stopped: string | null }> {
-  const p = paths(env), server = readServer(env);
+  const p = paths(env);
+  // An up still starting (up.json) may yet start a session: end it, and its own catch stops what it started.
+  let starting: Live | null = null;
+  try { starting = JSON.parse(readFileSync(p.up, 'utf8')) as Live; } catch { /* none */ }
+  if (starting && starting.pid !== process.pid && running(starting)) {
+    try { process.kill(starting.pid, 'SIGTERM'); } catch { /* gone */ }
+    // A colab or ssh call it is in runs to its end first, the install for up to 30 minutes: past a minute it is left to stop itself.
+    for (const end = Date.now() + MINUTE; running(starting); await sleep(2_000)) {
+      if (Date.now() > end) throw new Error(`colab: the start (pid ${starting.pid}) is ending its current step; it then stops session ${SESSION} itself`);
+    }
+  }
+  const server = readServer(env);
   if (server?.tunnel && running(server.tunnel)) { try { process.kill(server.tunnel.pid, 'SIGTERM'); } catch { /* gone */ } }
   let stopError = '';
   if (server) {
@@ -98,7 +111,18 @@ export async function down(env: NodeJS.ProcessEnv = process.env): Promise<{ stop
   return { stopped: server?.session ?? null };
 }
 
-export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv = process.env, { gpus = GPUS, context = CONTEXT }: { gpus?: string[]; context?: number } = {}) {
+type Options = { gpus?: string[]; context?: number; signal?: AbortSignal };
+// up.json names this process while it starts, so a down from elsewhere can end it (down).
+export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv = process.env, options: Options = {}) {
+  const p = paths(env), started = startTime(process.pid);
+  mkdirSync(p.dir, { recursive: true, mode: 0o700 });
+  if (started) writeFileSync(p.up, JSON.stringify({ pid: process.pid, started }), { mode: 0o600 });
+  try { return await start(model, env, options); } finally { rmSync(p.up, { force: true }); }
+}
+
+async function start(model: string, env: NodeJS.ProcessEnv, { gpus = GPUS, context = CONTEXT, signal }: Options) {
+  // A signal's handler runs only between turns of the event loop, never in the middle of a colab or ssh call: yield, then check.
+  const checkpoint = async () => { await new Promise((r) => setImmediate(r)); signal?.throwIfAborted(); };
   if (!REPO_ID.test(model)) throw new Error(`colab: ${model} is no Hugging Face repo id`);
   if (!gpus.length || !gpus.every((g) => GPU.test(g))) throw new Error('colab: --gpu takes T4, L4, G4, A100 or H100');
   if (!Number.isInteger(context) || context < 1024) throw new Error('colab: --context takes a whole number of tokens, 1024 or more');
@@ -121,6 +145,7 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
   let server: Server | null = null;
   try {
     for (const gpu of gpus) {
+      await checkpoint();
       try { t.colabCall(['new', '-s', SESSION, '--gpu', gpu], 10 * MINUTE); } catch (e) {
         errors.push(`${gpu}: ${failure(e)}`);
         // Start no other session while the failed one may hold a GPU.
@@ -133,12 +158,14 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
       break;
     }
     if (!server) throw new Error(`colab: no session started (${errors.join('; ')})`);
+    await checkpoint();
     t.colabCall(['install', '-s', SESSION, 'vllm>=0.19.0'], 30 * MINUTE);
     // A runtime takes one ssh connection at a time, and a new one can take minutes to answer: send the key, trying again meanwhile.
     for (let tries = 1; ; tries += 1) {
+      await checkpoint();
       try { t.remote(SESSION, `umask 077 && cat > ${VM_KEY}`, 90_000, `${key}\n`); break; } catch (e) {
         if (tries === 5) throw new Error(`colab: ssh to session ${SESSION} did not answer (${failure(e)})`);
-        await new Promise((r) => setTimeout(r, 15_000));
+        await sleep(15_000, undefined, { signal });
       }
     }
     // vLLM starts from the kernel, detached, so no ssh connection stays open for it; the code reads the key on the VM, never holds it.
@@ -146,6 +173,7 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
     // one agent sends a few requests at once, and the default 256 exceeds the 175 Mamba cache blocks left there for the hybrid model.
     // shortcut: the parsers fit the Qwen3 family alone; name them per model once another family serves here. A Qwen3-Coder model never
     // thinks, and the qwen3 reasoning parser would take its whole answer, tool calls included, for thinking.
+    await checkpoint();
     t.colabCall(['exec', '-s', SESSION], 2 * MINUTE, [
       'import os, subprocess',
       `env = dict(os.environ, VLLM_API_KEY=open('${VM_KEY}').read().strip())`,
@@ -164,7 +192,7 @@ export async function up(model: string = DEFAULT_MODEL, env: NodeJS.ProcessEnv =
       if ((await served(key))?.includes(model)) break;
       if (!running(live)) throw new Error(`colab: the tunnel ended; ${p.tunnelLog} says why`);
       if (Date.now() > end) throw new Error(`colab: vLLM did not answer within ${READY_MS / MINUTE} minutes (${t.colabCall(['exec', '-s', SESSION], MINUTE, `print(open('${VM_LOG}').read()[-300:])`).trim().replace(/\s+/g, ' ')})`);
-      await new Promise((r) => setTimeout(r, 10_000));
+      await sleep(10_000, undefined, { signal });
     }
   } catch (e) {
     // A session left running burns units.
@@ -185,13 +213,15 @@ const SELF = fileURLToPath(import.meta.url);
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   const [command, ...rest] = process.argv.slice(2);
-  // Ctrl-C ends the colab or ssh call it reaches, and up's catch stops the session; the process must not end before that.
-  const hold = () => {};
+  // Ctrl-C ends the colab or ssh call it reaches, and SIGINT or SIGTERM ends up's next step or wait, whose catch stops the session; the
+  // process must not end before that.
+  const stopping = new AbortController();
+  const hold = () => stopping.abort(new Error('colab: the start was stopped'));
   process.on('SIGINT', hold).on('SIGTERM', hold);
   const usage = 'usage: node colab.mts up [--model <Hugging Face repo id>] [--gpu <T4|L4|G4|A100|H100>]... [--context <tokens>] | down | status';
   const upWith = () => {
     const { model, gpu, context } = parseArgs({ args: rest, options: { model: { type: 'string' }, gpu: { type: 'string', multiple: true }, context: { type: 'string' } } }).values;
-    return up(model, process.env, { ...(gpu ? { gpus: gpu } : {}), ...(context === undefined ? {} : { context: Number(context) }) });
+    return up(model, process.env, { signal: stopping.signal, ...(gpu ? { gpus: gpu } : {}), ...(context === undefined ? {} : { context: Number(context) }) });
   };
   const run = command === 'up' ? upWith() : command === 'down' ? down() : command === 'status' ? status() : Promise.reject(new Error(usage));
   run.then((out) => console.log(JSON.stringify(out)), (e: Error) => { console.error(e.message); process.exitCode = 2; }).finally(() => process.off('SIGINT', hold).off('SIGTERM', hold));
