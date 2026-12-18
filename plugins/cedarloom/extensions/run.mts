@@ -3,6 +3,7 @@
 // validation on stdout.
 // These limits are not a sandbox: the process runs as the user with their files and network.
 import { spawn } from 'node:child_process';
+import { StringDecoder } from 'node:string_decoder';
 import { lstatSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -29,7 +30,14 @@ export type RunOptions = {
   point?: string;
   // The key of the table row a row action acts on.
   row?: string | number;
+  // A long-running action's replies, one JSON text per line, read only where it declares reply.
+  replies?: () => AsyncIterable<string>;
+  // Each line a long-running action prints, as it comes, and last its checked output.
+  onEvent?: (event: ActionEvent) => void;
 };
+
+// A line of a long-running action: progress to show, a question its next reply answers, or its output, always last.
+export type ActionEvent = { progress: string } | { ask: string } | { output: unknown };
 
 export type ProviderRunResult =
   | { status: 0 | 1; output: Record<string, unknown> }
@@ -215,7 +223,16 @@ function spawnExtensionProcess(
   realProgram: string,
   args: string[],
   settings: Record<string, unknown>,
-  opts: { timeoutMs: number; maxOutputBytes: number; env: NodeJS.ProcessEnv; extraEnv?: Record<string, string> },
+  opts: {
+    timeoutMs: number;
+    maxOutputBytes: number;
+    env: NodeJS.ProcessEnv;
+    extraEnv?: Record<string, string>;
+    // Lines written after the settings line, stdin ending with them; a throw ends the run.
+    stdin?: AsyncIterator<string>;
+    // Each stdout line as it comes; true ends stdin, as no more lines are written; a throw ends the run.
+    onLine?: (line: string) => boolean;
+  },
 ): Promise<RawProcessResult> {
   return new Promise((resolveRun, rejectRun) => {
     const env = buildScrubbedEnv(opts.env, opts.extraEnv);
@@ -254,7 +271,21 @@ function spawnExtensionProcess(
       clearTimeout(timer);
       killGroup();
       destroyStreams();
+      void opts.stdin?.return?.();
       rejectRun(new Error(message));
+    };
+    const decoder = new StringDecoder('utf8');
+    let inputDone = false;
+    let partial = '';
+    const lines = (text: string) => {
+      const parts = (partial + text).split('\n');
+      partial = parts.pop()!;
+      for (const line of parts) {
+        if (settled) return;
+        try {
+          if (opts.onLine?.(line) && !inputDone) { inputDone = true; child.stdin.end(); }
+        } catch (e) { failRun((e as Error).message); }
+      }
     };
 
     const timer = setTimeout(() => {
@@ -264,7 +295,21 @@ function spawnExtensionProcess(
     child.stdin.on('error', () => {
       // Child may exit before reading stdin (EPIPE / ECONNRESET / ERR_STREAM_DESTROYED).
     });
-    child.stdin.end(`${JSON.stringify(settings)}\n`);
+    if (opts.stdin === undefined) child.stdin.end(`${JSON.stringify(settings)}\n`);
+    else {
+      const replies = opts.stdin;
+      child.stdin.write(`${JSON.stringify(settings)}\n`);
+      void (async () => {
+        try {
+          for (;;) {
+            const next = await replies.next();
+            if (settled || inputDone) return;
+            if (next.done) { inputDone = true; child.stdin.end(); return; }
+            child.stdin.write(`${next.value}\n`);
+          }
+        } catch (e) { failRun((e as Error).message); }
+      })();
+    }
 
     child.stdout.on('data', (chunk: Buffer) => {
       if (settled) return;
@@ -273,7 +318,8 @@ function spawnExtensionProcess(
         return;
       }
       stdoutBytes += chunk.length;
-      stdoutChunks.push(chunk);
+      if (opts.onLine) lines(decoder.write(chunk));
+      else stdoutChunks.push(chunk);
     });
 
     child.stderr.on('data', (chunk: Buffer) => {
@@ -296,8 +342,11 @@ function spawnExtensionProcess(
     });
 
     child.on('close', (code, signal) => {
+      // The last line may lack its newline; a failed run's lines are not read, its exit says why.
+      if (opts.onLine && code === 0 && signal === null) lines(`${decoder.end()}\n`);
       if (settled) return;
       settled = true;
+      void opts.stdin?.return?.();
       clearTimeout(timer);
       killGroup();
       resolveRun({
@@ -384,7 +433,16 @@ export async function runExtensionCommand(store: string, id: string, commandName
   const realProgram = verifyExecutableInFolder(verified.realFolder, verified.commit, verified.localGit, argv[0]!);
   const settings = readExtensionSettings(verified.realStore, id, verified.manifest);
   const label = `extension ${id} ${kind} ${commandName}`;
-  const res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...extraArgs], settings, { timeoutMs, maxOutputBytes, env });
+  // A long-running action: its declared limit, its replies checked against reply, and its stdout read as lines.
+  const declared = kind === 'action' ? own(entry, 'timeout') : undefined;
+  const long = typeof declared === 'number' ? { seconds: declared, reply: own(entry, 'reply'), output: undefined as { value: unknown } | undefined } : null;
+  const res = await spawnExtensionProcess(label, verified.realFolder, realProgram, [...argv.slice(1), ...extraArgs], settings, {
+    timeoutMs: long && opts.timeoutMs === undefined ? long.seconds * 1000 : timeoutMs,
+    maxOutputBytes,
+    env,
+    ...(long && isObject(long.reply) && opts.replies ? { stdin: checkedReplies(label, long.reply, opts.replies()) } : {}),
+    ...(long ? { onLine: (line: string) => (long.output = actionLine(label, line, long.output, opts.onEvent)) !== undefined } : {}),
+  });
 
   if (res.signal !== null || res.code !== 0) {
     const detail = res.stderr ? `: ${escaped(res.stderr)}` : '';
@@ -392,17 +450,59 @@ export async function runExtensionCommand(store: string, id: string, commandName
   }
 
   let parsed: unknown;
-  try {
-    parsed = JSON.parse(res.stdout);
-  } catch (e) {
-    throw new Error(`${label} output is not valid JSON: ${escaped((e as Error).message)}`);
+  if (long) {
+    if (!long.output) throw new Error(`${label} ended without an output line`);
+    parsed = long.output.value;
+  } else {
+    try {
+      parsed = JSON.parse(res.stdout);
+    } catch (e) {
+      throw new Error(`${label} output is not valid JSON: ${escaped((e as Error).message)}`);
+    }
   }
 
   const errs = validateSchema(outputSchema, parsed);
   if (errs.length) {
     throw new Error(`${label} output failed schema:\n${errs.map((e) => `  ${e}`).join('\n')}`);
   }
+  if (long) opts.onEvent?.({ output: parsed });
   return parsed;
+}
+
+// Each reply line as one JSON text, after its check against the action's reply schema; a line that fails ends the run.
+async function* checkedReplies(label: string, schema: Record<string, unknown>, lines: AsyncIterable<string>): AsyncGenerator<string> {
+  for await (const line of lines) {
+    let value: unknown;
+    try {
+      value = JSON.parse(line);
+    } catch (e) {
+      throw new Error(`${label} reply must be valid JSON: ${escaped((e as Error).message)}`);
+    }
+    const errs = validateSchema(schema, value);
+    if (errs.length) throw new Error(`${label} reply failed schema:\n${errs.map((e) => `  ${e}`).join('\n')}`);
+    yield JSON.stringify(value);
+  }
+}
+
+// One stdout line of a long-running action: {"progress": text} and {"ask": text} go to onEvent, {"output": value} is kept and
+// ends what it may print; a blank line is skipped, and any other line ends the run.
+function actionLine(label: string, line: string, output: { value: unknown } | undefined, onEvent: RunOptions['onEvent']): { value: unknown } | undefined {
+  if (!line.trim()) return output;
+  if (output) throw new Error(`${label} printed a line after its output`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch (e) {
+    throw new Error(`${label} printed a line that is not JSON: ${escaped((e as Error).message)}`);
+  }
+  if (isObject(parsed) && Object.keys(parsed).length === 1) {
+    const progress = own(parsed, 'progress');
+    const ask = own(parsed, 'ask');
+    if (typeof progress === 'string') { onEvent?.({ progress }); return undefined; }
+    if (typeof ask === 'string') { onEvent?.({ ask }); return undefined; }
+    if (Object.hasOwn(parsed, 'output')) return { value: parsed['output'] };
+  }
+  throw new Error(`${label} printed a line other than {"progress": text}, {"ask": text} or {"output": value}`);
 }
 
 // The check name of extension id's manifest, which must name point.
