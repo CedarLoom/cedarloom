@@ -7058,6 +7058,11 @@ export interface components {
       heldByReason: {
         [key: string]: number;
       };
+      bots: {
+        bot: string;
+        threads: number;
+        rate: number;
+      }[];
       days: {
         /** Format: date */
         day: string;
@@ -8021,10 +8026,6 @@ export interface components {
         | null;
     };
     CliFixInput:
-      | {
-          /** @constant */
-          kind: 'update';
-        }
       | {
           /** @constant */
           kind: 'watcher-start';
@@ -11093,6 +11094,11 @@ export interface components {
       heldByReason: {
         [key: string]: number;
       };
+      bots: {
+        bot: string;
+        threads: number;
+        rate: number;
+      }[];
       days: {
         /** Format: date */
         day: string;
@@ -12062,10 +12068,6 @@ export interface components {
         | null;
     };
     CliFix:
-      | {
-          /** @constant */
-          kind: 'update';
-        }
       | {
           /** @constant */
           kind: 'watcher-start';

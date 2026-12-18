@@ -377,10 +377,7 @@ describe('CLI update and the app restart', () => {
 });
 
 describe('CLI update cache reset under in-flight reads and deferred errors', () => {
-  it.each([
-    ['/api/cli/update', undefined],
-    ['/api/fix', { kind: 'update' }],
-  ])('answers the first read after a successful CLI update by %s with a fresh read', async (path, body) => {
+  it('answers the first read after a successful CLI update with a fresh read', async () => {
     const answers: Record<string, string> = {
       [DOCTOR]: JSON.stringify(checks('pass')),
       'cedarloom update': 'updated\n',
@@ -388,7 +385,7 @@ describe('CLI update cache reset under in-flight reads and deferred errors', () 
     const { send } = await served(answers);
     expect(await send('GET', '/api/setup')).toEqual([200, checks('pass')]);
     answers[DOCTOR] = JSON.stringify(checks('fail'));
-    expect((await send('POST', path, body))[0]).toBe(200);
+    expect((await send('POST', '/api/cli/update'))[0]).toBe(200);
     expect(await send('GET', '/api/setup')).toEqual([200, checks('fail')]);
   });
 
@@ -999,6 +996,7 @@ const measuresOf = (since: string, until: string) => ({
   ownerTouchesPerMerge: 0,
   reverts: 0,
   fixedAfterRate: 0,
+  addressedRate: {},
   runs: { tasks: 1, withOwner: 0 },
   window: { since, until },
 });
@@ -1969,9 +1967,9 @@ it('triggers api: returns typed refusals for unknown clones, missing triggers an
 
 describe('POST /api/fix', () => {
   it('runs an allowlisted cedarloom fix command and returns its output', async () => {
-    const { send, ran } = await served({ 'cedarloom update': 'updated to 0.42.0\n' });
-    expect(await send('POST', '/api/fix', { kind: 'update' })).toEqual([200, { output: 'updated to 0.42.0\n' }]);
-    expect(ran).toEqual(['cedarloom update']);
+    const { send, ran } = await served({ 'cedarloom poll': 'polled\n' });
+    expect(await send('POST', '/api/fix', { kind: 'watcher-poll' })).toEqual([200, { output: 'polled\n' }]);
+    expect(ran).toEqual(['cedarloom poll']);
   });
 
   it('forgets the remembered watcher status after a successful watcher-stop or watcher-start', async () => {
@@ -1987,9 +1985,10 @@ describe('POST /api/fix', () => {
     expect(await get('/api/watcher')).toEqual([200, { output: 'running again\n' }, undefined, undefined]);
   });
 
-  it('rejects unknown fix kinds or flag-like config values with 400 and runs nothing', async () => {
+  it('rejects unknown fix kinds, an update, which runs only with the version check of POST /api/cli/update, or flag-like config values with 400 and runs nothing', async () => {
     const { send, ran } = await served({});
     expect((await send('POST', '/api/fix', { kind: 'merge' }))[0]).toBe(400);
+    expect((await send('POST', '/api/fix', { kind: 'update' }))[0]).toBe(400);
     expect((await send('POST', '/api/fix', { kind: 'config-set', key: '--bad', value: 'true' }))[0]).toBe(400);
     expect(ran).toEqual([]);
   });

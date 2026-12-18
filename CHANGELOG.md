@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.51.0](https://github.com/CedarLoom/cedarloom/compare/v0.50.0...v0.51.0) (2026-12-18)
+
+
+### Features
+
+* **brand:** attach @cedarloom/design-tokens to each release, with the logos and capabilities.json ([#2129](https://github.com/CedarLoom/cedarloom/issues/2129)) ([47d0343](https://github.com/CedarLoom/cedarloom/commit/47d0343aa11821d443255f9d8942c4e451df261c))
+* **monitor:** kaizen reports an addressed rate per review bot ([#2107](https://github.com/CedarLoom/cedarloom/issues/2107)) ([5f177a6](https://github.com/CedarLoom/cedarloom/commit/5f177a640510d670b61e55686c016d240ca9a8f5))
+* **watcher:** flow runs pass behavior-free the commit their worktree started at ([#2137](https://github.com/CedarLoom/cedarloom/issues/2137)) ([9050886](https://github.com/CedarLoom/cedarloom/commit/9050886a78811a04cb5f3e2c063431cf013d3a2b))
+
+
+### Bug fixes
+
+* **app:** every update action restarts the app at the new version, like Update CedarLoom ([#2130](https://github.com/CedarLoom/cedarloom/issues/2130)) ([28f16d3](https://github.com/CedarLoom/cedarloom/commit/28f16d34cc544ea8ad324dda4a8a0aaee897dbc2))
+
+## [0.50.0](https://github.com/CedarLoom/cedarloom/compare/v0.49.0...v0.50.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **colab:** routine work runs a local OpenCode worker on a Colab model server, and the colab session provider is gone ([#2077](https://github.com/CedarLoom/cedarloom/issues/2077))
+* **app:** add /api/triggers routes and remove schedules from Agents ([#2103](https://github.com/CedarLoom/cedarloom/issues/2103))
+
+### Features
+
+* **app:** add /api/triggers routes and remove schedules from Agents ([#2103](https://github.com/CedarLoom/cedarloom/issues/2103)) ([cad9219](https://github.com/CedarLoom/cedarloom/commit/cad92195608f2fbde71723655a97f6c32675d830))
+* **app:** an Accounts page shows each agent's accounts as its provider reads them now, with extensions' header, section and row slots ([#2111](https://github.com/CedarLoom/cedarloom/issues/2111)) ([41bf5a2](https://github.com/CedarLoom/cedarloom/commit/41bf5a21a84b3b52a7d1de91f0a1a1228510917a))
+* **cli:** cedarloom capabilities --json names the GitHub host CedarLoom links to ([#2115](https://github.com/CedarLoom/cedarloom/issues/2115)) ([029eca4](https://github.com/CedarLoom/cedarloom/commit/029eca458e600757b3b5b4687b99222f9ed0345d))
+* **colab:** routine work runs a local OpenCode worker on a Colab model server, and the colab session provider is gone ([#2077](https://github.com/CedarLoom/cedarloom/issues/2077)) ([67e4153](https://github.com/CedarLoom/cedarloom/commit/67e4153cc4fa7d1456e05d9a0894489e49fa1445))
+* **extensions:** a long-running action runs to its declared timeout, reports progress and takes replies on stdin ([#2122](https://github.com/CedarLoom/cedarloom/issues/2122)) ([b2d84c8](https://github.com/CedarLoom/cedarloom/commit/b2d84c84c5940db3f2f556ce0dd6ce60f1c995d4))
+* **monitor:** record a fix after merge and report fixedAfterRate ([#2102](https://github.com/CedarLoom/cedarloom/issues/2102)) ([718d725](https://github.com/CedarLoom/cedarloom/commit/718d725cc4139c73d47744bce509375a0b18c45e))
+* **watcher:** flow runs run agent steps, each in a worker started in the run's worktree ([#2127](https://github.com/CedarLoom/cedarloom/issues/2127)) ([d6e2da9](https://github.com/CedarLoom/cedarloom/commit/d6e2da9923e77f117d1200abc1d70a4009fec88a))
+
+
+### Bug fixes
+
+* **app:** a tab whose CSRF value the server refuses reads it again in place, so a second tab keeps working after a restart ([#2093](https://github.com/CedarLoom/cedarloom/issues/2093)) ([167e6df](https://github.com/CedarLoom/cedarloom/commit/167e6df72ca6565cbaeb3a38d56cafe7bf5295b4))
+* **app:** Home's thresholds come from config show alone, and the contract check takes a schema default for an annotation ([#2108](https://github.com/CedarLoom/cedarloom/issues/2108)) ([2dc938e](https://github.com/CedarLoom/cedarloom/commit/2dc938ea72794acc3f5fc6140ff57a9c034dd899))
+* **cli:** cedarloom finds and runs .cmd programs such as npm.cmd on Windows ([#2106](https://github.com/CedarLoom/cedarloom/issues/2106)) ([9b9ba33](https://github.com/CedarLoom/cedarloom/commit/9b9ba33d2377dcb2ab90b3e0537f8772669c3516))
+* **colab:** a stop that lands as the model server answers or as the watcher spawns its start still stops the session ([#2128](https://github.com/CedarLoom/cedarloom/issues/2128)) ([b22e9c9](https://github.com/CedarLoom/cedarloom/commit/b22e9c9c737f9ac23aebf050149c250332f7454d))
+* **contract:** derive the contract version at release so parallel pull requests do not collide on it ([#2112](https://github.com/CedarLoom/cedarloom/issues/2112)) ([db96718](https://github.com/CedarLoom/cedarloom/commit/db96718f677cc14dddf8a8d51d19c4b1da7f52e1))
+* **watcher:** drop a deleted repository from the watcher's state in the poll that fails to read it ([#2120](https://github.com/CedarLoom/cedarloom/issues/2120)) ([59c8329](https://github.com/CedarLoom/cedarloom/commit/59c83297381d399c245a8f0988410513c005f1ae))
+
 ## [0.49.0](https://github.com/CedarLoom/cedarloom/compare/v0.48.0...v0.49.0) (2026-12-18)
 
 

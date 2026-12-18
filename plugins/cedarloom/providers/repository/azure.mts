@@ -6,7 +6,7 @@ import { checkStates } from '../../watcher/merge.mjs';
 import { byAgent } from '../../watcher/thread.mjs';
 import type { Post } from '../issues/contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../issues/http.mts';
-import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, RequiredReviewer, Ruleset, Run, RunJob, RunStep, Thread } from './contract.mts';
+import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, RequiredReviewer, Ruleset, Run, RunJob, RunStep, Thread } from './contract.mts';
 import { mayBeNamed } from './contract.mts';
 
 const API_VERSION = '7.1';
@@ -1385,13 +1385,15 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       const t = targetOf(repo);
       const id = validateId(n, 'pull request');
       const res = reqCachedJson<{ value?: AzureThread[] }>(`${t.gitApi}/pullrequests/${id}/threads?api-version=${API_VERSION}`, cached);
-      const posts: (Post & { thread: string })[] = [];
+      const posts: ReviewComment[] = [];
       for (const th of res.value ?? []) {
         if (th.isDeleted) continue;
         const url = `${t.repoWeb}/pullrequest/${id}?_a=overview&discussionId=${th.id}`;
         for (const c of th.comments ?? []) {
           if (c.isDeleted || isSystemComment(c)) continue;
-          posts.push({ author: identityLogin(c.author), association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url, thread: String(th.id) });
+          // A thread names no commit, so its comments count for no thread outcome.
+          const author = identityLogin(c.author);
+          posts.push({ author, association: 'NONE', body: c.content ?? '', at: c.publishedDate ?? th.publishedDate ?? '', url, thread: String(th.id), bot: Boolean(c.author?.isContainer) || (author !== null && /\[bot\]$/i.test(author)), path: th.threadContext?.filePath?.replace(/^\/+/, '') ?? null, line: th.threadContext?.rightFileEnd?.line ?? th.threadContext?.rightFileStart?.line ?? th.threadContext?.leftFileStart?.line ?? null, commit: null });
         }
       }
       return posts.sort((a, b) => a.at.localeCompare(b.at));

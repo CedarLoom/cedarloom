@@ -25,6 +25,9 @@ test('analyze brief: it holds the mishap list, each cause file, the measures and
   assert.match(brief, /At most 3 drafts/);
   assert.match(brief, /names no local path, account, login, session id or secret, and no repository other than CedarLoom\/cedarloom/);
   assert.match(brief, /Write nothing to GitHub/);
+  const redacted = analyzeBrief({ list, files: [], measures: JSON.stringify({ merges: 4, addressedRate: { 'private-review[bot]': { threads: 2, addressed: 1, rate: 0.5 } } }), rows: '[]' });
+  assert.ok(!redacted.includes('private-review[bot]') && !redacted.includes('addressedRate'));
+  assert.ok(redacted.includes('"merges": 4'));
 });
 
 const spec = (goal) => `**Goal:** ${goal}\n\n**Why:** Seen 4 times this week.\n\n**Done when:**\n- The guard lets a heredoc pass. Check: \`node --test plugins/cedarloom/test/guard.test.mjs\`\n\n**Size:** S`;

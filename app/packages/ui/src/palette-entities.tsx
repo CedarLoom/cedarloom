@@ -1,9 +1,11 @@
 import { type SettingsRead, settingFields, type TaskRecords, type WatcherOverview } from '@cedarloom/core';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { CircleDot, FolderGit2, GitPullRequest, Inbox, KeyRound, Workflow } from 'lucide-react';
-import { outcomeOf } from './action.tsx';
+import { type Outcome, outcomeOf } from './action.tsx';
 import type { Api } from './api.ts';
 import { useAttention } from './attention.tsx';
+import { restartText, type Updated, updateCli } from './cli-update.tsx';
 import type { PaletteCommand } from './command-palette.ts';
 import { configKey } from './config-clone.ts';
 import { GITHUB } from './github-page.ts';
@@ -89,11 +91,25 @@ const keyEntries = (read: SettingsRead | null, open: (key: string) => void): Pal
   }));
 };
 
-// An Inbox row in the palette: it opens its owner link, confirms and sends its CLI fix in place, else shows its Inbox group.
+// What an update shows in the palette: its output and the restart that follows it, or why it failed. A restart under way
+// names the step to start the app by hand, since the palette may close before the restart ends.
+const outcomeOfUpdate = (updated: Updated): Outcome => {
+  if ('failed' in updated) return updated;
+  if (!('restart' in updated)) return { shown: updated.output };
+  const { restart } = updated;
+  const note =
+    restart.kind === 'restarting'
+      ? text('ui.palette.restarting', { version: restart.version, step: restart.step })
+      : restartText(restart);
+  return { shown: `${updated.output}\n${note}` };
+};
+
+// An Inbox row in the palette: it opens its owner link, confirms and sends its CLI fix or the update in place, else shows its
+// Inbox group.
 const inboxEntry = (
   { group, item }: ReturnType<typeof inboxRows>[number],
   reads: Parameters<typeof attentionFix>[1],
-  client: Api,
+  { client, queries }: { client: Api; queries: QueryClient },
   show: (group: string) => void,
 ): PaletteCommand => {
   const command: PaletteCommand = {
@@ -115,6 +131,13 @@ const inboxEntry = (
           () => client.POST('/api/fix', { body }),
           ({ output }) => output,
         ),
+    };
+  } else if (fix?.kind === 'update') {
+    // As Update CedarLoom: an update that leaves the app at another version restarts it, and the page follows.
+    command.send = {
+      ask: text('ui.palette.fix-ask', { action: text('ui.cli.update') }),
+      run: async (shown) =>
+        outcomeOfUpdate(await updateCli(client, queries, (updated) => shown(outcomeOfUpdate(updated)))),
     };
   } else {
     command.navigates = true;
@@ -149,6 +172,7 @@ export const usePaletteEntities = (
   opened: boolean,
 ): { projects: PaletteCommand[]; entities: PaletteCommand[]; needed: PaletteCommand[] } => {
   const navigate = useNavigate();
+  const queries = useQueryClient();
   // While open, the Inbox's own reads, so its rows and checks are those the Inbox shows.
   const attention = useAttention(client, opened);
   const { reads } = attention;
@@ -157,7 +181,7 @@ export const usePaletteEntities = (
   );
   const jobs = reads.overview?.inProgress ?? [];
   const inbox = inboxRows(attention.layout, reads).map((row) =>
-    inboxEntry(row, reads, client, (group) => void navigate({ to: '/inbox', search: { group } })),
+    inboxEntry(row, reads, { client, queries }, (group) => void navigate({ to: '/inbox', search: { group } })),
   );
   const projects = projectEntries(watched, (repo) => void navigate({ to: '/projects', search: { repo } }));
   const entities = [

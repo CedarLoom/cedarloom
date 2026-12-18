@@ -65,8 +65,9 @@ function start(job: Job, step: string, jobs: Job[], takes?: TakesSnapshot) {
 }
 
 // Records the start of job, which runs step of the flow (its kind: build, follow-up, conflict, fix or schedule), its step only while
-// no take of its task landed since the poll read takes.
+// no take of its task landed since the poll read takes. A flow run's step records nothing: its flow run's journal holds it.
 export function runStarted(job: Job, step: string, jobs: Job[], takes: TakesSnapshot) {
+  if (job.flow) return;
   try { start(job, step, jobs, takes); } catch (e) { log(`${job.repo}: job ${job.job}: run journal not started: ${message(e)}`, 'warn'); }
 }
 

@@ -1,17 +1,54 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
+import { deflateSync } from 'node:zlib';
 import { gitProgram } from '../core/git.mts';
+import { installSessionProvider } from './ext-provider.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'cedarloom-flow-runner-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 process.env.XDG_CONFIG_HOME = join(root, 'config');
+Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
+// gh knows the watcher's login and answers every other call with nothing.
+const ghBin = join(root, 'gh-bin');
+mkdirSync(ghBin);
+writeFileSync(join(ghBin, 'gh'), '#!/bin/sh\ncat > /dev/null\ncase "$*" in "api user"*) echo me ;; *) echo "[]" ;; esac\n', { mode: 0o755 });
+process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
+// A session provider that starts worker job-<n> in the worktree its caller names, logging each start, and refuses one in a worktree that
+// another job's folder names until that job's cleanup, as the built-in providers do; a worker's status is the file status-<job>.json,
+// else running.
+const calls = join(root, 'provider.log');
+writeFileSync(calls, '');
+const provider = installSessionProvider(`import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+const file = (name) => ${JSON.stringify(root)} + '/' + name;
+const at = (name) => args[args.indexOf(name) + 1];
+const status = (id) => { try { return JSON.parse(readFileSync(file('status-' + id + '.json'), 'utf8')); } catch { return { status: 'running', result: null }; } };
+const holder = (tree) => file('holder-' + tree.split('/').pop());
+if (args[0] === 'start') {
+  if (existsSync(holder(at('--worktree')))) { console.error('the worktree is held by job ' + readFileSync(holder(at('--worktree')), 'utf8') + ': clean it up first'); process.exit(1); }
+  appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+  const job = 'job-' + readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').filter(Boolean).length;
+  writeFileSync(holder(at('--worktree')), job);
+  writeFileSync(file(job), at('--worktree'));
+  console.log(JSON.stringify({ job, worktree: at('--worktree') }));
+} else if (args[0] === 'cleanup') {
+  rmSync(holder(readFileSync(file(args[1]), 'utf8')), { force: true });
+  console.log(JSON.stringify({ removed: true }));
+} else console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
+  : args[0] === 'status' ? { job: args[1], ...status(args[1]) } : { job: args[1], stopped: true }));
+`);
+const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
 const { advanceFlowRun, flowWorktree, startFlowRun } = await import('../watcher/flow-runner.mts');
 const { appendEvent, readJournal, reduceRun } = await import('../core/journal.mts');
+const { cycle } = await import('../watcher/cedarloom.mts');
+const watcher = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(watcher, { recursive: true });
+writeFileSync(join(watcher, 'jobs.json'), '[]');
 
 const flows = join(root, 'config', 'cedarloom', 'flows');
 mkdirSync(flows, { recursive: true });
@@ -32,7 +69,13 @@ template('bisect', 'find', [
   { id: 'find', kind: 'script', writeAccess: 'workspace', scriptId: 'git-bisect', args: ['--good', 'main', '--bad', 'main'], transitions: { ok: 'found', fail: 'failed' } },
   end('found', 'escalated'), end('failed', 'failed'),
 ]);
-// The behavior-free check, which fetches origin.
+// Two ready checks side by side, a parallel step.
+const branch = (id) => ({ id, entry: `${id}-check`, steps: [{ id: `${id}-check`, kind: 'script', writeAccess: 'read-only', scriptId: 'ready-check', transitions: { ok: `${id}-end`, rejected: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, 'done')] });
+template('two', 'both', [
+  { id: 'both', kind: 'parallel', writeAccess: 'read-only', branches: [branch('one'), branch('two')], transitions: { ok: 'done', fail: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
+// The behavior-free check, on the commit the run started at.
 template('behavior', 'check', [
   { id: 'check', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: 'done', ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
@@ -46,14 +89,42 @@ function clone() {
   const git = (...args) => execFileSync(gitProgram(), ['-C', origin, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   writeFileSync(join(origin, 'a.md'), 'a\n');
+  mkdirSync(join(origin, 'src'));
+  writeFileSync(join(origin, 'src', 'a.js'), 'x\n');
   git('add', '.');
   git('commit', '-q', '-m', 'one');
   execFileSync(gitProgram(), ['clone', '-q', origin, dir]);
   return dir;
 }
-const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', taskKeys: ['o/r#1'], template: id, ...extra });
+const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', taskKeys: ['o/r#1'], template: id, sandbox: 'none', ...extra });
 const stateOf = (runId) => reduceRun(runId, readJournal(runId).events);
 const startsOf = (runId, step) => readJournal(runId).events.filter((e) => e.event === 'step.started' && e.step === step).length;
+
+// o/r, watched in a clone of its own, whose workers run on the session provider above. A run starts from another clone, as this one's
+// origin is on GitHub.
+const watched = join(root, 'watched');
+mkdirSync(watched);
+execFileSync(gitProgram(), ['-C', watched, 'init', '-q']);
+execFileSync(gitProgram(), ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
+mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched } } } }));
+// The machine's load holds no start, so a busy machine does not hold the steps' workers.
+mkdirSync(watcher, { recursive: true });
+writeFileSync(join(watcher, 'host.json'), JSON.stringify({ load: { holdPerCore: 20, hardPerCore: 20 } }));
+// One watcher poll, each with the memory of a watcher just started; the provider's starts, each a line of its arguments.
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+const poll = () => {
+  const log = console.log;
+  console.log = () => {};
+  try { cycle(memory()); } finally { console.log = log; }
+};
+const starts = () => readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('start '));
+const jobs = () => JSON.parse(readFileSync(join(watcher, 'jobs.json'), 'utf8'));
+// An agent step that builds and one that then looks, the run going to the owner as no checks gate follows, and a look alone; each step
+// on its own agent and model.
+const agent = (id, writeAccess, ok) => ({ id, kind: 'agent', writeAccess, agent: 'claude', model: 'opus', prompt: `Do ${id}.`, transitions: { ok, fail: 'failed' } });
+template('agent-build', 'build', [agent('build', 'workspace', 'look'), agent('look', 'read-only', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
+template('agent-look', 'look', [agent('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {
   const ended = [];
@@ -88,13 +159,13 @@ test('flow runner step advance: a script step runs once, a gate waits across pol
   assert.throws(() => startFlowRun(start('check-approve', { step: 'nowhere' })), /no step nowhere/);
   // A template with a step that needs a worker, a workspace script or a script step missing a transition its script gives is refused
   // before a run starts.
-  assert.throws(() => startFlowRun(start('builtin/shape')), /step plan is an agent step/);
+  assert.throws(() => startFlowRun(start('two')), /step both is a parallel step/);
   assert.throws(() => startFlowRun(start('bisect')), /script git-bisect, which writes the workspace/);
   assert.throws(() => startFlowRun(start('no-rejected')), /step ready has no transition for rejected/);
 });
 
 test('flow runner read-only guard: a read-only script that changes the worktree ends with transition fail, naming the change', async (t) => {
-  // A git on PATH that writes a file into the folder it runs in when it fetches, as behavior-free does.
+  // A git on PATH that writes a file into the folder it runs in when it diffs, as behavior-free does and the runner's snapshot does not.
   const bin = join(root, 'bin');
   mkdirSync(bin, { recursive: true });
   writeFileSync(join(bin, 'git'), `#!${process.execPath}
@@ -103,7 +174,7 @@ const { writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const at = args.indexOf('-C');
-if (args.includes('fetch')) writeFileSync(join(at === -1 ? process.cwd() : args[at + 1], 'touched'), 'x');
+if (args.includes('diff')) writeFileSync(join(at === -1 ? process.cwd() : args[at + 1], 'touched'), 'x');
 process.exit(spawnSync(${JSON.stringify(gitProgram())}, args, { stdio: 'inherit' }).status ?? 1);
 `, { mode: 0o755 });
   const path = process.env.PATH;
@@ -114,4 +185,140 @@ process.exit(spawnSync(${JSON.stringify(gitProgram())}, args, { stdio: 'inherit'
   assert.equal(check.transition, 'fail');
   assert.match(check.reason, /touched changed/);
   assert.equal(state.outcome, 'failed');
+});
+
+test('flow runner agent step: a poll starts its worker in the run\'s worktree, the step waits across polls, and the worker\'s end, read after a restart, gives its transition', async () => {
+  const runId = startFlowRun(start('agent-build'));
+  const tree = flowWorktree(runId);
+  let state = await advanceFlowRun(runId);
+  assert.deepEqual(state.steps.map((s) => [s.step, s.kind, s.status]), [['build', 'agent', 'running']]);
+  poll();
+  // Its worker starts from the watched clone in the run's worktree, with no base of its own; the job names its step.
+  const [build] = jobs();
+  assert.deepEqual([build.worktree, build.flow], [tree, { run: runId, step: 'build', occurrence: 1 }]);
+  const line = starts().at(-1);
+  assert.match(line, new RegExp(`--repo ${watched} .*--worktree ${tree} `));
+  assert.doesNotMatch(line, /--base|--merge|--worktrees-beside-clone/);
+  // While it runs, polls and advances start no second worker and record no end.
+  for (let i = 0; i < 2; i++) {
+    poll();
+    state = await advanceFlowRun(runId);
+  }
+  assert.deepEqual(jobs().map((j) => j.job), [build.job]);
+  assert.equal(startsOf(runId, 'build'), 1);
+  assert.equal(state.steps[0].status, 'running');
+  // It ends done; a watcher just started reads it and records the step's end, and the next advance takes its transition to the next
+  // agent step, whose worker starts in the same worktree once the first one's job is cleaned up.
+  status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  assert.deepEqual(stateOf(runId).steps.map((s) => [s.step, s.status, s.transition]), [['build', 'ok', 'ok']]);
+  state = await advanceFlowRun(runId);
+  assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['look', 'running']]);
+  poll();
+  const [look] = jobs();
+  assert.deepEqual([look.worktree, look.flow], [tree, { run: runId, step: 'look', occurrence: 1 }]);
+  status(look.job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  assert.equal((await advanceFlowRun(runId)).outcome, 'escalated');
+  assert.deepEqual(jobs(), []);
+});
+
+test('flow runner agent read-only: a read-only agent step whose worker changed the worktree ends with transition fail, naming the change', async () => {
+  const runId = startFlowRun(start('agent-look'));
+  await advanceFlowRun(runId);
+  poll();
+  writeFileSync(join(flowWorktree(runId), 'touched'), 'x');
+  status(jobs()[0].job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  const look = stateOf(runId).steps.find((s) => s.step === 'look');
+  assert.equal(look.transition, 'fail');
+  assert.match(look.reason, /touched changed/);
+  assert.equal((await advanceFlowRun(runId)).outcome, 'failed');
+});
+
+test('flow runner agent git folder: in a sandboxed run\'s own repository, a line a session provider adds to info/exclude passes, and any other ends the run failed', async () => {
+  const exclude = (runId) => join(flowWorktree(runId), '.git', 'info', 'exclude');
+  // An HTTPS origin, as a sandboxed run needs, that the user's git config sends to a local repository.
+  const https = () => {
+    const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
+    execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
+    mkdirSync(process.env.HOME, { recursive: true });
+    appendFileSync(join(process.env.HOME, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+    return dir;
+  };
+  assert.throws(() => startFlowRun(start('agent-look', { sandbox: 'srt' })), /needs an HTTPS origin/);
+  const kept = startFlowRun(start('agent-look', { sandbox: 'srt', clone: https() }));
+  await advanceFlowRun(kept);
+  poll();
+  appendFileSync(exclude(kept), '\n/.cedarloom/result.json\n/.mcp.json\n');
+  status(jobs()[0].job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  assert.equal(stateOf(kept).steps.find((s) => s.step === 'look').transition, 'ok');
+  const hid = startFlowRun(start('agent-look', { sandbox: 'srt', clone: https() }));
+  await advanceFlowRun(hid);
+  poll();
+  appendFileSync(exclude(hid), '/hidden\n');
+  status(jobs()[0].job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  const state = stateOf(hid);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.steps.find((s) => s.step === 'look').reason, /changed the git folder/);
+});
+
+test('flow runner behavior-free base: the script compares with the commit the run started at, whatever origin the worktree names', async () => {
+  const runId = startFlowRun(start('behavior'));
+  const tree = flowWorktree(runId);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  writeFileSync(join(tree, 'notes.md'), 'notes\n');
+  git('add', 'notes.md');
+  git('commit', '-q', '-m', 'notes');
+  // A worker's origin: a fetch from it fails, and a merge base read from it would be another.
+  git('remote', 'set-url', 'origin', join(root, 'no-such-origin'));
+  const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
+  assert.equal(check.transition, 'approved');
+});
+
+test('flow runner behavior-free forged base: a base tree the worktree\'s objects give otherwise than the clone did fails the step without the script', async () => {
+  const runId = startFlowRun(start('behavior'));
+  const tree = flowWorktree(runId);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args]);
+  writeFileSync(join(tree, 'src', 'a.js'), 'y\n');
+  writeFileSync(join(tree, 'notes.md'), 'notes\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'code and notes');
+  // The base's src tree, as a loose object, takes the content of HEAD's: a diff against the base then shows notes.md alone.
+  const id = git('rev-parse', 'HEAD~1:src').toString().trim();
+  const raw = git('cat-file', 'tree', 'HEAD:src');
+  const file = join(git('rev-parse', '--path-format=absolute', '--git-common-dir').toString().trim(), 'objects', id.slice(0, 2), id.slice(2));
+  unlinkSync(file);
+  writeFileSync(file, deflateSync(Buffer.concat([Buffer.from(`tree ${raw.length}\0`), raw])));
+  const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
+  assert.equal(check.transition, 'fail');
+  assert.match(check.reason, /another tree than the watcher's clone/);
+});
+
+test('flow runner behavior-free commit-graph: a commit-graph file that gives the base another tree does not hide a change from the script', async () => {
+  const runId = startFlowRun(start('behavior'));
+  const tree = flowWorktree(runId);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args]).toString().trim();
+  writeFileSync(join(tree, 'src', 'a.js'), 'y\n');
+  git('add', 'src/a.js');
+  // A real tree with the code change and no notes: the forged graph gives it to the base, so a diff against it shows notes.md alone.
+  const forged = Buffer.from(git('write-tree'), 'hex');
+  writeFileSync(join(tree, 'notes.md'), 'notes\n');
+  git('add', 'notes.md');
+  git('commit', '-q', '-m', 'code and notes');
+  git('commit-graph', 'write', '--reachable');
+  const file = join(git('rev-parse', '--path-format=absolute', '--git-common-dir'), 'objects', 'info', 'commit-graph');
+  const graph = readFileSync(file);
+  // Chunk table after the 8-byte header: a 4-byte id and an 8-byte offset each.
+  const chunk = (id) => Number(graph.readBigUInt64BE(Array.from({ length: graph[6] }, (_, i) => 8 + i * 12).find((o) => graph.toString('latin1', o, o + 4) === id) + 4));
+  const count = graph.readUInt32BE(chunk('OIDF') + 255 * 4);
+  const base = Buffer.from(git('rev-parse', 'HEAD~1'), 'hex');
+  const at = Array.from({ length: count }, (_, i) => i).find((i) => graph.subarray(chunk('OIDL') + i * 20, chunk('OIDL') + i * 20 + 20).equals(base));
+  forged.copy(graph, chunk('CDAT') + at * 36);
+  unlinkSync(file);
+  writeFileSync(file, graph);
+  const check = (await advanceFlowRun(runId)).steps.find((s) => s.step === 'check');
+  assert.equal(check.transition, 'ok');
 });

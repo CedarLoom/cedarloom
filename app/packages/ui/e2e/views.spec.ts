@@ -945,10 +945,19 @@ test('Home drawer, factory map and board matrix group repositories by collapsibl
   await expect(table.getByRole('link', { name: 'app', exact: true })).toBeVisible();
 });
 
+// The path of each POST the page sends from now on, but the session's own.
+const postedPaths = (page: Page): string[] => {
+  const paths: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && !request.url().endsWith('/api/session'))
+      paths.push(new URL(request.url()).pathname);
+  });
+  return paths;
+};
+
 test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnings and omit unfixable rows', async ({
   page,
 }) => {
-  const sent: unknown[] = [];
   const checksWithFixes = {
     checks: [
       { id: 'plugin', status: 'warn', text: 'cedarloom 0.40.0; 0.41.0 available' },
@@ -966,13 +975,11 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
     {
       ...dashboards,
       'GET /api/setup': () => [200, checksWithFixes],
-      'POST /api/fix': () => [200, { output: 'updated cedarloom\n' }],
+      'POST /api/cli/update': () => [200, { output: 'updated cedarloom\n', restart: null }],
     },
     '/health',
   );
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && request.url().endsWith('/api/fix')) sent.push(request.postDataJSON());
-  });
+  const sent = postedPaths(page);
   const panel = page.getByRole('main');
   const problems = panel.getByRole('table').first();
   await problems
@@ -980,7 +987,7 @@ test('fix buttons run CLI fixes, open GitHub for owner steps, guide hooks warnin
     .getByRole('button', { name: 'Update CedarLoom' })
     .click();
   await expect(problems.getByText('updated cedarloom')).toBeVisible();
-  expect(sent).toEqual([{ kind: 'update' }]);
+  expect(sent).toEqual(['/api/cli/update']);
   const rulesetRow = problems.getByRole('row', { name: /^ruleset:acme\/docs/ });
   await expect(rulesetRow.getByRole('link', { name: 'Open rulesets' })).toHaveAttribute(
     'href',
@@ -2811,6 +2818,7 @@ const flow = {
   ownerTouchesPerMerge: 2,
   fixedAfterRate: 0.25,
   heldByReason: { blocked: 1, 'worker cap': 3 },
+  bots: [{ bot: 'review-bot[bot]', threads: 4, rate: 0.75 }],
   days: [
     flowDay('2026-11-26'),
     flowDay('2026-11-27'),
@@ -2861,7 +2869,9 @@ test('the Metrics view shows the flow tiles and charts of a window, and the refu
     '2026-12-03Build0Fix0Follow-up0Conflict0',
   ]);
   await panel.getByRole('img', { name: 'Jobs per day by kind' }).blur();
-  await expect(panel.getByRole('table').locator('tbody tr')).toHaveText([
+  // The review bots, then the days with activity.
+  await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveText(['review-bot[bot]475%']);
+  await expect(panel.getByRole('table').last().locator('tbody tr')).toHaveText([
     '2026-12-02001000',
     '2026-12-01010010',
     '2026-11-30101000',
@@ -3244,7 +3254,7 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
   // The filter's options, not those of the window's native select, once the view's answer is in.
   const options = page.locator('[role="option"]');
   await expect.poll(() => asked).toContain('/api/metrics?since=7d');
-  await expect(panel.getByRole('table').locator('tbody tr')).toHaveCount(3);
+  await expect(panel.getByRole('table').last().locator('tbody tr')).toHaveCount(3);
   await side.getByLabel('Repositories').click();
   await expect(options).toHaveText(['acme/app', 'acme/site']);
   await page.keyboard.press('Escape');
@@ -4845,10 +4855,11 @@ test('cli restart: a tab whose CSRF value the restarted app refuses reads it aga
     },
     '/tasks',
   );
-  restarted = true;
   const banner = page.getByRole('alert').first();
   // A mark on the banner's element: a reload, or views that unmount while the session is read again, drop it.
   await banner.evaluate((element) => element.setAttribute('data-kept', ''));
+  // Wait until the banner mounts so the opening GET /api/session has already answered with `csrf`.
+  restarted = true;
   const renewed = page.waitForResponse((response) => response.url().endsWith('/api/session'));
   await banner.getByRole('button', { name: 'Update CedarLoom' }).click();
   await renewed;
@@ -4864,6 +4875,44 @@ test('cli restart: an app that cannot restart itself says where it runs from and
   const banner = await updatedWith(page, { kind: 'manual', version: '0.13.0', from, step: STEP }, () => false);
   await expect(banner).toContainText(from);
   await expect(banner).toContainText(STEP);
+});
+
+test('an update from a fix button or from the command palette runs Update CedarLoom and shows the restart that follows', async ({
+  page,
+}) => {
+  const from = '/opt/app/bin/cedarloom-app.js';
+  let restart: unknown = { kind: 'manual', version: '0.13.0', from, step: STEP };
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/setup': () => [
+        200,
+        { checks: [{ id: 'plugin', status: 'warn', text: 'cedarloom 0.12.0; 0.13.0 available' }] },
+      ],
+      'POST /api/cli/update': () => [200, { output: 'updated to 0.13.0\n', restart }],
+      // The restarted app never answers here, so the palette's update stays under way.
+      'GET /api/session/proof': () => [200, { proof: null }],
+    },
+    '/health',
+  );
+  const sent = postedPaths(page);
+  const row = page
+    .getByRole('main')
+    .getByRole('table')
+    .first()
+    .getByRole('row', { name: /^plugin/ });
+  await row.getByRole('button', { name: 'Update CedarLoom' }).click();
+  await expect(row).toContainText(STEP);
+  restart = { kind: 'restarting', version: '0.13.0', step: STEP, token: 't'.repeat(43), proof: PROOF };
+  const { palette, search } = await openPalette(page);
+  await search.fill('plugin warns');
+  await page.keyboard.press('Enter');
+  await palette.getByRole('button', { name: 'Make the change' }).click();
+  // While the app restarts, the palette shows what the update printed and the step to start the app by hand.
+  await expect(palette).toContainText('updated to 0.13.0');
+  await expect(palette).toContainText(STEP);
+  expect(sent).toEqual(['/api/cli/update', '/api/cli/update']);
 });
 
 test('cli compat parse mismatch: a failure at the app version keeps the report link', async ({ page }) => {

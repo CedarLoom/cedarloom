@@ -38,7 +38,9 @@ export function hookFreeGit(project: string, program = gitProgram(), timeout?: n
   if (!program) throw new Error('git is in no absolute folder of PATH');
   // core.hooksPath and core.fsmonitor of the repository's config are neutralized by these -c settings, not refused.
   // --no-optional-locks: status does not write the refreshed index, so it never holds index.lock while a worker's own git runs.
-  const run = (...args: string[]) => sh(project, program, ['--no-replace-objects', '--no-optional-locks', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false', ...args], timeout, { ...env, LC_ALL: 'C' });
+  // core.commitGraph=false: git takes a commit's tree from a commit-graph file unchecked, which a worker could write; the commit itself
+  // is read instead.
+  const run = (...args: string[]) => sh(project, program, ['--no-replace-objects', '--no-optional-locks', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'core.commitGraph=false', '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false', ...args], timeout, { ...env, LC_ALL: 'C' });
   return (...args: string[]) => {
     // Listed before each call: the config can change between two of them. A setting written after this listing is the known window: only the -c settings hold then.
     const listed = settings(run('config', '--show-scope', '-z', '--list'));

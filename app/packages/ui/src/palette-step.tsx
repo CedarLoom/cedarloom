@@ -20,11 +20,17 @@ export const usePaletteStep = (input: RefObject<HTMLInputElement | null>) => {
   const [step, setStep] = useState<PaletteStep | null>(null);
   // Counts the steps begun, so the late answer of one the owner left shows nowhere.
   const current = useRef(0);
-  const send = async (command: PaletteCommand, run: () => Promise<Outcome>): Promise<void> => {
+  const send = async (
+    command: PaletteCommand,
+    run: (shown: (interim: Outcome) => void) => Promise<Outcome>,
+  ): Promise<void> => {
     const own = ++current.current;
     setStep({ command, phase: 'sending' });
     try {
-      const phase = await run();
+      // An answer the request gives before it ends, such as an update's while the app restarts, shows until the last.
+      const phase = await run((interim) => {
+        if (current.current === own) setStep({ command, phase: interim });
+      });
       if (current.current === own) setStep({ command, phase });
     } catch (error) {
       if (current.current === own) setStep({ command, phase: { failed: refusalText(undefined) } });

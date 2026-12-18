@@ -648,6 +648,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       return comments.map((c) => ({
         author: c.user?.login ?? null, association: associationOf(repo, c.user?.login), body: c.body,
         at: c.created_at, url: c.html_url || links.webUrl(repo, { kind: 'pullRequest', number: n }), thread: String(opening.get(threadKey(c))),
+        bot: isBotLogin(c.user?.login), path: c.path ?? null, line: c.position || c.original_position || null, commit: c.commit_id || null,
       }));
     },
     unresolvedThreads: (repo, n) => {

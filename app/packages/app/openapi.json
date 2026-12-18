@@ -3930,6 +3930,19 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
           },
+          "bots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bot": { "type": "string" },
+                "threads": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "rate": { "type": "number" }
+              },
+              "required": ["bot", "threads", "rate"],
+              "additionalProperties": false
+            }
+          },
           "days": {
             "type": "array",
             "items": {
@@ -4051,7 +4064,7 @@
             }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "fixedAfterRate", "heldByReason", "days", "repos"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "fixedAfterRate", "heldByReason", "bots", "days", "repos"],
         "additionalProperties": false
       },
       "RubricScoresInput": {
@@ -5562,12 +5575,6 @@
       },
       "CliFixInput": {
         "oneOf": [
-          {
-            "type": "object",
-            "properties": { "kind": { "type": "string", "const": "update" } },
-            "required": ["kind"],
-            "additionalProperties": false
-          },
           {
             "type": "object",
             "properties": { "kind": { "type": "string", "const": "watcher-start" } },
@@ -11226,6 +11233,19 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
           },
+          "bots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bot": { "type": "string" },
+                "threads": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "rate": { "type": "number" }
+              },
+              "required": ["bot", "threads", "rate"],
+              "additionalProperties": false
+            }
+          },
           "days": {
             "type": "array",
             "items": {
@@ -11347,7 +11367,7 @@
             }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "fixedAfterRate", "heldByReason", "days", "repos"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "fixedAfterRate", "heldByReason", "bots", "days", "repos"],
         "additionalProperties": false
       },
       "RubricScores": {
@@ -12919,12 +12939,6 @@
       },
       "CliFix": {
         "oneOf": [
-          {
-            "type": "object",
-            "properties": { "kind": { "type": "string", "const": "update" } },
-            "required": ["kind"],
-            "additionalProperties": false
-          },
           {
             "type": "object",
             "properties": { "kind": { "type": "string", "const": "watcher-start" } },

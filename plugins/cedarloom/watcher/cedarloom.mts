@@ -48,7 +48,7 @@ import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { flowEnded, openBlockers } from './issues.mts';
-import { advanceFlowRuns, openFlowRuns, stopFlowRun } from './flow-runner.mts';
+import { advanceFlowRuns, flowStepEnded, openFlowRuns, queueFlowSteps, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
@@ -626,7 +626,7 @@ export function cycle(memory: Memory) {
       }
       const passed = timed ? 'minutes' : !overdue && s.status === 'running' && !job.stopped ? on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && job.used[m] > cap[m]) : undefined;
       const capped = passed !== undefined;
-      if ((overdue || capped) && (job.outOfTime || s.status === 'running' || (job.schedule !== undefined && s.status === 'needs-you'))) {
+      if ((overdue || capped) && (job.outOfTime || s.status === 'running' || ((job.schedule !== undefined || job.flow !== undefined) && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
           // Its usage read can take a while: a take meanwhile stops the worker itself, and its job does not end out of time.
           if (takeLanded(job)) continue;
@@ -703,6 +703,18 @@ export function cycle(memory: Memory) {
           const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
           if (COMMIT.test(head)) job.left = [head];
         } catch (e) { log(`${job.repo}: red fix worker ${job.job} head not read: ${message(e)}`, 'warn'); }
+      }
+      if (job.flow) {
+        // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run alone: no pull request, label or follow-up.
+        if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
+        const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: "stopped by the watcher: nobody answers a flow run's step" } : s;
+        try {
+          const line = flowStepEnded(job as Job & { flow: NonNullable<Job['flow']> }, end, { ended: flowEnded });
+          job.handled = true;
+          writeJobs(jobs);
+          log(`${job.repo}: ${what} ${job.job} ${end.status}: ${line}`);
+        } catch (e) { log(`${job.repo}: ${what} ${job.job} ${end.status}: its step's end not recorded, tried again next poll: ${message(e)}`, 'warn'); }
+        continue;
       }
       if (job.schedule) {
         // Nobody answers a scheduled run: one that waits is stopped. Handled before the plan, so a run never files twice.
@@ -935,6 +947,7 @@ export function cycle(memory: Memory) {
       poll.seen.delete(`${repo} jobs`);
     } catch (e) { note(poll, `${repo} jobs`, `not retired, tried again next poll: ${message(e)}`, 'warn'); }
   }
+  try { queueFlowSteps(poll, repos, { ended: flowEnded }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
