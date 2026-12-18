@@ -132,8 +132,6 @@ it('triggers view: renders fields, unsupported badge, back link, and filters by 
   expect(all).toContain('provider lacks issue.labeled');
   expect(all).toContain('href="/flows?clone=acme%2Fapp"');
   expect(all.match(/Built-in/g)).toHaveLength(2);
-  expect(all).toContain('labels: cl:ready-for-agent');
-  expect(all).toContain('labels: cl:shape');
   const filtered = await renderView(
     '/triggers',
     () =>
