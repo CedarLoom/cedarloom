@@ -1,13 +1,15 @@
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { printable } from '@cedarloom/core';
 import { cedarloomState, execBytesIn, execIn, readConfigFile, stateDir, storeDir } from '@cedarloom/use-cases';
 import { opener } from './opener.ts';
+import type { StartedAs } from './restart.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
 
 const openFile = (path: string): void => {
@@ -19,6 +21,39 @@ const openFile = (path: string): void => {
   });
   child.on('error', (error) => process.stderr.write(`${printable(error.message)}\n`));
   child.unref();
+};
+
+// The bin this process runs, by its real path: under npx the .bin link leads into npm's cache.
+const binPath = (): string => {
+  const bin = process.argv[1] ?? '';
+  try {
+    return realpathSync.native(bin);
+  } catch {
+    return bin;
+  }
+};
+
+// The version of the package the bin lies in now, which an update may have replaced; null when unreadable.
+const installedVersion = (bin: string): string | null => {
+  try {
+    const { version } = JSON.parse(readFileSync(join(dirname(bin), '..', 'package.json'), 'utf8')) as {
+      version?: unknown;
+    };
+    return typeof version === 'string' ? version : null;
+  } catch {
+    return null;
+  }
+};
+
+const startedAs = (): StartedAs => {
+  const bin = binPath();
+  return {
+    execPath: process.execPath,
+    bin,
+    argv: process.argv.slice(2),
+    npm: process.env['npm_execpath'],
+    installed: installedVersion(bin),
+  };
 };
 
 /** What a listening server needs of its process: the signals that stop it, and the exit with a code. */
@@ -82,8 +117,21 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     read: (path) => readFile(path, 'utf8'),
     config: readConfigFile,
     platform: process.platform,
-    stdout: (text) => process.stdout.write(text),
-    stderr: (text) => process.stderr.write(text),
+    stdout: (line) => process.stdout.write(line),
+    stderr: (line) => process.stderr.write(line),
+    input: () => text(process.stdin),
+    startedAs,
+    // Not detached and on this terminal, so Ctrl+C reaches it; the kept session goes through a pipe, never argv or env.
+    respawn: (command, args, input) => {
+      const child = spawn(command, args, { stdio: ['pipe', 'inherit', 'inherit'] });
+      child.on('error', (error) => {
+        process.stderr.write(`${printable(error.message)}\n`);
+        exit(1);
+      });
+      child.on('exit', (code) => exit(code ?? 1));
+      child.stdin.end(input);
+      return () => child.kill('SIGTERM');
+    },
   };
   start(io).then(
     (started) => {

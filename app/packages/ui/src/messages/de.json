@@ -399,6 +399,16 @@
       ["since", "select", { "24h": ["Letzte 24 Stunden"], "7d": ["Letzte 7 Tage"], "other": ["Letzte 30 Tage"] }]
     ],
     "ui.cli.report": ["Problem melden"],
+    "ui.cli.restart-failed": ["CedarLoom kam nicht zurück. Starten Sie es in einem Terminal mit: ", ["step"]],
+    "ui.cli.restart-manual": [
+      "Diese App läuft aus ",
+      ["from"],
+      " und kann sich nicht selbst mit ",
+      ["version"],
+      " neu starten. Starten Sie diese Version in einem Terminal mit: ",
+      ["step"]
+    ],
+    "ui.cli.restarting": ["CedarLoom startet mit ", ["version"], " neu. Diese Seite verbindet sich von selbst wieder."],
     "ui.cli.update": ["CedarLoom aktualisieren"],
     "ui.column": [
       [

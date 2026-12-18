@@ -115,6 +115,9 @@ export const MESSAGE_IDS = [
   'ui.choices.risk',
   'ui.choices.since',
   'ui.cli.report',
+  'ui.cli.restart-failed',
+  'ui.cli.restart-manual',
+  'ui.cli.restarting',
   'ui.cli.update',
   'ui.column',
   'ui.config.actual',
@@ -654,6 +657,9 @@ export interface MessagePlaceholders {
   'ui.choices.risk': 'risk';
   'ui.choices.since': 'since';
   'ui.cli.report': never;
+  'ui.cli.restart-failed': 'step';
+  'ui.cli.restart-manual': 'from' | 'step' | 'version';
+  'ui.cli.restarting': 'version';
   'ui.cli.update': never;
   'ui.column': 'column';
   'ui.config.actual': 'value';

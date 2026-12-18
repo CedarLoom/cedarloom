@@ -36,12 +36,14 @@ export interface SessionSource {
   nonce: () => string;
 }
 
-interface Grant {
+/** The session cookie value and CSRF value a browser holds once it exchanged the URL token. */
+export interface Grant {
   cookie: string;
   csrf: string;
 }
 
-/** One browser session: a URL token exchanged once, before it expires, for a session cookie value and a CSRF value. */
+/** One browser session: a URL token exchanged once, before it expires, for a session cookie value and a CSRF value; or,
+ *  in an app that restarted itself, the grant of the app before it, so the browser keeps its session. */
 export class Session {
   readonly token: string;
   readonly #source: SessionSource;
@@ -50,13 +52,19 @@ export class Session {
   #pending: string | null;
   #grant: Grant | null = null;
 
-  /** `spent` runs once the token is exchanged. */
-  constructor(source: SessionSource, spent: () => void = () => undefined) {
+  /** `spent` runs once the token is exchanged. With `kept`, the token is spent already and the session holds that grant. */
+  constructor(source: SessionSource, spent: () => void = () => undefined, kept: Grant | null = null) {
     this.#source = source;
     this.#spent = spent;
     this.token = source.nonce();
-    this.#pending = this.token;
+    this.#pending = kept === null ? this.token : null;
+    this.#grant = kept;
     this.#expires = source.now() + TOKEN_MS;
+  }
+
+  /** The grant the browser holds, which a restart hands to the app that follows; null before the exchange. */
+  get grant(): Grant | null {
+    return this.#grant;
   }
 
   /** The cookie value and CSRF value for the URL token, once and before it expires; null otherwise. */

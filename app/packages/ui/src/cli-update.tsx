@@ -1,5 +1,5 @@
-import { APP_ISSUES_URL, Refusal } from '@cedarloom/core';
-import { Anchor, Button, Code, Stack, Text } from '@mantine/core';
+import { APP_ISSUES_URL, type AppRestart, Refusal } from '@cedarloom/core';
+import { Anchor, Button, Code, Group, Loader, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -12,9 +12,52 @@ const refusalActionKind = (refusal: Refusal): 'update' | 'report' | null => {
   return null;
 };
 
-type UpdateState = 'idle' | 'running' | { output: string } | { failed: string };
+type UpdateState =
+  'idle' | 'running' | { output: string } | { failed: string } | { output: string; restart: AppRestart };
 
-/** Button that runs `cedarloom update` through the app server, shows its output or refusal, and refreshes views on success. */
+// How often and how long the page asks whether the restarted app answers, before it gives the step to start it by hand.
+const RECONNECT_MS = 1000;
+const RECONNECT_TRIES = 90;
+
+/** Whether the app answers at `version` again; a closed or starting server answers nothing yet. */
+const answersAt = async (client: Api, version: string): Promise<boolean> => {
+  try {
+    const answer = await client.GET('/api/cli/compat');
+    return answer.data?.app === version;
+  } catch {
+    return false;
+  }
+};
+
+// Waits for the restarted app, then reloads the page from it, which keeps the session; false when it never answered.
+const reconnected = async (client: Api, version: string): Promise<boolean> => {
+  for (let tries = 0; tries < RECONNECT_TRIES; tries += 1) {
+    await new Promise((done) => setTimeout(done, RECONNECT_MS));
+    if (await answersAt(client, version)) {
+      window.location.reload();
+      return true;
+    }
+  }
+  return false;
+};
+
+/** What follows the update when it left the app at another version: the restart under way, or the step to restart by hand. */
+const RestartNote = ({ restart }: { restart: AppRestart }): ReactNode =>
+  restart.kind === 'restarting' ? (
+    <Group gap="xs" wrap="nowrap">
+      <Loader size="xs" />
+      <Text size="sm" role="status">
+        {text('ui.cli.restarting', { version: restart.version })}
+      </Text>
+    </Group>
+  ) : (
+    <Text size="sm">
+      {text('ui.cli.restart-manual', { version: restart.version, from: restart.from, step: restart.step })}
+    </Text>
+  );
+
+/** Button that runs `cedarloom update` through the app server, shows its output or refusal, and refreshes views on success;
+ *  when the app restarts at the updated version, it waits for it and reloads the page. */
 const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
   const queries = useQueryClient();
   const [state, setState] = useState<UpdateState>('idle');
@@ -23,8 +66,16 @@ const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
     try {
       const answer = await client.POST('/api/cli/update');
       if (answer.response.ok && answer.data !== undefined) {
-        setState({ output: answer.data.output });
-        await queries.invalidateQueries();
+        const { output, restart } = answer.data;
+        if (restart === null) {
+          setState({ output });
+          await queries.invalidateQueries();
+          return;
+        }
+        setState({ output, restart });
+        if (restart.kind === 'restarting' && !(await reconnected(client, restart.version))) {
+          setState({ failed: text('ui.cli.restart-failed', { step: restart.step }) });
+        }
         return;
       }
       const parsed = Refusal.safeParse(answer.error);
@@ -35,7 +86,13 @@ const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
   };
   return (
     <Stack gap="xs" align="flex-start">
-      <Button size="xs" variant="default" loading={state === 'running'} onClick={() => void run()}>
+      <Button
+        size="xs"
+        variant="default"
+        loading={state === 'running'}
+        disabled={typeof state === 'object' && 'restart' in state}
+        onClick={() => void run()}
+      >
         {text('ui.cli.update')}
       </Button>
       {typeof state === 'object' && 'output' in state && state.output.trim() !== '' && (
@@ -43,6 +100,7 @@ const CliUpdateButton = ({ client }: { client: Api }): ReactNode => {
           {state.output}
         </Code>
       )}
+      {typeof state === 'object' && 'restart' in state && <RestartNote restart={state.restart} />}
       {typeof state === 'object' && 'failed' in state && (
         <Text size="sm" c="red">
           {state.failed}

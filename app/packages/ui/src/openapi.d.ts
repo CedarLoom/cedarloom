@@ -2280,7 +2280,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['CommandOutput'];
+            'application/json': components['schemas']['CliUpdated'];
           };
         };
         /** @description Default Response */
@@ -7093,6 +7093,26 @@ export interface components {
       version: string | null;
       app: string;
     };
+    CliUpdatedInput: {
+      output: string;
+      restart:
+        | (
+            | {
+                /** @constant */
+                kind: 'restarting';
+                version: string;
+                step: string;
+              }
+            | {
+                /** @constant */
+                kind: 'manual';
+                version: string;
+                from: string;
+                step: string;
+              }
+          )
+        | null;
+    };
     CliFixInput:
       | {
           /** @constant */
@@ -10629,6 +10649,26 @@ export interface components {
       status: 'ok' | 'mismatch' | 'missing' | 'unknown';
       version: string | null;
       app: string;
+    };
+    CliUpdated: {
+      output: string;
+      restart:
+        | (
+            | {
+                /** @constant */
+                kind: 'restarting';
+                version: string;
+                step: string;
+              }
+            | {
+                /** @constant */
+                kind: 'manual';
+                version: string;
+                from: string;
+                step: string;
+              }
+          )
+        | null;
     };
     CliFix:
       | {

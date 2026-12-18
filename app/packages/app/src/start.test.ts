@@ -59,6 +59,15 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     platform: process.platform,
     stdout: (text) => out.push(text),
     stderr: (text) => errors.push(text),
+    input: async () => '',
+    startedAs: () => ({
+      execPath: 'node',
+      bin: join(state, 'bin', 'cedarloom-app.js'),
+      argv,
+      npm: undefined,
+      installed: '1.2.3',
+    }),
+    respawn: () => () => undefined,
   };
   return { io, out, errors, opened, state };
 };
@@ -128,6 +137,78 @@ describe('start', () => {
       throw new Error('no browser\u202e');
     });
     expect(['close' in result, document.refusals, errors]).toEqual([true, [], ['no browser\\u202e\n']]);
+  });
+});
+
+describe('start, restarting at another version', () => {
+  const KEPT = { cookie: 'c'.repeat(43), csrf: 'x'.repeat(43) };
+
+  it('--resume keeps the session it reads from stdin, so the old cookie and CSRF value work and the URL has no token', async () => {
+    const { io, out } = appIo(['--port', '0', '--no-open', '--resume', '--json']);
+    io.input = async () => JSON.stringify(KEPT);
+    const result = await start(io);
+    if ('close' in result) servers.push(result.close);
+    const { port, url } = JSON.parse(out.join('')).result;
+    expect(url).toBe(`http://127.0.0.1:${port}/`);
+    const headers = { cookie: `cedarloom_session_${port}=${KEPT.cookie}` };
+    const read = await fetch(`http://127.0.0.1:${port}/api/session`, { headers });
+    expect([read.status, await read.json()]).toEqual([200, { csrf: KEPT.csrf }]);
+    const token = await fetch(`http://127.0.0.1:${port}/api/session`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"token":"secret-0"}',
+    });
+    expect(token.status).toBe(401);
+  });
+
+  it.each(['', '{"cookie":"short","csrf":"short"}', 'not json'])('--resume refuses stdin %j with exit 2', async (input) => {
+    const { io, errors } = appIo(['--resume']);
+    io.input = async () => input;
+    expect(await start(io)).toEqual({ exitCode: 2 });
+    expect(errors.join('')).toContain('--resume');
+  });
+
+  it('after an update to another version, answers the restart, closes its server and hands the session to the app that follows', async () => {
+    const { io, out } = appIo(['--no-open', '--json']);
+    io.exec = () => async (command, args) => {
+      const line = [command, ...args].join(' ');
+      if (line === 'cedarloom update') return { exitCode: 0, stdout: 'updated\n', stderr: '' };
+      if (line === 'cedarloom capabilities --json') return { exitCode: 0, stdout: '{"version":"2.0.0"}', stderr: '' };
+      return null;
+    };
+    const bin = join(io.home, 'bin', 'cedarloom-app.js');
+    io.startedAs = () => ({ execPath: 'node', bin, argv: io.argv, npm: undefined, installed: '2.0.0' });
+    const respawned: [string, readonly string[], unknown][] = [];
+    const handedOver = Promise.withResolvers<void>();
+    io.respawn = (command, args, input) => {
+      respawned.push([command, args, JSON.parse(input)]);
+      handedOver.resolve();
+      return () => undefined;
+    };
+    const result = await start(io);
+    if (!('close' in result)) throw new Error('the app did not start');
+    const { port } = JSON.parse(out.join('')).result;
+    const base = `http://127.0.0.1:${port}`;
+    const exchanged = await fetch(`${base}/api/session`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"token":"secret-0"}',
+    });
+    const cookie = String(exchanged.headers.get('set-cookie')).split(';')[0] ?? '';
+    const { csrf } = (await exchanged.json()) as { csrf: string };
+    const updated = await fetch(`${base}/api/cli/update`, {
+      method: 'POST',
+      headers: { cookie, 'x-cedarloom-csrf': csrf },
+    });
+    expect([updated.status, await updated.json()]).toEqual([
+      200,
+      { output: 'updated\n', restart: { kind: 'restarting', version: '2.0.0', step: 'npx @cedarloom/app@2.0.0' } },
+    ]);
+    await handedOver.promise;
+    expect(respawned).toEqual([
+      ['node', [bin, '--port', String(port), '--no-open', '--resume', '--json'], { cookie: cookie.split('=')[1], csrf }],
+    ]);
+    await expect(fetch(`${base}/api/session`)).rejects.toThrow();
   });
 });
 

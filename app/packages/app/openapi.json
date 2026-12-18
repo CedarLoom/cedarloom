@@ -5317,6 +5317,44 @@
         "required": ["status", "version", "app"],
         "additionalProperties": false
       },
+      "CliUpdatedInput": {
+        "type": "object",
+        "properties": {
+          "output": { "type": "string" },
+          "restart": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "restarting" },
+                      "version": { "type": "string" },
+                      "step": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "step"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "manual" },
+                      "version": { "type": "string" },
+                      "from": { "type": "string" },
+                      "step": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "from", "step"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["output", "restart"],
+        "additionalProperties": false
+      },
       "CliFixInput": {
         "oneOf": [
           {
@@ -11794,6 +11832,44 @@
         "required": ["status", "version", "app"],
         "additionalProperties": false
       },
+      "CliUpdated": {
+        "type": "object",
+        "properties": {
+          "output": { "type": "string" },
+          "restart": {
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "restarting" },
+                      "version": { "type": "string" },
+                      "step": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "step"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": { "type": "string", "const": "manual" },
+                      "version": { "type": "string" },
+                      "from": { "type": "string" },
+                      "step": { "type": "string" }
+                    },
+                    "required": ["kind", "version", "from", "step"],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "required": ["output", "restart"],
+        "additionalProperties": false
+      },
       "CliFix": {
         "oneOf": [
           {
@@ -13872,7 +13948,7 @@
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CliUpdated" } } }
           },
           "4XX": {
             "description": "Default Response",

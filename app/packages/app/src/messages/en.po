@@ -16,6 +16,8 @@ msgstr ""
 "  --port <n>           Listen on port <n>. 0, the default, takes a free port.\n"
 "  --no-open            Print the URL without opening the browser.\n"
 "  --json               Print one JSON document instead of text.\n"
+"  --resume             Keep the browser session of the app before, read from\n"
+"                       stdin: the app restarting itself after an update.\n"
 "  --help, -h           Show this usage.\n"
 "  --version, -V        Print the version of cedarloom-app."
 

@@ -1,7 +1,7 @@
 {
   "messages": {
     "help.cedarloom-app": [
-      "Aufruf: cedarloom-app [--port <n>] [--no-open] [--json]\n\nStartet die CedarLoom-App: einen lokalen Server auf 127.0.0.1, der bis zu\neiner Unterbrechung läuft. Gibt seine URL mit einem Einmal-Token aus und\nöffnet sie im Standardbrowser.\n\nOptionen:\n  --port <n>           Auf Port <n> lauschen. 0, der Standard, nimmt einen\n                       freien Port.\n  --no-open            Die URL ausgeben, ohne den Browser zu öffnen.\n  --json               Ein JSON-Dokument statt Text ausgeben.\n  --help, -h           Diese Hilfe anzeigen.\n  --version, -V        Die Version von cedarloom-app ausgeben."
+      "Aufruf: cedarloom-app [--port <n>] [--no-open] [--json]\n\nStartet die CedarLoom-App: einen lokalen Server auf 127.0.0.1, der bis zu\neiner Unterbrechung läuft. Gibt seine URL mit einem Einmal-Token aus und\nöffnet sie im Standardbrowser.\n\nOptionen:\n  --port <n>           Auf Port <n> lauschen. 0, der Standard, nimmt einen\n                       freien Port.\n  --no-open            Die URL ausgeben, ohne den Browser zu öffnen.\n  --json               Ein JSON-Dokument statt Text ausgeben.\n  --resume             Die Browsersitzung der App davor behalten, von stdin\n                       gelesen: der Neustart der App nach einem Update.\n  --help, -h           Diese Hilfe anzeigen.\n  --version, -V        Die Version von cedarloom-app ausgeben."
     ],
     "server.open-hint": [
       "Zeigt der Browser statt CedarLoom einen Fehler zu einer Datei, öffnen Sie die oben ausgegebene URL."

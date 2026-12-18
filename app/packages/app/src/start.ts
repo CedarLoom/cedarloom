@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util';
+import { z } from 'zod';
 import {
   type Code,
   compatRefusal,
@@ -20,8 +21,9 @@ import type { MessagePlaceholders } from './messages/catalog.ts';
 import ownGerman from './messages/de.json' with { type: 'json' };
 import own from './messages/en.json' with { type: 'json' };
 import { type Redirect, sweepRedirects, writeRedirect } from './redirect.ts';
+import { type RestartPlan, restartPlan, type StartedAs } from './restart.ts';
 import { buildServer } from './server.ts';
-import { portOf, Session, type SessionSource, TOKEN_MS } from './session.ts';
+import { type Grant, portOf, Session, type SessionSource, TOKEN_MS } from './session.ts';
 import type { Machine } from './watcher-api.ts';
 
 /** What cedarloom-app takes from its process; tests pass their own. */
@@ -58,12 +60,19 @@ export interface AppIo extends SessionSource {
   platform: NodeJS.Platform;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
+  /** All of stdin, which holds the kept session under --resume. */
+  input: () => Promise<string>;
+  /** How this app was started, read when it restarts. */
+  startedAs: () => StartedAs;
+  /** Starts the app that follows with `input` on its stdin, and returns how to stop it; this process ends when it ends. */
+  respawn: (command: string, args: readonly string[], input: string) => () => void;
 }
 
 interface Options {
   port: number;
   open: boolean;
   help: boolean;
+  resume: boolean;
 }
 
 /** A listening server, whose close resolves to the exit code, or the exit code of a start that stopped. */
@@ -102,7 +111,7 @@ const portValue = (flag: Flag): number | { refusal: Refusal } => {
 
 // A flag this command does not take, or a value on a switch: --no-open=false is refused rather than read as on.
 const switchRefusal = ({ name, rawName, value }: Flag): { refusal: Refusal } | undefined => {
-  if (name !== 'no-open' && name !== 'json' && name !== 'help')
+  if (name !== 'no-open' && name !== 'json' && name !== 'help' && name !== 'resume')
     return refused('cli.unknown-flag', { flag: rawName, command: BIN });
   return value === undefined ? undefined : refused('cli.bad-value', { flag: rawName, value });
 };
@@ -118,12 +127,13 @@ const applied = (options: Options, flag: Flag): { refusal: Refusal } | undefined
   const refusal = switchRefusal(flag);
   if (refusal === undefined && flag.name === 'no-open') options.open = false;
   if (refusal === undefined && flag.name === 'help') options.help = true;
+  if (refusal === undefined && flag.name === 'resume') options.resume = true;
   return refusal;
 };
 
 /** The options of a command line, or the usage refusal of its first wrong word; --json is read before. */
 const parse = (argv: readonly string[]): Options | { refusal: Refusal } => {
-  const options: Options = { port: 0, open: true, help: false };
+  const options: Options = { port: 0, open: true, help: false, resume: false };
   const { tokens } = parseArgs({
     args: [...argv],
     strict: false,
@@ -191,7 +201,7 @@ export const closed = (io: Pick<AppIo, 'argv' | 'stderr' | 'env'>, closing: Prom
   );
 
 // What the watcher and bench routes act on: the commands run in the home folder, or in a watched clone, and CedarLoom's files.
-const machineOf = (io: AppIo): Machine => ({
+const machineOf = (io: AppIo, restart: Machine['restart']): Machine => ({
   exec: io.exec(io.home),
   execIn: io.exec,
   execBytes: io.execBytes(io.home),
@@ -201,7 +211,25 @@ const machineOf = (io: AppIo): Machine => ({
   config: io.config,
   now: io.now,
   version: io.version,
+  restart,
 });
+
+// Two values the app before made with nonce(): 32 bytes, base64url.
+const NONCE = /^[A-Za-z0-9_-]{43}$/;
+const KeptGrant = z.strictObject({ cookie: z.string().regex(NONCE), csrf: z.string().regex(NONCE) });
+
+/** The grant a restarted app reads from stdin, or null when stdin holds none. */
+const keptGrant = async (io: Pick<AppIo, 'input'>): Promise<Grant | null> => {
+  const input = await io.input();
+  let value: unknown;
+  try {
+    value = JSON.parse(input);
+  } catch {
+    return null;
+  }
+  const parsed = KeptGrant.safeParse(value);
+  return parsed.success ? parsed.data : null;
+};
 
 // A refusal as the --json document on stdout, else as text on stderr.
 const report = (io: Pick<AppIo, 'stdout' | 'stderr' | 'env'>, json: boolean, refusal: Refusal): void => {
@@ -269,9 +297,28 @@ export const start = async (io: AppIo): Promise<Started> => {
       io.stderr(message(error));
     }
   };
-  const session = new Session(io, removePage);
+  // An app that restarts itself hands the browser's grant to the one that follows, so the browser keeps its session.
+  const kept = options.resume ? await keptGrant(io) : null;
+  if (options.resume && kept === null)
+    return stop({ code: 'cli.bad-value', params: { flag: '--resume', value: 'stdin' } }, 2);
+  const session = new Session(io, removePage, kept);
+  let port = 0;
+  let stopNext: (() => void) | undefined;
+  // The port is free once the server closes; the app that follows takes it and the grant, and this process ends with it.
+  const handOver = async (plan: Extract<RestartPlan, { kind: 'restart' }>, grant: Grant): Promise<void> => {
+    removePage();
+    await closed(io, app.close());
+    stopNext = io.respawn(plan.command, plan.args, JSON.stringify(grant));
+  };
+  const restart: Machine['restart'] = (version) => {
+    const plan = restartPlan(io.startedAs(), version, port);
+    const { grant } = session;
+    if (plan === null || grant === null) return null;
+    if (plan.kind === 'manual') return { answer: { kind: 'manual', version, from: plan.from, step: plan.step } };
+    return { answer: { kind: 'restarting', version, step: plan.step }, handOver: () => void handOver(plan, grant) };
+  };
   const project = { storeDir: io.storeDir, clock: io.clock, node: io.node, required: io.required };
-  const machine = machineOf(io);
+  const machine = machineOf(io, restart);
   const app = await buildServer({ session, log: io.stderr, project, machine, ui: io.uiDir });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });
@@ -281,14 +328,20 @@ export const start = async (io: AppIo): Promise<Started> => {
     if (refusal === undefined) throw error;
     return stop(refusal, 3);
   }
-  const port = portOf(app.server);
-  const url = `http://127.0.0.1:${port}/#t=${session.token}`;
+  port = portOf(app.server);
+  // A restarted app's session is the one the browser holds already: its URL carries no token.
+  const url = options.resume ? `http://127.0.0.1:${port}/` : `http://127.0.0.1:${port}/#t=${session.token}`;
   await announce(io, machine.exec, { port, url, json, close: () => app.close() });
   if (options.open) redirect = openPage(io, url, json);
   return {
     close: () => {
-      removePage();
-      return closed(io, app.close());
+      if (stopNext === undefined) {
+        removePage();
+        return closed(io, app.close());
+      }
+      // After a restart this process ends when the app that followed ends, with its exit code.
+      stopNext();
+      return new Promise<number>(() => undefined);
     },
   };
 };

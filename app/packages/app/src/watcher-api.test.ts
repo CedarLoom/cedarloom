@@ -40,6 +40,7 @@ const bytesOf =
 const served = async (
   answers: Record<string, string | string[] | Promise<string> | Executed | null>,
   files: Record<string, string> = {},
+  restart: Machine['restart'] = () => null,
 ) => {
   const read = async (path: string) => {
     const text = files[path];
@@ -65,7 +66,17 @@ const served = async (
     folders.push(folder);
     return exec;
   };
-  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FILES, read, config, now: () => time, version: '0.9.0' };
+  const machine = {
+    exec,
+    execIn,
+    execBytes: bytesOf(exec),
+    ...FILES,
+    read,
+    config,
+    now: () => time,
+    version: '0.9.0',
+    restart,
+  };
   const logged: string[] = [];
   const { app, headers } = await withSession(machine, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
@@ -312,8 +323,45 @@ describe('CLI compatibility routes', () => {
       { code: 'session.csrf', params: {} },
     ]);
     expect(ran).not.toContain('cedarloom update');
-    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n' }]);
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated cedarloom\n', restart: null }]);
     expect(ran).toContain('cedarloom update');
+  });
+
+  it('an update that leaves the command at another version answers the restart, then hands over once the answer is sent', async () => {
+    const asked: string[] = [];
+    let handedOver = false;
+    const { send } = await served(
+      { 'cedarloom capabilities --json': '{"version": "cedarloom 1.0.0"}', 'cedarloom update': 'updated\n' },
+      {},
+      (version) => {
+        asked.push(version);
+        return {
+          answer: { kind: 'restarting', version, step: `npx @cedarloom/app@${version}` },
+          handOver: () => {
+            handedOver = true;
+          },
+        };
+      },
+    );
+    expect(await send('POST', '/api/cli/update')).toEqual([
+      200,
+      { output: 'updated\n', restart: { kind: 'restarting', version: '1.0.0', step: 'npx @cedarloom/app@1.0.0' } },
+    ]);
+    expect([asked, handedOver]).toEqual([['1.0.0'], true]);
+  });
+
+  it('an update that leaves the command at the app version restarts nothing', async () => {
+    const asked: string[] = [];
+    const { send } = await served(
+      { 'cedarloom capabilities --json': '{"version": "0.9.0"}', 'cedarloom update': 'updated\n' },
+      {},
+      (version) => {
+        asked.push(version);
+        return null;
+      },
+    );
+    expect(await send('POST', '/api/cli/update')).toEqual([200, { output: 'updated\n', restart: null }]);
+    expect(asked).toEqual([]);
   });
 
   it('clears remembered failed reads after a successful CLI update so the next read runs at once', async () => {
