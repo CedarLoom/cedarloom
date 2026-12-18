@@ -1,13 +1,26 @@
-// The owner's local issue queue (docs/watcher/start-order.md#queue), without I/O: queue.json in the watcher's state folder lists owner/repo#number
-// entries across the watched repositories, the first to start first. An entry starts its open blockers first, depth first in their
-// listed order, then itself once they are closed.
+// The owner's local issue queue (docs/watcher/start-order.md#queue), without I/O: queue.json in the watcher's state folder lists issues of
+// the watched repositories (owner/repo#number) and of the outside trackers providers.issueMap maps to them (KEY-number or
+// <tracker path>#number), the first to start first. An entry starts its open blockers first, depth first in their listed order, then itself
+// once they are closed.
 import type { Labels } from '../core/config.mts';
 import { REPO_NAME } from '../core/registry.mts';
 
-// An entry: owner/repo#number (or org/project/repo#number for Azure DevOps Services).
+// An entry of a repository or tracker path: owner/repo#number (or org/project/repo#number for Azure DevOps Services).
 export const ENTRY = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d{0,9})$`);
+// An entry of an outside tracker's key: KEY-number, as Jira's PROJ-12 or Linear's ENG-12, the key as providers.issueMap writes it.
+const KEY_ENTRY = /^([A-Za-z0-9][A-Za-z0-9_-]{0,99})-([1-9]\d{0,9})$/;
+// An entry's tracker (a repository, a tracker path or a key), its number and whether it is a key's (KEY-number); null for no entry.
+export function entryOf(entry: string): { tracker: string; n: number; key: boolean } | null {
+  const path = ENTRY.exec(entry), key = path ? null : KEY_ENTRY.exec(entry);
+  const [, tracker = '', n = ''] = path ?? key ?? [];
+  return path || key ? { tracker, n: Number(n), key: key !== null } : null;
+}
+// Issue n of tracker as an entry writes it.
+export const refOf = (tracker: string, n: number, key: boolean) => (key ? `${tracker}-${n}` : `${tracker}#${n}`);
+// Where a tracker's issues build: the watched repository, or why its entries are held.
+export type Place = (tracker: string) => { repo: string } | string;
 // An issue as the watcher reads it: open or not, its labels, whether an open pull request of its repository closes it (pulled), and its
-// open blockers as owner/repo#number, read only when needed.
+// open blockers as entries, read only when needed.
 export type Read = { open: boolean; labels: string[]; pulled: boolean; blockers: () => string[] };
 
 // An edit of the queue: add puts an issue last or at position, move puts a queued one there, remove takes it out; issues compare case
@@ -24,24 +37,25 @@ export function queued(list: string[], edit: QueueEdit): string[] {
 }
 
 // What the queue starts: each issue with no open blocker to start, in start order (position), head where the queue's first entry that
-// is not closed starts it (that issue or one of its blockers); the entries held, with why; and the closed
-// entries, which leave the queue. An entry with its repository's session or needsHuman label (labels), or one an open pull request closes, is held and stays; a
-// blocker an open pull request closes starts nothing while it waits for that pull request. read may throw (a deleted issue, a failed
-// read): that entry is held with the error.
-export function resolve(entries: string[], read: (ref: string) => Read, watched: (repo: string) => boolean, labels: (repo: string) => Labels) {
+// is not closed starts it (that issue or one of its blockers); the entries held, with why; and the closed entries, which leave the
+// queue. place gives where an entry's tracker builds, else the entry is held. An entry with its repository's session or needsHuman
+// label (labels), or one an open pull request closes, is held and stays; a blocker an open pull request closes starts nothing while it
+// waits for that pull request. read may throw (a deleted issue, a failed read): that entry is held with the error.
+export function resolve(entries: string[], read: (ref: string) => Read, place: Place, labels: (repo: string) => Labels) {
   const start: { ref: string; position: number; head?: true }[] = [], held: { entry: string; reason: string }[] = [], closed: string[] = [];
   // Whether no entry before this one is left in the queue: a closed one leaves it.
   let top = true;
   for (const entry of entries) {
     const head: boolean = top;
     top = false;
-    const repo = ENTRY.exec(entry)?.[1];
-    if (!repo) { held.push({ entry, reason: 'not an issue as owner/repo#number' }); continue; }
-    if (!watched(repo)) { held.push({ entry, reason: `${repo} is not watched` }); continue; }
+    const parsed = entryOf(entry);
+    if (!parsed) { held.push({ entry, reason: 'not an issue as owner/repo#number or KEY-number' }); continue; }
+    const at = place(parsed.tracker);
+    if (typeof at === 'string') { held.push({ entry, reason: at }); continue; }
     try {
       const issue = read(entry);
       if (!issue.open) { closed.push(entry); top = head; continue; }
-      const { session, needsHuman } = labels(repo);
+      const { session, needsHuman } = labels(at.repo);
       const label = [session, needsHuman].find((l) => issue.labels.some((n) => n.toLowerCase() === l.toLowerCase()));
       if (label) { held.push({ entry, reason: `it has ${label}` }); continue; }
       if (issue.pulled) { held.push({ entry, reason: 'an open pull request closes it' }); continue; }
@@ -55,8 +69,8 @@ export function resolve(entries: string[], read: (ref: string) => Read, watched:
         const blockers = it.blockers();
         if (!blockers.length) { if (!it.pulled) leaves.push(ref); return null; }
         for (const b of blockers) {
-          const of = ENTRY.exec(b)?.[1];
-          if (!of || !watched(of)) return `blocker ${b} is outside the watched repositories`;
+          const of = entryOf(b);
+          if (!of || typeof place(of.tracker) === 'string') return `blocker ${b} is outside the watched repositories and trackers`;
           if (path.some((p) => p.toLowerCase() === b.toLowerCase())) return `its blockers form a cycle: ${[...path, b].join(' -> ')}`;
           if (seen.has(b.toLowerCase())) continue;
           const why = visit(b, [...path, b]);

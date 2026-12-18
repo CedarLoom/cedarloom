@@ -6985,6 +6985,7 @@ export interface components {
         source: string;
         repo: string;
         number: number | null;
+        issue: string | null;
         title: string;
         priority: string;
         held: string | null;
@@ -7112,6 +7113,7 @@ export interface components {
         source: string;
         repo: string;
         number: number | null;
+        issue: string | null;
         title: string;
         priority: string;
         held: string | null;
@@ -11385,6 +11387,7 @@ export interface components {
         source: string;
         repo: string;
         number: number | null;
+        issue: string | null;
         title: string;
         priority: string;
         held: string | null;
@@ -11512,6 +11515,7 @@ export interface components {
         source: string;
         repo: string;
         number: number | null;
+        issue: string | null;
         title: string;
         priority: string;
         held: string | null;

@@ -184,6 +184,7 @@ const overviewFixture: components['schemas']['WatcherOverview'] = {
       source: 'ready',
       repo: 'acme/site',
       number: 14,
+      issue: 'acme/site#14',
       title: 'Sort the list',
       priority: 'cl:p1',
       held: 'blocked by #12',

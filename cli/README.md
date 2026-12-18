@@ -265,19 +265,19 @@ In a terminal only: lists the `merge` steps of `todo` without `cl:needs-human`, 
 
 ### `cedarloom queue [--json]`
 
-Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, repository and number and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
+Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, what it starts (a ready issue as the queue writes it, `owner/repo#12` or `PROJ-12`, else repository and number) and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
 
-- `--json` prints `{ "starts", "unreached" }`.
+- `--json` prints `{ "starts", "unreached" }`: each start with `issue`, a ready start's issue as the queue writes it, else `null`.
 
-### `cedarloom queue add <owner/repo#n> [<position>]`
+### `cedarloom queue add <entry> [<position>]`
 
-Adds an issue to the queue, at the position (1 is the top) or last, and wakes the watcher.
+Adds an issue to the queue, as `owner/repo#n` or as `<KEY>-<n>` of an outside tracker `providers.issueMap` maps ([Outside trackers](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#outside-trackers-experimental), Experimental), at the position (1 is the top) or last, and wakes the watcher.
 
-### `cedarloom queue move <owner/repo#n> <position>`
+### `cedarloom queue move <entry> <position>`
 
 Moves a queued issue to the position and wakes the watcher.
 
-### `cedarloom queue remove <owner/repo#n>`
+### `cedarloom queue remove <entry>`
 
 Takes an issue out of the queue and wakes the watcher.
 
