@@ -8792,8 +8792,7 @@ export interface components {
         step: string | null;
         at: string | null;
         filter: {
-          labels?: string[];
-          branches?: string[];
+          [key: string]: string[];
         } | null;
         activeHours: string | null;
         timezone: string | null;
@@ -8865,8 +8864,7 @@ export interface components {
           step?: string;
           at?: string;
           filter?: {
-            labels?: string[];
-            branches?: string[];
+            [key: string]: string[];
           };
           activeHours?: string;
           timezone?: string;
@@ -8888,8 +8886,7 @@ export interface components {
           enabled?: false;
           at?: string;
           filter?: {
-            labels?: string[];
-            branches?: string[];
+            [key: string]: string[];
           };
           activeHours?: string;
           maxRunsPerWindow?: {
@@ -12963,8 +12960,7 @@ export interface components {
         step: string | null;
         at: string | null;
         filter: {
-          labels?: string[];
-          branches?: string[];
+          [key: string]: string[];
         } | null;
         activeHours: string | null;
         timezone: string | null;
@@ -13036,8 +13032,7 @@ export interface components {
           step?: string;
           at?: string;
           filter?: {
-            labels?: string[];
-            branches?: string[];
+            [key: string]: string[];
           };
           activeHours?: string;
           timezone?: string;
@@ -13059,8 +13054,7 @@ export interface components {
           enabled?: false;
           at?: string;
           filter?: {
-            labels?: string[];
-            branches?: string[];
+            [key: string]: string[];
           };
           activeHours?: string;
           maxRunsPerWindow?: {

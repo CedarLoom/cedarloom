@@ -3,33 +3,130 @@
 // events` read it, so a new event is one entry here, plus a reader in each provider whose supportedEvents lists it.
 
 // A filter field: key, its name in a trigger's filter; required, whether the event needs it; values, where its names come from
-// (labels: the repository's labels; branches: branch names). Each holds 1 to 50 different names.
-export type FilterKey = 'labels' | 'branches';
-export type FilterField = { key: FilterKey; required: boolean; values: 'labels' | 'branches' };
-// capability: the provider capability that reports the event; clock, the watcher's own clock (schedule, which takes `at`).
+// (labels: the repository's labels; branches: branch names; logins: account names; names: workflow names; query: one search in the
+// provider's own syntax, so the list holds one entry); options, the closed set of names it takes, where there is one. A list holds 1
+// to 50 different names.
+export type FilterKey = 'labels' | 'branches' | 'authors' | 'assignees' | 'reviewers' | 'states' | 'workflows' | 'conclusions' | 'query';
+export type FilterField = { key: FilterKey; required: boolean; values: 'labels' | 'branches' | 'logins' | 'names' | 'query'; options?: readonly string[] };
+// capability: the provider capability that reports the event; clock, the watcher's own clock (schedule, which takes `at`). state: the
+// event matches what holds now (an issue carrying a label), also before the trigger was switched on; else what happens after it.
 export type EventDeclaration = {
-  category: 'issues' | 'pull-requests' | 'schedule';
+  category: 'issues' | 'pull-requests' | 'ci' | 'releases' | 'code' | 'schedule';
   capability: 'issues' | 'repository' | 'clock';
+  state: boolean;
   description: string;
   filter: readonly FilterField[];
 };
 
+const LABELS: FilterField = { key: 'labels', required: false, values: 'labels' };
+const BRANCHES: FilterField = { key: 'branches', required: false, values: 'branches' };
+const AUTHORS: FilterField = { key: 'authors', required: false, values: 'logins' };
+const REVIEW_STATES = ['approved', 'changes-requested', 'commented'] as const;
+const CONCLUSIONS = ['success', 'failure', 'cancelled', 'timed-out', 'action-required', 'neutral', 'skipped', 'stale', 'startup-failure'] as const;
+
 export const TRIGGER_EVENTS = {
+  'issue.opened': {
+    category: 'issues', capability: 'issues', state: false,
+    description: 'An issue is opened, carrying one of the labels and by one of the authors where they are set.',
+    filter: [LABELS, AUTHORS],
+  },
   'issue.labeled': {
-    category: 'issues',
-    capability: 'issues',
+    category: 'issues', capability: 'issues', state: true,
     description: 'An issue carries one of the labels: when the label is added, or already when the trigger is switched on.',
-    filter: [{ key: 'labels', required: true, values: 'labels' }],
+    filter: [{ ...LABELS, required: true }],
+  },
+  'issue.unlabeled': {
+    category: 'issues', capability: 'issues', state: false,
+    description: 'One of the labels is removed from an issue.',
+    filter: [{ ...LABELS, required: true }],
+  },
+  'issue.assigned': {
+    category: 'issues', capability: 'issues', state: false,
+    description: 'An issue is assigned, to one of the assignees and carrying one of the labels where they are set.',
+    filter: [{ key: 'assignees', required: false, values: 'logins' }, LABELS],
+  },
+  'issue.commented': {
+    category: 'issues', capability: 'issues', state: false,
+    description: 'Someone comments on an issue, one of the authors where they are set.',
+    filter: [AUTHORS],
+  },
+  'issue.closed': {
+    category: 'issues', capability: 'issues', state: false,
+    description: 'An issue is closed, carrying one of the labels where they are set.',
+    filter: [LABELS],
+  },
+  'issue.reopened': {
+    category: 'issues', capability: 'issues', state: false,
+    description: 'An issue is reopened, carrying one of the labels where they are set.',
+    filter: [LABELS],
+  },
+  'issue.matched': {
+    category: 'issues', capability: 'issues', state: true,
+    description: 'An open issue matches the query, in the issue provider\'s search syntax: when it comes to match, or already when the trigger is switched on.',
+    filter: [{ key: 'query', required: true, values: 'query' }],
+  },
+  'pr.opened': {
+    category: 'pull-requests', capability: 'repository', state: false,
+    description: 'A pull request is opened, into one of the branches, carrying one of the labels and by one of the authors where they are set.',
+    filter: [BRANCHES, LABELS, AUTHORS],
+  },
+  'pr.ready': {
+    category: 'pull-requests', capability: 'repository', state: false,
+    description: 'A draft pull request is marked ready for review, carrying one of the labels where they are set.',
+    filter: [LABELS],
+  },
+  'pr.review-requested': {
+    category: 'pull-requests', capability: 'repository', state: false,
+    description: 'A review is requested on a pull request, from one of the reviewers and carrying one of the labels where they are set.',
+    filter: [{ key: 'reviewers', required: false, values: 'logins' }, LABELS],
+  },
+  'pr.reviewed': {
+    category: 'pull-requests', capability: 'repository', state: false,
+    description: 'A pull request gets a review, into one of the branches and in one of the states where they are set.',
+    filter: [BRANCHES, { key: 'states', required: false, values: 'names', options: REVIEW_STATES }],
+  },
+  'pr.checks-failed': {
+    category: 'pull-requests', capability: 'repository', state: true,
+    description: 'A check of an open pull request\'s head fails, into one of the branches and carrying one of the labels where they are set.',
+    filter: [BRANCHES, LABELS],
+  },
+  'pr.checks-passed': {
+    category: 'pull-requests', capability: 'repository', state: true,
+    description: 'Every check of an open pull request\'s head passes, into one of the branches and carrying one of the labels where they are set.',
+    filter: [BRANCHES, LABELS],
+  },
+  'pr.conflicted': {
+    category: 'pull-requests', capability: 'repository', state: true,
+    description: 'An open pull request\'s head conflicts with its base, into one of the branches and carrying one of the labels where they are set.',
+    filter: [BRANCHES, LABELS],
   },
   'pr.merged': {
-    category: 'pull-requests',
-    capability: 'repository',
+    category: 'pull-requests', capability: 'repository', state: false,
     description: 'A pull request is merged, into one of the branches and carrying one of the labels where they are set.',
-    filter: [{ key: 'branches', required: false, values: 'branches' }, { key: 'labels', required: false, values: 'labels' }],
+    filter: [BRANCHES, LABELS],
+  },
+  'pr.closed': {
+    category: 'pull-requests', capability: 'repository', state: false,
+    description: 'A pull request is closed without a merge, into one of the branches and carrying one of the labels where they are set.',
+    filter: [BRANCHES, LABELS],
+  },
+  'release.published': {
+    category: 'releases', capability: 'repository', state: false,
+    description: 'A release is published.',
+    filter: [],
+  },
+  'workflow.completed': {
+    category: 'ci', capability: 'repository', state: false,
+    description: 'A CI workflow run completes, of one of the workflows, on one of the branches and with one of the conclusions where they are set.',
+    filter: [{ key: 'workflows', required: false, values: 'names' }, BRANCHES, { key: 'conclusions', required: false, values: 'names', options: CONCLUSIONS }],
+  },
+  'branch.pushed': {
+    category: 'code', capability: 'repository', state: false,
+    description: 'One of the branches gets a new head commit.',
+    filter: [{ ...BRANCHES, required: true }],
   },
   schedule: {
-    category: 'schedule',
-    capability: 'clock',
+    category: 'schedule', capability: 'clock', state: false,
     description: 'A time comes, as at names it: every few hours, every day, on weekdays, on a weekday, every 2 weeks or on a day of the month.',
     filter: [],
   },
@@ -41,3 +138,14 @@ export const TRIGGER_KINDS = Object.keys(TRIGGER_EVENTS) as TriggerKind[];
 export type TriggerEvent = { [K in TriggerKind]: (typeof TRIGGER_EVENTS)[K]['capability'] extends 'clock' ? never : K }[TriggerKind];
 // Every filter key any event declares.
 export const FILTER_KEYS: FilterKey[] = [...new Set(Object.values(TRIGGER_EVENTS).flatMap((e): readonly FilterField[] => e.filter).map((f) => f.key))];
+
+// A trigger's filter as an event reader takes it: each field the event declares, by its key.
+export type EventFilter = Partial<Record<FilterKey, readonly string[]>>;
+// What an event happened to: an issue, pull request, release, CI run or branch; number null for a branch; title null where the read
+// gives none, as for a comment.
+export type EventSubject = { kind: 'issue' | 'pull-request' | 'release' | 'run' | 'branch'; number: number | null; title: string | null; url: string };
+// One event a reader found: key, the dedup key a trigger starts one run for; at, when it happened (an ISO time).
+export type EventMatch = { key: string; at: string; subject: EventSubject };
+// A provider's event reader: the events of repo that match filter, for a state event what holds now, else what happened after since
+// (an ISO time). It throws on an event the provider does not report.
+export type EventReader = (repo: string, event: TriggerEvent, filter: EventFilter, since: string) => EventMatch[];

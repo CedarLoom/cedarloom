@@ -95,6 +95,8 @@ const triage = (id) => JSON.stringify({ schemaVersion: 1, id, name: 'Triage', de
 writeFileSync(join(flows, 'triage.flow.json'), triage('triage'));
 const flowFile = join(home, 'fresh.flow.json');
 writeFileSync(flowFile, triage('fresh'));
+const triggerFile = join(home, 'draft.trigger.json');
+writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', template: 'builtin/default' }));
 
 // GitHub through the provider: a default branch without cedarloom.json; any other call fails, as offline.
 fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));
@@ -149,6 +151,7 @@ const DOCUMENTS = [
   ['triggers-disable', () => ['triggers', 'disable', 'nightly', '--scope', 'user', '--json']],
   ['triggers-enable', () => ['triggers', 'enable', 'nightly', '--scope', 'user', '--json']],
   ['triggers-events', () => ['triggers', 'events', '--json']],
+  ['triggers-preview', () => ['triggers', 'preview', triggerFile, '--json']],
   ['triggers-test', () => ['triggers', 'test', 'nightly', '--json']],
   ['triggers-run', () => ['triggers', 'run', 'nightly', '--json']],
   // Last: it deletes the trigger the documents above read.

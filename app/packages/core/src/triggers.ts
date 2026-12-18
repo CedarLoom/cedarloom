@@ -29,15 +29,10 @@ const RunWindow = z.strictObject({
   minutes: z.int().min(1).max(10_080),
 });
 
-const TriggerFilter = z.strictObject({
-  labels: z.array(z.string()).optional(),
-  branches: z.array(z.string()).optional(),
-});
-
-const TriggerFilterInput = z.strictObject({
-  labels: z.array(FilterEntry).min(1).max(50).optional(),
-  branches: z.array(FilterEntry).min(1).max(50).optional(),
-});
+// A filter field's key, as an event of the catalog declares it (`cedarloom triggers events`): labels, branches, query, ...
+const FilterKey = z.string().regex(/^[a-z]{1,32}$/);
+const TriggerFilter = z.record(FilterKey, z.array(z.string()));
+const TriggerFilterInput = z.record(FilterKey, z.array(FilterEntry).min(1).max(50));
 
 // One merged declarative flow trigger row printed by `cedarloom triggers list --json`: layer is the last layer that sets it, default
 // for a default trigger no layer changed; builtin marks the default triggers (ready and shape).
@@ -68,11 +63,13 @@ export const TriggerList = z.object({
 });
 export type TriggerList = z.infer<typeof TriggerList>;
 
-// A filter field an event declares: its key in `filter`, whether the event needs it, and where its names come from.
+// A filter field an event declares: its key in `filter`, whether the event needs it, where its names come from (the repository's
+// labels, branch names, logins, other names, or one query in the provider's search syntax), and the closed set it takes, if any.
 const EventFilterField = z.object({
-  key: z.string(),
+  key: FilterKey,
   required: z.boolean(),
-  values: z.enum(['labels', 'branches']),
+  values: z.enum(['labels', 'branches', 'logins', 'names', 'query']),
+  options: z.array(z.string()).optional(),
 });
 
 // One event of the catalog, with whether the providers configured here report it.
@@ -80,6 +77,8 @@ const TriggerEventRow = z.object({
   name: TriggerKind,
   category: z.string(),
   capability: z.enum(['issues', 'repository', 'clock']),
+  // Whether the event matches what holds now (an issue carrying a label), also before the trigger was switched on.
+  state: z.boolean(),
   description: z.string(),
   filter: z.array(EventFilterField),
   supported: z.boolean(),
@@ -95,6 +94,26 @@ export const TriggerEvents = z.object({
   labelsError: z.string().nullable(),
 });
 export type TriggerEvents = z.infer<typeof TriggerEvents>;
+
+// What a trigger event happened to; number null for a branch, title null where the read gives none.
+const EventSubject = z.object({
+  kind: z.enum(['issue', 'pull-request', 'release', 'run', 'branch']),
+  number: z.int().nullable(),
+  title: z.string().nullable(),
+  url: z.string(),
+});
+
+/** `cedarloom triggers preview <file|-> --json`: a draft trigger's matches, each with the dedup key a run starts once for; since is
+ * null for a state event and a schedule, nextDue (ISO 8601) set for a schedule alone. */
+export const TriggerPreview = z.object({
+  repo: z.string().nullable(),
+  trigger: TriggerKind,
+  state: z.boolean(),
+  since: z.string().nullable(),
+  matches: z.array(z.object({ key: z.string(), at: z.string(), subject: EventSubject })),
+  nextDue: z.string().nullable(),
+});
+export type TriggerPreview = z.infer<typeof TriggerPreview>;
 
 /** `cedarloom triggers enable <name> --json`. */
 export const TriggerEnabled = z.object({

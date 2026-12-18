@@ -2,6 +2,7 @@
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
 import type { Run } from '../repository/contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, Post, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { labelledOnly } from './labelled-events.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from './http.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;
@@ -319,7 +320,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     });
   };
 
-  return {
+  const issues: IssueProvider = {
     list: (repo, { state, label, search, limit }) => {
       const { base, project } = targetOf(repo);
       const { names: closedNames, lower: closedLower } = closedSetFor(base, project);
@@ -738,6 +739,7 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on Azure DevOps: cedarloom answer reads questions on GitHub'); },
+    triggerEvents: (...ask) => labelledOnly(issues.list, 'Azure DevOps')(...ask),
     commentPullRequest: (repo, n, body) => {
       const { base, project, gitRepo } = targetOf(repo);
       const { data } = json<{ id: number }>(
@@ -771,4 +773,5 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
       });
     },
   };
+  return issues;
 };

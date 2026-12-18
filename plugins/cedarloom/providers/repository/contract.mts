@@ -4,7 +4,7 @@
 // the provider names and parses (parseRepository): the caller keeps it as it is. Each operation throws the runner's error, with gh's
 // stderr, on a failed call.
 import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
-import type { TriggerEvent } from '../../core/trigger-events.mts';
+import type { EventReader, TriggerEvent } from '../../core/trigger-events.mts';
 import type { Post } from '../issues/contract.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
@@ -27,13 +27,18 @@ export const GITEA_ENV: ProviderEnv = { token: () => 'GITEA_TOKEN', host: 'GITEA
 export const FORGEJO_ENV: ProviderEnv = { token: () => 'FORGEJO_TOKEN', host: 'FORGEJO_HOST', config: [], repo: [] };
 export const AZURE_ENV: ProviderEnv = { token: () => 'AZURE_DEVOPS_EXT_PAT', host: 'AZURE_DEVOPS_ORG_URL', config: ['AZURE_CONFIG_DIR'], repo: [] };
 
-// The trigger events a repository provider reports: each reads the default branch's history (defaultBranch), its merges.
+// The trigger events each repository provider reports, which its triggerEvents reads.
+const GITHUB_EVENTS: readonly TriggerEvent[] = [
+  'pr.opened', 'pr.ready', 'pr.review-requested', 'pr.reviewed', 'pr.checks-failed', 'pr.checks-passed', 'pr.conflicted', 'pr.merged', 'pr.closed',
+  'release.published', 'workflow.completed', 'branch.pushed',
+];
+// shortcut: GitLab, Gitea, Forgejo and Azure DevOps name pr.merged without a reader, which they refuse; read it there with their other events.
 const REPOSITORY_EVENTS: readonly TriggerEvent[] = ['pr.merged'];
 
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
 // of its CLI and the trigger events it reports.
 export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = {
-  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: REPOSITORY_EVENTS },
+  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_EVENTS },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS },
@@ -195,6 +200,8 @@ export type RepositoryProvider = RepositoryLinks & {
   folderFiles(repo: string, path: string): string[];
   rawFile(repo: string, path: string): string;
 
+  // The trigger events of repo (core/trigger-events.mts EventReader), for each event supportedEvents names.
+  triggerEvents: EventReader;
   // The pull requests of repo in state, newest first; head and author filter them (author as app/<slug> filters by a GitHub App), limit
   // caps them. And the newest limit open ones in full.
   pullRequests(repo: string, filter: { state: 'open' | 'merged' | 'all'; head?: string; author?: string; limit?: number }): PullRequestRef[];

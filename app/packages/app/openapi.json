@@ -6836,11 +6836,8 @@
                   "anyOf": [
                     {
                       "type": "object",
-                      "properties": {
-                        "labels": { "type": "array", "items": { "type": "string" } },
-                        "branches": { "type": "array", "items": { "type": "string" } }
-                      },
-                      "additionalProperties": false
+                      "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
                     },
                     { "type": "null" }
                   ]
@@ -6981,27 +6978,16 @@
               },
               "filter": {
                 "type": "object",
-                "properties": {
-                  "labels": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
-                  },
-                  "branches": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
+                "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                "additionalProperties": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
                   }
-                },
-                "additionalProperties": false
+                }
               },
               "activeHours": {
                 "type": "string",
@@ -7045,27 +7031,16 @@
               },
               "filter": {
                 "type": "object",
-                "properties": {
-                  "labels": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
-                  },
-                  "branches": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
+                "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                "additionalProperties": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
                   }
-                },
-                "additionalProperties": false
+                }
               },
               "activeHours": {
                 "type": "string",
@@ -14517,11 +14492,8 @@
                   "anyOf": [
                     {
                       "type": "object",
-                      "properties": {
-                        "labels": { "type": "array", "items": { "type": "string" } },
-                        "branches": { "type": "array", "items": { "type": "string" } }
-                      },
-                      "additionalProperties": false
+                      "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                      "additionalProperties": { "type": "array", "items": { "type": "string" } }
                     },
                     { "type": "null" }
                   ]
@@ -14669,27 +14641,16 @@
               },
               "filter": {
                 "type": "object",
-                "properties": {
-                  "labels": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
-                  },
-                  "branches": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
+                "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                "additionalProperties": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
                   }
-                },
-                "additionalProperties": false
+                }
               },
               "activeHours": {
                 "type": "string",
@@ -14733,27 +14694,16 @@
               },
               "filter": {
                 "type": "object",
-                "properties": {
-                  "labels": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
-                  },
-                  "branches": {
-                    "minItems": 1,
-                    "maxItems": 50,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
-                    }
+                "propertyNames": { "type": "string", "pattern": "^[a-z]{1,32}$" },
+                "additionalProperties": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[^\\s\\x00-\\x1f\\x7f](?:[^\\x00-\\x1f\\x7f]{0,253}[^\\s\\x00-\\x1f\\x7f])?$"
                   }
-                },
-                "additionalProperties": false
+                }
               },
               "activeHours": {
                 "type": "string",
