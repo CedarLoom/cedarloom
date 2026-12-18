@@ -3,7 +3,7 @@
 // and answer it. With --sandbox srt, on Linux only, a Claude Code worker runs inside srt as a plain one does, in a clone of its own: the
 // start reads its credentials and probes the sandbox, and hands the tokens to the window's runner (`boxed`) through a FIFO in the job
 // folder, so the launch script and the disk hold none.
-// Usage: node terminal.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
+// Usage: node terminal.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode>
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--account <n>] [--sandbox none|srt] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` and `boxed <job folder>` are the launch script's own calls.
 import { execFileSync, spawn } from 'node:child_process';
@@ -30,7 +30,8 @@ import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 // sandbox, the worker, the sandbox job and the command its runner wraps, none of it a secret; its pid is the runner's, which leads the
 // window's process group with the sandboxed CLI in it.
 type Boxed = { worker: Worker; job: SandboxJob; run: Command };
-type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; pid?: number; started?: string; sandbox?: string; box?: Boxed };
+// given: the worktree is its caller's (start --worktree), which cleanup keeps.
+type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; given?: true; pid?: number; started?: string; sandbox?: string; box?: Boxed };
 type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 
 const SELF = fileURLToPath(import.meta.url);
@@ -81,13 +82,13 @@ function start(argv: string[]) {
   let account: string | undefined;
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   const excluded = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG];
-  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values }) => {
+  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given }) => {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
     const cli = program(agent(worker.agent).program);
     writeBrief(worktree, brief);
-    const record: Job = { job, repo, worktree, gitDir, branch, ...(boxed ? { sandbox: boxed.box.name } : {}) };
+    const record: Job = { job, repo, worktree, gitDir, branch, ...(given ? { given: true as const } : {}), ...(boxed ? { sandbox: boxed.box.name } : {}) };
     const states = stateFolder(dir, record);
     if (boxed) mkdirSync(states, { mode: 0o700 });
     // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
@@ -384,7 +385,7 @@ function cleanup(id: string, mode: Mode) {
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude' };
+  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude', worktree: true };
 }
 
 async function main() {
