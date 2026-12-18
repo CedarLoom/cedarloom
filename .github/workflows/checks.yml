@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   # Light for a release pull request that changes only versions and changelogs (LandinHaus/workflows release-pr.yml): the
-  # test, pack and app jobs skip, and the core checks, the plugin manifests and app-platforms still run. Skipped on every
+  # test, pack and app jobs skip, and the core checks, the plugin manifests and the Windows jobs still run. Skipped on every
   # other pull request and event, which run everything.
   release-pr:
     permissions: { contents: read }
@@ -170,8 +170,7 @@ jobs:
   # The CLI's programs on Windows: a .cmd program such as npm.cmd found on PATH and run, and one past its time limit ended with
   # the program it started (cli/test/windows-programs.test.mjs).
   cli-windows:
-    needs: release-pr
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && github.repository == 'CedarLoom/cedarloom' }}
+    if: github.repository == 'CedarLoom/cedarloom'
     runs-on: windows-latest
     timeout-minutes: 8
     permissions:
@@ -388,7 +387,7 @@ jobs:
             | all(.value.result == "success"
                 or (.value.result == "skipped"
                   and (.key == "release-pr"
-                    or (.key | IN("plugin-tests", "cli", "cli-windows", "contract", "srt-linux", "app", "app-e2e")) and $light
+                    or (.key | IN("plugin-tests", "cli", "contract", "srt-linux", "app", "app-e2e")) and $light
                     or (.key == "app" or .key == "app-e2e") and $quiet
                     or .key == "app-platforms" and ($quiet or $release != "true"))))' > /dev/null ||
             { echo "::error::a needed job did not pass: $(echo "$NEEDS" | jq -c 'map_values(.result)')"; exit 1; }
