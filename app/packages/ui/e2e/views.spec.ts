@@ -3254,7 +3254,7 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
   await viewLink(page, 'Metrics').click();
   await side.getByRole('button', { name: 'Clear filter' }).click();
   await expect(panel).not.toContainText('Filtered to');
-  // Flow holds nothing per repository: its repositories go without a count; Cost counts the window's tasks of each.
+  // Metrics holds nothing per repository: its repositories go without a count; Cost counts the window's tasks of each.
   // The filter's options, not those of the window's native select, once the view's answer is in.
   const options = page.locator('[role="option"]');
   await expect.poll(() => asked).toContain('/api/metrics?since=7d');
