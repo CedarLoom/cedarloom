@@ -79,7 +79,7 @@ if (args[0] === 'start') {
 const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
 const { advanceFlowRun, flowWorktree, pickTemplate, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
 const { resolveConfig } = await import('../core/config.mts');
-const { appendEvent, readJournal, reduceRun } = await import('../core/journal.mts');
+const { acquireClaim, appendEvent, readJournal, reduceRun, releaseClaim } = await import('../core/journal.mts');
 const { cycle } = await import('../watcher/cedarloom.mts');
 const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
@@ -378,6 +378,29 @@ test('flow runner step limit: a step worker at its usage limit continues in the 
     writeFileSync(config, before);
     rmSync(caps, { force: true });
   }
+});
+
+test('flow runner step take: a take of a flow run\'s task holds its step, and its handback continues the step\'s worker in the run\'s worktree', async () => {
+  const runId = startFlowRun(start('agent-build'));
+  await advanceFlowRun(runId);
+  poll();
+  const first = jobs().find((j) => j.flow?.run === runId);
+  // The take stopped its worker.
+  appendEvent(`${first.job}.take`, { event: 'claim.taken', generation: acquireClaim(`${first.job}.take`, { holder: 'owner', taskKeys: ['o/r#1'], repo: 'o/r', issue: 1, branch: first.branch, jobId: first.job }).generation });
+  status(first.job, { status: 'stopped', result: null });
+  const before = readFileSync(calls, 'utf8');
+  poll();
+  await advanceFlowRun(runId);
+  poll();
+  assert.deepEqual([readFileSync(calls, 'utf8'), stateOf(runId).steps.map((s) => [s.step, s.status])], [before, [['build', 'running']]]);
+  // The handback, with no stage: its worker continues in the run's worktree, and its end moves the run on.
+  releaseClaim(`${first.job}.take`, { holder: 'owner', reason: 'handback' });
+  poll();
+  const next = jobs().find((j) => j.flow?.run === runId && j.job !== first.job);
+  assert.deepEqual([next.flow.step, next.first, next.worktree], ['build', first.job, first.worktree]);
+  status(next.job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  assert.equal(stateOf(runId).steps.find((s) => s.step === 'build').transition, 'ok');
 });
 
 test('flow runner agent read-only: a read-only agent step whose worker changed the worktree ends with transition fail, naming the change', async () => {

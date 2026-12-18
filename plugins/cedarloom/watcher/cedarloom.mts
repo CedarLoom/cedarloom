@@ -195,7 +195,9 @@ function markTaken(job: Job, take: string | null, stopped: boolean, now: number,
   if (take === null && (isTaken(job) || (release !== undefined && !(Date.parse(release.releasedAt) <= Date.parse(job.released ?? ''))))) {
     if (release !== undefined) job.takenAt = release.acquiredAt;
     job.released = new Date(now).toISOString();
-    if (release?.stage) job.stage = release.stage;
+    // A flow run's step job continues its step's worker at any stage: its run goes on at that step.
+    if (job.flow) job.stage = 'build';
+    else if (release?.stage) job.stage = release.stage;
     else delete job.stage;
     if (release?.state === 'taken' && job.paused) { delete job.paused; endWaits(job, now, 'unwatched'); }
     endWaits(job, now, 'owner');

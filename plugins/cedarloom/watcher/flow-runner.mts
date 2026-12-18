@@ -32,7 +32,7 @@ import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, re
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
 import { parseVerdict, VERDICTS } from '../core/verdict.mts';
 import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, live, log, message, missingJob, note, type Poll, readJobs, repositoryOf, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
-import { withBot } from './ends.mts';
+import { isTaken, withBot } from './ends.mts';
 import { authorLogin, trusts, writers } from './precheck.mjs';
 import { threadText, workerRules } from './ready.mts';
 import { checkStates } from './merge.mjs';
@@ -952,6 +952,8 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     const { state, step, place, occurrence, tree } = p;
     const runId = state.runId, repo = state.repo ?? '';
     const at = `${repo} flow run ${runId}`, what = `step ${placeName(step.id, place)}`;
+    // A run whose task a person took starts no step worker until the handback.
+    if (poll.jobs.some((j) => j.flow?.run === runId && isTaken(j))) { note(poll, at, `${what} waits for its worker: skip: taken`); continue; }
     // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed: the step waits, and fails
     // once the run's last step ended LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
     const held = poll.jobs.find((j) => j.flow?.run === runId && j.worktree === tree);
