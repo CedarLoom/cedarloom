@@ -110,7 +110,8 @@ test('accounts report: each agent prints its provider and each account by its id
       { ...base, agent: 'claude', id: '2', active: true, five: { pct: 91, resetsAt: five }, seven: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95 } },
       { ...base, agent: 'claude', id: '3', active: false, disabled: true, status: 'relogin_required', age: Infinity },
     ] },
-    { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...base, agent: 'codex', id: 'someone@example.com', active: true }] },
+    // An age past what a Date holds reads as no time.
+    { agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...base, agent: 'codex', id: 'someone@example.com', active: true, age: 1e13 }] },
     { agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [{ ...base, agent: 'antigravity', id: 'signed-in', active: true, age: 0, models: { 'gemini-3-pro': { five: { pct: 20, resetsAt: five }, seven: null } } }] },
     { agent: 'opencode', reader: 'opencode', state: 'unknown', why: 'opencode not on PATH' },
   ];
@@ -125,7 +126,7 @@ test('accounts report: each agent prints its provider and each account by its id
       account('2', { fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
       account('3', { active: false, disabled: true, status: 'relogin_required', readAt: null, lines: { fiveHour: 90, weekly: 95, from: 'default' } }),
     ] },
-    { agent: 'codex', provider: 'signed-in', state: 'read', accounts: [account('1', { lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
+    { agent: 'codex', provider: 'signed-in', state: 'read', accounts: [account('#1', { readAt: null, lines: { fiveHour: 70, weekly: 95, from: 'user' } })] },
     { agent: 'antigravity', provider: 'signed-in', state: 'read', accounts: [account('signed-in', {
       readAt: '2026-12-14T09:00:00.000Z',
       models: { 'gemini-3-pro': { fiveHour: { pct: 20, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: null } },

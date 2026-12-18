@@ -388,10 +388,10 @@ Sets up CedarLoom for this computer and the repository whose top folder is the p
 
 ### `cedarloom accounts [--json]`
 
-Prints each agent's accounts as its accounts provider of the user config (`accounts.<agent>`, [Accounts providers](../docs/providers/accounts.md)) reads them now, one row per account: its opaque id, whether it is active, its status (`off` where the switcher holds it out), its 5-hour and 7-day use with their reset times (UTC), and the usage lines in force. Then, for each agent whose reading is unknown, why.
+Prints each agent's accounts as its accounts provider of the user config (`accounts.<agent>`, [Accounts providers](../docs/providers/accounts.md)) reads them now, one row per account: its opaque id, whether it is active, its status (`off` where the switcher holds it out), its 5-hour and 7-day use with their reset times (UTC), the usage lines in force and when it was read, with each model's own 5-hour/7-day use below it. Then each agent that shows no account: why its reading is unknown, or that it has none.
 
 - It runs each agent's usage reader, as the watcher's capacity check does, so it waits up to that read's limit of 20 seconds.
-- The id is the provider's opaque account id (`1`, `2` for cswap; `signed-in`; an account key for Codex; `api-keys` for OpenCode), never an email address: an id that holds one prints as the account's place in the reading.
+- The id is the provider's opaque account id (`1`, `2` for cswap; `signed-in`; an account key for Codex; `api-keys` for OpenCode), never an email address: an id that holds one prints as `#` and the account's place in the reading.
 - The lines are the account's own where its provider gives them (cswap), else the user config's `usage.lines` or the default; `from` names which.
 - `--json` prints one JSON document, `{"agents": [{"agent", "provider", "state": "read" | "unknown", "why", "accounts": [{"id", "active", "disabled", "status", "readAt", "fiveHour", "sevenDay", "models", "lines": {"fiveHour", "weekly", "from"}}]}]}`. A window is `{"pct", "resetsAt"}` or `null` where the reading has none; `models` holds each model's own `fiveHour` and `sevenDay` windows by its name (Antigravity's model groups); `readAt` is `null` where the reader gives no age; `why` is there only on an unknown reading, whose `accounts` is empty.
 

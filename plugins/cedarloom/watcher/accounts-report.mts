@@ -11,7 +11,11 @@ import { AGENTS, type AgentUsage, type Window } from '../providers/agent/contrac
 type ReportWindow = { pct: number; resetsAt: string | null } | null;
 type Resolved = ReturnType<typeof resolveConfig>;
 
-const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
+// A time past what a Date holds, as a reader may give, prints as none rather than ending the report.
+const iso = (ms: number | null) => {
+  const at = new Date(ms ?? Number.NaN);
+  return Number.isFinite(at.getTime()) ? at.toISOString() : null;
+};
 const windowOf = (w: Window | null): ReportWindow => (w ? { pct: w.pct, resetsAt: iso(w.resetsAt) } : null);
 
 // Per agent, its accounts provider and either its accounts or why the reading is unknown. An account's readAt is null where its
@@ -23,12 +27,12 @@ export function accountsReport(readings: AgentUsage[], { accounts, usage }: Pick
     if (r.state === 'unknown') return { ...head, state: r.state, why: r.why, accounts: [] };
     const { fiveHour, weekly, layer } = usage.lines[r.agent];
     return { ...head, state: r.state, accounts: r.accounts.map((a, i) => ({
-      // Providers give opaque ids; one that holds an email address prints as its place in the reading instead.
-      id: a.id.includes('@') ? String(i + 1) : a.id,
+      // Providers give opaque ids; one that holds an email address prints as #<its place in the reading>, which no provider's id is.
+      id: a.id.includes('@') ? `#${i + 1}` : a.id,
       active: a.active,
       disabled: a.disabled,
       status: a.status,
-      readAt: Number.isFinite(a.age) ? iso(now - a.age * 1000) : null,
+      readAt: iso(now - a.age * 1000),
       fiveHour: windowOf(a.five),
       sevenDay: windowOf(a.seven),
       models: Object.fromEntries(Object.entries(a.models).map(([model, w]) => [model, { fiveHour: windowOf(w.five), sevenDay: windowOf(w.seven) }])),
