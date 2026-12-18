@@ -645,16 +645,15 @@ test.describe('the usage chip in UTC', () => {
     const usageChip = bar.getByRole('link', { name: /^Codex limited until 7:30 AM/ });
     await expect(usageChip).toHaveAttribute('href', '/cost?tab=usage');
     await expect(usageChip).toHaveAttribute('data-tone', 'bad');
-    await expect(usageChip).toContainText(/Claude OK.*40%, line 95%.*60%, line 95%.*Codex.*97%, line 95%/);
     await usageChip.focus();
     const card = page.getByRole('tooltip');
     await expect(card.getByRole('meter', { name: 'claude account 1: 5-hour use' })).toHaveAttribute(
-      'aria-valuetext',
-      '40%, line 95%',
+      'aria-valuenow',
+      '40',
     );
     await expect(card.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute(
-      'aria-valuetext',
-      '60%, line 95%',
+      'aria-valuenow',
+      '60',
     );
     await expect(card).toContainText(/Claude OK.*Codex limited until 7:30 AM/);
     await accessibleInBoth(page);
@@ -1501,7 +1500,7 @@ test('the health view lists the failing checks first, meters each scope against 
     'Watcher runs of the last 7 days: 167 h running, 1 h down, 1 restart',
   );
   const fiveHour = panel.getByRole('meter', { name: 'claude account 1: 5-hour use' });
-  await expect(fiveHour).toHaveAttribute('aria-valuetext', '92%, line 95%');
+  await expect(fiveHour).toHaveAttribute('aria-valuenow', '92');
   await expect(fiveHour).toHaveAttribute('data-near', 'true');
   await expect(panel.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute('data-near', 'false');
   await expect(table(2).locator('tbody tr')).toHaveText([/^claude1.*Resets in 2 hours.*Resets in 3 days/]);
@@ -4038,6 +4037,7 @@ const slotAnswers: Answers = {
 const accountUse = (pct: number) => ({ pct, resetsAt: '2026-12-10T15:00:00.000Z' });
 const accountRow = (id: string, active: boolean, disabled: boolean, pct: number) => ({
   id,
+  name: null,
   active,
   disabled,
   status: 'ok',
@@ -4047,6 +4047,34 @@ const accountRow = (id: string, active: boolean, disabled: boolean, pct: number)
   models: {},
   lines: { fiveHour: 90, weekly: 95, from: 'account' },
 });
+// Antigravity's signed-in account with two models in one quota group and one in another.
+const antigravityAccounts = {
+  agent: 'antigravity',
+  provider: 'signed-in',
+  reader: 'agy usage',
+  vendor: 'google',
+  state: 'read',
+  accounts: [
+    {
+      ...accountRow('signed-in', true, false, 0),
+      fiveHour: null,
+      sevenDay: null,
+      models: {
+        'gemini-a': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'gemini-b': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'claude-x': { fiveHour: accountUse(0), sevenDay: accountUse(100), group: 'Claude' },
+      },
+    },
+  ],
+};
 const accountsAnswers: Answers = {
   ...machine,
   ...dashboards,
@@ -4057,25 +4085,36 @@ const accountsAnswers: Answers = {
         {
           agent: 'claude',
           provider: 'cswap',
+          reader: 'cswap',
           vendor: 'anthropic',
           state: 'read',
-          accounts: [accountRow('1', true, false, 40), accountRow('2', false, true, 88)],
+          accounts: [
+            {
+              ...accountRow('1', true, false, 40),
+              name: 'work',
+              models: { fable: { fiveHour: null, sevenDay: accountUse(4), group: null } },
+            },
+            accountRow('2', false, true, 88),
+          ],
         },
         {
           agent: 'codex',
           provider: 'signed-in',
+          reader: 'codex-auth',
           vendor: 'openai',
           state: 'read',
           accounts: [
             {
               ...accountRow('signed-in', true, false, 10),
-              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null } },
+              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null, group: null } },
             },
           ],
         },
+        antigravityAccounts,
         {
           agent: 'opencode',
           provider: 'signed-in',
+          reader: 'opencode',
           vendor: null,
           state: 'unknown',
           why: 'opencode not on PATH',
@@ -4121,14 +4160,18 @@ const accountsAnswers: Answers = {
   'GET /api/extensions/swap/views/spent': () => stats('Spent today', 41),
 };
 
-test("accounts: each agent's accounts with their meters, state and model use, the row actions whose when matches, and the header and section slots", async ({
+test('accounts: a row per account and quota bucket with its name, whole-number meters and state, the row actions whose when matches, and the header and section slots', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   await changesWith(page, accountsAnswers, '/accounts');
   const main = page.getByRole('main');
   const claude = main.getByRole('table').first();
-  await expect(claude.getByRole('row', { name: /^1 / })).toContainText('Active');
+  await expect(claude.getByRole('row', { name: /^work 1 / }).first()).toContainText('Active');
+  await expect(main.getByRole('meter', { name: 'claude account 1 fable: 7-day use' })).toHaveAttribute(
+    'aria-valuenow',
+    '4',
+  );
   await expect(claude.getByRole('row', { name: /^2 / })).toContainText('Off');
   await expect(main.getByRole('meter', { name: 'claude account 2: 5-hour use' })).toHaveAttribute(
     'aria-valuenow',
@@ -4138,6 +4181,12 @@ test("accounts: each agent's accounts with their meters, state and model use, th
     'aria-valuenow',
     '12',
   );
+  // The models of one group share a row; percents show whole; no action matches Antigravity, so it has no Action column.
+  const antigravity = main.getByRole('table').nth(2);
+  await expect(antigravity.getByRole('row')).toHaveCount(3);
+  await expect(antigravity.getByRole('row').nth(1)).toContainText('1%');
+  await expect(antigravity.getByRole('row').nth(1)).toContainText('94%');
+  await expect(antigravity.getByRole('columnheader')).toHaveCount(4);
   await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
   // use matches cswap's rows, login the openai vendor's.
   await expect(main.getByRole('button', { name: /^use for / })).toHaveText(['use', 'use']);
@@ -4241,6 +4290,91 @@ test('extension views: one Extensions group links the approved views, each kind 
   await expect(main.getByRole('img', { name: 'usage-trend' })).toBeVisible();
   await expect(main).toContainText('Account 1');
   await inBothSchemes(page, 'extension-chart');
+});
+
+// An extension with a cards view: a card per project with linked items, and buttons that open a link, copy a value, run
+// one of the view's actions or name one it lacks.
+const cardsAnswers: Answers = {
+  ...machine,
+  'GET /api/extensions': () => [
+    200,
+    [
+      {
+        id: 'tidy',
+        version: '1.0.0',
+        approved: true,
+        views: [{ name: 'boards', kind: 'cards', command: 'boards' }],
+        actions: [
+          { name: 'open-board', description: 'Open the local board.', view: 'boards' },
+          { name: 'sweep', description: 'Sweep the ledger.', view: 'boards' },
+        ],
+        settings: [],
+      },
+    ],
+  ],
+  'GET /api/extensions/tidy/views/boards': () => [
+    200,
+    {
+      kind: 'cards',
+      data: {
+        cards: [
+          {
+            title: 'Local task board',
+            detail: 'Ready',
+            buttons: [
+              { label: 'Open board', action: 'open-board' },
+              { label: 'Copy path', copy: 'file:///home/me/board.html' },
+            ],
+          },
+          {
+            title: 'acme/app',
+            detail: '2 shortcuts, oldest 2026-03-02',
+            stats: [
+              { label: 'Shortcuts', value: 2 },
+              { label: 'Sessions', value: 1250 },
+            ],
+            items: [
+              {
+                label: 'src/cache.ts:12',
+                detail: 'one process only',
+                url: 'https://github.com/acme/app/blob/HEAD/src/cache.ts#L12',
+              },
+              { label: 'src/list.ts:40', detail: 'first 100 rows' },
+            ],
+            buttons: [
+              { label: 'Open on GitHub', url: 'https://github.com/acme/app' },
+              { label: 'Archive', action: 'archive' },
+            ],
+          },
+        ],
+      },
+    },
+  ],
+};
+
+test('extension cards: each card with its figures, linked items and buttons; a card action asks in a dialog and leaves the list of actions', async ({
+  page,
+}) => {
+  await changesWith(page, cardsAnswers, '/x/tidy/boards');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('article')).toHaveCount(2);
+  const project = main.getByRole('article', { name: 'acme/app' });
+  await expect(project).toContainText('Shortcuts2Sessions1,250');
+  await expect(project.getByRole('link', { name: 'src/cache.ts:12' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/blob/HEAD/src/cache.ts#L12',
+  );
+  await expect(project.getByRole('link', { name: 'src/list.ts:40' })).toHaveCount(0);
+  await expect(project.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute('target', '_blank');
+  await expect(project.getByRole('button', { name: 'Archive' })).toBeDisabled();
+  // The action a card runs is not listed again under the view; the one no card names is.
+  await expect(main.getByRole('button', { name: 'open-board' })).toHaveCount(0);
+  await expect(main.getByRole('button', { name: 'sweep' })).toBeVisible();
+  await inBothSchemes(page, 'extension-cards');
+  await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
+  await expect(page.getByRole('dialog', { name: 'open-board of the extension tidy' })).toContainText(
+    'cedarloom ext run tidy open-board --json',
+  );
 });
 
 test('extension view refuses: a refused view shows its refusal and nothing of its data', async ({ page }) => {

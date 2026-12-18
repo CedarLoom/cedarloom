@@ -1,7 +1,28 @@
 {
   "messages": {
+    "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.lines": [
+      [
+        "from",
+        "select",
+        {
+          "account": ["cswap sets each account's lines."],
+          "user": ["The lines come from usage.lines in your user config."],
+          "other": ["Default lines: usage.lines in your user config changes them."]
+        }
+      ]
+    ],
     "ui.accounts.none": ["No accounts."],
-    "ui.accounts.provider": ["Accounts provider: ", ["provider"]],
+    "ui.accounts.source": [
+      [
+        "reader",
+        "select",
+        {
+          "opencode": ["OpenCode's API keys have no usage windows to read."],
+          "other": ["From the ", ["reader"], " command on this machine."]
+        }
+      ]
+    ],
     "ui.accounts.state": [["state", "select", { "active": ["Active"], "off": ["Off"], "other": ["Ready"] }]],
     "ui.accounts.unknown": ["Not read: ", ["why"]],
     "ui.again": ["Try again"],
@@ -811,6 +832,7 @@
     "ui.extension.dialog": [["action"], " of the extension ", ["id"]],
     "ui.extension.empty": ["This view holds nothing yet."],
     "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
+    "ui.extension.no-action": [["action"], ": the view declares no such action"],
     "ui.extension.no-settings": ["No installed extension has settings."],
     "ui.extension.row-action": [["action"], " for ", ["row"]],
     "ui.extension.run": ["Run"],
@@ -2543,6 +2565,12 @@
     ],
     "ui.usage.series": [["agent"], " account ", ["account"]],
     "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
+    "ui.usage.stop": ["New work stops at ", ["line"], "%"],
+    "ui.usage.stop-tip": [
+      "From ",
+      ["line"],
+      "%, the watcher starts no new work that uses this window. Work already running goes on until the limit at 100%."
+    ],
     "ui.usage.tag": [["tag", "select", { "active": ["Active"], "other": ["At line"] }]],
     "ui.usage.tile": [
       [
@@ -2560,7 +2588,7 @@
       ]
     ],
     "ui.usage.title": ["Usage against the lines"],
-    "ui.usage.value": [["pct"], "%, line ", ["line"], "%"],
+    "ui.usage.value": [["pct"], "%, new work stops at ", ["line"], "%"],
     "ui.usage.window": [["window", "select", { "fiveHour": ["5h"], "other": ["7d"] }]],
     "ui.view": [
       [
