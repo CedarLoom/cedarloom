@@ -83,6 +83,56 @@
                   "boolean",
                   "null"
                 ]
+              },
+              "findings": {
+                "type": "object",
+                "properties": {
+                  "blocking": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "important": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "minor": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "blocking",
+                  "important",
+                  "minor"
+                ]
+              },
+              "raised": {
+                "type": "object",
+                "properties": {
+                  "blocking": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "important": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "minor": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "blocking",
+                  "important",
+                  "minor"
+                ]
               }
             },
             "required": [
