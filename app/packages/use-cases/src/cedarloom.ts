@@ -45,6 +45,7 @@ import {
   type EntryId,
   type MarkAction,
   ProposalDismissed,
+  ProposalRestored,
   ProposalFiled,
   type ProposalId,
   ProposalList,
@@ -514,9 +515,9 @@ export const scoreTask = (exec: Exec, { task }: ScoreTask): Promise<Opened<strin
 export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<Improvements>> =>
   whole(exec, 'cedarloom', ['improvements', '--json', '--since', since], Improvements);
 
-/** The watcher's open local proposals, from `cedarloom proposals list --json`. */
+/** The watcher's local proposals, open, filed and dismissed, from `cedarloom proposals list --status all --json`. */
 export const proposalList = (exec: Exec): Promise<Opened<ProposalList>> =>
-  whole(exec, 'cedarloom', ['proposals', 'list', '--json'], ProposalList);
+  whole(exec, 'cedarloom', ['proposals', 'list', '--status', 'all', '--json'], ProposalList);
 
 /** `cedarloom run list --json`: the open runs of the watcher's run journal, each with its task and running step. */
 export const runList = async (exec: Exec): Promise<Opened<RunListResult>> => {
@@ -653,6 +654,10 @@ export const proposalFile = (exec: Exec, id: ProposalId): Promise<Opened<Proposa
  */
 export const proposalDismiss = (exec: Exec, id: ProposalId, type: DismissType): Promise<Opened<ProposalDismissed>> =>
   whole(exec, 'cedarloom', ['proposals', 'dismiss', id, '--type', type, '--json'], ProposalDismissed);
+
+/** Opens a dismissed proposal again with `cedarloom proposals restore`. */
+export const proposalRestore = (exec: Exec, id: ProposalId): Promise<Opened<ProposalRestored>> =>
+  whole(exec, 'cedarloom', ['proposals', 'restore', id, '--json'], ProposalRestored);
 
 /** The owner's attention marks, from `cedarloom attention list --json`. */
 export const attentionMarks = (exec: Exec): Promise<Opened<AttentionMarks>> =>

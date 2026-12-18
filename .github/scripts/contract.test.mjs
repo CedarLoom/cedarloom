@@ -82,6 +82,8 @@ const proposed = cli('backlog', 'propose', input);
 assert.equal(proposed.status, 0, proposed.stderr);
 // The id of an open proposal: proposals file and dismiss each take one.
 const proposal = () => JSON.parse(cli('proposals', 'list', '--json').stdout).proposals.find((p) => p.status === 'open').id;
+// The id of a dismissed proposal, which proposals restore takes.
+const dismissed = () => JSON.parse(cli('proposals', 'list', '--status', 'dismissed', '--json').stdout).proposals[0].id;
 
 // Flow templates: beside the builtin ones a broken user template and a user template triage, whose one agent step runs the core workflow
 // skill, so flow resolve finds it offline; and a template file of another id, which flow validate, preview and save take.
@@ -119,6 +121,8 @@ const DOCUMENTS = [
   ['proposals-list', () => ['proposals', 'list', '--json']],
   ['proposals-file', () => ['proposals', 'file', proposal(), '--json']],
   ['proposals-dismiss', () => ['proposals', 'dismiss', proposal(), '--json']],
+  // After proposals dismiss, which leaves a dismissed proposal to restore.
+  ['proposals-restore', () => ['proposals', 'restore', dismissed(), '--json']],
   ['mishaps', () => ['mishaps', '--json']],
   ['measures', () => ['measures', '--json', '--since', '7d']],
   ['measures-by', () => ['measures', '--json', '--since', '7d', '--by', 'day']],

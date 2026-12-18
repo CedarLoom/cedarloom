@@ -1,10 +1,12 @@
 import './inbox.css';
-import type { AttentionReads, Finding } from '@cedarloom/core';
+import type { Finding } from '@cedarloom/core';
 import { Anchor, Loader, Table, Text, Title } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { type Attention, AttentionFailures, ItemText, Problems, useAttention } from './attention.tsx';
+import type { AttentionLayout } from './attention-groups.ts';
+import { BulkMarks, MarkButtons, PickBox, type Picked, usePicked } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { pageOf, shortRepoOf } from './github-page.ts';
 import {
@@ -31,10 +33,10 @@ import { itemOf } from './starts.tsx';
 import { typingIn } from './typing.ts';
 import { When } from './when.tsx';
 
-const COLUMNS = ['what', 'repo', 'age', 'state', 'action'] as const;
+const COLUMNS = ['pick', 'what', 'repo', 'age', 'state', 'action'] as const;
 
 const groupText = (group: InboxPick): string =>
-  group === 'problems' || group === 'logs'
+  group === 'problems' || group === 'logs' || group === 'dismissed'
     ? text('ui.inbox.group', { group })
     : text('ui.attention.group', { kind: group.replaceAll('-', '_') });
 
@@ -45,9 +47,20 @@ const External = ({ href, children }: { href: string; children: ReactNode }): Re
   </Anchor>
 );
 
-// One row: the item, its issue or pull request, how long it waits where the read gives a time, its state and action.
-const Row = ({ row, reads, client }: { row: InboxRow; reads: AttentionReads; client: Api }): ReactNode => (
+// What a group's rows need beyond themselves: the attention they mark, the pick for bulk marks, and the client.
+interface RowsOf {
+  attention: Attention;
+  picked: Picked;
+  client: Api;
+}
+
+// One row: its pick, the item, its issue or pull request, how long it waits where the read gives a time, its state,
+// action and marks.
+const Row = ({ row, of: { attention, picked, client } }: { row: InboxRow; of: RowsOf }): ReactNode => (
   <Table.Tr data-inbox-row tabIndex={-1}>
+    <Table.Td>
+      <PickBox marks={attention} item={row.item} picked={picked} />
+    </Table.Td>
     <Table.Td>
       {row.row?.title == null ? <ItemText item={row.item} /> : row.row.title}
       {row.row?.detail != null && (
@@ -75,7 +88,10 @@ const Row = ({ row, reads, client }: { row: InboxRow; reads: AttentionReads; cli
       )}
     </Table.Td>
     <Table.Td>
-      <RowAction client={client} fix={attentionFix(row.item, reads)} />
+      <div className="inbox-actions">
+        <RowAction client={client} fix={attentionFix(row.item, attention.reads)} />
+        <MarkButtons marks={attention} item={row.item} lists />
+      </div>
     </Table.Td>
   </Table.Tr>
 );
@@ -123,14 +139,12 @@ const GroupTable = ({
   rows,
   order,
   reorder,
-  reads,
-  client,
+  of,
 }: {
   rows: readonly InboxRow[];
   order: InboxOrder;
   reorder: () => void;
-  reads: AttentionReads;
-  client: Api;
+  of: RowsOf;
 }): ReactNode => {
   const { closed, toggle } = useClosedOwners();
   const ungrouped = keyedRows(rows.filter(({ repo }) => repo === null).toSorted(byAge(order)));
@@ -140,7 +154,7 @@ const GroupTable = ({
         <Head order={order} reorder={reorder} />
         <Table.Tbody>
           {ungrouped.map(([key, row]) => (
-            <Row key={key} row={row} reads={reads} client={client} />
+            <Row key={key} row={row} of={of} />
           ))}
           {byOwner(rows, order).map(({ owner, count, repos }) => (
             <OwnerRows key={owner} owner={owner} count={count} open={!closed.has(owner)} toggle={() => toggle(owner)}>
@@ -149,7 +163,7 @@ const GroupTable = ({
                   <External href={pageOf(repo, null)}>{shortRepoOf(repo)}</External>
                   <span className="inbox-count">{String(kept.length)}</span>
                 </Header>,
-                ...keyedRows(kept).map(([key, row]) => <Row key={key} row={row} reads={reads} client={client} />),
+                ...keyedRows(kept).map(([key, row]) => <Row key={key} row={row} of={of} />),
               ])}
             </OwnerRows>
           ))}
@@ -244,19 +258,25 @@ const useRowKeys = (): RefObject<HTMLDivElement | null> => {
   return area;
 };
 
-// The problems and the groups with rows that `picked` shows.
+// The problems and the groups with rows that `picked` shows; the dismissed items show every group of theirs.
 const shownOf = (
-  { layout }: Attention,
+  { groups }: AttentionLayout,
   rows: readonly InboxRow[],
   picked: InboxPick | undefined,
 ): { problems: Finding[]; groups: { kind: InboxGroup; kept: InboxRow[] }[] } => {
-  const shows = (group: InboxPick): boolean => picked === undefined || picked === group;
+  const shows = (group: InboxPick): boolean => picked === undefined || picked === 'dismissed' || picked === group;
   return {
     problems: shows('problems') ? rows.filter(({ group }) => group === 'problems').map(({ item }) => item) : [],
-    groups: layout.groups
+    groups: groups
       .map(({ kind }) => ({ kind, kept: rows.filter(({ group }) => group === kind) }))
       .filter(({ kind, kept }) => shows(kind) && kept.length > 0),
   };
+};
+
+// Which empty line a pick shows: the whole Inbox's, a group's or the dismissed items'.
+const noneOf = (picked: InboxPick | undefined): string => {
+  if (picked === undefined) return 'all';
+  return picked === 'dismissed' ? picked : 'group';
 };
 
 // The loader until the Inbox's reads arrive, then that nothing waits where nothing shows.
@@ -272,13 +292,13 @@ const Waiting = ({
   loading ? (
     <Loader role="status" aria-label={text('ui.loading')} />
   ) : (
-    picked !== 'logs' &&
-    shown === 0 && <Empty>{text('ui.inbox.none', { picked: picked === undefined ? 'all' : 'group' })}</Empty>
+    picked !== 'logs' && shown === 0 && <Empty>{text('ui.inbox.none', { picked: noneOf(picked) })}</Empty>
   );
 
 // The shown groups' sections, the problems as cards on top, the log's warnings where asked.
 interface GroupsProps {
   attention: Attention;
+  layout: AttentionLayout;
   rows: readonly InboxRow[];
   picked: InboxPick | undefined;
   client: Api;
@@ -286,21 +306,32 @@ interface GroupsProps {
   keep: (repo: string | null) => boolean;
 }
 
-const Groups = ({ attention, rows, picked, client, journal, keep }: GroupsProps): ReactNode => {
+const Groups = ({ attention, layout, rows, picked, client, journal, keep }: GroupsProps): ReactNode => {
   const [order, setOrder] = useState<InboxOrder>('oldest');
   const reorder = (): void => setOrder(order === 'oldest' ? 'newest' : 'oldest');
   const area = useRowKeys();
-  const { problems, groups } = shownOf(attention, journal.held ? [] : rows, picked);
+  const pick = usePicked();
+  const of = { attention, picked: pick, client };
+  const { problems, groups } = shownOf(layout, journal.held ? [] : rows, picked);
   const gated = journal.gated(keep);
   const shown = problems.length + groups.length + Number(gated);
   return (
     <div className="inbox-rows" ref={area}>
-      <ProposalsWaiting client={client} />
+      {picked !== 'dismissed' && <ProposalsWaiting client={client} />}
       {gated && <InboxGates client={client} answered={journal.answered} keep={keep} />}
+      {picked !== 'logs' && (
+        <BulkMarks
+          marks={attention}
+          items={[...problems, ...groups.flatMap(({ kept }) => kept.map(({ item }) => item))]}
+          picked={pick}
+          approves={false}
+          resolved={picked === 'dismissed'}
+        />
+      )}
       <Waiting loading={attention.verdict === null || journal.held} shown={shown} picked={picked} />
       {problems.length > 0 && (
         <Section title={groupText('problems')}>
-          <Problems items={problems} reads={attention.reads} client={client} />
+          <Problems items={problems} attention={attention} client={client} lists picked={pick} />
         </Section>
       )}
       {groups.length > 0 && (
@@ -316,7 +347,7 @@ const Groups = ({ attention, rows, picked, client, journal, keep }: GroupsProps)
               {String(kept.length)}
             </Text>
           </Title>
-          <GroupTable rows={kept} order={order} reorder={reorder} reads={attention.reads} client={client} />
+          <GroupTable rows={kept} order={order} reorder={reorder} of={of} />
         </section>
       ))}
       {(picked === undefined || picked === 'logs') && <LatestLogLines client={client} />}
@@ -327,32 +358,45 @@ const Groups = ({ attention, rows, picked, client, journal, keep }: GroupsProps)
 
 /**
  * Everything that waits for the owner in the repositories the filter keeps: the groups with their counts as filters, then
- * the problems and a table per group, by owner and repository, oldest first.
+ * the problems and a table per group, by owner and repository, oldest first; the dismissed items on their own.
  */
 export const InboxView = ({ client, picked }: { client: Api; picked: InboxPick | undefined }): ReactNode => {
   const attention = useAttention(client, true);
-  const all = inboxRows(attention.layout, attention.reads);
+  const resolves = picked === 'dismissed';
+  const listedAll = inboxRows(attention.listed, attention.reads);
+  const dismissedAll = inboxRows(attention.resolved, attention.reads);
   const journal = useInboxJournal(client, picked === undefined);
   return (
-    <Scoped refs={[...all.map(({ repo }) => repo), ...journal.repos]}>
+    <Scoped refs={[...listedAll, ...dismissedAll].map(({ repo }) => repo).concat(journal.repos)}>
       {(keep) => {
-        const rows = all.filter(({ repo }) => keep(repo));
-        const count = (group: InboxGroup): number => rows.filter((row) => row.group === group).length;
+        const listed = listedAll.filter(({ repo }) => keep(repo));
+        const dismissed = dismissedAll.filter(({ repo }) => keep(repo));
+        const rows = resolves ? dismissed : listed;
+        const count = (group: InboxGroup): number => listed.filter((row) => row.group === group).length;
         return (
           <div className="inbox">
             <div className="inbox-rail">
               <GroupList
                 picked={picked}
                 counts={[
-                  [undefined, rows.length],
+                  [undefined, listed.length],
                   ['problems', count('problems')],
-                  ...attention.layout.groups.map(({ kind }) => [kind, count(kind)] as const),
+                  ...attention.listed.groups.map(({ kind }) => [kind, count(kind)] as const),
                   ['logs', null],
+                  ['dismissed', dismissed.filter(({ item }) => attention.stateOf(item) === 'resolved').length],
                 ]}
               />
               <OwnerRepoList owners={ownerRepoGroups(rows)} />
             </div>
-            <Groups attention={attention} rows={rows} picked={picked} client={client} journal={journal} keep={keep} />
+            <Groups
+              attention={attention}
+              layout={resolves ? attention.resolved : attention.listed}
+              rows={rows}
+              picked={picked}
+              client={client}
+              journal={journal}
+              keep={keep}
+            />
           </div>
         );
       }}

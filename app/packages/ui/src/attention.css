@@ -77,3 +77,30 @@
   font-weight: 600;
   text-align: right;
 }
+
+/* An item's marks: each slot keeps its width in every state, so marking moves nothing. */
+.attention-marks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+}
+
+.attention-mark-slot {
+  display: inline-grid;
+  align-items: center;
+}
+
+.attention-mark-slot > * {
+  grid-area: 1 / 1;
+}
+
+.problem-card[data-picks] {
+  grid-template-columns: auto auto minmax(0, 1fr);
+}
+
+.attention-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs);
+}

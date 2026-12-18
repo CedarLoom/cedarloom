@@ -9,7 +9,13 @@ import { followEvents, sharedEvents } from './watcher-events.tsx';
 const answered = (count: number) => ({
   answer: {
     response: new Response(null, { status: 200 }),
-    data: { proposals: Array.from({ length: count }, (_, index) => ({ id: String(index) })) },
+    // A filed proposal waits for no one, so it never counts.
+    data: {
+      proposals: [
+        ...Array.from({ length: count }, (_, index) => ({ id: String(index), status: 'open' })),
+        { id: 'filed', status: 'filed' },
+      ],
+    },
   },
   kept: null,
 });
@@ -45,7 +51,9 @@ describe('the Inbox proposals link', () => {
     const observer = new QueryObserver(queries, { queryKey: ['proposals'], queryFn: async () => answered(open) });
     const counts: ((count: number) => void)[] = [];
     observer.subscribe(({ data }) => {
-      for (const seen of counts) seen(data?.answer.data.proposals.length ?? -1);
+      for (const seen of counts) {
+        seen(data?.answer.data.proposals.filter(({ status }) => status === 'open').length ?? -1);
+      }
     });
     const reads = (count: number): Promise<void> =>
       new Promise((resolve) => counts.push((seen) => seen === count && resolve()));

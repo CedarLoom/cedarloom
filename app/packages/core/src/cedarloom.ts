@@ -1083,8 +1083,9 @@ export const ProposalId = z.string().regex(/^[a-f0-9]{12}$/);
 export type ProposalId = z.infer<typeof ProposalId>;
 
 /**
- * `cedarloom proposals list --json`: the open local proposals of the watcher, each a change it suggests
- * for a repository with why, its impact and evidence, the issue body File posts, and whether it drops scope.
+ * `cedarloom proposals list --json`: the watcher's local proposals, open ones by default, each a change it suggests
+ * for a repository with why, its impact and evidence, the issue body File posts, whether it drops scope, its state and
+ * when it last changed.
  */
 export const ProposalList = z.object({
   proposals: z.array(
@@ -1099,6 +1100,8 @@ export const ProposalList = z.object({
       removal: z.boolean(),
       body: z.string(),
       createdAt: z.iso.datetime(),
+      status: z.enum(['open', 'filed', 'dismissed']),
+      updatedAt: z.iso.datetime(),
       /** The proposal of the same fingerprint dismissed as fixed or wrong, which this one recurs after. */
       recurrenceOf: ProposalId.optional(),
     }),
@@ -1247,6 +1250,10 @@ export type DismissType = z.infer<typeof DismissType>;
 export const ProposalDismissed = z.object({ id: ProposalId, status: z.literal('dismissed'), type: DismissType });
 export type ProposalDismissed = z.infer<typeof ProposalDismissed>;
 
+/** `cedarloom proposals restore <id> --json`: the dismissed proposal it opened again. */
+export const ProposalRestored = z.object({ id: ProposalId, status: z.literal('open') });
+export type ProposalRestored = z.infer<typeof ProposalRestored>;
+
 /** An attention entry's id, as `cedarloom attention` takes it: its kind, then its subject where it has one; never a flag or a space. */
 export const EntryId = z.string().regex(/^[a-z][a-z-]*(?::[\x21-\x7E]{1,200})?$/);
 export type EntryId = z.infer<typeof EntryId>;
@@ -1254,6 +1261,10 @@ export type EntryId = z.infer<typeof EntryId>;
 /** What `cedarloom attention` does to entries: seen leaves Home, the bell and the badges; resolve leaves the list too; restore makes them new. */
 export const MarkAction = z.enum(['seen', 'resolve', 'restore']);
 export type MarkAction = z.infer<typeof MarkAction>;
+
+/** A request to mark entries: the action and up to 500 entry ids, each one argument of `cedarloom attention`. */
+export const AttentionMark = z.strictObject({ action: MarkAction, ids: z.array(EntryId).min(1).max(500) });
+export type AttentionMark = z.infer<typeof AttentionMark>;
 
 /**
  * `cedarloom attention list --json`, and `seen`, `resolve` and `restore` with `--json`, which print the marks after their

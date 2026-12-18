@@ -5,8 +5,8 @@ import { ownerOf } from './github-page.ts';
 /** A group of the Inbox: the problems or a warning group's kind. */
 export type InboxGroup = 'problems' | WarningGroup['kind'];
 
-/** What the Inbox can show alone: a group or the log's warnings. */
-export const INBOX_PICKS = ['problems', ...GROUP_ORDER, 'logs'] as const;
+/** What the Inbox can show alone: a group, the log's warnings or the dismissed items. */
+export const INBOX_PICKS = ['problems', ...GROUP_ORDER, 'logs', 'dismissed'] as const;
 export type InboxPick = (typeof INBOX_PICKS)[number];
 
 /** A row of the Inbox: its finding, its warning row (null for a problem), and the repository, number and time it names. */

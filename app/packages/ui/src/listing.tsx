@@ -5,6 +5,7 @@ import { Fragment, type ReactNode } from 'react';
 import { text } from './message.ts';
 
 type Column =
+  | 'pick'
   | 'check'
   | 'status'
   | 'run'

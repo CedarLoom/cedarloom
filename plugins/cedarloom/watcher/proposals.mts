@@ -1,9 +1,10 @@
 // Local proposals store in the watcher's state folder (proposals.jsonl): list open, filed or dismissed proposals, file an open
-// proposal as an issue through its repository's configured issue provider, or dismiss one. A dismissal as wontfix (the default) keeps
+// proposal as an issue through its repository's configured issue provider, dismiss one, or restore a dismissed one to open. A dismissal as wontfix (the default) keeps
 // its fingerprint suppressed; one as fixed or wrong lets the next proposal of that fingerprint open again, as a recurrence of it.
 // Usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json]
 //        node watcher/proposals.mts file <id> [--json]
 //        node watcher/proposals.mts dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]
+//        node watcher/proposals.mts restore <id> [--json]
 // Exit 0 ok, 1 refused or failed, 2 bad input.
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, mkdirSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -504,6 +505,20 @@ export function dismissProposal({
   }, LOCK_WAIT_MS);
 }
 
+// Restores a dismissed proposal to open by recording proposal.undismissed; a filed or open one stays as it is.
+export function restoreProposal({ id, now = new Date(), file = proposalsFile() }: { id: string; now?: Date; file?: string }) {
+  if (!PROPOSAL_ID.test(id)) throw new ProposalBadInput(`not a proposal id: ${id}`);
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  return withLock(`${file}.lock`, () => {
+    const p = foldProposals(readProposalEvents(file)).find((item) => item.id === id);
+    if (!p) throw new ProposalRefused(`proposal ${id} not found`);
+    if (p.status !== 'dismissed') throw new ProposalRefused(`proposal ${id} is ${p.status}, not dismissed`);
+    const at = now.toISOString();
+    appendEvents(file, [{ event: 'proposal.undismissed', id: p.id, fingerprint: p.fingerprint, at }]);
+    return { id: p.id, fingerprint: p.fingerprint, status: 'open' as const, at };
+  }, LOCK_WAIT_MS);
+}
+
 // Extracts an issue number from a provider URL when the repository provider's parser does not recognize the issue tracker's URL.
 function parseIssueNumber(provider: string, url: string): number | null {
   let match: RegExpExecArray | null = null;
@@ -555,7 +570,7 @@ export function fileProposal({
 // Issue text reaches the terminal: JSON escapes C0 controls, this DEL, C1 controls and bidirectional marks.
 
 function runCli(argv: string[], print: (s: string) => void): number {
-  const usage = 'usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json] | file <id> [--json] | dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]';
+  const usage = 'usage: node watcher/proposals.mts list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json] | file <id> [--json] | dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] | restore <id> [--json]';
   let parsed;
   try {
     parsed = parseArgs({
@@ -621,6 +636,13 @@ function runCli(argv: string[], print: (s: string) => void): number {
     const result = dismissProposal({ id: rest[0] ?? '', ...(values.type !== undefined ? { type: values.type as DismissType } : {}), ...(values.reason !== undefined ? { reason: values.reason } : {}) });
     if (json) print(printableJson(result, 2));
     else print(`${result.id} dismissed as ${result.type}`);
+    return 0;
+  }
+
+  if (command === 'restore' && rest.length === 1 && Object.keys(values).every((key) => key === 'json')) {
+    const result = restoreProposal({ id: rest[0] ?? '' });
+    if (json) print(printableJson(result, 2));
+    else print(`${result.id} restored to open`);
     return 0;
   }
 

@@ -116,3 +116,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.inbox-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs);
+}

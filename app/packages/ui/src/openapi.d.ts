@@ -3450,6 +3450,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/proposals/restore': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ProposalPickInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ProposalRestored'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/thresholds': {
     parameters: {
       query?: never;
@@ -7483,6 +7540,10 @@ export interface components {
         body: string;
         /** Format: date-time */
         createdAt: string;
+        /** @enum {string} */
+        status: 'open' | 'filed' | 'dismissed';
+        /** Format: date-time */
+        updatedAt: string;
         recurrenceOf?: string;
       }[];
     };
@@ -7808,6 +7869,11 @@ export interface components {
       status: 'dismissed';
       /** @enum {string} */
       type: 'wontfix' | 'fixed' | 'wrong';
+    };
+    ProposalRestoredInput: {
+      id: string;
+      /** @constant */
+      status: 'open';
     };
     AttentionMarksInput: {
       marks: {
@@ -11617,6 +11683,10 @@ export interface components {
         body: string;
         /** Format: date-time */
         createdAt: string;
+        /** @enum {string} */
+        status: 'open' | 'filed' | 'dismissed';
+        /** Format: date-time */
+        updatedAt: string;
         recurrenceOf?: string;
       }[];
     };
@@ -11942,6 +12012,11 @@ export interface components {
       status: 'dismissed';
       /** @enum {string} */
       type: 'wontfix' | 'fixed' | 'wrong';
+    };
+    ProposalRestored: {
+      id: string;
+      /** @constant */
+      status: 'open';
     };
     AttentionMarks: {
       marks: {

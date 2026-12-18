@@ -294,7 +294,7 @@ Prints your marks on the entries that ask for you in the app ([attention states]
 
 Marks one or more entries at once: `seen` takes them off Home, the bell and the badges and keeps them in their list; `resolve` takes them out of their list too, where a filter still shows them; `restore` makes them new again and refuses an id that has no mark. `--json` prints the marks after the edit, as `attention list --json` does.
 
-- A proposal resolves through [`cedarloom proposals file` or `dismiss`](#cedarloom-proposals-file-id---json), which decide whether the backlog proposes it again: `resolve` refuses it, `seen` takes it.
+- A proposal resolves through [`cedarloom proposals file` or `dismiss`](#cedarloom-proposals-file-id---json), which decide whether the backlog proposes it again, and a dismissed one opens again through [`cedarloom proposals restore`](#cedarloom-proposals-restore-id---json): `resolve` refuses it, `seen` takes it.
 
 ### `cedarloom update`
 
@@ -675,6 +675,13 @@ Dismisses an open local proposal and appends a `proposal.dismissed` event with i
 - `--type fixed` (the problem was fixed) or `--type wrong` (its analysis was wrong) lets the next proposal of the same fingerprint open again, with an id of its own and `recurrenceOf` naming the dismissed proposal's id.
 - `--json` prints `{"id", "status": "dismissed", "type", ...}`.
 - Refuses unknown, filed or already dismissed proposals and exits 1.
+
+### `cedarloom proposals restore <id> [--json]`
+
+Opens a dismissed local proposal again and appends a `proposal.undismissed` event to `proposals.jsonl`; its fingerprint is no longer suppressed.
+
+- `--json` prints `{"id", "status": "open", ...}`, a document of the [JSON contract](#json-contract).
+- Refuses unknown, open or filed proposals and exits 1.
 
 ### `cedarloom flow list [--json]`
 

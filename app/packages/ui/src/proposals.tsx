@@ -1,12 +1,13 @@
-import { DismissType } from '@cedarloom/core';
+import { type AttentionMarks, DismissType, entryState, type MarkAction, proposalEntry } from '@cedarloom/core';
 import { Anchor, Button, Code, Group, Modal, Paper, Radio, Stack, Text, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { MarkButtons, MarkedList, type Marks, useHeld, useMarksAnswer } from './attention-marks.tsx';
 import { StatusBadge } from './badge.tsx';
 import { pageOf } from './github-page.ts';
 import { Empty } from './listing.tsx';
-import { Failed, Load, refusalText } from './load.tsx';
+import { Failed, Load, refusalText, Shown } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 import type { components } from './openapi.d.ts';
@@ -24,8 +25,41 @@ type Step =
 
 const FIELDS = ['why', 'impact', 'evidence'] as const;
 
-// One open proposal: its title, repository, origin and age, why, impact and evidence, and its two actions.
-const Card = ({ proposal, act }: { proposal: Proposal; act: (act: Act) => void }): ReactNode => (
+// File and Dismiss while the proposal is open, then its marks.
+const Actions = ({
+  proposal,
+  act,
+  marks,
+}: {
+  proposal: Proposal;
+  act: (act: Act) => void;
+  marks: Marks<Proposal>;
+}): ReactNode => (
+  <Group gap="xs">
+    {proposal.status === 'open' && (
+      <>
+        <Button size="xs" onClick={() => act('file')}>
+          {text('ui.proposals.act', { act: 'file' })}
+        </Button>
+        <Button size="xs" variant="default" onClick={() => act('dismiss')}>
+          {text('ui.proposals.act', { act: 'dismiss' })}
+        </Button>
+      </>
+    )}
+    <MarkButtons marks={marks} item={proposal} lists />
+  </Group>
+);
+
+// One proposal: its title, repository, origin and age, why, impact and evidence, File and Dismiss while open, and marks.
+const Card = ({
+  proposal,
+  act,
+  marks,
+}: {
+  proposal: Proposal;
+  act: (act: Act) => void;
+  marks: Marks<Proposal>;
+}): ReactNode => (
   <Paper withBorder radius="md" p="md" component="article" aria-label={proposal.title}>
     <Stack gap="xs">
       <Title order={3} size="h5">
@@ -60,14 +94,7 @@ const Card = ({ proposal, act }: { proposal: Proposal; act: (act: Act) => void }
           {proposal[field]}
         </Text>
       ))}
-      <Group gap="xs">
-        <Button size="xs" onClick={() => act('file')}>
-          {text('ui.proposals.act', { act: 'file' })}
-        </Button>
-        <Button size="xs" variant="default" onClick={() => act('dismiss')}>
-          {text('ui.proposals.act', { act: 'dismiss' })}
-        </Button>
-      </Group>
+      <Actions proposal={proposal} act={act} marks={marks} />
     </Stack>
   </Paper>
 );
@@ -191,22 +218,98 @@ const Confirm = ({
 };
 
 /**
- * The watcher's open local proposals from `cedarloom proposals list`, each with File, which opens an issue in its
- * repository, and Dismiss, which keeps it from being proposed again; each asks in a dialog first and shows its answer there.
+ * Marks for proposals: filed is resolved as Approved and dismissed as Dismissed by `proposals.jsonl`, and Restore opens
+ * a dismissed one again; an open one takes Mark seen and its Restore from the attention marks. `kept` holds the ones
+ * acted on in this view in their slots.
+ */
+const useProposalMarks = (client: Api, marked: AttentionMarks['marks'], kept: ReadonlySet<string>): Marks<Proposal> => {
+  const keyOf = (proposal: Proposal): string => proposalEntry(proposal).id;
+  const { held, mark } = useHeld(client, keyOf, (proposal) => [keyOf(proposal)]);
+  const queries = useQueryClient();
+  const restore = async (dismissed: readonly Proposal[]): Promise<string | null> => {
+    const answers = await Promise.all(
+      dismissed.map(({ id }) => client.POST('/api/proposals/restore', { body: { id } })),
+    );
+    await queries.invalidateQueries({ queryKey: ['proposals'] });
+    const refused = answers.find(({ response }) => !response.ok);
+    return refused === undefined ? null : refusalText(refused.error);
+  };
+  return {
+    stateOf: (proposal) =>
+      proposal.status === 'open'
+        ? (held.get(keyOf(proposal))?.state ?? entryState(proposalEntry(proposal), marked))
+        : 'resolved',
+    keyOf,
+    nameOf: ({ title }) => title,
+    approves: ({ status }) => status === 'filed',
+    holds: (proposal) => held.has(keyOf(proposal)) || kept.has(proposal.id),
+    resolves: false,
+    restores: ({ status }) => status !== 'filed',
+    mark: async (proposals: readonly Proposal[], action: MarkAction) => {
+      const dismissed = proposals.filter(({ status }) => status === 'dismissed');
+      const open = proposals.filter(({ status }) => status === 'open');
+      return action === 'restore' && dismissed.length > 0 ? restore(dismissed) : mark(open, action);
+    },
+  };
+};
+
+// The proposals with their marks, the resolved ones left out until Show resolved asks for them.
+const Proposals = ({
+  client,
+  proposals,
+  marked,
+  kept,
+  act,
+}: {
+  client: Api;
+  proposals: readonly Proposal[];
+  marked: AttentionMarks['marks'];
+  kept: ReadonlySet<string>;
+  act: (proposal: Proposal, act: Act) => void;
+}): ReactNode => {
+  const marks = useProposalMarks(client, marked, kept);
+  return (
+    <MarkedList marks={marks} items={proposals} approves={false}>
+      {(shown) => (
+        <Stack gap="md">
+          {shown.length === 0 && <Empty>{text('ui.proposals.empty')}</Empty>}
+          {shown.map((proposal) => (
+            <Card key={proposal.id} proposal={proposal} marks={marks} act={(chosen) => act(proposal, chosen)} />
+          ))}
+        </Stack>
+      )}
+    </MarkedList>
+  );
+};
+
+/**
+ * The watcher's local proposals from `cedarloom proposals list`, each open one with File, which opens an issue in its
+ * repository, and Dismiss, which keeps it from being proposed again; each asks in a dialog first and shows its answer
+ * there. Filed and dismissed ones show where asked, a dismissed one with Restore.
  */
 export const ProposalsView = ({ client }: { client: Api }): ReactNode => {
   const [acting, setActing] = useState<{ proposal: Proposal; act: Act } | null>(null);
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
+  const marks = useMarksAnswer(client);
   return (
     <>
       <Load queryKey={['proposals']} request={() => client.GET('/api/proposals')}>
         {({ proposals }) => (
           <Section title={text('ui.kaizen.section', { section: 'proposals' })}>
-            <Stack gap="md">
-              {proposals.length === 0 && <Empty>{text('ui.proposals.empty')}</Empty>}
-              {proposals.map((proposal) => (
-                <Card key={proposal.id} proposal={proposal} act={(act) => setActing({ proposal, act })} />
-              ))}
-            </Stack>
+            <Shown {...marks}>
+              {({ marks: marked }) => (
+                <Proposals
+                  client={client}
+                  proposals={proposals}
+                  marked={marked}
+                  kept={kept}
+                  act={(proposal, act) => {
+                    setKept(new Set([...kept, proposal.id]));
+                    setActing({ proposal, act });
+                  }}
+                />
+              )}
+            </Shown>
           </Section>
         )}
       </Load>

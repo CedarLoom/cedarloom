@@ -1,0 +1,100 @@
+import type { AttentionMarks, MishapLog, ProposalList, TaskRecords } from './cedarloom.ts';
+import type { ChoiceMade } from './choices.ts';
+import type { Finding } from './finding.ts';
+
+/** Where an entry that asks for the owner stands (docs/decisions/0020-attention-states.md). */
+export type EntryState = 'new' | 'seen' | 'resolved';
+
+/** An entry: its id, as `cedarloom attention` takes it, and the time of its latest event, null where it has none. */
+export interface Entry {
+  id: string;
+  event: string | null;
+}
+
+/** The marks an entry's state rests on: null while they are not read, which leaves every entry new. */
+export type Marks = AttentionMarks['marks'] | null;
+
+// A subject keeps its printable ASCII; a space or another character becomes its URI escape, so the id stays one argument.
+const entryId = (kind: string, subject: string): string =>
+  subject === '' ? kind : `${kind}:${subject.replace(/[^\x21-\x7E]/gu, encodeURIComponent).slice(0, 200)}`;
+
+/** An entry's state: new without a mark or when its latest event is newer than the mark, else the mark's. */
+export const entryState = ({ id, event }: Entry, marks: Marks): EntryState => {
+  const mark = marks?.find((m) => m.id === id);
+  if (mark === undefined || (event !== null && Date.parse(event) > Date.parse(mark.at))) return 'new';
+  return mark.state;
+};
+
+/** A task as Home names it: `owner/repo#n` by its issue, else its pull request, else its repository. */
+export const taskRef = ({ repo, issue, pr }: TaskRecords[number]): string => {
+  const number = issue ?? pr;
+  return number === null ? repo : `${repo}#${String(number)}`;
+};
+
+/** A choice made for the owner as an entry, its time its event. */
+export const choiceEntry = ({ task, at }: ChoiceMade): Entry => ({ id: entryId('choice', `${task}@${at}`), event: at });
+
+/** A mishap's cause as an entry, its latest place its event, from the start of that day. */
+export const mishapEntry = ({ slug, places }: Pick<MishapLog['causes'][number], 'slug' | 'places'>): Entry => ({
+  id: entryId('mishap', slug),
+  event: places.reduce<string | null>((latest, { date }) => (latest === null || date > latest ? date : latest), null),
+});
+
+/** A proposal as an entry: it changes when it is proposed again or its state changes. */
+export const proposalEntry = ({ id, updatedAt }: ProposalList['proposals'][number]): Entry => ({
+  id: entryId('proposal', id),
+  event: updatedAt,
+});
+
+/** What the entries of attention items rest on beyond the items themselves. */
+export interface EntryReads {
+  overview: { health: { ended: string | null; polled: string | null } } | null;
+  tasks: TaskRecords | null;
+  runs: { runs: readonly { start: string }[] } | null;
+}
+
+const text = (value: Finding['params'][string] | undefined): string => (typeof value === 'string' ? value : '');
+
+// The latest end of the tasks Home names `ref`.
+const taskEnd = (ref: string, tasks: TaskRecords | null): string | null =>
+  (tasks ?? []).reduce<string | null>(
+    (latest, task) =>
+      taskRef(task) === ref && task.end !== null && (latest === null || task.end > latest) ? task.end : latest,
+    null,
+  );
+
+// An item's subject, null for one of its kind alone, and its latest event, by its code.
+type EntryOf = (params: Finding['params'], reads: EntryReads) => readonly [string | null, string | null];
+
+const byParam =
+  (name: string): EntryOf =>
+  (params) => [text(params[name]), null];
+
+const ENTRIES: Partial<Record<Finding['code'], EntryOf>> = {
+  'attention.watcher-stopped': (_params, { overview }) => [null, overview?.health.ended ?? null],
+  'attention.poll-stale': (_params, { overview }) => [null, overview?.health.polled ?? null],
+  'attention.watcher-restarted': (_params, { runs }) => [null, runs?.runs.at(-1)?.start ?? null],
+  'attention.task-gave-up': (params, { tasks }) => [text(params['task']), taskEnd(text(params['task']), tasks)],
+  'attention.check-failed': byParam('check'),
+  'attention.check-warned': byParam('check'),
+  'attention.pull-needs-owner': byParam('pull'),
+  'attention.owner-step': byParam('step'),
+  'attention.job-capped': byParam('job'),
+  'attention.job-set-aside': byParam('job'),
+  'attention.usage-near': (params) => [
+    `${text(params['agent'])}/${String(params['account'])}/${text(params['window'])}`,
+    null,
+  ],
+};
+
+/**
+ * The entry an attention item stands for, the subject of its id taken from its parameters and its event from the reads;
+ * a row that counts choices made for the owner stands for none of its own, as each choice is an entry.
+ */
+export const itemEntry = ({ code, params }: Finding, reads: EntryReads): Entry | null => {
+  const of = ENTRIES[code];
+  if (of === undefined) return null;
+  const [subject, event] = of(params, reads);
+  const kind = code.slice('attention.'.length);
+  return { id: subject === null ? kind : entryId(kind, subject), event };
+};

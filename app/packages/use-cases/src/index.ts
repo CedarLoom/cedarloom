@@ -33,6 +33,7 @@ export {
   attentionMark,
   attentionMarks,
   proposalDismiss,
+  proposalRestore,
   proposalFile,
   proposalList,
   runArtifact,

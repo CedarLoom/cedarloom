@@ -59,11 +59,11 @@ import {
   MeasureScope,
   MeasureWindow,
   MishapLog,
+  AttentionMark,
   AttentionMarks,
   DismissType,
-  EntryId,
-  MarkAction,
   ProposalDismissed,
+  ProposalRestored,
   ProposalFiled,
   ProposalId,
   ProposalList,
@@ -146,6 +146,7 @@ import {
   attentionMark,
   attentionMarks,
   proposalDismiss,
+  proposalRestore,
   proposalFile,
   proposalList,
   runList,
@@ -255,8 +256,9 @@ const BODIES = {
   dismiss: z.strictObject({ id: ProposalId, type: DismissType }).meta({ id: 'ProposalDismiss' }),
   filed: ProposalFiled.meta({ id: 'ProposalFiled' }),
   dismissed: ProposalDismissed.meta({ id: 'ProposalDismissed' }),
+  restored: ProposalRestored.meta({ id: 'ProposalRestored' }),
   marks: AttentionMarks.meta({ id: 'AttentionMarks' }),
-  mark: z.strictObject({ action: MarkAction, ids: z.array(EntryId).min(1).max(500) }).meta({ id: 'AttentionMark' }),
+  mark: AttentionMark.meta({ id: 'AttentionMark' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   suites: BenchSuites.meta({ id: 'BenchSuites' }),
@@ -941,8 +943,9 @@ const kaizenRoutes = (app: FastifyInstance, { exec, version }: Machine): void =>
   routes.post('/api/score', runScore, async ({ body }, reply) => output(reply, await scoreTask(exec, body)));
 };
 
-// GET /api/proposals: the watcher's open local proposals. POST /api/proposals/file files one as an issue in its repository,
-// POST /api/proposals/dismiss dismisses one as wontfix, fixed or wrong; only a checked proposal id and type reach either command line.
+// GET /api/proposals: the watcher's local proposals. POST /api/proposals/file files one as an issue in its repository,
+// POST /api/proposals/dismiss dismisses one as wontfix, fixed or wrong, POST /api/proposals/restore opens a dismissed one
+// again; only a checked proposal id and type reach a command line.
 const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -952,6 +955,10 @@ const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void 
   const dismiss = { schema: { body: BODIES.dismiss, response: { 200: BODIES.dismissed, ...ERRORS } } };
   routes.post('/api/proposals/dismiss', dismiss, async ({ body }, reply) =>
     answer(reply, await proposalDismiss(exec, body.id, body.type)),
+  );
+  const restore = { schema: { body: BODIES.proposal, response: { 200: BODIES.restored, ...ERRORS } } };
+  routes.post('/api/proposals/restore', restore, async ({ body }, reply) =>
+    answer(reply, await proposalRestore(exec, body.id)),
   );
 };
 

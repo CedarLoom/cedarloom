@@ -34,7 +34,16 @@ export {
   UndoApply,
   UndoPreview,
 } from './api.ts';
-export { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
+export { type AttentionReads, attentionItems, attentionVerdict, newChoices } from './attention.ts';
+export {
+  choiceEntry,
+  type Entry,
+  type EntryState,
+  entryState,
+  itemEntry,
+  mishapEntry,
+  proposalEntry,
+} from './attention-entries.ts';
 export {
   ChoiceLevel,
   ChoiceQuery,
@@ -95,11 +104,13 @@ export {
   GateDecided,
   GateDecision,
   Improvements,
+  AttentionMark,
   AttentionMarks,
   DismissType,
   EntryId,
   MarkAction,
   ProposalDismissed,
+  ProposalRestored,
   ProposalFiled,
   ProposalId,
   ProposalList,
