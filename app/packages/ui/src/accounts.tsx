@@ -163,7 +163,9 @@ const AgentAccounts = ({
   const { agent: name, reader, state, why, accounts } = agent;
   const parts = slotted(listed, 'accounts.row', [contextOf(agent)]).filter((part) => part.actions.length > 0);
   const actions = parts.length === 0 ? null : (id: string) => <RowActions client={client} parts={parts} id={id} />;
-  const from = accounts[0]?.lines.from;
+  const rows = accounts.flatMap(rowsOf);
+  // Where the lines come from, only where a window has one.
+  const from = rows.some(({ fiveHour, sevenDay }) => fiveHour ?? sevenDay) ? accounts[0]?.lines.from : undefined;
   if (state === 'unknown') {
     return (
       <Section title={name}>
@@ -180,7 +182,7 @@ const AgentAccounts = ({
       <Listing
         columns={['account', 'state', 'five_hour', 'seven_day', ...(parts.length > 0 ? (['action'] as const) : [])]}
         empty={text('ui.accounts.none')}
-        rows={accounts.flatMap(rowsOf).map((row) => cellsOf(row, name, near, actions))}
+        rows={rows.map((row) => cellsOf(row, name, near, actions))}
       />
     </Section>
   );
@@ -199,14 +201,23 @@ export const Accounts = ({ client }: { client: Api }): ReactNode => {
     agents.map((agent) => (
       <AgentAccounts key={agent.agent} client={client} listed={listed} agent={agent} near={near} />
     ));
-  // The tables wait for the extension list, so the Action column never appears after them; without the list they have none.
+  // The tables wait for the extension list, so the Action column never appears after them; without the list they have none,
+  // below why it failed.
   return (
     <Stack gap="xl">
       <Shown {...accounts}>
         {(report) => (
           <Shown {...thresholds}>
             {({ usageNearPoints }) => (
-              <Shown {...extensions} failed={() => tables(report, usageNearPoints, [])}>
+              <Shown
+                {...extensions}
+                failed={(alert) => (
+                  <>
+                    {alert}
+                    {tables(report, usageNearPoints, [])}
+                  </>
+                )}
+              >
                 {(listed) => tables(report, usageNearPoints, listed)}
               </Shown>
             )}

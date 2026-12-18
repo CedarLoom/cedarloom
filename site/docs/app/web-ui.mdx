@@ -264,7 +264,7 @@ While `cedarloom config show` gives `ownerAsk` `bypass`, every view shows a bann
 
 See every account each agent can work on, as its accounts provider reads it now.
 
-At `/accounts`, from `cedarloom accounts`, read again every minute, one table per agent under the command its reading comes from (such as the cswap command, which needs no extension) and where its usage lines come from (cswap per account, `usage.lines` in the user config, or the default):
+At `/accounts`, from `cedarloom accounts`, read again every minute, one table per agent under where its reading comes from (for Claude, the cswap command on this machine, which needs no extension) and, where it has windows, where its usage lines come from (cswap per account, `usage.lines` in the user config, or the default):
 
 - A row per account and quota bucket. An account's own windows take one row; models that share a quota, such as Antigravity's model groups, take one row that names the group and its model count, with the models on hover; a model with its own limit, such as a cswap account's Fable window, takes its own row.
 - Each account by its name in its provider (cswap's alias, never an email address) and its opaque id; whether it is the one in use (Active), held out by the switcher (Off) or neither, with the provider's status where it is not `ok`.
