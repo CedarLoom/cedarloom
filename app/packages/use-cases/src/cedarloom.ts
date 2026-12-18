@@ -120,7 +120,7 @@ const SAID = 500;
 
 // A command that exited with another code than 0, with what it said on stderr (null when nothing), such as why it refused,
 // on one line and cut after SAID characters.
-const failed = (
+export const failed = (
   command: Command,
   args: readonly string[],
   { exitCode, stderr }: { exitCode: number; stderr: string },
@@ -170,7 +170,7 @@ const parsedJson = (text: string): unknown => {
 };
 
 // The document a command printed on stdout, its exit code and stderr: doctor and todo exit 1 with a whole document after a failed check.
-const document = async <T>(
+export const document = async <T>(
   exec: Exec,
   command: Command,
   args: readonly string[],
@@ -202,7 +202,7 @@ const printedBy = async (exec: Exec, command: Command): Promise<Record<string, s
 };
 
 // The document of a command that prints a whole one only with exit code 0.
-const whole = async <T>(
+export const whole = async <T>(
   exec: Exec,
   command: Command,
   args: readonly string[],

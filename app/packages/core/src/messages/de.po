@@ -387,3 +387,19 @@ msgstr "{problems, plural, =0 {Keine Probleme} one {# Problem} other {# Probleme
 msgid "attention.clear"
 msgstr "Alles in Ordnung"
 
+
+#. js-lingui-explicit-id
+msgid "flow.unknown"
+msgstr "Flow-Vorlage {id} wurde nicht gefunden."
+
+#. js-lingui-explicit-id
+msgid "flow.conflict"
+msgstr "Flow-Vorlage {id} wurde seit dem Lesen geändert (erwartet {expected}, gefunden {actual}). Neu laden und erneut versuchen."
+
+#. js-lingui-explicit-id
+msgid "flow.invalid"
+msgstr "Flow-Vorlage ist ungültig: {reason}"
+
+#. js-lingui-explicit-id
+msgid "flow.size"
+msgstr "Flow-Vorlage überschreitet das Limit von {max} Byte."

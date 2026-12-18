@@ -47,6 +47,8 @@ const answers = {
   'bench list --json': () => recorded('bench-list.json'),
   'ext list --json': () => recorded('ext-list.json'),
   'ext list --catalog --json': () => recorded('ext-catalog.json'),
+  'flow list --json': () => recorded('flow-list.json'),
+  'flow catalog --json': () => recorded('flow-catalog.json'),
   status: () => 'watcher: running, process 4\n',
   'logs -n 20': () => 'polled acme/site\n',
   list: () => 'no workers\n',
@@ -156,6 +158,24 @@ const answer =
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
   (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
+  (args[0] === 'flow' && (args[1] === 'show' || args[1] === 'resolve') && args.length === 4 && args[3] === '--json'
+    ? () => {
+        if (args[2] === 'builtin/default' || args[2] === 'quick-check') {
+          const doc = JSON.parse(recorded(`flow-${args[1]}.json`));
+          doc.id = args[2];
+          if (args[1] === 'show') {
+            doc.template.id = args[2];
+            if (args[2] === 'quick-check') doc.layer = 'user';
+          }
+          return JSON.stringify(doc);
+        }
+        process.stderr.write(`flow template ${args[2]}: not found\n`);
+        process.exit(1);
+      }
+    : undefined) ??
+  (args[0] === 'flow' && (args[1] === 'validate' || args[1] === 'preview' || args[1] === 'save') && args.at(-1) === '--json'
+    ? () => recorded(`flow-${args[1]}.json`)
+    : undefined) ??
   (args[0] === 'run' && args[1] === 'artifact' && args.length === 4 ? runArtifact : undefined) ??
   (args[0] === 'run' && args[1] === 'list' && args[2] === '--since' && args.length === 5 && args[4] === '--json'
     ? answers['run list --since']

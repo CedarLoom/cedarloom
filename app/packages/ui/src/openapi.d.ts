@@ -3149,6 +3149,355 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/flows': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FlowList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/flows/catalog': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FlowCatalog'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/flows/show': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+          id: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FlowShowResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/flows/validate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['FlowDraftBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FlowValidateResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/flows/preview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['FlowDraftBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FlowPreviewResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/flows/save': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: {
+          /** @description The watched repository whose clone the request acts on, from GET /api/watcher/repos. */
+          clone?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['FlowSaveBodyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FlowSaveResult'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/bench': {
     parameters: {
       query?: never;
@@ -4151,6 +4500,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -4418,6 +4771,10 @@ export interface components {
             | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
+            | 'flow.conflict'
+            | 'flow.invalid'
+            | 'flow.size'
+            | 'flow.unknown'
             | 'journal.unreadable'
             | 'node.version-unsupported'
             | 'plan.file-changed'
@@ -4524,6 +4881,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -4627,6 +4988,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -4761,6 +5126,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -4868,6 +5237,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -4974,6 +5347,10 @@ export interface components {
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
+        | 'flow.conflict'
+        | 'flow.invalid'
+        | 'flow.size'
+        | 'flow.unknown'
         | 'journal.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
@@ -5077,6 +5454,10 @@ export interface components {
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
+        | 'flow.conflict'
+        | 'flow.invalid'
+        | 'flow.size'
+        | 'flow.unknown'
         | 'journal.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
@@ -5279,6 +5660,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -5400,6 +5785,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -5518,6 +5907,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -5766,6 +6159,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -5883,6 +6280,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -6453,6 +6854,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -6599,6 +7004,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -6748,6 +7157,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -6866,6 +7279,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -7040,6 +7457,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -7241,6 +7662,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -7565,6 +7990,115 @@ export interface components {
       /** @constant */
       confirm: true;
     };
+    FlowListInput: {
+      templates: (
+        | {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user' | 'project';
+            file: string;
+            planHash: string;
+          }
+        | {
+            id: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user' | 'project';
+            file: string;
+            error: string;
+          }
+      )[];
+    };
+    FlowCatalogInput: {
+      skills: {
+        name: string;
+        /** @enum {string} */
+        layer: 'project' | 'user' | 'external' | 'core';
+      }[];
+      scripts: {
+        id: string;
+        /** @enum {string} */
+        writeAccess: 'read-only' | 'workspace';
+        watcherSafe: boolean;
+      }[];
+      modelRoles: string[];
+    };
+    FlowShowResultInput: {
+      id: string;
+      /** @enum {string} */
+      layer: 'builtin' | 'user' | 'project';
+      file: string;
+      planHash: string;
+      template: {
+        /** @constant */
+        schemaVersion: 1;
+        id: string;
+        name: string;
+        description: string;
+        entry: string;
+        steps: ({
+          id: string;
+          kind: string;
+          writeAccess: string;
+        } & {
+          [key: string]: unknown;
+        })[];
+      } & {
+        [key: string]: unknown;
+      };
+      extensionChecks: {
+        point: string;
+        extension: string;
+        check: string;
+        /** @enum {string} */
+        layer: 'user' | 'local' | 'project';
+        attached: boolean;
+        why: string | null;
+      }[];
+      resolvedSteps: {
+        step: string;
+        skill: string;
+        /** @enum {string} */
+        layer: 'project' | 'user' | 'external' | 'core';
+        path: string;
+        sha256: string;
+      }[];
+    };
+    FlowDraftBodyInput: {
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      template: components['schemas']['JsonValueInput'];
+    };
+    FlowSaveBodyInput: {
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      expect: string;
+      template: components['schemas']['JsonValueInput'];
+    };
+    FlowValidateResultInput: {
+      /** @constant */
+      valid: true;
+      id: string;
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      planHash: string;
+    };
+    FlowPreviewResultInput: {
+      id: string;
+      file: string;
+      previousPlanHash: string | null;
+      nextPlanHash: string;
+      changed: boolean;
+      stepsAdded: string[];
+      stepsRemoved: string[];
+      stepsChanged: string[];
+    };
+    FlowSaveResultInput: {
+      id: string;
+      file: string;
+      previousPlanHash: string | null;
+      planHash: string;
+    };
     SessionExchangeInput: {
       token: string;
     };
@@ -7608,6 +8142,15 @@ export interface components {
           | components['schemas']['__shared']['$defs']['schema1'][]
           | {
               [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+            };
+        schema2:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema2'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema2'];
             };
       };
     };
@@ -7682,6 +8225,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -7949,6 +8496,10 @@ export interface components {
             | 'extension.setting-unknown'
             | 'extension.unapproved'
             | 'extension.unknown'
+            | 'flow.conflict'
+            | 'flow.invalid'
+            | 'flow.size'
+            | 'flow.unknown'
             | 'journal.unreadable'
             | 'node.version-unsupported'
             | 'plan.file-changed'
@@ -8055,6 +8606,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -8158,6 +8713,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -8292,6 +8851,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -8399,6 +8962,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -8505,6 +9072,10 @@ export interface components {
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
+        | 'flow.conflict'
+        | 'flow.invalid'
+        | 'flow.size'
+        | 'flow.unknown'
         | 'journal.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
@@ -8608,6 +9179,10 @@ export interface components {
         | 'extension.setting-unknown'
         | 'extension.unapproved'
         | 'extension.unknown'
+        | 'flow.conflict'
+        | 'flow.invalid'
+        | 'flow.size'
+        | 'flow.unknown'
         | 'journal.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
@@ -8810,6 +9385,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -8931,6 +9510,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -9049,6 +9632,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -9297,6 +9884,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -9414,6 +10005,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -9984,6 +10579,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -10130,6 +10729,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -10279,6 +10882,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -10397,6 +11004,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -10577,6 +11188,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -10778,6 +11393,10 @@ export interface components {
           | 'extension.setting-unknown'
           | 'extension.unapproved'
           | 'extension.unknown'
+          | 'flow.conflict'
+          | 'flow.invalid'
+          | 'flow.size'
+          | 'flow.unknown'
           | 'journal.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -11101,6 +11720,119 @@ export interface components {
     ExtensionConfirm: {
       /** @constant */
       confirm: true;
+    };
+    FlowList: {
+      templates: (
+        | {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user' | 'project';
+            file: string;
+            planHash: string;
+          }
+        | {
+            id: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user' | 'project';
+            file: string;
+            error: string;
+          }
+      )[];
+    };
+    FlowCatalog: {
+      skills: {
+        name: string;
+        /** @enum {string} */
+        layer: 'project' | 'user' | 'external' | 'core';
+      }[];
+      scripts: {
+        id: string;
+        /** @enum {string} */
+        writeAccess: 'read-only' | 'workspace';
+        watcherSafe: boolean;
+      }[];
+      modelRoles: string[];
+    };
+    FlowShowResult: {
+      id: string;
+      /** @enum {string} */
+      layer: 'builtin' | 'user' | 'project';
+      file: string;
+      planHash: string;
+      template: {
+        /** @constant */
+        schemaVersion: 1;
+        id: string;
+        name: string;
+        description: string;
+        entry: string;
+        steps: ({
+          id: string;
+          kind: string;
+          writeAccess: string;
+        } & {
+          [key: string]: unknown;
+        })[];
+      } & {
+        [key: string]: unknown;
+      };
+      extensionChecks: {
+        point: string;
+        extension: string;
+        check: string;
+        /** @enum {string} */
+        layer: 'user' | 'local' | 'project';
+        attached: boolean;
+        why: string | null;
+      }[];
+      resolvedSteps: {
+        step: string;
+        skill: string;
+        /** @enum {string} */
+        layer: 'project' | 'user' | 'external' | 'core';
+        path: string;
+        sha256: string;
+      }[];
+    };
+    FlowDraftBody: {
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      template: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+      };
+    };
+    FlowSaveBody: {
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      expect: string;
+      template: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema2'];
+      };
+    };
+    FlowValidateResult: {
+      /** @constant */
+      valid: true;
+      id: string;
+      /** @enum {string} */
+      scope: 'user' | 'project';
+      planHash: string;
+    };
+    FlowPreviewResult: {
+      id: string;
+      file: string;
+      previousPlanHash: string | null;
+      nextPlanHash: string;
+      changed: boolean;
+      stepsAdded: string[];
+      stepsRemoved: string[];
+      stepsChanged: string[];
+    };
+    FlowSaveResult: {
+      id: string;
+      file: string;
+      previousPlanHash: string | null;
+      planHash: string;
     };
     SessionExchange: {
       token: string;

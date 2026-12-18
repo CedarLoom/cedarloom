@@ -1,0 +1,13 @@
+{
+  "skills": [
+    { "name": "workflow", "layer": "core" },
+    { "name": "spec", "layer": "external" },
+    { "name": "tdd", "layer": "user" }
+  ],
+  "scripts": [
+    { "id": "risk-classes", "writeAccess": "read-only", "watcherSafe": true },
+    { "id": "stale-check", "writeAccess": "read-only", "watcherSafe": true },
+    { "id": "behavior-free", "writeAccess": "read-only", "watcherSafe": true }
+  ],
+  "modelRoles": ["build", "review", "verify", "light"]
+}

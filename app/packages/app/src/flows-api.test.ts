@@ -1,0 +1,260 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { Exec, ExecBytes, Executed } from '@cedarloom/use-cases';
+import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
+import { buildServer } from './server.ts';
+import { Session } from './session.ts';
+import type { Machine } from './watcher-api.ts';
+
+const HOST = '127.0.0.1:0';
+const HASH_A = '1'.repeat(64);
+const HASH_B = '2'.repeat(64);
+const HASH_C = '3'.repeat(64);
+const HASH_S = 'a'.repeat(64);
+const SAMPLE = {
+  schemaVersion: 1,
+  id: 'quick-check',
+  name: 'Quick check',
+  description: 'Runs build and stops.',
+  entry: 'build',
+  steps: [
+    { id: 'build', kind: 'agent', writeAccess: 'workspace', transitions: { ok: 'done' } },
+    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
+  ],
+};
+const LISTED = {
+  templates: [
+    { id: 'builtin/default', name: 'Default', layer: 'builtin', file: '/p/default.flow.json', planHash: HASH_A },
+    { id: 'broken', layer: 'project', file: '/p/broken.flow.json', error: 'bad entry' },
+  ],
+};
+const CATALOG = {
+  skills: [{ name: 'workflow', layer: 'core' }],
+  scripts: [{ id: 'stale-check', writeAccess: 'read-only', watcherSafe: true }],
+  modelRoles: ['build', 'review'],
+};
+const SHOWN = {
+  id: 'builtin/default',
+  layer: 'builtin',
+  file: '/p/default.flow.json',
+  planHash: HASH_A,
+  template: { ...SAMPLE, id: 'builtin/default' },
+  extensionChecks: [],
+};
+const RESOLVED = {
+  id: 'builtin/default',
+  steps: [{ step: 'build', skill: 'workflow', layer: 'core', path: '/p/SKILL.md', sha256: HASH_S }],
+};
+const PREVIEW = {
+  id: 'quick-check',
+  file: '/u/quick-check.flow.json',
+  previousPlanHash: HASH_A,
+  nextPlanHash: HASH_B,
+  changed: true,
+  stepsAdded: ['verify'],
+  stepsRemoved: [],
+  stepsChanged: [],
+};
+const temp = realpathSync.native(mkdtempSync(join(tmpdir(), 'cedarloom-flows-api-')));
+const CLONE = join(temp, 'app');
+mkdirSync(join(CLONE, '.git'), { recursive: true });
+afterAll(() => rmSync(temp, { recursive: true, force: true }));
+
+const WATCH_LIST = JSON.stringify({
+  repos: [{ repo: 'acme/app', paused: false, merge: true, clone: CLONE, cloned: true }],
+});
+const ok = (body: unknown): Executed => ({ exitCode: 0, stdout: JSON.stringify(body), stderr: '' });
+const toBytes =
+  (exec: Exec): ExecBytes =>
+  async (command, args) => {
+    const done = await exec(command, args);
+    return done === null ? null : { ...done, stdout: Buffer.from(done.stdout, 'latin1') };
+  };
+const machineOf = (makeExec: (folder: string | null) => Exec): Machine => {
+  const exec = makeExec(null);
+  return {
+    exec,
+    execIn: makeExec,
+    execBytes: toBytes(exec),
+    read: async (path) => {
+      throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
+    },
+    config: async () => ({ ok: true, value: null }),
+    now: () => 0,
+    version: '0.49.0',
+    bench: '/state/bench.jsonl',
+    watcher: '/state/watcher',
+  };
+};
+
+const start = async (handle: (args: readonly string[], folder: string | null) => Executed | null) => {
+  let count = 0;
+  const session = new Session({ now: () => 0, nonce: () => `s-${count++}` });
+  const calls: { args: readonly string[]; folder: string | null }[] = [];
+  const makeExec =
+    (folder: string | null): Exec =>
+    async (_command, args) => {
+      calls.push({ args, folder });
+      return handle(args, folder);
+    };
+  const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
+  const project = { tree: null, storeDir: () => '', clock, node: '26.14.0', required: '>=26', cwd: '' };
+  const app = await buildServer({ session, log: () => {}, project, machine: machineOf(makeExec), ui: '' });
+  onTestFinished(() => app.close());
+  await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 's-0' } });
+  const authHeaders = { host: HOST, cookie: 'cedarloom_session_0=s-1', 'x-cedarloom-csrf': 's-2' };
+  const send = async (method: 'GET' | 'POST', url: string, payload?: object | string, auth = true) => {
+    const headers = typeof payload === 'string' ? { ...authHeaders, 'content-type': 'application/json' } : authHeaders;
+    const res = await app.inject({
+      method,
+      url,
+      headers: auth ? headers : { host: HOST },
+      ...(payload === undefined ? {} : { payload }),
+    });
+    return [res.statusCode, res.json()] as const;
+  };
+  return { send, calls };
+};
+
+const readHandler = (args: readonly string[]): Executed | null => {
+  const answers: Record<string, Executed> = {
+    'watch list --json': { exitCode: 0, stdout: WATCH_LIST, stderr: '' },
+    'flow list --json': { exitCode: 1, stdout: JSON.stringify(LISTED), stderr: '' },
+    'flow catalog --json': ok(CATALOG),
+    'flow show builtin/default --json': ok(SHOWN),
+    'flow resolve builtin/default --json': ok(RESOLVED),
+    'flow show missing-flow --json': { exitCode: 1, stdout: '', stderr: 'flow template missing-flow: not found\n' },
+  };
+  return answers[args.join(' ')] ?? null;
+};
+
+describe('flows read routes', () => {
+  it('reads list (including exit 1 with invalid entries), catalog, and show+resolve in the clone', async () => {
+    const { send, calls } = await start(readHandler);
+    expect(await send('GET', '/api/flows', undefined, false)).toEqual([401, { code: 'session.cookie', params: {} }]);
+    expect(await send('GET', '/api/flows?clone=acme/app')).toEqual([200, LISTED]);
+    expect(await send('GET', '/api/flows/catalog?clone=acme/app')).toEqual([200, CATALOG]);
+    expect(await send('GET', '/api/flows/show?id=builtin/default&clone=acme/app')).toEqual([
+      200,
+      { ...SHOWN, resolvedSteps: RESOLVED.steps },
+    ]);
+    expect(calls.find((c) => c.args.join(' ') === 'flow list --json')?.folder).toBe(CLONE);
+  });
+
+  it('returns 404 for unknown templates and rejects invalid ids before calling cedarloom', async () => {
+    const { send, calls } = await start(readHandler);
+    expect(await send('GET', '/api/flows/show?id=missing-flow')).toEqual([
+      404,
+      { code: 'flow.unknown', params: { id: 'missing-flow' } },
+    ]);
+    expect(await send('GET', '/api/flows/show?id=../escape')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['id'] } },
+    ]);
+    expect(await send('GET', '/api/flows/show?id=--help')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['id'] } },
+    ]);
+    expect(calls.some((c) => c.args.includes('../escape') || c.args.includes('--help'))).toBe(false);
+  });
+});
+
+const writeHandler =
+  (seenFiles: string[], onWatch: () => void) =>
+  (args: readonly string[]): Executed | null => {
+    if (args.join(' ') === 'watch list --json') {
+      onWatch();
+      return { exitCode: 0, stdout: WATCH_LIST, stderr: '' };
+    }
+    const file = args[0] === 'flow' ? args[2] : undefined;
+    if (file === undefined) return null;
+    seenFiles.push(file);
+    expect(realpathSync.native(file).startsWith(realpathSync.native(tmpdir()))).toBe(true);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(SAMPLE);
+    if (args[1] === 'validate') return ok({ valid: true, id: 'quick-check', scope: 'user', planHash: HASH_B });
+    if (args[1] === 'preview') return ok(PREVIEW);
+    if (args[1] === 'save') {
+      if (args[args.indexOf('--expect') + 1] === HASH_A) {
+        return {
+          exitCode: 1,
+          stdout: '',
+          stderr: `/u/quick-check.flow.json: planHash mismatch: ${HASH_C}, expected ${HASH_A}\n`,
+        };
+      }
+      return ok({ id: 'quick-check', file: '/u/quick-check.flow.json', previousPlanHash: HASH_C, planHash: HASH_B });
+    }
+    return null;
+  };
+
+describe('flows write routes', () => {
+  it('validates, previews, and saves via a cleaned temp file with --expect and typed conflict refusals', async () => {
+    const seenFiles: string[] = [];
+    let watchReads = 0;
+    const { send, calls } = await start(writeHandler(seenFiles, () => watchReads++));
+    expect(await send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE })).toEqual([
+      200,
+      { valid: true, id: 'quick-check', scope: 'user', planHash: HASH_B },
+    ]);
+    expect(await send('POST', '/api/flows/preview?clone=acme/app', { scope: 'project', template: SAMPLE })).toEqual([
+      200,
+      PREVIEW,
+    ]);
+    expect(
+      await send('POST', '/api/flows/save?clone=acme/app', { scope: 'project', expect: HASH_A, template: SAMPLE }),
+    ).toEqual([409, { code: 'flow.conflict', params: { id: 'quick-check', actual: HASH_C, expected: HASH_A } }]);
+    expect(
+      await send('POST', '/api/flows/save?clone=acme/app', { scope: 'project', expect: HASH_C, template: SAMPLE }),
+    ).toEqual([
+      200,
+      { id: 'quick-check', file: '/u/quick-check.flow.json', previousPlanHash: HASH_C, planHash: HASH_B },
+    ]);
+    expect(watchReads).toBe(3);
+    expect(seenFiles.length).toBe(4);
+    for (const file of seenFiles) expect(existsSync(file) || existsSync(dirname(file))).toBe(false);
+    expect(calls.findLast((c) => c.args[1] === 'save')?.args.slice(3)).toEqual([
+      '--expect',
+      HASH_C,
+      '--scope',
+      'project',
+      '--json',
+    ]);
+  });
+});
+
+describe('flows write guards', () => {
+  it('rejects unauthenticated, uncloned project scope, bad expect, oversized drafts, and __proto__ keys', async () => {
+    const { send, calls } = await start((args) =>
+      args[1] === 'validate' && args[2] !== undefined
+        ? { exitCode: 1, stdout: '', stderr: `${args[2]}: entry step missing\n` }
+        : null,
+    );
+    expect(await send('POST', '/api/flows/save', { scope: 'user', expect: 'none', template: SAMPLE }, false)).toEqual([
+      401,
+      { code: 'session.cookie', params: {} },
+    ]);
+    expect(await send('POST', '/api/flows/save', { scope: 'project', expect: 'none', template: SAMPLE })).toEqual([
+      409,
+      { code: 'config.scope', params: { key: 'flows', scope: 'project', reason: 'no_repo', layer: null } },
+    ]);
+    expect(await send('POST', '/api/flows/save', { scope: 'user', expect: 'bad', template: SAMPLE })).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['expect'] } },
+    ]);
+    expect(
+      await send('POST', '/api/flows/validate', {
+        scope: 'user',
+        template: { ...SAMPLE, description: 'x'.repeat(270_000) },
+      }),
+    ).toEqual([413, { code: 'flow.size', params: { max: 262_144 } }]);
+    expect(await send('POST', '/api/flows/validate', '{"scope":"user","template":{"__proto__":{"x":1}}}')).toEqual([
+      400,
+      { code: 'api.bad-request', params: {} },
+    ]);
+    expect(calls.length).toBe(0);
+    expect(await send('POST', '/api/flows/validate', { scope: 'user', template: SAMPLE })).toEqual([
+      409,
+      { code: 'flow.invalid', params: { reason: 'draft.flow.json: entry step missing' } },
+    ]);
+  });
+});
