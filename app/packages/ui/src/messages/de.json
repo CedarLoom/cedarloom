@@ -1,7 +1,28 @@
 {
   "messages": {
+    "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.lines": [
+      [
+        "from",
+        "select",
+        {
+          "account": ["cswap legt die Linien jedes Kontos fest."],
+          "user": ["Die Linien stammen aus usage.lines Ihrer Benutzerkonfiguration."],
+          "other": ["Standardlinien: usage.lines in Ihrer Benutzerkonfiguration ändert sie."]
+        }
+      ]
+    ],
     "ui.accounts.none": ["Keine Konten."],
-    "ui.accounts.provider": ["Kontenanbieter: ", ["provider"]],
+    "ui.accounts.source": [
+      [
+        "reader",
+        "select",
+        {
+          "opencode": ["Die API-Schlüssel von OpenCode haben keine Nutzungsfenster."],
+          "other": ["Vom Befehl ", ["reader"], " auf diesem Rechner."]
+        }
+      ]
+    ],
     "ui.accounts.state": [["state", "select", { "active": ["Aktiv"], "off": ["Aus"], "other": ["Bereit"] }]],
     "ui.accounts.unknown": ["Nicht gelesen: ", ["why"]],
     "ui.again": ["Erneut versuchen"],
@@ -2721,6 +2742,12 @@
     "ui.usage.since": [
       "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
     ],
+    "ui.usage.stop": ["Neue Arbeit stoppt bei ", ["line"], " %"],
+    "ui.usage.stop-tip": [
+      "Ab ",
+      ["line"],
+      " % startet der Watcher keine neue Arbeit, die dieses Fenster nutzt. Laufende Arbeit geht bis zum Limit bei 100 % weiter."
+    ],
     "ui.usage.tag": [["tag", "select", { "active": ["Aktiv"], "other": ["An der Linie"] }]],
     "ui.usage.tile": [
       [
@@ -2738,7 +2765,7 @@
       ]
     ],
     "ui.usage.title": ["Nutzung gegen die Linien"],
-    "ui.usage.value": [["pct"], " %, Linie ", ["line"], " %"],
+    "ui.usage.value": [["pct"], " %, neue Arbeit stoppt bei ", ["line"], " %"],
     "ui.usage.window": [["window", "select", { "fiveHour": ["5 h"], "other": ["7 T"] }]],
     "ui.view": [
       [

@@ -15,6 +15,9 @@
           "provider": {
             "type": "string"
           },
+          "reader": {
+            "type": "string"
+          },
           "vendor": {
             "type": [
               "string",
@@ -38,6 +41,12 @@
               "properties": {
                 "id": {
                   "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "active": {
                   "type": "boolean"
@@ -195,11 +204,18 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "group": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       }
                     },
                     "required": [
                       "fiveHour",
-                      "sevenDay"
+                      "sevenDay",
+                      "group"
                     ]
                   }
                 },
@@ -230,6 +246,7 @@
               },
               "required": [
                 "id",
+                "name",
                 "active",
                 "disabled",
                 "status",
@@ -245,6 +262,7 @@
         "required": [
           "agent",
           "provider",
+          "reader",
           "vendor",
           "state",
           "accounts"

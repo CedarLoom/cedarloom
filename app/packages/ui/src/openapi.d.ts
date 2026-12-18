@@ -8266,12 +8266,14 @@ export interface components {
       agents: {
         agent: string;
         provider: string;
+        reader: string;
         vendor: string | null;
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
         accounts: {
           id: string;
+          name: string | null;
           active: boolean;
           disabled: boolean;
           status: string;
@@ -8294,6 +8296,7 @@ export interface components {
                 pct: number;
                 resetsAt: string | null;
               } | null;
+              group: string | null;
             };
           };
           lines: {
@@ -12427,12 +12430,14 @@ export interface components {
       agents: {
         agent: string;
         provider: string;
+        reader: string;
         vendor: string | null;
         /** @enum {string} */
         state: 'read' | 'unknown';
         why?: string;
         accounts: {
           id: string;
+          name: string | null;
           active: boolean;
           disabled: boolean;
           status: string;
@@ -12455,6 +12460,7 @@ export interface components {
                 pct: number;
                 resetsAt: string | null;
               } | null;
+              group: string | null;
             };
           };
           lines: {
