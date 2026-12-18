@@ -742,6 +742,8 @@ function listExtensions(args: string[], rt: Runtime): void {
             const when = whenEntries.length ? Object.fromEntries(whenEntries) : undefined;
             const input = own(a, 'input');
             const row = own(a, 'row');
+            const timeout = own(a, 'timeout');
+            const reply = own(a, 'reply');
             return {
               name: typeof own(a, 'name') === 'string' ? own(a, 'name') as string : '',
               description: typeof own(a, 'description') === 'string' ? own(a, 'description') as string : '',
@@ -750,6 +752,8 @@ function listExtensions(args: string[], rt: Runtime): void {
               ...(when !== undefined ? { when } : {}),
               ...(typeof row === 'string' ? { row } : {}),
               ...(isObject(input) ? { input } : {}),
+              ...(typeof timeout === 'number' ? { timeout } : {}),
+              ...(isObject(reply) ? { reply } : {}),
             };
           })
         : [];

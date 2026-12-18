@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
 import { SettingSet } from './settings.ts';
+import { Refusal } from './finding.ts';
 
 // The id and the entry names of cedarloom-extension.json, as `cedarloom ext add` checks them.
 export const ExtensionId = z.string().regex(/^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
@@ -66,7 +67,9 @@ const ExtensionView = z.object({
 
 /**
  * An action an extension declares: a button in the view it names, which runs only after the owner confirms it; with a row,
- * the column that keys the rows of its table view, a button on each row; with an input, the JSON Schema of the value it asks.
+ * the column that keys the rows of its table view, a button on each row; with an input, the JSON Schema of the value it asks;
+ * with a timeout, a long-running action that runs as a run the page follows, for up to that many seconds, and with a reply, the
+ * JSON Schema of each reply it takes while it runs.
  * An action for a built-in page slot names the slot instead of a view, and where it has a when, shows only where it matches.
  */
 const ExtensionAction = z.object({
@@ -77,6 +80,8 @@ const ExtensionAction = z.object({
   when: ExtensionWhen.optional(),
   row: z.string().optional(),
   input: JsonValue.optional(),
+  timeout: z.number().int().optional(),
+  reply: JsonValue.optional(),
 });
 
 /**
@@ -237,6 +242,35 @@ export const ExtensionActionRun = z.strictObject({
   input: JsonValue.optional(),
 });
 export type ExtensionActionRun = z.infer<typeof ExtensionActionRun>;
+
+/** A line a long-running action printed while it runs: progress to show, or a question its next reply answers. */
+export const ExtensionRunLine = z.union([
+  z.strictObject({ progress: z.string() }),
+  z.strictObject({ ask: z.string() }),
+]);
+export type ExtensionRunLine = z.infer<typeof ExtensionRunLine>;
+
+/**
+ * A run of a long-running action as the page follows it: its lines so far, whether it waits for a reply, and once it ended
+ * its output as JSON text or why it failed.
+ */
+export const ExtensionRunState = z.strictObject({
+  run: z.string(),
+  lines: z.array(ExtensionRunLine),
+  asking: z.boolean(),
+  ended: z.boolean(),
+  output: z.string().optional(),
+  refusal: Refusal.optional(),
+});
+export type ExtensionRunState = z.infer<typeof ExtensionRunState>;
+
+/** The path of a run of a long-running action. */
+export const ExtensionRunPath = z.strictObject({ run: z.uuid() });
+export type ExtensionRunPath = z.infer<typeof ExtensionRunPath>;
+
+/** The reply to a run's question, which `ext run` checks against the action's reply schema before the action reads it. */
+export const ExtensionRunReply = z.strictObject({ value: JsonValue });
+export type ExtensionRunReply = z.infer<typeof ExtensionRunReply>;
 
 /** The path of an extension's setting. */
 export const ExtensionSettingPath = z.strictObject({ id: ExtensionId, setting: ExtensionName });

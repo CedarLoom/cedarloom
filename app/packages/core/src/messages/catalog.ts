@@ -50,6 +50,8 @@ export const MESSAGE_IDS = [
   'config.feature',
   'config.refused',
   'config.scope',
+  'extension.action-long',
+  'extension.action-short',
   'extension.action-size',
   'extension.action-unknown',
   'extension.ambiguous',
@@ -62,6 +64,8 @@ export const MESSAGE_IDS = [
   'extension.installed',
   'extension.kind',
   'extension.not-installed',
+  'extension.run-not-asking',
+  'extension.run-unknown',
   'extension.setting-unknown',
   'extension.unapproved',
   'extension.unknown',
@@ -155,6 +159,8 @@ export interface MessagePlaceholders {
   'config.feature': 'key';
   'config.refused': 'key' | 'reason';
   'config.scope': 'key' | 'layer' | 'reason' | 'scope';
+  'extension.action-long': 'action' | 'id';
+  'extension.action-short': 'action' | 'id';
   'extension.action-size': 'action' | 'id' | 'max';
   'extension.action-unknown': 'action' | 'id';
   'extension.ambiguous': 'command' | 'id' | 'view';
@@ -167,6 +173,8 @@ export interface MessagePlaceholders {
   'extension.installed': 'id';
   'extension.kind': 'id' | 'kind' | 'view';
   'extension.not-installed': 'id';
+  'extension.run-not-asking': 'run';
+  'extension.run-unknown': 'run';
   'extension.setting-unknown': 'id' | 'setting';
   'extension.unapproved': 'id';
   'extension.unknown': 'id' | 'view';

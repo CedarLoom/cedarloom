@@ -261,6 +261,20 @@
         }
       ]
     ],
+    "extension.action-long": [
+      "Die Aktion ",
+      ["action"],
+      " der Erweiterung ",
+      ["id"],
+      " gibt ein Zeitlimit an und läuft daher als Lauf, dem die Seite folgt, nicht als ein Aufruf."
+    ],
+    "extension.action-short": [
+      "Die Aktion ",
+      ["action"],
+      " der Erweiterung ",
+      ["id"],
+      " gibt kein Zeitlimit an und läuft daher als ein Aufruf, nicht als Lauf."
+    ],
     "extension.action-size": [
       "Zeile und Eingabe der Aktion ",
       ["action"],
@@ -348,6 +362,12 @@
       "Es ist keine Erweiterung ",
       ["id"],
       " installiert. Führen Sie cedarloom ext list aus, um installierte Erweiterungen zu sehen."
+    ],
+    "extension.run-not-asking": ["Der Lauf ", ["run"], " fragt gerade nichts, daher nimmt er keine Antwort an."],
+    "extension.run-unknown": [
+      "Kein Lauf ",
+      ["run"],
+      " einer Erweiterungsaktion ist bekannt: Die App behält nur ihre letzten Läufe und keinen aus der Zeit vor ihrem Start."
     ],
     "extension.setting-unknown": [
       "Keine installierte Erweiterung ",

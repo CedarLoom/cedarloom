@@ -89,6 +89,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -101,6 +103,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -537,6 +541,8 @@
                             "config.feature",
                             "config.refused",
                             "config.scope",
+                            "extension.action-long",
+                            "extension.action-short",
                             "extension.action-size",
                             "extension.action-unknown",
                             "extension.ambiguous",
@@ -549,6 +555,8 @@
                             "extension.installed",
                             "extension.kind",
                             "extension.not-installed",
+                            "extension.run-not-asking",
+                            "extension.run-unknown",
                             "extension.setting-unknown",
                             "extension.unapproved",
                             "extension.unknown",
@@ -671,6 +679,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -683,6 +693,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -797,6 +809,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -809,6 +823,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -983,6 +999,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -995,6 +1013,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -1117,6 +1137,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -1129,6 +1151,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -1246,6 +1270,8 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.action-long",
+              "extension.action-short",
               "extension.action-size",
               "extension.action-unknown",
               "extension.ambiguous",
@@ -1258,6 +1284,8 @@
               "extension.installed",
               "extension.kind",
               "extension.not-installed",
+              "extension.run-not-asking",
+              "extension.run-unknown",
               "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
@@ -1369,6 +1397,8 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.action-long",
+              "extension.action-short",
               "extension.action-size",
               "extension.action-unknown",
               "extension.ambiguous",
@@ -1381,6 +1411,8 @@
               "extension.installed",
               "extension.kind",
               "extension.not-installed",
+              "extension.run-not-asking",
+              "extension.run-unknown",
               "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
@@ -1730,6 +1762,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -1742,6 +1776,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -1903,6 +1939,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -1915,6 +1953,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -2082,6 +2122,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -2094,6 +2136,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -2637,6 +2681,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -2649,6 +2695,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -2803,6 +2851,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -2815,6 +2865,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -4389,6 +4441,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -4401,6 +4455,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -4651,6 +4707,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -4663,6 +4721,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -4901,6 +4961,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -4913,6 +4975,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -5059,6 +5123,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -5071,6 +5137,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -5324,6 +5392,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -5336,6 +5406,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -5747,6 +5819,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -5759,6 +5833,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -6256,7 +6332,9 @@
                     }
                   },
                   "row": { "type": "string" },
-                  "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
+                  "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                  "timeout": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                  "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                 },
                 "required": ["name", "description"]
               }
@@ -6423,6 +6501,169 @@
           "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
         },
         "required": ["confirm"],
+        "additionalProperties": false
+      },
+      "ExtensionRunStateInput": {
+        "type": "object",
+        "properties": {
+          "run": { "type": "string" },
+          "lines": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": { "progress": { "type": "string" } },
+                  "required": ["progress"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": { "ask": { "type": "string" } },
+                  "required": ["ask"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "asking": { "type": "boolean" },
+          "ended": { "type": "boolean" },
+          "output": { "type": "string" },
+          "refusal": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "api.bad-fields",
+                  "api.bad-request",
+                  "api.internal",
+                  "api.not-found",
+                  "apply.backup-failed",
+                  "apply.no-hard-links",
+                  "apply.recovered",
+                  "apply.unsettled",
+                  "apply.write-mismatch",
+                  "artifact.unknown",
+                  "attention.check-failed",
+                  "attention.check-warned",
+                  "attention.choices-critical",
+                  "attention.choices-made",
+                  "attention.clear",
+                  "attention.job-capped",
+                  "attention.job-set-aside",
+                  "attention.owner-step",
+                  "attention.poll-stale",
+                  "attention.pull-needs-owner",
+                  "attention.task-gave-up",
+                  "attention.usage-near",
+                  "attention.verdict",
+                  "attention.watcher-restarted",
+                  "attention.watcher-stopped",
+                  "bench.truncated",
+                  "bench.unreadable",
+                  "change.already-undone",
+                  "change.not-found",
+                  "cli.bad-value",
+                  "cli.flag-conflict",
+                  "cli.internal",
+                  "cli.mismatch",
+                  "cli.missing-argument",
+                  "cli.surplus-argument",
+                  "cli.unknown-flag",
+                  "command.failed",
+                  "command.missing",
+                  "command.partial",
+                  "command.shape",
+                  "command.stopped",
+                  "command.unreadable",
+                  "config.feature",
+                  "config.refused",
+                  "config.scope",
+                  "extension.action-long",
+                  "extension.action-short",
+                  "extension.action-size",
+                  "extension.action-unknown",
+                  "extension.ambiguous",
+                  "extension.catalog-unknown",
+                  "extension.commit-changed",
+                  "extension.confirm-id",
+                  "extension.data",
+                  "extension.id-mismatch",
+                  "extension.id-mismatch-kept",
+                  "extension.installed",
+                  "extension.kind",
+                  "extension.not-installed",
+                  "extension.run-not-asking",
+                  "extension.run-unknown",
+                  "extension.setting-unknown",
+                  "extension.unapproved",
+                  "extension.unknown",
+                  "journal.unreadable",
+                  "node.version-unsupported",
+                  "plan.file-changed",
+                  "plan.folder-denied",
+                  "plan.name-not-portable",
+                  "plan.name-too-long",
+                  "plan.not-text",
+                  "plan.path-nested",
+                  "plan.path-outside-roots",
+                  "plan.path-through-file",
+                  "plan.spelling-clash",
+                  "plan.stale",
+                  "plan.symlink",
+                  "plan.text-mismatch",
+                  "project.clone-unknown",
+                  "project.path-unresolvable",
+                  "recovery.skipped",
+                  "server.listen-failed",
+                  "server.port-in-use",
+                  "session.cookie",
+                  "session.csrf",
+                  "session.host",
+                  "session.origin",
+                  "session.token",
+                  "setting.file",
+                  "setting.size",
+                  "setting.unknown",
+                  "store.locked",
+                  "store.unreadable",
+                  "store.version-unsupported",
+                  "trigger.refused",
+                  "trigger.unknown",
+                  "undo.backup-changed",
+                  "undo.backup-missing",
+                  "undo.file-changed",
+                  "undo.replaced",
+                  "undo.result-kept",
+                  "undo.unsettled"
+                ]
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {
+                  "anyOf": [
+                    { "type": "string" },
+                    { "type": "number" },
+                    { "type": "boolean" },
+                    { "type": "null" },
+                    { "type": "array", "items": { "type": "string" } }
+                  ]
+                }
+              }
+            },
+            "required": ["code", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["run", "lines", "asking", "ended"],
+        "additionalProperties": false
+      },
+      "ExtensionRunReplyInput": {
+        "type": "object",
+        "properties": { "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] } },
+        "required": ["value"],
         "additionalProperties": false
       },
       "ExtensionSettingSetInput": {
@@ -6887,6 +7128,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -6899,6 +7142,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -7335,6 +7580,8 @@
                             "config.feature",
                             "config.refused",
                             "config.scope",
+                            "extension.action-long",
+                            "extension.action-short",
                             "extension.action-size",
                             "extension.action-unknown",
                             "extension.ambiguous",
@@ -7347,6 +7594,8 @@
                             "extension.installed",
                             "extension.kind",
                             "extension.not-installed",
+                            "extension.run-not-asking",
+                            "extension.run-unknown",
                             "extension.setting-unknown",
                             "extension.unapproved",
                             "extension.unknown",
@@ -7469,6 +7718,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -7481,6 +7732,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -7595,6 +7848,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -7607,6 +7862,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -7781,6 +8038,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -7793,6 +8052,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -7915,6 +8176,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -7927,6 +8190,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -8044,6 +8309,8 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.action-long",
+              "extension.action-short",
               "extension.action-size",
               "extension.action-unknown",
               "extension.ambiguous",
@@ -8056,6 +8323,8 @@
               "extension.installed",
               "extension.kind",
               "extension.not-installed",
+              "extension.run-not-asking",
+              "extension.run-unknown",
               "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
@@ -8167,6 +8436,8 @@
               "config.feature",
               "config.refused",
               "config.scope",
+              "extension.action-long",
+              "extension.action-short",
               "extension.action-size",
               "extension.action-unknown",
               "extension.ambiguous",
@@ -8179,6 +8450,8 @@
               "extension.installed",
               "extension.kind",
               "extension.not-installed",
+              "extension.run-not-asking",
+              "extension.run-unknown",
               "extension.setting-unknown",
               "extension.unapproved",
               "extension.unknown",
@@ -8537,6 +8810,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -8549,6 +8824,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -8711,6 +8988,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -8723,6 +9002,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -8890,6 +9171,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -8902,6 +9185,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -9456,6 +9741,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -9468,6 +9755,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -9624,6 +9913,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -9636,6 +9927,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -11293,6 +11586,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -11305,6 +11600,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -11563,6 +11860,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -11575,6 +11874,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -11820,6 +12121,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -11832,6 +12135,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -11979,6 +12284,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -11991,6 +12298,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -12256,6 +12565,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -12268,6 +12579,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -12687,6 +13000,8 @@
                     "config.feature",
                     "config.refused",
                     "config.scope",
+                    "extension.action-long",
+                    "extension.action-short",
                     "extension.action-size",
                     "extension.action-unknown",
                     "extension.ambiguous",
@@ -12699,6 +13014,8 @@
                     "extension.installed",
                     "extension.kind",
                     "extension.not-installed",
+                    "extension.run-not-asking",
+                    "extension.run-unknown",
                     "extension.setting-unknown",
                     "extension.unapproved",
                     "extension.unknown",
@@ -13222,7 +13539,9 @@
                     }
                   },
                   "row": { "type": "string" },
-                  "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
+                  "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                  "timeout": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                  "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                 },
                 "required": ["name", "description"],
                 "additionalProperties": false
@@ -13393,6 +13712,169 @@
           "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
         },
         "required": ["confirm"],
+        "additionalProperties": false
+      },
+      "ExtensionRunState": {
+        "type": "object",
+        "properties": {
+          "run": { "type": "string" },
+          "lines": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": { "progress": { "type": "string" } },
+                  "required": ["progress"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": { "ask": { "type": "string" } },
+                  "required": ["ask"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "asking": { "type": "boolean" },
+          "ended": { "type": "boolean" },
+          "output": { "type": "string" },
+          "refusal": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "api.bad-fields",
+                  "api.bad-request",
+                  "api.internal",
+                  "api.not-found",
+                  "apply.backup-failed",
+                  "apply.no-hard-links",
+                  "apply.recovered",
+                  "apply.unsettled",
+                  "apply.write-mismatch",
+                  "artifact.unknown",
+                  "attention.check-failed",
+                  "attention.check-warned",
+                  "attention.choices-critical",
+                  "attention.choices-made",
+                  "attention.clear",
+                  "attention.job-capped",
+                  "attention.job-set-aside",
+                  "attention.owner-step",
+                  "attention.poll-stale",
+                  "attention.pull-needs-owner",
+                  "attention.task-gave-up",
+                  "attention.usage-near",
+                  "attention.verdict",
+                  "attention.watcher-restarted",
+                  "attention.watcher-stopped",
+                  "bench.truncated",
+                  "bench.unreadable",
+                  "change.already-undone",
+                  "change.not-found",
+                  "cli.bad-value",
+                  "cli.flag-conflict",
+                  "cli.internal",
+                  "cli.mismatch",
+                  "cli.missing-argument",
+                  "cli.surplus-argument",
+                  "cli.unknown-flag",
+                  "command.failed",
+                  "command.missing",
+                  "command.partial",
+                  "command.shape",
+                  "command.stopped",
+                  "command.unreadable",
+                  "config.feature",
+                  "config.refused",
+                  "config.scope",
+                  "extension.action-long",
+                  "extension.action-short",
+                  "extension.action-size",
+                  "extension.action-unknown",
+                  "extension.ambiguous",
+                  "extension.catalog-unknown",
+                  "extension.commit-changed",
+                  "extension.confirm-id",
+                  "extension.data",
+                  "extension.id-mismatch",
+                  "extension.id-mismatch-kept",
+                  "extension.installed",
+                  "extension.kind",
+                  "extension.not-installed",
+                  "extension.run-not-asking",
+                  "extension.run-unknown",
+                  "extension.setting-unknown",
+                  "extension.unapproved",
+                  "extension.unknown",
+                  "journal.unreadable",
+                  "node.version-unsupported",
+                  "plan.file-changed",
+                  "plan.folder-denied",
+                  "plan.name-not-portable",
+                  "plan.name-too-long",
+                  "plan.not-text",
+                  "plan.path-nested",
+                  "plan.path-outside-roots",
+                  "plan.path-through-file",
+                  "plan.spelling-clash",
+                  "plan.stale",
+                  "plan.symlink",
+                  "plan.text-mismatch",
+                  "project.clone-unknown",
+                  "project.path-unresolvable",
+                  "recovery.skipped",
+                  "server.listen-failed",
+                  "server.port-in-use",
+                  "session.cookie",
+                  "session.csrf",
+                  "session.host",
+                  "session.origin",
+                  "session.token",
+                  "setting.file",
+                  "setting.size",
+                  "setting.unknown",
+                  "store.locked",
+                  "store.unreadable",
+                  "store.version-unsupported",
+                  "trigger.refused",
+                  "trigger.unknown",
+                  "undo.backup-changed",
+                  "undo.backup-missing",
+                  "undo.file-changed",
+                  "undo.replaced",
+                  "undo.result-kept",
+                  "undo.unsettled"
+                ]
+              },
+              "params": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": {
+                  "anyOf": [
+                    { "type": "string" },
+                    { "type": "number" },
+                    { "type": "boolean" },
+                    { "type": "null" },
+                    { "type": "array", "items": { "type": "string" } }
+                  ]
+                }
+              }
+            },
+            "required": ["code", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["run", "lines", "asking", "ended"],
+        "additionalProperties": false
+      },
+      "ExtensionRunReply": {
+        "type": "object",
+        "properties": { "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] } },
+        "required": ["value"],
         "additionalProperties": false
       },
       "ExtensionSettingSet": {
@@ -14564,6 +15046,139 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/extensions/{id}/actions/{action}/runs": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionActionRunInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+            "in": "path",
+            "name": "action",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/extension-runs/{run}": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "run",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/extension-runs/{run}/reply": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionRunReplyInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "run",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionRunState" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/extension-runs/{run}/stop": {
+      "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "run",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionRunState" } } }
           },
           "4XX": {
             "description": "Default Response",

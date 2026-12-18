@@ -10,7 +10,8 @@ import type { Machine } from './watcher-api.ts';
 
 const HOST = '127.0.0.1:0';
 const BENCH = '/state/cedarloom/bench.jsonl';
-const FILES = { bench: BENCH, watcher: '/state/cedarloom/watcher' };
+// The machine's files, and no long-running extension action to start.
+const FIXED = { bench: BENCH, watcher: '/state/cedarloom/watcher', spawn: () => null };
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
 const withSession = async (machine: Machine, log: (text: string) => void) => {
@@ -66,7 +67,7 @@ const served = async (
     folders.push(folder);
     return exec;
   };
-  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FILES, read, config, now: () => time, version: '0.9.0' };
+  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FIXED, read, config, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
   const { app, headers } = await withSession({ ...machine, restart }, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => {

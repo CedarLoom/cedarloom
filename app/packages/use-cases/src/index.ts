@@ -21,6 +21,7 @@ export {
   extensionInstallUrl,
   extensionList,
   extensionRemove,
+  extensionRunStart,
   extensionSettingSet,
   extensionUpdate,
   inventory,
@@ -66,7 +67,16 @@ export {
 } from './cedarloom.ts';
 export { changeRoots, rootOf, watchedClone } from './change-roots.ts';
 export { type ArtifactType } from './artifact-type.ts';
-export { type Exec, type ExecBytes, type Executed, execBytesIn, execIn } from './command-runner.ts';
+export {
+  type Exec,
+  type ExecBytes,
+  type Executed,
+  execBytesIn,
+  execIn,
+  type Spawn,
+  spawnIn,
+} from './command-runner.ts';
+export { extensionRuns, type ExtensionRuns } from './extension-run.ts';
 export { readConfigFile } from './config-file.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';
 export { resolvedStoreDir, stateDir, storeDir } from './state-dir.ts';
