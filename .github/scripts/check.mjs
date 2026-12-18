@@ -54,8 +54,8 @@ const GROUPS = {
     // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
-    // The CedarLoom Directory reads brand/capabilities.json at a pinned commit.
-    ['Brand capabilities', [node('--test', '.github/scripts/brand-capabilities.test.mjs')]],
+    // The CedarLoom Directory reads cli/capabilities.json from @cedarloom/cli at a pinned version.
+    ['Capabilities', [node('--test', '.github/scripts/capabilities.test.mjs')]],
     // A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside the orchestration parts (session providers, the Codex agent provider, watcher, assistant skill, worker rules, tests).
     ['Plugin boundary', [node('--test', '.github/scripts/plugin-boundary.test.mjs'), node('.github/scripts/plugin-boundary.mjs')]],
     // release.yml never lets a later push cancel the release job.
@@ -158,4 +158,5 @@ for (const [group, steps] of Object.entries(GROUPS)) {
     }
   }
 }
-process.exit(failed ? 1 : 0);
+// Not process.exit: on a pipe the runner reads slowly, the output past its 64 KiB buffer is still queued, and an exit drops it.
+process.exitCode = failed ? 1 : 0;

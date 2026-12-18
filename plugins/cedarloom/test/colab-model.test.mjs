@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -21,9 +21,12 @@ if (args[2] === 'new' && (process.env.FAKE_NO_GPU || '').split(',').includes(arg
 `;
 const SSH = `#!/usr/bin/env node
 const fs = require('node:fs');
+const path = require('node:path');
 const args = process.argv.slice(2);
 const stdin = args.includes('-N') ? '' : fs.readFileSync(0, 'utf8');
-fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ program: 'ssh', args, stdin }) + '\\n');
+const keyFile = path.join(process.env.XDG_STATE_HOME, 'cedarloom', 'model', 'colab', 'key');
+const keyOnDisk = args.includes('-N') ? { text: fs.readFileSync(keyFile, 'utf8'), mode: fs.statSync(keyFile).mode & 0o777 } : undefined;
+fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ program: 'ssh', args, stdin, keyOnDisk }) + '\\n');
 if (args.includes('-N')) { console.error('bind [127.0.0.1]:18000: Address already in use'); process.exit(255); }
 `;
 
@@ -38,11 +41,17 @@ function fake(more = {}) {
   return { env, folder, calls: () => readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) };
 }
 
-test('without a free GPU no session starts, A100 is tried before H100, and no key is left behind', async () => {
+function assertEmptyKey(folder) {
+  const keyFile = join(folder, 'key');
+  assert.equal(readFileSync(keyFile, 'utf8'), '');
+  assert.equal(statSync(keyFile).mode & 0o777, 0o600);
+}
+
+test('without a free GPU no session starts, A100 is tried before H100, and the key file is left empty', async () => {
   const f = fake({ FAKE_NO_GPU: 'A100,H100' });
   await assert.rejects(up('Qwen/Qwen3.8-27B-FP8', f.env), /no session started \(A100: .*HTTP 503; H100: .*HTTP 503\)/);
   assert.deepEqual(f.calls().filter((c) => c.args[2] === 'new').map((c) => c.args.at(-1)), ['A100', 'H100']);
-  assert.equal(existsSync(join(f.folder, 'key')), false);
+  assertEmptyKey(f.folder);
   assert.equal(existsSync(join(f.folder, 'ssh')), false);
 });
 
@@ -56,9 +65,29 @@ test('a start that fails after the session began stops the session, and the key 
   assert.equal(calls.some((c) => c.args.some((a) => a.includes(key)) || (c.program === 'colab' && c.stdin.includes(key))), false);
   assert.match(calls.find((c) => c.args[2] === 'exec').stdin, /VLLM_API_KEY=open\('\/root\/\.cedarloom-vllm-key'\)/);
   assert.deepEqual(calls.filter((c) => c.program === 'colab').map((c) => c.args.slice(2, 4)), [['sessions'], ['new', '-s'], ['install', '-s'], ['exec', '-s'], ['stop', '-s']]);
-  assert.equal(existsSync(join(f.folder, 'key')), false);
+  assertEmptyKey(f.folder);
   assert.equal(existsSync(join(f.folder, 'server.json')), false);
   assert.deepEqual(await down(f.env), { stopped: null });
+  assertEmptyKey(f.folder);
+});
+
+test('down creates an empty mode-600 key file and up rotates and tightens it on each start', async () => {
+  const f = fake();
+  assert.deepEqual(await down(f.env), { stopped: null });
+  assertEmptyKey(f.folder);
+  const keyFile = join(f.folder, 'key');
+  writeFileSync(keyFile, 'stale\n', { mode: 0o644 });
+  chmodSync(keyFile, 0o644);
+  await assert.rejects(up('Qwen/Qwen3.8-27B-FP8', f.env), /the tunnel ended/);
+  await assert.rejects(up('Qwen/Qwen3.8-27B-FP8', f.env), /the tunnel ended/);
+  const tunnels = f.calls().filter((c) => c.program === 'ssh' && c.args.includes('-N')).map((c) => c.keyOnDisk);
+  const writes = f.calls().filter((c) => c.program === 'ssh' && c.args.at(-1) === 'umask 077 && cat > /root/.cedarloom-vllm-key').map((c) => c.stdin);
+  assert.equal(tunnels.length, 2);
+  assert.deepEqual(tunnels.map((k) => k.text), writes);
+  assert.deepEqual(tunnels.map((k) => k.mode), [0o600, 0o600]);
+  assert.notEqual(tunnels[0].text, 'stale\n');
+  assert.notEqual(tunnels[0].text, tunnels[1].text);
+  assertEmptyKey(f.folder);
 });
 
 test('a down while up is starting the session ends that start, which stops the session it began', async () => {
