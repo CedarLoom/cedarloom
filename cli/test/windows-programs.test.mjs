@@ -71,13 +71,14 @@ test('windows programs: on Windows, cedarloom update finds npm.cmd on PATH and r
   assert.match(out.stdout.trim(), /^\d+\.\d+\.\d+/);
 });
 
-test('windows programs: on Windows, a .cmd program past its time limit ends with the program it started', windows, async (t) => {
+test('windows programs: on Windows, a .cmd program past its time limit ends with the program it started', windows, (t) => {
   const bin = folder(t, 'cl-cmd-limit-');
-  const marker = join(bin, 'finished');
-  // The .cmd starts Node.js, which writes the marker after 4 s unless the tree ends at the 1 s limit.
-  writeFileSync(join(bin, 'slow.cmd'), `@"${process.execPath}" -e "setTimeout(() => require('fs').writeFileSync(process.argv[1], ''), 4000)" "${marker}"\r\n`);
-  const out = run(join(bin, 'slow.cmd'), [], { timeout: 1000 });
+  const started = join(bin, 'started');
+  const finished = join(bin, 'finished');
+  // The .cmd starts Node.js, which writes one file at once and the other after 10 s unless the tree ends at the 3 s limit.
+  writeFileSync(join(bin, 'slow.cmd'), `@"${process.execPath}" -e "const fs = require('fs'); fs.writeFileSync(process.argv[1], ''); setTimeout(() => fs.writeFileSync(process.argv[2], ''), 10000)" "${started}" "${finished}"\r\n`);
+  const out = run(join(bin, 'slow.cmd'), [], { timeout: 3000 });
   assert.equal(out.status, 124, out.stderr);
-  await new Promise((done) => setTimeout(done, 6000));
-  assert.equal(existsSync(marker), false);
+  // run returns only when every holder of the program's output has ended, so a Node.js left running would have written the file by now.
+  assert.deepEqual([existsSync(started), existsSync(finished)], [true, false]);
 });
