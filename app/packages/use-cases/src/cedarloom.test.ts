@@ -994,6 +994,7 @@ const quiet = {
   medianHours: { claimToPr: 0, prToOwner: 0, ownerToMerge: 0, claimToMerge: 0 },
   ownerTouchesPerMerge: 0,
   reverts: 0,
+  fixedAfterRate: 0,
   addressedRate: {},
   runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
 };
@@ -1006,6 +1007,7 @@ const merging = {
   medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
   ownerTouchesPerMerge: 2,
   reverts: 1,
+  fixedAfterRate: 0.5,
   addressedRate: { 'review-bot[bot]': { threads: 4, addressed: 3, rate: 0.75 } },
   runs: { tasks: 1, jobs: 1, tokensUnread: 0, withOwner: 1 },
 };
@@ -1044,18 +1046,20 @@ const flowOf = (
 };
 
 describe('the flow of cedarloom measures and tasks', () => {
-  it('flow tiles: the four median hours and the owner touches per merged change', async () => {
+  it('flow tiles: the four median hours, the owner touches and the fixed-after rate per merged change', async () => {
     const read = await flowOf();
-    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge]).toEqual([
+    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge, read.value.fixedAfterRate]).toEqual([
       { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
       2,
+      0.5,
     ]);
   });
 
   it('flow tiles: none for a measure without a merged change it rests on, where cedarloom prints 0', async () => {
     const read = await flowOf(JSON.stringify(dayOf(BOUNDS[0] ?? '', BOUNDS[8] ?? '')));
-    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge]).toEqual([
+    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge, read.value.fixedAfterRate]).toEqual([
       { claimToPr: null, prToOwner: null, ownerToMerge: null, claimToMerge: null },
+      null,
       null,
     ]);
   });

@@ -60,7 +60,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # The runner's Node.js runs the script, which needs no install: no setup-node and its cache in a job that writes to the repository.
+      # Node.js at the repository's version, with no package manager cache: the job writes to the repository.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+          package-manager-cache: false
       - name: Derive the contract version on the release pull request
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}

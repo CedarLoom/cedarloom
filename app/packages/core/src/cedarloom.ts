@@ -595,6 +595,8 @@ export const Measures = z.object({
   ownerTouchesPerMerge: z.number(),
   // The merged changes a commit reverted.
   reverts: z.int(),
+  // The share of the merged changes whose files a later commit changed within 14 days of the merge.
+  fixedAfterRate: z.number(),
   // Per review bot login, its threads on the merged changes and how many a later commit of the pull request addressed.
   addressedRate: z.record(z.string(), z.object({ threads: z.int(), addressed: z.int(), rate: z.number() })),
   // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.
@@ -648,7 +650,7 @@ const FlowWaits = z.strictObject({
 
 /**
  * The flow of a window: the median hours and owner touches per merged change, each null without a change it rests on,
- * the held starts by the class of their reason, per UTC day the pull requests opened and merged, the merged changes a
+ * the share of them a later change fixed, the held starts by the class of their reason, per UTC day the pull requests opened and merged, the merged changes a
  * commit reverted and the jobs that ended, by kind, and, where `cedarloom tasks --json` carries `waits`, hours by cause
  * and the five longest waits.
  */
@@ -660,6 +662,8 @@ export const Flow = z.strictObject({
     claimToMerge: z.number().nullable(),
   }),
   ownerTouchesPerMerge: z.number().nullable(),
+  // The share of the merged changes a later commit changed a file of within 14 days, null without a merged change.
+  fixedAfterRate: z.number().nullable(),
   heldByReason: z.record(z.string(), z.int()),
   // Each review bot with threads on the merged changes: how many, and the share a later commit addressed.
   bots: z.array(z.strictObject({ bot: z.string(), threads: z.int(), rate: z.number() })),

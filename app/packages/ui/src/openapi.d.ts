@@ -6707,6 +6707,7 @@ export interface components {
         claimToMerge: number | null;
       };
       ownerTouchesPerMerge: number | null;
+      fixedAfterRate: number | null;
       heldByReason: {
         [key: string]: number;
       };
@@ -10478,6 +10479,7 @@ export interface components {
         claimToMerge: number | null;
       };
       ownerTouchesPerMerge: number | null;
+      fixedAfterRate: number | null;
       heldByReason: {
         [key: string]: number;
       };

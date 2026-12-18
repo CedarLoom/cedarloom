@@ -3859,6 +3859,7 @@
             "additionalProperties": false
           },
           "ownerTouchesPerMerge": { "type": ["number", "null"] },
+          "fixedAfterRate": { "type": ["number", "null"] },
           "heldByReason": {
             "type": "object",
             "propertyNames": { "type": "string" },
@@ -3998,7 +3999,7 @@
             }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "bots", "days", "repos"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "fixedAfterRate", "heldByReason", "bots", "days", "repos"],
         "additionalProperties": false
       },
       "RubricScoresInput": {
@@ -10743,6 +10744,7 @@
             "additionalProperties": false
           },
           "ownerTouchesPerMerge": { "type": ["number", "null"] },
+          "fixedAfterRate": { "type": ["number", "null"] },
           "heldByReason": {
             "type": "object",
             "propertyNames": { "type": "string" },
@@ -10882,7 +10884,7 @@
             }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "bots", "days", "repos"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "fixedAfterRate", "heldByReason", "bots", "days", "repos"],
         "additionalProperties": false
       },
       "RubricScores": {

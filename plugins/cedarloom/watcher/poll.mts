@@ -25,7 +25,7 @@ import { claimRun, gateDecision, ownerGate, takeMoved, unsandboxed } from './run
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
-import { botThreads, closing, fold, read as readTasks, REVERT_DAYS, reverts, type BotThread, type Event } from './tasks.mts';
+import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, type BotThread, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
 import { ALERTS, branchKey, noTried, noTriesOf, restarted, restartsOf, type Build, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
@@ -1115,7 +1115,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
   else if (issuesDue) try { pollPlans(repo, cfg); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
-  if (issuesDue) try { pollReverts(repo, clone, base); } catch (e) { note(poll, `${repo} reverts`, message(e), 'warn'); }
+  if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
   // Scheduled runs, on each poll that read the config.
   if (configRead) {
     try { pollSchedules(repo, clone, base, defaultHead?.oid, history, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e), 'error'); }
@@ -1137,17 +1137,22 @@ function pollPlans(repo: string, cfg: Config) {
   }
 }
 // The reverted events (tasks.mts reverts) of repo's tasks merged in the last REVERT_DAYS days that tasks.jsonl does not mark reverted yet,
-// appended: the default branch base is fetched into the clone and its commits since the oldest such merge read, only while one waits.
-function pollReverts(repo: string, clone: () => string, base: string) {
+// and the fixed-after events (tasks.mts fixesAfter) of those merged in the last FIX_DAYS days it does not mark fixed yet, appended: the
+// default branch base is fetched into the clone and its commits since the oldest such merge read, only while one waits.
+function pollAfterMerge(repo: string, clone: () => string, base: string) {
   if (!BRANCH.test(base)) return;
-  const since = new Date(Date.now() - REVERT_DAYS * 24 * HOUR).toISOString();
   const events = readTasks(TASKS).filter((e) => e.repo.toLowerCase() === repo.toLowerCase());
-  const marked = new Set(events.flatMap((e) => (e.event === 'reverted' ? [e.merge] : [])));
-  const merged = events.filter((e): e is Extract<Event, { event: 'closed' }> & { mergeCommit: string } => e.event === 'closed' && e.state === 'merged' && typeof e.mergeCommit === 'string' && e.at >= since && !marked.has(e.mergeCommit));
-  if (!merged.length) return;
+  const waiting = (event: 'reverted' | 'fixed-after', days: number) => {
+    const since = new Date(Date.now() - days * 24 * HOUR).toISOString();
+    const marked = new Set(events.flatMap((e) => (e.event === event ? [e.merge] : [])));
+    return events.filter((e): e is Extract<Event, { event: 'closed' }> & { mergeCommit: string } => e.event === 'closed' && e.state === 'merged' && typeof e.mergeCommit === 'string' && e.at >= since && !marked.has(e.mergeCommit));
+  };
+  const merged = waiting('reverted', REVERT_DAYS);
+  const unfixed = waiting('fixed-after', FIX_DAYS);
+  if (!merged.length && !unfixed.length) return;
   const git = hookFreeGit(clone());
   git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
-  const oldest = merged.map((e) => e.at).sort()[0]!;
+  const oldest = [...merged, ...unfixed].map((e) => e.at).sort()[0]!;
   const commits = git('log', '-z', '--format=%H%x1f%cI%x1f%s%x1f%b', `--since=${oldest}`, `refs/remotes/origin/${base}`).split('\0').filter(Boolean).map((c) => {
     const [oid = '', at = '', subject = '', body = ''] = c.split('\x1f');
     return { oid: oid.trim(), at, subject, body };
@@ -1157,6 +1162,20 @@ function pollReverts(repo: string, clone: () => string, base: string) {
   for (const e of reverts(merged.map((closed) => ({ closed, subject: subject(closed.mergeCommit) })), commits)) {
     record(e, `${repo}#${e.pr}`);
     log(`${repo}#${e.pr}: reverted by ${e.commit.slice(0, 7)}`);
+  }
+  if (!unfixed.length) return;
+  // Each first-parent commit with the files it changed against its first parent, newest first; a day before the oldest merge, as a squash
+  // merge's commit time may come a little before GitHub's merge time. Without -z git quotes a file name holding a control character, so
+  // no name can hold the record mark or a line break; the quotes go, so a lockfile's name still ends its path. A rename lists both names.
+  const from = new Date(Date.parse(oldest) - 24 * HOUR).toISOString();
+  const changed = git('log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--name-only', '--format=%x1e%H%x1f%cI', `--since=${from}`, `refs/remotes/origin/${base}`).split('\x1e').filter(Boolean).map((c) => {
+    const [head = '', ...files] = c.split('\n');
+    const [oid = '', at = ''] = head.split('\x1f');
+    return { oid, at, files: files.filter(Boolean).map((f) => (f.startsWith('"') ? f.slice(1, -1) : f)) };
+  });
+  for (const e of fixesAfter(unfixed, changed)) {
+    record(e, `${repo}#${e.pr}`);
+    log(`${repo}#${e.pr}: changed again within ${FIX_DAYS} days of its merge by ${e.commit.slice(0, 7)}`);
   }
 }
 // The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and

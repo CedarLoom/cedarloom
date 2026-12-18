@@ -149,6 +149,7 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
     ciRunsPerMerge: eachMerge((t) => t.counts.ciRed + t.counts.ciGreen),
     reverts: reverted.length,
     revertRate: merged.length ? round(reverted.length / merged.length, 3) : 0,
+    fixedAfterRate: merged.length ? round(merged.filter((t) => t.fixedAfter !== null).length / merged.length, 3) : 0,
     revertsByAgent: tally((t) => builder(t)?.agent ?? 'unknown'),
     revertsByModel: tally((t) => builder(t)?.model ?? 'unknown'),
     addressedRate,

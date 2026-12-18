@@ -73,6 +73,7 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     ciRunsPerMerge: 0,
     reverts: 0,
     revertRate: 0,
+    fixedAfterRate: 0,
     revertsByAgent: {},
     revertsByModel: {},
     addressedRate: {},
@@ -91,6 +92,13 @@ test('kaizen: reverted merge counts within 14 days of the merge, and one reverte
   const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), ...build(3, 'claude', 'opus'), ...build(4, 'claude', 'opus'),
     revert(1, '2026-11-15T12:00:00.000Z'), revert(2, '2026-11-15T12:00:01.000Z')]);
   assert.deepEqual([out.merges, out.reverts, out.revertRate], [4, 1, 0.25]);
+});
+
+test('kaizen: fixedAfterRate: the merged tasks a later change fixed within 14 days, over the merges', () => {
+  const fixed = (issue, at) => ({ ...revert(issue, at), event: 'fixed-after' });
+  const out = measures([...build(1, 'claude', 'opus'), ...build(2, 'claude', 'opus'), ...build(3, 'claude', 'opus'), ...build(4, 'claude', 'opus'),
+    fixed(1, '2026-11-15T12:00:00.000Z'), fixed(2, '2026-11-15T12:00:01.000Z'), fixed(3, '2026-11-02T00:00:00.000Z')]);
+  assert.deepEqual([out.merges, out.reverts, out.fixedAfterRate], [4, 0, 0.5]);
 });
 
 test('kaizen: reverts by agent and model of the worker that built the reverted change, not of an earlier attempt', () => {
@@ -180,6 +188,7 @@ test('kaizen: an empty window prints zeros, no null', () => {
     ciRunsPerMerge: 0,
     reverts: 0,
     revertRate: 0,
+    fixedAfterRate: 0,
     revertsByAgent: {},
     revertsByModel: {},
     addressedRate: {},

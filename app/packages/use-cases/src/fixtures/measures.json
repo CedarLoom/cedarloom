@@ -19,6 +19,7 @@
   "reverts": 0,
   "addressedRate": { "review-bot[bot]": { "threads": 4, "addressed": 3, "rate": 0.75 } },
   "revertRate": 0,
+  "fixedAfterRate": 0.5,
   "runs": {
     "tasks": 2,
     "jobs": 3,

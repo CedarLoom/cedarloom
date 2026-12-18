@@ -140,6 +140,9 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "fixedAfterRate": {
+            "type": "number"
+          },
           "addressedRate": {
             "type": "object",
             "propertyNames": {
@@ -211,6 +214,7 @@
           "medianHours",
           "ownerTouchesPerMerge",
           "reverts",
+          "fixedAfterRate",
           "addressedRate",
           "runs",
           "window"
