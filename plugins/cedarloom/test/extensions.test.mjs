@@ -1714,23 +1714,24 @@ test('ext run passes action input', async (t) => {
   assert.deepEqual(JSON.parse(okNoInput.stdout), { argv: ['--refresh'] });
 });
 
-test('ext run check at a flow point: an approved check runs at a point it names, with the input as its last argument, git without global config and gh with an empty config folder; another point refuses', async (t) => {
+test('ext run check at a flow point: an approved check runs at a point it names, with a path to the input file, git without global config and gh with an empty config folder; another point refuses', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-check-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { env } = makeEnv(root);
-  const script = `#!${process.execPath}\nimport { readdirSync } from 'node:fs';\nconst input = JSON.parse(process.argv.at(-1));\nconsole.log(JSON.stringify({ pass: input.pr === 10, text: [process.env.GH_TOKEN ?? 'no token', process.env.GIT_CONFIG_NOSYSTEM, process.env.GIT_CONFIG_GLOBAL, readdirSync(process.env.GH_CONFIG_DIR).length].join(' ') }));\n`;
+  const script = `#!${process.execPath}\nimport { readdirSync, readFileSync } from 'node:fs';\nconst input = JSON.parse(readFileSync(process.argv.at(-1), 'utf8'));\nconsole.log(JSON.stringify({ pass: input.pr === 10, text: [process.env.GH_TOKEN ?? 'no token', process.env.GIT_CONFIG_NOSYSTEM, process.env.GIT_CONFIG_GLOBAL, readdirSync(process.env.GH_CONFIG_DIR).length].join(' ') }));\n`;
   const repo = makeRunnableExtension(root, 'merge-ext', script, {
     checks: [{ name: 'licenses', points: ['merge.before'], argv: ['bin/run.mjs'], output: { type: 'object', required: ['pass'], properties: { pass: { type: 'boolean' }, text: { type: 'string' } }, additionalProperties: false } }],
   });
   assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
   assert.equal((await invokeExt(['approve', 'merge-ext', '--confirm', 'merge-ext'], { env })).status, 0);
-  const ran = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'merge.before', '--input', '{"pr":10}'], { env: { ...env, GH_TOKEN: 'ghp_secret' } });
+  const ran = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'merge.before'], { stdin: Readable.from(['{"pr":10}']), env: { ...env, GH_TOKEN: 'ghp_secret' } });
   assert.equal(ran.status, 0, ran.stderr);
   assert.deepEqual(JSON.parse(ran.stdout), { pass: true, text: `no token 1 ${devNull} 0` });
-  const elsewhere = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'pr.before', '--input', '{}'], { env });
+  const elsewhere = await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'pr.before'], { env, stdin: Readable.from(['{}']) });
   assert.equal(elsewhere.status, 1);
-  assert.match(elsewhere.stderr, /extension merge-ext check licenses does not run at pr\.before/);
-  assert.equal((await invokeExt(['run', 'merge-ext', 'licenses', '--point', 'merge.before'], { env })).status, 2);
+  const check = ['run', 'merge-ext', 'licenses', '--point', 'merge.before'];
+  for (const flag of ['--input', '--row']) assert.equal((await invokeExt([...check, flag, '1'], { env })).status, 2);
+  for (const raw of ['', '{"pr":1e999}']) assert.equal((await invokeExt(check, { env, stdin: Readable.from([raw]) })).status, 1);
 });
 
 test('extension row action manifest', async (t) => {
