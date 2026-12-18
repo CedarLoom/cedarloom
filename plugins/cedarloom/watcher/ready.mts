@@ -1,7 +1,7 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
 import { RISKS, type Risk } from '../core/flow.mts';
-import type { Post } from '../providers/issues/contract.mts';
+import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/issues/contract.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { byAgent } from './thread.mjs';
 import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
@@ -123,6 +123,13 @@ function branchOf(stem: string, title: string, labels: string[]): string {
   const slug = slugOf(title).slice(0, 50).replace(/-+$/, '');
   return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${stem}-${slug || 'issue'}`;
 }
+
+// The trust rule for an outside tracker's text, from trust(account) for one account: its creator and every account that edited it (a post
+// with no editors listed counts as edited by an unknown one) each count, and an owner or admin there is no owner of this repository.
+export const outsideTrust = (trust: (account: { author: string | null; association: string }) => boolean) => {
+  const alone = (account: Editor) => trust({ ...account, association: 'NONE' });
+  return (post: Post & { editors?: Editor[] }) => alone(post) && (post.editors ?? [UNKNOWN_EDITOR]).every(alone);
+};
 
 // An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
 // The caller checks the body's author first.
