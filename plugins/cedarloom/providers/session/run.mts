@@ -10,7 +10,7 @@ import { escapeLines, runExtensionProvider, safeJson } from '../../extensions/ru
 import { escaped } from '../../watcher/policy.mjs';
 
 // The providers that ship in this folder, each as <name>.mts.
-export const PROVIDERS = ['plain', 'terminal', 'orca', 'colab'];
+export const PROVIDERS = ['plain', 'terminal', 'orca'];
 
 // The capability flags a session provider's `capabilities --agent <agent>` prints, each true or false.
 export const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link', 'account'] as const;

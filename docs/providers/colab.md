@@ -3,7 +3,6 @@
 CedarLoom ships two experimental Colab providers ([decision 0009](../decisions/0009-providers-by-capability.md)):
 
 - The `colab` **batch** provider (`plugins/cedarloom/providers/batch/contract.mts`) runs a list of prompts as one vLLM batch on a Google Colab GPU session and brings back only the answers file. The rubric judge ([Rubric scores](../monitor.md#rubric-scores)) uses it to grade a whole scoring pass in one session instead of one hosted model call per prompt.
-- The `colab` **session** provider (`plugins/cedarloom/providers/session/colab.mts`, [Session providers](session.md)) runs a whole routine worker job inside one Colab GPU session (A100, else H100): vLLM serves `Qwen/Qwen3.8-27B-FP8` on `127.0.0.1` inside the VM only, OpenCode runs the brief against that local server with zero GitHub credentials, and the host downloads a git bundle from the VM and pushes the branch and opens or updates the pull request from the host.
 - The `colab` **model server** (`plugins/cedarloom/providers/model/colab.mts`) serves one open model from a Colab GPU session to this machine, and OpenCode runs it here as `colab/<Hugging Face repo id>` ([Model server](#model-server)).
 
 ## Model server
@@ -37,40 +36,9 @@ OpenCode reaches the server as its `colab` provider. Add it to `~/.config/openco
 
 `opencode models colab` then lists the model. `opencode run --model colab/Qwen/Qwen3.8-27B-FP8` runs it while the server is up.
 
-## Session provider (`session: "colab"`)
-
-Set `session: "colab"` (in JSON: `"session": "colab"`) in your user config, with a GitHub App credential under `workers.tokens.github`:
-
-```json
-{
-  "session": "colab",
-  "workers": {
-    "tokens": {
-      "github": {
-        "app": {
-          "client": "Iv1.0123456789abcdef",
-          "key": { "file": "/path/to/github-app.pem" }
-        }
-      }
-    }
-  }
-}
-```
-
-Keep the key outside `~/.config/cedarloom`, the state folder and the watched clones, as in `~/.local/share/cedarloom-secrets`. The watcher reads it there to learn the App's bot login, and refuses a key in a folder a worker could write ([A GitHub App](sandbox.md#a-github-app)).
-
-### What a Colab session job does
-
-1. `start` validates the brief, target GitHub repository, `colab` CLI, and GitHub App config, then starts a detached runner and returns immediately.
-2. The runner starts one session (`colab new --gpu A100`, else `H100`) under a unique name (`cedarloom-job-<random>`).
-3. **Clone step (host-side read-only token, zero tokens on the VM):** mints a fresh single-repository GitHub App installation token (`contents: read`, expires within an hour) on the host, clones and checks out the branch (and `--merge` if given) into a temporary host repository using `GIT_CONFIG_COUNT` (never on `argv`), uploads a git bundle to `/content/cedarloom-in.bundle`, and unpacks `/content/repo` on the VM with zero GitHub credentials. Neither read nor write tokens ever enter the Colab VM or local `colab-cli` history.
-4. **Agent step (no GitHub token):** refuses repositories or VM paths containing `.opencode`, `opencode.json` or `opencode.jsonc`, installs `vllm>=0.19.0`, enforces the pinned `opencode-ai` version (installing it into an isolated prefix if absent or mismatched), starts `vllm serve` bound strictly to `127.0.0.1:8000` with a random per-session API key and `--tool-call-parser qwen3_coder --reasoning-parser qwen3`, and runs OpenCode with isolated `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME` pointing only at `http://127.0.0.1:8000/v1`. Once the agent step starts, `run.log`, `vllm.log` and `.cedarloom/result.json` are downloaded on a best-effort basis in `finally` (an install failure before the agent step starts or a download failure may leave no local artifact).
-5. **Bundle and host push step (write token never enters the VM):** after OpenCode exits, a zero-token VM step validates `.cedarloom/result.json` and writes a `git bundle` when commits exist ahead of base with no `question`, `reason` or `done`. The host validates the downloaded `.cedarloom/result.json`, downloads the bundle, mints a fresh single-repository write token (`contents: write`, `pull_requests: write`), pushes `refs/heads/<branch>` from a temporary host bare repository, opens or reuses the pull request via the GitHub REST API, and records `pr` in `.cedarloom/result.json`.
-6. By default, `stop` and every end of a job, failed or not, run `colab stop -s <session>` so units stop burning immediately. A successful job started with `--keep-session` leaves its named session running for reuse until stopped; if `colab stop` fails, `status`, `stop` and `cleanup` report the failure so you can stop the session by hand with `colab sessions` and `colab stop -s <name or endpoint>` (see [What a batch does](#what-a-batch-does)).
-
 ### Routine routing in the watcher
 
-To send routine jobs to Colab first while falling back to your other routine models whenever `colab new` fails, no GPU is free, or the one Colab session is already busy, list the Colab model first under `models.build.routine`:
+To send routine jobs to the model server, list its model first under `models.build.routine`, with the models that take a job while it cannot:
 
 ```json
 {
@@ -79,16 +47,19 @@ To send routine jobs to Colab first while falling back to your other routine mod
       "routine": [
         { "agent": "opencode", "model": "colab/Qwen/Qwen3.8-27B-FP8" },
         { "agent": "claude", "model": "sonnet", "effort": "medium" }
-      ],
-      "elevated": [{ "agent": "claude", "model": "opus", "effort": "high" }],
-      "critical": [{ "agent": "claude", "model": "opus", "effort": "high" }]
+      ]
     }
   }
 }
 ```
 
-- One Colab session (`cedarloom-colab-routine`) serves routine jobs in turn and stays warm while another routine job runs or waits; it stops on the first poll with no routine job running or waiting.
-- Elevated and critical jobs never start on Colab, even if `session: "colab"` is set.
+The other levels keep their models: a per-level map replaces only the levels it names. Unlisted, Colab takes no job.
+
+- A routine job planned for Colab starts the server where it is down and waits while it starts. It then runs as a local OpenCode worker through your `session` provider, in a worktree on this machine, and commits and pushes as any worker does.
+- A start that fails, as when Colab has no A100 or H100 free (it answers within minutes), sends routine jobs to the level's next models for 30 minutes.
+- One routine job uses the server at a time; another meanwhile takes the level's next model. The server stops on the first poll with no routine job running on it or waiting for it, and at `cedarloom stop`.
+- Elevated and critical work, fixes of a red default branch, retries, judges and continued workers never run on Colab.
+- The watcher needs `colab`, `ssh` and `ssh-keygen` on its `PATH`, and OpenCode's `colab` provider as above.
 
 ## What a batch does
 
@@ -126,4 +97,4 @@ Google publishes no compute-unit rate per accelerator. `colab usage` prints the 
 
 ## Colab's terms
 
-The [Colab FAQ](https://research.google.com/colaboratory/faq.html#disallowed-activities) disallows, on every runtime, web service offerings not related to interactive compute and connecting to remote proxies. A batch runs your own job through the Colab CLI, starts no server that anything outside the VM reaches, uses no proxy, and ends with its session. The FAQ restricts running without a notebook UI only for runtimes without a positive compute-unit balance, so keep one.
+The [Colab FAQ](https://research.google.com/colaboratory/faq.html#disallowed-activities) disallows, on every runtime, web service offerings not related to interactive compute and connecting to remote proxies. A batch runs your own job through the Colab CLI, starts no server that anything outside the VM reaches, uses no proxy, and ends with its session. The FAQ restricts running without a notebook UI only for runtimes without a positive compute-unit balance, so keep one. The model server reaches vLLM only through the Colab CLI's own SSH bridge, from this machine, for your own workers; whether an unattended watcher may use it is your call under these terms.
