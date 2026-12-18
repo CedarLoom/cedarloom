@@ -49,7 +49,7 @@ import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { flowEnded, openBlockers } from './issues.mts';
-import { advanceFlowRuns, flowStepEnded, openFlowRuns, queueFlowSteps, stopFlowRun } from './flow-runner.mts';
+import { advanceFlowRuns, endFlowRun, flowStepEnded, openFlowRuns, queueFlowSteps, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
@@ -654,7 +654,8 @@ export function cycle(memory: Memory) {
       // For list, which asked alone misses: a scheduled run waits without a question posted. Before the gh calls below,
       // which may fail; jobs.json is written after the loop.
       if (s.status === 'running' || s.status === 'needs-you') delete job.ended;
-      polledStatus(job, s.status, now);
+      // A flow run's step worker the watcher stopped to wait for the owner (its question, its usage cap) keeps that wait until it continues.
+      if (!(job.flow && (job.asked || job.capped !== undefined))) polledStatus(job, s.status, now);
       // A worker that waits for its answer past the wait limit is set aside; the follow-up a reply starts continues it (cappedRun).
       if (s.status === 'needs-you' && job.asked && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) {
         setAside(job, jobs, cfg.caps.waits);
@@ -730,6 +731,50 @@ export function cycle(memory: Memory) {
           log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} continues under its new cap, ${labelsOf(job.repo).needsHuman} off`);
         }
         continue;
+      }
+      // A flow run's step outside parallel branches and fanOut targets, on an issue, ends as a build worker without a pull request does: its
+      // question goes to the issue with needs-human, and the step's worker, stopped, holds its run until a reply continues it
+      // (queueFlowSteps) or the wait limit sets it aside; a default ownerAsk allows is posted and the step goes on; a done commit closes
+      // the issue at bypass, else goes to the owner, and ends the run.
+      if (job.flow && job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime) {
+        const n = job.issue, run = job.flow.run;
+        if (job.asked) {
+          if (!job.waitedOut && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) setAside(job, jobs, cfg.caps.waits);
+          if (job.waitedOut) aside.set(live(job), job);
+          else running.add(live(job));
+          continue;
+        }
+        const { question, taken } = workerEnd(s, false, () => askOf(job.repo));
+        if (question) {
+          if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
+          // The question first, then the label: replies read the question back from the issue.
+          trackerOf(job.repo).comment(job.repo, n, agentPost(questionComment(question)));
+          ownerLabel(job.repo, n, `${what} ${job.job} of flow run ${run} asked a question`);
+          ended(job, 'question', s);
+          job.asked = true;
+          wait(job, 'owner', now);
+          writeJobs(jobs);
+          running.add(live(job));
+          log(`${job.repo}#${n}: ${what} ${job.job} of flow run ${run} asked a question, labelled ${labelsOf(job.repo).needsHuman}`);
+          continue;
+        }
+        if (taken) defaulted({ repo: job.repo, n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(defaultComment(taken.text, taken.ask))));
+        const done = s.status === 'done' ? s.result?.done : undefined;
+        if (typeof done === 'string') {
+          const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
+          const closed = sha === null ? null : closeDone({ ...job, ready: labelsOf(job.repo).ready }, sha, appBot);
+          if (closed === undefined) {
+            note(memory, `${job.repo}#${n}`, `${what} ${job.job} reports its issue done, by a bot, and the GitHub App bot login was not read this poll: it waits for the next poll`);
+            continue;
+          }
+          flowStepEnded(job as Job & { flow: NonNullable<Job['flow']> }, s, { ended: flowEnded });
+          ended(job, closed === null ? 'question' : 'closed', s);
+          job.handled = true;
+          writeJobs(jobs);
+          endFlowRun(run, closed === null ? 'escalated' : 'done', closed ?? `its step's worker reports every done check passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`, { ended: flowEnded });
+          log(`${job.repo}#${n}: ${what} ${job.job} reports its issue done: ${closed ?? `flow run ${run} ended escalated, to the owner`}`);
+          continue;
+        }
       }
       if (job.flow) {
         // Nobody answers a flow run's step: one that waits is stopped. Its end goes to its flow run, then its ended event with its usage to

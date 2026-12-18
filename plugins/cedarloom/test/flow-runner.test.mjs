@@ -14,7 +14,7 @@ process.env.XDG_CONFIG_HOME = join(root, 'config');
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
 // gh knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
-// comments gh.json sets, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
+// comments gh.json sets, gives the default branch with a cedarloom.json of the ownerAsk gh.json sets, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
 // the body it opened with to pr-body.md, and gives its checks.
 const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
@@ -33,6 +33,7 @@ if (args[0] === 'api' && args[1] === 'user') out('me');
 else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1') out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/1', number: 1, title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
 else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1/comments') { for (const c of ctl.comments ?? []) out(c); }
 else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) out({ permission: 'read' });
+else if (ctl.ownerAsk && args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: { text: JSON.stringify({ ownerAsk: ctl.ownerAsk }), isTruncated: false } } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
@@ -66,6 +67,7 @@ if (args[0] === 'start') {
   const job = 'job-' + readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').filter(Boolean).length, tree = readFileSync(file(args[1]), 'utf8');
   writeFileSync(holder(tree), job);
   writeFileSync(file(job), tree);
+  if (args.includes('--brief-file')) copyFileSync(at('--brief-file'), file('brief-' + job));
   console.log(JSON.stringify({ job, worktree: tree }));
 } else if (args[0] === 'cleanup') {
   rmSync(holder(readFileSync(file(args[1]), 'utf8')), { force: true });
@@ -81,6 +83,8 @@ const { advanceFlowRun, flowWorktree, pickTemplate, startFlowRun, stopFlowRun } 
 const { resolveConfig } = await import('../core/config.mts');
 const { acquireClaim, appendEvent, readJournal, reduceRun, releaseClaim } = await import('../core/journal.mts');
 const { cycle } = await import('../watcher/cedarloom.mts');
+const { QUESTION } = await import('../core/question.mts');
+const { AGENT_LINE } = await import('../watcher/thread.mjs');
 const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 writeFileSync(join(watcher, 'jobs.json'), '[]');
@@ -401,6 +405,63 @@ test('flow runner step take: a take of a flow run\'s task holds its step, and it
   status(next.job, { status: 'done', result: { summary: 'built', reason: null } });
   poll();
   assert.equal(stateOf(runId).steps.find((s) => s.step === 'build').transition, 'ok');
+  // A step worker that waits for the owner's answer past the wait limit is set aside: it holds no slot.
+  const asked = startFlowRun(start('agent-look'));
+  await advanceFlowRun(asked);
+  gh({});
+  poll();
+  const look = jobs().find((j) => j.flow?.run === asked);
+  status(look.job, { status: 'done', result: { summary: null, question: { text: 'Which?', options: { A: { label: 'One' }, B: { label: 'Two' } }, recommended: 'A', why: 'w' }, reason: null } });
+  poll();
+  const long = new Date(Date.now() - 1000 * 3_600_000).toISOString();
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().map((j) => (j.job === look.job ? { ...j, started: long, waited: j.waited.map((w) => ({ ...w, from: long })) } : j))));
+  poll();
+  assert.deepEqual([jobs().find((j) => j.job === look.job).waitedOut, stateOf(asked).steps.find((s) => s.step === 'look').status], [true, 'running']);
+});
+
+test('flow runner step question: a step worker\'s question goes to the issue\'s owner and holds the run, a reply continues the worker, a default is posted, and a done commit ends the run', async () => {
+  const comments = () => readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('issue comment 1 -R o/r')).length;
+  const runId = startFlowRun(start('agent-build'));
+  await advanceFlowRun(runId);
+  gh({});
+  poll();
+  const first = jobs().find((j) => j.flow?.run === runId);
+  assert.match(readFileSync(join(root, `brief-${first.job}`), 'utf8'), /"question"/);
+  const question = { text: 'Which way?', options: { A: { label: 'One way' }, B: { label: 'Other way' } }, recommended: 'A', why: 'simpler' };
+  status(first.job, { status: 'done', result: { summary: null, question, reason: null } });
+  poll();
+  poll();
+  assert.equal(comments(), 1);
+  assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /repos\/o\/r\/issues\/1\/labels -f labels\[\]=cl:needs-human/);
+  assert.deepEqual([stateOf(runId).steps.map((s) => [s.step, s.status]), jobs().filter((j) => j.flow?.run === runId).length], [[['build', 'running']], 1]);
+  // The owner's reply continues the worker in the run's worktree, its brief holding the answer.
+  const posted = (author, association, body, at) => ({ author, association, body, at, url: `https://github.com/o/r/issues/1#${at}` });
+  gh({ comments: [posted('me', 'OWNER', `${QUESTION}\n\nWhich way?\n\n${AGENT_LINE}`, '2026-12-02T00:00:00Z'), posted('owner', 'OWNER', 'B', '2026-12-02T01:00:00Z')] });
+  poll();
+  const next = jobs().find((j) => j.flow?.run === runId && j.job !== first.job);
+  assert.deepEqual([next.flow.step, next.worktree, readFileSync(calls, 'utf8').includes(`continue ${first.job} `)], ['build', first.worktree, true]);
+  const brief = readFileSync(join(root, `brief-${next.job}`), 'utf8');
+  assert.ok(brief.includes('## Continued step') && brief.includes('\n> B\n'), brief);
+  assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /DELETE repos\/o\/r\/issues\/1\/labels\/cl%3Aneeds-human/);
+  // A default the repository's ownerAsk allows is posted, and the step goes on.
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const user = JSON.parse(before);
+  writeFileSync(config, JSON.stringify({ ...user, watch: { repos: { 'o/r': { ...user.watch.repos['o/r'], ownerAsk: 'balanced' } } } }));
+  try {
+    gh({ ownerAsk: 'balanced' });
+    status(next.job, { status: 'done', result: { summary: 'built', default: 'Took the other way.', reason: null } });
+    poll();
+  } finally { writeFileSync(config, before); }
+  assert.deepEqual([comments(), stateOf(runId).steps.find((s) => s.step === 'build').transition], [1, 'ok']);
+  // A done commit, at ownerAsk strict, ends the run escalated, to the owner.
+  gh({ ownerAsk: 'strict' });
+  const done = startFlowRun(start('agent-look'));
+  await advanceFlowRun(done);
+  poll();
+  const look = jobs().find((j) => j.flow?.run === done);
+  status(look.job, { status: 'done', result: { summary: 'checked', done: 'b'.repeat(40), reason: null } });
+  poll();
+  assert.deepEqual([stateOf(done).outcome, jobs().filter((j) => j.flow?.run === done && !j.handled).length], ['escalated', 0]);
 });
 
 test('flow runner agent read-only: a read-only agent step whose worker changed the worktree ends with transition fail, naming the change', async () => {
