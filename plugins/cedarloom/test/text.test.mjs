@@ -15,7 +15,8 @@ const MERGE = ['Alignment: low - it builds what the issue asks.', 'Impact: low -
 test('check reports an outside-host image embed in a body, not an attachment image or one in code', () => {
   assert.deepEqual(check('A chart: ![c](https://example.com/c.png)'), ['an image embed from an outside host: ![c](https://example.com/c.png) (make it a link)']);
   assert.deepEqual(check('| a |\n| - |\n| <img src="https://example.com/a.png"> |'), ['an image embed from an outside host: <img src="https://example.com/a.png"> (make it a link)']);
-  assert.deepEqual(check('![s](https://github.com/user-attachments/assets/1) and `![c](https://example.com/c.png)`'), []);
+  assert.deepEqual(check('![a](https://example.com/x (t))'), ['an image embed from an outside host: ![a](https://example.com/x (t)) (make it a link)']);
+  assert.deepEqual(check('![s](https://github.com/user-attachments/assets/1) and `![c](https://example.com/c.png)`\n\n```html\n<img src="https://example.com/b.svg">\n```'), []);
 });
 
 test('fill writes a comment with only the parts given, and the agent line when asked', () => {

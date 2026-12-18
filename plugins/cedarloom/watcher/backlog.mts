@@ -19,6 +19,7 @@ import type { Issue, IssueProvider, Post } from '../providers/issues/contract.mt
 import type { Run } from '../providers/repository/contract.mts';
 import { childEnv, RATE_LIMIT } from './policy.mjs';
 import { checkProposal, ProposalBadInput, recordProposals, type ProposalInput } from './proposals.mts';
+import { ownImages } from '../core/images.mts';
 
 type Gh = Run;
 type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
@@ -157,13 +158,13 @@ function checkLog(plan: Plan, log: LogEntry[]) {
 const markerOf = (plan: Plan, a: Action) => `<!-- backlog:${plan.id}/${a.id} -->`;
 const marked = (view: View, plan: Plan, a: Action, me: string) => view.comments.find((c) => c.author === me && c.body.includes(markerOf(plan, a)));
 const posted = (view: View, plan: Plan, a: Action, me: string) => marked(view, plan, a, me) !== undefined;
-const markedText = (plan: Plan, a: Action, text: string) => `${text}\n\n${markerOf(plan, a)}`;
+const markedText = (plan: Plan, a: Action, text: string) => `${ownImages(text).text}\n\n${markerOf(plan, a)}`;
 
 function act(issues: IssueProvider, plan: Plan, a: Action, id: string) {
   const { repo } = plan, n = a.issue;
   switch (a.kind) {
     case 'comment': return void issues.comment(repo, n, markedText(plan, a, a.body ?? ''));
-    case 'edit': return issues.edit(repo, n, { ...(a.title !== undefined ? { title: a.title } : {}), ...(a.body !== undefined ? { body: a.body } : {}) });
+    case 'edit': return issues.edit(repo, n, { ...(a.title !== undefined ? { title: a.title } : {}), ...(a.body !== undefined ? { body: ownImages(a.body).text } : {}) });
     case 'labels': return issues.edit(repo, n, { addLabels: a.add ?? [], removeLabels: a.remove ?? [] });
     case 'defer': return issues.edit(repo, n, { addLabels: [deferredOf(repo)] });
     case 'milestone': return issues.edit(repo, n, { milestone: a.milestone ?? null });
