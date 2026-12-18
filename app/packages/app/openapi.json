@@ -5748,6 +5748,7 @@
               "properties": {
                 "agent": { "type": "string" },
                 "provider": { "type": "string" },
+                "reader": { "type": "string" },
                 "vendor": { "type": ["string", "null"] },
                 "state": { "type": "string", "enum": ["read", "unknown"] },
                 "why": { "type": "string" },
@@ -5757,6 +5758,7 @@
                     "type": "object",
                     "properties": {
                       "id": { "type": "string" },
+                      "name": { "type": ["string", "null"] },
                       "active": { "type": "boolean" },
                       "disabled": { "type": "boolean" },
                       "status": { "type": "string" },
@@ -5863,9 +5865,10 @@
                                 },
                                 { "type": "null" }
                               ]
-                            }
+                            },
+                            "group": { "type": ["string", "null"] }
                           },
-                          "required": ["fiveHour", "sevenDay"]
+                          "required": ["fiveHour", "sevenDay", "group"]
                         }
                       },
                       "lines": {
@@ -5880,6 +5883,7 @@
                     },
                     "required": [
                       "id",
+                      "name",
                       "active",
                       "disabled",
                       "status",
@@ -5892,7 +5896,7 @@
                   }
                 }
               },
-              "required": ["agent", "provider", "vendor", "state", "accounts"]
+              "required": ["agent", "provider", "reader", "vendor", "state", "accounts"]
             }
           }
         },
@@ -13367,6 +13371,7 @@
               "properties": {
                 "agent": { "type": "string" },
                 "provider": { "type": "string" },
+                "reader": { "type": "string" },
                 "vendor": { "type": ["string", "null"] },
                 "state": { "type": "string", "enum": ["read", "unknown"] },
                 "why": { "type": "string" },
@@ -13376,6 +13381,7 @@
                     "type": "object",
                     "properties": {
                       "id": { "type": "string" },
+                      "name": { "type": ["string", "null"] },
                       "active": { "type": "boolean" },
                       "disabled": { "type": "boolean" },
                       "status": { "type": "string" },
@@ -13486,9 +13492,10 @@
                                 },
                                 { "type": "null" }
                               ]
-                            }
+                            },
+                            "group": { "type": ["string", "null"] }
                           },
-                          "required": ["fiveHour", "sevenDay"],
+                          "required": ["fiveHour", "sevenDay", "group"],
                           "additionalProperties": false
                         }
                       },
@@ -13505,6 +13512,7 @@
                     },
                     "required": [
                       "id",
+                      "name",
                       "active",
                       "disabled",
                       "status",
@@ -13518,7 +13526,7 @@
                   }
                 }
               },
-              "required": ["agent", "provider", "vendor", "state", "accounts"],
+              "required": ["agent", "provider", "reader", "vendor", "state", "accounts"],
               "additionalProperties": false
             }
           }
