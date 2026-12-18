@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { run } from './process.mts';
+import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
 import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeMarketplaceLocation, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
@@ -510,7 +510,7 @@ function take(task: string, json: boolean, open: boolean) {
   // Under --json, stdout holds the JSON alone.
   if (!out.session?.open) return (json ? console.error : console.log)(`${task}: no session link from its session provider to open; ${at}`);
   // Under --json the open command's own output goes to stderr, beside the JSON.
-  const opened = run('/bin/sh', ['-c', out.session.open], { stdio: json ? ['inherit', 2, 'inherit'] : 'inherit' });
+  const opened = runLine(out.session.open, { stdio: json ? ['inherit', 2, 'inherit'] : 'inherit' });
   if (opened.status !== 0) throw new Error(`${task}: the session's open command exited ${opened.status}${opened.stderr ? `: ${opened.stderr}` : ''}`);
 }
 

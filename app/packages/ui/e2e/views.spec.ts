@@ -4455,19 +4455,16 @@ const projectCost = [
   { repo: 'acme/app', tokens: 1_200_000 },
   { repo: 'acme/app', tokens: 300_000 },
 ];
+const projectAnswers: Answers = {
+  ...dashboards,
+  'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
+  'GET /api/projects': () => [200, { projects, findings: [] }],
+  'GET /api/cost?by=day&since=7d': () => [200, { periods: [], rows: projectCost, tasks: [], repos: ['acme/app'] }],
+};
 test('projects: each watched repository under its organization shows what the watcher and GitHub say of it and links its views', async ({
   page,
 }) => {
-  await changesWith(
-    page,
-    {
-      ...dashboards,
-      'GET /api/watcher/repos': () => [200, { repos: projectRepos, findings: [] }],
-      'GET /api/projects': () => [200, { projects, findings: [] }],
-      'GET /api/cost?by=day&since=7d': () => [200, { periods: [], rows: projectCost, tasks: [], repos: ['acme/app'] }],
-    },
-    '/projects',
-  );
+  await changesWith(page, projectAnswers, '/projects');
   await expect(viewLink(page, 'Projects')).toHaveAttribute('aria-current', 'page');
   const acme = page.getByRole('region', { name: 'acme' });
   await expect(acme.getByRole('row')).toHaveCount(3);
@@ -4499,4 +4496,23 @@ test('projects: each watched repository under its organization shows what the wa
   await page.getByRole('button', { name: /^acme/ }).click();
   await expect(acme.getByRole('table')).toHaveCount(0);
   await accessibleInBoth(page);
+});
+
+test('palette: lists watched projects in a Projects group and opens a searched project', async ({ page }) => {
+  await changesWith(page, projectAnswers, '/');
+  await expect(page.getByRole('heading', { name: 'Home', level: 1 })).toBeVisible();
+  const { palette, search } = await openPalette(page);
+  await expect(palette.getByRole('group', { name: 'Projects' }).getByRole('option')).toHaveText([
+    /^acme\/app/,
+    /^acme\/site/,
+    /^beta\/docs/,
+  ]);
+  await search.fill('acme/site');
+  const options = palette.getByRole('option');
+  await expect(options.first()).toHaveAccessibleName(/^acme\/site/);
+  await expect(options.nth(1)).toHaveAccessibleName(/^Pause acme\/site/);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/projects\?repo=acme(%2F|\/)site$/);
+  await expect(page.getByRole('region', { name: 'acme' }).getByRole('row', { name: /^site/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'beta' })).toHaveCount(0);
 });

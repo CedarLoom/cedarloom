@@ -2021,7 +2021,7 @@ msgstr "No matching commands."
 
 #. js-lingui-explicit-id
 msgid "ui.palette.group"
-msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} repos {Repositories} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
+msgstr "{group, select, views {View} links {GitHub} actions {Actions} suggested {Suggested} repos {Repositories} projects {Projects} features {Features} settings {Settings} pulls {Pull requests} issues {Issues} jobs {Jobs} keys {Settings keys} inbox {Inbox} other {{group}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.hint"

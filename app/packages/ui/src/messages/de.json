@@ -1529,6 +1529,7 @@
           "actions": ["Aktionen"],
           "suggested": ["Vorschläge"],
           "repos": ["Repositories"],
+          "projects": ["Projekte"],
           "features": ["Funktionen"],
           "settings": ["Einstellungen"],
           "pulls": ["Pull Requests"],

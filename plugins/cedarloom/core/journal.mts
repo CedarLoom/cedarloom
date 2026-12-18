@@ -23,7 +23,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
-import { RISKS, type Risk } from './flow.mts';
+import { RISKS, TRANSITION_OUTCOMES, type Risk, type TransitionOutcome } from './flow.mts';
 import { withLock } from './lock.mts';
 import { REPO_NAME } from './registry.mts';
 import { stateFolder } from './state.mts';
@@ -40,6 +40,7 @@ const MAX_CHAIN_DEPTH = 3;
 const SAFE_BASENAME = /^[A-Za-z0-9._-]{1,128}$/;
 const HASH_HEX = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
+const isPlanHash = (v: unknown): v is string => typeof v === 'string' && SHA256_HEX.test(v);
 const PROPOSAL_ID = /^[a-f0-9]{12}$/;
 const TASK_KEY_RE = /^([^#\s]+)#([1-9]\d*)$/;
 const ISO_TS = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(?:Z|([+-])(\d{2}):(\d{2}))$/;
@@ -100,6 +101,8 @@ export type JournalEventPayload =
       dedupKey?: string | undefined;
       parentRunId?: string | undefined;
       chainDepth?: number | undefined;
+      // The hash of the flow template the run follows (core/flow-plan.mts planHash), so a resumed run follows the plan it started on.
+      planHash?: string | undefined;
     }
   | {
       event: 'step.started';
@@ -114,6 +117,9 @@ export type JournalEventPayload =
       event: 'step.ended';
       step: string;
       outcome: StepOutcome;
+      // The outcome the flow graph moves on by (core/flow.mts TRANSITION_OUTCOMES), for a step that ran to an end (ok or failed): a
+      // resumed run replays it instead of running the step again.
+      transition?: TransitionOutcome | undefined;
       reason?: string | undefined;
       durationMs?: number | undefined;
     }
@@ -258,6 +264,9 @@ export type JournalEventPayload =
       toRisk: Risk;
       reason: string;
       changedPaths?: string[] | undefined;
+      // The template the run follows from here and its planHash, when the escalation plans the run anew; a template goes with its hash.
+      template?: string | undefined;
+      planHash?: string | undefined;
     }
   | {
       event: 'run.ended';
@@ -276,6 +285,7 @@ export type StepState = {
   endedAt: string | null;
   reason?: string | undefined;
   durationMs?: number | undefined;
+  transition?: TransitionOutcome | undefined;
   agent?: string | undefined;
   model?: string | undefined;
   effort?: string | undefined;
@@ -397,6 +407,8 @@ export type EscalationState = {
   reason: string;
   at: string;
   changedPaths?: string[] | undefined;
+  template?: string | undefined;
+  planHash?: string | undefined;
 };
 
 export type RunState = {
@@ -410,6 +422,8 @@ export type RunState = {
   pr: number | null;
   branch: string | null;
   template: string | null;
+  // The planHash of template, null for a run that recorded none.
+  planHash: string | null;
   risk: Risk | null;
   taskKeys: string[];
   jobId: string | null;
@@ -806,6 +820,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       const depth = raw['chainDepth'];
       if (depth !== undefined && !(isNonNegInt(depth) && depth <= MAX_CHAIN_DEPTH)) throw new Error(`run.started.chainDepth must be an integer from 0 to ${MAX_CHAIN_DEPTH}`);
       if ((raw['parentRunId'] !== undefined) !== ((depth ?? 0) > 0)) throw new Error('run.started.parentRunId goes with a chainDepth of 1 or more, and only with one');
+      if (raw['planHash'] !== undefined && !isPlanHash(raw['planHash'])) throw new Error('run.started.planHash must be 64 lowercase hex characters');
       return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
     case 'step.started': {
@@ -818,6 +833,11 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (!isNonEmptyString(raw['step'])) throw new Error('step.ended.step must be non-empty');
       if (typeof raw['outcome'] !== 'string' || !(STEP_OUTCOMES as readonly string[]).includes(raw['outcome'])) {
         throw new Error('step.ended.outcome is invalid');
+      }
+      if (raw['transition'] !== undefined) {
+        if (typeof raw['transition'] !== 'string' || !(TRANSITION_OUTCOMES as readonly string[]).includes(raw['transition'])) throw new Error('step.ended.transition is invalid');
+        // A step stopped or skipped did not run to an end: a resumed run must run it.
+        if (raw['outcome'] !== 'ok' && raw['outcome'] !== 'failed') throw new Error('step.ended.transition goes only with the outcome ok or failed');
       }
       checkOptionalString(raw, 'reason');
       if (raw['durationMs'] !== undefined && (typeof raw['durationMs'] !== 'number' || !Number.isFinite(raw['durationMs']) || raw['durationMs'] < 0)) {
@@ -980,6 +1000,9 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['changedPaths'] !== undefined && (!Array.isArray(raw['changedPaths']) || !raw['changedPaths'].every((p) => typeof p === 'string'))) {
         throw new Error('run.escalated.changedPaths must be string[]');
       }
+      if (raw['template'] !== undefined && !isNonEmptyString(raw['template'])) throw new Error('run.escalated.template must be non-empty');
+      if (raw['planHash'] !== undefined && !isPlanHash(raw['planHash'])) throw new Error('run.escalated.planHash must be 64 lowercase hex characters');
+      if (raw['template'] !== undefined && raw['planHash'] === undefined) throw new Error('run.escalated.template goes with its planHash');
       return raw as JournalEvent;
     }
     case 'run.ended': {
@@ -1006,6 +1029,7 @@ export function initialRunState(runId: string): RunState {
     pr: null,
     branch: null,
     template: null,
+    planHash: null,
     risk: null,
     taskKeys: [],
     jobId: null,
@@ -1053,6 +1077,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       pr: event.pr ?? null,
       branch: event.branch ?? null,
       template: event.template,
+      planHash: event.planHash ?? null,
       risk: event.risk,
       taskKeys,
       jobId: event.jobId ?? null,
@@ -1102,6 +1127,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         endedAt: event.at,
         ...(event.reason !== undefined ? { reason: event.reason } : {}),
         ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
+        ...(event.transition !== undefined ? { transition: event.transition } : {}),
       };
       const steps = [...state.steps.slice(0, idx), updated, ...state.steps.slice(idx + 1)];
       return { ...state, lastSeq: event.seq, steps };
@@ -1365,8 +1391,17 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         reason: event.reason,
         at: event.at,
         ...(event.changedPaths !== undefined ? { changedPaths: [...event.changedPaths] } : {}),
+        ...(event.template !== undefined ? { template: event.template } : {}),
+        ...(event.planHash !== undefined ? { planHash: event.planHash } : {}),
       };
-      return { ...state, lastSeq: event.seq, risk: event.toRisk, escalations: [...state.escalations, esc] };
+      return {
+        ...state,
+        lastSeq: event.seq,
+        risk: event.toRisk,
+        template: event.template ?? state.template,
+        planHash: event.planHash ?? state.planHash,
+        escalations: [...state.escalations, esc],
+      };
     }
     case 'run.ended': {
       return {
