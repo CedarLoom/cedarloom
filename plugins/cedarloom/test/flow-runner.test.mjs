@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
@@ -228,4 +228,24 @@ test('flow runner agent read-only: a read-only agent step whose worker changed t
   assert.equal(look.transition, 'fail');
   assert.match(look.reason, /touched changed/);
   assert.equal((await advanceFlowRun(runId)).outcome, 'failed');
+});
+
+test('flow runner agent git folder: in a sandboxed run\'s own repository, a line a session provider adds to info/exclude passes, and any other ends the run failed', async () => {
+  const exclude = (runId) => join(flowWorktree(runId), '.git', 'info', 'exclude');
+  const kept = startFlowRun(start('agent-look', { sandbox: 'srt' }));
+  await advanceFlowRun(kept);
+  poll();
+  appendFileSync(exclude(kept), '\n/.cedarloom/result.json\n/.mcp.json\n');
+  status(jobs()[0].job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  assert.equal(stateOf(kept).steps.find((s) => s.step === 'look').transition, 'ok');
+  const hid = startFlowRun(start('agent-look', { sandbox: 'srt' }));
+  await advanceFlowRun(hid);
+  poll();
+  appendFileSync(exclude(hid), '/hidden\n');
+  status(jobs()[0].job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  const state = stateOf(hid);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.steps.find((s) => s.step === 'look').reason, /changed the git folder/);
 });

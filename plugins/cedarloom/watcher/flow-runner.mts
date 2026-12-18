@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { gitEnv, resolveConfig } from '../core/config.mts';
+import { gitEnv, Refused, resolveConfig } from '../core/config.mts';
+import { sandboxOrigin } from '../providers/session/plain.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, FlowAccessError, FlowValidationError, type FlowStep, resolveStaticScript, type Risk, type TransitionOutcome } from '../core/flow.mts';
@@ -62,7 +63,7 @@ export type FlowStart = {
 };
 
 // Makes tree the run's worktree at the fetched base of clone: a linked worktree of clone, or under a sandbox a repository of its own with
-// clone's origin URL and the base's objects alone, as the plain provider's sandboxed job clones are.
+// the origin URL the plain provider gives a sandboxed job clone of clone, and the base's objects alone.
 function addWorktree(clone: string, base: string, tree: string, sandbox: string) {
   const git = hookFreeGit(clone);
   git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
@@ -75,7 +76,7 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string)
   git('init', '--quiet', tree);
   try {
     const own = hookFreeGit(tree);
-    own('remote', 'add', 'origin', git('remote', 'get-url', 'origin').trim());
+    own('remote', 'add', 'origin', sandboxOrigin(clone, git('remote', 'get-url', 'origin').trim(), resolveConfig({ project: clone, skipProject: true }).providers.repository));
     own('fetch', '--quiet', '--no-tags', top, `+refs/remotes/origin/${base}:refs/remotes/origin/${base}`);
     own('checkout', '--quiet', '--detach', head);
   } catch (e) {
@@ -176,9 +177,12 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
   let before: WorktreeSnapshot;
   try { before = snapshotWorktree(tree); } catch (e) { return { outcome: 'fail', output: `the worktree was not read, so the script did not run: ${message(e)}` }; }
   const { args, tmp } = contextArgs(runId, state, desc.context);
+  // In a repository of its own, whose git folder a sandboxed worker wrote, the script's git fetches over HTTPS alone (GIT_ALLOW_PROTOCOL
+  // wins over any config): an origin set to a path or another transport, also after the check of the git folder, reaches nothing.
+  const own = lstatSync(join(tree, '.git'), { throwIfNoEntry: false })?.isDirectory() ?? false;
   let status: number | null = 0, said = '';
   try {
-    const child = run(process.execPath, [join(PLUGIN, desc.scriptPath), ...desc.fixedArgs, ...(step.args ?? []), ...args], { cwd: tree, env: gitEnv(), encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
+    const child = run(process.execPath, [join(PLUGIN, desc.scriptPath), ...desc.fixedArgs, ...(step.args ?? []), ...args], { cwd: tree, env: { ...gitEnv(), ...(own ? { GIT_ALLOW_PROTOCOL: 'https' } : {}) }, encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
     child.child.stdin?.end();
     await child;
   } catch (e) {
@@ -226,12 +230,13 @@ function endRun(runId: string, outcome: string, reason: string | undefined, hook
   foldRunToIndexes(runId);
 }
 
-// The plan of a run that started, which a template changed since its start (another planHash), or one that does not compile under the
-// worktree's config as it is now, ends failed (FlowValidationError).
+// The plan of a run that started. One that a template changed since its start (another planHash), that does not compile, or that the
+// worktree's project config refuses, which a worker of the run can write, ends failed (FlowValidationError). Any other error, as of a
+// user config saved with a mistake or a slow git, throws, and the next poll tries again.
 function runPlan(state: RunState): FlowPlan {
   let planned: { plan: FlowPlan; planHash: string };
   try { planned = planOf(state.template ?? '', flowWorktree(state.runId), state.risk ?? 'critical', state.entry ?? undefined); } catch (e) {
-    throw e instanceof FlowValidationError ? e : new FlowValidationError(`template ${state.template} did not compile: ${message(e)}`);
+    throw e instanceof Refused && e.file === 'project' ? new FlowValidationError(`the worktree's project config: ${e.message}`) : e;
   }
   if (planned.planHash !== state.planHash) throw new FlowValidationError(`template ${state.template} changed since the run started`);
   return planned.plan;
@@ -416,6 +421,8 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     const { state, step, occurrence } = p;
     const runId = state.runId, repo = state.repo ?? '';
     const at = `${repo} flow run ${runId}`;
+    // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed.
+    if (poll.jobs.some((j) => j.flow?.run === runId)) { note(poll, at, `step ${step.id} waits for its worker: another worker of the run is not cleaned up yet`); continue; }
     const watched = repos.find(([r]) => r.toLowerCase() === repo.toLowerCase());
     let clone: string | undefined;
     try { clone = watched && cloneOf(watched[0], watched[1], false); } catch (e) { note(poll, at, `step ${step.id} waits for its worker: ${message(e)}`, 'warn'); continue; }

@@ -16,15 +16,13 @@ import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { accountsProvider } from '../accounts/contract.mts';
 import { agent } from '../agent/contract.mts';
 import { configDir } from '../agent/opencode.mts';
-import { accountOf, BRIEF, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, git, PLUGIN, pluginDirs, PLUGINS_MS, pluginsOf, probe, program, PROMPT, quoted, readJob, readResult, refusal, removeJob, renewal, RESULT, runEnv, sandboxOf, groupAlive, signalGroup, stageKey, startJob, startTime, stateDir, tokensOf, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import { accountOf, boxJobOf, capabilitiesAgent, composeProject, credentialsInput, EXCLUDED, git, PLUGIN, pluginDirs, PLUGINS_MS, pluginsOf, probe, program, PROMPT, quoted, readJob, readResult, refusal, removeJob, renewal, runEnv, sandboxOf, groupAlive, signalGroup, stageKey, startJob, startTime, stateDir, tokensOf, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 import { sandbox, type Command, type SandboxJob } from '../sandbox/contract.mts';
 import { startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import type { Worker } from '../agent/contract.mts';
 import type { Capabilities } from './run.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
-import { VERDICTS } from '../../core/verdict.mts';
-import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns. A sandboxed job's (sandbox, box): its
 // sandbox, the worker, the sandbox job and the command its runner wraps, none of it a secret; its pid is the runner's, which leads the
@@ -81,7 +79,7 @@ function start(argv: string[]) {
   let dirs: string[] = [];
   let account: string | undefined;
   let boxed: ReturnType<typeof sandboxOf> | undefined;
-  const excluded = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG];
+  const excluded = [...EXCLUDED];
   return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given }) => {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;
