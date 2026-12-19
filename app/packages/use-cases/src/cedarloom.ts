@@ -1378,7 +1378,9 @@ const confirmedAction = async (
       refusal: { code: long ? 'extension.action-short' : 'extension.action-long', params: { id, action } },
     };
   const consent = await consented(exec, { id, action }, body, declared.value);
-  return consent.ok ? { ok: true, value: [id, action, '--commit', declared.value.commit, ...rowAndInput(row, input)] } : consent;
+  return consent.ok
+    ? { ok: true, value: [id, action, '--commit', declared.value.commit, ...rowAndInput(row, input)] }
+    : consent;
 };
 
 // The row key and the input of an action as `ext run` takes them, each a JSON argument.

@@ -2159,7 +2159,15 @@ const switchNext = (granted: boolean) => [
 ];
 const switchListed = (granted: boolean) =>
   JSON.stringify([
-    { id: 'cswap', version: '1.0.0', commit: sha, approved: true, views: [], actions: switchNext(granted), settings: [] },
+    {
+      id: 'cswap',
+      version: '1.0.0',
+      commit: sha,
+      approved: true,
+      views: [],
+      actions: switchNext(granted),
+      settings: [],
+    },
   ]);
 
 const list = 'cedarloom ext list --json';
