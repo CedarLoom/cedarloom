@@ -615,12 +615,21 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const threads = asked.some((t) => t.kind === 'review comment' && listed(t.author)) ? c.threads().filter((t) => t.bot && listed(t.author)) : [];
     return threads.length ? { reasons: [...why, `${threads.length} unresolved review thread(s) at ${pr.headRefOid}`], threads } : { reasons: why };
   };
+  // The watcher's own comments that start with prefix, oldest first; tried: less those of workers that ended quickly (noTries).
+  const ownPosts = (prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const tried = (prefix: string) => {
+    const left = ownPosts(prefix);
+    for (const line of (c.noTries ?? []).filter((l) => l.startsWith(`${prefix} `)).slice(0, MAX_NO_TRIES)) {
+      const i = left.findIndex((t) => t.body.startsWith(`${line}\n`));
+      if (i >= 0) left.splice(i, 1);
+    }
+    return left;
+  };
   // The head the newest worker follow-up or review fix started on, for a second or later follow-up with review bot threads (FollowUp
-  // pushed); a follow-up whose worker ended quickly (a no-try record) pushed nothing.
+  // pushed); a worker that ended quickly (a no-try record) pushed nothing.
   const pushedFrom = (n: number, threads: Thread[] | undefined) => {
     if (n < 2 || !threads?.length) return {};
-    const fixes = c.texts.filter((t) => t.kind === 'comment' && trustOf(t, unfixed) !== null && t.body.startsWith(`${REVIEW_FIX} `));
-    const head = [...kept, ...fixes].filter((t) => PUSHED.test(t.body)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1)?.body.match(PUSHED)?.[1];
+    const head = [...kept, ...tried(REVIEW_FIX)].filter((t) => PUSHED.test(t.body)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1)?.body.match(PUSHED)?.[1];
     return head ? { pushed: head } : {};
   };
   const checks = checkStates(pr.checks);
@@ -788,16 +797,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const gate = review?.standing;
   if (review && gate && !gate.valid) {
     const head = pr.headRefOid;
-    const own = (prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-    const tried = (prefix: string) => {
-      const left = own(prefix);
-      for (const line of (c.noTries ?? []).filter((l) => l.startsWith(`${prefix} `)).slice(0, MAX_NO_TRIES)) {
-        const i = left.findIndex((t) => t.body.startsWith(`${line}\n`));
-        if (i >= 0) left.splice(i, 1);
-      }
-      return left;
-    };
-    const findingsAt = (at: string) => own(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`)).slice(-1);
+    const findingsAt = (at: string) => ownPosts(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`)).slice(-1);
     const findings = findingsAt(head);
     const stop = (why: string): Decision => bypass ? open(why) : { action: 'needs-human', reason: why, comment: `CedarLoom stops its review follow-ups here: ${why}. Push a fix and remove \`${needsHuman}\`: the next green head gets a review follow-up again. Or merge or close it yourself.` };
     if (gate.failed) {
