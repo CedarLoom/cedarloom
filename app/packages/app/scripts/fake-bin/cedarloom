@@ -122,6 +122,8 @@ const benchRun = () => {
   const k = Number(picked('--k')[0] ?? 5);
   return JSON.stringify({ suite: args[2], tasks, configurations, k, runs: tasks.length * configurations.length * k });
 };
+// bench run <suite> ... without --dry-run: a started run, which prints its table when it ends.
+const benchStarted = () => '';
 // score <task>, and with --dry-run --json the recorded estimate for that task.
 const scoreTask = () => {
   if (!args.includes('--dry-run')) {
@@ -210,6 +212,7 @@ const answer =
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
   (args[0] === 'bench' && args[1] === 'run' && args.includes('--dry-run') && args.at(-1) === '--json' ? benchRun : undefined) ??
+  (args[0] === 'bench' && args[1] === 'run' && !args.includes('--dry-run') ? benchStarted : undefined) ??
   (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
   (args[0] === 'flow' && (args[1] === 'show' || args[1] === 'resolve') && args.length === 4 && args[3] === '--json'
     ? () => {
