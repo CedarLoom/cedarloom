@@ -1,12 +1,13 @@
 // Moves the skills pin of plugins/cedarloom/core/skills-version.json to a release of the skills repository, by the one list of
 // files below, and checks that a pull request changes nothing else.
 // Usage: node .github/scripts/skills-pin.mjs plan [--version X.Y.Z] [--dry-run] [--out <file>]
-//        node .github/scripts/skills-pin.mjs check <base> <head>
+//        node .github/scripts/skills-pin.mjs check <base sha> <head sha>
 // plan: the release (the latest one outside the pin, else --version, which must be above the pin) as the files it changes, printed
 // with --dry-run, else written to the working tree, and to --out as JSON ({ version, additions: [{ path, contents }] }, base64
 // contents) for a commit. It exits 0 and writes no file when the pin takes the latest release, and 3 while the release is not on npm yet.
-// check: exit 1 unless the pull request from <base> to <head> moves the pin up and changes the pin files alone, each to what `plan`
-// writes; 2 when it cannot tell (npm or git did not answer).
+// check: exit 1 unless the pull request from <base> to <head> (commit SHAs, the head read on GitHub with GH_TOKEN) moves the pin up
+// and changes the pin files alone, each to what `plan` writes, and the base changed no pin file since; 2 when it cannot tell (npm,
+// GitHub or git did not answer).
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -160,37 +161,59 @@ async function planCommand(args) {
   return 0;
 }
 
-async function checkCommand([base, head]) {
-  if (!base || !head) throw new Error('usage: check <base> <head>');
-  const mergeBase = git('merge-base', base, head).trim();
-  const changed = git('diff', '--name-only', mergeBase, head).split('\n').filter(Boolean);
-  if (!onlyPin(changed)) {
-    console.error(`not only the pin: ${changed.filter((p) => !PIN_FILES.includes(p)).join(', ') || 'no file changed'}`);
-    return 1;
-  }
-  const show = (ref) => (path) => git('show', `${ref}:${path}`);
-  const old = pinOf(show(mergeBase)(PIN));
-  const version = pinOf(show(head)(PIN)).version;
-  try { above(old, version); } catch (error) { console.error(error.message); return 1; }
+/**
+ * Whether a pull request is the pin alone: { status: 0 | 1, message }. changed: the paths it changes from its merge base; moved: the
+ * pin files its base changed since then, which leave it stale; readBase(path): a file at the merge base; readHead(path): a file at
+ * its head, null when missing; releaseOf(pin, version): npm's release. Head content that is missing or malformed is status 1.
+ */
+export async function verdict({ changed, moved, readBase, readHead, releaseOf }) {
+  if (!onlyPin(changed)) return { status: 1, message: `not only the pin: ${changed.filter((p) => !PIN_FILES.includes(p)).join(', ') || 'no file changed'}` };
+  if (moved.length > 0) return { status: 1, message: `the base changed ${moved.join(', ')} since the branch left it` };
+  const old = pinOf(readBase(PIN));
+  const headPin = await readHead(PIN);
+  if (headPin === null) return { status: 1, message: `${PIN} is missing` };
+  let version;
+  try { version = pinOf(headPin).version; above(old, version); } catch (error) { return { status: 1, message: `${PIN}: ${error.message}` }; }
   const release = await releaseOf(old, version);
-  if (release === null) {
-    console.error(`${old.package}@${version} is not on npm`);
-    return 1;
-  }
-  const expected = plan(show(mergeBase), old, version, release);
-  const wrong = Object.entries(expected).filter(([path, contents]) => show(head)(path) !== contents).map(([path]) => path);
-  if (wrong.length > 0) {
-    console.error(`not what the pin steps write for ${version}: ${wrong.join(', ')}`);
-    return 1;
-  }
-  console.log(`the pull request moves the pin from ${old.version} to ${version} and changes nothing else`);
-  return 0;
+  if (release === null) return { status: 1, message: `${old.package}@${version} is not on npm` };
+  const expected = plan(readBase, old, version, release);
+  const wrong = [];
+  for (const [path, contents] of Object.entries(expected)) if (await readHead(path) !== contents) wrong.push(path);
+  if (wrong.length > 0) return { status: 1, message: `not what the pin steps write for ${version}: ${wrong.join(', ')}` };
+  return { status: 0, message: `the pull request moves the pin from ${old.version} to ${version} and changes nothing else` };
+}
+
+const SHA = /^[0-9a-f]{40}$/;
+
+// The head is read through the GitHub API, never fetched: the pull request's commits stay off the runner. The base is local.
+async function checkCommand([base, head]) {
+  if (!SHA.test(base ?? '') || !SHA.test(head ?? '')) throw new Error('usage: check <base sha> <head sha>');
+  const { GITHUB_REPOSITORY: repo, GH_TOKEN: token } = process.env;
+  if (!repo || !token) throw new Error('check reads the head from GitHub: set GITHUB_REPOSITORY and GH_TOKEN');
+  const github = (path, accept) => fetch(`https://api.github.com/repos/${repo}/${path}`, { headers: { accept, authorization: `Bearer ${token}`, 'x-github-api-version': '2022-11-28' }, signal: AbortSignal.timeout(30_000) });
+  const compared = await github(`compare/${base}...${head}`, 'application/vnd.github+json');
+  if (!compared.ok) throw new Error(`GitHub answered ${compared.status} for ${base}...${head}`);
+  const { merge_base_commit: { sha: mergeBase }, files = [] } = await compared.json();
+  const { status, message } = await verdict({
+    changed: files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean)),
+    moved: git('diff', '--name-only', mergeBase, base, '--', ...PIN_FILES).split('\n').filter(Boolean),
+    readBase: (path) => git('show', `${mergeBase}:${path}`),
+    readHead: async (path) => {
+      const response = await github(`contents/${encodeURI(path)}?ref=${head}`, 'application/vnd.github.raw+json');
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`GitHub answered ${response.status} for ${path} at ${head}`);
+      return response.text();
+    },
+    releaseOf,
+  });
+  (status === 0 ? console.log : console.error)(message);
+  return status;
 }
 
 if (isMain(import.meta.url)) {
   const [command, ...rest] = process.argv.slice(2);
   try {
-    process.exitCode = command === 'plan' ? await planCommand(rest) : command === 'check' ? await checkCommand(rest) : (() => { throw new Error('usage: skills-pin.mjs plan [--version X.Y.Z] [--dry-run] [--out <file>] | check <base> <head>'); })();
+    process.exitCode = command === 'plan' ? await planCommand(rest) : command === 'check' ? await checkCommand(rest) : (() => { throw new Error('usage: skills-pin.mjs plan [--version X.Y.Z] [--dry-run] [--out <file>] | check <base sha> <head sha>'); })();
   } catch (error) {
     console.error(error.message);
     process.exitCode = 2;

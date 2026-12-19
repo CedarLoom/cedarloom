@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { constraintOf, onlyPin, plan } from './skills-pin.mjs';
+import { constraintOf, onlyPin, plan, verdict } from './skills-pin.mjs';
 
 const OLD = { version: '0.6.1', constraint: '~0.6.0' };
 const RELEASE = { integrity: 'sha512-new==', node: '>=24' };
@@ -49,4 +49,19 @@ test('skills pin: a change of the pin files alone is only the pin; any other fil
   assert.equal(onlyPin(['package.json', 'pnpm-lock.yaml']), true);
   assert.equal(onlyPin(['package.json', 'cli/src/plugin.mts', 'docs/development.md']), false);
   assert.equal(onlyPin([]), false);
+});
+
+test('skills pin: a pull request is the pin only with its planned files at a fresh base; missing or malformed head content is not', async () => {
+  const PIN = 'plugins/cedarloom/core/skills-version.json';
+  const base = { ...FILES, [PIN]: '{"package": "@cedarloom/skills", "version": "0.6.1", "constraint": "~0.6.0"}' };
+  const old = { package: '@cedarloom/skills', version: '0.6.1', constraint: '~0.6.0' };
+  const head = plan((path) => base[path], old, '0.7.0', RELEASE);
+  const status = async (headFiles, moved = []) => (await verdict({
+    changed: Object.keys(head), moved, readBase: (path) => base[path], readHead: async (path) => headFiles[path] ?? null, releaseOf: async () => RELEASE,
+  })).status;
+  assert.equal(await status(head), 0);
+  assert.equal(await status(head, [PIN]), 1);
+  assert.equal(await status({ ...head, [PIN]: '{' }), 1);
+  assert.equal(await status({ ...head, [PIN]: undefined }), 1);
+  assert.equal(await status({ ...head, 'pnpm-lock.yaml': undefined }), 1);
 });

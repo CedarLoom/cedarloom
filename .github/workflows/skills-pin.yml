@@ -81,6 +81,14 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.plan.outputs.version }}
+          BOT: ${{ steps.app-token.outputs.app-slug }}[bot]
+          COMMITS: >-
+            query($owner: String!, $name: String!, $head: String!) { repository(owner: $owner, name: $name) {
+            ref(qualifiedName: "refs/heads/main") { compare(headRef: $head) { commits(first: 100) { nodes {
+            author { user { login } } signature { wasSignedByGitHub } } } } } } }
+          RESET: >-
+            mutation($repo: ID!, $name: GitRefname!, $before: GitObjectID!, $after: GitObjectID!) { updateRefs(input: {
+            repositoryId: $repo, refUpdates: [{name: $name, beforeOid: $before, afterOid: $after, force: true}]}) { clientMutationId } }
         run: |
           set -euo pipefail
           branch="skills-pin/$VERSION"
@@ -98,22 +106,25 @@ jobs:
               } }
             }' "$RUNNER_TEMP/pin.json" | gh api graphql --input - --jq '.data.createCommitOnBranch.commit.oid'
           }
-          if ! gh api "repos/$GH_REPO/git/ref/heads/$branch" > /dev/null 2>&1; then
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha 2> /dev/null || true)
+          if [ -z "$head" ]; then
             gh api "repos/$GH_REPO/git/refs" -f "ref=refs/heads/$branch" -f "sha=$main" > /dev/null
             commit "$main"
           else
-            git fetch --no-tags origin "$branch"
             status=0
-            node .github/scripts/skills-pin.mjs check "$main" FETCH_HEAD > /dev/null || status=$?
-            # A commit that is not the pin's own (the owner's fix, pushed to the branch) is never reset away.
-            others=$(git log --format=%s "$main..FETCH_HEAD" | grep -vxF "$(jq -r .title "$RUNNER_TEMP/pin.json")" || true)
+            node .github/scripts/skills-pin.mjs check "$main" "$head" > /dev/null || status=$?
+            # The pin's own commits are the release App's, signed by GitHub; any other (the owner's fix) is never reset away.
+            others=$(gh api graphql -f query="$COMMITS" -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -f head="$head" \
+              --jq "[.data.repository.ref.compare.commits.nodes[] | select(.author.user.login != \"$BOT\" or (.signature.wasSignedByGitHub | not))] | length")
             if [ "$status" -eq 0 ]; then
               echo "The branch $branch holds the pin already."
-            elif [ -n "$others" ]; then
+            elif [ "$others" != 0 ]; then
               echo "::notice title=Skills pin::The branch $branch holds commits that are not the pin's: left to the owner."
             elif [ "$status" -eq 1 ]; then
-              # Not the pin as it stands on main: start the branch again from main, which restarts its checks.
-              gh api -X PATCH "repos/$GH_REPO/git/refs/heads/$branch" -f "sha=$main" -F force=true > /dev/null
+              # Not the pin as it stands on main: start the branch again from main, which restarts its checks. The update holds only
+              # while the branch is still at the head checked above, so a push in between stays.
+              gh api graphql -f query="$RESET" -f repo="$(gh api "repos/$GH_REPO" --jq .node_id)" -f name="refs/heads/$branch" \
+                -f before="$head" -f after="$main" > /dev/null
               commit "$main"
             else
               exit "$status"
