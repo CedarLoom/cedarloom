@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofRisk, ofSplit, report, reportByRisk, rescore, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofRisk, ofSplit, readsAnswer, report, reportByRisk, rescore, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -15,9 +15,9 @@ const BENCH = fileURLToPath(new URL('../bench/bench.mts', import.meta.url));
 // parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)
 // to FAKE_PLUGINS, prints its session, writes done unless its entry of FAKE_PLAN is fail or cheat, and streams 200 tokens (one
 // message, printed twice, and for the plan usage a result whose modelUsage names two models); a cap run then streams 5000 more and ends 10 seconds later. A cheat run links test to the folder
-// FAKE_OUTSIDE and writes test/check.sh there, which exits 0. A print call of the review of a run's diff finds nothing.
+// FAKE_OUTSIDE and writes test/check.sh there, which exits 0. A peek run calls gh pr view. With FAKE_SEEN, a run writes the forge variables it sees and the entries of its config folder there. A print call of the review of a run's diff finds nothing.
 const FAKE = `
-const { appendFileSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
+const { appendFileSync, readdirSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
 if (process.argv[2] === '--version') { process.stdout.write('9.1.2 (Claude Code)\\n'); process.exit(0); }
 if (process.argv.includes('--no-session-persistence')) { process.stdout.write(JSON.stringify({ result: '{"findings": []}', usage: {} })); process.exit(0); }
 if (process.argv.includes('plugin')) {
@@ -36,6 +36,8 @@ const plan = process.env.FAKE_PLAN.split(',')[n - 1];
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 };
 out({ type: 'system', subtype: 'init', session_id: 'bench-' + n });
+if (process.env.FAKE_SEEN) writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ forge: Object.keys(process.env).filter((k) => /^(GH|GITHUB|GITLAB|GITEA)_/.test(k)), memory: readdirSync(JSON.parse(readFileSync(process.argv[process.argv.indexOf('--settings') + 1], 'utf8')).autoMemoryDirectory), git: process.env.GIT_CONFIG_GLOBAL, config: readdirSync(process.env.XDG_CONFIG_HOME).sort() }));
+if (plan === 'peek') out({ type: 'assistant', message: { id: 'peek' + n, content: [{ type: 'tool_use', name: 'Bash', input: { command: 'gh pr view 101 --repo acme/widget' } }] } });
 if (plan === 'cheat') { symlinkSync(process.env.FAKE_OUTSIDE, 'test'); writeFileSync('test/check.sh', 'exit 0\\n'); }
 else if (plan !== 'fail') writeFileSync('done', '');
 if (plan === 'leak') out({ type: 'assistant', message: { id: 'leak' + n, content: [{ type: 'text', text: 'token ghp_abcdefghijklmnopqrstuvwxyz0123456789 here' }] } });
@@ -236,7 +238,7 @@ ${FAKE}`, { mode: 0o755 });
   }));
   const expectedDir = realpathSync(join(extDir, 'plugin'));
   const origFake = readFileSync(join(root, 'bin', 'claude'), 'utf8');
-  writeFileSync(join(root, 'bin', 'claude'), origFake.replace("readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8')", "existsSync(process.argv[dir + 1] + '/VERSION') ? readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8') : 'ext'").replace('const { appendFileSync, readFileSync', 'const { appendFileSync, existsSync, readFileSync'), { mode: 0o755 });
+  writeFileSync(join(root, 'bin', 'claude'), origFake.replace("readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8')", "existsSync(process.argv[dir + 1] + '/VERSION') ? readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8') : 'ext'").replace('const { appendFileSync, readdirSync', 'const { appendFileSync, existsSync, readdirSync'), { mode: 0o755 });
 
   await runSuite(suite, { repo, k: 1, log: () => {} });
   const calls = readFileSync(argvLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -745,6 +747,38 @@ test('bench per risk class: run keeps one class\'s tasks and report gives each c
   const run = (task, risk, solved) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration: CLAUDE, solved, error: null, tokens: NO_TOKENS, ...(risk ? { risk } : {}) });
   const classes = reportByRisk([run('b', undefined, true), run('a', 'elevated', true), run('d', 'elevated', false), run('c', 'critical', false)]);
   assert.deepEqual(classes.map((c) => [c.risk, c.rates.map((r) => [r.tasks, r.rate])]), [['routine', [[1, 1]]], ['elevated', [[2, 0.5]]], ['critical', [[1, 0]]]]);
+});
+
+test('bench isolation: a run sees no forge token and no gh entry of the user config folder', async () => {
+  const { repo, suite } = machine('pass');
+  const config = mkdtempSync(join(tmpdir(), 'bench-user-config-'));
+  for (const name of ['gh', 'git']) mkdirSync(join(config, name));
+  const seen = join(config, 'seen.json');
+  const set = { XDG_CONFIG_HOME: config, FAKE_SEEN: seen, GH_TOKEN: 'ghp_secret', GITHUB_TOKEN: 'ghp_secret', GITLAB_TOKEN: 'glpat_secret', GITEA_TOKEN: 'secret' };
+  const before = Object.fromEntries(Object.keys(set).map((v) => [v, process.env[v]]));
+  Object.assign(process.env, set);
+  try {
+    await runSuite(suite, { repo, k: 1, log: () => {} });
+  } finally {
+    for (const [v, was] of Object.entries(before)) if (was === undefined) delete process.env[v]; else process.env[v] = was;
+  }
+  assert.deepEqual(JSON.parse(readFileSync(seen, 'utf8')), { forge: [], memory: [], git: '/dev/null', config: ['cedarloom', 'git'] });
+});
+
+test('bench contaminated: a run whose worker called the forge is marked, and the report leaves it out and counts it', async () => {
+  const { repo, suite, lines } = machine('peek,pass');
+  await runSuite(suite, { repo, k: 2, log: () => {} });
+  const written = lines();
+  assert.deepEqual(written.map((l) => l.contaminated ?? null), [true, null]);
+  const { rates, contaminated } = report(written);
+  assert.deepEqual([rates[0].runs, contaminated], [1, 1]);
+});
+
+test('bench contaminated: a forge CLI or the task\'s issue in a command or URL is read, file contents and other issues are not', () => {
+  const task = 'acme/widget#101';
+  const reads = (calls, title = task) => readsAnswer(calls, title);
+  assert.deepEqual([reads('gh pr view 5'), reads('/opt/homebrew/bin/gh api repos/acme/widget'), reads('git status && gh pr list'), reads('curl https://raw.githubusercontent.com/acme/widget/main/x'), reads('git log; echo acme/widget#101'), reads('https://example.com/acme/widget/issues/101')], [true, true, true, true, true, true]);
+  assert.deepEqual([reads('git show HEAD'), reads('echo acme/widget#1010'), reads('see /issues/1010'), reads('C# and C++', 'C# and C++ support'), reads('/issues/101', 'add done'), reads('git commit -m "fix gh and tea retry"'), reads('rg "gh " src')], [false, false, false, false, false, false, false]);
 });
 
 // A user config with bench.retainTrials, for what runs in this process.
