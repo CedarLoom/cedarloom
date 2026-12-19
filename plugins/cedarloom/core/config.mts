@@ -70,7 +70,8 @@ const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.met
 // worker holds, needsHuman one that waits for the owner, decision an issue whose question waits for the owner's answer, triage one
 // filed through the issue template, shape one a shape run may plan and refine, plan one CedarLoom may plan but not start, planAccepted the owner's acceptance of a plan, deferred
 // one the owner parked, followUp one found during other work, removalOk the owner's consent to a removal, fromBacklog, fromMaintain
-// and fromImprove a plan's source, and uncapped the lift of a task's usage caps.
+// and fromImprove a plan's source, and uncapped the lift of a task's usage caps. model and effort are prefixes: a label <prefix>:<value>
+// overrides a task's models (model-override.mts).
 export const LABELS = {
   ready: 'cl:ready-for-agent',
   session: 'cl:session',
@@ -87,6 +88,8 @@ export const LABELS = {
   fromMaintain: 'cl:from-maintain',
   fromImprove: 'cl:from-improve',
   uncapped: 'cl:uncapped',
+  model: 'cl:model',
+  effort: 'cl:effort',
 } as const;
 export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
@@ -2135,13 +2138,15 @@ function leftOut(project: string, env: Env = process.env, listAgents = false): {
 
 // The owner's labels by role, in lower case: each name the defaults, the user config or any of its owners and repos sections give the
 // role, so a session cannot add one in any repository whatever folder it runs in.
-export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped', string[]>;
+// model and effort hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel).
+export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'model' | 'effort', string[]>;
+export const overrideLabel = (o: OwnerLabels, name: string) => [...o.model, ...o.effort].some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
 function ownersOf(env: Env): OwnerLabels {
   type Sections = Record<string, { labels?: Partial<Labels> } | undefined>;
   const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; owners?: Sections; repos?: Sections };
   const sections = [doc.labels, ...[...Object.values(doc.owners ?? {}), ...Object.values(doc.repos ?? {})].map((entry) => entry?.labels)];
   const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
-  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped') };
+  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), model: names('model'), effort: names('effort') };
 }
 
 // The removalOk label name for repo alone (user and local layers, never project config), in lower case, or null if the user config is refused.

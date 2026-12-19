@@ -3116,6 +3116,18 @@
                   "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
                   "description": "The name of the uncapped label.",
                   "default": "cl:uncapped"
+                },
+                "model": {
+                  "type": "string",
+                  "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+                  "description": "The name of the model label.",
+                  "default": "cl:model"
+                },
+                "effort": {
+                  "type": "string",
+                  "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+                  "description": "The name of the effort label.",
+                  "default": "cl:effort"
                 }
               },
               "description": "The name of each label role, each unique, case aside; the user and local configs set them."
@@ -4289,6 +4301,18 @@
           "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
           "description": "The name of the uncapped label.",
           "default": "cl:uncapped"
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+          "description": "The name of the model label.",
+          "default": "cl:model"
+        },
+        "effort": {
+          "type": "string",
+          "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+          "description": "The name of the effort label.",
+          "default": "cl:effort"
         }
       },
       "description": "The name of each label role, each unique, case aside; the user and local configs set them.",
