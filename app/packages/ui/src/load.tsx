@@ -198,33 +198,38 @@ export const Load = <T,>({
 );
 
 // How old an answer from memory is; amber when the read after it failed.
-const Age = ({ kept: { at, arrived, failure, refusal } }: { kept: Kept }): ReactNode => {
-  // The Clock reads up to a minute late; the answer arrived after `at` by its age.
-  const ago = relativeText(at, Math.max(useNow(), arrived));
-  if (failure === null) {
+const Age = ({ kept }: { kept: Kept }): ReactNode => {
+  const note = keptText(kept, useNow());
+  if (kept.failure === null) {
     return (
       <Text size="sm" c="dimmed" mb="md">
-        {text('ui.kept', { ago })}
+        {note}
       </Text>
     );
   }
   return (
     <Alert color="yellow" role="status" mb="md">
       <Stack gap="xs" align="flex-start">
-        {text('ui.kept.failed', { ago, reason: failure })}
-        {refusal !== null && <RefusalAction refusal={refusal} />}
+        {note}
+        {kept.refusal !== null && <RefusalAction refusal={kept.refusal} />}
       </Stack>
     </Alert>
   );
 };
 
+// The age of an answer from memory, and the failed read after it where there was one.
+const keptText = ({ at, arrived, failure }: Kept, now: number): string => {
+  // The Clock reads up to a minute late; the answer arrived after `at` by its age.
+  const ago = relativeText(at, Math.max(now, arrived));
+  return failure === null ? text('ui.kept', { ago }) : text('ui.kept.failed', { ago, reason: failure });
+};
+
 /** The line on an answer from the server's memory: its age, and the failed read after it; null for a fresh answer. */
 export const useKeptNote = <T,>(answered: Answered<T>): string | null => {
   const now = useNow();
-  if (answered === null || answered === 'unreachable' || answered.kept === null) return null;
-  const { at, arrived, failure } = answered.kept;
-  const ago = relativeText(at, Math.max(now, arrived));
-  return failure === null ? text('ui.kept', { ago }) : text('ui.kept.failed', { ago, reason: failure });
+  return answered === null || answered === 'unreachable' || answered.kept === null
+    ? null
+    : keptText(answered.kept, now);
 };
 
 /** The message of the server's refusal; another answer, such as a 503 while it closes or an empty body, is none. */

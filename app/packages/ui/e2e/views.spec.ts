@@ -819,9 +819,16 @@ test('the inbox table fits a 1280 px window with every column in view and no sid
   const table = page.getByRole('main').getByRole('table');
   await expect(table.locator('[data-inbox-row]').first()).toBeVisible();
   const { scrolls, past } = await table.evaluate((el) => {
-    const box = el.parentElement ?? el;
+    const box = el.closest('.mantine-ScrollArea-viewport') ?? el;
     return { scrolls: box.scrollWidth > box.clientWidth, past: el.getBoundingClientRect().right - window.innerWidth };
   });
+  // The age and state keep what they show whole inside their columns.
+  const cut = await table
+    .locator('td:nth-child(4), td:nth-child(5)')
+    .evaluateAll((cells) =>
+      cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent),
+    );
+  expect(cut).toEqual([]);
   expect(scrolls).toBe(false);
   expect(past).toBeLessThanOrEqual(0);
 });

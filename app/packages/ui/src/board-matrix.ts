@@ -1,7 +1,7 @@
 import { type FactoryTask, factoryTasks, TASK_STATES, type TaskState } from './factory-map.ts';
 import { GITHUB, pageOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
-import { itemOf } from './starts.tsx';
+import { isOutside, itemOf } from './starts.tsx';
 import type { Task } from './task-measures.ts';
 import { recentDone, type Usage } from './work-board.ts';
 
@@ -142,13 +142,12 @@ const nextStartOf = (
     const blocked = issue !== undefined && issue.blockers !== null && issue.blockers.length > 0;
     if (taken.has(key) || blocked) continue;
     // An outside tracker's issue has no GitHub page.
-    const outside = start.issue !== null && !start.issue.includes('#');
     return {
       repo: start.repo,
       number: start.number,
       issue: start.issue,
       title: start.title,
-      url: outside ? null : pageOf(start.repo, start.number),
+      url: isOutside(start) ? null : pageOf(start.repo, start.number),
     };
   }
   return null;
