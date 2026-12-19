@@ -645,6 +645,7 @@ export const MESSAGE_IDS = [
   'ui.top',
   'ui.top.bell',
   'ui.top.free',
+  'ui.top.start',
   'ui.top.usage',
   'ui.top.watcher',
   'ui.triggers.action.add',
@@ -1415,6 +1416,7 @@ export interface MessagePlaceholders {
   'ui.top': never;
   'ui.top.bell': 'complete' | 'count';
   'ui.top.free': 'name' | 'until';
+  'ui.top.start': never;
   'ui.top.usage': 'five' | 'name' | 'week';
   'ui.top.watcher': 'light';
   'ui.triggers.action.add': never;
