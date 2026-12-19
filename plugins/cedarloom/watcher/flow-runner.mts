@@ -671,7 +671,7 @@ function postText(runId: string, state: RunState, pr: number) {
 // A checks, review or merged gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
 // at the head the run last pushed into its base branch. A checks gate reads that head's checks as the watcher judges a pull request's
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
-// passed; where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
+// passed and the head stands by the run's verdicts (restand); where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
 // rejected once the poll handed the pull request to the owner (cl:needs-human), which at ownerAsk bypass leaves it open past its
 // follow-ups, the gate waiting with it; a head that lacks a required check, or reports none, 10
 // minutes after its push fails the step. A
@@ -707,17 +707,30 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
     }
     if (checks.some((c) => c.state === 'pending')) return STEP_PENDING;
-    if (checks.every((c) => c.state === 'green')) return { outcome: 'approved' };
+    if (checks.every((c) => c.state === 'green')) return restand(state, step, push.headSha) ?? { outcome: 'approved' };
     // A failed check is the pull request follow-ups' (poll.mts) until the poll hands the pull request to the owner.
     return pr.labels.some((l) => sameLabel(l.name, labelsOf(repo).needsHuman)) ? { outcome: 'rejected' } : STEP_PENDING;
   }
-  if (step.gateKind === 'merged') return STEP_PENDING;
+  // A head the checks gate judged keeps its standing until a follow-up moves it, which no verdict of the run names yet.
+  if (step.gateKind === 'merged') return (state.verdicts.some((v) => v.headSha === push.headSha) ? null : restand(state, step, push.headSha)) ?? STEP_PENDING;
   const decided = read(`the reviews of #${push.pr}`, () => {
     const on = new Set(provider.reviewersAt(repo, push.pr, push.headSha));
     return provider.reviews(repo, push.pr, true).filter((r) => r.author !== null && on.has(r.author) && Date.parse(r.at) > Date.parse(push.at) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
   });
   return decided ? { outcome: decided.state === 'APPROVED' ? 'approved' : 'rejected' } : STEP_PENDING;
+}
+
+// Whether the run's pull request at head stands by the run's verdicts (reviewStanding), in a run that reviewed: one that took no review
+// (the behavior-free pass, review 0) records none, and the poll's merge gates hold its pull request as before. A head that does not stand
+// goes back to the run's recheck by the step's findings transition where no verdict of the run names it yet, as after a follow-up moved
+// it; any other fails the step, as the poll starts no review of a pull request an open run holds (poll.mts), and the poll's review
+// follow-ups take the pull request once the run ended.
+function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' } | null {
+  if (!state.verdicts.length || reviewStanding(state, flowWorktree(state.runId), head, []).found.valid) return null;
+  const to = runPlan(state).steps.find((s) => s.id === step.transitions.findings);
+  if (to?.role === 'recheck' && !state.verdicts.some((v) => v.headSha === head)) return { outcome: 'findings' };
+  throw new Error(`its head ${head} does not stand by the run's verdicts, and ${to?.role === 'recheck' ? 'the run judged it already' : 'the run has no recheck to judge it'}`);
 }
 
 // The follow-up jobs of the watcher (cedarloom.mts, the pull request follow-ups) on the run's pull request at the head the run last

@@ -868,6 +868,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
           d = { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${names.needsHuman}\`, and its follow-ups go on by the usual rules.` };
         }
+        // A pull request an open flow run holds takes its reviews and their fixes from the run (flow-runner.mts restand), never from a
+        // follow-up of the poll; its review gate still holds the merge.
+        const holder = flowRuns.find((r) => r.status === 'open');
+        if (holder && (d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review))) d = { action: 'skip', reason: `its flow run ${holder.runId} reviews ${pr.headRefOid}` };
         // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
         if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
       }

@@ -233,6 +233,13 @@ template('shipped', 'build', [
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'escalated'), end('failed', 'failed'),
 ]);
+// A checks gate whose head no longer stands by the run's verdicts goes back to the recheck, whose findings a fix takes.
+template('rereview', 'checks', [
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', findings: 'recheck', rejected: 'failed' } },
+  { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', agent: 'claude', model: 'opus', prompt: 'Recheck.', transitions: { approved: 'checks', findings: 'fix', fail: 'failed' } },
+  { ...agent('fix', 'workspace', 'recheck'), role: 'fix' },
+  end('done', 'done'), end('failed', 'failed'),
+]);
 template('checks', 'checks', [
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
@@ -851,6 +858,42 @@ test('flow runner checks gate red: a failed check waits for the pull request fol
     gh({ origin: handed.origin, branch: handed.branch, checks: red, labels: [{ name: 'cl:needs-human' }] });
     const failed = await advanceFlowRun(handed.runId);
     assert.deepEqual([failed.outcome, failed.steps.at(-1).transition], ['failed', 'rejected']);
+  } finally { writeFileSync(join(watcher, 'jobs.json'), before); }
+});
+
+test('flow run moved head recheck: a head a follow-up moved past the run\'s verdicts takes the run\'s recheck at its checks gate, and one they still pass merges on', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');
+  const green = [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }];
+  // A run whose pull request holds a head its passing verdict names, then the head the watcher's follow-up left with change.
+  const moved = async (change) => {
+    const s = start('rereview');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s), tree = flowWorktree(runId), base = git(tree, 'rev-parse', 'HEAD');
+    writeFileSync(join(tree, 'a.txt'), 'a\n');
+    git(tree, 'add', 'a.txt');
+    git(tree, 'commit', '-q', '-m', 'Change a');
+    assert.equal((await advanceFlowRun(runId)).pr, 7);
+    const head = git(tree, 'rev-parse', 'HEAD');
+    appendEvent(runId, { event: 'verdict.recorded', step: 'recheck', reviewer: 'claude', verdict: 'pass', treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: base, headSha: head, ruleHash: ruleHashOf('routine', s.config.flow.gates.routine) });
+    change(tree);
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'Follow-up');
+    const next = git(tree, 'rev-parse', 'HEAD');
+    git(tree, 'push', '-q', 'origin', `${next}:refs/heads/${s.branch}`);
+    git(tree, 'checkout', '-q', '--detach', head);
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { job: `fix-${runId}`, sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, head, branch: s.branch, started: new Date().toISOString(), handled: true, left: [next] }]));
+    gh({ origin, branch: s.branch, checks: green });
+    assert.equal((await advanceFlowRun(runId)).status, 'open');
+    return advanceFlowRun(runId);
+  };
+  try {
+    // A follow-up that changed the reviewed file: the gate goes to the recheck, whose worker waits on the moved head.
+    const changed = await moved((tree) => { writeFileSync(join(tree, 'a.txt'), 'b\n'); git(tree, 'add', 'a.txt'); });
+    assert.deepEqual(changed.steps.map((x) => [x.step, x.status, x.transition ?? null]).slice(-2), [['checks', 'ok', 'findings'], ['recheck', 'running', null]]);
+    // A follow-up that changed nothing the verdict read: the verdict stands for the moved head, and the gate passes it on.
+    const same = await moved(() => {});
+    assert.deepEqual([same.outcome, same.steps.at(-1).transition], ['done', 'approved']);
   } finally { writeFileSync(join(watcher, 'jobs.json'), before); }
 });
 

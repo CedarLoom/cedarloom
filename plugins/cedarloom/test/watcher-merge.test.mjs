@@ -498,9 +498,10 @@ test('watcher merge: flow run merge grade: a pull request a critical flow run ho
   const head = tip('feat/7-x');
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   try {
-    // The run's class holds the pull request's review gate too, over its build job's lower one: it waits for a critical review.
+    // The run's class holds the pull request's review gate too, over its build job's lower one: it waits for a critical review, which
+    // the run takes, not a review follow-up of the poll.
     const unreviewed = gate([10], { files: A_TXT, grade: { body: risk(...LOW) } });
-    assert.ok(unreviewed.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review`)), unreviewed.lines.join('\n'));
+    assert.ok(unreviewed.lines.includes(`o/a#10: skip: its flow run ${runId} reviews ${head}`), unreviewed.lines.join('\n'));
   } catch (e) { rmSync(runDir(runId), { recursive: true, force: true }); throw e; }
   appendEvent(runId, { event: 'verdict.recorded', step: 'review', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
   try {
