@@ -119,6 +119,9 @@ export const NOTES = join(DIR, 'notes.json'), HEARTBEAT = join(DIR, 'heartbeat.j
 const OWNED = join(DIR, 'owner.json'), NOTICES = join(DIR, 'notices.json');
 // restarts.json: the heads the watcher's conflict follow-ups named (Restart), by key(repo, n), for 90 days.
 const RESTARTS = join(DIR, 'restarts.json');
+// unsettled.json: each flow run whose end did not settle its issue's labels, run id to when the end was first tried; each poll settles it
+// again (issues.mts settleFlowRuns) until the tracker answers, and an entry goes once its run's journal is gone.
+export const UNSETTLED = join(DIR, 'unsettled.json');
 // no-tries.json: each follow-up whose worker ended within QUICK_MINUTES without a result, by key(repo, n): its job, its count comment
 // (count) and when the watcher saw it end (at); a pull request's records go once all are 90 days old.
 const NO_TRIES = join(DIR, 'no-tries.json');

@@ -1,4 +1,4 @@
-import { Group, Paper, SimpleGrid, Stack, Table, Text } from '@mantine/core';
+import { Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
@@ -6,10 +6,9 @@ import {
   AXES,
   type Axis,
   type BenchRun,
-  type Cell,
   type Interval,
-  matrixOf,
   pointsOf,
+  progressOf,
   recommendationsOf,
   suitesOf,
   summaryOf,
@@ -18,12 +17,12 @@ import {
   totalsOf,
   type Unseparated,
 } from './bench-measures.ts';
+import { Matrix } from './bench-matrix.tsx';
 import { agentColor } from './chart-color.ts';
 import { ChartFrame, type Ticks } from './chart-frame.tsx';
 import { ticks } from './chart-ticks.ts';
 import { Choice } from './choice.tsx';
 import { CopyLine } from './copy-line.tsx';
-import { ItemLink } from './starts.tsx';
 import { FeatureGate } from './feature-notice.tsx';
 import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
@@ -265,56 +264,6 @@ const Chart = ({ totals }: { totals: readonly Total[] }): ReactNode => {
   );
 };
 
-// A cell's solved runs, pass@k and pass^k, tokens per solved task where it solved one, and wall time; none without a run that
-// counts.
-const CellText = ({ cell }: { cell: Cell }): ReactNode =>
-  cell.k === 0 ? (
-    text('ui.tasks.none')
-  ) : (
-    <Stack gap={0}>
-      <span>{text('ui.bench.cell', { part: 'solved', solved: cell.solved, k: cell.k })}</span>
-      <span>{text('ui.bench.cell', { part: 'pass', k: cell.k, passAtK: cell.passAtK, passHatK: cell.passHatK })}</span>
-      {cell.tokensPerSolved !== null && (
-        <span>{text('ui.bench.cell', { part: 'tokens', tokens: tokensText(cell.tokensPerSolved) })}</span>
-      )}
-      <span>{text('ui.bench.cell', { part: 'time', time: durationText(cell.wallMs) })}</span>
-    </Stack>
-  );
-
-// The tasks by the configurations, a column per configuration.
-const Matrix = ({ runs, totals }: { runs: readonly BenchRun[]; totals: readonly Total[] }): ReactNode => (
-  <Section title={text('ui.bench.section', { section: 'matrix' })}>
-    <Table.ScrollContainer minWidth={480}>
-      <Table>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th>{text('ui.column', { column: 'task' })}</Table.Th>
-            {totals.map(({ key, label }) => (
-              <Table.Th key={key} style={{ overflowWrap: 'anywhere' }}>
-                {label}
-              </Table.Th>
-            ))}
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>
-          {[...matrixOf(runs)].map(([task, cells]) => (
-            <Table.Tr key={task}>
-              <Table.Td>
-                <ItemLink item={task} />
-              </Table.Td>
-              {[...cells].map(([key, cell]) => (
-                <Table.Td key={key}>
-                  <CellText cell={cell} />
-                </Table.Td>
-              ))}
-            </Table.Tr>
-          ))}
-        </Table.Tbody>
-      </Table>
-    </Table.ScrollContainer>
-  </Section>
-);
-
 const none = text('ui.tasks.none');
 
 // Each configuration by its parts, the CedarLoom version among them, and its totals.
@@ -366,7 +315,7 @@ const Suite = ({ runs }: { runs: readonly BenchRun[] }): ReactNode => {
       <Text>{text('ui.bench.summary', { tokens: tokensText(tokens), runs: done })}</Text>
       <Picks totals={totals} />
       <Chart totals={totals} />
-      <Matrix runs={runs} totals={totals} />
+      <Matrix runs={runs} totals={totals} progress={progressOf(runs)} />
       <Totals totals={totals} />
     </Stack>
   );

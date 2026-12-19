@@ -2531,7 +2531,7 @@ const TASK5 = {
   startingRepoRefs: [BASE],
   mergeRef: MERGE,
   referencePaths: ['test/list.test.mjs'],
-  tags: ['kind:feat', 'size:M', 'split:dev'],
+  tags: ['kind:feat', 'size:M', 'risk:routine', 'split:dev'],
 };
 
 test('cli: bench add writes a merged issue\'s task to the user suite folder, or with --scope project to .cedarloom/bench', () => {
@@ -2564,7 +2564,7 @@ test('cli: bench list prints each suite with its tasks, and remove takes a task 
   const file = join(home, 'config', 'cedarloom', 'bench', 'default.json');
   const listed = cli('bench', 'list');
   assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout, `user default (${file}): 2 tasks\n  acme/widget#5  acme/widget  kind:feat size:M split:dev\n  acme/widget#8  acme/widget  kind:fix size:S split:dev\n`);
+  assert.equal(listed.stdout, `user default (${file}): 2 tasks\n  acme/widget#5  acme/widget  kind:feat size:M risk:routine split:dev\n  acme/widget#8  acme/widget  kind:fix size:S risk:routine split:dev\n`);
   assert.equal(cli('bench', 'remove', 'Acme/Widget#8').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [TASK5]);
   const last = cli('bench', 'remove', 'acme/widget#5');
@@ -2759,11 +2759,11 @@ test('cli: issue new files a ready body with the first line as its title and pri
   assert.equal(filed.stdout, 'https://github.com/acme/site/issues/41\n');
   const created = [['create', ['acme/site', 'feat: widgets list', [], '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S']]];
   assert.deepEqual(writes(), created);
-  writeFileSync(file, 'feat: widgets\n\n**Goal:** Widgets.\n\n**Size:** L\n');
+  writeFileSync(file, 'feat: widgets\n\n**Goal:** Widgets.\n\n**Size:** XL\n');
   const refused = cli('issue', 'new', 'acme/site', file);
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /size: L, not S or M/);
-  assert.match(refused.stderr, /done: 0 items, not 1 to 4/);
+  assert.match(refused.stderr, /size: XL, not S, M or L/);
+  assert.match(refused.stderr, /done: 0 items, not 1 to 6/);
   assert.deepEqual(writes(), created);
 });
 
@@ -3511,11 +3511,11 @@ test('cli: skill bridges forward kaizen improve, ready-check and issue view|edit
   writeFileSync(readyBody, '**Goal:** Add bridge.\n\n**Done when:**\n- Check fails on base. Check: `false`\n\n**Size:** S\n');
   assert.equal(cli('ready-check', readyBody).status, 0);
   const unreadyBody = join(home, 'unready.md');
-  writeFileSync(unreadyBody, '**Goal:** Big change.\n\n**Size:** L\n');
+  writeFileSync(unreadyBody, '**Goal:** Big change.\n\n**Size:** XL\n');
   const badReady = cli('ready-check', unreadyBody);
   assert.equal(badReady.status, 1);
-  assert.match(badReady.stderr, /size: L, not S or M/);
-  assert.match(badReady.stderr, /done: 0 items, not 1 to 4/);
+  assert.match(badReady.stderr, /size: XL, not S, M or L/);
+  assert.match(badReady.stderr, /done: 0 items, not 1 to 6/);
   assert.equal(cli('ready-check', join(home, 'missing.md')).status, 2);
 
   const git = (dir, ...args) => { const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
