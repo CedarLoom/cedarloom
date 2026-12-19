@@ -42,7 +42,7 @@ import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, O
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
-import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, configFileOf, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf, workerFailure } from './starts.mts';
 import { agentPost } from './thread.mjs';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -1103,6 +1103,8 @@ export function cycle(memory: Memory) {
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.
   const newlyFailed: string[] = [];
+  // The config files whose error failed a repository's poll.
+  const failedFiles = new Set<string>();
   for (const [repo, path] of listedRepos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
@@ -1113,9 +1115,13 @@ export function cycle(memory: Memory) {
     } catch (e) {
       unread.push(repo.toLowerCase());
       if (poll.seen.get(repo) !== message(e)) newlyFailed.push(repo.toLowerCase());
-      note(poll, repo, message(e), 'error');
+      // A config file's error is the same for each repository that reads it: one owner step by that file, with its key.
+      const file = configFileOf(message(e));
+      if (file) { poll.seen.set(repo, message(e)); failedFiles.add(file); note(poll, file, message(e).slice(file.length + 2), 'error', 'owner'); }
+      else note(poll, repo, message(e), 'error');
     }
   }
+  for (const n of notes.values()) if (n.hold === 'owner' && n.key.startsWith('/') && n.key.endsWith('.json') && !failedFiles.has(n.key)) note(poll, n.key, 'read without errors');
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   endUnlisted(jobs, new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase())));
   // A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.

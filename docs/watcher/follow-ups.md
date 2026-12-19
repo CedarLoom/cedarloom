@@ -18,6 +18,7 @@ It leaves a pull request alone when:
   - When its branch is checked out in a worktree of the watched clone on the watcher's machine, the label goes instead 30 minutes after the watcher last saw a process working in that worktree and the pull request last changed; a process there keeps it, however long the pull request stays unchanged. A process counts for the innermost worktree that holds its working folder, and the watcher's own processes work in its state folder. A poll that cannot read the worktrees or the processes (`lsof` on macOS) keeps a label whose worktree the watcher has seen; a worktree whose path holds a backslash or a character outside printable ASCII gets the `sessionHours` rule.
   - The watcher then posts one comment that says why, removes the label and handles the pull request by the rules below in the same poll. Text from before that removal, back to the end of the session before, still counts, as the session that left the label may not have seen it.
 - it is a draft, comes from a fork, or is a release-please pull request (head branch `release-please--*`).
+  - A release-please pull request with a red check, or open 12 hours or longer, is an owner step that `cedarloom todo` and attention list with its cause (`release pull request red: <checks>`, `open <n> h`) and its page, until it is green and younger, merged or closed.
 - a follow-up worker the watcher started for it still runs.
 
 ## Follow-ups
