@@ -553,13 +553,18 @@ test('guard: removals follow the ownerAsk level: bypass passes each tracker\'s r
   assert.equal(await bypass(`sh -c 'gh issue close 8 -R o/r --reason duplicate'`), null);
   const lines = bypass.log().trim().split('\n');
   assert.equal(lines.length, removals.length + 1);
-  assert.match(lines[0], / warn o\/r#5: removal at ownerAsk bypass: gh issue close 5 -R o\/r --reason not planned$/);
-  assert.match(lines[1], / warn g\/p#7: removal at ownerAsk bypass: glab issue delete 7 -R g\/p$/);
-  assert.match(lines[5], / warn \?#ENG-12: removal at ownerAsk bypass: acli jira workitem delete --key ENG-12$/);
-  assert.match(lines[6], / warn o\/r#8: removal at ownerAsk bypass: gh issue close 8 -R o\/r --reason duplicate$/);
+  assert.match(lines[0], / warn o\/r#5: removal or body edit passed at ownerAsk bypass: gh issue close 5 -R o\/r --reason not planned$/);
+  assert.match(lines[1], / warn g\/p#7: removal or body edit passed at ownerAsk bypass: glab issue delete 7 -R g\/p$/);
+  assert.match(lines[5], / warn \?#ENG-12: removal or body edit passed at ownerAsk bypass: acli jira workitem delete --key ENG-12$/);
+  assert.match(lines[6], / warn o\/r#8: removal or body edit passed at ownerAsk bypass: gh issue close 8 -R o\/r --reason duplicate$/);
+  // A token in a header or a user option stays out of the log.
+  assert.equal(await bypass(`curl -X POST https://api.linear.app/graphql -H 'Authorization: lin_api_0123456789abcdef' -u me:hunter2 -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`), null);
+  const last = bypass.log().trim().split('\n').pop();
+  assert.match(last, /curl -X POST https:\/\/api\.linear\.app\/graphql -H \[redacted\] -u \[redacted\] -d/);
+  assert.doesNotMatch(last, /lin_api|hunter2/);
   // What is no removal leaves no line.
   assert.equal(await bypass('gh issue close 5 -R o/r --reason completed'), null);
-  assert.equal(bypass.log().trim().split('\n').length, removals.length + 1);
+  assert.equal(bypass.log().trim().split('\n').length, removals.length + 2);
 });
 
 test('guard: a duplicate close needs moved requirements: the canonical issue holds each Done when item', async () => {

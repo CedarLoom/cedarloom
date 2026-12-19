@@ -614,6 +614,11 @@ const JUDGES: Record<string, Judge> = {
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 
+// The words of a call as the watcher log may hold them: the value of a header, user or auth option, where a curl or HTTPie call to a
+// tracker carries its token, left out.
+const SECRET_OPTION = /^(?:-H|--header|-u|--user|-a|--auth|--oauth2-bearer)$/;
+const logged = (words: string[]) => words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(--(?:header|user|auth)=).*/s, '$1[redacted]'))).join(' ').replaceAll(FILLED, '').slice(0, 500);
+
 // The repository and the issue a removal call names, as -R or --repo, a repos/ endpoint or a URL, and the first number or tracker key
 // (ENG-12) show them; the repository else from the checkout's origin; "?" for what it does not show.
 const REMOVAL_REPO = /(?:^|\s)(?:-R|--repo)[ =](\S+)|\brepos\/([\w.-]+\/[\w.-]+)|\/\/[^/\s]+\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:issues|pull)/;
@@ -640,7 +645,7 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
     if (found) return { reason: `CedarLoom guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this themselves.'}`, removals: [] };
     // What allow let through: the call judged again as without it.
-    if (allow && REMOVALS.has(judge?.(words.slice(1), command, false) ?? '')) removals.add(words.join(' ').replaceAll(FILLED, '').slice(0, 500));
+    if (allow && REMOVALS.has(judge?.(words.slice(1), command, false) ?? '')) removals.add(logged(words));
   }
   return { reason: null, removals: [...removals] };
 }
