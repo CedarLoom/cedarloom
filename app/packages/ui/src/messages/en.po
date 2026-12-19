@@ -1321,7 +1321,7 @@ msgstr "Runs per task and configuration (k)"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.k-default"
-msgstr "bench.k"
+msgstr "As bench.k sets it"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.planning"

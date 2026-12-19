@@ -265,7 +265,7 @@
       ["grade", "select", { "fast": ["Fast"], "standard": ["Standard"], "other": ["Frontier"] }]
     ],
     "ui.bench.run.k": ["Runs per task and configuration (k)"],
-    "ui.bench.run.k-default": ["bench.k"],
+    "ui.bench.run.k-default": ["As bench.k sets it"],
     "ui.bench.run.no-clone": [
       "No watched repository has a clone here. A bench run starts each task in a new clone of one."
     ],

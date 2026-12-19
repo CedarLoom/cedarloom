@@ -1321,7 +1321,7 @@ msgstr "Läufe je Aufgabe und Konfiguration (k)"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.k-default"
-msgstr "bench.k"
+msgstr "Wie bench.k ihn setzt"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.planning"

@@ -271,7 +271,7 @@
       ["grade", "select", { "fast": ["Schnell"], "standard": ["Standard"], "other": ["Spitze"] }]
     ],
     "ui.bench.run.k": ["Läufe je Aufgabe und Konfiguration (k)"],
-    "ui.bench.run.k-default": ["bench.k"],
+    "ui.bench.run.k-default": ["Wie bench.k ihn setzt"],
     "ui.bench.run.no-clone": [
       "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
     ],
