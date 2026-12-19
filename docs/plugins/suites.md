@@ -59,6 +59,7 @@ A task is one change to build in the repository `bench run` runs in.
 | Field | Required | Value |
 | --- | --- | --- |
 | `title` | yes | A text that is not empty. `bench add` writes the issue as `owner/repo#n`. |
+| `heading` | no | A text that is not empty: the issue's title. `bench add` writes it; each run's line in `bench.jsonl` keeps it beside the `title`, and the app's matrix shows it. |
 | `prompt` | yes | The task, a text that is not empty. The worker gets it after a fixed preamble. |
 | `successCriteria` | yes | A list of at least one shell command: the task's checks. A run solves the task when each exits 0. Before the first run, the bench refuses the suite when a task's checks all pass at its start, as a run would measure nothing. |
 | `startingRepoRefs` | yes | A list of one commit of the repository: each run starts there. |

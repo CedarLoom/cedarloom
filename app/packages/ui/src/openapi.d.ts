@@ -8392,7 +8392,19 @@ export interface components {
         /** Format: date-time */
         started?: string;
         planned?: number;
+        k?: number;
+        cells?: {
+          task: string;
+          configuration: {
+            agent: string;
+            model: string;
+            effort?: string;
+            variant: string;
+            version?: string;
+          };
+        }[];
         task: string;
+        heading?: string;
         configuration: {
           agent: string;
           model: string;
@@ -12924,7 +12936,19 @@ export interface components {
         /** Format: date-time */
         started?: string;
         planned?: number;
+        k?: number;
+        cells?: {
+          task: string;
+          configuration: {
+            agent: string;
+            model: string;
+            effort?: string;
+            variant: string;
+            version?: string;
+          };
+        }[];
         task: string;
+        heading?: string;
         configuration: {
           agent: string;
           model: string;

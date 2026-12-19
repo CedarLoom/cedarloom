@@ -308,14 +308,15 @@ const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
 
 // One suite's runs: what they cost, the picks, the chart, the matrix and the totals.
 const Suite = ({ runs }: { runs: readonly BenchRun[] }): ReactNode => {
-  const totals = totalsOf(runs);
+  const progress = progressOf(runs);
+  const totals = totalsOf(runs, progress);
   const { tokens, runs: done } = summaryOf(runs);
   return (
     <Stack gap="xl">
       <Text>{text('ui.bench.summary', { tokens: tokensText(tokens), runs: done })}</Text>
       <Picks totals={totals} />
       <Chart totals={totals} />
-      <Matrix runs={runs} totals={totals} progress={progressOf(runs)} />
+      <Matrix runs={runs} totals={totals} progress={progress} />
       <Totals totals={totals} />
     </Stack>
   );
