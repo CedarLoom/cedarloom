@@ -38,6 +38,7 @@ import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, flowHooks, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
+import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
@@ -1266,6 +1267,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   else if (labelled || queued.length) {
     try { pollIssues(repo, clone, base, defaultHead?.oid, prs, cfg, writes, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
   } else if (configRead && !readyOn) poll.readyWaits.delete(repo.toLowerCase());
+  // The user triggers, with the ready issues' read, after them: an issue a ready run took is held from a trigger's run.
+  if (issuesDue && paused) noteHeld(poll, `${repo} triggers`, `held: ${PAUSED}`);
+  else if (issuesDue) try { fireTriggers(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} triggers`, message(e), 'error'); }
   // Issue claims no worker, run or heartbeat holds, with the ready issues' read.
   if (issuesDue && !paused) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
   // Accepted plans, with the ready issues' read.

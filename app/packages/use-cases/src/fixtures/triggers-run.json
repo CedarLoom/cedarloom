@@ -2,7 +2,7 @@
   "name": "nightly",
   "repo": "acme/site",
   "started": true,
-  "runId": "trigger-nightly-2026-12-18T07-00-00-000Z-a1b2c3d4",
+  "runId": "flow-1797670800000-a1b2c3d4",
   "flow": "builtin/default",
   "step": null,
   "cursor": null

@@ -148,7 +148,15 @@ The watcher's read of labelled issues starts both ([Flow runs](index.md#flow-run
 
 `cedarloom triggers enable ready --scope owner` writes the first in a clone of an `acme` repository.
 
-Your own triggers start runs through `cedarloom triggers run` ([The cedarloom command](../../cli/README.md#cedarloom-triggers-run-name---json)).
+The watcher fires your own triggers, those beside `ready` and `shape`, with its read of each repository's issues, every 10 minutes and on `poll`, while the repository is not paused:
+
+- A trigger fires on each event its provider reports since its cursor, in their order, and starts its `flow` (from its `step` where set) as a flow run of the event's issue or pull request, once per event: the event's key is its `dedupKey`, which a replay finds started. A trigger seen the first time fires on no earlier event, but a state event (such as `issue.labeled`) on what holds then.
+- An issue's run starts on the branch `cedarloom/<trigger>-<n>` from the default branch, continuing it where a run before pushed it. An open pull request's run continues its head branch; a closed one's starts on `cedarloom/<trigger>-<n>`. A fork's pull request starts nothing.
+- An issue or pull request whose text no trusted author wrote (`trustedAuthors`, a login with write access, the watcher and its App's bot), that an open flow run holds, or a closed issue but for `issue.closed`, starts nothing, and the cursor moves past its event.
+- Outside its `activeHours`, at its `maxRunsPerWindow`, under a `ready.before` hold, or with an event its provider does not report, a trigger starts nothing, and the log says why once; the first two and the hold leave the cursor at the event they held, so it fires once they lift. A trigger whose event has no issue or pull request (a release, a run, a push, a schedule) does not fire from the poll.
+- The run's issue keeps its labels: a run that ends otherwise than done, merged or with proposals only says so on the issue once, naming the run.
+
+`cedarloom triggers run` starts one of your triggers' flow at once ([The cedarloom command](../../cli/README.md#cedarloom-triggers-run-name---json)).
 
 ### `labels`
 
