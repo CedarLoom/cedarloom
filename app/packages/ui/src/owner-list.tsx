@@ -1,7 +1,7 @@
 import './owner-list.css';
 import { ChevronRight, ExternalLink } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { ownerPage, pageOf, shortRepoOf } from './github-page.ts';
+import { ownerOf, ownerPage, pageOf, shortRepoOf } from './github-page.ts';
 import { text } from './message.ts';
 
 /** Tracks which owner sections are collapsed in a grouped repository list. */
@@ -47,6 +47,27 @@ export const OwnerHeader = ({
   );
 };
 
+/** Repositories under each owner's header, which folds them away; `children` renders one owner's repositories. */
+export const OwnerSections = <T extends { repo: string }>({
+  repos,
+  children,
+}: {
+  repos: readonly T[];
+  children: (own: T[]) => ReactNode;
+}): ReactNode => {
+  const { closed, toggle } = useClosedOwners();
+  return [...new Set(repos.map(({ repo }) => ownerOf(repo)))].toSorted().map((owner) => {
+    const own = repos.filter(({ repo }) => ownerOf(repo) === owner);
+    const open = !closed.has(owner);
+    return (
+      <section key={owner} aria-label={owner}>
+        <OwnerHeader owner={owner} count={own.length} open={open} onToggle={() => toggle(owner)} />
+        {open && children(own)}
+      </section>
+    );
+  });
+};
+
 /** One owner group in a repository list: owner name, total item count and repositories with their own counts. */
 export interface OwnerRepoGroup {
   owner: string;
@@ -57,7 +78,7 @@ export interface OwnerRepoGroup {
 /** Collapsible list of repositories grouped by owner, each linking externally to GitHub. */
 export const OwnerRepoList = ({
   owners,
-  label = text('ui.filter.by', { filter: 'repo' }),
+  label = text('ui.filter.by'),
 }: {
   owners: readonly OwnerRepoGroup[];
   label?: string;

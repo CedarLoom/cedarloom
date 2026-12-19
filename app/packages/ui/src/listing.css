@@ -27,3 +27,31 @@
     min-height: var(--cl-size-target-coarse);
   }
 }
+
+/* A Listing with cards: on a narrow screen each row stacks as a card, each cell under its column's label. */
+@media (max-width: 48em) {
+  .listing-cards thead {
+    display: none;
+  }
+
+  .listing-cards tr {
+    display: block;
+    padding: var(--mantine-spacing-xs) 0;
+    border-bottom: 1px solid var(--cl-line);
+  }
+
+  .listing-cards td {
+    display: grid;
+    grid-template-columns: 9rem 1fr;
+    gap: var(--mantine-spacing-xs);
+    justify-items: start;
+    border: 0;
+    /* Over a number column's alignment, which Mantine sets inline. */
+    text-align: left !important;
+  }
+
+  .listing-cards td::before {
+    content: attr(data-label);
+    color: var(--cl-ink-2);
+  }
+}
