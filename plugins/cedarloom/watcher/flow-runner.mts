@@ -609,15 +609,15 @@ function pushPullRequest(runId: string, state: RunState) {
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
 }
 // The title and body of the run's pull request: its newest text (PR_TEXT), else the head's commit subject and a line that names the run,
-// with the issue's closing line first where no line of the body outside code and HTML comments is that line, as the forge reads none
-// there: first, no block the body leaves open hides it;
+// with the issue's closing line first where the body's first line is not that line: there no block of the body hides it, as a block
+// anywhere else could;
 // text: the PR_TEXT artifact's ID, if any. The artifact is the watcher's own record: one that cannot be read fails the step.
 function textOf(runId: string, state: RunState, head: string): { title: string; body: string; text: string | null } {
   const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
   const { title, body } = text ? JSON.parse(readArtifact(runId, text.id).toString('utf8')) as { title: string; body: string } : { title: hookFreeGit(flowWorktree(runId))('log', '-1', '--format=%s', head).trim(), body: `Flow run ${runId} of ${state.template}.` };
   const closing = repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', state.issue ?? 0);
-  const read = body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|<!--[\s\S]*?(?:-->|$)/g, '\n').split('\n');
-  return { title, body: agentPost(read.some((l) => l.trimEnd() === closing) ? body : `${closing}\n\n${body}`), text: text?.id ?? null };
+  const first = body.split(/\r\n?|\n/).find((l) => l.trim() !== '')?.trimEnd();
+  return { title, body: agentPost(first === closing ? body : `${closing}\n\n${body}`), text: text?.id ?? null };
 }
 // Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED).
 function posted(runId: string, id: string) {

@@ -783,14 +783,14 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   const body = readFileSync(join(root, 'pr-body.md'), 'utf8');
   for (const part of ['## Summary\n\nBuilds it.', `## Merge risk\n\n${risk.join('\n')}`, '- It builds: met, `true` passes.', '#1']) assert.ok(body.includes(part), part);
   // A text recorded since, as a fix step's worker gives it, becomes the body on the next advance, once, its closing line put first, where
-  // neither its code nor a block it leaves open hides it.
+  // no code, HTML block or block it leaves open hides it.
   const text = join(root, 'text.json');
-  writeFileSync(text, JSON.stringify({ title: 'feat: build it as asked', body: 'Fixed text.\n\n```\nCloses o/r#1\n```\n\n<pre>\nopen\n' }));
+  writeFileSync(text, JSON.stringify({ title: 'feat: build it as asked', body: 'Fixed text.\n\n```\nCloses o/r#1\n```\n\n<pre>\nCloses o/r#1\n</pre>\n\n<pre>\nopen\n' }));
   recordArtifact(opened.runId, { sourcePath: text, name: 'pull-request-text-fix.json', kind: 'pull-request' });
   await advanceFlowRun(opened.runId);
   await advanceFlowRun(opened.runId);
   assert.equal(readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('pr edit 7 ')).length, 1);
-  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Closes o\/r#1\n\nFixed text\.\n\n```\nCloses o\/r#1\n```\n\n<pre>\nopen\n/);
+  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Closes o\/r#1\n\nFixed text\.\n\n```\nCloses o\/r#1\n```\n\n<pre>\nCloses o\/r#1\n<\/pre>\n\n<pre>\nopen\n/);
   const done = await shipped(undefined, 'b'.repeat(40));
   assert.equal(done.outcome, 'escalated');
   const none = await shipped(undefined);
