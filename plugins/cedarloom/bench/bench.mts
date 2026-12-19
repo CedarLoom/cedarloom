@@ -97,13 +97,18 @@ const FORGE_VARS = /^(?:GH|GITHUB|GITLAB|GLAB|GITEA|TEA|FORGEJO|CODEBERG|BITBUCK
 // The entries of the user's config folder a run's config folder does not link: CedarLoom's config, which the run replaces, and each
 // forge CLI's login.
 const UNLINKED = new Set(['cedarloom', 'gh', 'glab-cli', 'tea', 'forgejo-cli']);
-// Whether calls, the text of a run's tool calls, reach a forge (a forge CLI, a forge host) or name task's issue, owner/repo#n or its
-// issues/n or pull/n path: the merged answer to the task is there.
+// A run's git reads no global or system config, so no credential helper of yours (a keychain's, gh's) answers a worker; the clone
+// holds the commit identity.
+const NO_GIT_CREDENTIALS = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
+// Whether calls, the commands and URLs of a run's tool calls (toolText), reach a forge (a forge CLI, a forge host) or name task's issue,
+// owner/repo#n or its issues/n or pull/n path: the merged answer to the task is there. A task titled otherwise names no issue.
 export const readsAnswer = (calls: string, task: string): boolean => {
-  const [repo = '', n = ''] = task.split('#');
-  return /(?:^|[\s;&|("'`])(?:gh|glab|tea|fj)\s/.test(calls.replace(/\\n/g, '\n')) || /(?:github|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)/i.test(calls)
-    || calls.toLowerCase().includes(`${repo}#${n}`.toLowerCase()) || new RegExp(`/(?:issues|pull|pulls|merge_requests)/${n}\\b`).test(calls);
+  const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(task) ?? [];
+  return /(?:^|[\s;&|(/"'`])(?:gh|glab|tea|fj)\s/.test(calls) || /(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com/i.test(calls)
+    || (repo !== undefined && new RegExp(`${repo.replace(/\./g, '\\.')}#${n}(?!\\d)|/(?:issues|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
 };
+// The text a tool call of a Claude Code worker puts out of the run: a Bash command, a fetched URL or a search.
+const toolText = (name: unknown, input: unknown): string => (isObject(input) ? [name === 'Bash' ? input['command'] : name === 'WebFetch' ? input['url'] : name === 'WebSearch' ? input['query'] : undefined].filter((v) => typeof v === 'string').join('') : '');
 // The only repository a pinned version's plugin code comes from.
 const SOURCE = 'https://github.com/CedarLoom/cedarloom.git';
 // A version: pull/<n>, or a tag, a branch or a commit id. It starts with a letter or digit, so git never reads it as an option.
@@ -397,7 +402,7 @@ export function benchLines(env: Env): Run[] {
 // A clone at sha of repo whose origin is a local bare repository holding only that commit's history: no GitHub remote, no later commit.
 function cloneAt(repo: string, sha: string, dir: string): string {
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
-  git(join(dir, 'origin.git'), 'fetch', '-q', repo, `${sha}:refs/heads/main`);
+  git(join(dir, 'origin.git'), 'fetch', '-q', '--no-write-fetch-head', repo, `${sha}:refs/heads/main`);
   git(dir, 'clone', '-q', 'origin.git', 'repo');
   const clone = join(dir, 'repo');
   git(clone, 'config', 'user.name', 'bench');
@@ -564,7 +569,7 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
     if (event['type'] === 'system' && typeof event['session_id'] === 'string') session ??= event['session_id'];
     if (event['type'] === 'assistant' && typeof message['id'] === 'string' && isObject(message['usage'])) messages.set(message['id'], usageOf(message['usage']));
     if (event['type'] === 'result') result = event;
-    if (event['type'] === 'assistant' && Array.isArray(message['content'])) for (const b of message['content']) if (isObject(b) && b['type'] === 'tool_use') calls += `${JSON.stringify(b['input'])}\n`;
+    if (event['type'] === 'assistant' && Array.isArray(message['content'])) for (const b of message['content']) if (isObject(b) && b['type'] === 'tool_use') calls += `${toolText(b['name'], b['input'])}\n`;
     if (!capped && spent(tokens()) > cap) { capped = true; kill(); }
   }
   const end = await closed;
@@ -836,7 +841,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
           mkdirSync(temp);
-          const runEnv: Env = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !FORGE_VARS.test(k))), XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
+          const runEnv: Env = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !FORGE_VARS.test(k))), ...NO_GIT_CREDENTIALS, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
           const begun = Date.now();
           let ran: Awaited<ReturnType<typeof work>>;
           if (w.agent === 'claude') {
@@ -873,7 +878,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);
-          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
+          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
           if (run.error !== null) return { runs, stopped: `${task.title} ${labelOf(c)} run ${i}: ${run.error}`, refused };
         } catch (e) {
           return { runs, stopped: interrupted ? 'interrupted' : `${task.title} ${labelOf(c)} run ${i}: ${escaped((e as Error).message)}`, refused };

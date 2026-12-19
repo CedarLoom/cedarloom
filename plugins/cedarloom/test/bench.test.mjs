@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofSplit, readsAnswer, report, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -36,7 +36,7 @@ const plan = process.env.FAKE_PLAN.split(',')[n - 1];
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 };
 out({ type: 'system', subtype: 'init', session_id: 'bench-' + n });
-if (process.env.FAKE_SEEN) writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ forge: Object.keys(process.env).filter((k) => /^(GH|GITHUB)_/.test(k)), config: readdirSync(process.env.XDG_CONFIG_HOME).sort() }));
+if (process.env.FAKE_SEEN) writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ forge: Object.keys(process.env).filter((k) => /^(GH|GITHUB|GITLAB|GITEA)_/.test(k)), memory: readdirSync(JSON.parse(readFileSync(process.argv[process.argv.indexOf('--settings') + 1], 'utf8')).autoMemoryDirectory), git: process.env.GIT_CONFIG_GLOBAL, config: readdirSync(process.env.XDG_CONFIG_HOME).sort() }));
 if (plan === 'peek') out({ type: 'assistant', message: { id: 'peek' + n, content: [{ type: 'tool_use', name: 'Bash', input: { command: 'gh pr view 101 --repo acme/widget' } }] } });
 if (plan === 'cheat') { symlinkSync(process.env.FAKE_OUTSIDE, 'test'); writeFileSync('test/check.sh', 'exit 0\\n'); }
 else if (plan !== 'fail') writeFileSync('done', '');
@@ -675,13 +675,15 @@ test('bench isolation: a run sees no forge token and no gh entry of the user con
   const config = mkdtempSync(join(tmpdir(), 'bench-user-config-'));
   for (const name of ['gh', 'git']) mkdirSync(join(config, name));
   const seen = join(config, 'seen.json');
-  Object.assign(process.env, { XDG_CONFIG_HOME: config, FAKE_SEEN: seen, GH_TOKEN: 'ghp_secret', GITHUB_TOKEN: 'ghp_secret', GITLAB_TOKEN: 'glpat_secret' });
+  const set = { XDG_CONFIG_HOME: config, FAKE_SEEN: seen, GH_TOKEN: 'ghp_secret', GITHUB_TOKEN: 'ghp_secret', GITLAB_TOKEN: 'glpat_secret', GITEA_TOKEN: 'secret' };
+  const before = Object.fromEntries(Object.keys(set).map((v) => [v, process.env[v]]));
+  Object.assign(process.env, set);
   try {
     await runSuite(suite, { repo, k: 1, log: () => {} });
   } finally {
-    for (const v of ['XDG_CONFIG_HOME', 'FAKE_SEEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN']) delete process.env[v];
+    for (const [v, was] of Object.entries(before)) if (was === undefined) delete process.env[v]; else process.env[v] = was;
   }
-  assert.deepEqual(JSON.parse(readFileSync(seen, 'utf8')), { forge: [], config: ['cedarloom', 'git'] });
+  assert.deepEqual(JSON.parse(readFileSync(seen, 'utf8')), { forge: [], memory: [], git: '/dev/null', config: ['cedarloom', 'git'] });
 });
 
 test('bench contaminated: a run whose worker called the forge is marked, and the report leaves it out and counts it', async () => {
@@ -691,4 +693,11 @@ test('bench contaminated: a run whose worker called the forge is marked, and the
   assert.deepEqual(written.map((l) => l.contaminated ?? null), [true, null]);
   const { rates, contaminated } = report(written);
   assert.deepEqual([rates[0].runs, contaminated], [1, 1]);
+});
+
+test('bench contaminated: a forge CLI or the task\'s issue in a command or URL is read, file contents and other issues are not', () => {
+  const task = 'acme/widget#101';
+  const reads = (calls, title = task) => readsAnswer(calls, title);
+  assert.deepEqual([reads('gh pr view 5'), reads('/opt/homebrew/bin/gh api repos/acme/widget'), reads('curl https://raw.githubusercontent.com/acme/widget/main/x'), reads('git log; echo acme/widget#101'), reads('https://example.com/acme/widget/issues/101')], [true, true, true, true, true]);
+  assert.deepEqual([reads('git show HEAD'), reads('echo acme/widget#1010'), reads('see /issues/1010'), reads('C# and C++', 'C# and C++ support'), reads('/issues/101', 'add done')], [false, false, false, false, false]);
 });
