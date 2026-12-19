@@ -225,7 +225,9 @@ export function hostRoom(poll: Poll, role: Role) {
   const agentsToMeasure = [...new Set([...candidates.map((c) => c.agent), ...(fallback ? [fallback.agent] : [])])];
   const now = Date.now();
   const read = measure(DIR, agentsToMeasure, () => hostReadings(accountsMap(cfg.accounts)));
-  const { usage, paused, held } = heldBy(read.usage, Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([k, t]) => [k, Date.parse(t)])), now);
+  // A start that passes --account (pickedAccountOf) runs on another account while the signed-in one is held.
+  const picks = (agent: Agent) => !judge && cfg.sandbox === 'none' && capabilitiesOf(cfg.session, agent).account;
+  const { usage, paused, held } = heldBy(read.usage, Object.fromEntries(Object.entries(readJson<Record<string, string>>(LIMITS, {})).map(([k, t]) => [k, Date.parse(t)])), now, picks);
   const measured = { ...read, usage };
   const quiet = (h: Agent) => poll.noResult?.get(h)?.until ?? 0;
   let order: Candidate[];

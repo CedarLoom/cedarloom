@@ -130,7 +130,7 @@ function pick(usage: AgentUsage, options?: PickOptions): PickedAccount | null {
   const effectivePct = (w: Window) => (w.resetsAt !== null && w.resetsAt <= now ? 0 : w.pct);
   const candidates: { account: Account; score: number; fiveRoom: number; slot: number }[] = [];
   for (const a of counted(usage.accounts)) {
-    if (!CSWAP_ACCOUNT.test(a.id) || (!a.active && a.disabled) || !a.five || !a.seven) continue;
+    if (!CSWAP_ACCOUNT.test(a.id) || a.held || (!a.active && a.disabled) || !a.five || !a.seven) continue;
     const lines = a.lines ?? options?.lines;
     if (!lines) continue;
     const fivePct = effectivePct(a.five);
