@@ -940,21 +940,22 @@ test('flow runner continued branch: a run of an issue whose branch is on origin 
   drop(looked, runId);
 });
 
+// A run of id whose build's worker commits file holding text in the run's worktree and ends done; gives the run's state after the next advance.
+async function built(file, id = 'guarded', text = 'x\n') {
+  const runId = startFlowRun(start(id));
+  await advanceFlowRun(runId);
+  poll();
+  const tree = flowWorktree(runId);
+  mkdirSync(join(tree, file, '..'), { recursive: true });
+  writeFileSync(join(tree, file), text);
+  execFileSync(gitProgram(), ['-C', tree, 'add', file]);
+  execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build']);
+  status(jobs().find((j) => j.flow.run === runId).job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  return advanceFlowRun(runId);
+}
+
 test('flow runner post-diff escalation: a build that changes a sensitive path raises the run to critical, whose security review then runs; one that does not keeps its class', async () => {
-  // A run of id whose build's worker commits file in the run's worktree and ends done; gives the run's state after the next advance.
-  const built = async (file, id = 'guarded') => {
-    const runId = startFlowRun(start(id));
-    await advanceFlowRun(runId);
-    poll();
-    const tree = flowWorktree(runId);
-    mkdirSync(join(tree, file, '..'), { recursive: true });
-    writeFileSync(join(tree, file), 'x\n');
-    execFileSync(gitProgram(), ['-C', tree, 'add', file]);
-    execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build']);
-    status(jobs().find((j) => j.flow.run === runId).job, { status: 'done', result: { summary: 'built', reason: null } });
-    poll();
-    return advanceFlowRun(runId);
-  };
   let state = await built('.github/workflows/ci.yml');
   assert.deepEqual(state.escalations.map((e) => [e.fromRisk, e.toRisk, e.changedPaths]), [['routine', 'critical', ['.github/workflows/ci.yml']]]);
   assert.equal(state.risk, 'critical');
@@ -974,6 +975,25 @@ test('flow runner post-diff escalation: a build that changes a sensitive path ra
     assert.deepEqual([state.template, state.escalations], ['guarded-strict', []]);
     assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
   } finally { writeFileSync(config, before); }
+});
+
+test('flow runner footprint escalation: a diff over the threshold raises the run one class, once; a lockfile-only diff or no threshold does not', async () => {
+  // The threshold, as a poll or an earlier run kept it for the hour.
+  const threshold = (value) => writeFileSync(join(watcher, 'footprint.json'), JSON.stringify({ at: Date.now(), threshold: value }));
+  const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}\n`).join('');
+  threshold(5);
+  let state = await built('src/big.js', 'guarded', lines(8));
+  assert.deepEqual(state.escalations.map((e) => [e.fromRisk, e.toRisk, e.reason]), [['routine', 'elevated', 'its diff footprint is 8 changed lines, over the 5 above which merged changes needed a later fix twice as often']]);
+  assert.equal(state.risk, 'elevated');
+  // A lockfile adds no line to the footprint, and a diff under the threshold none over it.
+  state = await built('package-lock.json', 'guarded', lines(50));
+  assert.deepEqual([state.risk, state.escalations], ['routine', []]);
+  state = await built('src/small.js', 'guarded', lines(5));
+  assert.deepEqual([state.risk, state.escalations], ['routine', []]);
+  // With no threshold nothing escalates.
+  threshold(null);
+  state = await built('src/big.js', 'guarded', lines(8));
+  assert.deepEqual([state.risk, state.escalations], ['routine', []]);
 });
 
 test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: its own verdict under another rule or on a base the worktree\'s ref moved to fails it, a fail gives findings; the build before it runs the gate and no review', async () => {

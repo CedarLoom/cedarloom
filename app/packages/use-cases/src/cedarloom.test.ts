@@ -988,6 +988,7 @@ const quiet = {
   ownerTouchesPerMerge: 0,
   reverts: 0,
   fixedAfterRate: 0,
+  footprintThreshold: null,
   addressedRate: {},
   runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
 };
@@ -1001,6 +1002,7 @@ const merging = {
   ownerTouchesPerMerge: 2,
   reverts: 1,
   fixedAfterRate: 0.5,
+  footprintThreshold: null,
   addressedRate: { 'review-bot[bot]': { threads: 4, addressed: 3, rate: 0.75 } },
   runs: { tasks: 1, jobs: 1, tokensUnread: 0, withOwner: 1 },
 };
