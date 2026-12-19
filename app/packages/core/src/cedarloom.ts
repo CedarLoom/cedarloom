@@ -748,6 +748,16 @@ export const CostReport = z.object({
 });
 export type CostReport = z.infer<typeof CostReport>;
 
+const BenchConfiguration = z.object({
+  agent: z.string(),
+  model: z.string(),
+  // None for an agent without effort levels.
+  effort: z.string().optional(),
+  variant: z.string(),
+  // The CedarLoom version the run's workers ran; none for the installed plugin.
+  version: z.string().optional(),
+});
+
 /**
  * A line of `bench.jsonl` in CedarLoom's state folder, which `cedarloom bench run` appends per run: its repository, suite,
  * task and configuration, whether its checks solved it, whether its token cap or time limit stopped it, the worker's error
@@ -758,19 +768,16 @@ export const BenchRun = z.object({
   // The origin of the folder the run ran in, null without a GitHub one; a line written before the repo field has none.
   repo: RepoName.nullable().default(null),
   suite: z.string(),
-  // The start of the suite run that recorded it and the runs that suite run planned; a line written before them has none.
+  // The start of the suite run that recorded it, the runs that suite run planned, its k and its planned cells; a line written before
+  // them has none.
   started: z.iso.datetime().optional(),
   planned: z.int().positive().optional(),
+  k: z.int().positive().optional(),
+  cells: z.array(z.object({ task: z.string(), configuration: BenchConfiguration })).optional(),
   task: z.string(),
-  configuration: z.object({
-    agent: z.string(),
-    model: z.string(),
-    // None for an agent without effort levels.
-    effort: z.string().optional(),
-    variant: z.string(),
-    // The CedarLoom version the run's workers ran; none for the installed plugin.
-    version: z.string().optional(),
-  }),
+  // The title of the task's issue; a line written before it, and a task without one, has none.
+  heading: z.string().optional(),
+  configuration: BenchConfiguration,
   run: z.int().positive(),
   solved: z.boolean(),
   capped: z.boolean(),

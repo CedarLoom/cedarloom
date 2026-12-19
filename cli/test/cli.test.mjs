@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, closeSync, cpSync, existsSync, fchmodSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -2508,21 +2508,33 @@ function benched() {
   const { home, env } = setup(JSON.stringify({ models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
+  // A repository with the commits of the pull request's start and merge, the merge adding its test file; a fake claude finds nothing
+  // missing when the prompt is checked against that test.
+  const repo = join(home, 'repo');
+  mkdirSync(join(repo, 'test'), { recursive: true });
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  writeFileSync(join(repo, 'README.md'), 'widget\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'start');
+  const base = git('rev-parse', 'HEAD');
+  writeFileSync(join(repo, 'test', 'list.test.mjs'), 'the test\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'merge');
+  const merge = git('rev-parse', 'HEAD');
+  writeFileSync(join(bin, 'claude'), `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ result: '{"missing": []}', usage: {} }));\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const args = process.argv.slice(2);
 const field = (name) => args.find((a) => a.startsWith(name + '='))?.slice(name.length + 1);
-const issues = ${JSON.stringify(ISSUES)};
+const issues = ${JSON.stringify(ISSUES).replaceAll(BASE, base).replaceAll(MERGE, merge)};
 const repository = \`\${field('owner')}/\${field('name')}\`.toLowerCase() === 'acme/widget' ? { nameWithOwner: 'acme/widget' } : null;
 const numbers = [...field('query').matchAll(/i(\\d+): issue/g)].map((m) => m[1]);
 for (const n of numbers) if (repository) repository['i' + n] = issues[n] ?? null;
 console.log(JSON.stringify({ data: { repository } }));
 if (!repository || numbers.some((n) => !issues[n])) { console.error('GraphQL: Could not resolve'); process.exitCode = 1; }
 `, { mode: 0o755 });
-  const repo = join(home, 'repo');
-  mkdirSync(repo);
-  spawnSync('git', ['init', '-q'], { cwd: repo });
   const at = (cwd, extra = {}) => (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...env, PATH: `${bin}${delimiter}${env.PATH}`, ...extra }, encoding: 'utf8' });
-  return { home, repo, at };
+  return { home, repo, at, task5: { ...TASK5, startingRepoRefs: [base], mergeRef: merge } };
 }
 
 const TASK5 = {
@@ -2533,17 +2545,18 @@ const TASK5 = {
   startingRepoRefs: [BASE],
   mergeRef: MERGE,
   referencePaths: ['test/list.test.mjs'],
+  heading: 'feat(cli): widgets list',
   tags: ['kind:feat', 'size:M', 'risk:routine', 'split:dev'],
 };
 
 test('cli: bench add writes a merged issue\'s task to the user suite folder, or with --scope project to .cedarloom/bench', () => {
-  const { home, repo, at } = benched();
+  const { home, repo, at, task5 } = benched();
   const user = at(repo)('bench', 'add', 'Acme/Widget#5');
   assert.equal(user.status, 0, user.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), 'utf8')), { name: 'default', configurations: [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], tasks: [TASK5] });
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), 'utf8')), { name: 'default', configurations: [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], tasks: [task5] });
   const project = at(repo)('bench', 'add', 'acme/widget#5', '--suite', 'core', '--scope', 'project');
   assert.equal(project.status, 0, project.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(join(repo, '.cedarloom', 'bench', 'core.json'), 'utf8')).tasks, [TASK5]);
+  assert.deepEqual(JSON.parse(readFileSync(join(repo, '.cedarloom', 'bench', 'core.json'), 'utf8')).tasks, [task5]);
   const again = at(repo)('bench', 'add', 'acme/widget#5');
   assert.equal(again.status, 1);
   assert.match(again.stderr, /acme\/widget#5 is in the suite already/);
@@ -2560,7 +2573,7 @@ test('cli: bench add refuses an issue without Check: commands or not merged, wit
 });
 
 test('cli: bench list prints each suite with its tasks, and remove takes a task out but never the last', () => {
-  const { home, repo, at } = benched();
+  const { home, repo, at, task5 } = benched();
   const cli = at(repo);
   for (const n of [5, 8]) assert.equal(cli('bench', 'add', `acme/widget#${n}`).status, 0);
   const file = join(home, 'config', 'cedarloom', 'bench', 'default.json');
@@ -2568,15 +2581,15 @@ test('cli: bench list prints each suite with its tasks, and remove takes a task 
   assert.equal(listed.status, 0, listed.stderr);
   assert.equal(listed.stdout, `user default (${file}): 2 tasks\n  acme/widget#5  acme/widget  kind:feat size:M risk:routine split:dev\n  acme/widget#8  acme/widget  kind:fix size:S risk:routine split:dev\n`);
   assert.equal(cli('bench', 'remove', 'Acme/Widget#8').status, 0);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [TASK5]);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [task5]);
   const last = cli('bench', 'remove', 'acme/widget#5');
   assert.equal(last.status, 1);
   assert.match(last.stderr, /the suite's last task/);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [TASK5]);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [task5]);
 });
 
 test('cli: bench writes no suite through a link at its temporary name, and still writes the suite', () => {
-  const { home, repo, at } = benched();
+  const { home, repo, at, task5 } = benched();
   const folder = join(repo, '.cedarloom', 'bench');
   mkdirSync(folder, { recursive: true });
   const target = join(home, 'own.txt');
@@ -2590,7 +2603,7 @@ test('cli: bench writes no suite through a link at its temporary name, and still
     assert.equal(out.status, 0, out.stderr);
   }
   assert.equal(readFileSync(target, 'utf8'), 'mine\n');
-  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'core.json'), 'utf8')).tasks, [TASK5]);
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'core.json'), 'utf8')).tasks, [task5]);
   assert.deepEqual(readdirSync(folder).filter((f) => !f.endsWith('.tmp')), ['core.json']);
 });
 

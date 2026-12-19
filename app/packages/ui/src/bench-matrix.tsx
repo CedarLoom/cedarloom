@@ -3,7 +3,7 @@ import { ActionIcon, Drawer, Group, Stack, Text, Tooltip, VisuallyHidden } from 
 import { Info } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { StatusBadge } from './badge.tsx';
-import { type BenchRun, type Cell, matrixOf, type Progress, type Total } from './bench-measures.ts';
+import { type BenchRun, type Cell, headingsOf, matrixOf, type Progress, type Total } from './bench-measures.ts';
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
@@ -151,6 +151,18 @@ const CellButton = ({
     </button>
   );
 
+// A task's row header: the task, and below it the title of its issue where its runs record one.
+const TaskName = ({ task, heading }: { task: string; heading: string | undefined }): ReactNode => (
+  <>
+    <ItemLink item={task} />
+    {heading !== undefined && (
+      <Text span size="xs" c="dimmed" fw={400} display="block">
+        {heading}
+      </Text>
+    )}
+  </>
+);
+
 // The table: a header cell per configuration with its solved runs, a row per task, a button per cell.
 const MatrixTable = ({
   runs,
@@ -162,40 +174,43 @@ const MatrixTable = ({
   totals: readonly Total[];
   progress: Progress | null;
   open: (opened: Opened) => void;
-}): ReactNode => (
-  <div className="bench-matrix">
-    {/* The task column and 10rem a configuration: the frame scrolls only past what fits. */}
-    <table style={{ minWidth: `${String(11 + 10 * totals.length)}rem` }}>
-      <thead>
-        <tr>
-          <th scope="col">{text('ui.column', { column: 'task' })}</th>
-          {totals.map(({ key, label, solved, k }) => (
-            <th key={key} scope="col">
-              <span className="bench-config">{label}</span>
-              <Text span size="xs" c="dimmed" fw={400}>
-                {text('ui.bench.cell', { part: 'solved', solved, k })}
-              </Text>
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {[...matrixOf(runs, progress)].map(([task, cells]) => (
-          <tr key={task}>
-            <th scope="row">
-              <ItemLink item={task} />
-            </th>
-            {totals.map(({ key, label }) => (
-              <td key={key}>
-                <CellButton task={task} label={label} cell={cells.get(key)} open={open} />
-              </td>
+}): ReactNode => {
+  const headings = headingsOf(runs);
+  return (
+    <div className="bench-matrix">
+      {/* The task column and 10rem a configuration: the frame scrolls only past what fits. */}
+      <table style={{ minWidth: `${String(11 + 10 * totals.length)}rem` }}>
+        <thead>
+          <tr>
+            <th scope="col">{text('ui.column', { column: 'task' })}</th>
+            {totals.map(({ key, label, solved, k }) => (
+              <th key={key} scope="col">
+                <span className="bench-config">{label}</span>
+                <Text span size="xs" c="dimmed" fw={400}>
+                  {text('ui.bench.cell', { part: 'solved', solved, k })}
+                </Text>
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
-);
+        </thead>
+        <tbody>
+          {[...matrixOf(runs, progress)].map(([task, cells]) => (
+            <tr key={task}>
+              <th scope="row">
+                <TaskName task={task} heading={headings.get(task)} />
+              </th>
+              {totals.map(({ key, label }) => (
+                <td key={key}>
+                  <CellButton task={task} label={label} cell={cells.get(key)} open={open} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
 
 // Why the latest suite run is incomplete: its start, its recorded and planned runs, and the error it stopped on.
 const ProgressLine = ({ progress }: { progress: Progress }): ReactNode => (

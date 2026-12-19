@@ -555,7 +555,7 @@ Runs the plugin's `bench.mts` in the current repository: each task of the suite 
 Runs the plugin's `bench.mts`, which reads the issue with `gh` and adds it to the suite (`default` unless named) as a task: its repository, its body as the prompt, the `Check:` commands of its Done when items as the checks, the base commit of the merged pull request that closes it as the start, its merge commit as the merge, its test files as the files that grade a run, and its kind, size, risk class (its `Risk` line, `routine` without one) and split as tags: one task in three, chosen by a hash of its title, `split:heldout`, the others `split:dev`.
 
 - `user` (the default) writes your suite folder, `$XDG_CONFIG_HOME/cedarloom/bench/`; `project` writes `.cedarloom/bench/` in the current repository.
-- It refuses an issue without a `Check:` command or a merged pull request, naming why, and prints the checks it added ([Suites from finished tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#suites-from-finished-tasks)).
+- It refuses an issue without a `Check:` command or a merged pull request, and one whose prompt does not state what its reference tests check (a name, flag, message or order a test asserts), naming why; the reference files are read at the merge commit in the current clone, which must hold it. It prints the checks it added ([Suites from finished tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#suites-from-finished-tasks)).
 - `bench add --dry-run` writes nothing and prints what it would add.
 - `--json` prints `{ "file", "task", "reason" }`: the suite file, the task with its tags, checks and start commit, and the reason `bench suggest` gives it (`null` when the watcher's task records hold no merge of it).
 
@@ -568,6 +568,13 @@ Takes the issue's task out of the suite; it refuses the suite's last task.
 Prints the suites of your suite folder and the current repository's, each with its tasks, their repository (`unknown` without one) and their tags.
 
 - `bench list --json` prints an array of each suite with its `scope` (`user` or `project`), `file`, `name`, `configurations`, `tasks` and `tokenCap`, or for a suite file the bench refuses its `scope`, `file` and `error`; either way a refused file exits 1.
+
+### `cedarloom bench screen [<suite name or file>]`
+
+Runs the plugin's `bench.mts`, which has a reviewer read each task's prompt beside its reference tests ([Suites from finished tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#suites-from-finished-tasks)) and prints each task whose tests assert a name, flag, message or order the prompt does not state, with what is missing.
+
+- It exits 1 when a task has such a gap. A task without reference files is not screened.
+- It reads the reference files at each task's merge commit in the current clone, which must hold it, and needs no `features.bench`: it spends no worker run.
 
 ### `cedarloom bench rescore [<suite>] [--missing] [--scorer checks|findings]`
 

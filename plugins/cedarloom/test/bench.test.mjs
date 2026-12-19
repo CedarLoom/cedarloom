@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofRisk, ofSplit, readsAnswer, report, reportByRisk, rescore, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
@@ -14,7 +14,7 @@ const BENCH = fileURLToPath(new URL('../bench/bench.mts', import.meta.url));
 // A fake claude on PATH: --version prints 9.1.2; plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest
 // parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)
 // to FAKE_PLUGINS, prints its session, writes done unless its entry of FAKE_PLAN is fail or cheat, and streams 200 tokens (one
-// message, printed twice); a cap run then streams 5000 more and ends 10 seconds later. A cheat run links test to the folder
+// message, printed twice, and for the plan usage a result whose modelUsage names two models); a cap run then streams 5000 more and ends 10 seconds later. A cheat run links test to the folder
 // FAKE_OUTSIDE and writes test/check.sh there, which exits 0. A peek run calls gh pr view. With FAKE_SEEN, a run writes the forge variables it sees and the entries of its config folder there. A print call of the review of a run's diff finds nothing.
 const FAKE = `
 const { appendFileSync, readdirSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
@@ -44,7 +44,7 @@ if (plan === 'leak') out({ type: 'assistant', message: { id: 'leak' + n, content
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 if (plan === 'cap') { out({ type: 'assistant', message: { id: 'big', usage: { input_tokens: 5000 } } }); setTimeout(() => out({ type: 'result' }), 10000); }
-else out({ type: 'result', is_error: false });
+else out({ type: 'result', is_error: false, ...(plan === 'usage' ? { modelUsage: { opus: { inputTokens: 10, outputTokens: 400, cacheCreationInputTokens: 30, cacheReadInputTokens: 5000 }, haiku: { inputTokens: 1, outputTokens: 2, cacheCreationInputTokens: 3, cacheReadInputTokens: 4 } } } : {}) });
 `;
 
 // A repository with one commit, a suite of one task at it checked by the file done, the fake claude running plan and an installed
@@ -104,6 +104,12 @@ test('bench: cell metrics of a fake worker that solves 2 of 3 runs', async () =>
   assert.equal(cell.passAtK, 1);
   assert.equal(cell.passHatK, 0);
   assert.deepEqual(cell.tokensPerSolved, [{ agent: 'claude', account: null, tokens: 300 }]);
+});
+
+test('bench: a Claude run\'s tokens are the result\'s modelUsage over all its models, not the partial usage streamed', async () => {
+  const { repo, suite, lines } = machine('usage');
+  await runSuite(suite, { repo, k: 1, log: () => {} });
+  assert.deepEqual(lines()[0].tokens, { input_tokens: 11, output_tokens: 402, cache_creation_input_tokens: 33, cache_read_input_tokens: 5004 });
 });
 
 test('bench: a run stops at its token cap unsolved, without its checks', async () => {
@@ -297,6 +303,13 @@ test('bench: each line names its suite run\'s start and planned runs', async () 
   let minute = 0;
   await runSuite(two, { repo, k: 3, log: () => {}, now: () => new Date(Date.UTC(2026, 11, 14, 10, minute++)), source: cedarloom() });
   assert.deepEqual(lines().map((l) => [l.started, l.planned]), Array(6).fill(['2026-12-14T10:00:00.000Z', 6]));
+  assert.deepEqual(lines().map((l) => [l.k, l.cells]), Array(6).fill([3, [{ task: 'add done', configuration: CLAUDE }, { task: 'add done again', configuration: CLAUDE }]]));
+});
+
+test('bench: each line names its task\'s title beside the task, the issue\'s', async () => {
+  const { repo, suite, lines } = machine('pass');
+  await runSuite({ ...suite, tasks: [{ ...suite.tasks[0], heading: 'feat: add the file done' }] }, { repo, k: 1, log: () => {} });
+  assert.deepEqual([lines()[0].task, lines()[0].heading], ['add done', 'feat: add the file done']);
 });
 
 test('bench: each line names its repository, the clone\'s GitHub origin, else null', async () => {
@@ -331,21 +344,45 @@ test('bench: compare ref adds each Claude Code configuration pinned to the ref a
   assert.throws(() => compared(suite, '--upload-pack=x'), /--compare/);
 });
 
+// A fake claude in bin that answers the check of a prompt against its reference tests with missing as the interfaces it lacks.
+const judging = (bin, missing = []) => writeFileSync(join(bin, 'claude'), `#!${process.execPath}\nprocess.stdout.write(JSON.stringify({ result: JSON.stringify({ missing: ${JSON.stringify(missing)} }), usage: {} }));\n`, { mode: 0o755 });
+
+// A repository at repo with a start commit and a merge commit that writes each file of files, as a pull request does; returns both.
+function withMerge(repo, files) {
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(repo, 'README.md'), 'widget\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'start');
+  const base = git('rev-parse', 'HEAD');
+  for (const file of files) {
+    mkdirSync(dirname(join(repo, file)), { recursive: true });
+    writeFileSync(join(repo, file), `the content of ${file}\n`);
+  }
+  git('add', '.');
+  git('commit', '-q', '-m', 'merge');
+  return { base, merge: git('rev-parse', 'HEAD') };
+}
+
 // bench add of acme/widget#5 with a fake gh whose GraphQL call returns that issue, closed by a pull request merged as merge, under the
 // user config user; returns the suite file it writes.
 function added(pr = {}, user = { models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }) {
   const root = mkdtempSync(join(tmpdir(), 'bench-add-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
+  const repo = join(root, 'repo');
+  mkdirSync(repo);
+  const { base, merge } = withMerge(repo, ['test/list.test.mjs', 'src/list.mjs', 'src/widget_test.go']);
+  judging(bin);
   const files = [['test/list.test.mjs', 'MODIFIED'], ['src/list.mjs', 'MODIFIED'], ['test/old.test.mjs', 'DELETED'], ['src/widget_test.go', 'ADDED'], ['README.md', 'MODIFIED']].map(([path, changeType]) => ({ path, changeType }));
-  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S', closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: files.length, files: { nodes: files }, ...pr }] } };
+  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S', closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: base, mergeCommit: { oid: merge }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: files.length, files: { nodes: files }, ...pr }] } };
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify(user));
-  const out = spawnSync(process.execPath, [BENCH, 'add', 'acme/widget#5'], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
+  const out = spawnSync(process.execPath, [BENCH, 'add', 'acme/widget#5'], { cwd: repo, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
-  return JSON.parse(readFileSync(join(config, 'cedarloom', 'bench', 'default.json'), 'utf8'));
+  return { ...JSON.parse(readFileSync(join(config, 'cedarloom', 'bench', 'default.json'), 'utf8')), base, merge };
 }
 
 test('bench: a user suite saved with no config folder makes the user config folder and its bench folder its owner\'s alone; a project suite\'s keeps the default mode', () => {
@@ -377,8 +414,12 @@ test('bench: a new suite gets the build candidate of each agent that runs a work
 });
 
 test('bench: add records the merge commit of the closing pull request as mergeRef', () => {
-  const [task] = added().tasks;
-  assert.deepEqual([task.startingRepoRefs, task.mergeRef], [['a'.repeat(40)], 'b'.repeat(40)]);
+  const { tasks: [task], base, merge } = added();
+  assert.deepEqual([task.startingRepoRefs, task.mergeRef], [[base], merge]);
+});
+
+test('bench: add records the issue\'s title as the task\'s heading', () => {
+  assert.equal(added().tasks[0].heading, 'feat(cli): widgets list');
 });
 
 test('bench: run refuses a suite whose tasks are not red at the start and green at the merge, before any worker runs', async () => {
@@ -565,23 +606,24 @@ const SIX = {
 
 // A clone of acme/widget, a user config whose build role is Claude sonnet at medium effort, a fake gh answering acme/widget's issues
 // by number, and the watcher's task log of events; returns a run of bench.mts in the clone, the clone and the user suite folder.
-function widgetHome({ issues, events }) {
+function widgetHome({ issues, events, missing = [] }) {
   const root = mkdtempSync(join(tmpdir(), 'bench-home-'));
   const bin = join(root, 'bin'), repo = join(root, 'repo'), config = join(root, 'config'), state = join(root, 'state');
   for (const dir of [bin, repo, join(config, 'cedarloom'), join(state, 'cedarloom', 'watcher')]) mkdirSync(dir, { recursive: true });
+  const { base, merge } = withMerge(repo, ['test/w.test.mjs']);
+  judging(bin, missing);
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const field = (name) => process.argv.find((a) => a.startsWith(name + '='))?.slice(name.length + 1);
-const issues = ${JSON.stringify(issues)};
+const issues = ${JSON.stringify(issues).replaceAll('a'.repeat(40), base).replaceAll('b'.repeat(40), merge)};
 const repository = { nameWithOwner: 'acme/widget' };
 for (const [, n] of field('query').matchAll(/i(\\d+): issue/g)) repository['i' + n] = issues[n] ?? null;
 console.log(JSON.stringify({ data: { repository } }));
 `, { mode: 0o755 });
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }));
   writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
-  execFileSync('git', ['init', '-q', repo]);
   execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/widget.git']);
   const bench = (...args) => spawnSync(process.execPath, [BENCH, ...args], { cwd: repo, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_CONFIG_HOME: config, XDG_STATE_HOME: state }, encoding: 'utf8' });
-  return { bench, repo, suites: join(config, 'cedarloom', 'bench') };
+  return { bench, repo, base, merge, suites: join(config, 'cedarloom', 'bench') };
 }
 
 const suiteFile = (folder, name, titles) => {
@@ -663,12 +705,31 @@ test('bench: list as JSON gives every suite with its scope, file and tasks, and 
 });
 
 test('bench: add dry run prints the task it would add with its reason as JSON, and writes no suite', () => {
-  const { bench, suites } = widgetHome(SIX);
+  const { bench, suites, base } = widgetHome(SIX);
   const out = bench('add', 'acme/widget#2', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
   const { file, task, reason } = JSON.parse(out.stdout);
-  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'risk:routine', 'split:dev'], ['test -f done'], ['a'.repeat(40)], 'several tries, score 100, merged 2026-11-02']);
+  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'risk:routine', 'split:dev'], ['test -f done'], [base], 'several tries, score 100, merged 2026-11-02']);
   assert.equal(existsSync(suites), false);
+});
+
+test('bench: add refuses a task whose prompt omits what its reference tests check, naming it, and writes no suite', () => {
+  const { bench, suites } = widgetHome({ ...SIX, missing: ['test/w.test.mjs: the flag --plugins'] });
+  const out = bench('add', 'acme/widget#1');
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /acme\/widget#1 is no bench task: its prompt does not state what its reference tests check: test\/w\.test\.mjs: the flag --plugins;/);
+  assert.equal(existsSync(suites), false);
+});
+
+test('bench: screen lists each task of a suite whose prompt omits what its reference tests check, and exits 1', () => {
+  for (const [missing, status] of [[['test/w.test.mjs: the message "no such widget"'], 1], [[], 0]]) {
+    const { bench, suites, base, merge } = widgetHome({ ...SIX, missing });
+    mkdirSync(suites, { recursive: true });
+    writeFileSync(join(suites, 'screened.json'), JSON.stringify({ name: 'screened', configurations: [CLAUDE], tasks: [{ title: 'acme/widget#1', prompt: 'Add a widget.', successCriteria: ['true'], startingRepoRefs: [base], mergeRef: merge, referencePaths: ['test/w.test.mjs'] }] }));
+    const out = bench('screen', 'screened');
+    assert.equal(out.status, status, out.stderr);
+    assert.equal(out.stdout.trim(), status ? 'acme/widget#1: its prompt does not state: test/w.test.mjs: the message "no such widget"' : 'screened: each prompt states what its reference tests check');
+  }
 });
 
 test('bench risk tag: add tags a task with the class of its issue\'s Risk line', () => {

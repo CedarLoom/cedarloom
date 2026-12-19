@@ -1,6 +1,7 @@
 import { BenchRuns } from '@cedarloom/core';
 import { expect, it } from 'vitest';
 import {
+  headingsOf,
   matrixOf,
   pointsOf,
   progressOf,
@@ -101,24 +102,29 @@ it('bench recommendations: two configurations whose paired difference holds 0 ar
   });
 });
 
-it('bench matrix: a suite run that recorded fewer runs than it planned marks the runs each of its cells lacks', () => {
+it('bench matrix: a suite run that recorded fewer runs than it planned marks the runs each planned cell lacks, one with no run too', () => {
   const started = '2026-12-19T07:12:48.000Z';
+  const [a, b, c] = ['a', 'b', 'c'].map((model) => ({ agent: 'claude', model, variant: 'full' }));
+  const cells = ['t1', 't2'].flatMap((task) => [a, b, c].map((configuration) => ({ task, configuration })));
   const bench = [
     ...runsOf('a', { t1: 'xx', t2: 'xx' }),
     ...runsOf('b', { t1: 'xx' }),
     ...runsOf('b', { t2: 'x' }).map((run) => Object.assign({}, run, { error: 'antigravity ended: exit 1' })),
-  ].map((run, index) => Object.assign({}, run, { started, planned: 8, run: (index % 2) + 1 }));
+  ].map((run, index) => Object.assign({}, run, { started, planned: 12, k: 2, cells, run: (index % 2) + 1 }));
   const progress = progressOf(bench);
-  expect(progress).toMatchObject({ started, planned: 8, recorded: 7, stopped: 'antigravity ended: exit 1' });
-  const cells = matrixOf(bench, progress);
+  expect(progress).toMatchObject({ started, planned: 12, recorded: 7, stopped: 'antigravity ended: exit 1' });
   expect(
-    [...cells].map(([task, row]) => [task, [...row.values()].map((cell) => [cell.k, cell.missing, cell.runs.length])]),
+    [...matrixOf(bench, progress)].map(([task, row]) => [
+      task,
+      [...row.values()].map((cell) => [cell.k, cell.missing, cell.runs.length]),
+    ]),
   ).toEqual([
     [
       't1',
       [
         [2, 0, 2],
         [2, 0, 2],
+        [0, 2, 0],
       ],
     ],
     [
@@ -126,12 +132,25 @@ it('bench matrix: a suite run that recorded fewer runs than it planned marks the
       [
         [2, 0, 2],
         [0, 1, 1],
+        [0, 2, 0],
       ],
     ],
   ]);
-  // A suite run that recorded every planned run, or a line without them, is complete.
+  expect(totalsOf(bench, progress).map(({ label, k }) => [label, k])).toEqual([
+    ['claude/a/full', 4],
+    ['claude/b/full', 2],
+    ['claude/c/full', 0],
+  ]);
+  // A suite run that recorded every planned run, or a line without k and the cells, is complete.
   expect(progressOf(bench.slice(0, 4).map((run) => Object.assign({}, run, { planned: 4 })))).toBeNull();
   expect(progressOf(runsOf('a', { t1: 'x' }))).toBeNull();
+});
+
+it('bench matrix: the title of a task is the one its runs record', () => {
+  const titled = runsOf('a', { t1: 'x', t2: 'x' }).map((run, index) =>
+    index === 0 ? Object.assign({}, run, { heading: 'fix: the first' }) : run,
+  );
+  expect([...headingsOf(titled)]).toEqual([['t1', 'fix: the first']]);
 });
 
 const shifts = (points: { x: number; y: number }[]): number[] => tieShifts(points).map(({ shift }) => shift);
