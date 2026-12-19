@@ -8,6 +8,8 @@ import {
   type BenchAdd,
   type BenchCandidate,
   BenchPlan,
+  BenchPromote,
+  type BenchPromoteApply,
   BenchRun,
   type BenchRunPicks,
   type BenchState,
@@ -1289,6 +1291,26 @@ const benchRunArgs = ({ suite, tasks, configs, grade, efforts, k }: BenchRunPick
 /** The runs a bench run of the picks would start, from `cedarloom bench run --dry-run --json`, which starts none. */
 export const benchPlan = (exec: Exec, picks: BenchRunPicks): Promise<Opened<BenchPlan>> =>
   whole(exec, 'cedarloom', [...benchRunArgs(picks), '--dry-run', '--json'], BenchPlan);
+
+/** The comparison `cedarloom bench promote --json` gives of a suite's held-out runs; it applies nothing. */
+export const benchPromote = (exec: Exec, suite: string): Promise<Opened<BenchPromote>> =>
+  whole(exec, 'cedarloom', ['bench', 'promote', suite, '--json'], BenchPromote);
+
+/**
+ * Applies the models.build change `cedarloom bench promote` suggests now for the risk class with `cedarloom config set`, so only a
+ * change the bench decided reaches the config; refused where it suggests none. Answers the comparison after the change.
+ */
+export const benchPromoteApply = async (
+  exec: Exec,
+  { suite, risk }: Pick<BenchPromoteApply, 'suite' | 'risk'>,
+): Promise<Opened<BenchPromote>> => {
+  const now = await benchPromote(exec, suite);
+  if (!now.ok) return now;
+  const set = now.value.classes.find((c) => c.risk === risk)?.set ?? null;
+  if (set === null) return { ok: false, refusal: { code: 'bench.no-suggestion', params: { suite, risk } } };
+  const done = await configSet(exec, set.scope, set.key, JSON.stringify(set.value));
+  return done.ok ? benchPromote(exec, suite) : done;
+};
 
 /**
  * Starts `cedarloom bench run` with the picks on its own, past this app's exit; refused while the latest suite run still runs,

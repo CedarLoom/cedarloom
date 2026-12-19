@@ -238,6 +238,71 @@
         }
       ]
     ],
+    "ui.bench.promote.about": [
+      "Per risk class of the suite's held-out runs: each configuration's solve rate with its 95% interval, and tokens and minutes per solved task. The pick is the cheapest configuration as good as the best: the 95% interval of their difference reaches at most ",
+      ["margin"],
+      " below 0."
+    ],
+    "ui.bench.promote.applied": ["Set ", ["key"], " in your user config."],
+    "ui.bench.promote.apply": [
+      ["part", "select", { "label": ["Apply"], "prompt": ["Set this in your user config?"], "other": ["Set"] }]
+    ],
+    "ui.bench.promote.change": [["key"], ": ", ["current"], " becomes ", ["suggested"]],
+    "ui.bench.promote.column": [
+      [
+        "column",
+        "select",
+        {
+          "configuration": ["Configuration"],
+          "solved": ["Solved"],
+          "rate": ["Solve rate"],
+          "tokens": ["Tokens per solved task"],
+          "minutes": ["Minutes per solved task"],
+          "other": ["Verdict"]
+        }
+      ]
+    ],
+    "ui.bench.promote.empty": ["This suite has no held-out runs to compare yet."],
+    "ui.bench.promote.pick": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["No configuration solved a task."],
+          "decided": ["Pick: ", ["pick"]],
+          "tasks": [
+            "Undecided: a cheaper configuration may be as good as ",
+            ["pick"],
+            ". Only more tasks would decide it."
+          ],
+          "other": [
+            "Undecided: a cheaper configuration may be as good as ",
+            ["pick"],
+            ". About k = ",
+            ["k"],
+            " runs per task would decide it."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.promote.rate": [["rate"], " (", ["low"], " to ", ["high"], ")"],
+    "ui.bench.promote.risk": [
+      [
+        "risk",
+        "select",
+        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": ["No risk class"] }
+      ]
+    ],
+    "ui.bench.promote.solved": [
+      ["solved"],
+      " of ",
+      ["runs"],
+      " runs on ",
+      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }]
+    ],
+    "ui.bench.promote.verdict": [
+      ["verdict", "select", { "best": ["Best"], "worse": ["Worse"], "undecided": ["Undecided"], "other": ["As good"] }]
+    ],
     "ui.bench.reason": ["Why it is a candidate: ", ["reason"], "."],
     "ui.bench.result": [
       [
@@ -339,6 +404,7 @@
         "section",
         "select",
         {
+          "compare": ["Cheapest configuration as good as the best"],
           "run": ["Start a bench run"],
           "picks": ["Picks"],
           "chart": ["Cost against quality"],

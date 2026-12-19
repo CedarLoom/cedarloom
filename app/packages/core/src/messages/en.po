@@ -360,6 +360,10 @@ msgid "bench.state-unreadable"
 msgstr "{path} holds no bench run state this app can read, so the latest suite run's progress is not shown."
 
 #. js-lingui-explicit-id
+msgid "bench.no-suggestion"
+msgstr "The bench suggests no models.build change for {risk} work in the suite {suite} now. Run bench promote again to see why."
+
+#. js-lingui-explicit-id
 msgid "bench.running"
 msgstr "The suite {suite} has been running since {started}. Start another bench run once it ends."
 

@@ -1,0 +1,219 @@
+import type { ChoiceRisk } from '@cedarloom/core';
+import { Button, Paper, SimpleGrid, Stack, Table, Text } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
+import { SentAnswer, useSent } from './action.tsx';
+import type { Api } from './api.ts';
+import { Choice } from './choice.tsx';
+import { ConfirmBox } from './confirm-box.tsx';
+import { CopyLine } from './copy-line.tsx';
+import { WithFindings } from './findings.tsx';
+import { Shown, useAnswer } from './load.tsx';
+import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { Section } from './section.tsx';
+import { percentText, tokensText } from './task-format.ts';
+
+type Promote = components['schemas']['BenchPromote'];
+type Class = Promote['classes'][number];
+type Candidate = Class['current'][number];
+
+const COLUMNS = ['configuration', 'solved', 'rate', 'tokens', 'minutes', 'verdict'] as const;
+
+// A candidate as bench names a configuration: agent, model and the effort where it has one.
+const candidateText = ({ agent, model, effort }: Candidate): string =>
+  [agent, model, effort].filter((part) => part !== undefined).join(':');
+
+const listText = (candidates: readonly Candidate[]): string =>
+  candidates.length === 0 ? text('ui.tasks.none') : candidates.map(candidateText).join(', ');
+
+// The class's outcome: none solved, the pick, or why it is undecided and what would decide it.
+const pickText = ({ pick, decided, k }: Class): string => {
+  if (pick === null) return text('ui.bench.promote.pick', { part: 'none', pick: '', k: 0 });
+  if (decided) return text('ui.bench.promote.pick', { part: 'decided', pick, k: 0 });
+  return text('ui.bench.promote.pick', { part: k === null ? 'tasks' : 'k', pick, k: k ?? 0 });
+};
+
+const ClassTable = ({ configurations }: { configurations: Class['configurations'] }): ReactNode => (
+  <Table.ScrollContainer minWidth={640}>
+    <Table striped>
+      <Table.Thead>
+        <Table.Tr>
+          {COLUMNS.map((column) => (
+            <Table.Th key={column}>{text('ui.bench.promote.column', { column })}</Table.Th>
+          ))}
+        </Table.Tr>
+      </Table.Thead>
+      <Table.Tbody>
+        {configurations.map((row) => (
+          <Table.Tr key={row.configuration}>
+            <Table.Td style={{ overflowWrap: 'anywhere' }}>{row.configuration}</Table.Td>
+            <Table.Td>
+              {text('ui.bench.promote.solved', { solved: row.solved, runs: row.runs, tasks: row.tasks })}
+            </Table.Td>
+            <Table.Td>
+              {row.low === null
+                ? percentText(row.rate)
+                : text('ui.bench.promote.rate', {
+                    rate: percentText(row.rate),
+                    low: percentText(row.low),
+                    high: percentText(row.high),
+                  })}
+            </Table.Td>
+            <Table.Td>{tokensText(row.tokensPerSolved)}</Table.Td>
+            <Table.Td>{row.minutesPerSolved ?? text('ui.tasks.none')}</Table.Td>
+            <Table.Td>{text('ui.bench.promote.verdict', { verdict: row.verdict, k: row.k ?? 0 })}</Table.Td>
+          </Table.Tr>
+        ))}
+      </Table.Tbody>
+    </Table>
+  </Table.ScrollContainer>
+);
+
+// The models.build change the class suggests, its command, and Apply, which sets it once confirmed.
+const Change = ({
+  entry,
+  sending,
+  apply,
+}: {
+  entry: Class;
+  sending: boolean;
+  apply: (risk: ChoiceRisk) => Promise<boolean>;
+}): ReactNode => {
+  const [asked, setAsked] = useState(false);
+  const { set, risk, current } = entry;
+  if (set === null || risk === 'unknown') return null;
+  const change = text('ui.bench.promote.change', {
+    key: set.key,
+    current: listText(current),
+    suggested: listText(set.value),
+  });
+  return (
+    <Stack gap="xs" align="flex-start">
+      <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+        {change}
+      </Text>
+      <CopyLine line={`cedarloom config set ${set.key} '${JSON.stringify(set.value)}'`} />
+      {asked ? (
+        <ConfirmBox
+          label={text('ui.bench.promote.apply', { part: 'label' })}
+          prompt={text('ui.bench.promote.apply', { part: 'prompt' })}
+          sending={sending}
+          confirmLabel={text('ui.bench.promote.apply', { part: 'confirm' })}
+          onConfirm={() => void apply(risk).then((done) => done && setAsked(false))}
+          onCancel={() => setAsked(false)}
+        >
+          <Text size="sm">{change}</Text>
+        </ConfirmBox>
+      ) : (
+        <Button size="xs" variant="default" onClick={() => setAsked(true)}>
+          {text('ui.bench.promote.apply', { part: 'label' })}
+        </Button>
+      )}
+    </Stack>
+  );
+};
+
+// The comparison of a suite: per risk class the table, the pick and the suggested change.
+const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite: string }): ReactNode => {
+  const queries = useQueryClient();
+  const { sent, send } = useSent();
+  const read = useAnswer(['bench-promote', repo, suite], () =>
+    client.GET('/api/bench/promote', { params: { query: { repo, suite } } }),
+  );
+  // A set change leaves its class without a suggestion, so the answer shows here and not under the class.
+  const apply = async (risk: ChoiceRisk): Promise<boolean> => {
+    const done = await send(
+      () => client.POST('/api/bench/promote', { body: { repo, suite, risk } }),
+      () => text('ui.bench.promote.applied', { key: `models.build.${risk}` }),
+    );
+    await queries.invalidateQueries({ queryKey: ['bench-promote', repo, suite], exact: true });
+    return done;
+  };
+  return (
+    <Shown {...read}>
+      {({ classes, margin }) =>
+        classes.length === 0 ? (
+          <Text>{text('ui.bench.promote.empty')}</Text>
+        ) : (
+          <Stack gap="lg">
+            <Text size="sm" c="dimmed">
+              {text('ui.bench.promote.about', { margin: percentText(margin) })}
+            </Text>
+            <SentAnswer sent={sent} />
+            {classes.map((entry) => (
+              <Stack key={entry.risk} gap="xs">
+                <Text fw={600}>{text('ui.bench.promote.risk', { risk: entry.risk })}</Text>
+                <ClassTable configurations={entry.configurations} />
+                <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+                  {pickText(entry)}
+                </Text>
+                <Change entry={entry} sending={sent === 'sending'} apply={apply} />
+              </Stack>
+            ))}
+          </Stack>
+        )
+      }
+    </Shown>
+  );
+};
+
+// The repository and suite to compare, then their comparison.
+const Picked = ({ client, clones }: { client: Api; clones: string[] }): ReactNode => {
+  const [repo, setRepo] = useState<string | null>(null);
+  const [suite, setSuite] = useState<string | null>(null);
+  const shownRepo = repo ?? clones[0] ?? '';
+  const suites = useAnswer(['bench-suites', shownRepo], () =>
+    client.GET('/api/bench/suites', { params: { query: { repo: shownRepo } } }),
+  );
+  return (
+    <Shown {...suites}>
+      {(listed) => {
+        const names = listed.suites.map(({ name }) => name);
+        const shownSuite = suite !== null && names.includes(suite) ? suite : (names[0] ?? null);
+        return (
+          <WithFindings findings={listed.findings}>
+            <Stack gap="md">
+              <SimpleGrid cols={{ base: 1, md: 3 }}>
+                <Choice
+                  name={text('ui.bench.run.repo')}
+                  value={shownRepo}
+                  values={clones}
+                  label={(name) => name}
+                  choose={setRepo}
+                />
+                {shownSuite !== null && (
+                  <Choice
+                    name={text('ui.bench.filter', { filter: 'suite' })}
+                    value={shownSuite}
+                    values={names}
+                    label={(name) => name}
+                    choose={setSuite}
+                  />
+                )}
+              </SimpleGrid>
+              {shownSuite === null ? (
+                <Text>{text('ui.bench.run.no-suite')}</Text>
+              ) : (
+                <Comparison key={`${shownRepo}/${shownSuite}`} client={client} repo={shownRepo} suite={shownSuite} />
+              )}
+            </Stack>
+          </WithFindings>
+        );
+      }}
+    </Shown>
+  );
+};
+
+/**
+ * Compares the configurations of a suite's held-out runs per risk class, from `cedarloom bench promote --json`: the cheapest
+ * configuration as good as the best, or what would decide it, and the models.build change it suggests, which Apply sets once
+ * confirmed.
+ */
+export const BenchPromotePanel = ({ client, clones }: { client: Api; clones: string[] }): ReactNode => (
+  <Section title={text('ui.bench.section', { section: 'compare' })}>
+    <Paper withBorder radius="md" p="md">
+      {clones.length === 0 ? <Text>{text('ui.bench.run.no-clone')}</Text> : <Picked client={client} clones={clones} />}
+    </Paper>
+  </Section>
+);

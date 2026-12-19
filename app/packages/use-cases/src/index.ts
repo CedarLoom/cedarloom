@@ -7,6 +7,8 @@ export {
   benchAdd,
   benchCandidate,
   benchPlan,
+  benchPromote,
+  benchPromoteApply,
   benchStart,
   benchSuites,
   capTask,

@@ -2747,6 +2747,33 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
   });
 });
 
+test('the bench Compare panel shows per risk class the pick or what would decide it, and applies the suggested change once confirmed', async ({
+  page,
+}) => {
+  let sent: unknown;
+  await changesWith(
+    page,
+    {
+      ...benchRunAnswers(),
+      'GET /api/bench/promote': () => [200, ANSWERS['GET /api/bench/promote']],
+      'POST /api/bench/promote': (request) => {
+        sent = request.postDataJSON();
+        return [200, ANSWERS['GET /api/bench/promote']];
+      },
+    },
+    '/bench',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.getByText('Pick: claude/claude-sonnet-5-5/medium/full')).toBeVisible();
+  await expect(panel.getByText('About k = 9 runs per task would decide it.', { exact: false })).toBeVisible();
+  await panel.getByRole('button', { name: 'Apply' }).click();
+  const confirm = panel.getByRole('group', { name: 'Apply' });
+  await accessible(page);
+  await confirm.getByRole('button', { name: 'Set', exact: true }).click();
+  await expect(panel.getByText('Set models.build.routine in your user config.')).toBeVisible();
+  expect(sent).toEqual({ repo: 'acme/site', suite: 'default', risk: 'routine' });
+});
+
 test('Add to bench takes a new suite once its name is valid', async ({ page }) => {
   let sent: unknown;
   const panel = await tasksView(page, {

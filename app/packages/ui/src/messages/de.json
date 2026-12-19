@@ -244,6 +244,79 @@
         }
       ]
     ],
+    "ui.bench.promote.about": [
+      "Je Risikoklasse der zurückgehaltenen Läufe der Suite: die Lösungsrate jeder Konfiguration mit ihrem 95-%-Intervall sowie Tokens und Minuten je gelöster Aufgabe. Gewählt wird die günstigste Konfiguration, die so gut ist wie die beste: das 95-%-Intervall ihrer Differenz reicht höchstens ",
+      ["margin"],
+      " unter 0."
+    ],
+    "ui.bench.promote.applied": [["key"], " in deiner Benutzerkonfiguration gesetzt."],
+    "ui.bench.promote.apply": [
+      [
+        "part",
+        "select",
+        { "label": ["Übernehmen"], "prompt": ["In deiner Benutzerkonfiguration setzen?"], "other": ["Setzen"] }
+      ]
+    ],
+    "ui.bench.promote.change": [["key"], ": ", ["current"], " wird zu ", ["suggested"]],
+    "ui.bench.promote.column": [
+      [
+        "column",
+        "select",
+        {
+          "configuration": ["Konfiguration"],
+          "solved": ["Gelöst"],
+          "rate": ["Lösungsrate"],
+          "tokens": ["Tokens je gelöster Aufgabe"],
+          "minutes": ["Minuten je gelöster Aufgabe"],
+          "other": ["Urteil"]
+        }
+      ]
+    ],
+    "ui.bench.promote.empty": ["Diese Suite hat noch keine zurückgehaltenen Läufe zum Vergleichen."],
+    "ui.bench.promote.pick": [
+      [
+        "part",
+        "select",
+        {
+          "none": ["Keine Konfiguration hat eine Aufgabe gelöst."],
+          "decided": ["Wahl: ", ["pick"]],
+          "tasks": [
+            "Offen: eine günstigere Konfiguration kann so gut sein wie ",
+            ["pick"],
+            ". Nur mehr Aufgaben entscheiden das."
+          ],
+          "other": [
+            "Offen: eine günstigere Konfiguration kann so gut sein wie ",
+            ["pick"],
+            ". Etwa k = ",
+            ["k"],
+            " Läufe je Aufgabe entscheiden das."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.promote.rate": [["rate"], " (", ["low"], " bis ", ["high"], ")"],
+    "ui.bench.promote.risk": [
+      [
+        "risk",
+        "select",
+        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": ["Ohne Risikoklasse"] }
+      ]
+    ],
+    "ui.bench.promote.solved": [
+      ["solved"],
+      " von ",
+      ["runs"],
+      " Läufen auf ",
+      ["tasks", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }]
+    ],
+    "ui.bench.promote.verdict": [
+      [
+        "verdict",
+        "select",
+        { "best": ["Beste"], "worse": ["Schlechter"], "undecided": ["Offen"], "other": ["Gleich gut"] }
+      ]
+    ],
     "ui.bench.reason": ["Warum sie in Frage kommt: ", ["reason"], "."],
     "ui.bench.result": [
       [
@@ -347,6 +420,7 @@
         "section",
         "select",
         {
+          "compare": ["Günstigste Konfiguration, so gut wie die beste"],
           "run": ["Bench-Lauf starten"],
           "picks": ["Empfehlungen"],
           "chart": ["Kosten gegen Qualität"],

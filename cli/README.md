@@ -622,6 +622,10 @@ Runs the plugin's `bench.mts`, which removes the kept trials of every suite (`be
 
 Runs the plugin's `bench.mts`, which reads `bench.jsonl` and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
 
+### `cedarloom bench promote [<suite>] [--json]`
+
+Runs the plugin's `bench.mts`, which prints, per risk class of the suite's held-out runs, each configuration's solve rate with its 95% interval, tokens and minutes per solved task and its verdict against the best; the pick, the cheapest configuration as good as the best, or the `k` that would decide it; and the `cedarloom config set models.build.<risk>` line a decided pick suggests, which it never runs ([Bench promote](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-promote)).
+
 ### `cedarloom bench suggest [--repo <owner/repo>] [--pick <n>]`
 
 Prints the merged tasks of the current clone's repository (or of `--repo`) in the watcher's task records whose issue `bench add` would take and no suite holds, only one of titles that read alike, by kind and size, several tries and the lowest task scores first, then the newest, with each row's reason in `WHY`.

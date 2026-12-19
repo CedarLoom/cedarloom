@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/bench-promote.schema.json",
+  "title": "cedarloom bench promote --json",
+  "type": "object",
+  "properties": {
+    "suite": {
+      "type": "string"
+    },
+    "margin": {
+      "type": "number"
+    },
+    "classes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "risk": {
+            "type": "string",
+            "enum": [
+              "routine",
+              "elevated",
+              "critical",
+              "unknown"
+            ]
+          },
+          "configurations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "configuration": {
+                  "type": "string"
+                },
+                "tasks": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "runs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "solved": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "rate": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "low": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "high": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "tokensPerSolved": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "minutesPerSolved": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "best",
+                    "as good",
+                    "worse",
+                    "undecided"
+                  ]
+                },
+                "k": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "configuration",
+                "tasks",
+                "runs",
+                "solved",
+                "rate",
+                "low",
+                "high",
+                "tokensPerSolved",
+                "minutesPerSolved",
+                "verdict",
+                "k"
+              ]
+            }
+          },
+          "pick": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided": {
+            "type": "boolean"
+          },
+          "k": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "current": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": {
+                  "type": "string"
+                },
+                "model": {
+                  "type": "string"
+                },
+                "effort": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "agent",
+                "model"
+              ]
+            }
+          },
+          "set": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "const": "user"
+                  },
+                  "key": {
+                    "type": "string",
+                    "enum": [
+                      "models.build.routine",
+                      "models.build.elevated",
+                      "models.build.critical"
+                    ]
+                  },
+                  "value": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "agent": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "effort": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "model"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "scope",
+                  "key",
+                  "value"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "risk",
+          "configurations",
+          "pick",
+          "decided",
+          "k",
+          "current",
+          "set"
+        ]
+      }
+    }
+  },
+  "required": [
+    "suite",
+    "margin",
+    "classes"
+  ]
+}

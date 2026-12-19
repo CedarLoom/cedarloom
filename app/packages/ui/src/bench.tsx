@@ -19,6 +19,7 @@ import {
   type Unseparated,
 } from './bench-measures.ts';
 import { Matrix } from './bench-matrix.tsx';
+import { BenchPromotePanel } from './bench-promote.tsx';
 import { BenchRunPanel } from './bench-run.tsx';
 import { agentColor } from './chart-color.ts';
 import { ChartFrame, type Ticks } from './chart-frame.tsx';
@@ -361,9 +362,11 @@ const EVERY_MS = 15_000;
 const BenchPage = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
   const read = useAnswer(['bench'], () => client.GET('/api/bench'), EVERY_MS);
   const state = dataOf(read.answered)?.state ?? null;
+  const clones = (dataOf(watched.answered)?.repos ?? []).filter(({ clone }) => clone !== null).map(({ repo }) => repo);
   return (
     <Stack gap="xl">
-      <BenchRunPanel client={client} watched={watched} state={state} />
+      <BenchRunPanel client={client} clones={clones} state={state} />
+      <BenchPromotePanel client={client} clones={clones} />
       <Shown {...read}>
         {({ runs, findings }) =>
           runs.length === 0 ? (

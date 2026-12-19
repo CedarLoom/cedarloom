@@ -1169,7 +1169,7 @@ msgstr "{axis, select, passAtK {pass@k} passHatK {pass^k} tokensPerSolved {Token
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, run {Bench-Lauf starten} picks {Empfehlungen} chart {Kosten gegen Qualität} matrix {Aufgaben je Konfiguration} other {Summen je Konfiguration}}"
+msgstr "{section, select, compare {Günstigste Konfiguration, so gut wie die beste} run {Bench-Lauf starten} picks {Empfehlungen} chart {Kosten gegen Qualität} matrix {Aufgaben je Konfiguration} other {Summen je Konfiguration}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.card"
@@ -1358,6 +1358,50 @@ msgstr "Der letzte Lauf der Suite {suite}, gestartet {started}, endete vorzeitig
 #. js-lingui-explicit-id
 msgid "ui.bench.run.about"
 msgstr "Führt cedarloom bench run im Klon des Repositorys aus, mit bench.auto an oder aus."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.about"
+msgstr "Je Risikoklasse der zurückgehaltenen Läufe der Suite: die Lösungsrate jeder Konfiguration mit ihrem 95-%-Intervall sowie Tokens und Minuten je gelöster Aufgabe. Gewählt wird die günstigste Konfiguration, die so gut ist wie die beste: das 95-%-Intervall ihrer Differenz reicht höchstens {margin} unter 0."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.empty"
+msgstr "Diese Suite hat noch keine zurückgehaltenen Läufe zum Vergleichen."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.risk"
+msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} other {Ohne Risikoklasse}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.column"
+msgstr "{column, select, configuration {Konfiguration} solved {Gelöst} rate {Lösungsrate} tokens {Tokens je gelöster Aufgabe} minutes {Minuten je gelöster Aufgabe} other {Urteil}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.solved"
+msgstr "{solved} von {runs} Läufen auf {tasks, plural, one {# Aufgabe} other {# Aufgaben}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.rate"
+msgstr "{rate} ({low} bis {high})"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.verdict"
+msgstr "{verdict, select, best {Beste} worse {Schlechter} undecided {Offen} other {Gleich gut}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.pick"
+msgstr "{part, select, none {Keine Konfiguration hat eine Aufgabe gelöst.} decided {Wahl: {pick}} tasks {Offen: eine günstigere Konfiguration kann so gut sein wie {pick}. Nur mehr Aufgaben entscheiden das.} other {Offen: eine günstigere Konfiguration kann so gut sein wie {pick}. Etwa k = {k} Läufe je Aufgabe entscheiden das.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.change"
+msgstr "{key}: {current} wird zu {suggested}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.apply"
+msgstr "{part, select, label {Übernehmen} prompt {In deiner Benutzerkonfiguration setzen?} other {Setzen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.promote.applied"
+msgstr "{key} in deiner Benutzerkonfiguration gesetzt."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.repo"

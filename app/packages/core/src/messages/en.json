@@ -98,6 +98,13 @@
       "."
     ],
     "attention.watcher-stopped": ["The watcher is not running. Start it with cedarloom start."],
+    "bench.no-suggestion": [
+      "The bench suggests no models.build change for ",
+      ["risk"],
+      " work in the suite ",
+      ["suite"],
+      " now. Run bench promote again to see why."
+    ],
     "bench.running": [
       "The suite ",
       ["suite"],
