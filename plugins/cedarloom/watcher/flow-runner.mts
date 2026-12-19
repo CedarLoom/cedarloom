@@ -1046,7 +1046,7 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: str
       : step.kind === 'merge' && step.strategy === 'pick' ? "- Commit nothing and move no branch: the watcher moves the worktree to the commit you pick."
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
     ...(handsOn ? [`- Build alone: skip the skill's review, fix and pull request steps, which the run's later steps take. Last, run the project's changed-files check as the skill's pull request step does, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what fails; a gate that still fails ends the step with that reason.`] : []),
-    ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, update'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled as the skill's pull request step fills them, with ${state.repo !== null && state.issue !== null ? `\`${repositoryOf(state.repo).closingLine(state.repo, state.issue)}\` as a line of its own` : "the issue's closing line"}, each Done when item of the issue met or not met with its evidence, and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null ? '' : ' --issue <issue body file>'}\` checks them. The watcher fills the template from them in its own clone; fields it refuses fail the step.`] : []),
+    ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled as the skill's pull request step fills them, with ${state.repo !== null && state.issue !== null ? `\`${repositoryOf(state.repo).closingLine(state.repo, state.issue)}\` as a line of its own` : "the issue's closing line"}, each Done when item of the issue met or not met with its evidence, and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null ? '' : ' --issue <issue body file>'}\` checks them. The watcher fills the template from them in its own clone; fields it refuses fail the step.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
     ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, or a reason and no summary when you could not do the step, which fails it.`,
@@ -1123,7 +1123,7 @@ type StartState = { worktree: WorktreeSnapshot | null; git: string | null; verdi
 const startName = (step: string, place: Place, occurrence: number) => `start-${placeName(step, place)}-${occurrence}.json`;
 
 // Fills the text of the run's pull request from the fields step's worker wrote (PR_FIELDS), copied as an artifact, which reads no link,
-// FIFO or file past 5 MiB, then removed, so a later step's worker writes its own: the workflow skill's text.mts fills the repository's
+// FIFO or file past 5 MiB, and removed once the step's end is recorded (dropFields): the workflow skill's text.mts fills the repository's
 // pull request template in the watcher's clone, which no worker of the run writes, and checks it with the run's issue body, its Done when
 // items. A text other than the run's last is recorded (PR_TEXT). A build step whose worker wrote none, or fields past FIELDS_MAX, that do
 // not parse, that the template check refuses or that fill a body past BODY_MAX, give why it fails; a fix step's worker that wrote none
@@ -1139,7 +1139,6 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
   try {
     const { event } = recordArtifact(state.runId, { sourcePath: join(tree, PR_FIELDS), name: `pull-request-fields-${name}.json`, kind: 'pull-request-fields', step: step.id });
     const bytes = readArtifact(state.runId, event.id);
-    rmSync(join(tree, PR_FIELDS));
     if (bytes.length > FIELDS_MAX) return `its ${PR_FIELDS} holds more than ${FIELDS_MAX} bytes`;
     ({ title, fields } = JSON.parse(bytes.toString('utf8')) as { title?: unknown; fields?: unknown });
   } catch (e) { return `its ${PR_FIELDS} was not read: ${message(e)}`; }
@@ -1165,6 +1164,14 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
     recordArtifact(state.runId, { sourcePath: join(tmp, 'text.json'), name: `pull-request-text-${name}.json`, kind: PR_TEXT, step: step.id });
     return null;
   } catch (e) { return `the text of the run's pull request was not recorded: ${message(e)}`; } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// Removes the fields file a step's worker wrote (PR_FIELDS) once the step's end is recorded, so a judgement again before it finds the
+// file and a later step's worker writes its own; a `.cedarloom` that is no real folder is left alone, and a failed removal is logged.
+function dropFields(tree: string) {
+  try {
+    if (lstatSync(join(tree, '.cedarloom'), { throwIfNoEntry: false })?.isDirectory()) rmSync(join(tree, PR_FIELDS), { force: true });
+  } catch (e) { log(`${tree}: ${PR_FIELDS} not removed: ${message(e)}`, 'warn'); }
 }
 
 // The bytes of the worktree's verdicts file, 0 where there is none; a link or anything but a regular file in its place throws.
@@ -1460,6 +1467,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     }
   }
   ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }) });
+  if (authors(state, step.step, step.tree)) dropFields(step.tree);
   if (broken) {
     endFlowRun(runId, 'failed', `step ${id}: ${reason}`, hooks);
     return `step ${id} of flow run ${runId} ended fail and the run failed: ${reason}`;

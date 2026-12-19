@@ -267,9 +267,10 @@ const runsOf = (poll: Poll): RunState[] => {
   if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
   return runsRead.get(poll) ?? [];
 };
-// The newest flow run of repo whose pull request is n, as this poll read the journals.
-const flowRunOf = (poll: Poll, repo: string, n: number): RunState | undefined =>
-  runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr === n).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? '')).at(-1);
+// The newest flow run of repo whose pull request is pr, as this poll read the journals, or an open one on its branch that recorded no
+// pull request yet (one it opened before the record).
+const flowRunOf = (poll: Poll, repo: string, pr: { number: number; headRefName: string }): RunState | undefined =>
+  runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === pr.number || (r.pr === null && r.status === 'open' && r.branch === pr.headRefName))).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? '')).at(-1);
 // The review gate of pr at risk (decide's review), null where risk is routine or its gates review nothing: the standing of its head by
 // the verdicts the runs of its pull request recorded (a run without one: of its branch) under the gates of risk or a higher class
 // (core/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
@@ -758,7 +759,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
       const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
       // The flow run that holds it, which its build job's role takes there.
-      const flowRun = flowRunOf(poll, repo, pr.number);
+      const flowRun = flowRunOf(poll, repo, pr);
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
@@ -1270,7 +1271,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
         // An outside tracker's issue is no issue of the repository: its task is the pull request's alone.
-        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined && j.tracker === undefined)?.issue ?? flowRunOf(poll, repo, job.pr)?.issue ?? null));
+        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined && j.tracker === undefined)?.issue ?? flowRunOf(poll, repo, { number: job.pr, headRefName: job.branch })?.issue ?? null));
         for (const j of same) j.closed = true;
       }
       // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll. A handled
