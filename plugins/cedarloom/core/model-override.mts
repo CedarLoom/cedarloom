@@ -5,9 +5,10 @@ import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, rank } from '../providers/agent/claude.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import type { Candidate } from '../watcher/account-usage.mts';
+import { escaped } from '../watcher/policy.mjs';
 import type { Risk } from './flow.mts';
 
-export const GRADE_ORDER = ['fast', 'standard', 'frontier'] as const;
+const GRADE_ORDER = ['fast', 'standard', 'frontier'] as const;
 type Grade = (typeof GRADE_ORDER)[number];
 type Row = { model: string; effort?: string };
 type Table = { [A in Agent]?: Partial<Record<Grade, Row | Row[]>> };
@@ -16,13 +17,14 @@ export const OVERRIDE_STEPS = ['build', 'review', 'verify'] as const;
 export type OverrideStep = (typeof OVERRIDE_STEPS)[number];
 type Scope = OverrideStep | 'task';
 // What an override asks of one scope: a target (an agent, a model with or without its agent, or a grade), an effort, or both.
-export type Pick = { agent?: Agent; model?: string; grade?: Grade; effort?: string };
-export type Asked = Partial<Record<Scope, Pick>>;
-// Where an override comes from, lowest precedence first: a tracker label, then the owner's edit on this machine (CLI or app).
-export const OVERRIDE_SOURCES = ['label', 'cli', 'app'] as const;
-export type Source = { from: (typeof OVERRIDE_SOURCES)[number]; by?: string; asked: Asked; text: string[] };
+type Pick = { agent?: Agent; model?: string; grade?: Grade; effort?: string };
+type Asked = Partial<Record<Scope, Pick>>;
+// Where an override comes from, lowest precedence first: a tracker label.
+export const OVERRIDE_SOURCES = ['label'] as const;
+type Source = { from: (typeof OVERRIDE_SOURCES)[number]; by?: string; asked: Asked; text: string[] };
+type Model = Candidate & { effort?: string };
 // One step's models as the run's start records them: its candidates, where they came from and what asked for them.
-export type StepModels = { candidates: (Candidate & { effort?: string })[]; from: Source['from']; by?: string; asked: string[] };
+type StepModels = { candidates: Model[]; from: Source['from']; by?: string; asked: string[] };
 export type RunModels = Partial<Record<OverrideStep, StepModels>> & { ignored?: { what: string; why: string }[] };
 
 // Every effort a candidate may carry, weakest first: Claude's and Codex's, which share their names.
@@ -34,7 +36,7 @@ const isAgent = (v: string): v is Agent => (AGENTS as readonly string[]).include
 const isStep = (v: string): v is OverrideStep => (OVERRIDE_STEPS as readonly string[]).includes(v);
 
 // A target (a grade, an agent, agent/model or a model) as a pick, or why it is none.
-export function targetOf(text: string): Pick | string {
+function targetOf(text: string): Pick | string {
   const t = text.trim();
   if (isGrade(t.toLowerCase())) return { grade: t.toLowerCase() as Grade };
   if (isAgent(t.toLowerCase())) return { agent: t.toLowerCase() as Agent };
@@ -45,11 +47,11 @@ export function targetOf(text: string): Pick | string {
 }
 // An effort an override may set: one of Claude's or Codex's (low is neither's, and ranks only).
 const EFFORT_NAMES = EFFORT_ORDER.slice(1);
-export const effortOf = (text: string): string | null => (EFFORT_NAMES.includes(text.trim().toLowerCase()) ? text.trim().toLowerCase() : null);
+const effortOf = (text: string): string | null => (EFFORT_NAMES.includes(text.trim().toLowerCase()) ? text.trim().toLowerCase() : null);
 
 // The picks of a list of override texts, each `[<step>:]<target>` of kind model or `[<step>:]<effort>` of kind effort, and what each
 // text that counts for nothing is: one that does not parse, and both of two texts that set the same field of the same scope.
-export function picksOf(texts: { kind: 'model' | 'effort'; value: string; what: string }[]): { asked: Asked; problems: { what: string; why: string }[] } {
+function picksOf(texts: { kind: 'model' | 'effort'; value: string; what: string }[]): { asked: Asked; problems: { what: string; why: string }[] } {
   const asked: Asked = {}, problems: { what: string; why: string }[] = [];
   const seen = new Map<string, string>();
   const dropped = new Set<string>();
@@ -77,29 +79,41 @@ export function picksOf(texts: { kind: 'model' | 'effort'; value: string; what: 
   return { asked, problems };
 }
 
+// The label history's time of a label whose change its provider cannot date (providers/issues/contract.mts LabelHistory): GitLab's,
+// Gitea's and Forgejo's. Their label's rename cannot be told from its addition, so it counts by its adder alone.
+const UNDATED = '9999-12-31T23:59:59.000Z';
+// An issue's label as a record shows it: control and format characters replaced, cut at 100 characters.
+const shownLabel = (name: string) => escaped(name).slice(0, 100);
+// A refusal as a record shows it, within run.started.models' 300 characters a text (core/journal.mts).
+const shownIgnored = ({ what, why }: { what: string; why: string }) => ({ what: escaped(what).slice(0, 300), why: escaped(why).slice(0, 300) });
+
 // The override labels among an issue's labels: each named <prefix>:<value> of the model or effort prefix (labels.model, labels.effort),
 // case aside. Each counts as a source of its own where its last addition (added, the issue provider's label history) came from a login
-// trusted accepts (write access) and the label was not changed after it, as a rename to it would; any other is ignored with why, and so
-// is one that does not parse or conflicts with another (picksOf).
-export function labelSources(labels: string[], prefixes: { model: string; effort: string }, added: { label: string; at: string; labelUpdatedAt: string; actor: string | null }[], trusted: (login: string) => boolean): { sources: Source[]; ignored: { what: string; why: string }[] } {
+// trusted accepts (write access, or trustedAuthors), not while a job of its task ran (ran: a worker acts as the owner's login), and the
+// label was not changed after it, as a rename to it would; any other is ignored with why. Of the labels that count, one that does not
+// parse is ignored, and so are both of two that set the same field of the same scope (picksOf).
+export function labelSources(labels: string[], prefixes: { model: string; effort: string }, added: { label: string; at: string; labelUpdatedAt: string; actor: string | null }[], trusted: (login: string) => boolean, ran: (at: string) => boolean): { sources: Source[]; ignored: { what: string; why: string }[] } {
   const kindOf = (name: string): 'model' | 'effort' | null => (['model', 'effort'] as const).find((k) => name.toLowerCase().startsWith(`${prefixes[k].toLowerCase()}:`)) ?? null;
-  const texts = labels.flatMap((name) => { const kind = kindOf(name); return kind ? [{ kind, value: name.slice(prefixes[kind].length + 1), what: name }] : []; });
-  const { problems } = picksOf(texts);
-  const ignored = [...problems];
-  const sources: Source[] = [];
-  for (const t of texts) {
-    if (problems.some((p) => p.what === t.what)) continue;
-    const last = added.filter((e) => e.label.toLowerCase() === t.what.toLowerCase()).at(-1);
-    if (!last) { ignored.push({ what: t.what, why: 'its addition is not in the label history read' }); continue; }
-    if (Date.parse(last.labelUpdatedAt) > Date.parse(last.at)) { ignored.push({ what: t.what, why: 'the label was changed after its addition, as a rename to it would' }); continue; }
-    if (last.actor === null || !trusted(last.actor)) { ignored.push({ what: t.what, why: `added by ${last.actor ?? 'no actor'}, who has no write access` }); continue; }
-    sources.push({ from: 'label', by: last.actor, asked: picksOf([t]).asked, text: [t.what] });
+  const ignored: { what: string; why: string }[] = [];
+  const counted: { kind: 'model' | 'effort'; value: string; what: string; by: string }[] = [];
+  for (const name of labels) {
+    const kind = kindOf(name);
+    if (!kind) continue;
+    const what = shownLabel(name);
+    const last = added.filter((e) => e.label.toLowerCase() === name.toLowerCase()).at(-1);
+    if (!last) { ignored.push({ what, why: 'its addition is not in the label history read' }); continue; }
+    if (last.labelUpdatedAt !== UNDATED && Date.parse(last.labelUpdatedAt) > Date.parse(last.at)) { ignored.push({ what, why: 'the label was changed after its addition, as a rename to it would' }); continue; }
+    if (last.actor === null || !trusted(last.actor)) { ignored.push({ what, why: `added by ${shownLabel(last.actor ?? 'no actor')}, who has no write access` }); continue; }
+    if (ran(last.at)) { ignored.push({ what, why: 'added while a job of its task ran, as a worker could have' }); continue; }
+    counted.push({ kind, value: name.slice(prefixes[kind].length + 1), what, by: last.actor });
   }
-  return { sources, ignored };
+  const { problems } = picksOf(counted);
+  const sources = counted.filter((t) => !problems.some((p) => p.what === t.what)).map((t): Source => ({ from: 'label', by: t.by, asked: picksOf([t]).asked, text: [t.what] }));
+  return { sources, ignored: [...ignored, ...problems].map(shownIgnored) };
 }
 
 // A grade's rows on agent, each a candidate; OpenCode's grade names none, as a role's grade does (config.mts graded).
-const rowsOf = (table: Table, agent: Agent, grade: Grade): (Candidate & { effort?: string })[] => {
+const rowsOf = (table: Table, agent: Agent, grade: Grade): Model[] => {
   if (agent === 'opencode') return [];
   const row = table[agent]?.[grade];
   return (row === undefined ? [] : Array.isArray(row) ? row : [row]).map((r) => ({ agent, model: r.model, ...(r.effort === undefined ? {} : { effort: r.effort }) }));
@@ -112,18 +126,21 @@ const takesEffort = (agent: Agent) => agent === 'claude' || agent === 'codex';
 const effortOn = (agent: Agent, effort: string) => (agent === 'claude' ? EFFORTS : agent === 'codex' ? CODEX_EFFORTS : []).includes(effort);
 
 // The candidates pick names: a grade's rows on the config's agents (agent's alone where it names one); a model on the agent that names it
-// (the first of agents whose grade table lists it, or the one it names); an agent alone, base's candidates there, else its row of base's
-// grade; an effort alone, base with that effort. An effort replaces each candidate's where its agent takes one. Why it names none: an
-// agent the user config does not name, a model no grade row lists without its agent, or an effort its agent does not take.
-export function resolvePick(pick: Pick, base: (Candidate & { effort?: string })[], { agents, grades }: { agents: Agent[]; grades: Table }): (Candidate & { effort?: string })[] | string {
+// (the last of agents whose grade table lists it, base's candidate of that agent and model, or the agent it names); an agent alone,
+// base's candidates there, else its row of base's grade; an effort alone, base. An effort replaces each candidate's where its agent
+// takes it, and leaves out a candidate whose agent takes efforts but not this one; Antigravity's and OpenCode's candidates keep theirs,
+// which their model names carry. Why it names none: an agent the user config does not name, a model no grade row lists without its
+// agent, or an effort no candidate's agent takes.
+function resolvePick(pick: Pick, base: Model[], { agents, grades }: { agents: Agent[]; grades: Table }): Model[] | string {
   if (pick.agent !== undefined && !agents.includes(pick.agent)) return `${pick.agent} is not among the agents of the user config (${agents.join(', ')})`;
   const on = pick.agent === undefined ? agents : [pick.agent];
-  let found: (Candidate & { effort?: string })[];
+  let found: Model[];
   if (pick.grade !== undefined) found = on.flatMap((a) => rowsOf(grades, a, pick.grade as Grade));
   else if (pick.model !== undefined) {
     const model = pick.model.toLowerCase();
-    const listed = on.flatMap((a) => GRADE_ORDER.flatMap((g) => rowsOf(grades, a, g))).filter((r) => r.model.toLowerCase() === model);
-    const own = base.find((c) => c.model.toLowerCase() === model);
+    const same = (c: Model) => on.includes(c.agent) && c.model.toLowerCase() === model;
+    const listed = on.flatMap((a) => GRADE_ORDER.flatMap((g) => rowsOf(grades, a, g))).filter(same);
+    const own = base.find(same);
     found = listed.length ? [listed.at(-1)!] : own ? [own] : pick.agent !== undefined ? [{ agent: pick.agent, model: pick.model }] : [];
     if (!found.length) return `${pick.model} is in no grade row of ${on.join(', ')}: name it as agent/model`;
     found = found.map((c) => (c.effort !== undefined || !takesEffort(c.agent) ? c : { ...c, effort: base.find((b) => b.agent === c.agent)?.effort ?? (c.agent === 'claude' ? 'high' : 'medium') }));
@@ -133,30 +150,33 @@ export function resolvePick(pick: Pick, base: (Candidate & { effort?: string })[
     found = there.length ? there : rowsOf(grades, pick.agent, level);
   } else found = base;
   if (!found.length) return `${[pick.agent, pick.grade].filter(Boolean).join(' ')} names no candidate in the grade table`;
-  if (pick.effort === undefined) return found;
-  const wrong = found.find((c) => takesEffort(c.agent) && !effortOn(c.agent, pick.effort as string));
-  if (wrong) return `effort ${pick.effort} is not one ${wrong.agent} takes`;
-  return found.map((c) => (takesEffort(c.agent) ? { ...c, effort: pick.effort as string } : c));
+  const effort = pick.effort;
+  if (effort === undefined) return found;
+  const kept = found.flatMap((c) => (!takesEffort(c.agent) ? [c] : effortOn(c.agent, effort) ? [{ ...c, effort }] : []));
+  return kept.length ? kept : `effort ${effort} is not one ${[...new Set(found.map((c) => c.agent))].join(' or ')} takes`;
 }
 
 // Why candidates run below base, or null: each must rank at least base's strongest of its kind. A Claude candidate by rank (model,
 // then effort) against base's Claude candidates; any other, and a Claude one where base has none, by the grade table (the highest grade
-// whose row names its model), then effort at an equal grade. A model in no grade row has no known level and runs below any floor.
-export function belowFloor(candidates: (Candidate & { effort?: string })[], base: (Candidate & { effort?: string })[], grades: Table): string | null {
+// whose row names its model), then, at base's top grade, by effort where both carry one. A model in no grade row has no known level and
+// runs below any floor.
+function belowFloor(candidates: Model[], base: Model[], grades: Table): string | null {
   const claude = base.filter((c) => c.agent === 'claude');
   const topRank = Math.max(...claude.map((c) => rank(c)));
-  const level = (c: Candidate & { effort?: string }) => gradeIndex(grades, c) * EFFORT_ORDER.length + Math.max(0, effortIndex(c));
-  const topLevel = Math.max(-1, ...base.map(level));
-  const shown = (c: Candidate & { effort?: string }) => [c.agent, c.model, c.effort].filter(Boolean).join(' ');
+  const topGrade = Math.max(-1, ...base.map((c) => gradeIndex(grades, c)));
+  const top = base.filter((c) => gradeIndex(grades, c) === topGrade);
+  const topEffort = Math.max(-1, ...top.map(effortIndex));
+  const shown = (c: Model) => [c.agent, c.model, c.effort].filter(Boolean).join(' ');
   for (const c of candidates) {
     if (c.agent === 'claude' && claude.length) { if (rank(c) < topRank) return `${shown(c)} ranks below ${shown(claude.find((b) => rank(b) === topRank)!)}`; continue; }
-    if (gradeIndex(grades, c) < 0) return `${shown(c)} is in no grade row, so its level is not known`;
-    if (level(c) < topLevel) return `${shown(c)} ranks below ${shown(base.find((b) => level(b) === topLevel)!)}`;
+    const g = gradeIndex(grades, c);
+    if (g < 0) return `${shown(c)} is in no grade row, so its level is not known`;
+    if (g < topGrade || (g === topGrade && c.effort !== undefined && effortIndex(c) < topEffort)) return `${shown(c)} ranks below ${shown(top.find((b) => effortIndex(b) === topEffort) ?? top[0]!)}`;
   }
   return null;
 }
 // Whether a step's override may not go below its class: review and verify always, every step of critical work.
-export const floored = (step: OverrideStep, risk: Risk) => risk === 'critical' || step !== 'build';
+const floored = (step: OverrideStep, risk: Risk) => risk === 'critical' || step !== 'build';
 
 // What a pick sets: its target (agent, model or grade, as one) and its effort.
 const targetPart = ({ agent, model, grade }: Pick): Pick => ({ ...(agent === undefined ? {} : { agent }), ...(model === undefined ? {} : { model }), ...(grade === undefined ? {} : { grade }) });
@@ -167,7 +187,7 @@ type Field = { pick: Pick; source: Source; what: string[] };
 // and within one scope a later source over an earlier one. The candidates its pick resolves to on the step's class candidates (bases),
 // unless it names none or, where the step is floored, runs below them. A step the sources leave alone, or whose pick is refused, keeps
 // its class's models and is left out; ignored lists each refusal. from is the source of the step's target, else of its effort.
-export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, (Candidate & { effort?: string })[]>, risk: Risk, cfg: { agents: Agent[]; grades: Table }): RunModels {
+export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, Model[]>, risk: Risk, cfg: { agents: Agent[]; grades: Table }): RunModels {
   const fields = new Map<string, Field>();
   for (const source of sources) for (const [scope, pick] of Object.entries(source.asked) as [Scope, Pick][]) {
     if (hasTarget(pick)) fields.set(`${scope} target`, { pick: targetPart(pick), source, what: source.text });
@@ -178,7 +198,8 @@ export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, 
   for (const step of OVERRIDE_STEPS) {
     const target = fields.get(`${step} target`) ?? fields.get('task target');
     const effort = fields.get(`${step} effort`) ?? fields.get('task effort');
-    if (!target && !effort) continue;
+    const source = (target ?? effort)?.source;
+    if (!source) continue;
     const pick: Pick = { ...target?.pick, ...effort?.pick };
     const asked = [...new Set([...(target?.what ?? []), ...(effort?.what ?? [])])];
     const what = `${step}: ${asked.join(', ')}`;
@@ -187,9 +208,8 @@ export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, 
     if (typeof resolved === 'string') { ignored.push({ what, why: resolved }); continue; }
     const below = floored(step, risk) && base.length ? belowFloor(resolved, base, cfg.grades) : null;
     if (below) { ignored.push({ what, why: `${below}, the floor of ${step} at ${risk}` }); continue; }
-    const { from, by } = (target ?? effort as Field).source;
-    out[step] = { candidates: resolved, from, ...(by === undefined ? {} : { by }), asked };
+    out[step] = { candidates: resolved, from: source.from, ...(source.by === undefined ? {} : { by: source.by }), asked };
   }
-  if (ignored.length) out.ignored = ignored;
+  if (ignored.length) out.ignored = ignored.map(shownIgnored);
   return out;
 }

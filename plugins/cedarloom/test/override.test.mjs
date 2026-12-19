@@ -12,9 +12,9 @@ const opus = { agent: 'claude', model: 'opus', effort: 'high' };
 const bases = { build: [sonnet], review: [opus], verify: [opus] };
 const at = '2026-12-01T00:00:00Z';
 // The run models of labels each added by me, a writer, at risk.
-const models = (labels, risk, base = bases) => {
-  const { sources, ignored } = labelSources(labels, { model: 'cl:model', effort: 'cl:effort' }, labels.map((label) => ({ label, at, labelUpdatedAt: at, actor: 'me' })), (login) => login === 'me');
-  return { ...resolveRunModels(sources, base, risk, cfg), ...(ignored.length ? { labels: ignored } : {}) };
+const models = (labels, risk, { base = bases, by = () => 'me', agents = cfg } = {}) => {
+  const { sources, ignored } = labelSources(labels, { model: 'cl:model', effort: 'cl:effort' }, labels.map((label) => ({ label, at, labelUpdatedAt: at, actor: by(label) })), (login) => login === 'me', () => false);
+  return { ...resolveRunModels(sources, base, risk, agents), ...(ignored.length ? { labels: ignored } : {}) };
 };
 
 test('override floor: review and verify never go below the class, every step of critical work neither; the build of other work may go down', () => {
@@ -23,17 +23,36 @@ test('override floor: review and verify never go below the class, every step of 
   assert.deepEqual(models(['cl:model:build:fast'], 'routine'), { build: { candidates: [{ agent: 'claude', model: 'haiku', effort: 'medium' }, { agent: 'codex', model: 'gpt-6-luna', effort: 'high' }], from: 'label', by: 'me', asked: ['cl:model:build:fast'] } });
   // Another agent's model goes by its grade: Codex's standard is below the review's frontier.
   assert.deepEqual(models(['cl:model:review:codex/gpt-6.1-terra'], 'routine').ignored, [{ what: 'review: cl:model:review:codex/gpt-6.1-terra', why: 'codex gpt-6.1-terra medium ranks below claude opus high, the floor of review at routine' }]);
+  // Antigravity's frontier models carry their effort in their names: frontier is the review's grade, whatever Claude's effort.
+  const withAgy = { agents: ['claude', 'antigravity'], grades: { ...grades, antigravity: { frontier: [{ model: 'gemini-4-neon-high' }], standard: [{ model: 'gemini-4-hydrogen-high' }] } } };
+  assert.deepEqual(models(['cl:model:review:antigravity/gemini-4-neon-high'], 'critical', { agents: withAgy }).review.candidates, [{ agent: 'antigravity', model: 'gemini-4-neon-high' }]);
 });
 
 test('override picks: a step\'s own target and effort win over the task\'s, each on its own; two labels for one field count for nothing', () => {
   assert.deepEqual(models(['cl:model:opus', 'cl:effort:build:max'], 'routine').build, { candidates: [{ agent: 'claude', model: 'opus', effort: 'max' }], from: 'label', by: 'me', asked: ['cl:model:opus', 'cl:effort:build:max'] });
   assert.deepEqual(models(['cl:model:codex', 'cl:model:review:frontier'], 'routine').review.candidates, [opus, { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }]);
   assert.deepEqual(models(['cl:model:fast', 'cl:model:opus'], 'routine'), { labels: [{ what: 'cl:model:opus', why: 'conflicts with cl:model:fast' }, { what: 'cl:model:fast', why: 'conflicts with another of the same scope' }] });
+  // A non-writer's label is ignored before conflicts are judged, so it cancels no writer's.
+  assert.deepEqual(models(['cl:model:opus', 'cl:model:fast'], 'routine', { by: (l) => (l === 'cl:model:fast' ? 'eve' : 'me') }).build.candidates, [opus]);
+  // An effort a Codex candidate does not take leaves it out and keeps Claude's.
+  assert.deepEqual(models(['cl:model:build:frontier', 'cl:effort:build:max'], 'routine').build.candidates, [{ agent: 'claude', model: 'opus', effort: 'max' }]);
 });
 
 test('override labels: one a login without write access added, or a label changed after its addition, is ignored with why', () => {
-  const read = (added) => labelSources(['cl:model:frontier'], { model: 'cl:model', effort: 'cl:effort' }, added, (login) => login === 'me');
+  const read = (added, ran = () => false) => labelSources(['cl:model:frontier'], { model: 'cl:model', effort: 'cl:effort' }, added, (login) => login === 'me', ran);
   assert.deepEqual(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: at, actor: 'eve' }]), { sources: [], ignored: [{ what: 'cl:model:frontier', why: 'added by eve, who has no write access' }] });
   assert.deepEqual(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: '2026-12-02T00:00:00Z', actor: 'me' }]).ignored, [{ what: 'cl:model:frontier', why: 'the label was changed after its addition, as a rename to it would' }]);
+  // A worker acts as the owner's login: a label added while a job of the task ran is not the owner's for sure.
+  assert.deepEqual(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: at, actor: 'me' }], (time) => time === at).ignored, [{ what: 'cl:model:frontier', why: 'added while a job of its task ran, as a worker could have' }]);
+  // GitLab, Gitea and Forgejo cannot date a label's change: the label counts by its adder.
+  assert.equal(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: '9999-12-31T23:59:59.000Z', actor: 'me' }]).sources.length, 1);
   assert.deepEqual(models(['cl:model:antigravity'], 'routine').ignored, [{ what: 'build: cl:model:antigravity', why: 'antigravity is not among the agents of the user config (claude, codex)' }, { what: 'review: cl:model:antigravity', why: 'antigravity is not among the agents of the user config (claude, codex)' }, { what: 'verify: cl:model:antigravity', why: 'antigravity is not among the agents of the user config (claude, codex)' }]);
+});
+
+test('override record: a label value of any length or character is recorded as run.started accepts it', async () => {
+  const { validateJournalEvent } = await import('../core/journal.mts');
+  const odd = `cl:model:${'x'.repeat(150)}‍‮`;
+  const m = models([odd, 'cl:effort:review:max', 'cl:effort:build:max', 'cl:model:build:opus'], 'routine');
+  const { labels, ...run } = m;
+  assert.doesNotThrow(() => validateJournalEvent({ event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'routine', models: { ...run, ignored: [...(run.ignored ?? []), ...labels] }, seq: 1, at }));
 });

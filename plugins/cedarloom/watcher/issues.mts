@@ -10,6 +10,7 @@ import { type Usage } from './account-usage.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { buildFor, configFacts, overrideLabel, type Facts } from '../core/config.mts';
+import { read as readTasks } from './tasks.mts';
 import { labelSources, resolveRunModels, type RunModels } from '../core/model-override.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
@@ -18,7 +19,7 @@ import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
-import { addLabel, ALERTS, askOf, branchKey, type Build, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
+import { addLabel, ALERTS, TASKS, askOf, branchKey, type Build, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, capabilitiesOf, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { issueText, type Handled } from './alerts.mts';
@@ -245,8 +246,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const first = risky || retry;
       const issueRole: Role = { build: own, risk, session: repoSession, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
       const now = (first ? hostRoom : admitted)(poll, issueRole);
-      const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
-      if (!now.fits || limit) {
+      // An issue with an override label waits on its override's room, checked once its labels are read (runModels).
+      const overridden = issue.labels.some((l) => isOverrideLabel(home, l.name));
+      const limit = now.fits || overridden ? scopeHeld(poll, repo, true, candidate.files) : null;
+      if ((!now.fits && !overridden) || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
         if (!limit?.startsWith('area ')) {
           poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
@@ -270,9 +273,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // The review follow-up reviews the pull request at the issue's class once green, so the worker skips its own review there.
       const reviewAfter = reviewAfterOf(freshRisk, cfg);
       // The task's model override from its labels (runModels): its build starts on the override's candidates alone.
-      const models = runModels(home, n, item.labels.map((l) => l.name), freshRisk, cfg, writes, poll);
+      const models = runModels(home, n, item.labels.map((l) => l.name), freshRisk, cfg, (login) => writes(login) || trustedAuthors.some((a) => a.toLowerCase() === login.toLowerCase()), poll);
+      if (models === null) return hold('not started: its model override labels were not read, tried again next poll');
       const effectiveRole: Role = { build: models.build ? { candidates: models.build.candidates } : freshOwn, risk: freshRisk, session: repoSession, ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}), ...(models.build ? { override: true as const } : {}) };
-      const candidateRoom = freshRisk === risk && !models.build ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
+      const candidateRoom = freshRisk === risk && !models.build && now.fits ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
       if (!candidateRoom.fits) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold(`not picked: ${models.build ? candidateRoom.line : 'it waits for room under the worker cap'}`);
@@ -305,7 +309,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         throw e;
       }
       const { template } = picked;
-      const way = runOrBuild(cfg, freshRisk, freshOwn, freshLevelBuild, repoSession, template);
+      const way = runOrBuild(cfg, freshRisk, effectiveRole.build, freshLevelBuild, repoSession, template);
       if ('held' in way) return hold(`not started: ${way.held}`);
       const { plain } = way;
       // An outside tracker's issue and a queued one start a run as a build starts for them: the run records the tracker, which it reads,
@@ -331,6 +335,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         board(blockersRead, started);
         return note(poll, ref(n), `flow run ${runId} of ${template} ${continues ? 'continues' : 'started on'} ${trustedBrief.branch}${claim}`);
       }
+      // A build worker runs no review or verify step of its own: their overrides have nothing to run.
+      if (models.review || models.verify) note(poll, ref(n), `model override of ${[models.review && 'review', models.verify && 'verify'].filter(Boolean).join(' and ')} not applied: a build worker starts, not a flow run${plain}`, 'warn');
       const resolvedNow = resolveRoomBeforeStart(poll, candidateRoom, effectiveRole);
       if (!resolvedNow.fits) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
@@ -440,26 +446,36 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
 // not labelled: not read again.
 const takenIn = (repo: string, poll: Poll) => new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && homeOf(j).toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue)]);
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
+// Whether a label of home is a model override label: of the model or effort prefix (labels.model, labels.effort).
+const isOverrideLabel = (home: string, name: string) => {
+  const { model, effort } = labelsOf(home);
+  return overrideLabel({ removalOk: [], planAccepted: [], uncapped: [], model: [model.toLowerCase()], effort: [effort.toLowerCase()] }, name);
+};
 // The model override of issue n of home (model-override.mts) from its labels: each label of the model or effort prefix counts where a
-// login with write access (writes) added it last; the rest are ignored, each logged once. Its steps' class candidates are the floor
-// and base of the override. The label history is read only for an issue with such a label.
-function runModels(home: string, n: number, labels: string[], risk: Risk, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll): RunModels {
-  const names = labelsOf(home);
-  if (!labels.some((l) => overrideLabel({ removalOk: [], planAccepted: [], uncapped: [], model: [names.model.toLowerCase()], effort: [names.effort.toLowerCase()] }, l))) return {};
+// login trusted accepts (write access, or trustedAuthors) added it last, while no job of the task ran (its ended jobs in tasks.jsonl,
+// its jobs not handled); the rest are ignored, each logged. The class's candidates of each step role are its floor and the base of an
+// agent or effort alone: review's are its reviewers' that run a worker, else build's (command reviewers only); verify's also count
+// review's, as a recheck merge step runs on them. The label history is read only for an issue with such a label; null where that read
+// failed, so the start waits for the next poll rather than lose the override.
+function runModels(home: string, n: number, labels: string[], risk: Risk, cfg: Config, trusted: (login: string) => boolean, poll: Poll): RunModels | null {
+  if (!labels.some((l) => isOverrideLabel(home, l))) return {};
   const at = `${home}#${n} model override`;
   let added: LabelHistory['added'];
   try { added = trackerOf(home).labelled([{ repo: home, number: n }])[0]?.added ?? []; } catch (e) {
-    note(poll, at, `not read, the task runs on its class's models: ${message(e)}`, 'warn');
-    return {};
+    note(poll, at, `not read: ${message(e)}`, 'warn');
+    return null;
   }
-  const { sources, ignored } = labelSources(labels, names, added, (login) => writes(login));
+  const mine = (repo: string, issue: number | null | undefined) => repo.toLowerCase() === home.toLowerCase() && issue === n;
+  const ran = [
+    ...readTasks(TASKS).flatMap((e) => (e.event === 'ended' && mine(e.repo, e.issue) ? [[Date.parse(e.start), Date.parse(e.at)]] : [])),
+    ...poll.jobs.filter((j) => !j.handled && mine(homeOf(j), j.issue)).map((j) => [Date.parse(j.started), Infinity]),
+  ];
+  const { sources, ignored } = labelSources(labels, labelsOf(home), added, trusted, (time) => ran.some(([from = 0, to = 0]) => Date.parse(time) >= from && Date.parse(time) <= to));
   const levels = cfg.models.levels;
-  const bases = {
-    build: levels?.build[risk].candidates ?? cfg.models.build.candidates,
-    review: (levels?.review[risk] ?? cfg.models.review).flatMap((r) => ('command' in r ? [] : r.candidates)),
-    verify: levels?.verify[risk].candidates ?? [],
-  };
-  const models = resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades });
+  const build = levels?.build[risk].candidates ?? cfg.models.build.candidates;
+  const reviewers = (levels?.review[risk] ?? cfg.models.review).flatMap((r) => ('command' in r ? [] : r.candidates));
+  const review = reviewers.length ? reviewers : build;
+  const models = resolveRunModels(sources, { build, review, verify: [...(levels?.verify[risk].candidates ?? []), ...review] }, risk, { agents: cfg.agents, grades: cfg.grades });
   const all = [...ignored, ...(models.ignored ?? [])];
   if (all.length) note(poll, at, `ignored: ${all.map((i) => `${i.what}: ${i.why}`).join('; ')}`, 'warn');
   return all.length ? { ...models, ignored: all } : models;
