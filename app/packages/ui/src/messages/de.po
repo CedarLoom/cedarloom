@@ -717,7 +717,7 @@ msgstr "{state, select, active {Aktiv} off {Aus} other {Bereit}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.legend"
-msgstr "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken für seine Grenze."
+msgstr "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.why"

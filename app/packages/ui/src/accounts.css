@@ -99,3 +99,9 @@
     justify-content: flex-start;
   }
 }
+
+.account-meter:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+  border-radius: var(--cl-radius-sm);
+}

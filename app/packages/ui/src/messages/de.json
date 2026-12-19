@@ -2,7 +2,7 @@
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
     "ui.accounts.legend": [
-      "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken für seine Grenze."
+      "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
     ],
     "ui.accounts.limit-line": [
       ["window", "select", { "fiveHour": ["5 Stunden"], "other": ["7 Tage"] }],

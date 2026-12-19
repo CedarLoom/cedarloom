@@ -717,7 +717,7 @@ msgstr "{state, select, active {Active} off {Off} other {Ready}}"
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.legend"
-msgstr "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover a bar for its line."
+msgstr "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
 
 #. js-lingui-explicit-id
 msgid "ui.accounts.why"

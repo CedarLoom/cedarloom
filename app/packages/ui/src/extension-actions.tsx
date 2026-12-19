@@ -126,6 +126,9 @@ const ActionAsk = ({
 /** The reads an action's answer refreshes: `['extensions', id, view]` for one view, `[]` for every read on screen. */
 type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key };
 
+/** A dialog's action, on `row` for a row action, its input starting at `initial`. */
+type DialogProps = ActionProps & { initial?: JsonValue | undefined };
+
 // A long-running action's confirmation: Run starts it, and the confirmation stays to list its lines, ask for its reply where
 // it asks, and offer Stop in place of Run while it runs, with Cancel off; its output or refusal shows when it ends.
 const LongActionAsk = ({
@@ -135,15 +138,16 @@ const LongActionAsk = ({
   action,
   row,
   named,
+  initial,
   onCancel,
   onBusy,
-}: Omit<ActionProps, 'row'> & {
+}: Omit<DialogProps, 'row'> & {
   row?: Key | undefined;
   named: Named;
   onCancel: () => void;
   onBusy?: (busy: boolean) => void;
 }): ReactNode => {
-  const input = useInput(action);
+  const input = useInput(action, initial);
   const run = useExtensionRun({ client, id, action: action.name, row, refresh });
   const lines = useRef<HTMLDivElement>(null);
   // The dialog stays open from Run on: a run started and then left could not be stopped.
@@ -325,9 +329,6 @@ export const ExtensionRowActions = ({
   </Group>
 );
 
-/** A dialog's action, on `row` for a row action, its input starting at `initial`. */
-type DialogProps = ActionProps & { initial?: JsonValue | undefined };
-
 // A dialog's confirmation and then the answer, each time it opens with fresh state; a refusal keeps the value typed in it.
 const DialogBody = ({
   client,
@@ -346,16 +347,7 @@ const DialogBody = ({
     return (
       <Stack gap="md">
         {row === undefined && <Text size="sm">{action.description}</Text>}
-        <LongActionAsk
-          client={client}
-          id={id}
-          refresh={refresh}
-          action={action}
-          row={row}
-          named={named}
-          onCancel={close}
-          onBusy={onBusy}
-        />
+        <LongActionAsk {...{ client, id, refresh, action, row, named, initial }} onCancel={close} onBusy={onBusy} />
       </Stack>
     );
   return (

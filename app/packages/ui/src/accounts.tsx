@@ -83,21 +83,24 @@ const Meter = ({
 }): ReactNode => {
   const now = useNow();
   const meter = usageMeter(window, line, near, now);
+  // The line on hover and on focus; screen readers read it in the meter's value.
   return (
-    <div className="account-meter" data-sub={name !== null} title={text('ui.usage.stop', { line })}>
-      {name !== null && (
-        <Text span size="xs" c="dimmed" className="account-meter-name">
-          {name}
+    <Tooltip label={text('ui.usage.stop', { line })} events={FOCUS_TOO}>
+      <div className="account-meter" data-sub={name !== null} tabIndex={0}>
+        {name !== null && (
+          <Text span size="xs" c="dimmed" className="account-meter-name">
+            {name}
+          </Text>
+        )}
+        <UsageBar label={label} meter={meter} />
+        <Text span size={name === null ? 'sm' : 'xs'} className="usage-pct">
+          {percentText(meter.pct / 100)}
         </Text>
-      )}
-      <UsageBar label={label} meter={meter} />
-      <Text span size={name === null ? 'sm' : 'xs'} className="usage-pct">
-        {percentText(meter.pct / 100)}
-      </Text>
-      <Text span size="xs" c="dimmed">
-        {meter.resetsAt !== null && <ResetsShort at={meter.resetsAt} now={now} />}
-      </Text>
-    </div>
+        <Text span size="xs" c="dimmed">
+          {meter.resetsAt !== null && <ResetsShort at={meter.resetsAt} now={now} />}
+        </Text>
+      </div>
+    </Tooltip>
   );
 };
 
