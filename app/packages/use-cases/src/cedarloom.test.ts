@@ -29,6 +29,7 @@ import {
   ownerAskBypass,
   ownerSteps,
   projectStates,
+  holdIssue,
   queueMove,
   report,
   resourcesPast,
@@ -841,6 +842,18 @@ describe('the watcher dashboards', () => {
     await queueMove(exec, { issue: 'acme/docs#3', to: 'top' });
     await queueMove(exec, { issue: 'acme/site#14', to: 'bottom' });
     expect(ran).toEqual(['cedarloom queue move acme/docs#3 1', 'cedarloom queue move acme/site#14 999999']);
+  });
+});
+
+describe('the hold of a start', () => {
+  it('holds an issue with cedarloom hold and lifts the hold with cedarloom release', async () => {
+    const { exec, ran } = fake({
+      'cedarloom hold acme/docs#3': printed('acme/docs#3: held\n'),
+      'cedarloom release acme/docs#3': printed('acme/docs#3: released\n'),
+    });
+    await holdIssue(exec, { issue: 'acme/docs#3', hold: true });
+    await holdIssue(exec, { issue: 'acme/docs#3', hold: false });
+    expect(ran).toEqual(['cedarloom hold acme/docs#3', 'cedarloom release acme/docs#3']);
   });
 });
 

@@ -33,6 +33,9 @@ export interface MatrixTask extends FactoryTask {
   priority: string | null;
   size: string | null;
   labels: string[];
+  assignees: string[];
+  /** Whether its start is held; null where its ready read did not record it, which gives no Hold or Release. */
+  hold: boolean | null;
   risk: ReadyIssue['risk'];
   goal: string | null;
   done: string[];
@@ -203,11 +206,21 @@ const readyDetails = (
   ready: Map<string, ReadyIssue>,
 ): Pick<
   MatrixTask,
-  'blockers' | 'unblocks' | 'blocking' | 'priority' | 'size' | 'labels' | 'risk' | 'goal' | 'done'
+  | 'blockers'
+  | 'unblocks'
+  | 'blocking'
+  | 'priority'
+  | 'size'
+  | 'labels'
+  | 'assignees'
+  | 'hold'
+  | 'risk'
+  | 'goal'
+  | 'done'
 > => {
   const issue = task.state === 'queued' ? ready.get(key) : undefined;
   if (issue === undefined) {
-    return { ...NO_READY, blockers: [], blocking: [], labels: [], done: [] };
+    return { ...NO_READY, blockers: [], blocking: [], labels: [], assignees: [], hold: null, done: [] };
   }
   return {
     blockers: (issue.blockers ?? []).map((ref) => blockerOf(task.repo, ref)),
@@ -216,6 +229,8 @@ const readyDetails = (
     priority: issue.priority,
     size: issue.size,
     labels: issue.labels ?? [],
+    assignees: issue.assignees ?? [],
+    hold: issue.hold,
     risk: issue.risk,
     goal: issue.goal,
     done: issue.done ?? [],

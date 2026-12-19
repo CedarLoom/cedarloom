@@ -3263,3 +3263,15 @@ msgstr "Goal: {goal}"
 #. js-lingui-explicit-id
 msgid "ui.task.live.done"
 msgstr "Done when"
+
+#. js-lingui-explicit-id
+msgid "ui.hold.action"
+msgstr "{action, select, hold {Hold} other {Release}}"
+
+#. js-lingui-explicit-id
+msgid "ui.hold.action-task"
+msgstr "{action, select, hold {Hold the start of {task}} other {Release the start of {task}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.assignees"
+msgstr "Assigned to {assignees}"

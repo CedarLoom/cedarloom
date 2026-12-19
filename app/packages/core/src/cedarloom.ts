@@ -260,6 +260,10 @@ export const WatcherOverview = z.object({
           priority: z.string().nullable(),
           size: z.string().nullable(),
           labels: z.array(z.string()).nullable(),
+          // The logins it is assigned to; null where the read did not record them.
+          assignees: z.array(z.string()).nullable(),
+          // Whether it has its repository's deferred label, which holds its start; null where its labels or that name were not read.
+          hold: z.boolean().nullable(),
           risk: ChoiceRisk.nullable(),
           goal: z.string().nullable(),
           done: z.array(z.string()).nullable(),
@@ -480,6 +484,10 @@ const CapValue = z.union([z.int().min(1).max(999_999_999_999), z.enum(['x2', 'un
 /** Sets the usage caps of a task's running job and its next jobs; the task is the job's first issue or pull request. */
 export const CapChange = z.strictObject({ task: IssueRef, value: CapValue });
 export type CapChange = z.infer<typeof CapChange>;
+
+/** Holds an issue's start (`cedarloom hold`) or lifts the hold (`cedarloom release`). */
+export const HoldChange = z.strictObject({ issue: IssueRef, hold: z.boolean() });
+export type HoldChange = z.infer<typeof HoldChange>;
 
 /** An outside tracker's issue as providers.issueMap keys it: `PROJ-12`; it starts with a letter or digit, so no command takes it for a flag. */
 const KeyRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$/);

@@ -95,6 +95,7 @@ export {
   BenchSuiteName,
   BenchSuites,
   CapChange,
+  HoldChange,
   CheckState,
   CliFix,
   CommandOutput,

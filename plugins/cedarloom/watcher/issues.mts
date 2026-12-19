@@ -77,17 +77,23 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
     try { kept = readJson(READY, {}); } catch { /* starts over */ }
     if (!kept || typeof kept !== 'object' || Array.isArray(kept)) kept = {};
     const others = kept as Record<string, unknown>;
-    const entry = { repo, read: new Date().toISOString(), issues: issues.filter((i) => !started.includes(i.number)).map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), labels: i.labels.map((l) => l.name), risk: issueRisk(i.body), goal: goal(i.body), done: doneLines(i.body), blockers: blockersOf(i) })) };
+    const entry = { repo, read: new Date().toISOString(), issues: issues.filter((i) => !started.includes(i.number)).map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), labels: i.labels.map((l) => l.name), ...(i.assignees ? { assignees: i.assignees } : {}), risk: issueRisk(i.body), goal: goal(i.body), done: doneLines(i.body), blockers: blockersOf(i) })) };
     try { writeJson(READY, { ...others, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`, 'error'); }
   };
   board(() => null);
   if (!issues.length) return note(poll, at, 'none');
-  const first = issues.find(free);
-  if (!first) return noteHeld(poll, at, `${issues.length} held`);
   // An issue as a ready start of the start order; waits: one held at this read, with why.
   const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: ref(i.number), number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }), ...(i.head ? { head: i.head } : {}) });
   const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
-  const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), why); };
+  // A deferred issue is never picked: it waits for its label, not for room.
+  const parked = (i: (typeof issues)[number]) => i.labels.some((l) => sameLabel(l.name, names.deferred));
+  const onHold = `it is on hold (${names.deferred})`;
+  const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), parked(i) ? onHold : why); };
+  // Issues all held, or all on hold, ask for no room: the host's capacity waits and the ready read's are left alone.
+  if (!issues.some((i) => free(i) && !parked(i))) {
+    for (const i of issues.filter((i) => free(i) && parked(i))) waits(i, tier(i), onHold);
+    return noteHeld(poll, at, `${issues.length} held`);
+  }
   // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate
   // counts, a size's included: each issue's start checks its own.
   const allCandidates = cfg.models.levels?.build
@@ -238,7 +244,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || item.repo.toLowerCase() !== home.toLowerCase()) return hold(`not started: it is no longer an open issue of ${home}`, null);
       // Its labels now: a session that claimed it, the owner who took it or took its label off since the listing holds it.
       const has = item.labels.map((l) => l.name.toLowerCase());
-      const claimed = [names.session, names.needsHuman].find((l) => has.includes(l.toLowerCase()));
+      const claimed = [names.session, names.needsHuman, names.deferred].find((l) => has.includes(l.toLowerCase()));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
       // Re-check Risk from the freshly read body, which the run starts at.
       const freshRisk = issueRisk(item.body);

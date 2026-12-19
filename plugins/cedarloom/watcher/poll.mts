@@ -31,7 +31,7 @@ import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } fro
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { ALERTS, branchKey, edited, headChecks, own, homeOf, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
+import { ALERTS, branchKey, edited, headChecks, own, homeOf, UNSETTLED, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
@@ -474,11 +474,13 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   };
   const again = retry(alerts, handled, closed);
   if (again.length) { save(); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix' : 'an owner issue, as alerts.fix is off'}`); }
-  // An open alert fix's flow run holds its alerts, also where its start was not recorded in alerts.json; one whose start cannot be read
-  // may hold any, and so may a flow run journal that cannot be read, so then no fix starts this read.
+  // An alert fix's flow run holds its alerts while it is open, also where its start was not recorded in alerts.json, and so does an ended
+  // one whose end is not settled yet (unsettled.json), which may still name them. One whose start cannot be read may hold any, and so may a
+  // flow run journal that cannot be read, so then no fix starts this read.
   const unreadJournal = listedOf(poll).unreadable.find((u) => isFlowRun(u.runId));
   let unread = unreadJournal ? `flow run ${unreadJournal.runId}'s journal not read: ${unreadJournal.error}` : undefined;
-  const inRuns = new Set(openFlowRuns(runsOf(poll)).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).flatMap((r) => {
+  const unsettledRuns = readJson<Record<string, string>>(UNSETTLED, {});
+  const inRuns = new Set(runsOf(poll).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && isFlowRun(r.runId) && (r.status === 'open' || Object.hasOwn(unsettledRuns, r.runId))).flatMap((r) => {
     try { return alertsOf(r).alerts; } catch (e) { unread ??= `flow run ${r.runId}'s start not read: ${message(e)}`; return []; }
   }));
   // An alert's entry holds it while it names an owner issue, or a holder still there: a flow run of the journal, or a job of jobs.json
@@ -515,8 +517,13 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
         const ended = edited(ALERTS, () => {
           const run = reduceRun(runId, readJournal(runId).events);
           if (run.status === 'ended') return run;
+          // A failed write leaves handled as it was, so no later save of this read names the run.
+          const before = group.map((a) => [a.key, handled[a.key]] as const);
           for (const a of group) handled[a.key] = { job: runId };
-          write();
+          try { write(); } catch (e) {
+            for (const [k, v] of before) { if (v === undefined) delete handled[k]; else handled[k] = v; }
+            throw e;
+          }
           return null;
         });
         if (ended) return hold(`fix not started: flow run ${runId} ended ${ended.outcome ?? ''} before it held its alerts: ${ended.reason ?? ''}`, null);
