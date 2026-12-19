@@ -19,7 +19,7 @@ type Scope = OverrideStep | 'task';
 // What an override asks of one scope: a target (an agent, a model with or without its agent, or a grade), an effort, or both.
 type Pick = { agent?: Agent; model?: string; grade?: Grade; effort?: string };
 type Asked = Partial<Record<Scope, Pick>>;
-// Where an override comes from, lowest precedence first: a tracker label.
+// Where an override comes from: a tracker label.
 export const OVERRIDE_SOURCES = ['label'] as const;
 type Source = { from: (typeof OVERRIDE_SOURCES)[number]; by?: string; asked: Asked; text: string[] };
 type Model = Candidate & { effort?: string };
@@ -79,9 +79,6 @@ function picksOf(texts: { kind: 'model' | 'effort'; value: string; what: string 
   return { asked, problems };
 }
 
-// The label history's time of a label whose change its provider cannot date (providers/issues/contract.mts LabelHistory): GitLab's,
-// Gitea's and Forgejo's. Their label's rename cannot be told from its addition, so it counts by its adder alone.
-const UNDATED = '9999-12-31T23:59:59.000Z';
 // An issue's label as a record shows it: control and format characters replaced, cut at 100 characters.
 const shownLabel = (name: string) => escaped(name).slice(0, 100);
 // A refusal as a record shows it, within run.started.models' 300 characters a text (core/journal.mts).
@@ -102,7 +99,9 @@ export function labelSources(labels: string[], prefixes: { model: string; effort
     const what = shownLabel(name);
     const last = added.filter((e) => e.label.toLowerCase() === name.toLowerCase()).at(-1);
     if (!last) { ignored.push({ what, why: 'its addition is not in the label history read' }); continue; }
-    if (last.labelUpdatedAt !== UNDATED && Date.parse(last.labelUpdatedAt) > Date.parse(last.at)) { ignored.push({ what, why: 'the label was changed after its addition, as a rename to it would' }); continue; }
+    // A provider that cannot date a label's change (GitLab, Gitea, Forgejo) gives a time after any addition: a rename by someone
+    // without write access could have made it, so it counts for nothing (providers/issues/contract.mts LabelHistory).
+    if (Date.parse(last.labelUpdatedAt) > Date.parse(last.at)) { ignored.push({ what, why: 'the label was changed after its addition, as a rename to it would' }); continue; }
     if (last.actor === null || !trusted(last.actor)) { ignored.push({ what, why: `added by ${shownLabel(last.actor ?? 'no actor')}, who has no write access` }); continue; }
     if (ran(last.at)) { ignored.push({ what, why: 'added while a job of its task ran, as a worker could have' }); continue; }
     counted.push({ kind, value: name.slice(prefixes[kind].length + 1), what, by: last.actor });
@@ -185,9 +184,9 @@ type Field = { pick: Pick; source: Source; what: string[] };
 
 // Each step's models under the sources, lowest precedence first: per field (target, effort), the step's own pick wins over the task's,
 // and within one scope a later source over an earlier one. The candidates its pick resolves to on the step's class candidates (bases),
-// unless it names none or, where the step is floored, runs below them. A step the sources leave alone, or whose pick is refused, keeps
+// unless it names none or, where the step is floored, runs below its floor (floors, by default its class candidates). A step the sources leave alone, or whose pick is refused, keeps
 // its class's models and is left out; ignored lists each refusal. from is the source of the step's target, else of its effort.
-export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, Model[]>, risk: Risk, cfg: { agents: Agent[]; grades: Table }): RunModels {
+export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, Model[]>, risk: Risk, cfg: { agents: Agent[]; grades: Table }, floors: Record<OverrideStep, Model[]> = bases): RunModels {
   const fields = new Map<string, Field>();
   for (const source of sources) for (const [scope, pick] of Object.entries(source.asked) as [Scope, Pick][]) {
     if (hasTarget(pick)) fields.set(`${scope} target`, { pick: targetPart(pick), source, what: source.text });
@@ -206,7 +205,8 @@ export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, 
     const base = bases[step];
     const resolved = resolvePick(pick, base, cfg);
     if (typeof resolved === 'string') { ignored.push({ what, why: resolved }); continue; }
-    const below = floored(step, risk) && base.length ? belowFloor(resolved, base, cfg.grades) : null;
+    const floor = floors[step];
+    const below = floored(step, risk) && floor.length ? belowFloor(resolved, floor, cfg.grades) : null;
     if (below) { ignored.push({ what, why: `${below}, the floor of ${step} at ${risk}` }); continue; }
     out[step] = { candidates: resolved, from: source.from, ...(source.by === undefined ? {} : { by: source.by }), asked };
   }

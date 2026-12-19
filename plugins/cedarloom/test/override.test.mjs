@@ -44,8 +44,8 @@ test('override labels: one a login without write access added, or a label change
   assert.deepEqual(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: '2026-12-02T00:00:00Z', actor: 'me' }]).ignored, [{ what: 'cl:model:frontier', why: 'the label was changed after its addition, as a rename to it would' }]);
   // A worker acts as the owner's login: a label added while a job of the task ran is not the owner's for sure.
   assert.deepEqual(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: at, actor: 'me' }], (time) => time === at).ignored, [{ what: 'cl:model:frontier', why: 'added while a job of its task ran, as a worker could have' }]);
-  // GitLab, Gitea and Forgejo cannot date a label's change: the label counts by its adder.
-  assert.equal(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: '9999-12-31T23:59:59.000Z', actor: 'me' }]).sources.length, 1);
+  // GitLab, Gitea and Forgejo cannot date a label's change, so a rename by someone without write access cannot be ruled out.
+  assert.deepEqual(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: '9999-12-31T23:59:59.000Z', actor: 'me' }]).ignored, [{ what: 'cl:model:frontier', why: 'the label was changed after its addition, as a rename to it would' }]);
   assert.deepEqual(models(['cl:model:antigravity'], 'routine').ignored, [{ what: 'build: cl:model:antigravity', why: 'antigravity is not among the agents of the user config (claude, codex)' }, { what: 'review: cl:model:antigravity', why: 'antigravity is not among the agents of the user config (claude, codex)' }, { what: 'verify: cl:model:antigravity', why: 'antigravity is not among the agents of the user config (claude, codex)' }]);
 });
 
@@ -55,4 +55,11 @@ test('override record: a label value of any length or character is recorded as r
   const m = models([odd, 'cl:effort:review:max', 'cl:effort:build:max', 'cl:model:build:opus'], 'routine');
   const { labels, ...run } = m;
   assert.doesNotThrow(() => validateJournalEvent({ event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'routine', models: { ...run, ignored: [...(run.ignored ?? []), ...labels] }, seq: 1, at }));
+});
+
+test('override floor apart from base: an effort alone on verify keeps verify\'s own models, floored by review\'s too', () => {
+  const sol = { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' };
+  const { sources } = labelSources(['cl:effort:verify:xhigh'], { model: 'cl:model', effort: 'cl:effort' }, [{ label: 'cl:effort:verify:xhigh', at, labelUpdatedAt: at, actor: 'me' }], () => true, () => false);
+  const run = resolveRunModels(sources, { build: [sonnet], review: [opus, sol], verify: [opus] }, 'elevated', cfg, { build: [sonnet], review: [opus, sol], verify: [opus, opus, sol] });
+  assert.deepEqual(run.verify.candidates, [{ agent: 'claude', model: 'opus', effort: 'xhigh' }]);
 });
