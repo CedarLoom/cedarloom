@@ -62,7 +62,7 @@ const { logAt } = await import('../watcher/common.mts');
 const { openFlowRuns, stopFlowRun } = await import('../watcher/flow-runner.mts');
 const { gitProgram } = await import('../core/git.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-// The log lines of one cycle with no job running, and the issues it started a build worker for.
+// The log lines of one cycle with no job running, and the issues it started a flow run for.
 const run = () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const lines = [];
@@ -70,7 +70,7 @@ const run = () => {
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
   try { cycle(memory()); } finally { console.log = log; }
-  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => j.issue) };
+  return { lines, started: lines.flatMap((l) => /^o\/a#(\d+): flow run \S+ of \S+ (?:started on|continues) /.exec(l)?.[1] ?? []).map(Number) };
 };
 const held = () => JSON.parse(readFileSync(join(dir, 'order.json'), 'utf8')).map((s) => s.held);
 
@@ -106,15 +106,15 @@ test('ready before: a step that fails closed holds the start, and steps that pas
   assert.deepEqual(run().started, []);
   assert.deepEqual(held(), ['not started: ready.before run crash (user): no verdict: exit 1']);
   configWith([{ run: ['ok'] }]);
-  withOrigin(() => assert.deepEqual(run().started, []));
+  withOrigin(() => assert.deepEqual(run().started, [2]));
   const runs = openFlowRuns().filter((r) => r.issue === 2);
   assert.deepEqual(runs.map((r) => r.template), ['builtin/default']);
   stopFlowRun(runs[0].runId);
 });
 
-test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch, and no build worker', () => withOrigin(() => {
+test('ready issue flow start, two-phase intake: a ready issue starts a flow run of the template flow.select picks by its risk, labels and repository, on its branch', () => withOrigin(() => {
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone } } }, flow: { triggers: { ready: { enabled: true } }, select: [{ when: { risk: ['elevated'], repo: ['o/a'], labels: [' CL:Ready-For-Agent'] }, template: 'builtin/deliver' }] } }));
-  assert.deepEqual(run().started, []);
+  assert.deepEqual(run().started, [2]);
   assert.deepEqual(openFlowRuns().filter((r) => r.issue === 2).map((r) => [r.repo, r.issue, r.template, r.risk, r.branch]), [['o/a', 2, 'builtin/deliver', 'elevated', 'feat/2-issue-2']]);
 }));
 

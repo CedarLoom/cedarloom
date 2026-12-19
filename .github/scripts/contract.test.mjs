@@ -74,11 +74,11 @@ writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
   { seq: 3, at: ago(1), event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'c'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'r1' },
   { seq: 4, at: ago(1), event: 'artifact.recorded', id: 'art-b3-result', name: 'result.json', kind: 'result', sha256: 'e'.repeat(64), bytes: 18, path: `artifacts/${'e'.repeat(64)}-result.json`, step: 'build' },
 ]), { mode: 0o600 });
-// The gate run of b3's pull request (watcher/run-journal.mts ownerGate): no step, an open owner gate at its head.
+// The flow run that holds pull request #30, with an open owner gate at its head (watcher/run-journal.mts ownerGate).
 const head = 'd'.repeat(40);
-mkdirSync(join(watcher, 'runs', 'b3.gate'), { recursive: true, mode: 0o700 });
-writeFileSync(join(watcher, 'runs', 'b3.gate', 'journal.jsonl'), jsonl([
-  { seq: 1, at: ago(1), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: 30, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3' },
+mkdirSync(join(watcher, 'runs', 'flow-30'), { recursive: true, mode: 0o700 });
+writeFileSync(join(watcher, 'runs', 'flow-30', 'journal.jsonl'), jsonl([
+  { seq: 1, at: ago(1), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: 30, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`] },
   { seq: 2, at: ago(1), event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head, summary: 'Waits for the owner.' },
 ]), { mode: 0o600 });
 writeFileSync(join(watcher, 'watcher.log'), [`${ago(3)} info ${REPO}#3: claimed`, `${ago(1)} warn ${REPO}#2: checks red`].join('\n') + '\n');
@@ -189,7 +189,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     assert.ok(fits(JSON.parse(out.stdout)), `cedarloom ${argv.join(' ')}: ${ajv.errorsText(fits.errors)}`);
     // An unreadable journal still fits, with no run, gate or verdict in it to check.
     if (name === 'accounts') assert.deepEqual(JSON.parse(out.stdout).agents.find((h) => h.agent === 'claude').accounts.map((a) => a.id), ['1']);
-    if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['b3.gate', 'routine', null, [`owner-${head}`]]]);
+    if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['flow-30', 'routine', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the schema takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);
     if (name === 'run-log') assert.deepEqual(JSON.parse(out.stdout), { runId: 'b3', step: 'build', text: '{"text":"token [redacted]"}\n', next: 70 });

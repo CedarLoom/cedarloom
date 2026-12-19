@@ -50,13 +50,13 @@ test('alerts: an open Dependabot pull request for the package and manifest holds
   ]) assert.equal(starts(list, open), 1, JSON.stringify(open));
 });
 
-test('alerts: a fix job that ended without a pull request gets one owner issue that links every alert of the job', () => {
-  const failed = { job: 'job-1', branch: 'cedarloom/dependabot-1', alerts: ['owner/repo dependabot-1-fix', 'owner/repo dependabot-2-fix'], question: null, reason: 'gave up' };
+test('alerts: a fix run that ended without a pull request gets one owner issue that links every alert of the run', () => {
+  const failed = { run: 'flow-1', branch: 'cedarloom/dependabot-1', alerts: ['owner/repo dependabot-1-fix', 'owner/repo dependabot-2-fix'], reason: 'Flow run flow-1 ended failed.' };
   const { body } = issueText('Owner/Repo', 'owner/repo dependabot-1-fix', githubLinks, failed);
   for (const link of ['https://github.com/Owner/Repo/security/dependabot/1', 'https://github.com/Owner/Repo/security/dependabot/2']) assert.ok(body.includes(`- ${link}\n`), link);
 });
 
-test('alerts: a closed owner issue of a failed fix job retries its alerts that are still open; an open one or a report issue does not', () => {
+test('alerts: a closed owner issue of a failed fix run retries its alerts that are still open; an open one or a report issue does not', () => {
   const read = { dependabot: [dependabot(1, '4.17.21'), dependabot(2, '4.17.21'), dependabot(3, '1.0.1', 'left-pad'), dependabot(4, null, 'qs')] };
   const handled = {
     'owner/repo dependabot-1-fix': { job: 'j1', issue: 7 },

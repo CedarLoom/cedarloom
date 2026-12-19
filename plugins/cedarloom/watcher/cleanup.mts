@@ -9,7 +9,7 @@ import type { Containers } from '../providers/session/plain.mts';
 import { hiddenFiles, operations } from '../providers/session/salvage.mts';
 import { dropParts } from './log.mts';
 import { BRANCH } from './policy.mjs';
-import { claimRun, gateRun } from './run-journal.mts';
+import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './flow-runner.mts';
 import { grouped, read, rows } from './tasks.mts';
 
@@ -385,11 +385,11 @@ export function retain(dir: string, state: string, cutoff: string): string[] {
 }
 
 // The runs (core/journal.mts) whose folders go, keptMs after: an ended run's end; a take's run (claimRun) with no active claim, once
-// jobs.json no longer holds its job, after its release; any other open run without a claim (an owner gate's run, gateRun, too), once
+// jobs.json no longer holds its job, after its release; any other open run without a claim, once
 // jobs.json no longer holds its job (its end never written), after its start. A run with an active claim stays, and so does an unreadable one, for the owner to read: unreadable
 // names each with its error.
 export function expiredRuns(jobs: { job: string }[], now: number, keptMs: number): { runs: string[]; unreadable: { runId: string; error: string }[] } {
-  const listed = new Set(jobs.flatMap((j) => [j.job, claimRun(j.job), gateRun(j.job)]));
+  const listed = new Set(jobs.flatMap((j) => [j.job, claimRun(j.job)]));
   const { runs, unreadable } = listRuns();
   return {
     runs: runs.filter((r) => {
