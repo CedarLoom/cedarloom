@@ -166,7 +166,7 @@ const LOG_DAYS = 90;
 const LOG_LEVEL: LogLevel = 'info';
 // The hours a scheduled run of the watcher runs before the watcher stops it.
 const SCHEDULE_HOURS = 8;
-// The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
+// The hours a pull request with cl:session and no worker on it stays unchanged, or an issue claim goes without a heartbeat, before the watcher removes the label.
 const SESSION_HOURS = 2;
 // When the app's Home marks the watcher's last poll red (older than these minutes), a task that gave up red (within these hours)
 // and an account amber (within these points of its usage line).
@@ -2553,7 +2553,7 @@ export function configSchema(): Schema {
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
     allowRemovals: bool('true lets a session remove issues and their requirements without your consent.', d.allowRemovals),
     scheduleHours: whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
-    sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker keeps the label.', d.sessionHours),
+    sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours),
     watch: fields({
       owners: keyed(LOGIN, fields({ ...entry, repos: keyed(REPOSITORY, repoEntry, 'Its repositories with settings of their own.') }, 'A watched owner.'), 'The owners whose repositories the watcher polls, by login.'),
       repos: keyed(REPOSITORY, repoEntry, 'The repositories the watcher polls, by owner/repo.'),

@@ -127,3 +127,70 @@ test('guard: PreToolUse refuses owner-only labels on cedarloom issue edit and sp
   const allowedEdit = runGuard('cedarloom issue edit acme/site#1 --add-label bug');
   assert.equal(allowedEdit.hookSpecificOutput?.permissionDecision, undefined);
 });
+
+// A tracker of issues in memory: each issue its labels and comments in post order, a comment's time the one the test sets.
+const tracker = (issues) => {
+  let clock = '2026-12-01T10:00:00Z';
+  const comments = (_repo, n) => issues[n].comments;
+  return {
+    at: (time) => { clock = time; },
+    provider: () => ({
+      name: 'github',
+      session: 'cl:session',
+      issues: {
+        view: (_repo, n) => ({ state: 'OPEN', stateReason: null, title: 'T', body: '', labels: issues[n].labels.map((name) => ({ name })), milestone: null, createdAt: clock, updatedAt: clock }),
+        comments,
+        events: (_repo, n) => issues[n].labeledAt === undefined ? [] : [{ event: 'labeled', label: 'cl:session', actor: null, at: issues[n].labeledAt }],
+        list: (_repo, filter) => Object.entries(issues).filter(([, i]) => i.labels.includes(filter.label)).map(([number]) => ({ number: Number(number) })),
+        addLabel: (_repo, n, name) => { issues[n].labels.push(name); issues[n].labeledAt = clock; },
+        removeLabel: (_repo, n, name) => { issues[n].labels = issues[n].labels.filter((l) => l !== name); },
+        comment: (_repo, n, body) => { issues[n].comments.push({ body, at: clock, association: 'OWNER' }); return 'link'; },
+      },
+    }),
+  };
+};
+const guardless = { guard: false, allowRemovals: false, owners: null };
+
+test('issue cli: claim heartbeat sets the label and the owner comment, and a second claim posts a newer one', () => {
+  const issues = { 7: { labels: [], comments: [] } };
+  const t = tracker(issues);
+  const run = (args, time) => runIssue(args, { provider: t.provider, guardPolicy: guardless, print: () => {}, now: () => new Date(time) });
+  t.at('2026-12-01T10:00:00Z');
+  run(['claim', 'acme/site#7', '--owner', 'alice'], '2026-12-01T10:00:00Z');
+  assert.deepEqual(issues[7].labels, ['cl:session']);
+  assert.equal(issues[7].comments.length, 1);
+  assert.match(issues[7].comments[0].body, /^CedarLoom claim by `alice` at 2026-12-01T10:00:00\.000Z\./);
+  t.at('2026-12-01T11:00:00Z');
+  run(['claim', 'acme/site#7', '--owner', 'alice'], '2026-12-01T11:00:00Z');
+  assert.deepEqual(issues[7].labels, ['cl:session']);
+  assert.equal(issues[7].comments.length, 2);
+  assert.equal(issues[7].comments[1].at, '2026-12-01T11:00:00Z');
+  assert.match(issues[7].comments[1].body, /at 2026-12-01T11:00:00\.000Z\./);
+  // Another owner, and a claim the watcher holds with no owner comment, are refused.
+  assert.throws(() => run(['claim', 'acme/site#7', '--owner', 'bob'], '2026-12-01T11:05:00Z'), BadInput);
+  issues[8] = { labels: ['cl:session'], labeledAt: '2026-12-01T09:00:00Z', comments: [] };
+  assert.throws(() => run(['claim', 'acme/site#8', '--owner', 'alice'], '2026-12-01T11:05:00Z'), BadInput);
+  assert.throws(() => run(['claim', 'acme/site#7', '--owner', 'a`b'], '2026-12-01T11:05:00Z'), BadInput);
+});
+
+test('issue cli: claim release by owner removes the label from that owner\'s claims only', () => {
+  const issues = { 1: { labels: [], comments: [] }, 2: { labels: [], comments: [] }, 3: { labels: ['cl:session'], labeledAt: '2026-12-01T09:00:00Z', comments: [] } };
+  const t = tracker(issues);
+  const run = (args) => runIssue(args, { provider: t.provider, guardPolicy: guardless, print: () => {}, now: () => new Date('2026-12-01T10:00:00Z') });
+  run(['claim', 'acme/site#1', '--owner', 'alice']);
+  run(['claim', 'acme/site#2', '--owner', 'bob']);
+  run(['claim', 'release', '--owner', 'alice', '--repo', 'acme/site']);
+  assert.deepEqual(issues[1].labels, []);
+  assert.deepEqual(issues[2].labels, ['cl:session']);
+  assert.deepEqual(issues[3].labels, ['cl:session']);
+  // Alice's released claim does not own the issue once the watcher labels it again, nor does a comment of an outsider.
+  t.at('2026-12-01T12:00:00Z');
+  issues[1].labels.push('cl:session');
+  issues[1].labeledAt = '2026-12-01T12:00:00Z';
+  assert.throws(() => run(['claim', 'acme/site#1', '--owner', 'alice']), BadInput);
+  run(['claim', 'release', '--owner', 'alice', '--repo', 'acme/site']);
+  assert.deepEqual(issues[1].labels, ['cl:session']);
+  issues[3].comments.push({ body: issues[2].comments[0].body.replace('bob', 'alice'), at: '2026-12-01T09:30:00Z', association: 'NONE' });
+  run(['claim', 'release', '--owner', 'alice', '--repo', 'acme/site']);
+  assert.deepEqual(issues[3].labels, ['cl:session']);
+});
