@@ -1101,17 +1101,17 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
   ].join('\n');
 }
 
-// Whether p is a step outside parallel branches and fanOut targets, in a run with an issue: one that decides by ownerAsk.
-// The skill name of a step, resolved with the repository's own layer as the run's base branch, fetched in the clone it started from,
-// holds it: a regular file `.cedarloom/skills/<name>/SKILL.md` there, copied into a folder of its own for the resolver; never the clone's
-// working tree, which a watch entry's path makes the owner's checkout. A run that recorded no base branch or clone has no repository layer.
-function stepSkill(name: string | undefined, { clone, baseBranch: base }: { clone: string | null; baseBranch: string | null }) {
+// The skill name of a step, resolved with the repository's own layer as the run's base commit, in the clone it started from, holds it:
+// a regular file `.cedarloom/skills/<name>/SKILL.md` there, copied into a folder of its own for the resolver. Never the clone's working
+// tree, which a watch entry's path makes the owner's checkout, or a ref, which a worker sharing the clone's git folder can move. A run that
+// recorded no base commit or clone has no repository layer.
+function stepSkill(name: string | undefined, { clone, base }: { clone: string | null; base: string | null }) {
   const skill = validateSkillName(name ?? DEFAULT_STEP_SKILL);
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-skill-'));
   try {
     if (clone !== null && base !== null) {
-      const git = hookFreeGit(clone), at = `refs/remotes/origin/${base}`, path = `.cedarloom/skills/${skill}/SKILL.md`;
-      const [mode, type, object] = git('ls-tree', at, '--', path).trim().split(/\s+/);
+      const git = hookFreeGit(clone), path = `.cedarloom/skills/${skill}/SKILL.md`;
+      const [mode, type, object] = git('ls-tree', base, '--', path).trim().split(/\s+/);
       if (type === 'blob' && (mode === '100644' || mode === '100755') && object) {
         mkdirSync(join(folder, '.cedarloom', 'skills', skill), { recursive: true });
         writeFileSync(join(folder, path), git('cat-file', 'blob', object));
@@ -1120,6 +1120,7 @@ function stepSkill(name: string | undefined, { clone, baseBranch: base }: { clon
     return resolveStepSkill(skill, { projectRoot: folder });
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
+// Whether p is a step outside parallel branches and fanOut targets, in a run with an issue: one that decides by ownerAsk.
 const topLevel = ({ state, step, place }: Pick<AgentStep, 'state' | 'step' | 'place'>) => state.issue !== null && step.kind !== 'fanOut' && !place.branchPath.length;
 
 type Resolved = ReturnType<typeof resolveConfig>;
