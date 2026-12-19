@@ -1741,7 +1741,7 @@ describe('config routes', () => {
 });
 
 describe('settings apply', () => {
-  it('reads each scope from the files config show names, the owner and local scopes as the user config entries of the repository\'s owner and of the repository, without secrets', async () => {
+  it("reads each scope from the files config show names, the owner and local scopes as the user config entries of the repository's owner and of the repository, without secrets", async () => {
     const { send } = await served({ ...settingsAnswers(), ...IN_APP }, configs);
     const [status, body] = await send('GET', '/api/settings?clone=acme/app');
     expect(status).toBe(200);

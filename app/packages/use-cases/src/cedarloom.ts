@@ -386,8 +386,18 @@ export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Open
     ok: true,
     value: {
       schema: schema.value,
-      values: { user: shownUser.values, owner: shownOwner.values, local: shownLocal.values, project: shownProject.values },
-      hidden: { user: shownUser.hidden, owner: shownOwner.hidden, local: shownLocal.hidden, project: shownProject.hidden },
+      values: {
+        user: shownUser.values,
+        owner: shownOwner.values,
+        local: shownLocal.values,
+        project: shownProject.values,
+      },
+      hidden: {
+        user: shownUser.hidden,
+        owner: shownOwner.hidden,
+        local: shownLocal.hidden,
+        project: shownProject.hidden,
+      },
       sources,
       repo,
     },
