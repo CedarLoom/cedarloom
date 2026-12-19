@@ -76,7 +76,9 @@ const above = (pin, version) => {
 
 /** npm's { integrity, node } of the release, null while it is not published; throws for a release with dependencies or other engines. */
 async function releaseOf(pin, version) {
-  const response = await fetch(`https://registry.npmjs.org/${pin.package.replace('/', '%2F')}/${version}`, { signal: AbortSignal.timeout(30_000) });
+  if (pin.package !== '@cedarloom/skills') throw new Error(`skills-version.json names the package ${JSON.stringify(pin.package)}, not @cedarloom/skills`);
+  if (!VERSION.test(version)) throw new Error(`${JSON.stringify(version)} is not a release X.Y.Z`);
+  const response = await fetch(`https://registry.npmjs.org/@cedarloom%2Fskills/${version}`, { signal: AbortSignal.timeout(30_000) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`npm answered ${response.status} for ${pin.package}@${version}`);
   const meta = await response.json();

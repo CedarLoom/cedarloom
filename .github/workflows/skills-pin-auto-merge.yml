@@ -3,7 +3,7 @@ name: Skills pin auto-merge
 # On a pull request from skills-pin/<version> of this repository, turns on auto-merge (squash) when it changes the pin files
 # alone, each to what `node .github/scripts/skills-pin.mjs plan` writes for its release; the ruleset then merges it once `check` is
 # green. Any other change turns auto-merge off, also when the owner turned it on: the owner turns it on again after the last push.
-# Auto-merge is asked for the head commit the run checked; a later push runs this job again. The script runs from the base commit.
+# Auto-merge is asked for the head commit the run checked; a later push runs this job again. The script runs from the default branch, never from the pull request.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
