@@ -69,6 +69,7 @@ export {
   ExtensionInstallApproved,
   ExtensionInstallUrl,
   type ExtensionSlot,
+  AccountRole,
   ExtensionList,
   type SlotContext,
   type Slotted,

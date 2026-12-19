@@ -57,7 +57,7 @@ export const UsageBar = ({ label, meter: { pct, line, near } }: { label: string;
  * An account's meter of a window with its whole-number use beside it, then its reset and its line as a label whose tooltip
  * says what the line stops and what it does not.
  */
-export const UsageWindow = ({ label, meter }: { label: string; meter: UsageMeter }): ReactNode => {
+const UsageWindow = ({ label, meter }: { label: string; meter: UsageMeter }): ReactNode => {
   const { pct, line, resetsAt } = meter;
   const tip = text('ui.usage.stop-tip', { line });
   return (

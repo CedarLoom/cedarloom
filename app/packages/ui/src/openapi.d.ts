@@ -8379,6 +8379,9 @@ export interface components {
         /** @default null */
         repo: string | null;
         suite: string;
+        /** Format: date-time */
+        started?: string;
+        planned?: number;
         task: string;
         configuration: {
           agent: string;
@@ -8392,6 +8395,8 @@ export interface components {
         capped: boolean;
         timedOut: boolean;
         error: string | null;
+        /** @default [] */
+        checks: (number | null)[];
         tokens: {
           input_tokens: number;
           output_tokens: number;
@@ -9342,6 +9347,8 @@ export interface components {
           [key: string]: string | string[];
         };
         row?: string;
+        /** @enum {string} */
+        role?: 'use' | 'turn-on' | 'turn-off' | 'set-limit' | 'reset-limit' | 'sign-in' | 'remove';
         input?: components['schemas']['JsonValueInput'];
         timeout?: number;
         reply?: components['schemas']['JsonValueInput'];
@@ -12892,6 +12899,9 @@ export interface components {
         /** @default null */
         repo: string | null;
         suite: string;
+        /** Format: date-time */
+        started?: string;
+        planned?: number;
         task: string;
         configuration: {
           agent: string;
@@ -12905,6 +12915,8 @@ export interface components {
         capped: boolean;
         timedOut: boolean;
         error: string | null;
+        /** @default [] */
+        checks: (number | null)[];
         tokens: {
           input_tokens: number;
           output_tokens: number;
@@ -13861,6 +13873,8 @@ export interface components {
           [key: string]: string | string[];
         };
         row?: string;
+        /** @enum {string} */
+        role?: 'use' | 'turn-on' | 'turn-off' | 'set-limit' | 'reset-limit' | 'sign-in' | 'remove';
         input?: components['schemas']['JsonValue'];
         timeout?: number;
         reply?: components['schemas']['JsonValue'];
