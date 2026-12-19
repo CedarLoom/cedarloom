@@ -165,9 +165,9 @@ execFileSync(gitProgram(), ['-C', watched, 'init', '-q']);
 execFileSync(gitProgram(), ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
 mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
 writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched } } } }));
-// The host's load, memory and usage hold no start, and small seeded memory samples keep Linux runners with low os.freemem() from holding parallel starts under the 3 GiB default seed.
+// The host's CPU use, load, memory and usage hold no start, and small seeded memory samples keep Linux runners with low os.freemem() from holding parallel starts under the 3 GiB default seed.
 mkdirSync(watcher, { recursive: true });
-writeFileSync(join(watcher, 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, load: { holdPerCore: 20, hardPerCore: 20 }, usage: { enabled: false } }));
+writeFileSync(join(watcher, 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, cpu: { holdPct: 100, hardPct: 100 }, load: { holdPerCore: 20, hardPerCore: 20 }, usage: { enabled: false } }));
 const seedNow = Date.now();
 writeFileSync(join(watcher, 'worker-memory.json'), JSON.stringify({
   swap: [],
