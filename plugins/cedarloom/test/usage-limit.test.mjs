@@ -76,9 +76,9 @@ test('usage limit: a limit held on two cswap accounts leaves the signed-in one w
   const cswap = (id, active, p5, p7) => ({ agent: 'claude', id, active, disabled: false, status: 'ok', age: 0, five: { pct: p5, resetsAt: two }, seven: { pct: p7, resetsAt: until }, models: {} });
   const usage = { state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts: [cswap('4', false, 0, 100), cswap('7', false, 0, 100), cswap('9', true, 7, 3)] }] };
   const opus = [{ agent: 'claude', model: 'opus' }];
-  // A whole-agent key holds no start while the reading is read.
+  // A whole-agent key holds no start while the reading is read, and that reading settles it, so a later unread reading holds nothing.
   const room = heldBy(usage, { claude: until, 'claude@4': until, 'claude@7': until - 60_000 }, at, no);
-  assert.deepEqual(room.paused, {});
+  assert.deepEqual([room.paused, room.settled], [{}, ['claude']]);
   assert.deepEqual(room.usage.agents[0].accounts.map((a) => [a.id, a.disabled]), [['4', true], ['7', true], ['9', false]]);
   assert.deepEqual(unpaused(opus, room.paused, at), opus);
   const signedIn = heldBy(usage, { 'claude@9': two }, at, no);

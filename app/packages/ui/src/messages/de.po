@@ -1689,7 +1689,7 @@ msgstr "Die Änderung bestätigen"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.ask"
-msgstr "{removed, select, true {Dies entfernt {key} aus} other {Dies setzt {key} auf {value} in}} {scope, select, user {Ihrer Benutzerkonfiguration.} local {dem Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration.} other {der cedarloom.json des Repositorys.}} {effects, select, security {Es betrifft die Sicherheit.} merging {Es betrifft das Mergen.} other {Es betrifft die Sicherheit und das Mergen.}}"
+msgstr "{removed, select, true {Dies entfernt {key} aus} other {Dies setzt {key} auf {value} in}} {scope, select, user {Ihrer Benutzerkonfiguration.} owner {dem Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration.} local {dem Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration.} other {der cedarloom.json des Repositorys.}} {effects, select, security {Es betrifft die Sicherheit.} merging {Es betrifft das Mergen.} other {Es betrifft die Sicherheit und das Mergen.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.confirm"
@@ -1781,11 +1781,11 @@ msgstr "{key} ist {on, select, true {eingeschaltet} other {ausgeschaltet}}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.scope-short"
-msgstr "{scope, select, user {Benutzer} local {Lokal} other {Projekt}}"
+msgstr "{scope, select, user {Benutzer} owner {Organisation} local {Lokal} other {Projekt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.scope-note"
-msgstr "{scope, select, user {Schreibt in {file}.} local {Schreibt in den Eintrag für {repo} in {file}.} other {Schreibt in die cedarloom.json des Repositorys (nur einschalten).}}"
+msgstr "{scope, select, user {Schreibt in {file}.} owner {Schreibt in den Eintrag für den Besitzer von {repo} in {file}.} local {Schreibt in den Eintrag für {repo} in {file}.} other {Schreibt in die cedarloom.json des Repositorys (nur einschalten).}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.model"
@@ -1793,7 +1793,7 @@ msgstr "Ruft ein Modell auf"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.source"
-msgstr "{layer, select, user {In Benutzerkonfiguration gesetzt} local {In lokaler Konfiguration gesetzt} other {In Projektkonfiguration gesetzt}}"
+msgstr "{layer, select, user {In Benutzerkonfiguration gesetzt} owner {In Organisationskonfiguration gesetzt} local {In lokaler Konfiguration gesetzt} other {In Projektkonfiguration gesetzt}}"
 
 #. js-lingui-explicit-id
 msgid "ui.settings.effect"
@@ -1801,7 +1801,7 @@ msgstr "{effect, select, security {Betrifft die Sicherheit} other {Betrifft das 
 
 #. js-lingui-explicit-id
 msgid "ui.settings.confirm-off"
-msgstr "{feature} in {scope, select, user {Ihrer Benutzerkonfiguration} local {Ihrer lokalen Konfiguration} other {der Projektkonfiguration}} ausschalten? Es betrifft die Sicherheit."
+msgstr "{feature} in {scope, select, user {Ihrer Benutzerkonfiguration} owner {Ihrer Organisationskonfiguration} local {Ihrer lokalen Konfiguration} other {der Projektkonfiguration}} ausschalten? Es betrifft die Sicherheit."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.confirm-off-action"
@@ -1825,7 +1825,7 @@ msgstr "{on, select, true {Wo es eingeschaltet wird} other {Wo es ausgeschaltet 
 
 #. js-lingui-explicit-id
 msgid "ui.feature.scope"
-msgstr "{scope, select, user {Benutzer: Ihre Benutzerkonfiguration, für jedes Repository auf diesem Rechner} local {Lokal: der Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration, für dieses Repository auf diesem Rechner} other {Projekt: die cedarloom.json des Repositorys, für alle, die daran arbeiten}}"
+msgstr "{scope, select, user {Benutzer: Ihre Benutzerkonfiguration, für jedes Repository auf diesem Rechner} owner {Organisation: der Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration, für jedes seiner Repositorys auf diesem Rechner} local {Lokal: der Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration, für dieses Repository auf diesem Rechner} other {Projekt: die cedarloom.json des Repositorys, für alle, die daran arbeiten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.enable"
@@ -1833,7 +1833,7 @@ msgstr "Aktivieren"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.change"
-msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration {file}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration {file}} other {in der cedarloom.json des Repositorys}} auf {value} und weckt den Watcher, damit er die Änderung liest."
+msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration {file}} owner {im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration {file}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration {file}} other {in der cedarloom.json des Repositorys}} auf {value} und weckt den Watcher, damit er die Änderung liest."
 
 #. js-lingui-explicit-id
 msgid "ui.feature.details"
@@ -2425,7 +2425,7 @@ msgstr "{on, select, true {{feature} einschalten} other {{feature} ausschalten}}
 
 #. js-lingui-explicit-id
 msgid "ui.palette.setting"
-msgstr "{removed, select, true {{key} aus der Konfiguration {scope, select, user {des Benutzers} local {des lokalen Eintrags} other {des Projekts}} entfernen} other {{key} in der Konfiguration {scope, select, user {des Benutzers} local {des lokalen Eintrags} other {des Projekts}} auf {value} setzen}}"
+msgstr "{removed, select, true {{key} aus der Konfiguration {scope, select, user {des Benutzers} owner {der Organisation} local {des lokalen Eintrags} other {des Projekts}} entfernen} other {{key} in der Konfiguration {scope, select, user {des Benutzers} owner {der Organisation} local {des lokalen Eintrags} other {des Projekts}} auf {value} setzen}}"
 
 #. js-lingui-explicit-id
 msgid "ui.palette.running"
@@ -3021,7 +3021,7 @@ msgstr "Auslöser {name} umschalten"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.toggled"
-msgstr "In der {scope, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{scope}-}}Konfiguration gespeichert (wirksam: {state, select, on {an} other {aus}})."
+msgstr "In der {scope, select, user {Benutzer-} owner {Organisations-} local {lokalen } project {Projekt-} other {{scope}-}}Konfiguration gespeichert (wirksam: {state, select, on {an} other {aus}})."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.test-ok"
@@ -3061,11 +3061,11 @@ msgstr "Trigger {name} löschen"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.delete-prompt"
-msgstr "Trigger {name} aus der {layer, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{layer}-}}Konfiguration löschen? Andere Ebenen behalten ihre Einträge dafür."
+msgstr "Trigger {name} aus der {layer, select, user {Benutzer-} owner {Organisations-} local {lokalen } project {Projekt-} other {{layer}-}}Konfiguration löschen? Andere Ebenen behalten ihre Einträge dafür."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.deleted"
-msgstr "{name} aus der {layer, select, user {Benutzer-} local {lokalen } project {Projekt-} other {{layer}-}}Konfiguration gelöscht."
+msgstr "{name} aus der {layer, select, user {Benutzer-} owner {Organisations-} local {lokalen } project {Projekt-} other {{layer}-}}Konfiguration gelöscht."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.name"

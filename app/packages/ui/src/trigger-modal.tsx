@@ -1,4 +1,4 @@
-import type { ConfigScope } from '@cedarloom/core';
+import { ConfigScope } from '@cedarloom/core';
 import { Button, Group, Modal, NativeSelect, Select, Stack, Switch, Text, TextInput } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
@@ -34,7 +34,7 @@ interface ModalProps {
   onSave: () => void;
 }
 
-const isScope = (value: string): value is ConfigScope => value === 'user' || value === 'local' || value === 'project';
+const isScope = (value: string): value is ConfigScope => (ConfigScope.options as readonly string[]).includes(value);
 const errorOn = (error: FieldError | null, field: DraftField): string | undefined =>
   error?.field === field ? error.message : undefined;
 
@@ -47,8 +47,8 @@ const IdentityFields = ({
   error,
 }: FieldProps & { hasClone: boolean; onScope: (next: ConfigScope) => void; error: string | undefined }): ReactNode => {
   const scopes = draft.isNew
-    ? ['user', ...(hasClone ? ['local'] : [])]
-    : ['user', ...(hasClone ? ['local', 'project'] : [])];
+    ? ['user', ...(hasClone ? ['owner', 'local'] : [])]
+    : ['user', ...(hasClone ? ['owner', 'local', 'project'] : [])];
   const isProject = draft.scope === 'project';
   return (
     <>

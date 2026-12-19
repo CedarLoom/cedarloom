@@ -1497,10 +1497,11 @@ export const ANSWERS: Record<string, unknown> = {
     ),
     values: {
       user: { merge: true, mode: 'away', maxWorkers: 3, workerPermissionMode: 'auto', watch: { logLevel: 'info' } },
+      owner: {},
       local: { daysKept: 14 },
       project: { merge: true, priority: 'high' },
     },
-    hidden: { user: ['notify.ntfy'], local: [], project: [] },
+    hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
     sources: { merge: 'user', mode: 'user', maxWorkers: 'user', workerPermissionMode: 'user' },
     repo: APP,
   }),

@@ -523,6 +523,8 @@ const at = (path: string): string => `${path}?clone=acme/docs`;
 test('without a clone, Changes lists the watched clones and walks one through its change, Settle and undo', async ({
   page,
 }) => {
+  // 30 days after r1, so the screenshot reads "30 days ago" on any day.
+  await page.clock.install({ time: new Date('2026-12-19T10:00:00.000Z') });
   const unsettled = { code: 'undo.unsettled', params: { change: 'r1', unsettled: 'x' } };
   const undone = { ...r1, id: 'u1', kind: 'undo', action: 'undo', subject: 'r1', undoes: 'r1' };
   let settled = false;
@@ -3166,10 +3168,11 @@ const settingsRead = {
   sources: { merge: 'user' },
   values: {
     user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
+    owner: {},
     local: { mode: 'away' },
     project: { merge: true },
   },
-  hidden: { user: ['notify.ntfy'], local: [], project: [] },
+  hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
 };
 
 test('settings: All settings shows the settings of a scope, with the config that decides each and its secrets hidden', async ({

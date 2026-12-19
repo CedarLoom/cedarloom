@@ -87,7 +87,7 @@ export const USAGE = `usage: cedarloom <command>
   config show [--json]             the config here, with the layer that set each model role, feature and setting and the instruction layers the rules hook adds
   config compare                   each agent's config against CedarLoom's suggestions, as JSON
   config schema --json             the JSON Schema of every config key, with the scopes config set writes it in and its security or merging effect
-  config set [--scope user|project|local] <key> <value>
+  config set [--scope user|owner|local|project] <key> <value>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
@@ -129,6 +129,11 @@ export const USAGE = `usage: cedarloom <command>
   queue add <issue> [<pos>]        add an issue (owner/repo#n, or KEY-n of a tracker providers.issueMap maps) to the queue, at position pos (1 is the top) or last
   queue move <issue> <pos>         move a queued issue to position pos
   queue remove <issue>             take an issue out of the queue
+  model [--json]                   the model overrides you set, each task's, with where and when you set it
+  model set <issue> <text>... [--json]
+                                   run issue on another model or effort: model:[<step>:]<target>, effort:[<step>:]<effort>, as the
+                                   cl:model and cl:effort labels name them; refused below the floor of the issue's risk class
+  model clear <issue> [--json]     drop an issue's override; its labels count again
   attention list [--json]          your seen and resolved marks on the entries that ask for you, each with when you set it
   attention seen|resolve|restore <id>... [--json]
                                    mark entries seen (off Home, the bell and badges), resolved (out of their list too) or new again
@@ -216,9 +221,9 @@ export const USAGE = `usage: cedarloom <command>
   triggers events [--json]         list the events a trigger can fire on, whether the providers here report each, and the labels here
   triggers preview <file|-> [--json]
                                    dry-run a draft trigger (a file, or stdin for -): what it would match here now, with no write
-  triggers enable|disable <name> [--scope user|local|project] [--json]
-                                   switch a flow trigger on or off in the chosen config layer (off wins)
-  triggers remove <name> [--scope user|local|project] [--json]
+  triggers enable|disable <name> [--scope user|owner|local|project] [--json]
+                                   switch a flow trigger on or off in the chosen config layer (the most specific of user, owner and local wins; project only switches off)
+  triggers remove <name> [--scope user|owner|local|project] [--json]
                                    delete a flow trigger's entry from the chosen config layer (user by default), keeping a backup
   triggers test <name> [--json]    dry-run a flow trigger against current state with no side effects
   triggers run <name> [--json]     fire a flow trigger now, checking supportedEvents, readyHold and locks
@@ -285,11 +290,12 @@ export type Command =
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
+  | { name: 'model'; verb: 'list' | 'set' | 'clear'; issue: string; texts: string[]; json: boolean }
   | { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'restore'; ids: string[]; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
 // The config files config set writes, named as the loader names its layers.
-const SCOPES = ['user', 'project', 'local'] as const;
+const SCOPES = ['user', 'project', 'owner', 'local'] as const;
 type ConfigScope = (typeof SCOPES)[number];
 const repoArg = (value: string | undefined) => {
   if (!value || !REPO.test(value) || /\.git$/i.test(value)) throw new Usage(`not a repository as owner/repo: ${value ?? '(none)'}`);
@@ -320,6 +326,17 @@ function gateArgs(argv: string[]): Command {
     else if (flag !== '--json') throw new Usage(usage);
   }
   return { name: 'gate', args, ...(seen.has('--json') ? { json: true as const } : {}) };
+}
+// model's arguments: [--json], set <issue> <text>... or clear <issue>, each with --json once.
+function modelArgs(argv: string[]): Command {
+  const usage = 'model [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--json] | model clear <owner/repo#n | KEY-n> [--json]';
+  const json = argv.includes('--json'), words = argv.filter((a) => a !== '--json');
+  if (argv.length - words.length > 1) throw new Usage(usage);
+  const [verb, issue = '', ...texts] = words;
+  if (verb === undefined) return { name: 'model', verb: 'list', issue, texts, json };
+  if (!(verb === 'set' ? texts.length > 0 : verb === 'clear' && !texts.length)) throw new Usage(usage);
+  if (!(ISSUE.test(issue) || ENTRY.test(issue))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
+  return { name: 'model', verb: verb === 'set' ? 'set' : 'clear', issue, texts, json };
 }
 // attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
 function attentionArgs([verb = '', ...rest]: string[]): Command {
@@ -358,6 +375,7 @@ export function parse(argv: string[]): Command {
   if (first === 'answer') return answerArgs(argv.slice(1));
   if (first === 'gate') return gateArgs(argv.slice(1));
   if (first === 'attention') return attentionArgs(argv.slice(1));
+  if (first === 'model') return modelArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
     const flags = argv.slice(2);
@@ -521,7 +539,7 @@ export function parse(argv: string[]): Command {
         if (argv.length !== 3 || third !== '--json') throw new Usage('config schema --json');
         return { name: 'config schema' };
       }
-      throw new Usage('config show | compare | schema --json | set [--scope user|project|local] <key> <value>');
+      throw new Usage('config show | compare | schema --json | set [--scope user|owner|local|project] <key> <value>');
     case 'capabilities':
       if (argv.length === 2 && (second === '--help' || second === '-h')) return { name: 'help' };
       if (argv.length !== 2 || second !== '--json') throw new Usage('capabilities --json');
@@ -898,7 +916,7 @@ function flowArgs(args: string[]): Command {
   return { name: 'flow', args: [sub, ...target, ...options, ...(json ? ['--json'] : [])] };
 }
 
-const TRIGGERS_USAGE = 'triggers list|events [--json], triggers preview <file|-> [--json], triggers enable|disable|remove <name> [--scope user|local|project] [--json] or triggers run|test <name> [--json]';
+const TRIGGERS_USAGE = 'triggers list|events [--json], triggers preview <file|-> [--json], triggers enable|disable|remove <name> [--scope user|owner|local|project] [--json] or triggers run|test <name> [--json]';
 // A trigger name, as the plugin's core/journal.mts checks it: 2 to 64 lowercase letters, digits and -, from a letter to a letter or digit.
 const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 function triggersArgs(args: string[]): Command {

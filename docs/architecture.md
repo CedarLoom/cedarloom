@@ -133,9 +133,9 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 
 | State | Where | Written by |
 |---|---|---|
-| User config | `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, with a `repos["<owner/repo>"]` section per repository | you, `setup` and `cedarloom config` |
+| User config | `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, with an `owners["<login>"]` section per owner and a `repos["<owner/repo>"]` section per repository | you, `setup` and `cedarloom config` |
 | Project config | `cedarloom.json` in the repository root, in git; it can only tighten the user config ([Features](plugins/index.md#features), [Config](watcher/config.md#keys)) | the repository's maintainers |
-| Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `outside-closed.json`, `attention.json`, `order.json`, `limits.json`, `leftover.json`, `tasks.jsonl`, `choices.jsonl`, `watcher.json` and `watcher.log` | the watcher |
+| Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `outside-closed.json`, `attention.json`, `overrides.json`, `order.json`, `limits.json`, `leftover.json`, `tasks.jsonl`, `choices.jsonl`, `watcher.json` and `watcher.log` | the watcher |
 | Watcher clones | `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` | the watcher |
 | Provider jobs | one folder per job, for the plain provider `$XDG_STATE_HOME/cedarloom/session/plain/<job>/`: `job.json`, the brief and the agent's output | the provider |
 | Worker files | `.cedarloom/brief.md` and `.cedarloom/result.json` in the worker's worktree, excluded from git ([Result file](providers/session.md#result-file)) | the provider and the worker |
@@ -160,7 +160,7 @@ flowchart LR
   project -- "a user-only key or a wrong value" --> refused["Refused whole"]
 ```
 
-The lists `trustedAuthors`, `reviewBots.logins` and `sensitivePaths` add up over the layers, and `dispatchWorkflows` over the user and local config. `merge`, `alerts.enabled`, `alerts.fix`, `resumeOnReply`, each class of `reviewBots.fix`, the switch of each flow trigger and the `schedules` switches are off once any layer switches them off, and `merge` is on only where the user or local config turns it on. A project config's model role keeps the earlier layers' candidates on each agent it does not name ([Model map](plugins/index.md#model-map)). Every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on ready issues or a scheduled run. An unknown key there is ignored and logged.
+The lists `trustedAuthors`, `reviewBots.logins` and `sensitivePaths` add up over the layers, and `dispatchWorkflows` over the user and local config. `merge`, `alerts.enabled`, `alerts.fix`, `resumeOnReply`, each class of `reviewBots.fix` and the `schedules` switches are off once any layer switches them off, and `merge` is on only where the user, owner or local config turns it on. The switch of each flow trigger comes from the most specific of the user, owner and local configs that sets it, and a project config only switches one off. A project config's model role keeps the earlier layers' candidates on each agent it does not name ([Model map](plugins/index.md#model-map)). Every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on ready issues or a scheduled run. An unknown key there is ignored and logged.
 
 ## Trust boundaries
 

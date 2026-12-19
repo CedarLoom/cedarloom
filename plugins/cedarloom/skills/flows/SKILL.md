@@ -24,6 +24,6 @@ A flow is a template of steps a run follows. `flow.select` rules pick the flow o
 
 1. `cedarloom config show --json` lists the rules in `flow.select`, each with its layer. A rule is `{ when: { risk?, labels?, paths?, repo? }, template, step? }`, and the first match wins, a later layer's first. A run follows only a builtin or user flow, and a project rule picks among those.
 2. Draft the scope's whole list in your scratch folder: that layer's rules with the change.
-3. Show it. Save only after the user says yes: `node <this skill's folder>/scripts/save.mts --select <file> --scope <user|local|project>`. It prints the merged rules, or the loader's refusal, and then writes nothing. A project rule only tightens.
+3. Show it. Save only after the user says yes: `node <this skill's folder>/scripts/save.mts --select <file> --scope <user|owner|local|project>`. It prints the merged rules, or the loader's refusal, and then writes nothing. A project rule only tightens.
 
 `flow.default` takes a builtin flow, in the user or local scope: `cedarloom config set flow.default <id>`.
