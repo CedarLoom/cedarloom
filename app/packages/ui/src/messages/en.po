@@ -1104,6 +1104,10 @@ msgid "ui.flow.tile"
 msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Median pull request to owner} ownerToMerge {Median owner to merge} claimToMerge {Median claim to merge} touches {Owner touches} reverts {Reverted} fixed_after {Fixed after merge} other {{tile}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.flow.round-gate"
+msgstr "Round gate trial: of {threads, plural, one {# review bot thread} other {# review bot threads}} on second and later follow-ups, {share} lie away from the last push."
+
+#. js-lingui-explicit-id
 msgid "ui.flow.from"
 msgstr "From {day}, the first day of the window with activity."
 

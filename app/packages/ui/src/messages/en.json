@@ -1145,6 +1145,13 @@
       ]
     ],
     "ui.flow.from": ["From ", ["day"], ", the first day of the window with activity."],
+    "ui.flow.round-gate": [
+      "Round gate trial: of ",
+      ["threads", "plural", { "one": ["#", " review bot thread"], "other": ["#", " review bot threads"] }],
+      " on second and later follow-ups, ",
+      ["share"],
+      " lie away from the last push."
+    ],
     "ui.flow.section": [
       [
         "section",
