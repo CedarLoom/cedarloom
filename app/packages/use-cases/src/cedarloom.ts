@@ -1275,14 +1275,14 @@ export const benchSuites = (exec: Exec): Promise<Opened<BenchSuites>> =>
   partial(exec, ['bench', 'list', '--json'], BenchList);
 
 // The arguments of `cedarloom bench run` for the picks; the clone it runs in is the repository's.
-const benchRunArgs = ({ suite, tasks, configs, grade, effort, k }: BenchRunPicks): string[] => [
+const benchRunArgs = ({ suite, tasks, configs, grade, efforts, k }: BenchRunPicks): string[] => [
   'bench',
   'run',
   suite,
   ...tasks.flatMap((task) => ['--task', task]),
   ...configs.flatMap((config) => ['--config', config]),
   ...(grade === null ? [] : ['--grade', grade]),
-  ...(effort === null ? [] : ['--effort', effort]),
+  ...(efforts.length === 0 ? [] : ['--effort', efforts.join(',')]),
   ...(k === null ? [] : ['--k', String(k)]),
 ];
 

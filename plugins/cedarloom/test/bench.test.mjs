@@ -6,7 +6,7 @@ import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { withLockAsync } from '../core/lock.mts';
-import { cellOf, clean, compared, findingsLeft, harness, keptLines, labelOf, matrix, ofRisk, ofSplit, withPicks, readsAnswer, report, reportByRisk, rescore, riskOf, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { cellOf, clean, compared, estimateOf, findingsLeft, harness, keptLines, labelOf, matrix, ofRisk, ofSplit, withPicks, readsAnswer, report, reportByRisk, rescore, riskOf, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -914,10 +914,10 @@ test('bench run picks', () => {
   const opencode = { opencode: { fast: [{ model: 'org/one' }, { model: 'org/two' }] } };
   assert.deepEqual(withPicks(open, { grade: 'fast' }, opencode, () => ({ 'org/one': null, 'org/two': 'colab/org/two' })).configurations, [{ agent: 'opencode', model: 'colab/org/two', variant: 'full' }]);
   assert.throws(() => withPicks(open, { grade: 'fast' }, opencode, () => ({ 'org/one': null, 'org/two': null })), /no fast model for opencode that a route takes/);
-  assert.deepEqual(withPicks(suite, { effort: 'xhigh' }, grades).configurations, [{ ...CLAUDE, effort: 'xhigh' }, { ...CLAUDE, model: 'sonnet', effort: 'xhigh' }]);
+  assert.deepEqual(withPicks(suite, { efforts: ['xhigh'] }, grades).configurations, [{ ...CLAUDE, effort: 'xhigh' }, { ...CLAUDE, model: 'sonnet', effort: 'xhigh' }]);
   const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
-  assert.deepEqual(withPicks({ ...suite, configurations: [CLAUDE, gemini] }, { effort: 'max' }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
-  assert.deepEqual(withPicks(suite, { configs: ['claude:opus', 'antigravity:gemini-4-neon-high'], effort: 'max' }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
+  assert.deepEqual(withPicks({ ...suite, configurations: [CLAUDE, gemini] }, { efforts: ['max'] }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
+  assert.deepEqual(withPicks(suite, { configs: ['claude:opus', 'antigravity:gemini-4-neon-high'], efforts: ['max'] }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
 });
 
 test('bench run refuses', () => {
@@ -927,5 +927,28 @@ test('bench run refuses', () => {
   assert.throws(() => withPicks(suite, { configs: ['claude'] }, {}), /--config/);
   assert.throws(() => withPicks(suite, { grade: 'huge' }, {}), /--grade/);
   assert.throws(() => withPicks(suite, { grade: 'fast' }, {}), /--grade fast/);
-  assert.throws(() => withPicks(suite, { effort: 'low' }, {}), /low/);
+  assert.throws(() => withPicks(suite, { efforts: ['low'] }, {}), /low/);
+});
+
+test('bench run matrix: two models in two efforts plan four configurations, and an effort no configuration takes refuses', () => {
+  const suite = { name: 's', configurations: [CLAUDE], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }], tokenCap: 1000 };
+  const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
+  const picked = withPicks(suite, { configs: ['claude:opus', 'claude:sonnet', 'antigravity:gemini-4-neon-high'], efforts: ['medium', 'high'] }, {});
+  assert.deepEqual(picked.configurations, [
+    { ...CLAUDE, effort: 'medium' }, { ...CLAUDE, effort: 'high' },
+    { ...CLAUDE, model: 'sonnet', effort: 'medium' }, { ...CLAUDE, model: 'sonnet', effort: 'high' },
+    gemini,
+  ]);
+  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], efforts: ['high', 'low'] }, {}), /low/);
+});
+
+test('bench run estimate: the median earlier tokens of each configuration times its planned runs; one without earlier runs is named', () => {
+  const tasks = ['A', 'B'].map((title) => ({ title, prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }));
+  const sonnet = { ...CLAUDE, model: 'sonnet' };
+  const suite = { name: 's', configurations: [CLAUDE, sonnet], tasks, tokenCap: 1000 };
+  const tokens = (n) => ({ input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
+  const run = (configuration, n, more = {}) => ({ suite: 's', configuration, error: null, tokens: tokens(n), ...more });
+  // Opus: 100, 300 and 900 tokens, a failed run and another suite's run left out: median 300, times 2 tasks times k 3.
+  const runs = [run(CLAUDE, 100), run(CLAUDE, 900), run(CLAUDE, 300), run(CLAUDE, 50_000, { error: 'crashed' }), run(CLAUDE, 50_000, { suite: 'other' })];
+  assert.deepEqual(estimateOf(suite, 3, runs), { tokens: 1800, unestimated: ['claude/sonnet/high/full'] });
 });

@@ -265,7 +265,24 @@
     "ui.bench.run.configs-hint": ["agent:model oder agent:model:effort, jeweils mit Enter"],
     "ui.bench.run.configs-rule": ["Geben Sie mindestens eine an, jede als agent:model oder agent:model:effort."],
     "ui.bench.run.effort": ["Aufwand"],
-    "ui.bench.run.effort-kept": ["Wie jede Konfiguration ihn setzt"],
+    "ui.bench.run.effort-kept": [
+      "Jeder angehakte Aufwand läuft auf jedem Agenten, der ihn nimmt; ohne Haken behält jede Konfiguration ihren eigenen."
+    ],
+    "ui.bench.run.estimate": [
+      "Etwa ",
+      ["tokens"],
+      " Tokens nach früheren Läufen",
+      [
+        "unestimated",
+        "plural",
+        {
+          "0": [],
+          "one": [", ", "#", " Konfiguration ohne einen"],
+          "other": [", ", "#", " Konfigurationen ohne einen"]
+        }
+      ],
+      "."
+    ],
     "ui.bench.run.grade": ["Stufe"],
     "ui.bench.run.grade-option": [
       ["grade", "select", { "fast": ["Schnell"], "standard": ["Standard"], "other": ["Spitze"] }]

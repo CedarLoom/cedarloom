@@ -120,7 +120,8 @@ const benchRun = () => {
   const tasks = picked('--task');
   const configurations = picked('--config');
   const k = Number(picked('--k')[0] ?? 5);
-  return JSON.stringify({ suite: args[2], tasks, configurations, k, runs: tasks.length * configurations.length * k });
+  const runs = tasks.length * configurations.length * k;
+  return JSON.stringify({ suite: args[2], tasks, configurations, k, runs, estimate: { tokens: runs * 1000, unestimated: [] } });
 };
 // score <task>, and with --dry-run --json the recorded estimate for that task.
 const scoreTask = () => {

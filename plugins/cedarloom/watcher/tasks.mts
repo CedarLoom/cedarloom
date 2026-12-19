@@ -385,7 +385,7 @@ function workHours(t: Task) {
 // The median tokens of each job kind, over the jobs whose tokens are known. A run that continued is part of a job, not one: it is left
 // out here and in a task's usual tokens, and its tokens count in the task's.
 const whole = (j: Job) => !continued(j.outcome);
-const median = (n: number[]) => {
+export const median = (n: number[]) => {
   const s = n.toSorted((a, b) => a - b);
   return (s[(s.length - 1) >> 1]! + s[s.length >> 1]!) / 2;
 };

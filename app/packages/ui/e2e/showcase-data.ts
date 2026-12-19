@@ -1451,6 +1451,7 @@ export const ANSWERS: Record<string, unknown> = {
     configurations: ['claude:claude-sonnet-5-5:medium'],
     k: 5,
     runs: 10,
+    estimate: { tokens: 2_400_000, unestimated: [] },
   }),
   'GET /api/bench/suites': BenchSuites.parse({
     suites: [

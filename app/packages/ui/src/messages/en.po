@@ -1313,7 +1313,7 @@ msgstr "Effort"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.effort-kept"
-msgstr "As each configuration sets it"
+msgstr "Each ticked effort runs on each agent that takes it; none ticked keeps each configuration's own."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.k"
@@ -1326,6 +1326,10 @@ msgstr "As bench.k sets it"
 #. js-lingui-explicit-id
 msgid "ui.bench.run.planning"
 msgstr "Planning the runs…"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.estimate"
+msgstr "About {tokens} tokens by earlier runs{unestimated, plural, =0 {} one {, # configuration without any} other {, # configurations without any}}."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.plan"

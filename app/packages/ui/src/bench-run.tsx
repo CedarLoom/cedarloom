@@ -1,5 +1,17 @@
 import { BenchGrade, type BenchState } from '@cedarloom/core';
-import { Box, Button, Group, MultiSelect, NumberInput, Paper, SimpleGrid, Stack, TagsInput, Text } from '@mantine/core';
+import {
+  Box,
+  Button,
+  Checkbox,
+  Group,
+  MultiSelect,
+  NumberInput,
+  Paper,
+  SimpleGrid,
+  Stack,
+  TagsInput,
+  Text,
+} from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { type Sent, SentAnswer, useSent } from './action.tsx';
@@ -10,7 +22,7 @@ import { dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { timeText } from './task-format.ts';
+import { timeText, tokensText } from './task-format.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
 type Picks = components['schemas']['BenchRunPicks'];
@@ -18,20 +30,20 @@ type Suites = components['schemas']['BenchSuites']['suites'];
 
 // Where the configurations of a run come from: the suite file, a grade of grades, or the ones picked here.
 const SOURCES = ['suite', 'grade', 'pick'] as const;
-// The efforts bench run takes, and none to keep each configuration's.
-const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+// The efforts bench run takes; none ticked keeps each configuration's.
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 // A configuration as bench run --config takes it.
 // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
 const CONFIG = /^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/;
 
-/** What the form holds: the suite, its picked tasks, where the configurations come from and their picks, the effort and k. */
+/** What the form holds: the suite, its picked tasks, where the configurations come from and their picks, the efforts and k. */
 type Form = {
   suite: string;
   tasks: string[];
   source: (typeof SOURCES)[number];
   grade: NonNullable<Picks['grade']>;
   configs: string[];
-  effort: (typeof EFFORTS)[number];
+  efforts: Picks['efforts'];
   k: number | null;
 };
 type Change = (patch: Partial<Form>) => void;
@@ -43,7 +55,7 @@ const picksOf = (repo: string, form: Form): Picks => ({
   tasks: form.tasks,
   configs: form.source === 'pick' ? form.configs : [],
   grade: form.source === 'grade' ? form.grade : null,
-  effort: form.effort === '' ? null : form.effort,
+  efforts: form.efforts,
   k: form.k,
 });
 
@@ -127,7 +139,7 @@ const SourceDetail = ({ suites, form, change }: Part): ReactNode => {
   );
 };
 
-// Where the configurations come from, its detail, the effort and k.
+// Where the configurations come from, its detail, the efforts and k.
 const ConfigFields = ({ suites, form, change }: Part): ReactNode => (
   <>
     <Choice
@@ -141,13 +153,18 @@ const ConfigFields = ({ suites, form, change }: Part): ReactNode => (
     <Box mih="6.5rem">
       <SourceDetail suites={suites} form={form} change={change} />
     </Box>
-    <Choice
-      name={text('ui.bench.run.effort')}
-      value={form.effort}
-      values={EFFORTS}
-      label={(effort) => (effort === '' ? text('ui.bench.run.effort-kept') : effort)}
-      choose={(effort) => change({ effort })}
-    />
+    <Checkbox.Group
+      label={text('ui.bench.run.effort')}
+      description={text('ui.bench.run.effort-kept')}
+      value={form.efforts}
+      onChange={(efforts) => change({ efforts: EFFORTS.filter((effort) => efforts.includes(effort)) })}
+    >
+      <Group gap="sm" mt={6}>
+        {EFFORTS.map((effort) => (
+          <Checkbox key={effort} value={effort} label={effort} />
+        ))}
+      </Group>
+    </Checkbox.Group>
     <NumberInput
       label={text('ui.bench.run.k')}
       placeholder={text('ui.bench.run.k-default')}
@@ -182,6 +199,10 @@ const PlanLine = ({ client, picks, complete, waits, sent, start }: Plan): ReactN
                   tasks: planned.tasks.length,
                   configurations: planned.configurations.length,
                   k: planned.k,
+                })}{' '}
+                {text('ui.bench.run.estimate', {
+                  tokens: tokensText(planned.estimate.tokens),
+                  unestimated: planned.estimate.unestimated.length,
                 })}
               </Text>
             )}
@@ -206,7 +227,7 @@ const RunForm = ({ client, repo, suites, state }: Fields): ReactNode => {
     source: 'suite',
     grade: 'standard',
     configs: [],
-    effort: '',
+    efforts: [],
     k: null,
   });
   const change: Change = (patch) => setForm((prev) => ({ ...prev, ...patch }));
@@ -292,7 +313,7 @@ const stateText = (state: BenchState | null): string => {
 
 /**
  * Starts a bench run: the repository whose clone it runs in, a suite of it or of the user, the tasks (none for the suite's dev
- * split), the configurations (the suite's, a grade's or picked), one effort and k, and the runs they plan, from `cedarloom bench
+ * split), the configurations (the suite's, a grade's or picked), the efforts and k, and the runs they plan, from `cedarloom bench
  * run --dry-run --json`. Start runs `cedarloom bench run` on its own; while the latest suite run runs, it says so and waits.
  */
 export const BenchRunPanel = ({

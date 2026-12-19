@@ -259,7 +259,24 @@
     "ui.bench.run.configs-hint": ["agent:model or agent:model:effort, Enter after each"],
     "ui.bench.run.configs-rule": ["Give at least one, each as agent:model or agent:model:effort."],
     "ui.bench.run.effort": ["Effort"],
-    "ui.bench.run.effort-kept": ["As each configuration sets it"],
+    "ui.bench.run.effort-kept": [
+      "Each ticked effort runs on each agent that takes it; none ticked keeps each configuration's own."
+    ],
+    "ui.bench.run.estimate": [
+      "About ",
+      ["tokens"],
+      " tokens by earlier runs",
+      [
+        "unestimated",
+        "plural",
+        {
+          "0": [],
+          "one": [", ", "#", " configuration without any"],
+          "other": [", ", "#", " configurations without any"]
+        }
+      ],
+      "."
+    ],
     "ui.bench.run.grade": ["Grade"],
     "ui.bench.run.grade-option": [
       ["grade", "select", { "fast": ["Fast"], "standard": ["Standard"], "other": ["Frontier"] }]

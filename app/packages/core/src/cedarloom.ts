@@ -858,19 +858,23 @@ export const BenchRunPicks = z.strictObject({
     )
     .max(20),
   grade: BenchGrade.nullable(),
-  // EFFORT_LEVELS of agents.ts, which imports this file.
-  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).nullable(),
+  // EFFORT_LEVELS of agents.ts, which imports this file. Each configuration runs in each effort its agent takes (none: its own).
+  efforts: z.array(z.enum(['low', 'medium', 'high', 'xhigh', 'max'])).max(5),
   k: z.int().min(1).max(99).nullable(),
 });
 export type BenchRunPicks = z.infer<typeof BenchRunPicks>;
 
-/** The runs `cedarloom bench run --dry-run --json` plans: the suite, its tasks and configurations, k and the run count. */
+/**
+ * The runs `cedarloom bench run --dry-run --json` plans: the suite, its tasks and configurations, k and the run count, and the tokens
+ * they would spend by the earlier runs of each configuration, naming those with none.
+ */
 export const BenchPlan = z.object({
   suite: z.string(),
   tasks: z.array(z.string()),
   configurations: z.array(z.string()),
   k: z.int().positive(),
   runs: z.int().nonnegative(),
+  estimate: z.object({ tokens: z.int().nonnegative(), unestimated: z.array(z.string()) }),
 });
 export type BenchPlan = z.infer<typeof BenchPlan>;
 
