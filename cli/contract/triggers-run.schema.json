@@ -17,7 +17,7 @@
     "runId": {
       "type": "string"
     },
-    "template": {
+    "flow": {
       "type": "string"
     },
     "step": {
@@ -38,7 +38,7 @@
     "repo",
     "started",
     "runId",
-    "template",
+    "flow",
     "step",
     "cursor"
   ]

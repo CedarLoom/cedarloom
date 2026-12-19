@@ -754,7 +754,7 @@ function ownerTemplate(id: string): { template: FlowTemplate; planHash: string }
 // a project rule's too, loads as a builtin or user template: the one the run follows is the one a project rule's pick is held to the
 // owner's against, never a repository's own of that id.
 export function pickTemplate(flow: Flow, input: SelectInput): Selected {
-  return selectTemplate(flow.select, flow.defaultTemplate, input, { flow, load: (id) => ownerTemplate(id).template });
+  return selectTemplate(flow.select, flow.default, input, { flow, load: (id) => ownerTemplate(id).template });
 }
 
 // The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
@@ -793,7 +793,7 @@ function escalate(runId: string): string | null {
   const sensitive = sensitiveFiles(files, resolveConfig({ project: tree, repo }).sensitivePaths, links);
   const toRisk: Risk = sensitive.length ? 'critical' : risk;
   const { flow } = resolveConfig({ project: tree, repo, skipProject: true });
-  // A pick of no rule, flow.defaultTemplate, leaves the run's own: the run started on its first pick.
+  // A pick of no rule, flow.default, leaves the run's own: the run started on its first pick.
   const picked = pickTemplate(flow, { risk: toRisk, repo, paths: files, labels: runStart(state).labels });
   const next = picked.layer !== 'default' && picked.template !== template && !looserThan(picked.template, template, flow) ? picked.template : template;
   if (toRisk === risk && next === template) return null;

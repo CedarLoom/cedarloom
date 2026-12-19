@@ -61,7 +61,7 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and enforces
   const { cli, json } = makeEnv({
     flow: {
       triggers: {
-        nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' },
+        nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' },
       },
     },
   });
@@ -98,7 +98,7 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
   const { home, json } = makeEnv({
     flow: {
       triggers: {
-        nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' },
+        nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' },
       },
     },
   });
@@ -114,7 +114,7 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
   const ran = json('run', 'nightly');
   assert.equal(ran.started, true);
   assert.equal(ran.repo, 'acme/app');
-  assert.equal(ran.template, 'builtin/default');
+  assert.equal(ran.flow, 'builtin/default');
   assert.equal(ran.cursor, null);
   assert.match(ran.runId, /^trigger-nightly-/);
   assert.equal(readdirSync(join(watcherDir, 'runs')).includes(ran.runId), true);
@@ -129,7 +129,7 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
     flow: {
       points: { ready: { before: [{ run: ['node', '-e', 'console.log(JSON.stringify({pass:false,text:"freeze"}))'] }] } },
       triggers: {
-        nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' },
+        nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' },
       },
     },
   });
@@ -142,14 +142,14 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
 
   // Every built-in provider declares its capability's event (registry.test.mjs), so config rejects invalid provider names;
   // verify eventSupport fails closed on an unknown provider name.
-  const unsup = eventSupport({ enabled: true, trigger: 'pr.merged', template: 'builtin/default' }, { issues: 'github', repository: 'none' });
+  const unsup = eventSupport({ enabled: true, trigger: 'pr.merged', flow: 'builtin/default' }, { issues: 'github', repository: 'none' });
   assert.equal(unsup.supported, false);
   assert.match(unsup.reason ?? '', /does not report pr\.merged/);
   // Disabled trigger is blocked in both test and run, starting no run.
   const offEnv = makeEnv({
     flow: {
       triggers: {
-        nightly: { enabled: false, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' },
+        nightly: { enabled: false, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' },
       },
     },
   });
@@ -198,7 +198,7 @@ if (args[0] === 'issue' && args[1] === 'list' && args.includes('ready')) {
   const preview = (args, input) => spawnSync(process.execPath, [CLI, 'triggers', 'preview', ...args, '--json'], { cwd: repo, env: withGh, input, encoding: 'utf8' });
 
   const draft = join(home, 'draft.json');
-  writeFileSync(draft, JSON.stringify({ enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, template: 'builtin/default' }));
+  writeFileSync(draft, JSON.stringify({ enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, flow: 'builtin/default' }));
   const labeled = preview([draft]);
   assert.equal(labeled.status, 0, labeled.stderr);
   assert.deepEqual(JSON.parse(labeled.stdout), {
@@ -207,13 +207,13 @@ if (args[0] === 'issue' && args[1] === 'list' && args.includes('ready')) {
   });
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').map((line) => line.split(' ').slice(0, 2).join(' ')), ['issue list']);
 
-  const schedule = preview(['-'], JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', timezone: 'UTC', template: 'builtin/default' }));
+  const schedule = preview(['-'], JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', timezone: 'UTC', flow: 'builtin/default' }));
   assert.equal(schedule.status, 0, schedule.stderr);
   const due = JSON.parse(schedule.stdout);
   assert.deepEqual([due.matches, due.since], [[], null]);
   assert.match(due.nextDue, /T04:00:00\.000Z$/);
 
-  const invalid = preview(['-'], JSON.stringify({ enabled: true, trigger: 'issue.labeled', template: 'builtin/default' }));
+  const invalid = preview(['-'], JSON.stringify({ enabled: true, trigger: 'issue.labeled', flow: 'builtin/default' }));
   assert.equal(invalid.status, 2);
   assert.match(invalid.stderr, /draft\.filter\.labels: required for a trigger on issue\.labeled/);
   assert.equal(existsSync(join(home, 'state', 'cedarloom', 'watcher')), false);
@@ -224,8 +224,8 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   assert.deepEqual(parse(['triggers', 'remove', 'nightly']), { name: 'triggers remove', trigger: 'nightly', scope: 'user', json: false });
   for (const argv of [['triggers', 'remove'], ['triggers', 'remove', '__proto__'], ['triggers', 'remove', 'x', '--scope', 'bogus']]) assert.throws(() => parse(argv), Usage, argv.join(' '));
 
-  const nightly = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', template: 'builtin/default' };
-  const labelled = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, template: 'builtin/default' };
+  const nightly = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' };
+  const labelled = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, flow: 'builtin/default' };
   const { home, cli, json } = makeEnv(
     { flow: { triggers: { nightly, labelled } }, repos: { 'acme/app': { flow: { triggers: { labelled: { enabled: false } } } } } },
     { flow: { triggers: { nightly: { enabled: false } } } },

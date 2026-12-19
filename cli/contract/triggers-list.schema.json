@@ -53,8 +53,14 @@
             "type": "string",
             "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$"
           },
-          "template": {
+          "flow": {
             "type": "string"
+          },
+          "flowName": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "step": {
             "type": [
@@ -143,7 +149,8 @@
           "unsupportedReason",
           "cursor",
           "trigger",
-          "template",
+          "flow",
+          "flowName",
           "step",
           "at",
           "filter",

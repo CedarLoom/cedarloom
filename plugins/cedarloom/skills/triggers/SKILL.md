@@ -1,0 +1,22 @@
+---
+name: triggers
+description: "Creates, changes, switches, tests and removes a flow trigger, which starts a flow run on an issue, pull request, release, CI or push event or at a time. Use when the user asks for a trigger or for a flow to start on its own."
+disable-model-invocation: true
+argument-hint: "[what should start which flow, and when]"
+metadata:
+  writes: "After you approve it: one flow.triggers entry through cedarloom config set, in the scope you pick (user by default, local, or project, which only narrows); the switch or the entry you name through cedarloom triggers enable, disable or remove, which keeps the replaced file as a backup; a run only when you ask for one now."
+---
+
+# Triggers
+
+Arguments: $ARGUMENTS, what the user wants started; without them, ask. Run every command from the repository's folder.
+
+A trigger is one `flow.triggers` entry, named with 2 to 64 lowercase letters, digits and `-`: `{ enabled, trigger, flow, step?, at?, filter?, activeHours?, timezone?, maxRunsPerWindow? }`.
+
+1. Read what this repository offers. `cedarloom triggers events --json` lists each event with its filter fields, whether the providers here report it (`supported`) and the labels here. `cedarloom flow list --json` lists the flows, and `cedarloom triggers list --json` the triggers already set. Pick an event with `supported: true` and only the filter fields it declares.
+2. Draft the entry in your scratch folder. `flow` is the id of a flow of layer `builtin` or `user`, the only ones a run follows, `builtin/default` when the user names none. `schedule` takes `at`: `every 4h`, `daily 04:00`, `weekdays 09:00`, `Mon 04:00`, `2w Tue 04:00` or `1st 04:00`. `timezone`, an IANA name such as `Europe/Berlin`, holds for `at` and `activeHours`. `enabled` is true only when the user asks for it on.
+3. Dry-run it: `cedarloom triggers preview <file> --json` takes the whole trigger as it will merge, all its fields, and shows what it matches now, or a schedule's next time. Exit 2 prints why the draft is refused: fix it and run it again.
+4. Show the entry, its scope and the preview. Write only after the user says yes: `node <this skill's folder>/scripts/set.mts <name> <entry file> --scope <scope>`, the entry being all that scope holds for the trigger after the change, as the write replaces it: the whole trigger for a new one, and for one another layer sets the scope's own fields with the change, such as `{ "enabled": true, "activeHours": "09:00-17:00" }` for a default trigger switched on there. It prints the saved trigger, or the loader's refusal, and then writes nothing.
+5. Other changes go through the command: `cedarloom triggers enable|disable|remove <name> --scope <scope>`, `cedarloom triggers test <name>` (a dry run of its guards) and `cedarloom triggers run <name>`, which starts a run now and only on the user's word.
+
+Scopes: `user`, the default, holds for every repository; `local` for this repository, in the user config; `project` is the repository's `cedarloom.json`, which only switches a trigger off or narrows it. The default triggers `ready` and `shape` take only `enabled` and `activeHours`.
