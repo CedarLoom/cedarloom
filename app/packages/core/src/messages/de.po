@@ -361,7 +361,7 @@ msgstr "{path} enthält keinen Bench-Laufzustand, den diese App lesen kann, dahe
 
 #. js-lingui-explicit-id
 msgid "bench.no-suggestion"
-msgstr "Der Bench schlägt für {risk}-Arbeit in der Suite {suite} gerade keine Änderung an models.build vor. Führen Sie bench promote erneut aus, um den Grund zu sehen."
+msgstr "Der Bench schlägt die bestätigte Änderung für {risk}-Arbeit in der Suite {suite} nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
 
 #. js-lingui-explicit-id
 msgid "bench.running"

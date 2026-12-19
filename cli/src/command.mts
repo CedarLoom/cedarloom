@@ -177,7 +177,7 @@ export const USAGE = `usage: cedarloom <command>
   bench promote [<suite>] [--json]
                                    per risk class of the suite's held-out runs: each configuration's solve rate with its 95%
                                    interval, tokens and minutes per solved task, the cheapest one not significantly worse than the
-                                   best, or the k that would decide it, and the models.build change it suggests; applies nothing
+                                   best, or what would decide it, and the models.build and models.review changes it suggests; applies nothing
   ext add <git url | catalog id> [--commit <sha>]
                                    fetch one commit of an extension into the user-scope store, check its cedarloom-extension.json
                                    and record it as not approved; nothing from the extension runs

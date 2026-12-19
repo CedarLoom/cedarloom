@@ -9084,6 +9084,7 @@ export interface components {
         pick: string | null;
         decided: boolean;
         k: number | null;
+        undecided: ('alone' | 'tasks' | 'cheaper') | null;
         changes: {
           /** @constant */
           scope: 'user';
@@ -9112,6 +9113,18 @@ export interface components {
                 effort?: string;
               }[][];
         }[];
+        held: {
+          /** @enum {string} */
+          key:
+            | 'models.build.routine'
+            | 'models.build.elevated'
+            | 'models.build.critical'
+            | 'models.review.routine'
+            | 'models.review.elevated'
+            | 'models.review.critical';
+          /** @enum {string} */
+          reason: 'variant' | 'layer' | 'flat';
+        }[];
       }[];
     };
     BenchPromoteApplyInput: {
@@ -9119,6 +9132,27 @@ export interface components {
       suite: string;
       /** @enum {string} */
       risk: 'routine' | 'elevated' | 'critical';
+      changes: {
+        /** @enum {string} */
+        key:
+          | 'models.build.routine'
+          | 'models.build.elevated'
+          | 'models.build.critical'
+          | 'models.review.routine'
+          | 'models.review.elevated'
+          | 'models.review.critical';
+        value:
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[]
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[][];
+      }[];
     };
     BenchStartedInput: {
       /** @constant */
@@ -13861,6 +13895,7 @@ export interface components {
         pick: string | null;
         decided: boolean;
         k: number | null;
+        undecided: ('alone' | 'tasks' | 'cheaper') | null;
         changes: {
           /** @constant */
           scope: 'user';
@@ -13889,6 +13924,18 @@ export interface components {
                 effort?: string;
               }[][];
         }[];
+        held: {
+          /** @enum {string} */
+          key:
+            | 'models.build.routine'
+            | 'models.build.elevated'
+            | 'models.build.critical'
+            | 'models.review.routine'
+            | 'models.review.elevated'
+            | 'models.review.critical';
+          /** @enum {string} */
+          reason: 'variant' | 'layer' | 'flat';
+        }[];
       }[];
     };
     BenchPromoteApply: {
@@ -13896,6 +13943,27 @@ export interface components {
       suite: string;
       /** @enum {string} */
       risk: 'routine' | 'elevated' | 'critical';
+      changes: {
+        /** @enum {string} */
+        key:
+          | 'models.build.routine'
+          | 'models.build.elevated'
+          | 'models.build.critical'
+          | 'models.review.routine'
+          | 'models.review.elevated'
+          | 'models.review.critical';
+        value:
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[]
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[][];
+      }[];
     };
     BenchStarted: {
       /** @constant */

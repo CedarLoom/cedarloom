@@ -1,4 +1,3 @@
-import type { ChoiceRisk } from '@cedarloom/core';
 import { Button, Paper, SimpleGrid, Stack, Table, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
@@ -30,10 +29,11 @@ const listText = (candidates: Change['value']): string =>
   candidates.length === 0 ? text('ui.tasks.none') : candidates.flat().map(candidateText).join(', ');
 
 // The class's outcome: none solved, the pick, or why it is undecided and what would decide it.
-const pickText = ({ pick, decided, k }: Class): string => {
+const pickText = ({ pick, decided, undecided, k }: Class): string => {
   if (pick === null) return text('ui.bench.promote.pick', { part: 'none', pick: '', k: 0 });
   if (decided) return text('ui.bench.promote.pick', { part: 'decided', pick, k: 0 });
-  return text('ui.bench.promote.pick', { part: k === null ? 'tasks' : 'k', pick, k: k ?? 0 });
+  if (undecided !== 'cheaper') return text('ui.bench.promote.pick', { part: undecided ?? 'none', pick, k: 0 });
+  return text('ui.bench.promote.pick', { part: k === null ? 'more' : 'k', pick, k: k ?? 0 });
 };
 
 const ClassTable = ({ configurations }: { configurations: Class['configurations'] }): ReactNode => (
@@ -80,7 +80,7 @@ const Changes = ({
 }: {
   entry: Class;
   sending: boolean;
-  apply: (risk: ChoiceRisk) => Promise<boolean>;
+  apply: (entry: Class) => Promise<boolean>;
 }): ReactNode => {
   const [asked, setAsked] = useState(false);
   const { changes, risk } = entry;
@@ -104,7 +104,7 @@ const Changes = ({
           prompt={text('ui.bench.promote.apply', { part: 'prompt' })}
           sending={sending}
           confirmLabel={text('ui.bench.promote.apply', { part: 'confirm' })}
-          onConfirm={() => void apply(risk).then((done) => done && setAsked(false))}
+          onConfirm={() => void apply(entry).then((done) => done && setAsked(false))}
           onCancel={() => setAsked(false)}
         >
           {lines.map((line) => (
@@ -130,9 +130,14 @@ const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite:
     client.GET('/api/bench/promote', { params: { query: { repo, suite } } }),
   );
   // A set change leaves its class without a suggestion, so the answer shows here and not under the class.
-  const apply = async (risk: ChoiceRisk): Promise<boolean> => {
+  // Apply sends the changes it showed, which the server sets only while bench promote still suggests them.
+  const apply = async ({ risk, changes }: Class): Promise<boolean> => {
+    if (risk === 'unknown') return false;
     const done = await send(
-      () => client.POST('/api/bench/promote', { body: { repo, suite, risk } }),
+      () =>
+        client.POST('/api/bench/promote', {
+          body: { repo, suite, risk, changes: changes.map(({ key, value }) => ({ key, value })) },
+        }),
       () => text('ui.bench.promote.applied', { risk }),
     );
     await queries.invalidateQueries({ queryKey: ['bench-promote', repo, suite], exact: true });
@@ -156,6 +161,11 @@ const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite:
                 <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
                   {pickText(entry)}
                 </Text>
+                {entry.held.map(({ key, reason }) => (
+                  <Text key={key} size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+                    {text('ui.bench.promote.held', { key, reason })}
+                  </Text>
+                ))}
                 <Changes entry={entry} sending={sent === 'sending'} apply={apply} />
               </Stack>
             ))}

@@ -1451,18 +1451,29 @@ const compared = {
       configurations: [{ ...row, configuration: 'claude/sonnet/full', verdict: 'as good', k: null }],
       pick: 'claude/sonnet/full',
       decided: true,
+      undecided: null,
       k: null,
+      held: [],
       changes: [
         { scope: 'user', key: 'models.build.routine', current: [opus], value: [sonnet] },
         { scope: 'user', key: 'models.review.routine', current: [opus], value: [[sonnet]] },
       ],
     },
-    { risk: 'elevated', configurations: [], pick: null, decided: false, k: null, changes: [] },
+    {
+      risk: 'elevated',
+      configurations: [],
+      pick: null,
+      decided: false,
+      undecided: null,
+      k: null,
+      changes: [],
+      held: [],
+    },
   ],
 };
 
 describe('the bench promote routes', () => {
-  it('sets only the models changes bench promote suggests now, and refuses a class it suggests none for', async () => {
+  it('sets the models changes bench promote suggests now where they are the confirmed ones, and refuses other changes', async () => {
     const promote = 'cedarloom bench promote nightly --json';
     const build = `cedarloom config set --scope user models.build.routine ${JSON.stringify([sonnet])}`;
     const review = `cedarloom config set --scope user models.review.routine ${JSON.stringify([[sonnet]])}`;
@@ -1472,15 +1483,20 @@ describe('the bench promote routes', () => {
       [review]: 'set\n',
       ...IN_APP,
     });
-    expect(await send('POST', '/api/bench/promote', { repo: 'acme/app', suite: 'nightly', risk: 'routine' })).toEqual([
-      200,
-      compared,
-    ]);
-    expect(await send('POST', '/api/bench/promote', { repo: 'acme/app', suite: 'nightly', risk: 'elevated' })).toEqual([
+    const confirmed = [
+      { key: 'models.build.routine', value: [sonnet] },
+      { key: 'models.review.routine', value: [[sonnet]] },
+    ];
+    const body = { repo: 'acme/app', suite: 'nightly', risk: 'routine', changes: confirmed };
+    expect(await send('POST', '/api/bench/promote', body)).toEqual([200, compared]);
+    const changed = [409, { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'routine' } }];
+    // A change the comparison no longer suggests, and a class it suggests none for, set nothing.
+    expect(await send('POST', '/api/bench/promote', { ...body, changes: confirmed.slice(0, 1) })).toEqual(changed);
+    expect(await send('POST', '/api/bench/promote', { ...body, risk: 'elevated' })).toEqual([
       409,
       { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'elevated' } },
     ]);
-    expect(ran).toEqual([LIST, promote, build, review, promote, LIST, promote]);
+    expect(ran).toEqual([LIST, promote, build, review, promote, LIST, promote, LIST, promote]);
   });
 });
 

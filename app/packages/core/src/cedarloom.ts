@@ -879,6 +879,17 @@ export type BenchPlan = z.infer<typeof BenchPlan>;
 
 // A model candidate as `cedarloom bench promote` names it: agent, model and effort, none for an agent without levels.
 const PromoteCandidate = z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() });
+// The keys bench promote suggests changes of, and their values: models.build takes candidates, models.review reviewers, each a
+// candidate list.
+const PromoteKey = z.enum([
+  'models.build.routine',
+  'models.build.elevated',
+  'models.build.critical',
+  'models.review.routine',
+  'models.review.elevated',
+  'models.review.critical',
+]);
+const PromoteValue = z.union([z.array(PromoteCandidate), z.array(z.array(PromoteCandidate))]);
 
 /**
  * `cedarloom bench promote --json`: per risk class of the suite's held-out runs, each configuration's solve rate with its 95% interval,
@@ -910,22 +921,16 @@ export const BenchPromote = z.object({
       pick: z.string().nullable(),
       decided: z.boolean(),
       k: z.int().positive().nullable(),
+      undecided: z.enum(['alone', 'tasks', 'cheaper']).nullable(),
       changes: z.array(
         z.object({
           scope: z.literal('user'),
-          key: z.enum([
-            'models.build.routine',
-            'models.build.elevated',
-            'models.build.critical',
-            'models.review.routine',
-            'models.review.elevated',
-            'models.review.critical',
-          ]),
+          key: PromoteKey,
           current: z.array(PromoteCandidate),
-          // models.build takes candidates, models.review reviewers, each a candidate list.
-          value: z.union([z.array(PromoteCandidate), z.array(z.array(PromoteCandidate))]),
+          value: PromoteValue,
         }),
       ),
+      held: z.array(z.object({ key: PromoteKey, reason: z.enum(['variant', 'layer', 'flat']) })),
     }),
   ),
 });
@@ -935,11 +940,15 @@ export type BenchPromote = z.infer<typeof BenchPromote>;
 export const BenchPromotePicks = z.strictObject({ repo: RepoName, suite: BenchSuiteName });
 export type BenchPromotePicks = z.infer<typeof BenchPromotePicks>;
 
-/** Applies the models changes `cedarloom bench promote` suggests for one risk class of the suite, as it suggests it now. */
+/** Applies the models changes `cedarloom bench promote` suggests for one risk class of the suite, as the owner confirmed them. */
 export const BenchPromoteApply = z.strictObject({
   repo: RepoName,
   suite: BenchSuiteName,
   risk: ChoiceRisk,
+  changes: z
+    .array(z.strictObject({ key: PromoteKey, value: PromoteValue }))
+    .min(1)
+    .max(2),
 });
 export type BenchPromoteApply = z.infer<typeof BenchPromoteApply>;
 

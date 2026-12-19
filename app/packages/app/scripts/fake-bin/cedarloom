@@ -138,13 +138,13 @@ const benchPromote = () => {
       {
         risk: 'routine',
         configurations: [row('claude:opus:high', 27, 0.9, 'best', 52000), row('claude:sonnet:medium', 26, 0.87, 'as good', 21000)],
-        pick: 'claude:sonnet:medium', decided: true, k: null,
+        pick: 'claude:sonnet:medium', decided: true, undecided: null, k: null, held: [],
         changes: [{ scope: 'user', key: 'models.build.routine', current: [opus], value: [sonnet] }],
       },
       {
         risk: 'elevated',
         configurations: [row('claude:opus:high', 24, 0.8, 'best', 61000), row('claude:sonnet:medium', 21, 0.7, 'undecided', 25000, 8)],
-        pick: 'claude:opus:high', decided: false, k: 8, changes: [],
+        pick: 'claude:opus:high', decided: false, undecided: 'cheaper', k: 8, changes: [], held: [],
       },
     ],
   });

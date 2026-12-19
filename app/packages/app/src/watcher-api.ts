@@ -482,8 +482,8 @@ const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<ty
 // GET /api/bench: the bench's recorded runs. GET /api/bench/suites: the suites of the user suite folder and of the
 // project's in the clone of the repository `repo`, without one the user's alone. GET /api/bench/candidate: what adding the
 // task of an issue to a suite of a scope would add. POST /api/bench/add: adds it. Both run where benchIn says.
-// GET /api/bench/promote: the comparison of a suite's held-out runs in the clone of its repository. POST: applies the models.build
-// change it suggests now for one risk class, never one the client names.
+// GET /api/bench/promote: the comparison of a suite's held-out runs in the clone of its repository. POST: applies the models changes
+// it suggests now for one risk class, only where they are the ones the client confirmed.
 const promoteRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();

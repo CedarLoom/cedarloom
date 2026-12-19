@@ -249,12 +249,12 @@
       ["margin"],
       " unter 0."
     ],
-    "ui.bench.promote.applied": ["Die Modelle für ", ["risk"], " in deiner Benutzerkonfiguration gesetzt."],
+    "ui.bench.promote.applied": ["Die Modelle für ", ["risk"], " in Ihrer Benutzerkonfiguration gesetzt."],
     "ui.bench.promote.apply": [
       [
         "part",
         "select",
-        { "label": ["Übernehmen"], "prompt": ["In deiner Benutzerkonfiguration setzen?"], "other": ["Setzen"] }
+        { "label": ["Übernehmen"], "prompt": ["In Ihrer Benutzerkonfiguration setzen?"], "other": ["Setzen"] }
       ]
     ],
     "ui.bench.promote.change": [["key"], ": ", ["current"], " wird zu ", ["suggested"]],
@@ -273,6 +273,26 @@
       ]
     ],
     "ui.bench.promote.empty": ["Diese Suite hat noch keine zurückgehaltenen Läufe zum Vergleichen."],
+    "ui.bench.promote.held": [
+      "Keine Änderung an ",
+      ["key"],
+      ": ",
+      [
+        "reason",
+        "select",
+        {
+          "variant": [
+            "die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen."
+          ],
+          "layer": [
+            "eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt."
+          ],
+          "other": [
+            "Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen."
+          ]
+        }
+      ]
+    ],
     "ui.bench.promote.pick": [
       [
         "part",
@@ -280,7 +300,13 @@
         {
           "none": ["Keine Konfiguration hat eine Aufgabe gelöst."],
           "decided": ["Wahl: ", ["pick"]],
-          "tasks": [
+          "alone": [
+            "Offen: ",
+            ["pick"],
+            " ist die einzige gelaufene Konfiguration. Lassen Sie eine weitere laufen, um zu vergleichen."
+          ],
+          "tasks": ["Offen: ", ["pick"], " lief auf weniger als 6 Aufgaben. Mehr Aufgaben entscheiden das."],
+          "more": [
             "Offen: eine günstigere Konfiguration kann so gut sein wie ",
             ["pick"],
             ". Nur mehr Aufgaben entscheiden das."
@@ -288,7 +314,7 @@
           "other": [
             "Offen: eine günstigere Konfiguration kann so gut sein wie ",
             ["pick"],
-            ". Etwa k = ",
+            ". Mindestens k = ",
             ["k"],
             " Läufe je Aufgabe entscheiden das."
           ]

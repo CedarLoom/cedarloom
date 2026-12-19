@@ -76,6 +76,7 @@ export const MESSAGE_IDS = [
   'ui.bench.promote.change',
   'ui.bench.promote.column',
   'ui.bench.promote.empty',
+  'ui.bench.promote.held',
   'ui.bench.promote.pick',
   'ui.bench.promote.rate',
   'ui.bench.promote.risk',
@@ -949,6 +950,7 @@ export interface MessagePlaceholders {
   'ui.bench.promote.change': 'current' | 'key' | 'suggested';
   'ui.bench.promote.column': 'column';
   'ui.bench.promote.empty': never;
+  'ui.bench.promote.held': 'key' | 'reason';
   'ui.bench.promote.pick': 'k' | 'part' | 'pick';
   'ui.bench.promote.rate': 'high' | 'low' | 'rate';
   'ui.bench.promote.risk': 'risk';

@@ -263,6 +263,22 @@
       ]
     ],
     "ui.bench.promote.empty": ["This suite has no held-out runs to compare yet."],
+    "ui.bench.promote.held": [
+      "No ",
+      ["key"],
+      " change: ",
+      [
+        "reason",
+        "select",
+        {
+          "variant": [
+            "the pick is not a full configuration of the installed plugin, so its models alone were not measured."
+          ],
+          "layer": ["an owner, local or project config sets it, which a user config change would not override."],
+          "other": ["your user config sets it as one list for every risk class. Set it per class to take this change."]
+        }
+      ]
+    ],
     "ui.bench.promote.pick": [
       [
         "part",
@@ -270,7 +286,9 @@
         {
           "none": ["No configuration solved a task."],
           "decided": ["Pick: ", ["pick"]],
-          "tasks": [
+          "alone": ["Undecided: ", ["pick"], " is the only configuration that ran. Run another to compare."],
+          "tasks": ["Undecided: ", ["pick"], " ran fewer than 6 tasks. More tasks would decide it."],
+          "more": [
             "Undecided: a cheaper configuration may be as good as ",
             ["pick"],
             ". Only more tasks would decide it."
@@ -278,7 +296,7 @@
           "other": [
             "Undecided: a cheaper configuration may be as good as ",
             ["pick"],
-            ". About k = ",
+            ". At least k = ",
             ["k"],
             " runs per task would decide it."
           ]

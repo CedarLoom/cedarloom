@@ -1294,16 +1294,19 @@ export const benchPromote = (exec: Exec, suite: string): Promise<Opened<BenchPro
 
 /**
  * Applies each models change `cedarloom bench promote` suggests now for the risk class with `cedarloom config set`, so only a
- * change the bench decided reaches the config; refused where it suggests none. Answers the comparison after the change.
+ * change the bench decided reaches the config; refused where its changes now differ from the ones the owner confirmed, as after
+ * new runs. Answers the comparison after the change.
  */
 export const benchPromoteApply = async (
   exec: Exec,
-  { suite, risk }: Pick<BenchPromoteApply, 'suite' | 'risk'>,
+  { suite, risk, changes: confirmed }: Pick<BenchPromoteApply, 'suite' | 'risk' | 'changes'>,
 ): Promise<Opened<BenchPromote>> => {
   const now = await benchPromote(exec, suite);
   if (!now.ok) return now;
   const changes = now.value.classes.find((c) => c.risk === risk)?.changes ?? [];
-  if (changes.length === 0) return { ok: false, refusal: { code: 'bench.no-suggestion', params: { suite, risk } } };
+  const shown = JSON.stringify(changes.map(({ key, value }) => ({ key, value })));
+  if (changes.length === 0 || shown !== JSON.stringify(confirmed))
+    return { ok: false, refusal: { code: 'bench.no-suggestion', params: { suite, risk } } };
   for (const { scope, key, value } of changes) {
     // oxlint-disable-next-line no-await-in-loop -- each config set writes the same file, so they run one after another
     const done = await configSet(exec, scope, key, JSON.stringify(value));

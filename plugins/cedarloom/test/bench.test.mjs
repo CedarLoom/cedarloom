@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { resolveConfig } from '../core/config.mts';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolveConfig } from '../core/config.mts';
 import { withLockAsync } from '../core/lock.mts';
 import { cellOf, clean, compared, estimateOf, promote, findingsLeft, harness, keptLines, labelOf, matrix, ofRisk, ofSplit, withPicks, readsAnswer, report, reportByRisk, rescore, riskOf, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
@@ -956,15 +956,6 @@ test('bench run estimate: the median earlier tokens of each configuration times 
   assert.deepEqual(estimateOf(suite, 3, runs, 'Acme/Widget'), { tokens: 1800, unestimated: ['claude/sonnet/high/full'] });
 });
 
-test('bench flow configuration: two configurations that differ in their flow both run, by label, and each worker follows its flow', () => {
-  const task = { title: 'Fix', prompt: 'p', successCriteria: ['true'], startingRepoRefs: ['main'] };
-  const suite = suiteOf({ name: 's', configurations: [CLAUDE, { ...CLAUDE, flow: 'builtin/shape' }], tasks: [task] }, 'suite.json');
-  assert.deepEqual(suite.configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full+flow:builtin/shape']);
-  assert.throws(() => suiteOf({ name: 's', configurations: [{ ...CLAUDE, flow: 'mine' }], tasks: [task] }, 'suite.json'), /flow: must be one of builtin\/default/);
-  assert.equal(harness('full', { flow: { followUps: 2 } }, [], 'p', undefined, 'builtin/shape').user.flow.default, 'builtin/shape');
-  assert.deepEqual(harness('full', { flow: { followUps: 2 } }, [], 'p', undefined, 'builtin/shape').user.flow.followUps, 2);
-});
-
 // The held-out runs of a configuration on each task by its shares: each share s of k 2 is 2 runs, 2s of them solved.
 function heldoutRuns(configuration, shares, { risk = 'elevated', tokens = 1000, split = 'heldout' } = {}) {
   return shares.flatMap((share, i) => [0, 1].map((run) => ({
@@ -985,24 +976,35 @@ test('bench promote: the cheapest configuration not significantly worse than the
     ...heldoutRuns(opus, all, { tokens: 5000 }), ...heldoutRuns(sonnet, all, { tokens: 1000 }), ...heldoutRuns(haiku, Array(8).fill(0), { tokens: 100 }),
     ...heldoutRuns(haiku, all, { tokens: 100, split: 'dev' }),
   ];
-  const [elevated] = promote(runs, promoteSuite(8), () => [opus]);
+  const now = (candidates) => () => ({ candidates, held: null });
+  const [elevated] = promote(runs, promoteSuite(8), 'Acme/Widget', now([opus]));
   assert.deepEqual(elevated.configurations.map((c) => [c.configuration, c.verdict, c.tokensPerSolved, c.minutesPerSolved]), [
     ['claude/opus/high/full', 'undecided', 5000, 2], ['claude/sonnet/high/full', 'best', 1000, 2], ['claude/haiku/high/full', 'worse', null, null],
   ]);
-  assert.deepEqual([elevated.pick, elevated.decided, elevated.k], ['claude/sonnet/high/full', true, null]);
+  assert.deepEqual([elevated.pick, elevated.decided, elevated.undecided, elevated.k], ['claude/sonnet/high/full', true, null, null]);
   assert.deepEqual(elevated.changes, [{ scope: 'user', key: 'models.build.elevated', current: [{ agent: 'claude', model: 'opus', effort: 'high' }], value: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] }]);
   // critical: on 100 tasks the cheaper Haiku is 0.01 below Opus with a 95% interval of about 0.047 either side, too wide to clear
   // MARGIN; k 2 grows to 3 to narrow it to 0.04. No change is suggested while undecided.
   const best = [...Array(78).fill(1), ...Array(10).fill(0.5), ...Array(12).fill(1)];
   const cheap = [...Array(78).fill(1), ...Array(10).fill(1), ...Array(12).fill(0.5)];
-  const [critical] = promote([...heldoutRuns(opus, best, { risk: 'critical', tokens: 5000 }), ...heldoutRuns(haiku, cheap, { risk: 'critical', tokens: 100 })], promoteSuite(100), () => [opus]);
-  assert.deepEqual([critical.risk, critical.pick, critical.decided, critical.k, critical.changes], ['critical', 'claude/opus/high/full', false, 3, []]);
+  const [critical] = promote([...heldoutRuns(opus, best, { risk: 'critical', tokens: 5000 }), ...heldoutRuns(haiku, cheap, { risk: 'critical', tokens: 100 })], promoteSuite(100), 'acme/widget', now([opus]));
+  assert.deepEqual([critical.risk, critical.pick, critical.undecided, critical.k, critical.changes], ['critical', 'claude/opus/high/full', 'cheaper', 3, []]);
+  // Nothing solved picks nothing; one configuration alone decides nothing; another repository's runs are left out.
+  const [none] = promote([...heldoutRuns(opus, Array(8).fill(0)), ...heldoutRuns(sonnet, Array(8).fill(0))], promoteSuite(8), 'acme/widget', now([haiku]));
+  assert.deepEqual([none.pick, none.decided, none.changes], [null, false, []]);
+  const [alone] = promote(heldoutRuns(sonnet, all), promoteSuite(8), 'acme/widget', now([opus]));
+  assert.deepEqual([alone.pick, alone.undecided, alone.changes], ['claude/sonnet/high/full', 'alone', []]);
+  assert.deepEqual(promote(runs, promoteSuite(8), 'acme/other', now([opus])), []);
+  // A no-review pick measured more than its model, and a held current takes no user config change: each is held with why.
+  const [variant] = promote([...heldoutRuns(opus, all, { tokens: 5000 }), ...heldoutRuns({ ...sonnet, variant: 'no-review' }, all)], promoteSuite(8), 'acme/widget', now([opus]));
+  const [layer] = promote(runs, promoteSuite(8), 'acme/widget', () => ({ candidates: [opus], held: 'layer' }));
+  assert.deepEqual([variant.changes, variant.held, layer.changes, layer.held], [[], [{ key: 'models.build.elevated', reason: 'variant' }], [], [{ key: 'models.build.elevated', reason: 'layer' }]]);
 });
 
 test('bench promote apply: the suggested changes are the models.build and models.review rows of their class, which the loader reads as those candidates', () => {
   const sonnet = { ...CLAUDE, model: 'sonnet', review: { agent: 'claude', model: 'sonnet', effort: 'medium' } };
   const runs = [...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(sonnet, Array(8).fill(1), { tokens: 1000 })];
-  const [{ changes }] = promote(runs, promoteSuite(8), () => [CLAUDE]);
+  const [{ changes }] = promote(runs, promoteSuite(8), 'acme/widget', () => ({ candidates: [CLAUDE], held: null }));
   assert.deepEqual(changes.map((c) => [c.scope, c.key]), [['user', 'models.build.elevated'], ['user', 'models.review.elevated']]);
   const root = mkdtempSync(join(tmpdir(), 'bench-apply-'));
   mkdirSync(join(root, 'cedarloom'));

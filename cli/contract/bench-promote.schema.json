@@ -135,6 +135,21 @@
               }
             ]
           },
+          "undecided": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "alone",
+                  "tasks",
+                  "cheaper"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "changes": {
             "type": "array",
             "items": {
@@ -233,6 +248,37 @@
                 "value"
               ]
             }
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "models.build.routine",
+                    "models.build.elevated",
+                    "models.build.critical",
+                    "models.review.routine",
+                    "models.review.elevated",
+                    "models.review.critical"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "variant",
+                    "layer",
+                    "flat"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "reason"
+              ]
+            }
           }
         },
         "required": [
@@ -241,7 +287,9 @@
           "pick",
           "decided",
           "k",
-          "changes"
+          "undecided",
+          "changes",
+          "held"
         ]
       }
     }

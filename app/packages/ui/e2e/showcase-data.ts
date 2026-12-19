@@ -1490,6 +1490,7 @@ export const ANSWERS: Record<string, unknown> = {
         ],
         pick: 'claude/claude-sonnet-5-5/medium/full',
         decided: true,
+        undecided: null,
         k: null,
         changes: [
           {
@@ -1499,6 +1500,7 @@ export const ANSWERS: Record<string, unknown> = {
             value: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }],
           },
         ],
+        held: [],
       },
       {
         risk: 'elevated',
@@ -1532,8 +1534,10 @@ export const ANSWERS: Record<string, unknown> = {
         ],
         pick: 'claude/claude-opus-5-5/high/full',
         decided: false,
+        undecided: 'cheaper',
         k: 9,
         changes: [],
+        held: [],
       },
     ],
   }),
