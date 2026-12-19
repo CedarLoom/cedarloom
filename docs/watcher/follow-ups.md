@@ -19,6 +19,7 @@ It leaves a pull request alone when:
   - The watcher then posts one comment that says why, removes the label and handles the pull request by the rules below in the same poll. Text from before that removal, back to the end of the session before, still counts, as the session that left the label may not have seen it.
 - it is a draft, comes from a fork, or is a release-please pull request (head branch `release-please--*`).
 - a follow-up worker the watcher started for it still runs.
+- its branch is checked out in a worktree of the watched clone on the watcher's machine, other than a watcher worker's, and a process worked in that worktree within the last 30 minutes: a lead or session pushes there. The skip line names the worktree, once; follow-ups and merges go on 30 minutes after the last process there.
 
 ## Follow-ups
 

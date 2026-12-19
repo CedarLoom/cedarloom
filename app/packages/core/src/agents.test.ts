@@ -24,8 +24,8 @@ describe('agents setup mapping', () => {
     expect(setup.knownModels['codex']).toEqual(['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
     expect(setup.knownModels['antigravity']).toEqual([
       'gemini-4-neon-high',
-      'gemini-4-hydrogen-high',
-      'gemini-4-hydrogen-medium',
+      'gemini-helium-high',
+      'gemini-helium-medium',
       'gemini-4-neon-medium',
     ]);
     expect(setup.knownModels['opencode']).toEqual([

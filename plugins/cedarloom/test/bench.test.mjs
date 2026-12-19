@@ -410,7 +410,7 @@ test('bench: a new suite gets the build candidate of each agent that runs a work
   assert.deepEqual(added({}, { agents, workerPermissionMode: 'bypassPermissions' }).configurations, [
     { agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' },
     { agent: 'codex', model: 'gpt-6.1-terra', effort: 'medium', variant: 'full' },
-    { agent: 'antigravity', model: 'gemini-4-hydrogen-high', variant: 'full' },
+    { agent: 'antigravity', model: 'gemini-helium-high', variant: 'full' },
   ]);
   assert.deepEqual(added({}, { agents, workerPermissionMode: 'acceptEdits' }).configurations, [{ agent: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }]);
 });
