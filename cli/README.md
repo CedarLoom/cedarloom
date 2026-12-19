@@ -81,9 +81,9 @@ The workers and scheduled runs the watcher has not handled yet: repository, pull
 
 What CedarLoom uses on this machine now: a line with its total memory, CPU and process count, a line with the machine's used and total memory, compressed memory, pressure and load, then a table of the components (`workers` with a row per job, `watcher` with its supervisor, run process and their children, `app`, `sandbox` with its VM size and `shared`, and `other`). `--json` prints the watcher script's JSON; `--since <t>` (`<n>m`, `<n>h`, `<n>d` or a date) adds `past`, the watcher's readings since then, oldest first, from the last 24 hours it keeps ([Resources](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#resources)). The watcher's [Resources](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md#resources) names each component and how it is matched.
 
-### `cedarloom cap <owner/repo#n> <tokens|x2|unlimited>`
+### `cedarloom cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>`
 
-Sets the usage caps of a task, named by its issue or pull request: of its running job and of each later one, until its pull request merges or closes ([Usage cap](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#stall-and-usage-cap)).
+Sets the usage caps of a task, named by its issue or pull request, an outside tracker's issue as `KEY-n` where its key names it: of its running job and of each later one, until its pull request merges or closes ([Usage cap](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#stall-and-usage-cap)).
 
 - A number replaces each job's `tokens` cap and keeps its other caps, `x2` sets twice each cap in force of its current job (for a stopped job, the cap it passed), its active minutes too, `unlimited` removes them all.
 - The watcher's next poll enforces it, and the brief of each later job names it.
@@ -735,7 +735,7 @@ Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/
 Prints each open run of the watcher's run journal and, with `--since` (`<n>m`, `<n>h`, `<n>d` or a date), each run that ended since then. A run folder without a started run is left out.
 
 - Without `--json`: a line per run with its ID, status, task and current step, and a line on stderr per run it cannot read.
-- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`, each verdict with its `current`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
+- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `tracker` (the outside tracker whose issue it is, `null` for one of `repo` itself), `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`, each verdict with its `current`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
 - A `--since` it cannot read exits 2.
 
 ### `cedarloom run artifact <runId> <artifactId>`

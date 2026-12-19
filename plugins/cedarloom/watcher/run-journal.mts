@@ -57,10 +57,12 @@ const riskOf = (job: Pick<Job, 'role'>): Risk => job.role?.risk ?? (job.role?.cr
 const who = (job: Pick<Job, 'agent' | 'model' | 'effort'>) => ({ ...(job.agent === undefined ? {} : { agent: job.agent }), ...(job.model === undefined ? {} : { model: job.model }), ...(job.effort === undefined ? {} : { effort: job.effort }) });
 
 // takes: the take runs the poll read, which fence the step's start (JournalOptions.fence).
+// The outside tracker of job's issue for its run.started, where its issue is no issue of its repository.
+const outsideOf = (job: Job) => (job.tracker === undefined || job.issue === undefined ? {} : { tracker: job.tracker, ...(job.key ? { key: true as const } : {}) });
 function start(job: Job, step: string, jobs: Job[], takes?: TakesSnapshot) {
   const at = { at: job.started };
   const taskKeys = keysOf(job, jobs);
-  appendEvent(job.job, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, pr: job.pr ?? null, branch: job.branch, taskKeys, jobId: job.job, sessionProvider: job.sessionProvider, ...who(job) }, at);
+  appendEvent(job.job, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, ...outsideOf(job), pr: job.pr ?? null, branch: job.branch, taskKeys, jobId: job.job, sessionProvider: job.sessionProvider, ...who(job) }, at);
   appendEvent(job.job, { event: 'step.started', step, kind: 'agent', ...who(job) }, { ...at, ...(takes ? { fence: fenceOf(takes, taskKeys) } : {}) });
 }
 
@@ -86,7 +88,7 @@ export function ownerGate(holder: GateHolder, repo: string, pr: number, head: st
     if (events.length && Object.hasOwn(reduceRun(runId, events).gates, gateId)) return;
     if (!events.length) {
       if (!job) throw new Error(`run ${runId} has no journal`);
-      appendEvent(runId, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, pr, branch: job.branch, taskKeys: keysOf(job, jobs), jobId: job.job });
+      appendEvent(runId, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, ...outsideOf(job), pr, branch: job.branch, taskKeys: keysOf(job, jobs), jobId: job.job });
     }
     appendEvent(runId, { event: 'gate.opened', gateId, kind: 'owner', headSha: head, summary });
   } catch (e) { log(`${repo}#${pr}: owner gate at ${head} not recorded: ${message(e)}`, 'warn'); }

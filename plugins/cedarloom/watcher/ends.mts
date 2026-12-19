@@ -115,10 +115,10 @@ export function settle(job: Job, why?: string, detail: Question | string | null 
   dropLabel(home, job.issue, job.ready);
   if (why !== undefined) toOwner(home, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
 }
-// An outside tracker's issue once its worker's pull request (url) merged: no closing reference of the repository reaches it, so the
-// watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call throws, so
-// the next poll tries again.
-export function closeOutside(job: Job, url: string) {
+// An outside tracker's issue once its worker's or flow run's pull request (url) merged: no closing reference of the repository reaches
+// it, so the watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call
+// throws, so the next poll tries again.
+export function closeOutside(job: Pick<Job, 'tracker' | 'issue'>, url: string) {
   const { tracker, issue } = job;
   if (tracker === undefined || issue === undefined) return;
   if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
@@ -165,7 +165,7 @@ export const retryPost = (author: string | null | undefined, body: string | null
 // pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
 // (self) retry comment already, or is an outside tracker's, whose comments the watcher cannot tell as its own: the failure goes to the
 // owner. The labels go first and the comment last, so a failed call retries whole next poll.
-export function retryOnce(job: Job, why: string, ask: Exclude<OwnerAsk, 'strict'>, self: string): boolean {
+export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'ready' | 'tracker' | 'queued'>, why: string, ask: Exclude<OwnerAsk, 'strict'>, self: string): boolean {
   if (job.tracker !== undefined || job.ready === undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
   const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;

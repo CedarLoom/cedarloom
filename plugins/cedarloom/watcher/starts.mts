@@ -32,6 +32,7 @@ import { modelMismatch, read as readTasks, tokensOf, within, type Calls, type Ev
 import { benchLines, withinMargin } from '../bench/bench.mts';
 import { CAPPED, hasLabel } from './watch.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
+import type { WorkerFailure } from '../core/journal.mts';
 import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
@@ -584,6 +585,12 @@ export function scopesNow(poll: Poll): Scope[] {
 }
 // An HTTP 5xx answer from GitHub, as gh reports it (`HTTP 502`, `HTTP/2.0 500`).
 export const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;
+// How a worker that ended with status s failed outside its work, or null: it failed without a result file in its time, stalled under no
+// cap, or its result or status names a GitHub 5xx. Such a failure earns its issue one retry (ends.mts retryOnce).
+export const workerFailure = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped'>, s: Pick<Status, 'status' | 'result' | 'reason'>): WorkerFailure | null =>
+  s.status === 'failed' && s.result === null && !job.outOfTime ? 'ended without a result file'
+  : job.outOfTime && job.stalled && job.capped === undefined ? 'stalled'
+  : [s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'met a GitHub 5xx' : null;
 // The hours of active time job runs before the watcher stops it: scheduleHours for a scheduled run; a worker has its minutes cap instead
 // (metrics.mts capsOf), null.
 export const hoursOf = (job: Pick<Job, 'schedule'>, scheduleHours: number) => (job.schedule !== undefined ? scheduleHours : null);

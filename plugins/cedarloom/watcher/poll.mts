@@ -23,7 +23,7 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, gateRun, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
-import { isFlowRun, openFlowRuns } from './flow-runner.mts';
+import { isFlowRun, issueHome, openFlowRuns } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -219,7 +219,7 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof f
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${homeOf(built)}#${built.issue}`.toLowerCase(), { repo: homeOf(built), number: built.issue });
-  for (const r of runs) if (r.issue !== null) refs.set(`${repo}#${r.issue}`.toLowerCase(), { repo, number: r.issue });
+  for (const r of runs) if (r.issue !== null) refs.set(`${issueHome(r)}#${r.issue}`.toLowerCase(), { repo: issueHome(r), number: r.issue });
   return grade({
     body: isOwnAuthor(pr.author?.login, self, appBot) ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
     issues: [...refs.values()].map((i) => {
@@ -761,7 +761,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
       const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
       // The flow runs of it, which take its build job's role there, and the newest one's issue.
-      const flowRuns = flowRunsOf(poll, repo, pr), flowIssue = flowRuns.findLast((r) => r.issue !== null)?.issue ?? null;
+      const flowRuns = flowRunsOf(poll, repo, pr), flowIssue = flowRuns.findLast((r) => r.issue !== null);
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
@@ -859,7 +859,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
         // gets a full review whatever its verdicts say.
         const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
-        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr) || flowRuns.critical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue !== null ? trackerOf(repo).issue(repo, flowIssue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr) || flowRuns.critical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
         // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
         if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
           const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
@@ -1273,7 +1273,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
         // An outside tracker's issue is no issue of the repository: its task is the pull request's alone.
-        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined && j.tracker === undefined)?.issue ?? flowRunsOf(poll, repo, { number: job.pr, headRefName: job.branch }).findLast((r) => r.issue !== null)?.issue ?? null));
+        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined && j.tracker === undefined)?.issue ?? flowRunsOf(poll, repo, { number: job.pr, headRefName: job.branch }).findLast((r) => r.issue !== null && r.tracker === null)?.issue ?? null));
         for (const j of same) j.closed = true;
       }
       // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll. A handled
@@ -1297,32 +1297,55 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       }
     }
   }
-  // A flow run's pull request that no job holds gets its closed event once it merged or closed, as a job's does above: tasks.jsonl,
-  // read only while one is due that this process has not seen recorded (closedSeen), says which got it. One closed before
-  // watch.logDays gets none: retention (cleanup.mts retain) dropped its task's events, and would drop a new one again.
+  // A flow run's pull request that merged or closed: one that no job holds gets its closed event, as a job's does above, tasks.jsonl,
+  // read only while one is due that this process has not seen recorded (closedSeen), saying which got it, unless it closed before
+  // watch.logDays: retention (cleanup.mts retain) dropped its task's events, and would drop a new one again. A merged one closes the
+  // run's outside tracker's issue (closeOutside), once per run (OUTSIDE_CLOSED, so a restart closes no reopened issue again), also
+  // where a follow-up job holds it; one closed unmerged is read again, as it may be reopened and merged.
   const held = new Set(poll.jobs.filter(ofRepo).flatMap((j) => (j.pr === undefined ? [] : [j.pr])));
   const seen = (n: number) => `${repo}#${n}`.toLowerCase();
-  const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && !open.has(r.pr) && !held.has(r.pr) && !closedSeen.has(seen(r.pr)));
-  if (!due.length) return;
+  const event = (r: RunState) => !held.has(r.pr!) && !closedSeen.has(seen(r.pr!));
+  // An unreadable list closes no outside issue, as one it lost could be closed again.
+  let settled: Set<string> | null = null;
   try {
-    for (const e of readTasks(TASKS)) if (e.event === 'closed' && e.repo.toLowerCase() === repo.toLowerCase() && e.pr !== null) closedSeen.add(seen(e.pr));
-  } catch (e) { return note(poll, `${repo} flow run pull requests`, `closed events not read: ${message(e)}`, 'warn'); }
+    const list = readJson<unknown>(OUTSIDE_CLOSED, []);
+    if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) throw new Error('not a list of run IDs');
+    settled = new Set(list);
+  } catch (e) { note(poll, `${repo} flow run outside issues`, `none closed: ${OUTSIDE_CLOSED} not read: ${message(e)}`, 'warn'); }
+  const outside = (r: RunState) => settled !== null && r.tracker !== null && r.issue !== null && !settled.has(r.runId);
+  const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && !open.has(r.pr) && (event(r) || outside(r)));
+  if (!due.length) return;
+  if (due.some(event)) {
+    try {
+      for (const e of readTasks(TASKS)) if (e.event === 'closed' && e.repo.toLowerCase() === repo.toLowerCase() && e.pr !== null) closedSeen.add(seen(e.pr));
+    } catch (e) { return note(poll, `${repo} flow run pull requests`, `closed events not read: ${message(e)}`, 'warn'); }
+  }
   for (const r of due) {
     const n = r.pr!;
-    if (closedSeen.has(seen(n))) continue;
+    if (!event(r) && !outside(r)) continue;
     try {
       const { state, closedAt, mergedAt } = repositoryOf(repo).pullRequest(repo, n);
       if (state === 'OPEN') continue;
+      if (outside(r) && state === 'MERGED') {
+        closeOutside({ tracker: r.tracker!, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
+        settled!.add(r.runId);
+        // Only the runs still kept stay listed.
+        const kept = new Set(runsOf(poll).map((x) => x.runId));
+        writeJson(OUTSIDE_CLOSED, [...settled!].filter((id) => kept.has(id)));
+      }
+      if (!event(r)) continue;
       const at = Date.parse(mergedAt ?? closedAt ?? '');
       if (at < Date.now() - poll.cfg.watch.logDays * 24 * HOUR) { closedSeen.add(seen(n)); continue; }
-      task(closeTask(repo, n, r.issue));
+      task(closeTask(repo, n, r.tracker === null ? r.issue : null));
       closedSeen.add(seen(n));
       note(poll, `${repo}#${n} flow run ${r.runId}`, 'closed event recorded');
-    } catch (e) { note(poll, `${repo}#${n} flow run ${r.runId}`, `closed event not recorded: ${message(e)}`, 'warn'); }
+    } catch (e) { note(poll, `${repo}#${n} flow run ${r.runId}`, `closed event or outside close not recorded: ${message(e)}`, 'warn'); }
   }
 }
 // The pull requests, `owner/repo#n` in lower case, whose closed event this process read in tasks.jsonl or recorded.
 const closedSeen = new Set<string>();
+// The flow runs whose outside tracker's issue the watcher settled after their pull request merged or closed.
+const OUTSIDE_CLOSED = join(DIR, 'outside-closed.json');
 // The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self) or
 // its configured GitHub App's bot (appBot), gets `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to
 // that issue. Another author's text stays as it is. The log line, or null when nothing changed.

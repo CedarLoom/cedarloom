@@ -547,6 +547,7 @@ describe('the watcher routes that read gh and check their input', () => {
 const runOf = (runId: string, pr: number) => ({
   runId,
   repo: 'acme/site',
+  tracker: null,
   issue: null,
   pr,
   risk: 'elevated',

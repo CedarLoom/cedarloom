@@ -29,7 +29,7 @@ export const USAGE = `usage: cedarloom <command>
   resources [--json [--since <t>]] what CedarLoom uses on this machine: its total, the machine's memory and load, then each component
                                    (workers with one row per job, watcher, app server, sandbox runtime, other CedarLoom processes);
                                    --since adds the watcher's readings since then as past (m, h, d or a date; 24 hours kept)
-  cap <owner/repo#n> <tokens|x2|unlimited>
+  cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
                                    unlimited removes them
@@ -372,7 +372,7 @@ export function parse(argv: string[]): Command {
     case 'resources': return resourcesArgs(argv.slice(1));
     case 'cap':
       count(3);
-      if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
+      if (!second || !(ISSUE.test(second) || ENTRY.test(second))) throw new Usage(`not a task as owner/repo#number or KEY-number: ${second ?? '(none)'}`);
       if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
       return { name: 'cap', task: second, value: third ?? '' };
     case 'take': {

@@ -13,7 +13,7 @@ process.env.XDG_STATE_HOME = join(root, 'state');
 process.env.XDG_CONFIG_HOME = join(root, 'config');
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
-// gh knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
+// gh answers a call whose arguments hold a part of gh.json's answers with its output; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
 // comments gh.json sets, gives the default branch with a cedarloom.json of the ownerAsk gh.json sets, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
 // the body it opened with, or an edit gave it, to pr-body.md, and gives its checks.
 const ghBin = join(root, 'gh-bin');
@@ -29,7 +29,9 @@ let ctl = {};
 try { ctl = JSON.parse(readFileSync(file('gh.json'), 'utf8')); } catch {}
 const head = (b) => { try { return execFileSync(${JSON.stringify(gitProgram())}, ['-C', ctl.origin, 'rev-parse', '--verify', '-q', 'refs/heads/' + b], { encoding: 'utf8' }).trim(); } catch { return null; } };
 const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v));
-if (args[0] === 'api' && args[1] === 'user') out('me');
+const answer = (ctl.answers ?? []).find(([part]) => args.join(' ').includes(part));
+if (answer) out(answer[1]);
+else if (args[0] === 'api' && args[1] === 'user') out('me');
 else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1') out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/1', number: 1, title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
 else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1/comments') { for (const c of ctl.comments ?? []) out(c); }
 else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) out({ permission: 'read' });
@@ -37,7 +39,7 @@ else if (ctl.ownerAsk && args[1] === 'graphql' && args.join(' ').includes('defau
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') writeFileSync(file('pr-body.md'), input);
-else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergeCommit: null });
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else out('[]');
 `, { mode: 0o755 });
@@ -80,13 +82,14 @@ if (args[0] === 'start') {
 }
 `);
 const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
-const { advanceFlowRun, flowWorktree, pickTemplate, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
+const { advanceFlowRun, flowWorktree, openFlowRuns, pickTemplate, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
 const { resolveConfig } = await import('../core/config.mts');
 const { acquireClaim, appendEvent, readJournal, recordArtifact, reduceRun, releaseClaim } = await import('../core/journal.mts');
 const { cycle } = await import('../watcher/cedarloom.mts');
 const { QUESTION } = await import('../core/question.mts');
 const { ruleHashOf, VERDICTS } = await import('../core/verdict.mts');
 const { AGENT_LINE } = await import('../watcher/thread.mjs');
+const { flowEnded } = await import('../watcher/issues.mts');
 const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
 writeFileSync(join(watcher, 'jobs.json'), '[]');
@@ -1191,4 +1194,130 @@ test('flow runner merge: a merge gets the targets that ended well in its worktre
   });
   assert.equal(stateOf(borrowed.runId).outcome, 'failed');
   assert.match(stateOf(borrowed.runId).reason, /^side worktree \S+\.w\/fan\.1\.t1 could reach another repository: its \.git holds a link, objects\/pack$/);
+});
+
+// o/r, watched in a clone whose origin, an SSH alias that names o/r, reaches its local repository through a fake ssh, which the
+// environment keeps until the caller's done(); gh's answers for a poll of o/r and of issue 5 of o/tracker, a ready issue of size S by me.
+const queuedTracker = () => {
+  const dir = clone(), origin = join(root, `origin-${n}`), ssh = join(ghBin, 'fake-ssh');
+  writeFileSync(ssh, `#!/bin/sh\ncase "$*" in *receive-pack*) exec '${gitProgram()}' receive-pack '${origin}' ;; *) exec '${gitProgram()}' upload-pack '${origin}' ;; esac\n`, { mode: 0o755 });
+  execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', 'ghalias:o/r.git']);
+  Object.assign(process.env, { GIT_SSH_COMMAND: ssh, GIT_SSH_VARIANT: 'simple' });
+  const head = { name: 'main', target: { oid: 'd'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } };
+  const issue = { state: 'OPEN', title: 'Issue 5', createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: '**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: `true`\n\n**Size:** S\n', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
+  const answers = [
+    ['r0: repository', { data: { r0: { defaultBranchRef: head } } }],
+    ['files(first: 100)', { data: { repository: {} } }],
+    ['defaultBranchRef', { data: { repository: { defaultBranchRef: head, f0: null, f1: null, f2: null, f3: null } } }],
+    ['userContentEdits', { data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] } } } } }],
+    ['closedByPullRequestsReferences', { data: { repository: { issue } } }],
+    ['api repos/o/tracker/issues/5 --jq', { author: 'me', association: 'OWNER', body: issue.body, at: '2026-12-08T00:00:00Z', url: 'https://github.com/o/tracker/issues/5', number: 5, title: 'Issue 5', state: 'OPEN', labels: [], repo: 'o/tracker', pullRequest: false }],
+  ];
+  const done = () => {
+    delete process.env.GIT_SSH_COMMAND;
+    delete process.env.GIT_SSH_VARIANT;
+  };
+  return { dir, origin, issue, answers, done };
+};
+
+test('flow run outside tracker: a queued issue of an outside tracker starts a flow run that reads, labels and comments on it there and names it in its pull request, whose merge closes it, and its run keeps its queue entry', async () => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const queueFile = join(watcher, 'queue.json');
+  const { dir, origin, issue, answers, done } = queuedTracker();
+  try {
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'checks' }] } }));
+    writeFileSync(queueFile, JSON.stringify(['o/tracker#5']));
+    gh({ answers });
+    const lines = [];
+    const log = console.log;
+    console.log = (l) => lines.push(String(l));
+    try { cycle(memory()); } finally { console.log = log; }
+    const runId = lines.join('\n').match(/o\/tracker#5: flow run (\S+) of checks started/)?.[1];
+    assert.ok(runId, lines.join('\n'));
+    const started = stateOf(runId);
+    assert.deepEqual([started.repo, started.tracker, started.key, started.queued, started.taskKeys], ['o/r', 'o/tracker', false, true, ['o/tracker#5']]);
+    const calls = () => readFileSync(join(root, 'gh.log'), 'utf8');
+    assert.match(calls(), /^api -X POST repos\/o\/tracker\/issues\/5\/labels -f labels\[\]=cl:session$/m);
+    assert.doesNotMatch(calls(), /o\/r\/issues\/5\b|issue \w+ 5 -R o\/r\b/);
+    // Its build commits; the checks gate opens its pull request, which names the tracker's issue, and approves on green checks.
+    execFileSync(gitProgram(), ['-C', flowWorktree(runId), '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'feat: build it']);
+    gh({ origin, branch: started.branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }], answers });
+    let state = started;
+    for (let i = 0; i < 3 && state.status !== 'ended'; i++) state = await advanceFlowRun(runId, { ended: flowEnded });
+    assert.deepEqual([state.outcome, state.pr], ['done', 7]);
+    assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^o\/tracker#5$/m);
+    assert.match(calls(), /^api -X DELETE repos\/o\/tracker\/issues\/5\/labels\/cl%3Asession$/m);
+    assert.deepEqual(JSON.parse(readFileSync(queueFile, 'utf8')), ['o/tracker#5']);
+    // Its merge closes the tracker's issue with a comment; the queue's next read finds it closed and starts nothing.
+    const closed = { ...issue, state: 'CLOSED' };
+    gh({ origin, branch: started.branch, state: 'MERGED', answers: [['issue view 5 -R o/tracker', { state: 'OPEN', stateReason: null, title: 'Issue 5', body: issue.body, labels: [], milestone: null, createdAt: issue.createdAt, updatedAt: issue.updatedAt }], ['closedByPullRequestsReferences', { data: { repository: { issue: closed } } }], ...answers] });
+    poll();
+    assert.match(calls(), /^issue close 5 -R o\/tracker --reason completed --comment .*https:\/\/github\.com\/o\/r\/pull\/7/m);
+    // The watcher keeps the close on disk, so one restarted closes no reopened issue again.
+    assert.deepEqual(JSON.parse(readFileSync(join(watcher, 'outside-closed.json'), 'utf8')), [runId]);
+    assert.equal(openFlowRuns().filter((r) => r.tracker === 'o/tracker').length, 0);
+  } finally {
+    writeFileSync(config, before);
+    done();
+    rmSync(queueFile, { force: true });
+  }
+});
+
+// A build step on the build role, whose candidates the run's class, its issue's size and a retry pick.
+template('sized', 'build', [{ id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', prompt: 'Build it.', transitions: { ok: 'built', fail: 'failed' } }, end('built', 'escalated'), end('failed', 'failed')]);
+
+test('flow run build start: a build step of a small issue starts on the model a build worker of the issue gets, critical work and a retry on the class\'s candidates; a repository whose session provider has no worktree capability gets a build worker; a run whose worker failed outside its work without a pull request is retried once', async () => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const small = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Size:** S\n';
+  const models = { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'default suite, 2026-12-01' }] };
+  const queueFile = join(watcher, 'queue.json');
+  try {
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models }));
+    gh({});
+    const modelOf = async (extra) => {
+      const runId = startFlowRun(start('sized', { body: small, ...extra }));
+      await advanceFlowRun(runId);
+      poll();
+      const line = starts().at(-1);
+      drop(runId);
+      return line.match(/--model (\S+)/)?.[1];
+    };
+    assert.deepEqual([await modelOf({}), await modelOf({ retry: true }), await modelOf({ risk: 'critical' })], ['sonnet', 'opus', 'opus']);
+    // A worker that ends failed without a result file fails its run, which has no pull request: by ownerAsk balanced, its issue gets its ready
+    // label again and the retry comment, once.
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models, watch: { repos: { 'o/r': { ...JSON.parse(before).watch.repos['o/r'], ownerAsk: 'balanced' } } } }));
+    gh({ ownerAsk: 'balanced', answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body: small, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
+    const failing = async () => {
+      const runId = startFlowRun(start('sized', { body: small }));
+      await advanceFlowRun(runId);
+      poll();
+      status(jobs().find((j) => j.flow?.run === runId).job, { status: 'failed', result: null });
+      poll();
+      return advanceFlowRun(runId, { ended: flowEnded });
+    };
+    const failed = await failing();
+    assert.deepEqual([failed.outcome, failed.steps.at(-1).failure], ['failed', 'ended without a result file']);
+    const calls = readFileSync(join(root, 'gh.log'), 'utf8');
+    assert.match(calls, /^api -X POST repos\/o\/r\/issues\/1\/labels -f labels\[\]=cl:ready-for-agent$/m);
+    assert.match(calls, /^issue comment 1 -R o\/r --body-file -$/m);
+    assert.doesNotMatch(calls, /labels\[\]=cl:needs-human/);
+    drop(failed.runId);
+    // A provider without the worktree capability takes no flow run: the issue gets a build worker.
+    const flat = installSessionProvider(`const args = process.argv.slice(2);
+console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: false }
+  : args[0] === 'start' ? { job: 'flat-1' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
+`, { id: 'flat-session' });
+    const { dir, answers, done } = queuedTracker();
+    try {
+      writeFileSync(config, JSON.stringify({ ...JSON.parse(before), session: flat, models, trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'sized' }] } }));
+      writeFileSync(queueFile, JSON.stringify(['o/tracker#5']));
+      gh({ answers });
+      cycle(memory());
+      assert.deepEqual(jobs().filter((j) => j.ready).map((j) => [j.job, j.repo, j.tracker, j.issue, j.flow]), [['flat-1', 'o/r', 'o/tracker', 5, undefined]]);
+    } finally { done(); }
+  } finally {
+    writeFileSync(config, before);
+    rmSync(queueFile, { force: true });
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => !j.ready)));
+  }
 });

@@ -4450,6 +4450,7 @@
                     { "type": "null" }
                   ]
                 },
+                "tracker": { "type": ["string", "null"] },
                 "issue": {
                   "anyOf": [
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -4487,7 +4488,7 @@
                   }
                 }
               },
-              "required": ["runId", "repo", "issue", "pr", "risk", "step", "gates"]
+              "required": ["runId", "repo", "tracker", "issue", "pr", "risk", "step", "gates"]
             }
           },
           "findings": {
@@ -12536,6 +12537,7 @@
                     { "type": "null" }
                   ]
                 },
+                "tracker": { "type": ["string", "null"] },
                 "issue": {
                   "anyOf": [
                     { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
@@ -12574,7 +12576,7 @@
                   }
                 }
               },
-              "required": ["runId", "repo", "issue", "pr", "risk", "step", "gates"],
+              "required": ["runId", "repo", "tracker", "issue", "pr", "risk", "step", "gates"],
               "additionalProperties": false
             }
           },

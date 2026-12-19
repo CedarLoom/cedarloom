@@ -13,6 +13,7 @@ const OLDER = '9f8e7d6c5b4a39281706f5e4d3c2b1a098765432';
 const gateRun = (gates: Run['gates']): Run => ({
   runId: 'build-acme-app-12.gate',
   repo: 'acme/app',
+  tracker: null,
   issue: 12,
   pr: 14,
   risk: 'critical',
