@@ -187,8 +187,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const criticalBuild = cfg.models.levels?.build.critical ?? build;
   const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build: criticalBuild, risk: 'critical', critical: true }) : null;
   const retryRoom = issues.some((i) => free(i) && alone(i) === 'a retry') ? hostRoom(poll, { build, retry: true }) : null;
-  // An issue with an override label waits on its override's room, checked once its labels are read (runModels), not on the class's.
-  const waitsAlone = (i: (typeof issues)[number]) => { const kind = alone(i); return kind !== null && !i.labels.some((l) => isOverrideLabel(home, l.name)) && (kind === 'critical work' ? criticalRoom : retryRoom)?.fits === false; };
+  const waitsAlone = (i: (typeof issues)[number]) => { const kind = alone(i); return kind !== null && (kind === 'critical work' ? criticalRoom : retryRoom)?.fits === false; };
   const aloneCandidates = criticalRoom?.fits === false || retryRoom?.fits === false
     ? candidates.filter((c) => { const i = issues.find((i) => i.number === c.number); return i !== undefined && free(i) && waitsAlone(i); })
     : [];

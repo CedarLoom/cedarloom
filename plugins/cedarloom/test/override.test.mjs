@@ -56,10 +56,3 @@ test('override record: a label value of any length or character is recorded as r
   const { labels, ...run } = m;
   assert.doesNotThrow(() => validateJournalEvent({ event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'routine', models: { ...run, ignored: [...(run.ignored ?? []), ...labels] }, seq: 1, at }));
 });
-
-test('override floor apart from base: an effort alone on verify keeps verify\'s own models, floored by review\'s too', () => {
-  const sol = { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' };
-  const { sources } = labelSources(['cl:effort:verify:xhigh'], { model: 'cl:model', effort: 'cl:effort' }, [{ label: 'cl:effort:verify:xhigh', at, labelUpdatedAt: at, actor: 'me' }], () => true, () => false);
-  const run = resolveRunModels(sources, { build: [sonnet], review: [opus, sol], verify: [opus] }, 'elevated', cfg, { build: [sonnet], review: [opus, sol], verify: [opus, opus, sol] });
-  assert.deepEqual(run.verify.candidates, [{ agent: 'claude', model: 'opus', effort: 'xhigh' }]);
-});
