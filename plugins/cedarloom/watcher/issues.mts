@@ -15,14 +15,15 @@ import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
+import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
 import { addLabel, ALERTS, askOf, branchKey, type Build, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, capabilitiesOf, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
-import { headOf, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
+import { headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
-import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, CANCELLED, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
+import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
 
 // Whether a start of template's flow run at risk goes ahead ({ plain: '' }), else why it takes a build worker instead: a run's steps
 // start in worktrees the watcher makes, which a session provider without the worktree capability cannot take. Any candidate a step may
@@ -399,6 +400,34 @@ export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>, repos: [s
     const slot = branchKey(r.repo, r.branch);
     poll.running.add(slot);
     poll.runFiles.set(slot, runFilesOf(r));
+  }
+}
+// Releases each claim of an open issue of repo (its own tracker) that outlived its worker (staleClaim): no job of jobs.json, flow run or take
+// holds it, and neither its label nor a `cedarloom claim` heartbeat is sessionHours old. The label goes first, so a failed call posts
+// nothing twice and the next poll tries again. Takes or flow runs unreadable this poll release nothing, and an issue whose label time is
+// unread is kept. An issue that fails is logged and the rest go on.
+// shortcut: the newest 100 claimed issues only; page through gh api once a repository keeps more.
+export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
+  // Only GitHub reports who a comment's author is, which a claim comment needs.
+  if (cfg.providers.issues !== 'github' || poll.takes.partial) return;
+  const flows = listRuns({ only: isFlowRun });
+  if (flows.unreadable.length) return;
+  const open = openFlowRuns(flows.runs);
+  const names = labelsOf(repo);
+  const tracker = trackerOf(repo);
+  const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && homeOf(j).toLowerCase() === repo.toLowerCase())
+    || open.some((r) => r.issue === n && issueHome(r).toLowerCase() === repo.toLowerCase())
+    || Object.hasOwn(poll.takes.claims, key(repo, n));
+  for (const { number: n } of tracker.list(repo, { state: 'open', label: names.session, limit: 100 })) {
+    if (tracked(n)) continue;
+    try {
+      const labelled = labelTimes(repo, n)('labeled', names.session);
+      const beat = labelled === null ? null : claimOf(tracker.comments(repo, n, false), labelled)?.at ?? null;
+      if (!staleClaim({ tracked: false, labelled, beat, hours: cfg.sessionHours, now: Date.now() })) continue;
+      dropLabel(repo, n, names.session);
+      tracker.comment(repo, n, staleComment(cfg.sessionHours, names.session, `${repo}#${n}`));
+      log(`${repo}#${n}: ${names.session} removed, no worker or flow run on it and no heartbeat for ${cfg.sessionHours} hours`);
+    } catch (e) { log(`${repo}#${n}: claim not released: ${message(e)}`, 'warn'); }
   }
 }
 // The issues of repo, a repository or an outside tracker, a build worker of jobs.json or an open flow run holds, also one whose claim was

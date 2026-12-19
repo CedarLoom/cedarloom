@@ -28,7 +28,7 @@ import { alertsOf, isFlowRun, issueHome, mergeHead, openFlowRuns, pickTemplate, 
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
-import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, type BotThread, type Event } from './tasks.mts';
+import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
 import { ALERTS, branchKey, homeOf, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
@@ -37,7 +37,7 @@ import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolv
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, headChecks, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, flowEnded, pollIssues, pollShape, runOrBuild } from './issues.mts';
+import { factsOf, flowEnded, pollIssues, pollShape, releaseStaleClaims, runOrBuild } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
@@ -305,6 +305,21 @@ function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll
   const ancestor = (commit: string) => { try { git('merge-base', '--is-ancestor', commit, head); return true; } catch { return false; } };
   return { standing: !found.valid && found.recheck && !ancestor(found.recheck.since) ? { ...found, recheck: null } : found, fixRounds: gate.fixRounds };
 }
+// The round gate's shadow of follow-up f on pr (tasks.mts roundGate): logs whether each of its review bot threads would start or skip it,
+// and gives the counts its job records. It runs once the worker runs and its count comment is posted, so its reads change no start; a
+// push it cannot read is logged and records none.
+function shadowGate(repo: string, pr: Pr, f: Extract<Decision, { action: 'follow-up' }>): RoundGate | undefined {
+  if (!('pushed' in f) || f.pushed === undefined || !f.threads?.length) return undefined;
+  try {
+    const judged = roundGate(f.threads, comparedSince(repo, f.pushed, pr.headRefOid));
+    for (const { thread, start } of judged) log(`${repo}#${pr.number}: round gate shadow, follow-up ${f.n}: ${start ? 'would-start' : 'would-skip'} ${thread.url}`);
+    const wouldSkip = judged.filter((j) => !j.start).length;
+    return { wouldStart: judged.length - wouldSkip, wouldSkip };
+  } catch (e) {
+    log(`${repo}#${pr.number}: round gate shadow not read: ${message(e)}`, 'warn');
+    return undefined;
+  }
+}
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts;
 // d.redCi: the followUp.redCi steps, which run where checks failed (start-points.mts); d.reviewAfter: the class the review follow-up
 // reviews the pull request at once green (reviewAfterOf), null where none does.
@@ -329,6 +344,11 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   if (red) recordRedCi(job.job, kindOf(job), red.outputs, warn);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }
+  const gate = shadowGate(repo, pr, d);
+  if (gate) {
+    job.roundGate = gate;
+    writeJobs(poll.jobs);
+  }
 }
 // The providers a regenerate job runs under: it always runs through plain, which places its worktree as theirs.
 const REGENERATING = ['plain', 'terminal'];
@@ -1183,6 +1203,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   else if (labelled || queued.length) {
     try { pollIssues(repo, clone, base, defaultHead?.oid, prs, cfg, writes, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
   } else if (configRead && !readyOn) poll.readyWaits.delete(repo.toLowerCase());
+  // Issue claims no worker, run or heartbeat holds, with the ready issues' read.
+  if (issuesDue && !paused) try { releaseStaleClaims(repo, cfg, poll); } catch (e) { note(poll, `${repo} issue claims`, message(e), 'error'); }
   // Accepted plans, with the ready issues' read.
   if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
   else if (issuesDue) try { pollPlans(repo, cfg); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
@@ -1252,6 +1274,14 @@ function pollAfterMerge(repo: string, clone: () => string, base: string) {
 }
 // The most files GitHub lists for a comparison; a list that long may be cut.
 const COMPARE_CAP = 300;
+// The files from commit to head of repo, as the repository provider compares them: null where head did not grow from commit (a rebase
+// leaves the comparison running from the fork point, with the base's line numbers), and where it lists COMPARE_CAP files or more, which
+// may lack a file.
+function comparedSince(repo: string, commit: string, head: string): ComparedFile[] | null {
+  if (repositoryOf(repo).compareStatus(repo, commit, head, true) !== 'ahead') return null;
+  const files = repositoryOf(repo).comparedFiles(repo, commit, head);
+  return files && files.length < COMPARE_CAP ? files : null;
+}
 // The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and
 // its label events.
 function closeTask(repo: string, n: number, issue: number | null): Event {
@@ -1264,19 +1294,12 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
       log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`, 'warn');
     }
   }
-  // A merged one's review bot threads, each commit compared once: only one head grew from, since a rebase leaves the comparison running
-  // from the fork point, with the base's line numbers. A comparison of COMPARE_CAP files or more may lack the thread's file: unread too.
-  // Unread (logged), the event has none.
+  // A merged one's review bot threads, each commit compared once (comparedSince). Unread (logged), the event has none.
   let bots: BotThread[] | undefined;
   if (pr.mergedAt) {
     try {
       const compared = new Map<string, ComparedFile[] | null>();
-      const compare = (commit: string) => {
-        if (repositoryOf(repo).compareStatus(repo, commit, pr.headRefOid, true) !== 'ahead') return null;
-        const files = repositoryOf(repo).comparedFiles(repo, commit, pr.headRefOid);
-        return files && files.length < COMPARE_CAP ? files : null;
-      };
-      const files = (commit: string) => (compared.has(commit) ? compared.get(commit)! : compared.set(commit, compare(commit)).get(commit)!);
+      const files = (commit: string) => (compared.has(commit) ? compared.get(commit)! : compared.set(commit, comparedSince(repo, commit, pr.headRefOid)).get(commit)!);
       bots = botThreads(repositoryOf(repo).reviewComments(repo, n, true), pr.headRefOid, files);
     } catch (e) { log(`${repo}#${n}: review bot threads not read: ${message(e)}`, 'warn'); }
   }
