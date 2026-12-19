@@ -143,12 +143,22 @@ const ActionAsk = ({
 const runsAtOnce = (action: Action): boolean =>
   action.granted === true && action.input === undefined && action.timeout === undefined;
 
-// A granted action's answer, above the page so a toolbar or card keeps its height: `Ran <action>` and its output, or only
-// its refusal, until closed.
+// The one column the answers of granted actions stack in, made on first use.
+const ranStack = (): HTMLElement => {
+  const found = document.querySelector<HTMLElement>('.extension-ran-stack');
+  if (found) return found;
+  const made = document.createElement('div');
+  made.className = 'extension-ran-stack';
+  document.body.append(made);
+  return made;
+};
+
+// A granted action's answer, above the page so a toolbar or card keeps its height: `Ran <action>` and its output, or its
+// refusal without that title, until closed. The answers of several actions stack in one place (ranStack), newest at the bottom.
 const RanToast = ({ action, sent, onClose }: { action: string; sent: Sent; onClose: () => void }): ReactNode =>
   sent !== null &&
   sent !== 'sending' && (
-    <Portal>
+    <Portal target={ranStack()}>
       <div className="extension-ran">
         <Notification
           role="status"

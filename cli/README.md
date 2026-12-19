@@ -614,11 +614,11 @@ Validates the JSON text `<value>` against the JSON Schema of `<key>` in the inst
 
 - Refuses undeclared keys, invalid JSON, values that fail the setting's schema, or settings whose schema marks them secret (`writeOnly`, `secret`, `x-secret`, or `format: "password"`), writing nothing.
 
-### `cedarloom ext grant <id> <action>`
+### `cedarloom ext grant <id> <action> [--commit <sha>]`
 
 Lets the app run an action of an approved extension on a click, without its confirmation, and records that in `$XDG_STATE_HOME/cedarloom/extensions/grants.json` (mode `0600`) with the approved commit. The app's confirmation has the same choice as **Do not ask again for this action**.
 
-- The grant holds for that commit only: an `ext update` to another commit drops it, and the app asks again.
+- The grant holds for that commit only: an `ext update` to another commit drops it, and the app asks again. With `--commit <sha>`, the grant is refused unless the extension is installed at that commit; the app passes the commit its list showed.
 - Refuses an extension that is not approved, an action it does not declare, and an action with `input` or `timeout`, which the app asks before each run.
 - Refused by the guard in agent sessions, as `ext approve` is. `ext list` names the granted actions, and Plugins, Installed in the app lists them with Revoke.
 
@@ -626,12 +626,13 @@ Lets the app run an action of an approved extension on a click, without its conf
 
 Removes the grant of an action from `grants.json`, so the app asks before each run of it again; exits 1 when it has none. `ext remove` drops every grant of the extension.
 
-### `cedarloom ext run <id> <command> [--row <json>] [--input <json>] [--json]`
+### `cedarloom ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]`
 
 Runs a command or action declared in the approved extension's `cedarloom-extension.json` as a child process without a shell, verifies its stdout is JSON matching the entry's `output` schema, and prints the validated JSON.
 
 - When an action declares an `input` JSON Schema, `--input <json>` is required and validated against `input` before any code runs; valid input is passed as one JSON text argument after the action's `argv`. Passing `--input` to a command or an action without `input` is refused before any code runs.
 - When an action declares a `row` (the key column of its table view, or `"id"` on `accounts.row`), `--row <json>`, the row's key as a JSON string or finite number, is required, and the action gets one JSON text argument after its `argv` instead of the bare input: `{"row": <key>}`, plus `"input"` when it declares one. Passing `--row` to a command or an action without `row` is refused before any code runs.
+- With `--commit <sha>`, refuses an extension installed at another commit before any code runs; the app passes the commit its list showed.
 - Refuses unapproved extensions, mismatched `approvedCommit`, modified or untracked store folders, tampered manifests, or symlinked executables before running any code.
 - Passes only an allowlist of environment variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`, plus `GIT_TERMINAL_PROMPT=0`); no GitHub, agent or provider tokens are forwarded.
 - Passes the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}` when unset) as JSON on stdin.

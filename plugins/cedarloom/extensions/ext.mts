@@ -1,4 +1,4 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> | revoke <id> <action> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
@@ -26,7 +26,7 @@ import { forgetViews, hasKeptViews, viewData } from './views.mts';
 import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> | revoke <id> <action> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> [--commit <sha>] | revoke <id> <action> | run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
@@ -933,18 +933,29 @@ function realStoreOf(rt: Runtime, id: string): string {
   return realStore;
 }
 
-function parseGrantArgs(verb: 'grant' | 'revoke', args: string[]): { id: string; action: string } {
-  if (args.length !== 2) usage(`ext ${verb} <id> <action>`);
-  const [id, action] = args as [string, string];
+// The full commit a --commit option names.
+function commitArg(value: string | undefined, usageText: string): string {
+  if (value === undefined || !FULL_SHA.test(value)) usage(usageText);
+  return value;
+}
+
+function parseGrantArgs(verb: 'grant' | 'revoke', args: string[]): { id: string; action: string; commit?: string } {
+  const usageText = verb === 'grant' ? 'ext grant <id> <action> [--commit <sha>]' : 'ext revoke <id> <action>';
+  const flag = verb === 'grant' ? args.indexOf('--commit') : -1;
+  const commit = flag < 0 ? undefined : commitArg(args[flag + 1], usageText);
+  const rest = flag < 0 ? args : args.filter((_, k) => k !== flag && k !== flag + 1);
+  if (rest.length !== 2) usage(usageText);
+  const [id, action] = rest as [string, string];
   if (!ID.test(id)) usage(`ext ${verb}: invalid extension id: ${escaped(id)}`);
   if (!NAME.test(action)) usage(`ext ${verb}: invalid action name: ${escaped(action)}`);
-  return { id, action };
+  return { id, action, ...(commit === undefined ? {} : { commit }) };
 }
 
 // grant <id> <action>: the app runs that action of the approved commit without asking. An action with an input or a timeout
-// is refused: the app asks for its value, or follows its run, in the confirmation each time.
+// is refused: the app asks for its value, or follows its run, in the confirmation each time. With --commit, an extension at another
+// commit than the caller read is refused, so a decision on one commit grants nothing at the next.
 function grantAction(args: string[], rt: Runtime): void {
-  const { id, action } = parseGrantArgs('grant', args);
+  const { id, action, commit: expected } = parseGrantArgs('grant', args);
   const realStore = realStoreOf(rt, id);
   const granted = withLock(storeLock(realStore), () => {
     const records = readRecords(realStore);
@@ -954,6 +965,7 @@ function grantAction(args: string[], rt: Runtime): void {
     if (own(rec, 'approved') !== true || typeof commit !== 'string' || !FULL_SHA.test(commit) || own(rec, 'approvedCommit') !== commit) {
       fail(`${id} is not approved; run cedarloom ext approve ${id} first`);
     }
+    if (expected !== undefined && expected !== commit) fail(`${id} is at commit ${commit}, not ${expected}`);
     const manifest = own(rec, 'manifest');
     const actions = isObject(manifest) ? own(manifest, 'actions') : undefined;
     const entry = Array.isArray(actions) ? actions.find((a) => isObject(a) && own(a, 'name') === action) : undefined;
@@ -985,18 +997,20 @@ function revokeAction(args: string[], rt: Runtime): void {
   rt.stdout(`Revoked ${id} ${action}: the app asks before each run again.\n`);
 }
 
-const RUN_USAGE = 'ext run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin)';
+const RUN_USAGE = 'ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin)';
 
-async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promise<{ id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number; point?: string }> {
+async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promise<{ id: string; command: string; hasInput: boolean; input?: unknown; row?: string | number; point?: string; commit?: string }> {
   let id: string | undefined;
   let command: string | undefined;
   let json = false;
   let rawInput: string | undefined;
   let rawRow: string | undefined;
   let point: string | undefined;
+  let commit: string | undefined;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === '--json' && !json) json = true;
+    else if (arg === '--commit' && commit === undefined) commit = commitArg(args[++i], RUN_USAGE);
     else if (arg === '--row' && rawRow === undefined) {
       const value = args[i + 1];
       if (value === undefined) usage(RUN_USAGE);
@@ -1033,7 +1047,7 @@ async function parseRunArgs(args: string[], stdin: NodeJS.ReadableStream): Promi
       fail(`ext run: ${source} must not contain non-finite numbers`);
     }
   }
-  return { id, command, hasInput: rawInput !== undefined, input, ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }), ...(point === undefined ? {} : { point }) };
+  return { id, command, hasInput: rawInput !== undefined, input, ...(rawRow === undefined ? {} : { row: parseRow(rawRow) }), ...(point === undefined ? {} : { point }), ...(commit === undefined ? {} : { commit }) };
 }
 
 // A row key: the JSON text of one table cell that keys a row, a string or a finite number.
@@ -1049,7 +1063,7 @@ function parseRow(raw: string): string | number {
 }
 
 async function runExtension(args: string[], rt: Runtime): Promise<void> {
-  const { id, command, hasInput, input, row, point } = await parseRunArgs(args, rt.stdin);
+  const { id, command, hasInput, input, row, point, commit } = await parseRunArgs(args, rt.stdin);
   let result: unknown;
   // A long-running action prints each line as it comes, its output last; one that declares reply reads stdin from its start.
   let lines = false;
@@ -1059,6 +1073,7 @@ async function runExtension(args: string[], rt: Runtime): Promise<void> {
       env: rt.env,
       ...(hasInput ? { hasInput: true, input } : {}),
       ...(row === undefined ? {} : { row }),
+      ...(commit === undefined ? {} : { commit }),
       ...(point === undefined ? {} : { point }),
       // A check gets its point's timeout (core/flow.mts POINTS); point-step.mts waits longer, so this one kills the check's group.
       ...(rt.timeoutMs !== undefined ? { timeoutMs: rt.timeoutMs } : point !== undefined && Object.hasOwn(POINTS, point) ? { timeoutMs: POINTS[point as PointName].timeout * 1000 } : {}),

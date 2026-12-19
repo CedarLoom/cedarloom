@@ -162,9 +162,10 @@ export const USAGE = `usage: cedarloom <command>
                                    (--yes only for an exact catalog match; unlisted or different commits require typing the id or --confirm <id>)
   ext update <id> [--commit <sha>] fetch a new commit for an installed extension, check its manifest and reset approval when changed
   ext set <id> <key> <value>       validate a JSON setting value against an installed extension's settings schema and store it in the user-scope store
-  ext grant <id> <action>          let the app run an action of an approved extension without asking, until the extension changes
+  ext grant <id> <action> [--commit <sha>]
+                                   let the app run an action of an approved extension without asking, until the extension changes
   ext revoke <id> <action>         have the app ask before each run of that action again
-  ext run <id> <command> [--row <json>] [--input <json>] [--json]
+  ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]
                                    run a declared command or action of an approved extension from its approved commit, with a scrubbed environment, timeout, output cap and JSON Schema check (not a sandbox)
   ext view <id> <view> [--json]    print a view's data as ext run prints it: the watcher's last refresh of a view with refresh
                                    while younger than twice its interval, else its command's output now
@@ -714,21 +715,26 @@ function ext(args: string[]): Command {
     return { name: 'ext', args };
   }
   if (sub === 'run') {
-    let id = false, command = false, json = false, input = false, row = false;
+    let id = false, command = false, json = false, input = false, row = false, commit = false;
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i] ?? '';
       if (arg === '--json' && !json) json = true;
       else if (arg === '--input' && !input && rest[i + 1] !== undefined) { input = true; i++; }
       else if (arg === '--row' && !row && rest[i + 1] !== undefined) { row = true; i++; }
+      else if (arg === '--commit' && !commit && rest[i + 1] !== undefined) { commit = true; i++; }
       else if (!id && arg && !arg.startsWith('-')) id = true;
       else if (!command && arg && !arg.startsWith('-')) command = true;
-      else throw new Usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
+      else throw new Usage('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]');
     }
-    if (!id || !command) throw new Usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
+    if (!id || !command) throw new Usage('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]');
     return { name: 'ext', args };
   }
   if (sub === 'grant' || sub === 'revoke') {
-    if (rest.length !== 2 || rest.some((arg) => !arg || arg.startsWith('-'))) throw new Usage(`ext ${sub} <id> <action>`);
+    // grant takes --commit <sha> beside its two names.
+    const flag = sub === 'grant' ? rest.indexOf('--commit') : -1;
+    const names = flag < 0 ? rest : rest.filter((_, k) => k !== flag && k !== flag + 1);
+    const given = flag < 0 || (rest[flag + 1] !== undefined && !rest[flag + 1]!.startsWith('-'));
+    if (!given || names.length !== 2 || names.some((arg) => !arg || arg.startsWith('-'))) throw new Usage(sub === 'grant' ? 'ext grant <id> <action> [--commit <sha>]' : 'ext revoke <id> <action>');
     return { name: 'ext', args };
   }
   if (sub === 'view') {
@@ -740,7 +746,7 @@ function ext(args: string[]): Command {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action>, ext revoke <id> <action>, ext run <id> <command> [--row <json>] [--input <json>] [--json], ext view <id> <view> [--json] or ext remove <id>');
+  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json], ext view <id> <view> [--json] or ext remove <id>');
 }
 // backlog's arguments: fetch <owner/repo> [--state open|closed|all] [--trusted-only], apply --plan <file> [--apply], propose <file> [--dry-run].
 function backlogArgs(args: string[]): Command {

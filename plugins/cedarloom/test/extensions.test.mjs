@@ -759,6 +759,16 @@ test('ext grant lets the app run an action without asking until the extension ch
   assert.deepEqual(await granted(), { refresh: false, rename: false });
   assert.equal((await invokeExt(['revoke', 'sample-ext', 'refresh'], { env })).status, 1);
 
+  // A decision made at another commit than the installed one grants nothing, and a run at another commit does not start.
+  const other = 'b'.repeat(40);
+  assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh', '--commit', other], { env })).status, 1);
+  assert.deepEqual(await granted(), { refresh: false, rename: false });
+  const mismatched = await invokeExt(['run', 'sample-ext', 'refresh', '--commit', other, '--json'], { env });
+  assert.equal(mismatched.status, 1);
+  assert.match(mismatched.stderr, /is at commit/);
+  assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh', '--commit', v1], { env })).status, 0);
+  assert.equal((await invokeExt(['revoke', 'sample-ext', 'refresh'], { env })).status, 0);
+
   // A grant of another commit, as a record changed under it, counts as none.
   assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 0);
   writeFileSync(join(store, 'grants.json'), JSON.stringify({ 'sample-ext': { refresh: 'a'.repeat(40) } }));

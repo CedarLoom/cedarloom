@@ -1331,25 +1331,25 @@ export const extensionView = async (exec: Exec, path: ExtensionViewPath): Promis
 
 // Whether the owner consented to a run: confirmed in its body, or, for a call without an input, granted for the approved commit
 // (`ext list` says which); an input and a run the page follows ask each time. With `remember`, the confirmed action is granted
-// first (`ext grant`, which refuses an action with an input or a timeout).
+// first (`ext grant`, which refuses an action with an input or a timeout), at the commit the list showed.
 const consented = async (
   exec: Exec,
   { id, action }: ExtensionActionPath,
   { confirm, remember, input }: ExtensionActionRun,
-  { granted, timeout }: { granted?: boolean | undefined; timeout?: number | undefined },
+  { granted, timeout, commit }: { granted?: boolean | undefined; timeout?: number | undefined; commit: string },
 ): Promise<Opened<null>> => {
   if (confirm !== true)
     return remember !== true && timeout === undefined && input === undefined && granted === true
       ? { ok: true, value: null }
       : { ok: false, refusal: { code: 'extension.action-unconfirmed', params: { id, action } } };
   if (remember !== true) return { ok: true, value: null };
-  const done = await printed(exec, 'cedarloom', ['ext', 'grant', id, action]);
+  const done = await printed(exec, 'cedarloom', ['ext', 'grant', id, action, '--commit', commit]);
   return done.ok ? { ok: true, value: null } : done;
 };
 
-// The `ext run` arguments of an action of an approved extension the owner consented to run (`consented`), with its row key
-// and input as JSON arguments; refused where the action is unknown, its extension unapproved, or it runs the other way
-// (`long`: as a run).
+// The `ext run` arguments of an action of an approved extension the owner consented to run (`consented`), with the commit the
+// list showed (`ext run` refuses the extension at another) and its row key and input as JSON arguments; refused where the
+// action is unknown, its extension unapproved, or it runs the other way (`long`: as a run).
 const confirmedAction = async (
   exec: Exec,
   { id, action }: ExtensionActionPath,
@@ -1362,7 +1362,15 @@ const confirmedAction = async (
   const list = await extensionList(exec);
   if (!list.ok) return list;
   const unknown: Refusal = { code: 'extension.action-unknown', params: { id, action } };
-  const declared = approvedEntry(list.value, id, ({ actions }) => actions.find(({ name }) => name === action), unknown);
+  const declared = approvedEntry(
+    list.value,
+    id,
+    ({ actions, commit }) => {
+      const found = actions.find(({ name }) => name === action);
+      return found && commit !== undefined ? { ...found, commit } : undefined;
+    },
+    unknown,
+  );
   if (!declared.ok) return declared;
   if ((declared.value.timeout !== undefined) !== long)
     return {
@@ -1370,7 +1378,7 @@ const confirmedAction = async (
       refusal: { code: long ? 'extension.action-short' : 'extension.action-long', params: { id, action } },
     };
   const consent = await consented(exec, { id, action }, body, declared.value);
-  return consent.ok ? { ok: true, value: [id, action, ...rowAndInput(row, input)] } : consent;
+  return consent.ok ? { ok: true, value: [id, action, '--commit', declared.value.commit, ...rowAndInput(row, input)] } : consent;
 };
 
 // The row key and the input of an action as `ext run` takes them, each a JSON argument.
