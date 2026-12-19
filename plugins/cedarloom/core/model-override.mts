@@ -90,7 +90,8 @@ const shownIgnored = ({ what, why }: { what: string; why: string }) => ({ what: 
 // label was not changed after it, as a rename to it would; any other is ignored with why. Of the labels that count, one that does not
 // parse is ignored, and so are both of two that set the same field of the same scope (picksOf).
 export function labelSources(labels: string[], prefixes: { model: string; effort: string }, added: { label: string; at: string; labelUpdatedAt: string; actor: string | null }[], trusted: (login: string) => boolean, ran: (at: string) => boolean): { sources: Source[]; ignored: { what: string; why: string }[] } {
-  const kindOf = (name: string): 'model' | 'effort' | null => (['model', 'effort'] as const).find((k) => name.toLowerCase().startsWith(`${prefixes[k].toLowerCase()}:`)) ?? null;
+  // The longer prefix wins where one names the other's start (cl and cl:effort).
+  const kindOf = (name: string): 'model' | 'effort' | null => (['model', 'effort'] as const).filter((k) => name.toLowerCase().startsWith(`${prefixes[k].toLowerCase()}:`)).sort((a, b) => prefixes[b].length - prefixes[a].length)[0] ?? null;
   const ignored: { what: string; why: string }[] = [];
   const counted: { kind: 'model' | 'effort'; value: string; what: string; by: string }[] = [];
   for (const name of labels) {
@@ -145,7 +146,8 @@ function resolvePick(pick: Pick, base: Model[], { agents, grades }: { agents: Ag
     found = found.map((c) => (c.effort !== undefined || !takesEffort(c.agent) ? c : { ...c, effort: base.find((b) => b.agent === c.agent)?.effort ?? (c.agent === 'claude' ? 'high' : 'medium') }));
   } else if (pick.agent !== undefined) {
     const there = base.filter((c) => c.agent === pick.agent);
-    const level = GRADE_ORDER[Math.max(1, ...base.map((c) => gradeIndex(grades, c)))] as Grade;
+    const known = Math.max(-1, ...base.map((c) => gradeIndex(grades, c)));
+    const level = GRADE_ORDER[known < 0 ? 1 : known] as Grade;
     found = there.length ? there : rowsOf(grades, pick.agent, level);
   } else found = base;
   if (!found.length) return `${[pick.agent, pick.grade].filter(Boolean).join(' ')} names no candidate in the grade table`;
@@ -176,6 +178,26 @@ function belowFloor(candidates: Model[], base: Model[], grades: Table): string |
 }
 // Whether a step's override may not go below its class: review and verify always, every step of critical work.
 const floored = (step: OverrideStep, risk: Risk) => risk === 'critical' || step !== 'build';
+
+// The class models of each step role at risk, which floor an override and are the base of an agent or effort alone: review's are its
+// reviewers' that run a worker, else build's (command reviewers only); verify's floor also counts review's, as a recheck merge step
+// runs on them.
+type Reviewer = { candidates: Model[] } | { command: unknown };
+export function classModels(models: { build: { candidates: Model[] }; review: Reviewer[]; levels?: { build: Record<Risk, { candidates: Model[] }>; review: Record<Risk, Reviewer[]>; verify: Record<Risk, { candidates: Model[] }> } | undefined }, risk: Risk): { bases: Record<OverrideStep, Model[]>; floors: Record<OverrideStep, Model[]> } {
+  const { levels } = models;
+  const build = levels?.build[risk].candidates ?? models.build.candidates;
+  const reviewers = (levels?.review[risk] ?? models.review).flatMap((r) => ('command' in r ? [] : r.candidates));
+  const review = reviewers.length ? reviewers : build;
+  const verify = levels?.verify[risk].candidates ?? [];
+  return { bases: { build, review, verify }, floors: { build, review, verify: [...verify, ...review] } };
+}
+
+// Why a step's stored override runs below its floor at risk, or null: the run's risk can rise after the override was resolved.
+export function overrideBelow(step: OverrideStep, candidates: Model[], floors: Record<OverrideStep, Model[]>, risk: Risk, grades: Table): string | null {
+  const floor = floors[step];
+  const below = floored(step, risk) && floor.length ? belowFloor(candidates, floor, grades) : null;
+  return below === null ? null : `${below}, the floor of ${step} at ${risk}`;
+}
 
 // What a pick sets: its target (agent, model or grade, as one) and its effort.
 const targetPart = ({ agent, model, grade }: Pick): Pick => ({ ...(agent === undefined ? {} : { agent }), ...(model === undefined ? {} : { model }), ...(grade === undefined ? {} : { grade }) });
