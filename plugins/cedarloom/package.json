@@ -7,6 +7,6 @@
     ".": "./hooks/opencode.mts"
   },
   "dependencies": {
-    "@cedarloom/skills": "0.6.1"
+    "@cedarloom/skills": "0.7.0"
   }
 }
