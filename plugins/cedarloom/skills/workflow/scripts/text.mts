@@ -163,7 +163,8 @@ export const check = (text: string, template = '', issue?: string, repoLinks: Pi
 // A body embeds no image from an outside host (core/images.mts): make it a link, or attach the image to the forge.
 const imageProblems = (text: string) => ownImages(text).found.map((embed) => `an image embed from an outside host: ${embed} (make it a link)`);
 
-const outsideCode = (body: string) => body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ');
+// The body without fenced code and HTML comments, such as the agent marker of a filed issue: neither is read as spec text.
+const outsideCode = (body: string) => uncommented(body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' '));
 
 // The items of a text's Done when part (a label or a heading), outside code and HTML comments: an issue's done items or a pull request's done rows.
 export const doneItems = (body: string): string[] => {
@@ -223,8 +224,7 @@ export const startsAfter = (body: string) => {
 };
 
 // The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S, M or L,
-// at most the goal kind's words, 1 to 6 done items (1 to 8 for size L) each with its check, no line left as an open question, no HTML comment left outside
-// code, and each Starts after line with items on it, each a UTC time or a pull request.
+// at most the goal kind's words, 1 to 6 done items (1 to 8 for size L) each with its check, no line left as an open question, and each Starts after line with items on it, each a UTC time or a pull request.
 export const ready = (body: string): string[] => {
   const problems: string[] = [];
   const text = body.replace(/\r\n?/g, '\n');
@@ -245,7 +245,6 @@ export const ready = (body: string): string[] => {
     if (/^\s*(\||#{1,6}(\s|$))/.test(line)) continue;
     if (/\?[\s*_]*$/.test(prose(line))) problems.push(`open question (decide it before ready): ${shown(brief(line.trim()))}`);
   }
-  if (code.replace(/`[^`\n]*`/g, ' ').includes('<!--')) problems.push('an HTML comment (<!--) left outside code: fill or delete the template guidance');
   return problems;
 };
 

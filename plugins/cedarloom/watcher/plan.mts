@@ -191,7 +191,7 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
 }
 
 // The issue an accepted item becomes: its body, the plan it came from and, for a removal, the consent it still needs. No agent line:
-// the owner accepted it, so it counts as the owner's text, and the ready check refuses an HTML comment.
+// the owner accepted it, so it counts as the owner's text.
 const issueBody = (repo: string, plan: number, i: Stored, removalOk: string) => [
   i.body,
   '',

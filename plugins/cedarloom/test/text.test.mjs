@@ -287,9 +287,11 @@ test('ready size: Size XL, 201 words and seven done items (nine for L) exit 1; S
   assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(168)}\n`)), 0);
 });
 
-test('ready refuses an item without a check, a left-over HTML comment and an open question', () => {
+test('ready refuses an item without a check and an open question, and reads an HTML comment, such as the agent marker, as no text', () => {
   assert.equal(readyExit(spec(['The tests pass.'])), 1);
-  assert.equal(readyExit(spec([item], 'M', '\n<!-- Name what is out of scope. -->\n')), 1);
+  assert.equal(readyExit(spec([item], 'M', '\n<!-- cedarloom: agent -->\n')), 0);
+  assert.equal(readyExit(spec([item], 'M', `\n<!-- ${'word '.repeat(300)}Is it done? -->\n`)), 0);
+  assert.equal(readyExit(spec(['The tests pass.'], 'M', '\n<!-- Done: Check: `true` -->\n')), 1);
   assert.equal(readyExit(spec([item, 'Should the check also lint the title? Check: `true`?'])), 1);
   assert.equal(readyExit(spec([item, 'The check runs. Check: `true`'], 'M', '\nThe comment `<!--` inside code passes.\n')), 0);
 });
