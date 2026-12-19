@@ -3,7 +3,7 @@ import type { Api } from './api.ts';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { Link, useLocation, useRouter } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { text } from './message.ts';
 import { Empty, Listing } from './listing.tsx';
 import { Scoped } from './repo-scope.tsx';
@@ -20,7 +20,8 @@ import {
   Shown,
   useAnswer,
 } from './load.tsx';
-import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
+import { OwnerSections } from './owner-list.tsx';
+import { ownerOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
 import type { ChangesSearch } from './view-search.ts';
 import { Undo } from './undo.tsx';
@@ -130,17 +131,43 @@ export const Change = ({ client, id, clone }: { client: Api; id: string; clone: 
 };
 
 type Watched = Schemas['WatchedRepos']['repos'][number];
+type Read = Answered<Schemas['ChangeList']>;
 
 const COLUMNS = ['repo', 'latest', 'status', 'started', 'changes', 'state'] as const;
 
-// A clone's row: its repository, which opens its changes, its newest change, which opens that change, how many it
-// holds and whether the watcher pauses it; a clone whose read failed says why in place of its newest change.
-const rowOf = (
-  { repo, paused }: Watched,
-  answered: Answered<Schemas['ChangeList']>,
-): readonly [string, ...ReactNode[]] => {
-  const changes = dataOf(answered)?.changes;
-  const [latest] = changes ?? [];
+// A clone's newest change, which opens it, with its action under a subject; a read that failed says why instead.
+const LatestCell = ({ repo, read }: { repo: string; read: Read }): ReactNode => {
+  const latest = dataOf(read)?.changes[0];
+  if (latest === undefined) {
+    return (
+      <Text size="sm" c="dimmed">
+        {failureOf(read)}
+      </Text>
+    );
+  }
+  return (
+    <Stack gap={0}>
+      <Anchor
+        renderRoot={(props) => (
+          <Link to="/changes/$id" params={{ id: latest.id }} search={{ clone: repo }} {...props} />
+        )}
+      >
+        {latest.subject ?? latest.action}
+      </Anchor>
+      {latest.subject !== null && (
+        <Text span size="xs" c="dimmed">
+          {latest.action}
+        </Text>
+      )}
+    </Stack>
+  );
+};
+
+// A clone's row: its repository, which opens its changes, its newest change, how many it holds and whether the watcher
+// pauses it; a cell without a value shows a dash.
+const rowOf = ({ repo, paused }: Watched, read: Read): readonly [string, ...ReactNode[]] => {
+  const changes = dataOf(read)?.changes;
+  const latest = changes?.[0];
   return [
     repo,
     <Anchor
@@ -152,28 +179,7 @@ const rowOf = (
     >
       {repo}
     </Anchor>,
-    changes === undefined ? (
-      <Text key="latest" size="sm" c="dimmed">
-        {failureOf(answered)}
-      </Text>
-    ) : (
-      latest && (
-        <Stack key="latest" gap={0}>
-          <Anchor
-            renderRoot={(props) => (
-              <Link to="/changes/$id" params={{ id: latest.id }} search={{ clone: repo }} {...props} />
-            )}
-          >
-            {latest.subject ?? latest.action}
-          </Anchor>
-          {latest.subject !== null && (
-            <Text span size="xs" c="dimmed">
-              {latest.action}
-            </Text>
-          )}
-        </Stack>
-      )
-    ),
+    latest !== undefined || failureOf(read) !== null ? <LatestCell key="latest" repo={repo} read={read} /> : undefined,
     latest && (
       <StatusBadge kind="change" status={latest.status}>
         {text('ui.change.status', { status: latest.status })}
@@ -188,22 +194,14 @@ const rowOf = (
 };
 
 // Newest change first; clones without one after them, by name.
-const latestOf = (answered: Answered<Schemas['ChangeList']>): string => dataOf(answered)?.changes[0]?.startedAt ?? '';
+const latestOf = (read: Read | undefined): string => dataOf(read ?? null)?.changes[0]?.startedAt ?? '';
 const byLatest =
-  (reads: ReadonlyMap<string, Answered<Schemas['ChangeList']>>) =>
+  (reads: ReadonlyMap<string, Read>) =>
   (a: Watched, b: Watched): number =>
-    latestOf(reads.get(b.repo) ?? null).localeCompare(latestOf(reads.get(a.repo) ?? null)) ||
-    a.repo.localeCompare(b.repo);
+    latestOf(reads.get(b.repo)).localeCompare(latestOf(reads.get(a.repo))) || a.repo.localeCompare(b.repo);
 
-// The clones as one table, or under each organization's header, which folds them away, when there are several.
-const CloneTable = ({
-  clones,
-  reads,
-}: {
-  clones: readonly Watched[];
-  reads: ReadonlyMap<string, Answered<Schemas['ChangeList']>>;
-}): ReactNode => {
-  const { closed, toggle } = useClosedOwners();
+// The clones as one table, or under each organization's header when there are several.
+const CloneTable = ({ clones, reads }: { clones: readonly Watched[]; reads: ReadonlyMap<string, Read> }): ReactNode => {
   const table = (own: readonly Watched[]): ReactNode => (
     <Listing
       columns={COLUMNS}
@@ -212,34 +210,29 @@ const CloneTable = ({
       rows={own.toSorted(byLatest(reads)).map((clone) => rowOf(clone, reads.get(clone.repo) ?? null))}
     />
   );
-  const owners = [...new Set(clones.map(({ repo }) => repo.slice(0, repo.indexOf('/'))))].toSorted();
-  if (owners.length < 2) return table(clones);
-  return owners.map((owner) => {
-    const own = clones.filter(({ repo }) => repo.startsWith(`${owner}/`));
-    const open = !closed.has(owner);
-    return (
-      <section key={owner} aria-label={owner}>
-        <OwnerHeader owner={owner} count={own.length} open={open} onToggle={() => toggle(owner)} />
-        {open && table(own)}
-      </section>
-    );
-  });
+  return new Set(clones.map(({ repo }) => ownerOf(repo))).size < 2 ? (
+    table(clones)
+  ) : (
+    <OwnerSections repos={clones}>{table}</OwnerSections>
+  );
 };
 
 // Each clone's changes, read as its own list reads them, under the same key, so opening one shows them at once.
 const useCloneReads = (
   client: Api,
   clones: readonly Watched[],
-): { reads: ReadonlyMap<string, Answered<Schemas['ChangeList']>>; fetching: boolean; refresh: () => void } => {
+): { reads: ReadonlyMap<string, Read>; fetching: boolean; refresh: () => void } => {
   const queries = useQueries({
     queries: clones.map(({ repo }) => ({
       queryKey: changesKey(repo),
       queryFn: async () => received(await client.GET('/api/changes', { params: { query: { clone: repo } } })),
+      // As useAnswer reads this key: a focus of the window sends no read per clone.
+      refetchOnWindowFocus: false,
     })),
   });
   return {
     reads: new Map(
-      clones.map(({ repo }, index) => {
+      clones.map(({ repo }, index): [string, Read] => {
         const { status, data } = queries[index] ?? {};
         return [repo, status === 'error' ? 'unreachable' : (data ?? null)];
       }),
@@ -251,8 +244,8 @@ const useCloneReads = (
   };
 };
 
-// The watched clones with their newest change, once every clone's read answered, so no row arriving later moves the
-// table; a refresh keeps them in place while it reads.
+// The watched clones with their newest change, shown once every clone's first read answered, so no row arriving later
+// moves the table; after that, a refresh keeps it in place, and a clone new to the list shows dashes until its read.
 const CloneRows = ({
   client,
   clones,
@@ -263,7 +256,10 @@ const CloneRows = ({
   refreshWatched: () => void;
 }): ReactNode => {
   const { reads, fetching, refresh } = useCloneReads(client, clones);
-  if ([...reads.values()].some((answered) => answered === null)) return <Pending reads="repos" />;
+  const [shown, setShown] = useState(false);
+  const answered = [...reads.values()].every((read) => read !== null);
+  if (answered && !shown) setShown(true);
+  if (!answered && !shown) return <Pending reads="repos" />;
   return (
     <Stack align="stretch" w="100%">
       <Group justify="space-between" wrap="nowrap" align="flex-start">
@@ -275,8 +271,9 @@ const CloneRows = ({
           leftSection={<RefreshCw size={14} aria-hidden />}
           loading={fetching}
           onClick={() => {
-            refreshWatched();
             refresh();
+            // The server keeps the watch list up to 5 minutes; max-age=0 reads it anew, and the list then shows that read.
+            void client.GET('/api/watcher/repos', { headers: { 'cache-control': 'max-age=0' } }).then(refreshWatched);
           }}
         >
           {text('ui.changes.refresh')}
