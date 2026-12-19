@@ -174,6 +174,10 @@ export const USAGE = `usage: cedarloom <command>
   bench report [<suite>] [--since <t>]
                                    each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
                                    paired difference of two configurations on the same tasks (--since: m, h, d or a date)
+  bench promote [<suite>] [--json]
+                                   per risk class of the suite's held-out runs: each configuration's solve rate with its 95%
+                                   interval, tokens and minutes per solved task, the cheapest one not significantly worse than the
+                                   best, or the k that would decide it, and the models.build change it suggests; applies nothing
   ext add <git url | catalog id> [--commit <sha>]
                                    fetch one commit of an extension into the user-scope store, check its cedarloom-extension.json
                                    and record it as not approved; nothing from the extension runs
@@ -688,6 +692,11 @@ function bench(args: string[]): Command {
     if (args.length > 2 || args[1]?.startsWith('-')) throw new Usage(`bench screen: not an argument here: ${args[1]}; bench screen [<suite name or file>]`);
     return { name: 'bench', args };
   }
+  if (sub === 'promote') {
+    const rest = args.slice(1).filter((arg) => arg !== '--json');
+    if (rest.length > 1 || rest[0]?.startsWith('-') || args.filter((arg) => arg === '--json').length > 1) throw new Usage(`bench promote: not an argument here: ${rest.find((arg) => arg.startsWith('-')) ?? rest[1]}; bench promote [<suite name or file>] [--json]`);
+    return { name: 'bench', args };
+  }
   if (sub === 'report') {
     let suite = false, since = false;
     for (let i = 1; i < args.length; i++) {
@@ -698,7 +707,7 @@ function bench(args: string[]): Command {
     }
     return { name: 'bench', args };
   }
-  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade <grade>] [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings], bench screen [<suite name or file>], bench clean or bench report [<suite>] [--since <t>]');
+  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade <grade>] [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings], bench screen [<suite name or file>], bench promote [<suite name or file>] [--json], bench clean or bench report [<suite>] [--since <t>]');
   // --task and --config repeat; every other option once.
   const seen = new Set<string>(), repeat = ['--task', '--config'], valued = [...repeat, '--split', '--risk', '--compare', '--grade', '--effort'];
   let suite = false;

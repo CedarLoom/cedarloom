@@ -29,7 +29,7 @@ import { inAreas } from './ready.mts';
 import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
 import { modelMismatch, read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
-import { benchLines, withinMargin } from '../bench/bench.mts';
+import { benchLines, MARGIN, withinMargin } from '../bench/bench.mts';
 import { CAPPED, hasLabel } from './watch.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '../core/journal.mts';
@@ -143,7 +143,7 @@ export function provider(name: string, ...args: string[]) {
 }
 // The host limit for one more start on build's candidates whose agent runs a worker in workerPermissionMode, in the order routed()
 // gives by each agent's urgency, without the agents at their usage limit (limits.json): critical work keeps the first candidate and those
-// the bench shows within CRITICAL_MARGIN of it, the first going first, and a retry the first alone, so without another such candidate
+// the bench shows within MARGIN of it, the first going first, and a retry the first alone, so without another such candidate
 // they wait for that agent's reset. claude keeps Claude's alone, for a scheduled run, whose unattended runs are tested on Claude Code
 // only. candidate is the first one with room, which startWorker starts, and room its usage room in percent (null: unknown). An open machine incident holds every start. While a red default
 // branch's fix goes first (redWaits), nothing but a red fix (fix) starts. A start it holds goes into hostWaits, which stops a leftover
@@ -153,16 +153,13 @@ export function admitted(poll: Poll, role: Role) {
   if (!room.fits) poll.hostWaits.add(room.line);
   return room;
 }
-// How far below the first build candidate's bench solve rate another candidate's may lie, at the low end of the 95% interval of their
-// paired difference, for critical work to start on it.
-const CRITICAL_MARGIN = 0.05;
-// The candidates critical work may start on, of usable: the first, and each other one bench.jsonl shows within CRITICAL_MARGIN of
+// The candidates critical work may start on, of usable: the first, and each other one bench.jsonl shows within MARGIN of
 // it (withinMargin); the first alone where the file cannot be read or judged.
 function criticalCandidates<C extends Candidate>(usable: C[]): C[] {
   if (usable.length < 2) return usable;
   try {
     const runs = benchLines(process.env);
-    return usable.filter((c, i) => i === 0 || withinMargin(runs, c, usable[0]!, CRITICAL_MARGIN));
+    return usable.filter((c, i) => i === 0 || withinMargin(runs, c, usable[0]!, MARGIN));
   } catch (e) {
     log(`bench.jsonl not read or judged, critical work keeps the first build candidate alone: ${message(e)}`, 'warn');
     return usable.slice(0, 1);
@@ -214,7 +211,7 @@ export function hostRoom(poll: Poll, role: Role) {
   const hostedCandidates = nonColabCandidates(build.candidates);
   // An agent that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
   // Per-risk build lists spread across every listed model of that risk level; a flat list keeps critical on the first candidate or
-  // one within CRITICAL_MARGIN of it (withinMargin), and a retry keeps the first alone.
+  // one within MARGIN of it (withinMargin), and a retry keeps the first alone.
   const pool = claude || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? hostedCandidates : withOpen({ ...build, candidates: hostedCandidates }, cfg);
   const usable = pool.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
   const candidates = (retry ? usable.slice(0, 1) : critical && !build.byRisk ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
