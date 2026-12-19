@@ -1248,7 +1248,7 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
         const found = findingsLeft(task.prompt, diff, reviewer, judge);
         if (found !== null) { next.findings = found; next.scored!.findings = scoreKey('findings', task, reviewer, judge); }
       }
-      if (!Object.keys(next.scored!).length) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: its review gave no findings count`); lines.push(line); continue; }
+      if (JSON.stringify(next.scored) === JSON.stringify(r.scored ?? {})) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: its review gave no findings count`); lines.push(line); continue; }
     } catch (e) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: not graded again: ${said(e)}`); lines.push(line); continue; }
     lines.push(JSON.stringify(next));
     changed++;
