@@ -35,6 +35,7 @@ A suite is one JSON object in a file `<name>.json` of a suite folder ([Suites fr
 | `name` | yes | The suite's name, a text that is not empty. |
 | `configurations` | yes | A list of at least one configuration (below), no two of one label. |
 | `tasks` | yes | A list of at least one task (below), no two of one `title`. |
+| `risk` | no | `routine`, `elevated` or `critical`: the risk class of each task that has no `risk:` tag. |
 | `tokenCap` | no | A whole number above 0, 2,000,000 by default: the tokens (input, output and cache writes) past which a run stops unsolved. |
 
 ## Configuration
@@ -65,5 +66,5 @@ A task is one change to build in the repository `bench run` runs in.
 | `startingRepoRefs` | yes | A list of one commit of the repository: each run starts there. |
 | `mergeRef` | no | The commit that solved the task. The task's checks must pass there. |
 | `referencePaths` | no, and only with `mergeRef` | A list of file paths in the repository: relative, with `/` between parts, none empty, `.`, `..` or `.git` in any case, and no `\`. Each is copied from `mergeRef` over a run's clone before its checks, so those files grade it. |
-| `tags` | no | A list of texts. A task tagged `split:heldout` is in the held-out split, any other in `dev`. A task tagged `risk:routine`, `risk:elevated` or `risk:critical` is of that risk class, `routine` without one. |
+| `tags` | no | A list of texts. A task tagged `split:heldout` is in the held-out split, any other in `dev`. A task tagged `risk:routine`, `risk:elevated` or `risk:critical` is of that risk class; without a tag it takes the suite's `risk`, and without that it is `unknown`, which `bench report` shows as its own class. |
 | `repo` | no | The task's `owner/repo`; without it, the `owner/repo` of a `title` `owner/repo#n`. `bench run` refuses a task of another repository than the one it runs in. |
