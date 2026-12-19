@@ -20,7 +20,7 @@ export type TriggerSpec = {
   trigger: TriggerKind;
   at?: string;
   filter?: TriggerFilter;
-  template: string;
+  flow: string;
   step?: string;
   activeHours?: string;
   timezone?: string;
@@ -30,8 +30,8 @@ export type TriggerLayer = 'user' | 'local' | 'project';
 // The provider of each capability, whose supportedEvents (core/registry.mts) say which events it reports.
 export type EventProviders = { issues: string; repository: string };
 
-const FIELDS = ['enabled', 'trigger', 'at', 'filter', 'template', 'step', 'activeHours', 'timezone', 'maxRunsPerWindow'];
-const REQUIRED = ['enabled', 'trigger', 'template'] as const;
+const FIELDS = ['enabled', 'trigger', 'at', 'filter', 'flow', 'step', 'activeHours', 'timezone', 'maxRunsPerWindow'];
+const REQUIRED = ['enabled', 'trigger', 'flow'] as const;
 // A label or branch name: 1 to 255 characters, no control or format character but the zero-width joiner inside a name (emoji such as
 // U+1F468 U+200D U+1F4BB), no space at either end.
 const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
@@ -48,7 +48,7 @@ const unknownKeys = (value: Record<string, unknown>, path: string, allowed: read
 // The errors of each field entry sets, at path; a field it leaves out is no error here.
 function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
   const found = unknownKeys(entry, path, FIELDS);
-  const { enabled, trigger, at, filter, template, step, activeHours, timezone, maxRunsPerWindow } = entry;
+  const { enabled, trigger, at, filter, flow, step, activeHours, timezone, maxRunsPerWindow } = entry;
   if (enabled !== undefined && typeof enabled !== 'boolean') found.push(`${path}.enabled: must be true or false`);
   if (trigger !== undefined && !TRIGGER_KINDS.includes(trigger as TriggerKind)) found.push(`${path}.trigger: must be one of ${TRIGGER_KINDS.join(', ')}`);
   if (at !== undefined && !(typeof at === 'string' && SCHEDULE_AT.test(at))) found.push(`${path}.at: ${SCHEDULE_AT_RULE}`);
@@ -66,7 +66,7 @@ function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
       }
     }
   }
-  if (template !== undefined && !(typeof template === 'string' && TEMPLATE_ID.test(template))) found.push(`${path}.template: must be a flow template id`);
+  if (flow !== undefined && !(typeof flow === 'string' && TEMPLATE_ID.test(flow))) found.push(`${path}.flow: must be a flow id, as builtin/default`);
   if (step !== undefined && !(typeof step === 'string' && STEP_ID.test(step))) found.push(`${path}.step: must be a step id`);
   if (activeHours !== undefined && !(typeof activeHours === 'string' && HOURS.test(activeHours) && activeHours.slice(0, 5) !== activeHours.slice(6))) {
     found.push(`${path}.activeHours: must be a window of time as HH:MM-HH:MM, its start and end different`);
@@ -145,7 +145,7 @@ function within(inner: string, outer: string): boolean {
 function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string): string[] {
   const found: string[] = [];
   if (given.enabled === true) found.push(`${path}.enabled: a project config may only switch a trigger off; switch it on in the user or local config`);
-  for (const key of ['trigger', 'template', 'step', 'timezone'] as const) {
+  for (const key of ['trigger', 'flow', 'step', 'timezone'] as const) {
     if (given[key] !== undefined && given[key] !== prior[key]) found.push(`${path}.${key}: a project config may not change it; set it in the user or local config`);
   }
   if (given.at !== undefined && prior.at === undefined) found.push(`${path}.at: only for a schedule trigger`);
@@ -167,7 +167,7 @@ function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string)
 // The triggers of base with layer's flow.triggers (override) merged in, and the errors of override at path; a trigger with an error
 // keeps its value from base, switched off where the entry switches it off. A later layer changes a trigger field by field and its filter
 // list by list; one that changes its kind drops the fields the new kind does not take. A trigger switched off stays off. A new trigger,
-// from the user or local config only, names enabled, trigger and template.
+// from the user or local config only, names enabled, trigger and flow.
 export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, override: unknown, layer: TriggerLayer, path = 'flow.triggers'): { triggers: Record<string, TriggerSpec>; errors: string[] } {
   // TRIGGER_NAME admits no __proto__; a name such as constructor is looked up as an own key only.
   const triggers: Record<string, TriggerSpec> = { ...base };
@@ -210,17 +210,17 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
   return { triggers, errors };
 }
 
-// The default triggers, the default layer's: the ready label starts flow.defaultTemplate, the shape label builtin/shape. The watcher's
+// The default triggers, the default layer's: the ready label starts flow.default, the shape label builtin/shape. The watcher's
 // labelled-issue read starts them (watcher/issues.mts), which the worker cap and limits pace, so a layer sets only their switch and
-// activeHours; their event, label and template come from labels and flow.defaultTemplate, each set in one place.
+// activeHours; their event, label and flow come from labels and flow.default, each set in one place.
 export const DEFAULT_TRIGGERS = ['ready', 'shape'] as const;
 const DEFAULT_FIELDS = ['enabled', 'activeHours'];
-const BOUND: Record<string, string> = { trigger: 'is issue.labeled', filter: 'comes from labels.ready or labels.shape', template: 'comes from flow.defaultTemplate for ready and is builtin/shape for shape', step: 'is the template\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
+const BOUND: Record<string, string> = { trigger: 'is issue.labeled', filter: 'comes from labels.ready or labels.shape', flow: 'comes from flow.default for ready and is builtin/shape for shape', step: 'is the flow\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
 // Each starts on: resolveConfig switches off the ones no layer switches (defaultsOff), so this layer's on is no off vote under mergeTriggers.
-export function defaultTriggers(labels: { ready: string; shape: string }, template: string): Record<string, TriggerSpec> {
+export function defaultTriggers(labels: { ready: string; shape: string }, flow: string): Record<string, TriggerSpec> {
   return {
-    ready: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.ready] }, template },
-    shape: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.shape] }, template: 'builtin/shape' },
+    ready: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.ready] }, flow },
+    shape: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.shape] }, flow: 'builtin/shape' },
   };
 }
 // The errors of a layer's flow.triggers (override) at path against the default triggers: a field of one besides its switch and
@@ -278,7 +278,7 @@ export const TRIGGERS_SCHEMA = {
           }])),
           description: 'Event filters: only the fields the event declares in the event catalog.',
         },
-        template: { type: 'string', pattern: TEMPLATE_ID.source, description: 'Flow template id to run.' },
+        flow: { type: 'string', pattern: TEMPLATE_ID.source, description: 'The id of the flow to run, as builtin/default.' },
         step: { type: 'string', pattern: STEP_ID.source, description: 'Optional step id to start at.' },
         activeHours: { type: 'string', pattern: HOURS.source, description: 'Time window as HH:MM-HH:MM, in timezone.' },
         timezone: { type: 'string', description: 'IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine\'s local time.' },

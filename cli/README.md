@@ -746,7 +746,7 @@ Writes the bytes of one artifact a run recorded to stdout, found by its ID in th
 
 ### `cedarloom triggers list [--json]`
 
-Prints merged `flow.triggers` entries across the default, user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready` and `shape`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, event support (`supported` and `unsupportedReason`), last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`, and for a schedule trigger its next time (`nextDue`, an ISO 8601 UTC time), worked out by the clock of its `timezone`, else the machine's local time.
+Prints merged `flow.triggers` entries across the default, user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready` and `shape`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, its flow (`flow`, the id, and `flowName`, the flow's display name or `null` when the flow does not load; the text shows the name first, then the id), event support (`supported` and `unsupportedReason`), last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`, and for a schedule trigger its next time (`nextDue`, an ISO 8601 UTC time), worked out by the clock of its `timezone`, else the machine's local time.
 
 ### `cedarloom triggers events [--json]`
 
@@ -770,7 +770,7 @@ Runs a deterministic dry-run check of `<name>` against current repository contex
 
 ### `cedarloom triggers run <name> [--json]`
 
-Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "template", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, a default trigger (the watcher starts those), disabled, outside a git repository clone, unsupported, or held by `ready.before`.
+Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "flow", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, a default trigger (the watcher starts those), disabled, outside a git repository clone, unsupported, or held by `ready.before`.
 
 ## Capability list
 

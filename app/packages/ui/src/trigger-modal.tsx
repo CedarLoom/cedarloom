@@ -145,18 +145,18 @@ const FlowFields = ({
   error,
 }: FieldProps & { flows: readonly Flow[]; steps: readonly string[]; error: string | undefined }): ReactNode => {
   const named = flows.filter((f) => f.name !== undefined);
-  const known = named.some((f) => f.id === draft.template) || draft.template === '';
+  const known = named.some((f) => f.id === draft.flow) || draft.flow === '';
   const data = [
     ...named.map((f) => ({ value: f.id, label: f.name ?? f.id })),
-    ...(known ? [] : [{ value: draft.template, label: draft.template }]),
+    ...(known ? [] : [{ value: draft.flow, label: draft.flow }]),
   ];
   return (
     <Group grow align="flex-start">
       <Select
-        label={text('ui.triggers.field.template')}
+        label={text('ui.triggers.field.flow')}
         data={data}
-        value={draft.template === '' ? null : draft.template}
-        description={draft.template}
+        value={draft.flow === '' ? null : draft.flow}
+        description={draft.flow}
         searchable
         required
         allowDeselect={false}
@@ -170,7 +170,7 @@ const FlowFields = ({
             </Text>
           </Stack>
         )}
-        onChange={(v) => patch({ template: v ?? '', step: '' })}
+        onChange={(v) => patch({ flow: v ?? '', step: '' })}
       />
       <Select
         label={text('ui.triggers.field.step')}
@@ -241,7 +241,7 @@ const DefinitionFields = ({
 }): ReactNode => {
   const { draft, busy } = fields;
   const flows = useFlows(data);
-  const steps = useSteps(data, draft.template);
+  const steps = useSteps(data, draft.flow);
   const clock = events.find((e) => e.name === draft.trigger)?.capability === 'clock';
   return (
     <>

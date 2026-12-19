@@ -1,6 +1,6 @@
 // flow.select (docs/watcher/config.md#flowselect): rules that pick the flow template a run follows, and the step it starts at, by the
 // run's risk class, repository, changed paths and labels. Each layer's rules come before the ones of the layers before it, and the
-// first that matches wins: a project rule, else the user's or local config's, else flow.defaultTemplate. A project rule only tightens:
+// first that matches wins: a project rule, else the user's or local config's, else flow.default. A project rule only tightens:
 // the template it picks may not run looser gates, for any risk class, or more follow-ups than the one the owner's rules or default pick
 // for the same run, and it names no step, so a cloned repository never starts a run past its reviews.
 import { effectiveGateFor, FlowValidationError, GATE_FIELDS, looser, RISKS, STEP_ID, TEMPLATE_ID, type FlowFloor, type FlowTemplate, type Risk } from './flow.mts';
@@ -124,12 +124,12 @@ function matches(when: FlowSelectRule['when'], input: SelectInput): boolean {
 // The template, and step, a run follows. Throws FlowValidationError when the template picked loosens the config's gates, names a step
 // it lacks, or, picked by a project rule, runs looser gates for any risk class, as a run's class can rise after its pick, or more
 // follow-ups than the owner's pick.
-export function selectTemplate(rules: readonly LayeredRule[], defaultTemplate: string, input: SelectInput, floor: SelectFloor): Selected {
+export function selectTemplate(rules: readonly LayeredRule[], defaultFlow: string, input: SelectInput, floor: SelectFloor): Selected {
   const run = { ...input, labels: normalizeLabels(input.labels) };
   const pick = (r: LayeredRule): Selected => ({ template: r.template, ...(r.step !== undefined ? { step: r.step } : {}), layer: r.layer });
   const ownerRule = rules.find((r) => r.layer !== 'project' && matches(r.when, run));
   const projectRule = rules.find((r) => r.layer === 'project' && matches(r.when, run));
-  const owner: Selected = ownerRule ? pick(ownerRule) : { template: defaultTemplate, layer: 'default' };
+  const owner: Selected = ownerRule ? pick(ownerRule) : { template: defaultFlow, layer: 'default' };
   const checked = (s: Selected) => {
     const template = floor.load(s.template);
     if (s.step !== undefined && !template.steps.some((step) => step.id === s.step)) throw new FlowValidationError(`flow.select: template ${s.template} has no step ${s.step}`);

@@ -65,8 +65,18 @@
       "autoinvoke": false
     },
     {
+      "name": "flows",
+      "description": "Creates or changes a flow template, one of its steps, or a flow.select rule that picks the flow a run follows. Use when the user asks for a new flow, a changed step, or for a kind of task to follow another flow.",
+      "autoinvoke": false
+    },
+    {
       "name": "setup",
       "description": "Sets up a repository for agents in Claude Code, Codex, Antigravity and OpenCode as a guided sequence: detects what is missing, asks what to set up and in which scope, then only what the answers open. Use when asked to set up, onboard, update or audit a project's agent setup.",
+      "autoinvoke": false
+    },
+    {
+      "name": "triggers",
+      "description": "Creates, changes, switches, tests and removes a flow trigger, which starts a flow run on an issue, pull request, release, CI or push event or at a time. Use when the user asks for a trigger or for a flow to start on its own.",
       "autoinvoke": false
     },
     {

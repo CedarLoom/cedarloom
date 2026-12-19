@@ -8,7 +8,7 @@ The watcher starts work in two fixed ways: a switch builds issues labelled ready
 
 ## Decision
 
-- `flow.triggers` maps a trigger name (2 to 64 lowercase letters, digits and `-`, from a letter to a letter or digit) to `{ enabled, trigger, at?, filter?, template, step?, activeHours?, timezone?, maxRunsPerWindow? }`. `enabled`, `trigger` and `template` are required. `step` starts one step of the template.
+- `flow.triggers` maps a trigger name (2 to 64 lowercase letters, digits and `-`, from a letter to a letter or digit) to `{ enabled, trigger, at?, filter?, flow, step?, activeHours?, timezone?, maxRunsPerWindow? }`. `enabled`, `trigger` and `flow`, the id of the flow template to run, are required. `step` starts one step of the flow.
 - `trigger` is a closed list, the event catalog of [0020](0020-trigger-event-catalog.md): issue, pull request, release, CI and push events, and `schedule`, each with its filter fields. A later kind, such as `run.ended` for chained runs, joins the catalog. The three this decision began with:
   - `issue.labeled` needs `filter.labels`. It matches an issue that carries one of those labels: when the label is added, and also when the trigger is switched on or the watcher starts, so open issues already labelled are not skipped. Each issue's event key (`dedupKey`) starts it once.
   - `pr.merged` matches a merged pull request, narrowed by `filter.branches` (its base branch) and `filter.labels`.
@@ -21,10 +21,10 @@ The watcher starts work in two fixed ways: a switch builds issues labelled ready
 - The user, local and project configs merge in that order. A layer changes a trigger field by field and its filter list by list.
   - Off wins: a trigger a layer switches off stays off in every later layer. An entry refused for another field still switches its trigger off.
   - A layer that changes a trigger's `trigger` drops the fields the new kind does not take, such as `at` or `filter`.
-  - The project config only narrows. It may switch a trigger off, drop names from a filter list or add a list, narrow `activeHours`, lower `runs` or raise `minutes`, and name a later or rarer `at`, in the order every N hours (a larger N is rarer), daily, weekdays, weekly, every 2 weeks, monthly. It never adds a trigger, switches one on, or changes `trigger`, `template`, `step` or `timezone`.
-- The default layer holds two triggers, both off: `ready` starts the template `flow.select` picks, else `flow.defaultTemplate`, on an issue with the ready label (`labels.ready`), and `shape` starts `builtin/shape` on an issue with the shape label (`labels.shape`, default `cl:shape`). `cedarloom config show` and `cedarloom triggers list` name them with the layer `default`, and the app's Triggers page lists them as built-in.
+  - The project config only narrows. It may switch a trigger off, drop names from a filter list or add a list, narrow `activeHours`, lower `runs` or raise `minutes`, and name a later or rarer `at`, in the order every N hours (a larger N is rarer), daily, weekdays, weekly, every 2 weeks, monthly. It never adds a trigger, switches one on, or changes `trigger`, `flow`, `step` or `timezone`.
+- The default layer holds two triggers, both off: `ready` starts the template `flow.select` picks, else `flow.default`, on an issue with the ready label (`labels.ready`), and `shape` starts `builtin/shape` on an issue with the shape label (`labels.shape`, default `cl:shape`). `cedarloom config show` and `cedarloom triggers list` name them with the layer `default`, and the app's Triggers page lists them as built-in.
   - The default layer's off is no off-wins vote: the user or local config switches one on, and any layer switches it off.
-  - Their event, label and template come from `labels` and `flow.defaultTemplate`, each set in one place, so a renamed label needs no second edit. A layer sets only their `enabled` and `activeHours`.
+  - Their event, label and flow come from `labels` and `flow.default`, each set in one place, so a renamed label needs no second edit. A layer sets only their `enabled` and `activeHours`.
   - The watcher's read of labelled issues starts them, with its trust checks, worker cap and limits, which pace them in place of `maxRunsPerWindow`.
 - The watcher keeps each trigger's cursor, the place its event reading reached, and each started event key in `triggers.json`. The run's `run.started` names its trigger and `dedupKey`, so one event never starts two runs.
 

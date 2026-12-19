@@ -9613,7 +9613,8 @@ export interface components {
         unsupportedReason: string | null;
         cursor: string | null;
         trigger: string;
-        template: string;
+        flow: string;
+        flowName: string | null;
         step: string | null;
         at: string | null;
         filter: {
@@ -9675,7 +9676,7 @@ export interface components {
     TriggerPreviewBodyInput: {
       enabled: boolean;
       trigger: string;
-      template: string;
+      flow: string;
       step?: string;
       at?: string;
       filter?: {
@@ -9713,7 +9714,7 @@ export interface components {
       reasons: string[];
       readyChecks: number;
       trigger: string;
-      template: string;
+      flow: string;
       step: string | null;
       cursor: string | null;
       supported: boolean;
@@ -9724,7 +9725,7 @@ export interface components {
       repo: string;
       started: boolean;
       runId: string;
-      template: string;
+      flow: string;
       step: string | null;
       cursor: string | null;
     };
@@ -9743,7 +9744,7 @@ export interface components {
       | {
           enabled: boolean;
           trigger: string;
-          template: string;
+          flow: string;
           step?: string;
           at?: string;
           filter?: {
@@ -14129,7 +14130,8 @@ export interface components {
         unsupportedReason: string | null;
         cursor: string | null;
         trigger: string;
-        template: string;
+        flow: string;
+        flowName: string | null;
         step: string | null;
         at: string | null;
         filter: {
@@ -14191,7 +14193,7 @@ export interface components {
     TriggerPreviewBody: {
       enabled: boolean;
       trigger: string;
-      template: string;
+      flow: string;
       step?: string;
       at?: string;
       filter?: {
@@ -14229,7 +14231,7 @@ export interface components {
       reasons: string[];
       readyChecks: number;
       trigger: string;
-      template: string;
+      flow: string;
       step: string | null;
       cursor: string | null;
       supported: boolean;
@@ -14240,7 +14242,7 @@ export interface components {
       repo: string;
       started: boolean;
       runId: string;
-      template: string;
+      flow: string;
       step: string | null;
       cursor: string | null;
     };
@@ -14259,7 +14261,7 @@ export interface components {
       | {
           enabled: boolean;
           trigger: string;
-          template: string;
+          flow: string;
           step?: string;
           at?: string;
           filter?: {

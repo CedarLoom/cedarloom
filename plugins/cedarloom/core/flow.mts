@@ -30,10 +30,10 @@ export const RECHECKS = ['never', 'blocking', 'always'] as const;
 export type Gate = { review: number; fixRounds: number; recheck: (typeof RECHECKS)[number]; spec: boolean; securityReview: boolean };
 export const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
-// defaultTemplate: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
+// default: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (core/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
 // new head may move and still get a recheck of the moved files in place of a review (core/verdict.mts freshness).
-export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; defaultTemplate: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec> };
+export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec> };
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,
@@ -44,7 +44,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
-  defaultTemplate: 'builtin/default',
+  default: 'builtin/default',
   select: [],
   triggers: {},
 };
@@ -346,7 +346,7 @@ export class FlowPlanHashMismatchError extends Error {
   }
 }
 
-// The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json), the ones flow.defaultTemplate may name.
+// The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json), the ones flow.default may name.
 export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default', 'builtin/shape', 'builtin/deliver'];
 export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;

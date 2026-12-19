@@ -3426,7 +3426,7 @@ test('cli: capabilities --json prints active plugin version, features, providers
     version: VERSION,
     features: { rules: true, guard: true, away: false, scores: true, judge: false, bench: false, kaizen: true },
     providers: { repository: 'github', issues: 'linear' },
-    skills: ['assistant', 'setup', 'workflow'],
+    skills: ['assistant', 'flows', 'setup', 'triggers', 'workflow'],
     githubHost: 'github.com',
   });
   // The GitHub host follows GH_HOST, in lower case.

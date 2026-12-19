@@ -662,9 +662,9 @@ export const MESSAGE_IDS = [
   'ui.triggers.deleted',
   'ui.triggers.empty',
   'ui.triggers.err.duplicate',
+  'ui.triggers.err.flow',
   'ui.triggers.err.name',
   'ui.triggers.err.project-empty',
-  'ui.triggers.err.template',
   'ui.triggers.err.window',
   'ui.triggers.field.active-hours',
   'ui.triggers.field.assignees',
@@ -677,6 +677,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.event-none',
   'ui.triggers.field.every',
   'ui.triggers.field.filter',
+  'ui.triggers.field.flow',
   'ui.triggers.field.labels',
   'ui.triggers.field.minutes',
   'ui.triggers.field.name',
@@ -692,7 +693,6 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.statuses',
   'ui.triggers.field.step',
   'ui.triggers.field.step-entry',
-  'ui.triggers.field.template',
   'ui.triggers.field.time',
   'ui.triggers.field.timezone',
   'ui.triggers.field.timezone-machine',
@@ -1432,9 +1432,9 @@ export interface MessagePlaceholders {
   'ui.triggers.deleted': 'layer' | 'name';
   'ui.triggers.empty': never;
   'ui.triggers.err.duplicate': 'name';
+  'ui.triggers.err.flow': never;
   'ui.triggers.err.name': never;
   'ui.triggers.err.project-empty': never;
-  'ui.triggers.err.template': never;
   'ui.triggers.err.window': never;
   'ui.triggers.field.active-hours': never;
   'ui.triggers.field.assignees': never;
@@ -1447,6 +1447,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.event-none': never;
   'ui.triggers.field.every': never;
   'ui.triggers.field.filter': never;
+  'ui.triggers.field.flow': never;
   'ui.triggers.field.labels': never;
   'ui.triggers.field.minutes': never;
   'ui.triggers.field.name': never;
@@ -1462,14 +1463,13 @@ export interface MessagePlaceholders {
   'ui.triggers.field.statuses': never;
   'ui.triggers.field.step': never;
   'ui.triggers.field.step-entry': never;
-  'ui.triggers.field.template': never;
   'ui.triggers.field.time': never;
   'ui.triggers.field.timezone': never;
   'ui.triggers.field.timezone-machine': never;
   'ui.triggers.field.weekday': never;
   'ui.triggers.field.window': never;
   'ui.triggers.field.workflows': never;
-  'ui.triggers.filtered': 'template';
+  'ui.triggers.filtered': 'flow';
   'ui.triggers.keep-time': never;
   'ui.triggers.limits': never;
   'ui.triggers.limits-hint': never;
