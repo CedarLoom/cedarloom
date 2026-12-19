@@ -445,7 +445,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   if (again.length) { writeJson(ALERTS, handled); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix job' : 'an owner issue, as alerts.fix is off'}`); }
   // A fix job that ended without a pull request, failed or stopped, holds no alert: alerts.json says whether it gets a new one.
   // An open alert fix's flow run holds its alerts too, also where its start was not recorded in alerts.json.
-  const inJobs = new Set([...poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).flatMap((j) => j.alerts ?? []), ...openFlowRuns().filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).flatMap((r) => alertsOf(r).alerts)]);
+  const inJobs = new Set([...poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).flatMap((j) => j.alerts ?? []), ...openFlowRuns(runsOf(poll)).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).flatMap((r) => alertsOf(r).alerts)]);
   const { fixes, covered, reports } = todo(alerts, (k) => (Object.hasOwn(handled, k) && handled[k]?.retry === undefined) || inJobs.has(k), open, fix);
   for (const { group, pr } of covered) note(poll, `${repo} ${group[0]?.kind} alert #${group[0]?.number}`, `fix skipped: Dependabot's open pull request #${pr} bumps ${group[0]?.fix?.package}`);
   const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; writeJson(ALERTS, handled); };

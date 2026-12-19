@@ -2143,8 +2143,9 @@ function cancelCommand(target: string) {
   const matched = initial.filter((j) => isCancellable(j) && keysOf(j, initial).includes(key)).at(-1);
   if (!matched) {
     // A task with no such job whose flow run is open (flow-runner.mts), by its task or its pull request (an alert fix's run has no issue):
-    // that run ends stopped, its newest one.
-    const flow = openFlowRuns().find((r) => r.taskKeys.includes(key) || (r.pr !== null && `${(r.repo ?? '').toLowerCase()}#${r.pr}` === key));
+    // that run ends stopped, its newest one. The task wins, as an issue and a pull request can share a number (GitLab).
+    const runs = openFlowRuns();
+    const flow = runs.find((r) => r.taskKeys.includes(key)) ?? runs.find((r) => r.pr !== null && `${(r.repo ?? '').toLowerCase()}#${r.pr}` === key);
     if (!flow) throw new Error(`${target}: no running or waiting job or open flow run of the watcher works on it`);
     stopFlowRun(flow.runId, { ended: flowEnded });
     return { task: key, run: flow.runId, stopped: true };
