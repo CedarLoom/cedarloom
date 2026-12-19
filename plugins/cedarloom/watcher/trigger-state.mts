@@ -136,6 +136,14 @@ export function advanceCursor(repo: string, trigger: string, cursor: string, opt
   });
 }
 
+// Whether key of a repository's trigger started its run: marked started, or left starting with its run's run.started written.
+export function triggerStarted(repo: string, trigger: string, key: string, opts: Options = {}): boolean {
+  check(repo, trigger);
+  const env = opts.env ?? process.env;
+  const seen = read(triggerStateFile(env)).repos[repoKey(repo)]?.[trigger]?.seen[key];
+  return seen !== undefined && (seen.state === 'started' || startedFor(seen.runId, repo, trigger, key, env));
+}
+
 // Drops key of a repository's trigger where its start left it starting without its run's run.started, as a start that threw does, so
 // it holds back no other key; the cursor stays. A key whose run started stays.
 export function dropUnstarted(repo: string, trigger: string, key: string, opts: Options = {}): void {

@@ -270,7 +270,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     );
   } catch (e) {
     // Its key never comes back as an event: dropped, so it holds back none of the trigger's events.
-    dropUnstarted(repo, name, dedupKey, { env });
+    try { dropUnstarted(repo, name, dedupKey, { env }); } catch (f) { throw new Error(`${(e as Error).message}; its key ${dedupKey} was not dropped: ${(f as Error).message}`); }
     throw e;
   }
   const payload = {

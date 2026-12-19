@@ -43,7 +43,7 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
     },
   };
 };
-const poll = () => ({ seen: new Map(), appBot: null, self: 'watcher', cfg: { sandbox: 'none' } });
+const poll = () => ({ seen: new Map(), appBot: null, self: 'watcher', cfg: { sandbox: 'none' }, jobs: [] });
 const writes = (login) => login === 'writer';
 // fireTriggers at now, with the log lines it wrote.
 const fire = (cfg, p, now, given) => {
@@ -111,7 +111,7 @@ test('trigger runner pull request: a pull request event\'s run continues its hea
   fire(cfg, p, T(0), given);
   fire(cfg, p, T(10), given);
   assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.continues, s.taskKeys]), [[null, 'feat/9-x', true, ['o/r#9']]]);
-  for (const [minutes, pull] of [[15, { isCrossRepository: true }], [16, { author: { login: 'writer' } }], [17, { baseRefName: 'release' }], [18, { headRefName: 'main' }]]) {
+  for (const [minutes, pull] of [[15, { isCrossRepository: true }], [16, { author: { login: 'writer' } }], [17, { baseRefName: 'release' }], [18, { headRefName: 'main' }], [19, { labels: [{ name: 'cl:needs-human' }] }]]) {
     ({ starts, io: given } = io([pullEvent(10, minutes)], { pull }));
     fire(cfg, p, T(20), given);
     assert.equal(starts.length, 0, JSON.stringify(pull));
@@ -149,6 +149,16 @@ test('trigger runner failed start: a start the flow refuses passes its event, an
   fail = false;
   fire(cfg, p, T(30), flaky.io);
   assert.deepEqual(flaky.starts.map((s) => s.issue), [15, 16]);
+  // An event that started, read again from the cursor's second once its run ended, holds back no retry of a later failed start.
+  const stalled = configure({ stalled: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  fire(stalled, p, T(0), io([]).io);
+  fail = true;
+  const again = io([issueEvent(17, 9), issueEvent(18, 11)], { strict: true, start: (s) => { if (s.issue === 18 && fail) throw new Error('fetch failed'); } });
+  fire(stalled, p, T(40), again.io);
+  appendEvent(again.starts[0].runId, { event: 'run.ended', outcome: 'done' });
+  fail = false;
+  fire(stalled, p, T(41), again.io);
+  assert.deepEqual(again.starts.map((s) => s.issue), [17, 18]);
 });
 
 test('trigger runner skips: an issue with cl:session or cl:needs-human, or one an untrusted author wrote, starts nothing, and the cursor moves past it', () => {
