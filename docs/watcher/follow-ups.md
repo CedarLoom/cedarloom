@@ -75,6 +75,15 @@ A pull request with every check green, GitHub's merge state `BLOCKED`, no review
 - The watcher removes that label, with a log line, once no review thread is open, every check is green, the head has moved and nothing else holds the pull request: no conflict, unsigned commits, change request or worker that ran out of time on it since. The label counts as that comment's only when it was added within a minute after the comment; a label added later is yours and stays.
 - When that follow-up cannot start yet (the worker cap is full, or a red default branch's fix goes first, say), the watcher posts one comment per head, `CedarLoom holds the follow-up for the review threads at <head commit>`, with the thread count and that the worker waits for room; the log names the limit.
 
+### Round gate shadow
+
+A second or later follow-up that carries review bot threads measures a rule before any start obeys it: a bot thread away from what the last follow-up pushed would not start the next one. It changes no start.
+
+- The last push runs from the head the newest count comment of a worker follow-up names to the pull request's head, as GitHub compares them.
+- When the follow-up starts, the log names each review bot thread `would-start`, where its line lies within 3 lines of a line that push changed in its file, else `would-skip`: `<owner/repo>#<n>: round gate shadow, follow-up <n>: would-skip <thread link>`.
+- A thread with no line, a file GitHub gives no patch for, and a push GitHub cannot compare from that head (a rebase, or 300 files or more) count as `would-start`: the rule skips only what it can judge. A comparison that fails is logged, and that follow-up records no counts.
+- The follow-up's job records both counts, which its `ended` event in `tasks.jsonl` carries as `roundGate`; `cedarloom measures` reports their share ([Kaizen measures](../monitor.md#kaizen-measures)) and the app's Flow view shows it under the review bots.
+
 ## Questions and replies
 
 - **Waits for the owner.** A pull request with `cl:needs-human` never merges and keeps the label, apart from the lifts below and the one for the review threads left at a head ([Review threads](#review-threads)): the merge stays yours. It still gets every follow-up within their counts: a merge conflict, a failed check, unsigned commits, trusted text asking for changes and a review bot's threads (one per head). Where one would add `cl:needs-human`, it waits for you instead, and threads no follow-up fixes stay yours. Your reply to a worker's question lifts the label ([Reply](#questions-and-replies)). While a worker's question newer than the last `CedarLoom follow-up` has no reply that resumes the work, only a conflict follow-up starts. A question asked while the label was on for another reason is no question of the label's: your reply lifts nothing, and once you remove `cl:needs-human` it counts as a change request.

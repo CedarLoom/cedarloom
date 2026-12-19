@@ -44,18 +44,18 @@ export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its
 // run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its agent's sessions in its worktree; calls: null with
 // features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; modelMismatch: its own sessions ran on another model than its pin (modelMismatch); maxGap: a worker's longest active time without progress in minutes, where the watcher read its progress; reason: why it ended failed, refused, timed out, stalled, stopped or capped; version: the CedarLoom version
-// of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
+// of the watcher that started it; roundGate: a second or later follow-up's round gate shadow counts, roundGate); closed: its pull request merged or closed, with what GitHub holds of it (mergeCommit: the commit a merge
 // made; a line before it has none; bots: a merged one's review bot threads, botThreads); reverted: a default-branch commit, at its time,
 // reverts the merge commit of a merged task; fixed-after: a later default-branch commit, at its time, changes a file the merge of a
 // merged task changed (fixesAfter).
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; modelMismatch?: true; maxGap?: number; reason?: Reason; version?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; modelMismatch?: true; maxGap?: number; reason?: Reason; version?: string; roundGate?: RoundGate }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[]; mergeCommit?: string | null; bots?: BotThread[] }
   | { event: 'reverted'; merge: string; commit: string }
   | { event: 'fixed-after'; merge: string; commit: string }
 );
-type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[] };
+type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string; agent: string | null; model: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[]; roundGate: RoundGate | null };
 // reverted: when a commit reverted the merge, within REVERT_DAYS of it; fixedAfter: when a later commit changed one of its files, within
 // FIX_DAYS of it; null for none. bots: its review bot threads, none before they were recorded.
 export type Task = {
@@ -126,16 +126,18 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
 // The lines within which a later change to a review bot thread's line addresses it.
 export const ADDRESS_LINES = 3;
 export type BotThread = { bot: string; addressed: boolean };
-// The old-side lines a unified diff patch changes: each line it removes, and for lines it adds, the old line they come before.
-export function changedLines(patch: string): number[] {
+// The lines of one side a unified diff patch changes: on the old side each line it removes, and for lines it adds, the old line they
+// come before; on the new side each line it adds, and for lines it removes, the new line they come before.
+export function changedLines(patch: string, side: 'old' | 'new'): number[] {
+  const [own, other] = side === 'old' ? ['-', '+'] : ['+', '-'];
   const out: number[] = [];
-  let old = 0;
+  let line = 0;
   for (const l of patch.split('\n')) {
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@/.exec(l);
-    if (hunk) old = Number(hunk[1]);
-    else if (l.startsWith('-')) out.push(old++);
-    else if (l.startsWith('+')) out.push(old);
-    else if (!l.startsWith('\\')) old++;
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
+    if (hunk) line = Number(hunk[side === 'old' ? 1 : 2]);
+    else if (l.startsWith(own)) out.push(line++);
+    else if (l.startsWith(other)) out.push(line);
+    else if (!l.startsWith('\\')) line++;
   }
   return out;
 }
@@ -156,7 +158,20 @@ export function botThreads(comments: ReviewComment[], head: string, compared: (c
     if (files === null) return [];
     const file = files.find((f) => f.path === c.path || f.previousPath === c.path);
     if (file && file.patch === null) return [];
-    return [{ bot: c.author, addressed: file !== undefined && changedLines(file.patch!).some((l) => Math.abs(l - c.line!) <= ADDRESS_LINES) }];
+    return [{ bot: c.author, addressed: file !== undefined && changedLines(file.patch!, 'old').some((l) => Math.abs(l - c.line!) <= ADDRESS_LINES) }];
+  });
+}
+
+// The round gate's shadow of a second or later follow-up (docs/watcher/follow-ups.md#round-gate-shadow): each review bot thread it
+// counts would start it where its line lies within ADDRESS_LINES of a line the last follow-up's push changed in the thread's file
+// (pushed: that push's files, new side), else it would skip. A thread with no line, a file without a patch, or a push not compared
+// (null) would start: the rule skips only what it can judge.
+export type RoundGate = { wouldStart: number; wouldSkip: number };
+export function roundGate<T extends { path: string; line: number | null }>(threads: T[], pushed: ComparedFile[] | null): { thread: T; start: boolean }[] {
+  return threads.map((thread) => {
+    const file = pushed?.find((f) => f.path === thread.path);
+    const start = pushed === null || thread.line === null || (file !== undefined && (file.patch === null || changedLines(file.patch, 'new').some((l) => Math.abs(l - thread.line!) <= ADDRESS_LINES)));
+    return { thread, start };
   });
 }
 
@@ -219,7 +234,7 @@ export function fold(events: Event[]): Task[] {
   const sorted = events.filter((e): e is Step => e.event !== 'ended' || (KINDS as readonly string[]).includes(e.kind)).toSorted((a, b) => a.at.localeCompare(b.at));
   return grouped(sorted).map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider, agent: e.agent, model: e.model, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [] }));
+    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider, agent: e.agent, model: e.model, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [], roundGate: e.roundGate ?? null }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;

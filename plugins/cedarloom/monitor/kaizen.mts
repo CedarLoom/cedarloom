@@ -129,6 +129,11 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
     const addressed = threads.filter((b) => b.addressed).length;
     return [bot, { threads: threads.length, addressed, rate: round(addressed / threads.length, 3) }];
   }));
+  // The review bot threads of the second or later follow-ups that ended in the window, and the share the round gate would skip
+  // (tasks.mts roundGate).
+  const gated = jobs.flatMap((j) => (j.roundGate ? [j.roundGate] : []));
+  const gateThreads = gated.reduce((s, g) => s + g.wouldStart + g.wouldSkip, 0);
+  const wouldSkip = gated.reduce((s, g) => s + g.wouldSkip, 0);
   return {
     tokensPerMerge: perMerge(spent),
     tokensPerMergeByAgent: Object.fromEntries(Object.entries(byAgent).sort(([a], [b]) => a.localeCompare(b)).map(([h, n]) => [h, perMerge(n)])),
@@ -153,6 +158,7 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
     revertsByAgent: tally((t) => builder(t)?.agent ?? 'unknown'),
     revertsByModel: tally((t) => builder(t)?.model ?? 'unknown'),
     addressedRate,
+    roundGate: { threads: gateThreads, wouldSkip, wouldSkipShare: gateThreads ? round(wouldSkip / gateThreads, 3) : 0 },
     runs: { tasks: ended.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
     flowPoints: flowPoints(points, from, until),
     window: { since: from, until },

@@ -135,8 +135,9 @@ export type Trust = { writes: (login: string | undefined) => boolean; trustedAut
 // n: a counted follow-up's number, of: its repository's cap (flow.followUps), head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers;
 // choice: the option the newest reply to resume that starts with an option letter chooses; overrules: the watcher's default post that
 // a person's text among texts answers.
-// review: a fix follow-up for a review follow-up's findings, n of the risk class's fixRounds.
-export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; choice?: Choice & { reply: Text }; overrules?: Text; threads?: Thread[] } & ({ n: number; of: number; head: string; review?: true } | { conflict: string });
+// review: a fix follow-up for a review follow-up's findings, n of the risk class's fixRounds. pushed: on a second or later follow-up with
+// review bot threads, the head the last counted worker follow-up started on, from which the poll reads its push (round gate shadow).
+export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; choice?: Choice & { reply: Text }; overrules?: Text; threads?: Thread[] } & ({ n: number; of: number; head: string; review?: true; pushed?: string } | { conflict: string });
 // comment: posted on the pull request before the label.
 export type Decision =
   | { action: 'skip' | 'wait' | 'lift'; reason: string }
@@ -612,6 +613,11 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const threads = asked.some((t) => t.kind === 'review comment' && listed(t.author)) ? c.threads().filter((t) => t.bot && listed(t.author)) : [];
     return threads.length ? { reasons: [...why, `${threads.length} unresolved review thread(s) at ${pr.headRefOid}`], threads } : { reasons: why };
   };
+  // The head the last counted worker follow-up started on, for a second or later follow-up with review bot threads (FollowUp pushed).
+  const pushedFrom = (n: number, threads: Thread[] | undefined) => {
+    const head = n >= 2 && threads?.length ? counts.findLast((t) => STARTED.test(t.body))?.body.match(STARTED)?.[1] : undefined;
+    return head ? { pushed: head } : {};
+  };
   const checks = checkStates(pr.checks);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
   // Sorted, so a count comment names the same checks in the same order on every head.
@@ -674,10 +680,11 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const streak = halt(counts) === null ? counts : fresh(counts);
     const why = halt(streak);
     const n = streak.length + 1;
-    if (!why) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
+    const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...pushedFrom(n, w.threads) }; };
+    if (!why) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       // At bypass one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
-      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
       return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
     }
   }
@@ -742,7 +749,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
       : counted.length >= c.followUps ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     if (left) return owner ? hold(`${waits}: ${left}`) : bypass ? open(left) : { action: 'needs-human', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
-    return { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };
+    return { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads, ...pushedFrom(counted.length + 1, threads) };
   }
   if (lifts) {
     const open = allThreads().length;
