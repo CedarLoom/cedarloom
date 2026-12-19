@@ -12,5 +12,5 @@ import { stateFolder } from './state.mts';
 export function logRemoval(repo: string, issue: string, command: string, env: NodeJS.ProcessEnv = process.env) {
   const dir = join(stateFolder(env), 'watcher');
   mkdirSync(dir, { recursive: true });
-  appendFileSync(join(dir, 'watcher.log'), `${stamp('warn', escaped(redact(`${repo}#${issue}: removal or body edit passed at ownerAsk bypass: ${command}`)))}\n`);
+  appendFileSync(join(dir, 'watcher.log'), `${stamp('warn', escaped(`${repo}#${issue}: removal or body edit passed at ownerAsk bypass: ${redact(command).slice(0, 500)}`))}\n`);
 }

@@ -614,18 +614,18 @@ const JUDGES: Record<string, Judge> = {
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 
-// The words of a call as the watcher log may hold them: the value of a header, user or auth option, where a curl or HTTPie call to a
-// tracker carries its token, left out.
-const SECRET_OPTION = /^(?:-H|--header|-u|--user|-a|--auth|--oauth2-bearer)$/;
-const logged = (words: string[]) => words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(--(?:header|user|auth)=).*/s, '$1[redacted]'))).join(' ').replaceAll(FILLED, '').slice(0, 500);
+// The words of a call as the watcher log may hold them: the value of a header, user, auth or cookie option, where a curl or HTTPie
+// call to a tracker carries its token, left out, as a word after the option, attached to a short one (-uuser:pass) or after = on a long one.
+const SECRET_OPTION = /^(?:-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer))$/;
+const logged = (words: string[]) => words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer)=).+/s, '$1[redacted]'))).join(' ').replaceAll(FILLED, '');
 
 // The repository and the issue a removal call names, as -R or --repo, a repos/ endpoint or a URL, and the first number or tracker key
-// (ENG-12) show them; the repository else from the checkout's origin; "?" for what it does not show.
+// (ENG-12) show them; the repository else, for a CLI that reads the checkout's remote, its origin; "?" for what it does not show.
 const REMOVAL_REPO = /(?:^|\s)(?:-R|--repo)[ =](\S+)|\brepos\/([\w.-]+\/[\w.-]+)|\/\/[^/\s]+\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:issues|pull)/;
 const REMOVAL_ISSUE = /(?:^|[\s/#=])(\d+|[A-Z][A-Z0-9]*-\d+)(?=$|[\s?/"'])/;
 function removalTarget(call: string, origin: () => string | undefined): [string, string] {
   const [, flag, endpoint, url] = REMOVAL_REPO.exec(call) ?? [];
-  return [flag ?? endpoint ?? url ?? origin() ?? '?', REMOVAL_ISSUE.exec(call)?.[1] ?? '?'];
+  return [flag ?? endpoint ?? url ?? (/^(?:gh|glab|gt|fj|tea) /.test(call) ? origin() : undefined) ?? '?', REMOVAL_ISSUE.exec(call)?.[1] ?? '?'];
 }
 
 // The refusal for a tool command, or null, and each removal it lets through because allow holds (ownerAsk is bypass). consent: whether

@@ -558,9 +558,9 @@ test('guard: removals follow the ownerAsk level: bypass passes each tracker\'s r
   assert.match(lines[5], / warn \?#ENG-12: removal or body edit passed at ownerAsk bypass: acli jira workitem delete --key ENG-12$/);
   assert.match(lines[6], / warn o\/r#8: removal or body edit passed at ownerAsk bypass: gh issue close 8 -R o\/r --reason duplicate$/);
   // A token in a header or a user option stays out of the log.
-  assert.equal(await bypass(`curl -X POST https://api.linear.app/graphql -H 'Authorization: lin_api_0123456789abcdef' -u me:hunter2 -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`), null);
+  assert.equal(await bypass(`curl -X POST https://api.linear.app/graphql -H 'Authorization: lin_api_0123456789abcdef' -ume:hunter2 -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`), null);
   const last = bypass.log().trim().split('\n').pop();
-  assert.match(last, /curl -X POST https:\/\/api\.linear\.app\/graphql -H \[redacted\] -u \[redacted\] -d/);
+  assert.match(last, /curl -X POST https:\/\/api\.linear\.app\/graphql -H \[redacted\] -u\[redacted\] -d/);
   assert.doesNotMatch(last, /lin_api|hunter2/);
   // What is no removal leaves no line.
   assert.equal(await bypass('gh issue close 5 -R o/r --reason completed'), null);

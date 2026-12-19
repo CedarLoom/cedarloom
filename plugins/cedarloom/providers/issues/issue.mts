@@ -306,7 +306,10 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
 
   const { name, issues } = getProvider(parent.repo);
   if (name === 'gitlab') {
-    for (const draft of drafts) checkGitLabBody(draft.body, policy);
+    for (const draft of drafts) {
+      checkGitLabBody(draft.body, policy);
+      if (policy.guard && policy.bypass && quickCategory(draft.body, false)) policy.removed?.(parent.repo, parent.number, 'cedarloom issue split');
+    }
   }
   // Confirm the parent issue exists before creating child issues so a typo leaves no orphan issues behind.
   const parentId = issues.id(parent.repo, parent.number).trim();
