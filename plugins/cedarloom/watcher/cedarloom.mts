@@ -42,7 +42,7 @@ import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, O
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
-import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson, configFileOf } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf } from './starts.mts';
 import { agentPost } from './thread.mjs';
 import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -475,6 +475,9 @@ function endUnlisted(jobs: Job[], dropped: Set<string>) {
   }
   if (unlisted.length) writeJobs(jobs);
 }
+
+// The repositories (lower case) that failed on each config file, until the file reads without errors; a file refused before any repository polls has none.
+const refusedBy = new Map<string, Set<string>>();
 
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
@@ -1053,6 +1056,9 @@ export function cycle(memory: Memory) {
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.
   const newlyFailed: string[] = [];
+  // The config files whose errors failed a repository's poll, with their repositories and errors; the repositories whose config this poll read.
+  const failedFiles = new Map<string, { repos: Set<string>; errors: Set<string> }>();
+  const readRepos = new Set<string>();
   for (const [repo, path] of listedRepos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
@@ -1060,11 +1066,28 @@ export function cycle(memory: Memory) {
       if (!memory.self) throw new Error('gh names no login');
       pollRepo(repo, path, { ...poll, self: memory.self });
       poll.seen.delete(repo);
+      if (poll.configs.has(repo.toLowerCase())) readRepos.add(repo.toLowerCase());
     } catch (e) {
       unread.push(repo.toLowerCase());
       if (poll.seen.get(repo) !== message(e)) newlyFailed.push(repo.toLowerCase());
-      note(poll, repo, message(e), 'error');
+      // A config file's error is the same for each repository that reads it: one owner step by that file, with its key.
+      const file = configFileOf(message(e));
+      if (file) {
+        poll.seen.set(repo, message(e));
+        const failed = failedFiles.get(file) ?? { repos: new Set<string>(), errors: new Set<string>() };
+        failed.repos.add(repo.toLowerCase());
+        failed.errors.add(message(e).slice(file.length + 2));
+        failedFiles.set(file, failed);
+      } else note(poll, repo, message(e), 'error');
     }
+  }
+  // One stable note per file: all its errors of this poll, in order.
+  for (const [file, { repos, errors }] of failedFiles) { refusedBy.set(file, new Set([...(refusedBy.get(file) ?? []), ...repos])); note(poll, file, [...errors].sort().join('; '), 'error', 'owner'); }
+  // A file's step ends once each repository that failed on it, still listed, read its config without error.
+  const listedLower = new Set(listedRepos.map(([repo]) => repo.toLowerCase()));
+  for (const n of notes.values()) {
+    if (n.hold !== 'owner' || !n.key.startsWith('/') || !n.key.endsWith('.json') || failedFiles.has(n.key)) continue;
+    if ([...(refusedBy.get(n.key) ?? [])].every((repo) => readRepos.has(repo) || !listedLower.has(repo))) { refusedBy.delete(n.key); note(poll, n.key, 'read without errors'); }
   }
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   endUnlisted(jobs, new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase())));
@@ -1548,7 +1571,11 @@ async function run(level: LogLevel) {
       // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.
       try { await refreshViews(process.env, Date.now(), (line) => log(line, 'warn'), Date.now() + 60_000); } catch (e) { log(`extension views not refreshed: ${message(e)}`, 'warn'); }
       log(`poll done: ${repos.length} repositories`, 'debug');
-    } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
+    } catch (e) {
+      // A user config the cycle cannot read at its start: one owner step by that file, as for a repository's config file.
+      const file = configFileOf(message(e));
+      if (file) { if (!refusedBy.has(file)) refusedBy.set(file, new Set()); note(memory, file, message(e).slice(file.length + 2), 'error', 'owner'); } else log(`poll failed: ${message(e)}`, 'error');
+    }
     if (!pollDone) pollEnded();
     keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
