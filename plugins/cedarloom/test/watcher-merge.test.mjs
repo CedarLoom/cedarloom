@@ -487,6 +487,24 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
   }
 });
 
+test('watcher merge: flow run closed event: a flow run\'s merged pull request that no job holds gets one closed event in tasks.jsonl', () => {
+  holdsMain();
+  const runId = 'flow-pr-21', tasksFile = join(dir, 'tasks.jsonl');
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 21, pr: null, branch: 'feat/21-x', taskKeys: ['o/a#21'] });
+  appendEvent(runId, { event: 'pr.pushed', pr: 21, headSha: tip('feat/7-x') });
+  const closed = () => readFileSync(tasksFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'closed').map((e) => [e.repo, e.issue, e.pr, e.state]);
+  try {
+    writeFileSync(tasksFile, '');
+    gate([10], { files: A_TXT });
+    assert.deepEqual(closed(), [['o/a', 21, 21, 'merged']]);
+    gate([10], { files: A_TXT });
+    assert.deepEqual(closed(), [['o/a', 21, 21, 'merged']]);
+  } finally {
+    writeFileSync(tasksFile, '');
+    rmSync(runDir(runId), { recursive: true, force: true });
+  }
+});
+
 test('watcher merge: gate flow run: a task whose flow run waits on a gate gets that gate resolved, while no worker ran without a sandbox', () => {
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   const runId = 'flow-gate-77', other = 'flow-gate-mr-77', head = 'a'.repeat(40);

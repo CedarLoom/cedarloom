@@ -23,7 +23,7 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, gateRun, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
-import { openFlowRuns } from './flow-runner.mts';
+import { isFlowRun, openFlowRuns } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -1286,6 +1286,23 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
         note(poll, `${repo}#${job.pr} worker ${job.job}`, `cleanup failed: ${message(e)}`, 'warn');
       }
     }
+  }
+  // A flow run's pull request that no job holds gets its closed event once it merged or closed, as a job's does above: tasks.jsonl,
+  // read only while one is due, says which got it.
+  const held = new Set(poll.jobs.filter(ofRepo).flatMap((j) => (j.pr === undefined ? [] : [j.pr])));
+  const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && !open.has(r.pr) && !held.has(r.pr));
+  if (!due.length) return;
+  let recorded: Set<number>;
+  try { recorded = new Set(readTasks(TASKS).filter((e) => e.event === 'closed' && e.repo.toLowerCase() === repo.toLowerCase()).flatMap((e) => (e.pr === null ? [] : [e.pr]))); } catch (e) { return note(poll, `${repo} flow run pull requests`, `closed events not read: ${message(e)}`, 'warn'); }
+  for (const r of due) {
+    const n = r.pr!;
+    if (recorded.has(n)) continue;
+    recorded.add(n);
+    try {
+      if (repositoryOf(repo).pullRequest(repo, n).state === 'OPEN') continue;
+      task(closeTask(repo, n, r.issue));
+      note(poll, `${repo}#${n} flow run ${r.runId}`, 'closed event recorded');
+    } catch (e) { note(poll, `${repo}#${n} flow run ${r.runId}`, `closed event not recorded: ${message(e)}`, 'warn'); }
   }
 }
 // The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self) or
