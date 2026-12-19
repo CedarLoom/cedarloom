@@ -666,6 +666,9 @@
           "latest": ["Letzte Änderung"],
           "changes": ["Änderungen"],
           "pick": ["Auswahl"],
+          "template": ["Vorlage"],
+          "failure_rate": ["Fehlerquote"],
+          "average": ["Durchschnittliche Laufzeit"],
           "other": [["column"]]
         }
       ]
@@ -2172,6 +2175,10 @@
         }
       ]
     ],
+    "ui.refresh": ["Aktualisieren"],
+    "ui.refresh.every": [
+      ["every", "select", { "off": ["Aus"], "10s": ["Alle 10 s"], "30s": ["Alle 30 s"], "other": [["every"]] }]
+    ],
     "ui.repo.github": [["repo"], " auf GitHub"],
     "ui.resources.component": [
       [
@@ -2270,6 +2277,21 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.runs.field": [
+      [
+        "field",
+        "select",
+        {
+          "trigger": ["Auslöser"],
+          "actor": ["Akteur"],
+          "commit": ["Commit"],
+          "status": ["Status"],
+          "duration": ["Dauer"],
+          "artifacts": ["Dateien"],
+          "other": [["field"]]
+        }
+      ]
+    ],
     "ui.runs.findings": [
       [
         "raised",
@@ -2284,6 +2306,8 @@
         { "true": ["Geprüft @ ", ["tree"]], "false": ["Veraltet"], "other": ["Kopf nicht gelesen"] }
       ]
     ],
+    "ui.runs.progress": ["Fortschritt des Schritts ", ["step"]],
+    "ui.runs.running": ["Läuft: ", ["step"]],
     "ui.runs.step-status": [
       [
         "status",
@@ -2646,6 +2670,7 @@
           "steps": ["Schritte ihrer Läufe"],
           "verdicts": ["Urteile der Reviews"],
           "artifacts": ["Dateien ihrer Läufe"],
+          "templates": ["Läufe je Vorlage"],
           "other": [["section"]]
         }
       ]

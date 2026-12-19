@@ -525,9 +525,17 @@ export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<I
 export const proposalList = (exec: Exec): Promise<Opened<ProposalList>> =>
   whole(exec, 'cedarloom', ['proposals', 'list', '--status', 'all', '--json'], ProposalList);
 
-/** `cedarloom run list --json`: the open runs of the watcher's run journal, each with its task and running step. */
-export const runList = async (exec: Exec): Promise<Opened<RunListResult>> => {
-  const read = await whole(exec, 'cedarloom', ['run', 'list', '--json'], RunList);
+/**
+ * `cedarloom run list --json`: the open runs of the watcher's run journal, each with its task and running step; with
+ * `since`, the runs that ended in that window too.
+ */
+export const runList = async (exec: Exec, since?: MeasureWindow): Promise<Opened<RunListResult>> => {
+  const read = await whole(
+    exec,
+    'cedarloom',
+    ['run', 'list', ...(since === undefined ? [] : ['--since', since]), '--json'],
+    RunList,
+  );
   if (!read.ok) return read;
   const { runs, unreadable } = read.value;
   const count = unreadable.length;

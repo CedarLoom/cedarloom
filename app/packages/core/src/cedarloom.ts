@@ -1164,6 +1164,16 @@ export type ProposalList = z.infer<typeof ProposalList>;
 // A run as the run journal names its folder: never a flag, a path or a space, as it goes to `cedarloom run show`.
 const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
 
+const CommitSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
+
+// A step of a run: its status, when it started and, once it ended, when.
+const RunStep = z.object({
+  step: z.string(),
+  status: z.string(),
+  startedAt: z.iso.datetime(),
+  endedAt: z.iso.datetime().nullable(),
+});
+
 /**
  * A gate of a run: an owner gate holds the merge of its pull request at one head until the owner approves or rejects it;
  * one on an older head stays open and no longer matches.
@@ -1171,7 +1181,7 @@ const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
 const RunGate = z.object({
   kind: z.string(),
   status: z.enum(['open', 'resolved']),
-  headSha: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/),
+  headSha: CommitSha,
   openedAt: z.iso.datetime(),
 });
 
@@ -1192,6 +1202,17 @@ export const RunList = z.object({
       risk: ChoiceRisk.nullable(),
       step: z.string().nullable(),
       status: z.string().optional(),
+      /** How an ended run ended, null while it is open. */
+      outcome: z.string().nullable().optional(),
+      startedAt: z.iso.datetime().optional(),
+      endedAt: z.iso.datetime().nullable().optional(),
+      /** The flow trigger that started the run, null for one it did not start. */
+      trigger: z.string().nullable().optional(),
+      /** The agent that works the run. */
+      actor: z.string().nullable().optional(),
+      /** The head commit of the run's pull request as the watcher last saw it. */
+      headSha: CommitSha.nullable().optional(),
+      steps: z.array(RunStep).optional(),
       gates: z.record(z.string(), RunGate),
     }),
   ),
@@ -1228,15 +1249,14 @@ export type GateDecided = z.infer<typeof GateDecided>;
 export const RunShow = z.object({
   state: z.object({
     runId: RunId,
+    repo: RepoName.nullable(),
+    outcome: z.string().nullable(),
     startedAt: z.iso.datetime().nullable(),
-    steps: z.array(
-      z.object({
-        step: z.string(),
-        status: z.string(),
-        startedAt: z.iso.datetime(),
-        endedAt: z.iso.datetime().nullable(),
-      }),
-    ),
+    endedAt: z.iso.datetime().nullable(),
+    trigger: z.string().nullable(),
+    actor: z.string().nullable(),
+    headSha: CommitSha.nullable(),
+    steps: z.array(RunStep),
     verdicts: z.array(
       z.object({
         step: z.string(),

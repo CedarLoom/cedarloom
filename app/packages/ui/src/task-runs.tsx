@@ -1,21 +1,21 @@
+import { Anchor, Group, Progress, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
+import { useRefresh, useSecond } from './refresh.tsx';
+import { elapsedText, progressOf } from './run-progress.ts';
 import { findingsSum } from './score-parts.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { durationText } from './task-format.ts';
+import { durationText, tokensText } from './task-format.ts';
 import { type Task, taskKey } from './task-measures.ts';
 import { When } from './when.tsx';
 
 type Run = components['schemas']['TaskRuns']['runs'][number];
-
-// A pushed head turns a verdict stale without a journal write, so the runs are read again each minute as well.
-const REFRESH_MS = 60_000;
 
 /** The query key of a task's runs, which its end narrows; a `run.changed` event reads every task's runs again (watcher-events.tsx). */
 export const taskRunsKey = (task: Task): (string | null)[] => ['task-runs', taskKey(task), task.end];
@@ -29,20 +29,25 @@ const queryOf = ({ repo, issue, pr, start, end }: Task) => ({
   ...(end !== null && { end }),
 });
 
-/** A task's runs, read again each minute and on a `run.changed` event, as `children` shows them, with the findings of their read. */
+// A pushed head turns a verdict stale without a journal write, so the runs are read again each minute unless a view says otherwise.
+const REFRESH_MS = 60_000;
+
+/** A task's runs, read again every `every` milliseconds (never for null) and on a `run.changed` event, as `children` shows them, with the findings of their read. */
 export const LoadRuns = ({
   task,
   client,
   children,
+  every = REFRESH_MS,
 }: {
   task: Task;
   client: Api;
   children: (runs: Run[]) => ReactNode;
+  every?: number | null;
 }): ReactNode => (
   <Load
     queryKey={taskRunsKey(task)}
     request={() => client.GET('/api/task-runs', { params: { query: queryOf(task) } })}
-    every={REFRESH_MS}
+    {...(every !== null && { every })}
   >
     {({ runs, findings }) => <WithFindings findings={findings}>{children(runs)}</WithFindings>}
   </Load>
@@ -58,56 +63,131 @@ const findingsText = (findings: Counts | undefined, raised: Counts | undefined):
         raised: raised === undefined ? 'none' : String(findingsSum(raised)),
       });
 
+// How the run reads as a step does: running until it ends, then by its outcome.
+const runStatus = ({ endedAt, outcome }: Pick<Run, 'endedAt' | 'outcome'>): string => {
+  if (endedAt === null) return 'running';
+  return outcome === 'failed' || outcome === 'stopped' ? outcome : 'ok';
+};
+
+// A field of the summary, its name over its value.
+const Field = ({ field, children }: { field: string; children: ReactNode }): ReactNode => (
+  <Stack gap={0}>
+    <Text size="xs" c="dimmed">
+      {text('ui.runs.field', { field })}
+    </Text>
+    <Text component="div">{children ?? text('ui.tasks.none')}</Text>
+  </Stack>
+);
+
+// The step of a run that is running: its elapsed time, counting up each second, and a bar of how far it is against the
+// same step's mean time in the task's runs, a moving bar where none ended.
+const RunningStep = ({ step, runs }: { step: Run['steps'][number]; runs: readonly Run[] }): ReactNode => {
+  const now = useSecond();
+  const progress = progressOf(step, runs, now);
+  return (
+    <Stack gap={4} w="100%" maw="30rem">
+      <Group gap="xs">
+        <Text size="sm">{text('ui.runs.running', { step: step.step })}</Text>
+        <Text size="sm" ff="monospace">
+          {elapsedText(now - Date.parse(step.startedAt))}
+        </Text>
+      </Group>
+      <Progress
+        aria-label={text('ui.runs.progress', { step: step.step })}
+        value={progress === null ? 100 : progress * 100}
+        animated={progress === null}
+        striped={progress === null}
+      />
+    </Stack>
+  );
+};
+
+// A run's trigger, agent, head commit, status, total time and artifacts, and its running step.
+const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNode => {
+  const now = useSecond();
+  const running = run.steps.findLast(({ status }) => status === 'running');
+  const end = run.endedAt === null ? now : Date.parse(run.endedAt);
+  const status = runStatus(run);
+  return (
+    <Stack gap="xs" mih="6rem">
+      <Group gap="xl" align="flex-start">
+        <Field field="trigger">{run.trigger}</Field>
+        <Field field="actor">{run.actor}</Field>
+        <Field field="commit">
+          {run.headSha !== null && run.repo !== null && (
+            <Anchor href={`https://github.com/${run.repo}/commit/${run.headSha}`}>{run.headSha.slice(0, 7)}</Anchor>
+          )}
+        </Field>
+        <Field field="status">
+          <StatusBadge kind="step" status={status}>
+            {text('ui.runs.step-status', { status })}
+          </StatusBadge>
+        </Field>
+        <Field field="duration">{run.startedAt === null ? null : durationText(end - Date.parse(run.startedAt))}</Field>
+        <Field field="artifacts">{tokensText(run.artifacts.length)}</Field>
+      </Group>
+      {running !== undefined && run.endedAt === null && <RunningStep step={running} runs={runs} />}
+    </Stack>
+  );
+};
+
 /**
  * The steps of a task's runs in the order they started, each with its start, duration and outcome, then each verdict with its
  * findings and freshness; a task of no issue or pull request has no runs to name.
  */
-export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNode =>
-  task.issue === null && task.pr === null ? (
-    <Empty>{text('ui.empty')}</Empty>
-  ) : (
-    <LoadRuns task={task} client={client}>
-      {(runs) => (
-        <>
-          <Section title={text('ui.tasks.section', { section: 'steps' })}>
-            <Listing
-              columns={['step', 'started', 'duration', 'outcome']}
-              empty={text('ui.empty')}
-              rows={runs.flatMap(({ runId, steps }) =>
-                steps.map(({ step, status, startedAt, endedAt }, index): [string, ...ReactNode[]] => [
-                  `${runId} ${String(index)}`,
-                  step,
-                  <When key="started" time={startedAt} />,
-                  durationText(endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt)),
-                  <StatusBadge key="outcome" kind="step" status={status}>
-                    {text('ui.runs.step-status', { status })}
-                  </StatusBadge>,
-                ]),
-              )}
-            />
-          </Section>
-          <Section title={text('ui.tasks.section', { section: 'verdicts' })}>
-            <Listing
-              columns={['reviewer', 'step', 'verdict', 'findings', 'freshness']}
-              empty={text('ui.empty')}
-              rows={runs.flatMap(({ runId, verdicts }) =>
-                verdicts.map(
-                  (
-                    { step, reviewer, verdict, treeSha, current, findings, raised },
-                    index,
-                  ): [string, ...ReactNode[]] => [
+export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNode => {
+  const { every, control } = useRefresh();
+  if (task.issue === null && task.pr === null) return <Empty>{text('ui.empty')}</Empty>;
+  return (
+    <Stack align="flex-start">
+      {control}
+      <LoadRuns task={task} client={client} every={every}>
+        {(runs) => (
+          <>
+            {runs.map((run) => (
+              <RunSummary key={run.runId} run={run} runs={runs} />
+            ))}
+            <Section title={text('ui.tasks.section', { section: 'steps' })}>
+              <Listing
+                columns={['step', 'started', 'duration', 'outcome']}
+                empty={text('ui.empty')}
+                rows={runs.flatMap(({ runId, steps }) =>
+                  steps.map(({ step, status, startedAt, endedAt }, index): [string, ...ReactNode[]] => [
                     `${runId} ${String(index)}`,
-                    reviewer,
                     step,
-                    text('ui.runs.verdict', { verdict }),
-                    findingsText(findings, raised),
-                    text('ui.runs.freshness', { current: String(current), tree: treeSha.slice(0, 7) }),
-                  ],
-                ),
-              )}
-            />
-          </Section>
-        </>
-      )}
-    </LoadRuns>
+                    <When key="started" time={startedAt} />,
+                    durationText(endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt)),
+                    <StatusBadge key="outcome" kind="step" status={status}>
+                      {text('ui.runs.step-status', { status })}
+                    </StatusBadge>,
+                  ]),
+                )}
+              />
+            </Section>
+            <Section title={text('ui.tasks.section', { section: 'verdicts' })}>
+              <Listing
+                columns={['reviewer', 'step', 'verdict', 'findings', 'freshness']}
+                empty={text('ui.empty')}
+                rows={runs.flatMap(({ runId, verdicts }) =>
+                  verdicts.map(
+                    (
+                      { step, reviewer, verdict, treeSha, current, findings, raised },
+                      index,
+                    ): [string, ...ReactNode[]] => [
+                      `${runId} ${String(index)}`,
+                      reviewer,
+                      step,
+                      text('ui.runs.verdict', { verdict }),
+                      findingsText(findings, raised),
+                      text('ui.runs.freshness', { current: String(current), tree: treeSha.slice(0, 7) }),
+                    ],
+                  ),
+                )}
+              />
+            </Section>
+          </>
+        )}
+      </LoadRuns>
+    </Stack>
   );
+};

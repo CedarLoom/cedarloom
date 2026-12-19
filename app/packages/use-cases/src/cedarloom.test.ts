@@ -1795,6 +1795,16 @@ it('run list: the task and running step of each open run, and a warning that cou
           risk: 'elevated',
           step: 'follow-up',
           status: 'open',
+          outcome: null,
+          startedAt: '2026-12-11T09:02:00.000Z',
+          endedAt: null,
+          trigger: 'ready',
+          actor: 'claude-code',
+          headSha: '7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c',
+          steps: [
+            { step: 'build', status: 'ok', startedAt: '2026-12-11T09:02:00.000Z', endedAt: '2026-12-11T09:48:00.000Z' },
+            { step: 'follow-up', status: 'running', startedAt: '2026-12-11T10:15:00.000Z', endedAt: null },
+          ],
           gates: {},
         },
         {
@@ -1807,6 +1817,13 @@ it('run list: the task and running step of each open run, and a warning that cou
           risk: 'routine',
           step: null,
           status: 'open',
+          outcome: null,
+          startedAt: '2026-12-17T08:10:00.000Z',
+          endedAt: null,
+          trigger: null,
+          actor: null,
+          headSha: null,
+          steps: [],
           gates: {
             'owner-0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d': {
               kind: 'owner',
@@ -1861,7 +1878,24 @@ const listed = (runId: string, numbers: { issue?: number; pr?: number }, tracker
   gates: {},
 });
 const shown = (runId: string, startedAt: string) =>
-  printed(JSON.stringify({ state: { runId, startedAt, steps: [], verdicts: [], artifacts: [] }, events: [] }));
+  printed(
+    JSON.stringify({
+      state: {
+        runId,
+        repo: null,
+        outcome: null,
+        startedAt,
+        endedAt: null,
+        trigger: null,
+        actor: null,
+        headSha: null,
+        steps: [],
+        verdicts: [],
+        artifacts: [],
+      },
+      events: [],
+    }),
+  );
 const show = (runId: string) => `cedarloom run show ${runId} --json`;
 
 describe('the runs of a task', () => {
@@ -1884,8 +1918,8 @@ describe('the runs of a task', () => {
       ok: true,
       value: {
         runs: [
-          { runId: 'b-build', startedAt: '2026-12-11T09:30:00.000Z', steps: [], verdicts: [], artifacts: [] },
-          { runId: 'a-fix', startedAt: '2026-12-11T11:00:00.000Z', steps: [], verdicts: [], artifacts: [] },
+          { runId: 'b-build', repo: null, outcome: null, endedAt: null, trigger: null, actor: null, headSha: null, startedAt: '2026-12-11T09:30:00.000Z', steps: [], verdicts: [], artifacts: [] },
+          { runId: 'a-fix', repo: null, outcome: null, endedAt: null, trigger: null, actor: null, headSha: null, startedAt: '2026-12-11T11:00:00.000Z', steps: [], verdicts: [], artifacts: [] },
         ],
         findings: [],
       },

@@ -39,6 +39,12 @@ const followUp = { step: 'follow-up', status: 'running', startedAt: '2026-12-11T
 const run = (steps: Run['steps'], verdicts: Run['verdicts'] = []): Run => ({
   runId: 'r1',
   startedAt: '2026-12-11T09:02:00.000Z',
+  repo: 'acme/app',
+  outcome: null,
+  endedAt: null,
+  trigger: null,
+  actor: null,
+  headSha: null,
   steps,
   verdicts,
   artifacts: [],
@@ -100,4 +106,19 @@ it('verdict freshness: a current verdict shows the tree it holds at, a stale one
   expect(html).toContain('1b78fdb');
   expect(html).not.toContain('ebfb023');
   expect(html).toContain('Stale');
+});
+
+it('run summary: names the trigger, actor and head commit with a link, and shows the running step beside a bar', async () => {
+  const html = await shown([
+    {
+      ...run([build, followUp]),
+      trigger: 'ci-red',
+      actor: 'claude',
+      headSha: '7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c',
+    },
+  ]);
+  expect(html).toContain('ci-red');
+  expect(html).toContain('>claude<');
+  expect(html).toContain('href="https://github.com/acme/app/commit/7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c">7a3c1d9<');
+  expect(html).toContain('role="progressbar"');
 });

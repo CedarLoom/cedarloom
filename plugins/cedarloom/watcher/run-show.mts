@@ -25,9 +25,18 @@ class BadInput extends Error {}
 // reads it (verdict.mts): given on that head's tree and merge base, or carried over a clean merge of the base branch (freshness), in the
 // repository's clone with the refs the watcher's fetch left; null for a run without a pull request, or where pulls.json, the config, the
 // clone or the head cannot be read. Each repository's clone and each pull request's head are read once.
-function currents(): (run: RunState) => (v: VerdictState) => boolean | null {
-  let pulls: Record<string, { headRefOid?: unknown; baseRefName?: unknown }> = {};
-  try { pulls = (JSON.parse(readFileSync(PULLS, 'utf8')) as { pulls?: typeof pulls }).pulls ?? {}; } catch { /* none read: every head unknown */ }
+type Pulls = Record<string, { headRefOid?: unknown; baseRefName?: unknown }>;
+const readPulls = (): Pulls => {
+  try { return (JSON.parse(readFileSync(PULLS, 'utf8')) as { pulls?: Pulls }).pulls ?? {}; } catch { return {}; /* none read: every head unknown */ }
+};
+// The head commit of a run's pull request as the watcher last saw it (pulls.json), null for a run without a pull request or one not seen.
+const headShaOf = (pulls: Pulls) => (run: Pick<RunState, 'repo' | 'pr'>): string | null => {
+  if (run.repo === null || run.pr === null) return null;
+  const key = `${run.repo}#${run.pr}`.toLowerCase();
+  const head = Object.entries(pulls).find(([k]) => k.toLowerCase() === key)?.[1]?.headRefOid;
+  return typeof head === 'string' && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(head) ? head : null;
+};
+function currents(pulls: Pulls): (run: RunState) => (v: VerdictState) => boolean | null {
   let paths: Map<string, [string, string | undefined]> | null | undefined;
   const gits = new Map<string, ((...args: string[]) => string) | null>();
   const heads = new Map<string, ((v: VerdictState) => boolean) | null>();
@@ -92,7 +101,7 @@ const utcOpt = (at: string | null) => (at === null ? null : utc(at));
 // A run as list gives it: its reduced state's ID, task (its repository, outside tracker, issue and pull request), flow, current step
 // (the newest running one of an open run, else null), status, claim, verdicts and gates, with timestamps normalized to UTC Z for the
 // JSON contract.
-const listed = (s: RunState, current: ReturnType<typeof currents>) => ({
+const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run: RunState) => string | null) => ({
   runId: s.runId,
   repo: s.repo,
   tracker: s.tracker,
@@ -102,6 +111,13 @@ const listed = (s: RunState, current: ReturnType<typeof currents>) => ({
   risk: s.risk,
   step: (s.status === 'open' && s.steps.findLast((t) => t.status === 'running')?.step) || null,
   status: s.status,
+  outcome: s.outcome,
+  startedAt: utcOpt(s.startedAt),
+  endedAt: utcOpt(s.endedAt),
+  trigger: s.trigger,
+  actor: s.agent,
+  headSha: headSha(s),
+  steps: s.steps.map((t) => ({ step: t.step, status: t.status, startedAt: utc(t.startedAt), endedAt: utcOpt(t.endedAt) })),
   claim: { ...s.claim, acquiredAt: utcOpt(s.claim.acquiredAt), releasedAt: utcOpt(s.claim.releasedAt) },
   verdicts: judged(s, current).map((v) => ({ ...v, recordedAt: utc(v.recordedAt) })),
   gates: Object.fromEntries(Object.entries(s.gates).map(([k, g]) => [k, { ...g, openedAt: utc(g.openedAt), resolvedAt: utcOpt(g.resolvedAt) }])),
@@ -115,9 +131,10 @@ function list(args: string[], out: (line: string) => void): number {
   const { runs, unreadable } = listRuns();
   // A run folder without run.started is one being made, or one whose start was never written.
   // Text output names no verdict, so it reads no head.
-  const current = json ? currents() : () => () => null;
+  const pulls = json ? readPulls() : {};
+  const current = json ? currents(pulls) : () => () => null;
   const picked = runs.filter((r) => r.startedAt !== null && (r.status === 'open' || Date.parse(r.endedAt ?? '') >= from));
-  const shown = picked.map((r) => listed(r, current));
+  const shown = picked.map((r) => listed(r, current, headShaOf(pulls)));
   if (json) out(printableJson({ runs: shown, unreadable }));
   else {
     for (const [i, r] of shown.entries()) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...picked[i]!, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));
@@ -144,7 +161,10 @@ function runCli(argv: string[], out: (line: string) => void): number {
   const { events, recoveredTail } = readJournal(id);
   if (!events.length) throw new Error(recoveredTail ? `run ${id}: no complete events, only a torn line` : `run ${id}: not found`);
   const state = reduceRun(id, json ? events.map((e) => ({ ...e, at: utc(e.at) })) : events);
-  if (json) out(printableJson({ state: { ...state, verdicts: judged(state, currents()) }, events, recoveredTail }));
+  if (json) {
+    const pulls = readPulls();
+    out(printableJson({ state: { ...state, actor: state.agent, headSha: headShaOf(pulls)(state), verdicts: judged(state, currents(pulls)) }, events, recoveredTail }));
+  }
   else for (const line of summary(state)) out(escaped(line));
   return 0;
 }

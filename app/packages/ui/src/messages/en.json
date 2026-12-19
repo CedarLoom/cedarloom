@@ -646,6 +646,9 @@
           "latest": ["Latest change"],
           "changes": ["Changes"],
           "pick": ["Select"],
+          "template": ["Template"],
+          "failure_rate": ["Failure rate"],
+          "average": ["Average run time"],
           "other": [["column"]]
         }
       ]
@@ -2061,6 +2064,10 @@
         }
       ]
     ],
+    "ui.refresh": ["Refresh"],
+    "ui.refresh.every": [
+      ["every", "select", { "off": ["Off"], "10s": ["Every 10 s"], "30s": ["Every 30 s"], "other": [["every"]] }]
+    ],
     "ui.repo.github": [["repo"], " on GitHub"],
     "ui.resources.component": [
       [
@@ -2145,12 +2152,29 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.runs.field": [
+      [
+        "field",
+        "select",
+        {
+          "trigger": ["Trigger"],
+          "actor": ["Actor"],
+          "commit": ["Commit"],
+          "status": ["Status"],
+          "duration": ["Duration"],
+          "artifacts": ["Artifacts"],
+          "other": [["field"]]
+        }
+      ]
+    ],
     "ui.runs.findings": [
       ["raised", "select", { "none": [["taken"], " taken"], "other": [["taken"], " of ", ["raised"], " taken"] }]
     ],
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],
+    "ui.runs.progress": ["Progress of the step ", ["step"]],
+    "ui.runs.running": ["Running: ", ["step"]],
     "ui.runs.step-status": [
       [
         "status",
@@ -2482,6 +2506,7 @@
           "steps": ["Steps of its runs"],
           "verdicts": ["Review verdicts"],
           "artifacts": ["Files its runs recorded"],
+          "templates": ["Runs per template"],
           "other": [["section"]]
         }
       ]

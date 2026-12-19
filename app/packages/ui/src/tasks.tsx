@@ -14,6 +14,7 @@ import { matchingRubricFailures } from './score-parts.ts';
 import { ShowAll } from './show-all.tsx';
 import { itemOf } from './starts.tsx';
 import { statusText, TaskDetail } from './task.tsx';
+import { TemplateRuns } from './template-runs.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
@@ -138,7 +139,15 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
 };
 
 // The list, its filters and order from the address, of one read; a task's button opens its detail.
-const Dashboard = ({ tasks }: { tasks: Task[] }): ReactNode => {
+const Dashboard = ({
+  tasks,
+  client,
+  keep,
+}: {
+  tasks: Task[];
+  client: Api;
+  keep: (ref: string | null) => boolean;
+}): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
   const { model = '', status = '', period = 'all', order = 'newest' } = useSearch({ from: '/tasks' });
@@ -162,6 +171,7 @@ const Dashboard = ({ tasks }: { tasks: Task[] }): ReactNode => {
     <Stack>
       <TaskTiles tasks={listed} />
       <Trends weeks={weekly(listed)} />
+      <TemplateRuns client={client} keep={keep} />
       <Filters
         tasks={tasks}
         shown={shown}
@@ -197,7 +207,7 @@ export const Tasks = ({ client }: { client: Api }): ReactNode => (
   <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')}>
     {({ tasks }) => (
       <Scoped refs={tasks.map(({ repo }) => repo)}>
-        {(keep) => <Dashboard tasks={tasks.filter(({ repo }) => keep(repo))} />}
+        {(keep) => <Dashboard tasks={tasks.filter(({ repo }) => keep(repo))} client={client} keep={keep} />}
       </Scoped>
     )}
   </Load>
