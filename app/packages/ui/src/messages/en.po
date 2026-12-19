@@ -3111,3 +3111,19 @@ msgstr "{state, select, queued {Ready} blocked {Blocked} working {Running} revie
 #. js-lingui-explicit-id
 msgid "ui.task.timeline.empty"
 msgstr "{why, select, blocked {No run yet: blocked by {blockers}.} held {No run yet: {reason}} queued {No run yet: the task waits in the start order.} other {No phase recorded yet.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blocks"
+msgstr "Blocks"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.review"
+msgstr "{review, select, approved {Approved} changes_requested {Changes requested} review_required {Review required} other {{review}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.goal"
+msgstr "Goal: {goal}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.done"
+msgstr "Done when"

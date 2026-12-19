@@ -15,7 +15,7 @@ type Schemas = components['schemas'];
 const NOW = Date.parse('2026-11-19T18:00:00Z');
 const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).toISOString();
 
-const pullBase = { checks: 'pending', mergeState: 'blocked', watcher: null };
+const pullBase = { checks: 'pending', mergeState: 'blocked', review: null, watcher: null };
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
   health: { running: true, pid: 4242, polled: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },
@@ -86,11 +86,39 @@ const overview: Schemas['WatcherOverview'] = {
   ready: [
     {
       repo: 'acme/cedarloom',
-      issues: [{ number: 30, title: 'Sort ready items', priority: 'cl:p1', size: 'S', blockers: ['#10'], blocks: 0 }],
+      issues: [
+        {
+          number: 30,
+          title: 'Sort ready items',
+          priority: 'cl:p1',
+          size: 'S',
+          blockers: ['#10'],
+          blocks: 0,
+          blocking: [],
+          labels: null,
+          risk: null,
+          goal: null,
+          done: null,
+        },
+      ],
     },
     {
       repo: 'acme/app',
-      issues: [{ number: 25, title: 'Cache queue answers', priority: 'cl:p2', size: 'M', blockers: [], blocks: 2 }],
+      issues: [
+        {
+          number: 25,
+          title: 'Cache queue answers',
+          priority: 'cl:p2',
+          size: 'M',
+          blockers: [],
+          blocks: 2,
+          blocking: ['#900', '#901'],
+          labels: null,
+          risk: null,
+          goal: null,
+          done: null,
+        },
+      ],
     },
   ],
   next: [],
@@ -372,7 +400,21 @@ const duplicatedOverview: Schemas['WatcherOverview'] = {
     ...overview.ready,
     {
       repo: 'ACME/CedarLoom',
-      issues: [{ number: 10, title: 'Stabilize the watcher loop', priority: null, size: 'M', blockers: [], blocks: 0 }],
+      issues: [
+        {
+          number: 10,
+          title: 'Stabilize the watcher loop',
+          priority: null,
+          size: 'M',
+          blockers: [],
+          blocks: 0,
+          blocking: [],
+          labels: null,
+          risk: null,
+          goal: null,
+          done: null,
+        },
+      ],
     },
   ],
   merged: [

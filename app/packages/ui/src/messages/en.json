@@ -2365,6 +2365,8 @@
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],
     "ui.task.live.blockers": ["Blocked by"],
+    "ui.task.live.blocks": ["Blocks"],
+    "ui.task.live.done": ["Done when"],
     "ui.task.live.flow": [
       [
         "step",
@@ -2372,9 +2374,22 @@
         { "null": ["Flow ", ["flow"], ", between steps"], "other": ["Flow ", ["flow"], ", step ", ["step"]] }
       ]
     ],
+    "ui.task.live.goal": ["Goal: ", ["goal"]],
     "ui.task.live.hold": ["Not started: ", ["reason"]],
     "ui.task.live.position": ["Place ", ["position"], " in the start order"],
     "ui.task.live.priority": ["Priority ", ["priority"]],
+    "ui.task.live.review": [
+      [
+        "review",
+        "select",
+        {
+          "approved": ["Approved"],
+          "changes_requested": ["Changes requested"],
+          "review_required": ["Review required"],
+          "other": [["review"]]
+        }
+      ]
+    ],
     "ui.task.live.size": ["Size ", ["size"]],
     "ui.task.live.state": [
       [

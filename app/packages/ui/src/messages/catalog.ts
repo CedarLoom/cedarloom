@@ -624,10 +624,14 @@ export const MESSAGE_IDS = [
   'ui.steps.options',
   'ui.steps.script',
   'ui.task.live.blockers',
+  'ui.task.live.blocks',
+  'ui.task.live.done',
   'ui.task.live.flow',
+  'ui.task.live.goal',
   'ui.task.live.hold',
   'ui.task.live.position',
   'ui.task.live.priority',
+  'ui.task.live.review',
   'ui.task.live.size',
   'ui.task.live.state',
   'ui.task.live.worker',
@@ -1419,10 +1423,14 @@ export interface MessagePlaceholders {
   'ui.steps.options': 'target';
   'ui.steps.script': never;
   'ui.task.live.blockers': never;
+  'ui.task.live.blocks': never;
+  'ui.task.live.done': never;
   'ui.task.live.flow': 'flow' | 'step';
+  'ui.task.live.goal': 'goal';
   'ui.task.live.hold': 'reason';
   'ui.task.live.position': 'position';
   'ui.task.live.priority': 'priority';
+  'ui.task.live.review': 'review';
   'ui.task.live.size': 'size';
   'ui.task.live.state': 'state';
   'ui.task.live.worker': 'age' | 'agent';

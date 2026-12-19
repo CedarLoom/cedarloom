@@ -7278,6 +7278,7 @@ export interface components {
         url: string;
         checks: string;
         mergeState: string;
+        review: string | null;
         watcher: string | null;
         followUps: number | null;
         needsOwner: string | null;
@@ -7303,8 +7304,13 @@ export interface components {
           title: string;
           priority: string | null;
           size: string | null;
+          labels: string[] | null;
+          risk: ('routine' | 'elevated' | 'critical') | null;
+          goal: string | null;
+          done: string[] | null;
           blockers: string[] | null;
           blocks: number | null;
+          blocking: string[] | null;
         }[];
       }[];
       next: {
@@ -11796,6 +11802,7 @@ export interface components {
         url: string;
         checks: string;
         mergeState: string;
+        review: string | null;
         watcher: string | null;
         followUps: number | null;
         needsOwner: string | null;
@@ -11821,8 +11828,13 @@ export interface components {
           title: string;
           priority: string | null;
           size: string | null;
+          labels: string[] | null;
+          risk: ('routine' | 'elevated' | 'critical') | null;
+          goal: string | null;
+          done: string[] | null;
           blockers: string[] | null;
           blocks: number | null;
+          blocking: string[] | null;
         }[];
       }[];
       next: {

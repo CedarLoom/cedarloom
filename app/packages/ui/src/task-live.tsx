@@ -1,5 +1,6 @@
-import { Anchor, Group, Stack, Text } from '@mantine/core';
+import { Anchor, Group, List, Stack, Text } from '@mantine/core';
 import { Link } from '@tanstack/react-router';
+import { Square } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { type BoardMatrixData, type MatrixTask, matrixTaskOf } from './board-matrix.ts';
@@ -46,16 +47,21 @@ const Blocker = ({
   );
 };
 
-// The task's rank, size, the open issues it blocks and its place in the start order, where known.
+// The task's rank, size, how many open issues it blocks where they are not listed, its place in the start order and its
+// labels, where known.
 const tagsOf = (task: MatrixTask): string[] => [
   ...(task.priority === null ? [] : [text('ui.task.live.priority', { priority: task.priority })]),
   ...(task.size === null ? [] : [text('ui.task.live.size', { size: task.size })]),
-  ...(task.unblocks === null || task.unblocks === 0 ? [] : [text('ui.board.unblocks', { count: task.unblocks })]),
+  ...(task.unblocks === null || task.unblocks === 0 || task.blocking.length > 0
+    ? []
+    : [text('ui.board.unblocks', { count: task.unblocks })]),
   ...(task.position === null ? [] : [text('ui.task.live.position', { position: task.position })]),
+  ...task.labels.filter((label) => label !== task.priority),
 ];
 
+// The task's board state, risk class (its open run's, else its issue's), and its tags.
 const States = ({ task }: { task: MatrixTask }): ReactNode => {
-  const risk = task.run?.risk ?? null;
+  const risk = task.run?.risk ?? task.risk;
   return (
     <Group gap="xs">
       <LiveBadge task={task} />
@@ -73,24 +79,40 @@ const States = ({ task }: { task: MatrixTask }): ReactNode => {
   );
 };
 
-// What keeps a ready task from starting: the issues that block it, each with its state, or the hold of its start.
-const NotStarted = ({ task, data }: { task: MatrixTask; data: BoardMatrixData }): ReactNode => {
-  if (task.blockers.length > 0) {
-    return (
-      <Group gap="sm">
-        <Text size="sm" fw={600}>
-          {text('ui.task.live.blockers')}
-        </Text>
-        {task.blockers.map((blocker) => (
-          <Blocker key={blocker.ref} blocker={blocker} task={task} data={data} />
-        ))}
-      </Group>
-    );
-  }
-  return task.state === 'queued' && task.detail !== null ? (
-    <Text size="sm">{text('ui.task.live.hold', { reason: task.detail })}</Text>
-  ) : null;
-};
+// Issues under a label: each linked, with its state where the board holds it.
+const Refs = ({
+  label,
+  refs,
+  task,
+  data,
+}: {
+  label: string;
+  refs: MatrixTask['blockers'];
+  task: MatrixTask;
+  data: BoardMatrixData;
+}): ReactNode =>
+  refs.length === 0 ? null : (
+    <Group gap="sm">
+      <Text size="sm" fw={600}>
+        {label}
+      </Text>
+      {refs.map((blocker) => (
+        <Blocker key={blocker.ref} blocker={blocker} task={task} data={data} />
+      ))}
+    </Group>
+  );
+
+// What keeps a ready task from starting: the issues that block it, each with its state, or the hold of its start; then the
+// open issues it blocks.
+const Dependencies = ({ task, data }: { task: MatrixTask; data: BoardMatrixData }): ReactNode => (
+  <>
+    <Refs label={text('ui.task.live.blockers')} refs={task.blockers} task={task} data={data} />
+    {task.blockers.length === 0 && task.state === 'queued' && task.detail !== null && (
+      <Text size="sm">{text('ui.task.live.hold', { reason: task.detail })}</Text>
+    )}
+    <Refs label={text('ui.task.live.blocks')} refs={task.blocking} task={task} data={data} />
+  </>
+);
 
 // The worker at work on the task and for how long, while one works or waits for the owner, and its open run's flow and step.
 const workOf = (task: MatrixTask): string[] => {
@@ -123,18 +145,43 @@ const Pull = ({ pull }: { pull: NonNullable<MatrixTask['pull']> }): ReactNode =>
     <StatusBadge kind="merge" status={pull.mergeState}>
       {text('ui.merge-state', { state: pull.mergeState })}
     </StatusBadge>
+    {pull.review !== null && (
+      <StatusBadge kind="review" status={pull.review}>
+        {text('ui.task.live.review', { review: pull.review })}
+      </StatusBadge>
+    )}
   </Group>
 );
 
+/** A ready issue's Goal line and its Done when items as a checklist; nothing where its read recorded neither. */
+export const TaskSpec = ({ task }: { task: MatrixTask }): ReactNode =>
+  task.goal === null && task.done.length === 0 ? null : (
+    <Stack gap={4}>
+      {task.goal !== null && <Text size="sm">{text('ui.task.live.goal', { goal: task.goal })}</Text>}
+      {task.done.length > 0 && (
+        <>
+          <Text size="sm" fw={600} id="task-done">
+            {text('ui.task.live.done')}
+          </Text>
+          <List size="sm" spacing={2} icon={<Square size={14} aria-hidden />} aria-labelledby="task-done">
+            {task.done.map((item) => (
+              <List.Item key={item}>{item}</List.Item>
+            ))}
+          </List>
+        </>
+      )}
+    </Stack>
+  );
+
 /**
- * A task as the board shows it now: its state, risk, rank and size, what keeps it from starting (its blockers with their
- * state, a hold, its place in the start order), its worker and flow step, its pull request's checks and merge state, and
- * its tokens against the cap.
+ * A task as the board shows it now: its state, risk, rank, size and labels, what keeps it from starting (its blockers with
+ * their state, a hold, its place in the start order) and the issues it blocks, its worker and flow step, its pull request's
+ * checks, merge state and review, and its tokens against the cap.
  */
 export const TaskLive = ({ task, data }: { task: MatrixTask; data: BoardMatrixData }): ReactNode => (
   <Stack gap="xs">
     <States task={task} />
-    <NotStarted task={task} data={data} />
+    <Dependencies task={task} data={data} />
     <Work task={task} />
     {task.pull !== null && <Pull pull={task.pull} />}
     {task.tokens !== null && <Tokens job={task.jobLabel ?? task.ref} tokens={task.tokens} />}
