@@ -30,7 +30,7 @@ The workflow `skills-pin.yml` moves the pin. Each hour, on `workflow_dispatch` a
 
 Until the pin pull request merges, `cedarloom update` moves the skills marketplace of Claude Code, Codex and Antigravity to `CedarLoom/skills` at the tag `v<pinned version>` (`cli/test/cli.test.mjs` checks the commands), never beyond the pin. The Copilot CLI step and the README's `#stable` install follow the skills repository's own ref, so a plugin outside the range refuses to load there until the pin pull request merges.
 
-Owner steps: the release App needs `contents: write` and `pull-requests: write` on this repository (it has them for release-please), and the environment `release` the variable `RELEASE_APP_CLIENT_ID` and the secret `RELEASE_APP_PRIVATE_KEY`. For an immediate pin pull request, the skills release workflow may send `repository_dispatch` with the event type `skills-release` to this repository, which needs a token of the App with `contents: write` on this repository in the skills repository; the hourly schedule is the baseline without it.
+The `pin` job of the skills release workflow sends `repository_dispatch` `skills-release` to this repository, with a token of the release GitHub App scoped to it, once npm has the release, so the pin pull request opens at once; the hourly schedule is the fallback.
 
 The `Agent files` step names a mirror that still differs.
 
