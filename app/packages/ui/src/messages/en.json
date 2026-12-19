@@ -988,13 +988,9 @@
       ]
     ],
     "ui.filter": ["Filter"],
-    "ui.filter.all": [
-      ["filter", "select", { "org": ["All organizations"], "repo": ["All repositories"], "other": ["All"] }]
-    ],
+    "ui.filter.all": ["All repositories"],
     "ui.filter.apply": ["Apply"],
-    "ui.filter.by": [
-      ["filter", "select", { "org": ["Organizations"], "repo": ["Repositories"], "other": [["filter"]] }]
-    ],
+    "ui.filter.by": ["Repositories"],
     "ui.filter.clear": ["Clear filter"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
     "ui.filter.empty": ["No repository to choose yet."],

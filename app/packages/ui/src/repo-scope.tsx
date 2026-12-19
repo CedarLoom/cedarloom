@@ -13,7 +13,7 @@ import {
 import { SCOPE_MAX } from '@cedarloom/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { ChevronsUpDown, Filter } from 'lucide-react';
-import { createContext, type ReactNode, type RefObject, use, useEffect, useRef, useState } from 'react';
+import { createContext, type KeyboardEvent, type ReactNode, use, useEffect, useRef, useState } from 'react';
 import { text } from './message.ts';
 import {
   appliedOf,
@@ -188,7 +188,7 @@ const labelOf = ({ orgs, repos }: Scope, known: readonly string[]): string => {
   const [org] = orgs;
   const [repo] = repos;
   if (repo !== undefined) return repos.length === 1 ? repo : text('ui.filter.repos', { count: repos.length });
-  if (org === undefined) return text('ui.filter.all', { filter: 'repo' });
+  if (org === undefined) return text('ui.filter.all');
   return orgs.length === 1
     ? text('ui.filter.org', { org, count: known.filter((one) => ownerOf(one) === org).length })
     : text('ui.filter.orgs', { count: orgs.length });
@@ -290,7 +290,7 @@ const FilterList = ({
     );
   });
   return (
-    <Combobox.Options aria-label={text('ui.filter.by', { filter: 'repo' })} aria-multiselectable>
+    <Combobox.Options aria-label={text('ui.filter.by')} aria-multiselectable>
       <ScrollArea.Autosize mah="min(50dvh, 22rem)" type="auto" offsetScrollbars>
         {rows.length > 0 ? rows : <Empty listed={listed} searched={search !== ''} />}
       </ScrollArea.Autosize>
@@ -314,13 +314,6 @@ const FilterButton = ({ label, active, toggle }: { label: string; active: boolea
     </Button>
   </Combobox.Target>
 );
-
-// The organizations to choose from: those offered, with their counts, and the chosen ones they lack.
-const orgsOf = (offered: readonly Option[], chosen: readonly string[]): Option[] =>
-  [
-    ...offered,
-    ...chosen.filter((org) => !offered.some(({ value }) => value === org)).map((value) => ({ value, count: null })),
-  ].toSorted((one, other) => one.value.localeCompare(other.value));
 
 // The panel's foot: the items without a repository, the keys or the limit, Clear and Apply.
 const PanelFoot = ({
@@ -396,7 +389,11 @@ const usePanel = (scope: Scope, known: readonly string[]) => {
     else setDraft(kind === 'org' ? toggleOrg(draft, name) : toggleRepo(draft, name, known));
     only.current = false;
   };
-  return { store, draft, setDraft, query, setQuery, only, pick };
+  // Shift+Enter on a highlighted option makes its pick Only; any other key leaves the next pick plain.
+  const onKey = (event: KeyboardEvent): void => {
+    only.current = event.key === 'Enter' && event.shiftKey && store.getSelectedOptionIndex() >= 0;
+  };
+  return { store, draft, setDraft, query, setQuery, only, pick, onKey };
 };
 
 // Beside the sidebar, the panel opens to the right of its button and shifts to fit the window; in the phone's drawer,
@@ -412,22 +409,20 @@ const placementOf = (narrow: boolean) =>
     shadow: 'md',
   }) as const;
 
-// The panel's search, which has the focus while it is open; Shift+Enter there makes the pick it sends Only.
+// The panel's search, which has the focus while it is open; `onKey` sees each key before the search moves or picks.
 const PanelSearch = ({
   query,
   setQuery,
-  only,
+  onKey,
 }: {
   query: string;
   setQuery: (query: string) => void;
-  only: RefObject<boolean>;
+  onKey: (event: KeyboardEvent) => void;
 }): ReactNode => (
   <Combobox.Search
     value={query}
     onChange={(event) => setQuery(event.currentTarget.value)}
-    onKeyDownCapture={(event) => {
-      only.current = event.key === 'Enter' && event.shiftKey;
-    }}
+    onKeyDownCapture={onKey}
     placeholder={text('ui.filter.search')}
     aria-label={text('ui.filter.search')}
   />
@@ -451,9 +446,9 @@ export const RepoFilter = ({
   narrow: boolean;
 }): ReactNode => {
   const { scope, choose } = useScope();
-  const options = optionsFor(offer, { orgs: [], repos: scope.repos });
+  const options = optionsFor(offer, scope);
   const known = options.repos.map(({ value }) => value);
-  const { store, draft, setDraft, query, setQuery, only, pick } = usePanel(scope, known);
+  const { store, draft, setDraft, query, setQuery, only, pick, onKey } = usePanel(scope, known);
   const search = query.trim().toLowerCase();
   const applied = appliedOf(draft, known);
   return (
@@ -464,10 +459,10 @@ export const RepoFilter = ({
       <Combobox store={store} onOptionSubmit={pick} {...placementOf(narrow)}>
         <FilterButton label={labelOf(scope, known)} active={isActive(scope)} toggle={() => store.toggleDropdown()} />
         <Combobox.Dropdown className="filter-panel">
-          <PanelSearch query={query} setQuery={setQuery} only={only} />
+          <PanelSearch query={query} setQuery={setQuery} onKey={onKey} />
           <PanelNotes applies={applies} listed={listed} />
           <FilterList
-            orgs={orgsOf(options.orgs, scope.orgs)}
+            orgs={options.orgs}
             repos={options.repos}
             search={search}
             draft={draft}

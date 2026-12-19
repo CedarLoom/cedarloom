@@ -1177,11 +1177,11 @@ msgstr "Filter"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.by"
-msgstr "{filter, select, org {Organizations} repo {Repositories} other {{filter}}}"
+msgstr "Repositories"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.all"
-msgstr "{filter, select, org {All organizations} repo {All repositories} other {All}}"
+msgstr "All repositories"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.count"

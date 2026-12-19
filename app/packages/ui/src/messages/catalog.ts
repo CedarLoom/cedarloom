@@ -1028,9 +1028,9 @@ export interface MessagePlaceholders {
   'ui.feature.scopes': 'on';
   'ui.feature.source': 'layer';
   'ui.filter': never;
-  'ui.filter.all': 'filter';
+  'ui.filter.all': never;
   'ui.filter.apply': never;
-  'ui.filter.by': 'filter';
+  'ui.filter.by': never;
   'ui.filter.clear': never;
   'ui.filter.count': 'count';
   'ui.filter.empty': never;

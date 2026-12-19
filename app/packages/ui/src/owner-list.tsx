@@ -57,7 +57,7 @@ export interface OwnerRepoGroup {
 /** Collapsible list of repositories grouped by owner, each linking externally to GitHub. */
 export const OwnerRepoList = ({
   owners,
-  label = text('ui.filter.by', { filter: 'repo' }),
+  label = text('ui.filter.by'),
 }: {
   owners: readonly OwnerRepoGroup[];
   label?: string;

@@ -43,7 +43,9 @@ describe('the repository filter', () => {
     expect(scopeOf({ repo: ['acme/app'] })).toEqual({ orgs: [], repos: [] });
     expect(searchOf({ orgs: ['acme', 'beta'], repos: [] })).toEqual({ org: 'acme,beta', repo: undefined });
   });
+});
 
+describe('the filter options', () => {
   it('offers the counted values of the data and keeps a chosen one it lacks at zero', () => {
     const refs = ['acme/app#1', 'acme/app#2', 'acme/site', 'beta/api', 'beta', ''];
     expect(optionsFor({ refs, names: [] }, { orgs: [], repos: [] })).toEqual({
@@ -58,11 +60,20 @@ describe('the repository filter', () => {
       ],
       unknown: 0,
     });
-    expect(optionsFor({ refs, names: [] }, { orgs: ['acme'], repos: ['acme/gone'] }).repos).toEqual([
-      { value: 'acme/app', count: 2 },
-      { value: 'acme/gone', count: 0 },
-      { value: 'acme/site', count: 1 },
-    ]);
+    expect(optionsFor({ refs, names: [] }, { orgs: ['acme'], repos: ['zeta/gone'] })).toEqual({
+      orgs: [
+        { value: 'acme', count: 3 },
+        { value: 'beta', count: 1 },
+        { value: 'zeta', count: 0 },
+      ],
+      repos: [
+        { value: 'acme/app', count: 2 },
+        { value: 'acme/site', count: 1 },
+        { value: 'beta/api', count: 1 },
+        { value: 'zeta/gone', count: 0 },
+      ],
+      unknown: 0,
+    });
   });
 });
 
@@ -108,7 +119,10 @@ describe('the options a view names', () => {
         { value: 'acme', count: null },
         { value: 'beta', count: null },
       ],
-      repos: [{ value: 'beta/api', count: null }],
+      repos: [
+        { value: 'acme/site', count: null },
+        { value: 'beta/api', count: null },
+      ],
       unknown: 0,
     });
   });
@@ -125,10 +139,10 @@ describe('the scope of the measures', () => {
 describe('the filter panel draft', () => {
   const known = ['acme/app', 'acme/site', 'beta/api'];
 
-  it('makes an organization whole once its last repository is picked, and splits it when one is unpicked', () => {
+  it('keeps picked repositories as repositories, and splits a whole organization when one is unpicked', () => {
     const one = toggleRepo({ orgs: [], repos: [] }, 'acme/app', known);
     expect(one).toEqual({ orgs: [], repos: ['acme/app'] });
-    expect(toggleRepo(one, 'acme/site', known)).toEqual({ orgs: ['acme'], repos: [] });
+    expect(toggleRepo(one, 'acme/site', known)).toEqual({ orgs: [], repos: ['acme/app', 'acme/site'] });
     expect(toggleRepo({ orgs: ['acme'], repos: [] }, 'acme/app', known)).toEqual({ orgs: [], repos: ['acme/site'] });
     expect(toggleOrg({ orgs: [], repos: ['acme/app', 'beta/api'] }, 'acme')).toEqual({
       orgs: ['acme'],

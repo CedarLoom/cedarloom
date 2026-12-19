@@ -101,9 +101,9 @@ export const hiddenOf = (scope: Scope, refs: readonly (string | null)[]): number
   isActive(scope) ? unknownOf(refs) : 0;
 
 /**
- * The organizations and repositories to choose from: those of the current view's items, `refs`, which count them, and
- * of the repositories it `names`; the repositories only of the chosen organizations. Without a filter, the items without
- * a repository count under the unknown one.
+ * The organizations and repositories to choose from: those of the current view's items, `refs`, which count them, of
+ * the repositories it `names`, and of the scope, so a chosen one stays to remove. Without a filter, the items without a
+ * repository count under the unknown one.
  */
 export const optionsFor = (
   { refs, names }: Offer,
@@ -111,17 +111,12 @@ export const optionsFor = (
 ): { orgs: Option[]; repos: Option[]; unknown: number } => {
   const repos =
     refs?.flatMap((ref) => (ref === null ? [] : [repoOf(ref)])).filter((repo) => repo.includes('/')) ?? null;
-  const chosen = (repo: string): boolean => scope.orgs.length === 0 || scope.orgs.includes(ownerOf(repo));
-  const counts = (key: (repo: string) => string, kept: (repo: string) => boolean) =>
-    repos === null ? null : countsOf(repos.filter(kept), key);
+  const counts = (key: (repo: string) => string) => (repos === null ? null : countsOf(repos, key));
   return {
-    orgs: optionsOf(
-      counts(ownerOf, () => true),
-      [...names.map(ownerOf), ...scope.orgs],
-    ),
+    orgs: optionsOf(counts(ownerOf), [...names, ...scope.repos].map(ownerOf).concat(scope.orgs)),
     repos: optionsOf(
-      counts((repo) => repo, chosen),
-      [...names.filter(chosen), ...scope.repos],
+      counts((repo) => repo),
+      [...names, ...scope.repos],
     ),
     unknown: isActive(scope) ? 0 : unknownOf(refs),
   };
@@ -153,7 +148,7 @@ export const toggleOrg = (draft: Scope, org: string): Scope => {
 
 /**
  * The draft with `repo` added or removed among the `known` repositories: removed from a whole organization, the rest of
- * its known repositories stay; added as the last of its organization's known repositories, the organization becomes whole.
+ * its known repositories stay; added, it stays one repository, as the known ones may not be all the organization holds.
  */
 export const toggleRepo = (draft: Scope, repo: string, known: readonly string[]): Scope => {
   const org = ownerOf(repo);
@@ -164,9 +159,9 @@ export const toggleRepo = (draft: Scope, repo: string, known: readonly string[])
       repos: [...draft.repos, ...siblings.filter((one) => one !== repo)],
     };
   }
-  if (draft.repos.includes(repo)) return { ...draft, repos: draft.repos.filter((one) => one !== repo) };
-  const repos = [...draft.repos, repo];
-  return siblings.every((one) => repos.includes(one)) ? toggleOrg(draft, org) : { ...draft, repos };
+  return draft.repos.includes(repo)
+    ? { ...draft, repos: draft.repos.filter((one) => one !== repo) }
+    : { ...draft, repos: [...draft.repos, repo] };
 };
 
 /**

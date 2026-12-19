@@ -563,7 +563,7 @@ const ShellPalette = ({
     <SessionPalette client={client} {...session} />
   );
 
-// The sidebar: desktop renders a pinned brand, scrollable nav/filter and pinned footer; a phone uses a top bar and drawer.
+// The sidebar: desktop renders a pinned brand and filter, scrollable nav and pinned footer; a phone uses a top bar and drawer.
 const Sidebar = ({
   narrow,
   nav,
