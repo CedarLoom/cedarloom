@@ -37,7 +37,8 @@ import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
 import { riskClass } from '../watcher/watch.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
-import { configHome, GRADES, type Grade, type Grades, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
+import { configHome, GRADES, type Grade, type Grades, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, resolveConfig, rowsOn, type Routes, SUITE_NAME, userFolder } from '../core/config.mts';
+import { openRoutes } from '../providers/model/run.mts';
 import { redact } from '../core/redact.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { stateFolder } from '../core/state.mts';
@@ -225,7 +226,8 @@ export function compared(suite: Suite, version: string): Suite {
 export type Picks = { tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; effort?: string | undefined };
 
 // The suite of a bench run with picks applied, each configuration checked as a suite file's is; throws naming what it refuses.
-export function withPicks(suite: Suite, { tasks, configs, grade, effort }: Picks, grades: Grades): Suite {
+// A grade on OpenCode runs the first open model of its row a route takes now (routes), as the watcher picks it.
+export function withPicks(suite: Suite, { tasks, configs, grade, effort }: Picks, grades: Grades, routes: Routes = (models) => openRoutes(models)): Suite {
   if (configs?.length && grade !== undefined) throw new Error('--config and --grade each name the configurations: give one of them');
   // An owner/repo#n names its task ignoring case, as GitHub names do.
   const names = (task: Task, t: string) => task.title === t || (ENTRY.test(t) && task.title.toLowerCase() === t.toLowerCase());
@@ -248,9 +250,9 @@ export function withPicks(suite: Suite, { tasks, configs, grade, effort }: Picks
     if (!(GRADES as readonly string[]).includes(grade)) throw new Error(`--grade takes ${GRADES.join(', ')}, not ${escaped(grade)}`);
     const agents = [...new Set(suite.configurations.map((c) => c.agent))];
     configurations = agents.flatMap((agent) => {
-      const rows = grades[agent]?.[grade as Grade];
-      if (rows === undefined) throw new Error(`--grade ${grade}: the config names no ${grade} model for ${agent}`);
-      return [rows].flat().map((row) => checked(agent, row.model, row.effort, `--grade ${grade}`));
+      const rows = rowsOn(grades, agent, grade as Grade, routes);
+      if (!rows.length) throw new Error(`--grade ${grade}: the config names no ${grade} model for ${agent}${agent === 'opencode' ? ' that a route takes' : ''}`);
+      return rows.map((row) => checked(agent, row.model, row.effort, `--grade ${grade}`));
     });
   } else configurations = suite.configurations;
   // --effort over mixed configurations sets the agents that take it (Antigravity's model name holds its effort); none taking it refuses.

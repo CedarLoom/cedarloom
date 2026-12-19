@@ -16,12 +16,13 @@ import type { WatchedRepos } from './watched-repos.ts';
 type Picks = components['schemas']['BenchRunPicks'];
 type Suites = components['schemas']['BenchSuites']['suites'];
 
-// Where the configurations of a run come from: the suite file, a grade of models.grades, or the ones picked here.
+// Where the configurations of a run come from: the suite file, a grade of grades, or the ones picked here.
 const SOURCES = ['suite', 'grade', 'pick'] as const;
 // The efforts bench run takes, and none to keep each configuration's.
 const EFFORTS = ['', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 // A configuration as bench run --config takes it.
-const CONFIG = /^[a-z]+:[^:\s]+(:[a-z]+)?$/;
+// oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+const CONFIG = /^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/;
 
 /** What the form holds: the suite, its picked tasks, where the configurations come from and their picks, the effort and k. */
 type Form = {
@@ -167,7 +168,8 @@ const PlanLine = ({ client, picks, complete, waits, sent, start }: Plan): ReactN
     ['bench-plan', picks],
     complete ? () => client.POST('/api/bench/plan', { body: picks }) : null,
   );
-  const runs = dataOf(plan.answered)?.runs ?? 0;
+  // An incomplete form keeps the last complete plan cached: it starts nothing.
+  const runs = complete ? (dataOf(plan.answered)?.runs ?? 0) : 0;
   return (
     <Group justify="space-between" align="center" mih="2.5rem" wrap="nowrap">
       <Box>

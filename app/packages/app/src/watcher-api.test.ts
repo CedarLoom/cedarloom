@@ -1406,6 +1406,10 @@ describe('the bench run routes', () => {
     expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);
     expect(await send('POST', '/api/bench/run', picks)).toEqual([200, { started: true }]);
     expect(await send('POST', '/api/bench/run', { ...picks, tasks: ['--help'] })).toEqual(refused('tasks.0'));
+    expect(await send('POST', '/api/bench/run', { ...picks, tasks: ['Fix\u0000'] })).toEqual(refused('tasks.0'));
+    expect(await send('POST', '/api/bench/run', { ...picks, configs: ['claude:op\u0000us'] })).toEqual(
+      refused('configs.0'),
+    );
     expect(ran).toEqual([LIST, `cedarloom ${args} --dry-run --json`, LIST, `cedarloom ${args} &`]);
     expect(folders).toEqual([APP_CLONE, APP_CLONE]);
     const started = '2026-12-12T09:00:00.000Z';

@@ -208,7 +208,7 @@ Pick the configuration that solves the most tasks for the fewest tokens.
 
 ![Bench: the top two configurations by solve rate not separable, the ones with the fewest tokens, and cost plotted against quality.](/img/app/bench-light.png#gh-light-mode-only)![Bench: the top two configurations by solve rate not separable, the ones with the fewest tokens, and cost plotted against quality.](/img/app/bench-dark.png#gh-dark-mode-only)
 
-Start a bench run sits on top: pick a watched repository with a clone, a suite of it or of yours, its tasks (none for the suite's dev split), its configurations (the suite's, one grade per agent from `models.grades`, or `agent:model[:effort]` lines), one effort and `k`. The line beside Start counts the runs they plan, from `cedarloom bench run --dry-run --json`, and Start runs `cedarloom bench run` with them in the clone, on its own, with `bench.auto` on or off. While the latest suite run runs, the panel says so and Start waits for it to end.
+Start a bench run sits on top: pick a watched repository with a clone, a suite of it or of yours, its tasks (none for the suite's dev split), its configurations (the suite's, one grade per agent from `grades`, or `agent:model[:effort]` lines), one effort and `k`. The line beside Start counts the runs they plan, from `cedarloom bench run --dry-run --json`, and Start runs `cedarloom bench run` with them in the clone, on its own, with `bench.auto` on or off. While the latest suite run runs, the panel says so and Start waits for it to end.
 
 Below, the runs `cedarloom bench run` recorded in `bench.jsonl` in CedarLoom's state folder, one suite at a time, read again every 15 seconds:
 

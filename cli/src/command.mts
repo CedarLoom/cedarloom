@@ -142,7 +142,7 @@ export const USAGE = `usage: cedarloom <command>
                                    bench.suites without one) in the split (dev), of one risk class with --risk, in each of its
                                    configurations k times (bench.k), graded by its checks, and print a matrix of tasks by
                                    configurations; --task runs only the named tasks (a title or owner/repo#n, any split, no --split), --config
-                                   runs these configurations instead of the suite's, --grade the models.grades rows of the suite's
+                                   runs these configurations instead of the suite's, --grade the grades rows of the suite's
                                    agents, --effort the effort of each agent that takes it; --dry-run prints the planned runs and starts
                                    none, --json as JSON; --compare adds each Claude Code configuration pinned to a CedarLoom tag,
                                    branch, commit or pull/<n>; needs features.bench; works with bench.auto off
