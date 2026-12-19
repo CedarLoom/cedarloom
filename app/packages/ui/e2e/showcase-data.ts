@@ -530,7 +530,7 @@ const taskRuns = TaskRuns.parse({
       repo: TIDE,
       outcome: 'done',
       trigger: 'ready',
-      actor: 'claude',
+      agent: 'claude',
       headSha: '4be1c0a9d3f27e5b8a6c1d0e9f8a7b6c5d4e3f21',
       startedAt: shownBuild.start,
       endedAt: shownBuild.end,
@@ -553,7 +553,7 @@ const taskRuns = TaskRuns.parse({
       repo: TIDE,
       outcome: 'done',
       trigger: 'ci-red',
-      actor: 'claude',
+      agent: 'claude',
       headSha: '9c3e7a1b5d2f4e6a8c0b2d4f6e8a0c2e4b6d8f1a',
       startedAt: shownFix.start,
       endedAt: shownFix.end,
@@ -1377,7 +1377,6 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/task-runs': taskRuns,
   // A text answer goes out as text/plain, as the server sends a text artifact.
   'GET /api/artifact': ARTIFACT,
-  // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   // The ended runs of the last 7 days that the Tasks view groups by template.
   'GET /api/runs': RunListResult.parse({
     runs: [
@@ -1390,6 +1389,7 @@ export const ANSWERS: Record<string, unknown> = {
     ],
     findings: [],
   }),
+  // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   'GET /api/journal': RunListResult.parse({
     runs: [
       { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'elevated', step: 'build', gates: {} },

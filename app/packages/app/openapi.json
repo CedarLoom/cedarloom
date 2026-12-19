@@ -4536,7 +4536,7 @@
                   ]
                 },
                 "trigger": { "type": ["string", "null"] },
-                "actor": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "headSha": {
                   "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
                 },
@@ -4804,7 +4804,7 @@
                   ]
                 },
                 "trigger": { "type": ["string", "null"] },
-                "actor": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "headSha": {
                   "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
                 },
@@ -4888,7 +4888,7 @@
                 "startedAt",
                 "endedAt",
                 "trigger",
-                "actor",
+                "agent",
                 "headSha",
                 "steps",
                 "verdicts",
@@ -12785,7 +12785,7 @@
                   ]
                 },
                 "trigger": { "type": ["string", "null"] },
-                "actor": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "headSha": {
                   "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
                 },
@@ -13058,7 +13058,7 @@
                   ]
                 },
                 "trigger": { "type": ["string", "null"] },
-                "actor": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
                 "headSha": {
                   "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
                 },
@@ -13147,7 +13147,7 @@
                 "startedAt",
                 "endedAt",
                 "trigger",
-                "actor",
+                "agent",
                 "headSha",
                 "steps",
                 "verdicts",

@@ -113,7 +113,7 @@
               "null"
             ]
           },
-          "actor": {
+          "agent": {
             "type": [
               "string",
               "null"

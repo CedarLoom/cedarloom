@@ -8100,7 +8100,7 @@ export interface components {
         startedAt?: string;
         endedAt?: string | null;
         trigger?: string | null;
-        actor?: string | null;
+        agent?: string | null;
         headSha?: string | null;
         steps?: {
           step: string;
@@ -8265,7 +8265,7 @@ export interface components {
         startedAt: string | null;
         endedAt: string | null;
         trigger: string | null;
-        actor: string | null;
+        agent: string | null;
         headSha: string | null;
         steps: {
           step: string;
@@ -12652,7 +12652,7 @@ export interface components {
         startedAt?: string;
         endedAt?: string | null;
         trigger?: string | null;
-        actor?: string | null;
+        agent?: string | null;
         headSha?: string | null;
         steps?: {
           step: string;
@@ -12817,7 +12817,7 @@ export interface components {
         startedAt: string | null;
         endedAt: string | null;
         trigger: string | null;
-        actor: string | null;
+        agent: string | null;
         headSha: string | null;
         steps: {
           step: string;

@@ -2103,7 +2103,6 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
   await expect(panel).toContainText('5555');
 });
 
-// The Tasks view the day after the last task: its relative times and running task stay the same between runs.
 // Ended runs of two templates, one failed of the first.
 const templateRuns = [
   {
@@ -2150,6 +2149,7 @@ const templateRuns = [
   },
 ];
 
+// The Tasks view the day after the last task: its relative times and running task stay the same between runs.
 const tasksView = async (page: Page, answers: Answers = {}) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   await changesWith(

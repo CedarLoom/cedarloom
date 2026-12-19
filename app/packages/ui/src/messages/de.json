@@ -2290,7 +2290,7 @@
         "select",
         {
           "trigger": ["Auslöser"],
-          "actor": ["Akteur"],
+          "agent": ["Agent"],
           "commit": ["Commit"],
           "status": ["Status"],
           "duration": ["Dauer"],

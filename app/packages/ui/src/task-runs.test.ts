@@ -43,7 +43,7 @@ const run = (steps: Run['steps'], verdicts: Run['verdicts'] = []): Run => ({
   outcome: null,
   endedAt: null,
   trigger: null,
-  actor: null,
+  agent: null,
   headSha: null,
   steps,
   verdicts,
@@ -108,12 +108,12 @@ it('verdict freshness: a current verdict shows the tree it holds at, a stale one
   expect(html).toContain('Stale');
 });
 
-it('run summary: names the trigger, actor and head commit with a link, and shows the running step beside a bar', async () => {
+it('run summary: names the trigger, agent and head commit with a link, and shows the running step beside a bar', async () => {
   const html = await shown([
     {
       ...run([build, followUp]),
       trigger: 'ci-red',
-      actor: 'claude',
+      agent: 'claude',
       headSha: '7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c',
     },
   ]);

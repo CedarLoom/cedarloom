@@ -18,7 +18,7 @@ const runOf = (steps: Run['steps']): Run => ({
   startedAt: null,
   endedAt: null,
   trigger: null,
-  actor: null,
+  agent: null,
   headSha: null,
   steps,
   verdicts: [],

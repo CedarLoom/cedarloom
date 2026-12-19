@@ -2165,7 +2165,7 @@
         "select",
         {
           "trigger": ["Trigger"],
-          "actor": ["Actor"],
+          "agent": ["Agent"],
           "commit": ["Commit"],
           "status": ["Status"],
           "duration": ["Duration"],

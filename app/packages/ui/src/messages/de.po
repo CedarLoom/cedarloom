@@ -593,7 +593,7 @@ msgstr "{status, select, running {Läuft} ok {Fertig} failed {Fehlgeschlagen} sk
 
 #. js-lingui-explicit-id
 msgid "ui.runs.field"
-msgstr "{field, select, trigger {Auslöser} actor {Akteur} commit {Commit} status {Status} duration {Dauer} artifacts {Dateien} other {{field}}}"
+msgstr "{field, select, trigger {Auslöser} agent {Agent} commit {Commit} status {Status} duration {Dauer} artifacts {Dateien} other {{field}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.runs.running"

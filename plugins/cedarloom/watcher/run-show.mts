@@ -21,10 +21,6 @@ const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json] | list [--
 
 class BadInput extends Error {}
 
-// Whether a verdict of a run holds at the head of its pull request the watcher last saw (pulls.json), as the merge check's standing
-// reads it (verdict.mts): given on that head's tree and merge base, or carried over a clean merge of the base branch (freshness), in the
-// repository's clone with the refs the watcher's fetch left; null for a run without a pull request, or where pulls.json, the config, the
-// clone or the head cannot be read. Each repository's clone and each pull request's head are read once.
 type Pulls = Record<string, { headRefOid?: unknown; baseRefName?: unknown }>;
 const readPulls = (): Pulls => {
   try { return (JSON.parse(readFileSync(PULLS, 'utf8')) as { pulls?: Pulls }).pulls ?? {}; } catch { return {}; /* none read: every head unknown */ }
@@ -36,6 +32,10 @@ const headShaOf = (pulls: Pulls) => (run: Pick<RunState, 'repo' | 'pr'>): string
   const head = Object.entries(pulls).find(([k]) => k.toLowerCase() === key)?.[1]?.headRefOid;
   return typeof head === 'string' && /^([0-9a-f]{40}|[0-9a-f]{64})$/.test(head) ? head : null;
 };
+// Whether a verdict of a run holds at the head of its pull request the watcher last saw (pulls.json), as the merge check's standing
+// reads it (verdict.mts): given on that head's tree and merge base, or carried over a clean merge of the base branch (freshness), in the
+// repository's clone with the refs the watcher's fetch left; null for a run without a pull request, or where pulls.json, the config, the
+// clone or the head cannot be read. Each repository's clone and each pull request's head are read once.
 function currents(pulls: Pulls): (run: RunState) => (v: VerdictState) => boolean | null {
   let paths: Map<string, [string, string | undefined]> | null | undefined;
   const gits = new Map<string, ((...args: string[]) => string) | null>();
@@ -99,7 +99,7 @@ const utc = (at: string) => (at.endsWith('Z') ? at : new Date(at).toISOString())
 const utcOpt = (at: string | null) => (at === null ? null : utc(at));
 
 // A run as list gives it: its reduced state's ID, task (its repository, outside tracker, issue and pull request), flow, current step
-// (the newest running one of an open run, else null), status, claim, verdicts and gates, with timestamps normalized to UTC Z for the
+// (the newest running one of an open run, else null), status, outcome, start and end, trigger, agent, head commit, steps, claim, verdicts and gates, with timestamps normalized to UTC Z for the
 // JSON contract.
 const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run: RunState) => string | null) => ({
   runId: s.runId,
@@ -115,7 +115,7 @@ const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run
   startedAt: utcOpt(s.startedAt),
   endedAt: utcOpt(s.endedAt),
   trigger: s.trigger,
-  actor: s.agent,
+  agent: s.agent,
   headSha: headSha(s),
   steps: s.steps.map((t) => ({ step: t.step, status: t.status, startedAt: utc(t.startedAt), endedAt: utcOpt(t.endedAt) })),
   claim: { ...s.claim, acquiredAt: utcOpt(s.claim.acquiredAt), releasedAt: utcOpt(s.claim.releasedAt) },
@@ -163,7 +163,7 @@ function runCli(argv: string[], out: (line: string) => void): number {
   const state = reduceRun(id, json ? events.map((e) => ({ ...e, at: utc(e.at) })) : events);
   if (json) {
     const pulls = readPulls();
-    out(printableJson({ state: { ...state, actor: state.agent, headSha: headShaOf(pulls)(state), verdicts: judged(state, currents(pulls)) }, events, recoveredTail }));
+    out(printableJson({ state: { ...state, headSha: headShaOf(pulls)(state), verdicts: judged(state, currents(pulls)) }, events, recoveredTail }));
   }
   else for (const line of summary(state)) out(escaped(line));
   return 0;

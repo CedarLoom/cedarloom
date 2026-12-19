@@ -1224,7 +1224,7 @@ export const RunList = z.object({
       /** The flow trigger that started the run, null for one it did not start. */
       trigger: z.string().nullable().optional(),
       /** The agent that works the run. */
-      actor: z.string().nullable().optional(),
+      agent: z.string().nullable().optional(),
       /** The head commit of the run's pull request as the watcher last saw it. */
       headSha: CommitSha.nullable().optional(),
       steps: z.array(RunStep).optional(),
@@ -1269,7 +1269,7 @@ export const RunShow = z.object({
     startedAt: z.iso.datetime().nullable(),
     endedAt: z.iso.datetime().nullable(),
     trigger: z.string().nullable(),
-    actor: z.string().nullable(),
+    agent: z.string().nullable(),
     headSha: CommitSha.nullable(),
     steps: z.array(RunStep),
     verdicts: z.array(

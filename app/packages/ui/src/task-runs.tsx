@@ -66,7 +66,7 @@ const findingsText = (findings: Counts | undefined, raised: Counts | undefined):
 // How the run reads as a step does: running until it ends, then by its outcome.
 const runStatus = ({ endedAt, outcome }: Pick<Run, 'endedAt' | 'outcome'>): string => {
   if (endedAt === null) return 'running';
-  return outcome === 'failed' || outcome === 'stopped' ? outcome : 'ok';
+  return outcome === null || outcome === 'done' ? 'ok' : outcome;
 };
 
 // A field of the summary, its name over its value.
@@ -112,11 +112,11 @@ const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNod
     <Stack gap="xs" mih="6rem">
       <Group gap="xl" align="flex-start">
         <Field field="trigger">{run.trigger}</Field>
-        <Field field="actor">{run.actor}</Field>
+        <Field field="agent">{run.agent}</Field>
         <Field field="commit">
-          {run.headSha !== null && run.repo !== null && (
+          {run.headSha !== null && run.repo !== null ? (
             <Anchor href={`https://github.com/${run.repo}/commit/${run.headSha}`}>{run.headSha.slice(0, 7)}</Anchor>
-          )}
+          ) : null}
         </Field>
         <Field field="status">
           <StatusBadge kind="step" status={status}>

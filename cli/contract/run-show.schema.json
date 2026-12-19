@@ -58,7 +58,7 @@
             "null"
           ]
         },
-        "actor": {
+        "agent": {
           "type": [
             "string",
             "null"
@@ -236,7 +236,7 @@
         "startedAt",
         "endedAt",
         "trigger",
-        "actor",
+        "agent",
         "headSha",
         "steps",
         "verdicts",

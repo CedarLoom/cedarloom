@@ -90,7 +90,7 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   assert.deepEqual(JSON.parse(open.stdout), {
     runs: [{
       runId: 'j1', repo: 'o/r', tracker: null, issue: 5, pr: 9, template: 'builtin/default', risk: 'elevated', step: 'build', status: 'open',
-      outcome: null, startedAt: old, endedAt: null, trigger: null, actor: null, headSha: null, steps: [{ step: 'build', status: 'running', startedAt: old, endedAt: null }],
+      outcome: null, startedAt: old, endedAt: null, trigger: null, agent: null, headSha: null, steps: [{ step: 'build', status: 'running', startedAt: old, endedAt: null }],
       claim: { active: true, holder: 'owner', generation: 1, acquiredAt: old, releasedAt: null, state: 'taking', stage: null, taskKeys: [] },
       verdicts: [{ step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1', recordedAt: old, current: null }],
       gates: { [`owner-${head}`]: { gateId: `owner-${head}`, kind: 'owner', status: 'open', headSha: head, openedAt: old, resolvedAt: null } },
@@ -132,7 +132,7 @@ test('cli run json: normalizes numeric-offset journal timestamps to UTC Z in red
   assert.equal(run.startedAt, '2026-12-16T09:00:00.000Z');
   assert.equal(run.endedAt, null);
   assert.deepEqual(run.steps, [{ step: 'build', status: 'ok', startedAt: '2026-12-16T09:05:00.500Z', endedAt: '2026-12-16T09:10:00.000Z' }]);
-  assert.deepEqual([run.trigger, run.actor, run.headSha, run.outcome], [null, null, null, null]);
+  assert.deepEqual([run.trigger, run.agent, run.headSha, run.outcome], [null, null, null, null]);
 });
 
 test('cli run artifact: writes the bytes of a recorded artifact, found by its ID; refuses an unknown ID, a link and a changed file', () => {
