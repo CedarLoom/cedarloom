@@ -6701,6 +6701,10 @@
                     }
                   },
                   "row": { "type": "string" },
+                  "role": {
+                    "type": "string",
+                    "enum": ["use", "turn-on", "turn-off", "set-limit", "reset-limit", "sign-in", "remove"]
+                  },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
                   "timeout": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                   "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
@@ -14870,6 +14874,10 @@
                     }
                   },
                   "row": { "type": "string" },
+                  "role": {
+                    "type": "string",
+                    "enum": ["use", "turn-on", "turn-off", "set-limit", "reset-limit", "sign-in", "remove"]
+                  },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
                   "timeout": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                   "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }

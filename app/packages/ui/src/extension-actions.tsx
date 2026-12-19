@@ -30,9 +30,11 @@ const commandLine = (id: string, action: string, row: Key | undefined, input: Js
     '--json',
   ].join(' ');
 
-// The value an action with an input asks for, from the control its schema picks; undefined while it holds none.
+// The value an action with an input asks for, from the control its schema picks, `initial` at first; undefined while it holds
+// none.
 const useInput = (
   action: Action,
+  initial?: JsonValue,
 ): {
   field: SettingField | null;
   draft: FieldDraft | null;
@@ -42,7 +44,7 @@ const useInput = (
   const [field] = useState(() =>
     action.input === undefined
       ? null
-      : extensionField({ name: action.name, description: action.description, schema: action.input, value: undefined }),
+      : extensionField({ name: action.name, description: action.description, schema: action.input, value: initial }),
   );
   const [draft, edit] = useState<FieldDraft | null>(() => field && initialDraft(field));
   return { field, draft, edit, value: field && draft ? currentDraftValue(field, draft) : undefined };
@@ -92,6 +94,7 @@ const ActionAsk = ({
   action,
   row,
   named,
+  initial,
   sending,
   onRun,
   onCancel,
@@ -99,15 +102,17 @@ const ActionAsk = ({
   action: Action;
   row: Key | undefined;
   named: Named;
+  initial?: JsonValue | undefined;
   sending: boolean;
   onRun: (input: JsonValue | undefined) => void;
   onCancel: () => void;
 }): ReactNode => {
-  const input = useInput(action);
+  const input = useInput(action, initial);
   return (
     <ConfirmBox
       {...askText(row, named)}
       sending={sending}
+      danger={action.role === 'remove'}
       disabled={input.field !== null && input.value === undefined}
       confirmLabel={text('ui.extension.run')}
       onConfirm={() => onRun(input.value)}
@@ -213,7 +218,7 @@ const useRun = ({
 
 // An action's button, which asks first, and only the confirmation's Run sends the request; the views of `refresh` read their
 // data again after an answer. A row action's button names its row.
-export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
+const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const named = { id, action: action.name, row: String(row) };
@@ -320,27 +325,33 @@ export const ExtensionRowActions = ({
   </Group>
 );
 
+/** A dialog's action, on `row` for a row action, its input starting at `initial`. */
+type DialogProps = ActionProps & { initial?: JsonValue | undefined };
+
 // A dialog's confirmation and then the answer, each time it opens with fresh state; a refusal keeps the value typed in it.
 const DialogBody = ({
   client,
   id,
   refresh,
   action,
+  row,
+  initial,
   close,
   onBusy,
-}: Omit<ActionProps, 'row'> & { close: () => void; onBusy: (busy: boolean) => void }) => {
-  const named = { id, action: action.name, row: '' };
-  const { sent, run } = useRun({ client, id, refresh, action: action.name, row: undefined, done: () => undefined });
+}: DialogProps & { close: () => void; onBusy: (busy: boolean) => void }) => {
+  const named = { id, action: action.name, row: row === undefined ? '' : String(row) };
+  const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
   const answered = sent !== null && sent !== 'sending' && 'shown' in sent;
   if (action.timeout !== undefined)
     return (
       <Stack gap="md">
-        <Text size="sm">{action.description}</Text>
+        {row === undefined && <Text size="sm">{action.description}</Text>}
         <LongActionAsk
           client={client}
           id={id}
           refresh={refresh}
           action={action}
+          row={row}
           named={named}
           onCancel={close}
           onBusy={onBusy}
@@ -349,12 +360,13 @@ const DialogBody = ({
     );
   return (
     <Stack gap="md">
-      <Text size="sm">{action.description}</Text>
+      {row === undefined && <Text size="sm">{action.description}</Text>}
       {!answered && (
         <ActionAsk
           action={action}
-          row={undefined}
+          row={row}
           named={named}
+          initial={initial}
           sending={sent === 'sending'}
           onRun={(input) => {
             onBusy(true);
@@ -369,9 +381,32 @@ const DialogBody = ({
 };
 
 /**
- * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation, input and answer open in a
- * dialog, so the toolbar or card keeps its height; it runs only after the owner confirms it.
+ * An action's confirmation, input and answer in a dialog while `opened`, so the page around it keeps its height; it runs only
+ * after the owner confirms it, and the dialog stays open while it runs.
  */
+export const ActionDialog = ({
+  opened,
+  onClose,
+  ...props
+}: DialogProps & { opened: boolean; onClose: () => void }): ReactNode => {
+  // While the action runs the dialog stays open, so its answer shows and it cannot be sent again before that.
+  const [busy, setBusy] = useState(false);
+  const close = (): void => {
+    if (!busy) onClose();
+  };
+  return (
+    <Modal
+      opened={opened}
+      onClose={close}
+      title={text('ui.extension.dialog', { id: props.id, action: props.action.name })}
+      closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
+    >
+      {opened && <DialogBody {...props} close={close} onBusy={setBusy} />}
+    </Modal>
+  );
+};
+
+/** An action as a toolbar or card button, labeled with its name or `label`, whose confirmation opens in a dialog. */
 export const ExtensionDialogAction = ({
   client,
   id,
@@ -380,26 +415,19 @@ export const ExtensionDialogAction = ({
   label,
 }: Omit<ActionProps, 'row'> & { label?: string }): ReactNode => {
   const [open, setOpen] = useState(false);
-  // While the action runs the dialog stays open, so its answer shows and it cannot be sent again before that.
-  const [busy, setBusy] = useState(false);
-  const close = (): void => {
-    if (!busy) setOpen(false);
-  };
   return (
     <>
       <Button variant="default" size="xs" title={action.description} onClick={() => setOpen(true)}>
         {label ?? action.name}
       </Button>
-      <Modal
+      <ActionDialog
+        client={client}
+        id={id}
+        refresh={refresh}
+        action={action}
         opened={open}
-        onClose={close}
-        title={text('ui.extension.dialog', { id, action: action.name })}
-        closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
-      >
-        {open && (
-          <DialogBody client={client} id={id} refresh={refresh} action={action} close={close} onBusy={setBusy} />
-        )}
-      </Modal>
+        onClose={() => setOpen(false)}
+      />
     </>
   );
 };

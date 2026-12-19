@@ -1,0 +1,101 @@
+/* An account's state: filled accent while in use, hollow while off. */
+.account-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1px solid var(--cl-ink-2);
+  border-radius: 999px;
+  background: var(--cl-ink-2);
+}
+
+.account-dot[data-state="active"] {
+  border-color: var(--cl-success);
+  background: var(--cl-success);
+}
+
+.account-dot[data-state="off"] {
+  background: transparent;
+}
+
+/* A meter on one line, its columns fixed so a new reading never moves the row; a bucket's is smaller, under a name. */
+.account-meter {
+  display: grid;
+  grid-template-columns: 6rem 5ch 4ch;
+  align-items: center;
+  gap: var(--cl-space-xs);
+}
+
+.account-meter .usage-bar {
+  width: 100%;
+}
+
+.account-meter[data-sub="true"] {
+  grid-template-columns: 6rem 5ch 4ch;
+  grid-template-areas: "name name name" "bar pct resets";
+  row-gap: 0;
+}
+
+.account-meter[data-sub="true"] .account-meter-name {
+  grid-area: name;
+}
+
+.account-meter[data-sub="true"] .usage-bar {
+  height: 0.375rem;
+}
+
+.account-resets {
+  cursor: help;
+}
+
+/* The tick of the legend, drawn like a bar's. */
+.account-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+}
+
+.account-legend-tick {
+  flex: none;
+  width: 2px;
+  height: 0.875rem;
+  background: var(--cl-ink);
+}
+
+.accounts-table td {
+  vertical-align: top;
+}
+
+/* On a phone each account stacks: its name and state, each window under its label, then its actions. */
+@media (max-width: 48em) {
+  .accounts-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .accounts-table tr {
+    display: grid;
+    gap: var(--cl-space-xs);
+    padding-block: var(--cl-space-sm);
+    border-bottom: 1px solid var(--cl-line);
+  }
+
+  .accounts-table td {
+    display: block;
+    border: 0;
+    padding: 0;
+  }
+
+  .accounts-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--cl-ink-2);
+    font-size: var(--cl-type-caption-font-size);
+  }
+
+  .accounts-table td:last-child > .mantine-Group-root {
+    justify-content: flex-start;
+  }
+}

@@ -1,6 +1,17 @@
 {
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.legend": [
+      "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken für seine Grenze."
+    ],
+    "ui.accounts.limit-line": [
+      ["window", "select", { "fiveHour": ["5 Stunden"], "other": ["7 Tage"] }],
+      ": neue Arbeit stoppt bei ",
+      ["line"],
+      " %"
+    ],
+    "ui.accounts.limits": ["Grenzen"],
+    "ui.accounts.limits-of": ["Grenzen von ", ["id"]],
     "ui.accounts.lines": [
       [
         "from",
@@ -12,6 +23,7 @@
         }
       ]
     ],
+    "ui.accounts.more": ["Weitere Aktionen für ", ["id"]],
     "ui.accounts.none": ["Keine Konten."],
     "ui.accounts.source": [
       [
@@ -24,7 +36,19 @@
       ]
     ],
     "ui.accounts.state": [["state", "select", { "active": ["Aktiv"], "off": ["Aus"], "other": ["Bereit"] }]],
+    "ui.accounts.switch": ["Konto ", ["id"], " an"],
     "ui.accounts.unknown": ["Nicht gelesen: ", ["why"]],
+    "ui.accounts.why": [
+      [
+        "why",
+        "select",
+        {
+          "active": ["Bereits das aktive Konto."],
+          "off": ["Dieses Konto ist aus: Schalte es zuerst ein."],
+          "other": ["Das aktive Konto lässt sich nicht entfernen: Nutze zuerst ein anderes."]
+        }
+      ]
+    ],
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
