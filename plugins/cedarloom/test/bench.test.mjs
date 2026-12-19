@@ -698,6 +698,6 @@ test('bench contaminated: a run whose worker called the forge is marked, and the
 test('bench contaminated: a forge CLI or the task\'s issue in a command or URL is read, file contents and other issues are not', () => {
   const task = 'acme/widget#101';
   const reads = (calls, title = task) => readsAnswer(calls, title);
-  assert.deepEqual([reads('gh pr view 5'), reads('/opt/homebrew/bin/gh api repos/acme/widget'), reads('curl https://raw.githubusercontent.com/acme/widget/main/x'), reads('git log; echo acme/widget#101'), reads('https://example.com/acme/widget/issues/101')], [true, true, true, true, true]);
-  assert.deepEqual([reads('git show HEAD'), reads('echo acme/widget#1010'), reads('see /issues/1010'), reads('C# and C++', 'C# and C++ support'), reads('/issues/101', 'add done')], [false, false, false, false, false]);
+  assert.deepEqual([reads('gh pr view 5'), reads('/opt/homebrew/bin/gh api repos/acme/widget'), reads('git status && gh pr list'), reads('curl https://raw.githubusercontent.com/acme/widget/main/x'), reads('git log; echo acme/widget#101'), reads('https://example.com/acme/widget/issues/101')], [true, true, true, true, true, true]);
+  assert.deepEqual([reads('git show HEAD'), reads('echo acme/widget#1010'), reads('see /issues/1010'), reads('C# and C++', 'C# and C++ support'), reads('/issues/101', 'add done'), reads('git commit -m "fix gh and tea retry"'), reads('rg "gh " src')], [false, false, false, false, false, false, false]);
 });
