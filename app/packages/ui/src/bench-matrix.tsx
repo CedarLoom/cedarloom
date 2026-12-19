@@ -164,7 +164,8 @@ const MatrixTable = ({
   open: (opened: Opened) => void;
 }): ReactNode => (
   <div className="bench-matrix">
-    <table>
+    {/* The task column and 10rem a configuration: the frame scrolls only past what fits. */}
+    <table style={{ minWidth: `${String(11 + 10 * totals.length)}rem` }}>
       <thead>
         <tr>
           <th scope="col">{text('ui.column', { column: 'task' })}</th>

@@ -26,7 +26,6 @@
   position: sticky;
   top: 0;
   z-index: 2;
-  width: 12rem;
   font-weight: 600;
 }
 
@@ -38,7 +37,7 @@
   position: sticky;
   left: 0;
   z-index: 1;
-  width: 13rem;
+  width: 11rem;
 }
 
 .bench-matrix tbody th {
@@ -83,8 +82,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  white-space: nowrap;
+  gap: 2px 6px;
 }
 
 .bench-dots {
