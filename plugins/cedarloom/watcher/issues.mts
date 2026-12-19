@@ -442,7 +442,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
 }
 // The issues of repo, a repository or an outside tracker, a build worker of jobs.json or an open flow run holds, also one whose claim was
 // not labelled: not read again.
-const takenIn = (repo: string, poll: Poll) => new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && homeOf(j).toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).flatMap((r) => [r.issue, ...groupOf(r)])]);
+const takenIn = (repo: string, poll: Poll) => new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && homeOf(j).toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().flatMap((r) => (issueHome(r).toLowerCase() === repo.toLowerCase() ? [r.issue, ...groupOf(r)] : []))]);
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
