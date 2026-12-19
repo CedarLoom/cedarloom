@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
+  "plugins": ["typescript", "unicorn", "oxc", "import", "node", "vitest"],
   "categories": {
     "correctness": "error",
     "suspicious": "error",
@@ -12,6 +12,16 @@
     "reportUnusedDisableDirectives": "error"
   },
   "rules": {
+    "vitest/no-focused-tests": "error",
+    "vitest/no-disabled-tests": "error",
+    // Off: the plugin's other default rules flag existing tests (46 findings); adopting them is a change of its own.
+    "vitest/expect-expect": "off",
+    "vitest/no-conditional-expect": "off",
+    "vitest/no-standalone-expect": "off",
+    "vitest/require-mock-type-parameters": "off",
+    "vitest/require-to-throw-message": "off",
+    "vitest/valid-expect": "off",
+    "vitest/valid-title": "off",
     "complexity": [
       "error",
       {

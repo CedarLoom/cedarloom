@@ -35,8 +35,10 @@ const fresh = (): string => {
   return dir;
 };
 // File modes are POSIX; Windows keeps only a read-only flag.
+// oxlint-disable-next-line vitest/no-disabled-tests -- skipIf is a platform condition, not a skipped test
 const posixIt = it.skipIf(process.platform === 'win32');
 // A file mode does not keep root out.
+// oxlint-disable-next-line vitest/no-disabled-tests -- skipIf is a platform condition, not a skipped test
 const deniedIt = it.skipIf(process.platform === 'win32' || process.getuid?.() === 0);
 const newChange: NewChange = {
   kind: 'apply',
