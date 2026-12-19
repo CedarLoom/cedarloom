@@ -49,7 +49,7 @@ import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, lat
 import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { flowEnded, holdRunSlots, openBlockers } from './issues.mts';
+import { flowEnded, holdRunSlots, openBlockers, settleFlowRuns } from './issues.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
@@ -1078,6 +1078,7 @@ export function cycle(memory: Memory) {
     poll.issuesRead.set(QUEUE_READ, Date.now());
     note(poll, 'flow runs', `their slots not read, so no ready issue starts this poll: ${message(e)}`, 'error');
   }
+  try { settleFlowRuns(poll); } catch (e) { note(poll, 'flow run ends', `not settled, tried again next poll: ${message(e)}`, 'error'); }
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.

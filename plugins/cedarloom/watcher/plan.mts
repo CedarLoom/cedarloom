@@ -191,7 +191,7 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
 }
 
 // The issue an accepted item becomes: its body, the plan it came from and, for a removal, the consent it still needs. No agent line:
-// the owner accepted it, so it counts as the owner's text, and the ready check refuses an HTML comment.
+// the owner accepted it, so it counts as the owner's text.
 const issueBody = (repo: string, plan: number, i: Stored, removalOk: string) => [
   i.body,
   '',
@@ -239,7 +239,8 @@ export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }:
   for (const i of accepted) {
     if (i.issue) continue;
     const body = issueBody(repo, n, i, names.removalOk);
-    const label = readyOn && !ready(body).length ? names.ready : names.plan;
+    // A comment in agent text is hidden from the owner who accepts it, so the item is never ready.
+    const label = readyOn && !body.includes('<!--') && !ready(body).length ? names.ready : names.plan;
     const url = tracker.create(repo, i.title, [label], ownImages(body).text);
     const created = repository.parseWebUrl(url);
     if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${escaped(url)}`);

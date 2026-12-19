@@ -139,7 +139,7 @@ type Column =
   | 'tokens_7d'
   | 'links'
   | 'step'
-  | 'ended'
+  | 'duration'
   | 'reviewer'
   | 'verdict'
   | 'findings'
