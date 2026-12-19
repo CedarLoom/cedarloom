@@ -127,3 +127,13 @@ test('queue: an outside tracker\'s key: queue add takes a key providers.issueMap
   assert.equal(run('PROJ-12').stdout, `${JSON.stringify({ queue: ['PROJ-12'] })}\n`);
   assert.notEqual(run('ENG-4').status, 0);
 });
+
+test('queue: a blocker is deferred by its own repository\'s label, and a deferred entry that starts nothing leaves the head to the next entry', () => {
+  issues['o/r#20'] = { open: true, labels: [], blockers: ['o/lib#21'] };
+  issues['o/lib#21'] = { open: true, labels: ['parked'], blockers: ['o/lib#22'] };
+  issues['o/lib#22'] = { open: true, labels: [], blockers: [] };
+  const own = (repo) => (repo === 'o/lib' ? { ...LABELS, deferred: 'parked' } : LABELS);
+  assert.deepEqual(resolve(['o/r#20'], read, place, own).held, [{ entry: 'o/r#20', reason: 'blocker o/lib#21 has parked' }]);
+  issues['o/r#23'] = { open: true, labels: ['cl:deferred'], blockers: [] };
+  assert.deepEqual(resolve(['o/r#23', 'o/r#11', 'o/r#11', 'o/r#4'], read, place, () => LABELS).start, [{ ref: 'o/r#23', position: 0 }, { ref: 'o/r#11', position: 1, head: true }, { ref: 'o/r#4', position: 2 }]);
+});
