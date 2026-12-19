@@ -746,6 +746,9 @@ export const BenchRun = z.object({
   // The origin of the folder the run ran in, null without a GitHub one; a line written before the repo field has none.
   repo: RepoName.nullable().default(null),
   suite: z.string(),
+  // The start of the suite run that recorded it and the runs that suite run planned; a line written before them has none.
+  started: z.iso.datetime().optional(),
+  planned: z.int().positive().optional(),
   task: z.string(),
   configuration: z.object({
     agent: z.string(),
@@ -761,6 +764,8 @@ export const BenchRun = z.object({
   capped: z.boolean(),
   timedOut: z.boolean(),
   error: z.string().nullable(),
+  // Each success check's exit status in order, null for a check killed at its time limit; none for a run that ran no check.
+  checks: z.array(z.int().nullable()).default([]),
   tokens: z.object({
     input_tokens: z.int(),
     output_tokens: z.int(),

@@ -1,6 +1,17 @@
 {
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.legend": [
+      "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
+    ],
+    "ui.accounts.limit-line": [
+      ["window", "select", { "fiveHour": ["5 Stunden"], "other": ["7 Tage"] }],
+      ": neue Arbeit stoppt bei ",
+      ["line"],
+      " %"
+    ],
+    "ui.accounts.limits": ["Grenzen"],
+    "ui.accounts.limits-of": ["Grenzen von ", ["id"]],
     "ui.accounts.lines": [
       [
         "from",
@@ -12,6 +23,7 @@
         }
       ]
     ],
+    "ui.accounts.more": ["Weitere Aktionen für ", ["id"]],
     "ui.accounts.none": ["Keine Konten."],
     "ui.accounts.source": [
       [
@@ -24,7 +36,19 @@
       ]
     ],
     "ui.accounts.state": [["state", "select", { "active": ["Aktiv"], "off": ["Aus"], "other": ["Bereit"] }]],
+    "ui.accounts.switch": ["Konto ", ["id"], " an"],
     "ui.accounts.unknown": ["Nicht gelesen: ", ["why"]],
+    "ui.accounts.why": [
+      [
+        "why",
+        "select",
+        {
+          "active": ["Bereits das aktive Konto."],
+          "off": ["Dieses Konto ist aus: Schalte es zuerst ein."],
+          "other": ["Das aktive Konto lässt sich nicht entfernen: Nutze zuerst ein anderes."]
+        }
+      ]
+    ],
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
@@ -156,9 +180,23 @@
         "select",
         {
           "solved": [["solved"], " von ", ["k"], " gelöst"],
-          "pass": ["pass@", ["k"], " ", ["passAtK"], ", pass^", ["k"], " ", ["passHatK"]],
-          "tokens": [["tokens"], " je gelöster Aufgabe"],
-          "other": [["time"], " je Lauf"]
+          "pass": ["pass@", ["k"], " ", ["passAtK"], " · pass^", ["k"], " ", ["passHatK"]],
+          "checks": [["passed"], " von ", ["count"], " Prüfungen bestanden"],
+          "errors": [["count", "plural", { "one": ["#", " Fehler"], "other": ["#", " Fehler"] }]],
+          "missing": [
+            ["count", "plural", { "one": ["#", " Lauf nicht erfasst"], "other": ["#", " Läufe nicht erfasst"] }]
+          ],
+          "incomplete": ["Unvollständig"],
+          "legend": [
+            "Jede Zelle: ein Punkt je Lauf, grün gefüllt gelöst, hohl nicht gelöst, gelb Grenze erreicht, rot Fehler, gestrichelt nicht erfasst. Öffne eine Zelle für ihre Läufe."
+          ],
+          "close": ["Läufe schließen"],
+          "none": ["Kein Lauf in dieser Konfiguration"],
+          "open": ["Läufe von ", ["task"], " in ", ["configuration"]],
+          "help": [
+            "pass@k ist 1, wenn mindestens einer der k Läufe die Aufgabe gelöst hat, pass^k ist 1, wenn jeder Lauf sie gelöst hat. Ein Lauf, der mit einem Fehler endete, zählt in keinem von beiden."
+          ],
+          "other": [["time"], " · ", ["tokens"], " Tokens je Lauf"]
         }
       ]
     ],
@@ -188,7 +226,38 @@
     ],
     "ui.bench.new-name": ["Name der neuen Suite"],
     "ui.bench.new-suite": ["Neue Suite"],
+    "ui.bench.progress": [
+      "Der letzte Lauf dieser Suite, gestartet ",
+      ["started"],
+      ", hat ",
+      ["recorded"],
+      " von ",
+      ["planned"],
+      " geplanten Läufen erfasst. ",
+      [
+        "stopped",
+        "select",
+        {
+          "true": ["Er hielt bei einem Fehler an: ", ["error"]],
+          "other": ["Seine übrigen Läufe laufen noch, oder er hielt vor ihnen an."]
+        }
+      ]
+    ],
     "ui.bench.reason": ["Warum sie in Frage kommt: ", ["reason"], "."],
+    "ui.bench.result": [
+      [
+        "result",
+        "select",
+        {
+          "solved": ["Gelöst"],
+          "unsolved": ["Nicht gelöst"],
+          "capped": ["Token-Grenze erreicht"],
+          "timed_out": ["Zeitgrenze erreicht"],
+          "error": ["Fehler"],
+          "other": ["Nicht erfasst"]
+        }
+      ]
+    ],
     "ui.bench.scope": ["Suite-Ordner"],
     "ui.bench.scope-option": [
       [
@@ -360,7 +429,7 @@
     ],
     "ui.bypass": ["ownerAsk: bypass"],
     "ui.bypass.detail": [
-      "ownerAsk ist bypass: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe. Die für Sie getroffenen Entscheidungen ansehen."
+      "ownerAsk ist bypass: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Ändern Sie es mit cedarloom config set ownerAsk strict, balanced oder auto oder unter Befehle. Öffnet die für Sie getroffenen Entscheidungen."
     ],
     "ui.cap.choice": [["choice", "select", { "double": ["Verdoppeln"], "lift": ["Aufheben"], "other": ["Setzen"] }]],
     "ui.cap.lift-ask": [
@@ -398,9 +467,13 @@
     "ui.changes.empty": [
       "Noch keine Änderungen. Eine Änderung ist eine aufgezeichnete Bearbeitung, die CedarLoom an Dateien unter .claude/ oder .cedarloom/workflows/ dieses Projekts vorgenommen hat und die Sie hier rückgängig machen können; die Arbeit des Watchers an Issues und Pull Requests ist keine. CedarLoom zeichnet eine auf, wenn es einen Workflow hinzufügt, bearbeitet, erzeugt, aus- oder einschaltet oder seinen Bot installiert, sichert oder wiederherstellt."
     ],
-    "ui.changes.no-clones": [
-      "Kein beobachtetes Repository hat einen Klon, in dem der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. cedarloom watch list nennt jeden Klon."
+    "ui.changes.intro": [
+      "Jeder beobachtete Klon mit der neuesten Änderung, die CedarLoom darin aufgezeichnet hat, die neueste zuerst. Öffnen Sie ein Repository für alle seine Änderungen und deren Rückgängigmachen."
     ],
+    "ui.changes.no-clones": [
+      "Noch kein beobachtetes Repository hat einen Klon. Beobachten Sie eines mit cedarloom watch add owner/repo, gefolgt vom Pfad seines Klons, dem obersten Ordner eines Git-Arbeitsverzeichnisses; cedarloom watch list nennt jeden Klon."
+    ],
+    "ui.changes.refresh": ["Aktualisieren"],
     "ui.chart.week": ["Woche ab ", ["week"]],
     "ui.checks": [
       [
@@ -590,6 +663,8 @@
           "bot": ["Review-Bot"],
           "threads": ["Threads"],
           "addressed": ["Umgesetzt"],
+          "latest": ["Letzte Änderung"],
+          "changes": ["Änderungen"],
           "pick": ["Auswahl"],
           "other": [["column"]]
         }
@@ -1037,14 +1112,15 @@
       ]
     ],
     "ui.filter": ["Filter"],
-    "ui.filter.all": [
-      ["filter", "select", { "org": ["Alle Organisationen"], "repo": ["Alle Repositorys"], "other": ["Alle"] }]
-    ],
-    "ui.filter.by": [
-      ["filter", "select", { "org": ["Organisationen"], "repo": ["Repositorys"], "other": [["filter"]] }]
-    ],
+    "ui.filter.all": ["Alle Repositorys"],
+    "ui.filter.apply": ["Anwenden"],
+    "ui.filter.by": ["Repositorys"],
     "ui.filter.clear": ["Filter aufheben"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]],
+    "ui.filter.empty": ["Noch kein Repository zur Wahl."],
+    "ui.filter.failed": [
+      "Die beobachteten Repositorys wurden nicht geladen: nur die Repositorys dieser Ansicht stehen zur Wahl."
+    ],
     "ui.filter.hidden": [
       [
         "count",
@@ -1055,9 +1131,18 @@
         }
       ]
     ],
+    "ui.filter.hint": ["Enter wählt, Umschalt+Enter wählt nur dieses, Esc schließt."],
+    "ui.filter.loading": ["Die Repositorys werden geladen"],
     "ui.filter.most": ["Höchstens ", ["count"], " auf einmal."],
     "ui.filter.narrowed": ["Gefiltert auf ", ["names"], ": die Zahlen umfassen nur deren Repositorys."],
+    "ui.filter.no-match": ["Kein Repository passt."],
     "ui.filter.none": ["Nichts in dieser Ansicht passt zum Filter."],
+    "ui.filter.only": ["Nur"],
+    "ui.filter.org": [["org"], " (", ["count"], ")"],
+    "ui.filter.orgs": [["count", "plural", { "one": ["#", " Organisation"], "other": ["#", " Organisationen"] }]],
+    "ui.filter.repos": [["count", "plural", { "one": ["#", " Repository"], "other": ["#", " Repositorys"] }]],
+    "ui.filter.reset": ["Leeren"],
+    "ui.filter.search": ["Repositorys suchen"],
     "ui.filter.shown": [
       "Gefiltert auf ",
       ["names"],
@@ -1071,6 +1156,10 @@
       "Unbekanntes Repository: ",
       ["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]
     ],
+    "ui.filter.unused": [
+      "Diese Ansicht zeigt jedes Repository: der Filter gilt für die Ansichten der Tasks, Läufe, Änderungen und Kosten."
+    ],
+    "ui.filter.whole": ["alle ihre Repositorys"],
     "ui.findings": ["Befunde"],
     "ui.fix.cli": [
       [
@@ -2658,12 +2747,24 @@
         { "no": ["OK"], "near": ["nahe Grenze"], "limited": ["begrenzt"], "other": ["begrenzt bis ", ["until"]] }
       ]
     ],
+    "ui.top.start": ["Starten"],
     "ui.top.usage": [["name"], " 5 h ", ["five"], " % · 7 T ", ["week"], " %"],
     "ui.top.watcher": [
       [
         "light",
         "select",
-        { "running": ["Läuft"], "paused": ["Pausiert"], "failing": ["Prüfungen scheitern"], "other": ["Gestoppt"] }
+        {
+          "running": ["Läuft"],
+          "starting": ["Startet"],
+          "paused": ["Pausiert"],
+          "failing": ["Prüfungen scheitern"],
+          "stale": ["Abfrage überfällig"],
+          "crashed": ["Abgestürzt"],
+          "missing": ["Nicht installiert"],
+          "unread": ["Status unbekannt"],
+          "offline": ["App offline"],
+          "other": ["Gestoppt"]
+        }
       ]
     ],
     "ui.triggers.action.add": ["Auslöser hinzufügen"],
