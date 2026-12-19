@@ -217,6 +217,9 @@ export const USAGE = `usage: cedarloom <command>
   run artifact <runId> <artifactId>
                                    write the bytes of an artifact a run recorded, found by its ID; refused when the file is a link
                                    or changed since
+  run log <runId> [--step <id>] [--from <byte>] [--json]
+                                   a flow step's worker output from a byte offset, ANSI-stripped and secret-redacted, with the offset
+                                   to read next
   --help | --version`;
 export type Command =
   | { name: 'stop' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
@@ -892,16 +895,17 @@ function triggersArgs(args: string[]): Command {
 }
 
 // run's arguments: show <runId> [--json], list [--since <t>] [--json] or artifact <runId> <artifactId>, forwarded to the plugin's
-// watcher/run-show.mts, which checks the run id and the time.
+// watcher/run-show.mts, which checks the run id and the time; log <runId> [--step <id>] [--from <byte>] [--json], to core/log-tail.mts, which checks its flags.
 function runArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
-  const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json] or run artifact <runId> <artifactId>';
+  const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json], run artifact <runId> <artifactId> or run log <runId> [--step <id>] [--from <byte>] [--json]';
   if (sub === 'list') {
     const json = args.at(-1) === '--json', flags = args.slice(1, json ? -1 : undefined);
     if (flags.length && (flags.length !== 2 || flags[0] !== '--since' || flags[1]?.startsWith('-'))) throw new Usage(usage);
     return { name: 'run', args };
   }
   if (sub === 'artifact' && id && !id.startsWith('-') && rest.length === 1 && !rest[0]?.startsWith('-')) return { name: 'run', args };
+  if (sub === 'log' && id && !id.startsWith('-')) return { name: 'run', args };
   if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage(usage);
   return { name: 'run', args: ['show', id, ...rest] };
 }
