@@ -68,6 +68,7 @@ export function resolve(entries: string[], read: (ref: string) => Read, place: P
         const it = ref === entry ? issue : read(ref);
         // A blocker closed since its issue's blockers were read starts nothing.
         if (!it.open) return null;
+        if (ref !== entry && it.labels.some((n) => n.toLowerCase() === deferred.toLowerCase())) return `blocker ${ref} has ${deferred}`;
         const blockers = it.blockers();
         if (!blockers.length) { if (!it.pulled) leaves.push(ref); return null; }
         for (const b of blockers) {

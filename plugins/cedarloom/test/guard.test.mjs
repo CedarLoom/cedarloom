@@ -597,6 +597,7 @@ test('guard: refuses the writes of the cedarloom command\'s call.mts, however it
     'node /p/providers/call.mts repository mergePullRequest < calls.json',
     'node --no-warnings /p/providers/call.mts repository disableAutoMerge',
     "echo '[]' | node /p/providers/call.mts issues addLabel",
+    "echo '[]' | node /p/providers/call.mts issues removeLabel",
     '/p/providers/call.mts issues create',
     "bash -c 'node /p/providers/call.mts issues addLabel'",
     'node --title call.mts /p/providers/call.mts repository mergePullRequest < calls.json',

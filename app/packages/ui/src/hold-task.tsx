@@ -7,11 +7,12 @@ import { text } from './message.ts';
 
 /**
  * Hold or Release on a queued task's issue, with `cedarloom hold` and `cedarloom release`: a held start waits until it is
- * released. Shows what the command printed or why it refused; nothing for a task that is not a queued issue.
+ * released. Shows what the command printed or why it refused; nothing for a task whose ready read recorded no hold, as an
+ * outside tracker's issue or a repository without the ready read has.
  */
 export const HoldTask = ({ client, task }: { client: Api; task: MatrixTask }): ReactNode => {
   const { sent, send } = useSent();
-  if (task.state !== 'queued' || task.number === null) return null;
+  if (task.state !== 'queued' || task.number === null || task.hold === null) return null;
   const issue = `${task.repo}#${String(task.number)}`;
   const action = task.hold ? 'release' : 'hold';
   return (

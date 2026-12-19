@@ -174,7 +174,7 @@ Adds the ready label (`labels.ready` of the repository's config, as the watcher 
 `hold` adds the deferred label (`labels.deferred` of the repository's config, as the watcher reads it, `cl:deferred` by default) to an open issue, `release` removes it, and each wakes the watcher. While an issue has the label the watcher starts nothing for it, whether it has the ready label or sits in your [queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue), where it keeps its place, and the start order shows `it is on hold (cl:deferred)` as its held reason.
 
 - `hold` on an issue that has the label, and `release` on one without it, print that and change nothing; `hold` on an issue that is not open exits 1.
-- The app's Hold and Release buttons on a queued task call these commands.
+- The app's Hold and Release buttons on a queued task call these commands, for a task whose issue the watcher's ready read recorded (`hold` in `overview --json`).
 
 ### `cedarloom answer <owner/repo#n> <letter> [<text>] [--question <id>]`
 

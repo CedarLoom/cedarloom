@@ -458,7 +458,7 @@ it('board matrix hold: a queued task carries the logins it is assigned to and wh
   const held = matrixTaskOf(data, 'acme/cedarloom', 30);
   expect([held?.assignees, held?.hold]).toEqual([['ada', 'bo'], true]);
   const other = matrixTaskOf(data, 'acme/app', 25);
-  expect([other?.assignees, other?.hold]).toEqual([[], false]);
+  expect([other?.assignees, other?.hold]).toEqual([[], null]);
 });
 
 it('board last read once: prints the last read notice once even when overview and owner steps both come from memory', async () => {

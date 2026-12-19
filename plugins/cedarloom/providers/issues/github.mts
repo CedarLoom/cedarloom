@@ -13,7 +13,7 @@ const LIST = (repo: string, n: number, list: string) => `repos/${repo}/issues/${
 const CLOSING = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { number state headRefName headRefOid isCrossRepository } } } } }';
 type Closing = { state: string; labels: { nodes: { name: string }[] }; closedByPullRequestsReferences: { nodes: ClosingPullRequest[] } };
 const ISSUE = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state title createdAt updatedAt body labels(first: 100) { nodes { name } } assignees(first: 10) { nodes { login } } closedByPullRequestsReferences(first: 50) { nodes { state isCrossRepository } } } } }';
-type IssueNode = { state: string; title: string; createdAt: string; updatedAt: string; body: string; labels: { nodes: { name: string }[] }; assignees: { nodes: { login: string }[] }; closedByPullRequestsReferences: { nodes: { state: string; isCrossRepository: boolean }[] } };
+type IssueNode = { state: string; title: string; createdAt: string; updatedAt: string; body: string; labels: { nodes: { name: string }[] }; assignees?: { nodes: { login: string }[] }; closedByPullRequestsReferences: { nodes: { state: string; isCrossRepository: boolean }[] } };
 // A REST comment or issue as a Post, its event as an IssueEvent, and an issue as a Blocker.
 // A comment's editors: REST names none, so an edited comment (its update time moved) counts as edited by an unknown account.
 const POST = '{author: .user.login, association: .author_association, editors: (if .updated_at == .created_at then [] else [{author: null, association: "NONE"}] end), body: (.body // ""), at: .created_at, url: .html_url}';
@@ -227,8 +227,8 @@ export const githubIssues = (run: Run): IssueProvider => {
     }
   };
   const read = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, LIST(repo, n, list), jq) : parsed<T>(gh('api', LIST(repo, n, list), '--paginate', '--jq', jq)));
-  const list: IssueProvider['list'] = (repo, { state, label, search, limit }) => (JSON.parse(gh('issue', 'list', '-R', repo, ...(label === undefined ? [] : ['--label', label]), '--state', state, ...(search === undefined ? [] : ['--search', search]), '--limit', String(limit), '--json', LISTED)) as (Omit<ListedIssue, 'assignees'> & { assignees: { login: string }[] })[])
-    .map((i) => ({ ...i, assignees: i.assignees.map((a) => a.login), closedAt: time(i.closedAt) }));
+  const list: IssueProvider['list'] = (repo, { state, label, search, limit }) => (JSON.parse(gh('issue', 'list', '-R', repo, ...(label === undefined ? [] : ['--label', label]), '--state', state, ...(search === undefined ? [] : ['--search', search]), '--limit', String(limit), '--json', LISTED)) as (Omit<ListedIssue, 'assignees'> & { assignees?: { login: string }[] })[])
+    .map(({ assignees, ...i }) => ({ ...i, ...(assignees ? { assignees: assignees.map((a) => a.login) } : {}), closedAt: time(i.closedAt) }));
   return {
     list,
     inventory: (repo, state): IssueInventory => {
@@ -326,7 +326,7 @@ export const githubIssues = (run: Run): IssueProvider => {
     },
     issue: (repo, n) => {
       const issue = issueOf<IssueNode>(repo, n, ISSUE);
-      return issue && { state: issue.state, title: issue.title, body: issue.body, createdAt: issue.createdAt, updatedAt: issue.updatedAt, labels: issue.labels.nodes.map((l) => l.name), assignees: issue.assignees.nodes.map((a) => a.login), closedBy: issue.closedByPullRequestsReferences.nodes };
+      return issue && { state: issue.state, title: issue.title, body: issue.body, createdAt: issue.createdAt, updatedAt: issue.updatedAt, labels: issue.labels.nodes.map((l) => l.name), ...(issue.assignees ? { assignees: issue.assignees.nodes.map((a) => a.login) } : {}), closedBy: issue.closedByPullRequestsReferences.nodes };
     },
     labelled: (items) => {
       const query = `query { ${items.map(({ repo, number }, j) => {
