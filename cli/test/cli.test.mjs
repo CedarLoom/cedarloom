@@ -316,7 +316,7 @@ test('cli: setup basic path writes the missing user-config keys, the watch entry
   symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
   // Antigravity lists every model of its grade rows, so the balanced roles add it to agents.
-  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-4-hydrogen-high\\tb\\ngemini-4-hydrogen-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-helium-high\\tb\\ngemini-helium-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
   const log = join(home, 'gh.log');
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
@@ -404,7 +404,7 @@ test('cli: setup writes nothing when the user config changed between its plan an
   mkdirSync(bin);
   symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
-  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-4-hydrogen-high\\tb\\ngemini-4-hydrogen-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-helium-high\\tb\\ngemini-helium-medium\\tc\\nclaude-opus-5-5-high\\td\\nclaude-sonnet-5-5-high\\te\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
   // Another terminal sets agents while setup reads the labels, after it read the user config for its plan.
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { writeFileSync } = require('node:fs');
@@ -721,12 +721,12 @@ test('cli: config compare formats Antigravity grade lists and reports drift when
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const pluginJson = JSON.stringify([{ name: 'cedarloom', version: '9.9.0', enabled: true, path: join(PLUGINS, 'cedarloom') }]);
-  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = plugin ]; then printf '%s\\n' '${pluginJson}'; elif [ "$1" = models ]; then printf 'gemini-4-neon-high\\tGemini 4 Neon (High)\\nclaude-opus-5-5-high\\tClaude Opus 5.5 (High)\\ngemini-4-hydrogen-high\\tGemini 4 Hydrogen (High)\\nclaude-sonnet-5-5-high\\tClaude Sonnet 5.5 (High)\\ngemini-4-hydrogen-medium\\tGemini 4 Hydrogen (Medium)\\n'; else echo 1.0.0; fi\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh\nif [ "$1" = plugin ]; then printf '%s\\n' '${pluginJson}'; elif [ "$1" = models ]; then printf 'gemini-4-neon-high\\tGemini 4 Neon (High)\\nclaude-opus-5-5-high\\tClaude Opus 5.5 (High)\\ngemini-helium-high\\tGemini Helium (High)\\nclaude-sonnet-5-5-high\\tClaude Sonnet 5.5 (High)\\ngemini-helium-medium\\tGemini Helium (Medium)\\n'; else echo 1.0.0; fi\n`, { mode: 0o755 });
   const out = cli.env({ ...released(home, 'v9.9.0'), PATH: bin })('config', 'compare');
   assert.equal(out.status, 0, out.stderr);
   const row = (key) => JSON.parse(out.stdout).rows.find((r) => r.agent === 'antigravity' && r.key === key);
-  assert.deepEqual(row('models.build'), { agent: 'antigravity', key: 'models.build', suggested: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', actual: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', state: 'match' });
-  assert.deepEqual(row('models.light'), { agent: 'antigravity', key: 'models.light', suggested: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', actual: 'gemini-4-hydrogen-high, claude-sonnet-5-5-high', state: 'match' });
+  assert.deepEqual(row('models.build'), { agent: 'antigravity', key: 'models.build', suggested: 'gemini-helium-high, claude-sonnet-5-5-high', actual: 'gemini-helium-high, claude-sonnet-5-5-high', state: 'match' });
+  assert.deepEqual(row('models.light'), { agent: 'antigravity', key: 'models.light', suggested: 'gemini-helium-high, claude-sonnet-5-5-high', actual: 'gemini-helium-high, claude-sonnet-5-5-high', state: 'match' });
   assert.equal(row('models.review').suggested, 'frontier gemini-4-neon-high, claude-opus-5-5-high');
   assert.equal(row('models.review').actual, 'frontier gemini-4-neon-high');
   assert.equal(row('models.review').state, 'differs');

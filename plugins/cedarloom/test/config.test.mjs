@@ -1280,7 +1280,7 @@ test('config: known models and efforts per agent print in config show --json and
     assert.deepEqual(table.codex.models, ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol']);
     assert.deepEqual(table.codex.efforts, ['medium', 'high', 'xhigh']);
     assert.equal(typeof table.codex.modelPattern, 'string');
-    assert.deepEqual(table.antigravity.models, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'claude-sonnet-5-5-high', 'gemini-4-neon-high', 'claude-opus-5-5-high']);
+    assert.deepEqual(table.antigravity.models, ['gemini-helium-medium', 'gemini-helium-high', 'claude-sonnet-5-5-high', 'gemini-4-neon-high', 'claude-opus-5-5-high']);
     assert.deepEqual(table.antigravity.efforts, []);
     const agyModel = new RegExp(table.antigravity.modelPattern);
     assert.equal(agyModel.test('gemini-4-neon-high'), true);

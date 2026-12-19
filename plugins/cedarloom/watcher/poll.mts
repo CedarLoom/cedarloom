@@ -810,6 +810,27 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   let worktrees: Worktree[] | undefined;
   let folders: string[] | undefined;
   let unread = false;
+  // A folder belongs to the innermost worktree that holds it, as an agent worktree inside the clone's own.
+  const owner = (all: Worktree[], f: string) => all.filter((w) => f === w.dir || f.startsWith(w.dir + sep)).reduce((a, w) => w.dir.length > a.length ? w.dir : a, '');
+  // The worktree of an unlabelled pull request's branch, other than a watcher worker's, where a process worked within WORKTREE_MINUTES:
+  // a lead or session pushes there, so a follow-up would race its pushes. A failed read holds nothing; seenAt logs it.
+  const leadAt = (pr: Pr): string | null => {
+    const k = `lead ${key(repo, pr.number)}`;
+    if (hasLabel(pr, names.session) || pr.isCrossRepository || unread) return null;
+    try {
+      const all = (worktrees ??= worktreesOf(repo, path));
+      const workers = new Set(poll.jobs.flatMap((j) => (j.worktree ? [j.worktree] : [])));
+      const dir = all.find((w) => w.branch === pr.headRefName && MATCHABLE.test(w.dir) && !workers.has(w.dir))?.dir;
+      if (dir === undefined) { poll.sessionSeen.delete(k); return null; }
+      folders ??= cwds();
+      if (folders.some((f) => owner(all, f) === dir)) poll.sessionSeen.set(k, Date.now());
+      return Date.now() - (poll.sessionSeen.get(k) ?? 0) < WORKTREE_MINUTES * 60_000 ? dir : null;
+    } catch (e) {
+      unread = true;
+      note(poll, `${repo} session worktrees`, `not read: ${message(e)}`, 'warn');
+      return null;
+    }
+  };
   const seenAt = (pr: Pr): number | undefined => {
     const k = key(repo, pr.number);
     if (!hasLabel(pr, names.session) || pr.isCrossRepository) { poll.sessionSeen.delete(k); return undefined; }
@@ -820,9 +841,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const dir = all.find((w) => w.branch === pr.headRefName && MATCHABLE.test(w.dir))?.dir;
       if (dir === undefined) { poll.sessionSeen.delete(k); return undefined; }
       folders ??= cwds();
-      // A folder belongs to the innermost worktree that holds it, as an agent worktree inside the clone's own.
-      const owner = (f: string) => all.filter((w) => f === w.dir || f.startsWith(w.dir + sep)).reduce((a, w) => w.dir.length > a.length ? w.dir : a, '');
-      if (!poll.sessionSeen.has(k) || folders.some((f) => owner(f) === dir)) poll.sessionSeen.set(k, Date.now());
+      if (!poll.sessionSeen.has(k) || folders.some((f) => owner(all, f) === dir)) poll.sessionSeen.set(k, Date.now());
       poll.seen.delete(`${repo} session worktrees`);
       return poll.sessionSeen.get(k);
     } catch (e) {
@@ -901,7 +920,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       let threads: Thread[] | undefined;
       const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
       const approvedHead = hasLabel(pr, names.needsHuman) && approved(pr.headRefOid);
-      const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names);
+      const lead = running ? null : leadAt(pr);
+      const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names);
       // An approval, and the unresolved review threads of an approved head, change nothing GitHub shows on the pull request, so both are
       // part of the state a cached skip holds for. A head without an approval reads no threads for it.
       const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
