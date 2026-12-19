@@ -85,6 +85,7 @@ export const MESSAGE_IDS = [
   'ui.bench.run.k',
   'ui.bench.run.k-default',
   'ui.bench.run.no-clone',
+  'ui.bench.run.no-estimate',
   'ui.bench.run.no-suite',
   'ui.bench.run.plan',
   'ui.bench.run.planning',
@@ -946,6 +947,7 @@ export interface MessagePlaceholders {
   'ui.bench.run.k': never;
   'ui.bench.run.k-default': never;
   'ui.bench.run.no-clone': never;
+  'ui.bench.run.no-estimate': never;
   'ui.bench.run.no-suite': never;
   'ui.bench.run.plan': 'configurations' | 'k' | 'runs' | 'tasks';
   'ui.bench.run.planning': never;

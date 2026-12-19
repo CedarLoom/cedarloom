@@ -1332,6 +1332,10 @@ msgid "ui.bench.run.estimate"
 msgstr "About {tokens} tokens by earlier runs{unestimated, plural, =0 {} one {, # configuration without any} other {, # configurations without any}}."
 
 #. js-lingui-explicit-id
+msgid "ui.bench.run.no-estimate"
+msgstr "No token estimate yet: no configuration ran this suite before."
+
+#. js-lingui-explicit-id
 msgid "ui.bench.run.plan"
 msgstr "{runs, plural, one {# run} other {# runs}}: {tasks, plural, one {# task} other {# tasks}} × {configurations, plural, one {# configuration} other {# configurations}} × {k}. Each run spends usage."
 

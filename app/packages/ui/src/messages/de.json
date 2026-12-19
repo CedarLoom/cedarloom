@@ -292,6 +292,7 @@
     "ui.bench.run.no-clone": [
       "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
     ],
+    "ui.bench.run.no-estimate": ["Noch keine Token-Schätzung: keine Konfiguration lief diese Suite zuvor."],
     "ui.bench.run.no-suite": [
       "Noch keine Suite. Fügen Sie eine Aufgabe auf der Seite einer Aufgabe hinzu, oder führen Sie cedarloom bench init im Klon aus."
     ],

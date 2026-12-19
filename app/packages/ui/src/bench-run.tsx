@@ -177,6 +177,15 @@ const ConfigFields = ({ suites, form, change }: Part): ReactNode => (
   </>
 );
 
+// The tokens a plan would spend by earlier runs; none where no configuration ran the suite before.
+const estimateText = ({ configurations, estimate }: components['schemas']['BenchPlan']): string =>
+  estimate.unestimated.length === configurations.length
+    ? text('ui.bench.run.no-estimate')
+    : text('ui.bench.run.estimate', {
+        tokens: tokensText(estimate.tokens),
+        unestimated: estimate.unestimated.length,
+      });
+
 type Plan = { client: Api; picks: Picks; complete: boolean; waits: boolean; sent: Sent; start: () => void };
 
 // The runs the picks plan, in a line that keeps its height while the plan loads so Start does not move, and Start.
@@ -200,10 +209,7 @@ const PlanLine = ({ client, picks, complete, waits, sent, start }: Plan): ReactN
                   configurations: planned.configurations.length,
                   k: planned.k,
                 })}{' '}
-                {text('ui.bench.run.estimate', {
-                  tokens: tokensText(planned.estimate.tokens),
-                  unestimated: planned.estimate.unestimated.length,
-                })}
+                {estimateText(planned)}
               </Text>
             )}
           </Shown>

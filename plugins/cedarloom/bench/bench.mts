@@ -222,7 +222,7 @@ export function compared(suite: Suite, version: string): Suite {
 
 // What bench run picks over its suite: tasks by their title (an owner/repo#n one ignoring case), configurations as
 // agent:model[:effort] in place of the suite's, a grade whose model and effort each agent of the suite's configurations takes, and
-// one effort for each configuration whose agent takes it.
+// efforts, each configuration in each one its agent takes.
 export type Picks = { tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; efforts?: string[] | undefined };
 
 // The suite of a bench run with picks applied, each configuration checked as a suite file's is; throws naming what it refuses.
@@ -270,12 +270,13 @@ export function withPicks(suite: Suite, { tasks, configs, grade, efforts }: Pick
 }
 
 // The tokens the k runs of each task of suite would spend, as report counts them: per configuration, the median of its earlier
-// error-free runs of the suite in runs times its planned runs. A configuration with no such run is unestimated and adds nothing.
-export function estimateOf(suite: Suite, k: number, runs: Run[]): { tokens: number; unestimated: string[] } {
+// error-free, uncontaminated runs of the suite in repo (the origin's owner/repo, null for none) times its planned runs. A configuration
+// with no such run is unestimated and adds nothing.
+export function estimateOf(suite: Suite, k: number, runs: Run[], repo: string | null): { tokens: number; unestimated: string[] } {
   let tokens = 0;
   const unestimated: string[] = [];
   for (const c of suite.configurations) {
-    const earlier = runs.filter((r) => r.error === null && r.suite === suite.name && labelOf(r.configuration) === labelOf(c)).map((r) => spent(r.tokens));
+    const earlier = runs.filter((r) => r.error === null && r.contaminated !== true && r.suite === suite.name && r.repo?.toLowerCase() === repo?.toLowerCase() && labelOf(r.configuration) === labelOf(c)).map((r) => spent(r.tokens));
     if (earlier.length) tokens += Math.round(median(earlier) * suite.tasks.length * k);
     else unestimated.push(labelOf(c));
   }
@@ -1600,10 +1601,11 @@ async function main() {
   if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split${risk === undefined ? '' : ` and the ${risk} risk class`}; bench run --split all runs every task, and a task takes its class from its risk: tag, else its suite's risk`);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
   if (values['dry-run']) {
-    const estimate = estimateOf(suite, k, benchLines(process.env));
+    const estimate = estimateOf(suite, k, benchLines(process.env), originRepo(repo) ?? null);
     const planned = { suite: suite.name, tasks: suite.tasks.map((t) => t.title), configurations: suite.configurations.map(labelOf), k, runs: suite.tasks.length * suite.configurations.length * k, estimate };
-    const unestimated = estimate.unestimated.length ? `, ${estimate.unestimated.length} configurations with no earlier run left out` : '';
-    console.log(values.json ? JSON.stringify(planned, null, 2) : `${plan(suite, k, config.bench.maxTokens)}; about ${estimate.tokens} tokens${unestimated}`);
+    const none = estimate.unestimated.length;
+    const guess = none === suite.configurations.length ? 'no token estimate: no configuration ran this suite here before' : `about ${estimate.tokens} tokens${none ? `, ${none} configuration${none === 1 ? '' : 's'} with no earlier run left out` : ''}`;
+    console.log(values.json ? JSON.stringify(planned, null, 2) : `${plan(suite, k, config.bench.maxTokens)}; ${guess}`);
     return;
   }
   if (values.json) throw new Error('bench run --json prints the plan: give --dry-run with it');

@@ -947,8 +947,10 @@ test('bench run estimate: the median earlier tokens of each configuration times 
   const sonnet = { ...CLAUDE, model: 'sonnet' };
   const suite = { name: 's', configurations: [CLAUDE, sonnet], tasks, tokenCap: 1000 };
   const tokens = (n) => ({ input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
-  const run = (configuration, n, more = {}) => ({ suite: 's', configuration, error: null, tokens: tokens(n), ...more });
-  // Opus: 100, 300 and 900 tokens, a failed run and another suite's run left out: median 300, times 2 tasks times k 3.
-  const runs = [run(CLAUDE, 100), run(CLAUDE, 900), run(CLAUDE, 300), run(CLAUDE, 50_000, { error: 'crashed' }), run(CLAUDE, 50_000, { suite: 'other' })];
-  assert.deepEqual(estimateOf(suite, 3, runs), { tokens: 1800, unestimated: ['claude/sonnet/high/full'] });
+  const run = (configuration, n, more = {}) => ({ suite: 's', repo: 'acme/widget', configuration, error: null, tokens: tokens(n), ...more });
+  // Opus: 100, 300 and 900 tokens; a failed, a contaminated, another suite's and another repository's run left out: median 300, times
+  // 2 tasks times k 3.
+  const left = [{ error: 'crashed' }, { contaminated: true }, { suite: 'other' }, { repo: 'acme/other' }].map((more) => run(CLAUDE, 50_000, more));
+  const runs = [run(CLAUDE, 100), run(CLAUDE, 900), run(CLAUDE, 300), ...left];
+  assert.deepEqual(estimateOf(suite, 3, runs, 'Acme/Widget'), { tokens: 1800, unestimated: ['claude/sonnet/high/full'] });
 });

@@ -842,7 +842,7 @@ const Pick = z
 
 /**
  * What a bench run started from the app picks, as `cedarloom bench run` takes it in the clone of repo: the suite, the tasks
- * (none: the suite's dev split), the configurations as agent:model[:effort] (none: the suite's, or the grade's), one effort and k.
+ * (none: the suite's dev split), the configurations as agent:model[:effort] (none: the suite's, or the grade's), the efforts and k.
  */
 export const BenchRunPicks = z.strictObject({
   repo: RepoName,

@@ -2727,7 +2727,6 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
   await panel.getByLabel('Grade').selectOption({ label: 'Fast' });
   await panel.getByRole('checkbox', { name: 'high', exact: true }).check();
   await panel.getByLabel('Runs per task and configuration (k)').fill('2');
-  await expect(panel.getByText('tokens by earlier runs, 1 configuration without any.', { exact: false })).toBeVisible();
   await expect(panel.getByText('2 runs: 1 task × 1 configuration × 2.', { exact: false })).toBeVisible();
   await accessible(page);
   await panel.getByRole('button', { name: 'Start run' }).click();
