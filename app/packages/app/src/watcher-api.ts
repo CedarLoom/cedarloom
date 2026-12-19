@@ -137,6 +137,7 @@ import {
   extensionSettingSet,
   extensionUpdate,
   extensionView,
+  extensionRevoke,
   extensionRunStart,
   extensionRuns,
   type Spawn,
@@ -848,6 +849,16 @@ const extensionManageRoutes = (app: FastifyInstance, { exec, version }: Machine,
   routes.post('/api/extensions/:id/remove', mutate, async ({ params }, reply) =>
     answer(reply, await serialize(() => extensionRemove(exec, params))),
   );
+  const revoke = {
+    schema: {
+      params: ExtensionActionPath,
+      body: BODIES.extensionConfirm,
+      response: { 200: BODIES.extensions, ...ERRORS },
+    },
+  };
+  routes.post('/api/extensions/:id/actions/:action/revoke', revoke, async ({ params }, reply) =>
+    answer(reply, await serialize(() => extensionRevoke(exec, params))),
+  );
 };
 
 // POST /api/extensions/{id}/actions/{action}/runs starts a confirmed long-running action as a run the page follows; GET
@@ -881,8 +892,8 @@ const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Mach
 
 // GET /api/extensions and /api/extensions/catalog: installed extensions and the approved catalog.
 // POST /api/extensions/install-approved, /install-url, /{id}/approve, /{id}/update, /{id}/remove and /{id}/settings/{setting}:
-// serialized mutations through cedarloom ext. GET /api/extensions/{id}/views/{view} and POST /api/extensions/{id}/actions/{action}:
-// views and confirmed actions of approved extensions.
+// and /{id}/actions/{action}/revoke: serialized mutations through cedarloom ext. GET /api/extensions/{id}/views/{view} and POST
+// /api/extensions/{id}/actions/{action}: views and confirmed or granted actions of approved extensions.
 const extensionRoutes = (app: FastifyInstance, machine: Machine): void => {
   const { exec, version } = machine;
   const { answer, output } = replies(version);
@@ -897,7 +908,7 @@ const extensionRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.get('/api/extensions/:id/views/:view', view, async ({ params }, reply) =>
     answer(reply, await extensionView(exec, params)),
   );
-  // Only an action the list names runs, and only with the owner's confirmation in the body.
+  // Only an action the list names runs, and only with the owner's confirmation in the body or its grant for the approved commit.
   const run = {
     schema: { params: ExtensionActionPath, body: BODIES.extensionRun, response: { 200: BODIES.output, ...ERRORS } },
   };

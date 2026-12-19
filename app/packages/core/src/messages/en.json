@@ -236,6 +236,13 @@
       ["max"],
       " characters as JSON."
     ],
+    "extension.action-unconfirmed": [
+      "The action ",
+      ["action"],
+      " of the extension ",
+      ["id"],
+      " runs only after you confirm it, unless you chose Do not ask again for it at the extension's current commit; an action that takes an input asks each time."
+    ],
     "extension.action-unknown": [
       "No installed extension ",
       ["id"],
@@ -279,6 +286,13 @@
       " in a form a ",
       ["kind"],
       " view cannot show, so nothing of it is shown."
+    ],
+    "extension.grant-unknown": [
+      "The action ",
+      ["action"],
+      " of the extension ",
+      ["id"],
+      " has no grant to revoke. Run cedarloom ext list to see the granted actions."
     ],
     "extension.id-mismatch": [
       "The repository at that URL declared extension ",

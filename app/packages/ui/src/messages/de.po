@@ -816,6 +816,18 @@ msgid "ui.extension.row-action"
 msgstr "{action} für {row}"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.remember"
+msgstr "Für diese Aktion nicht mehr fragen"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.remember.hint"
+msgstr "Sie läuft dann per Klick, bis sich die Erweiterung ändert. Widerrufen unter Plugins."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ran"
+msgstr "{action} ausgeführt"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.run"
 msgstr "Ausführen"
 
@@ -930,6 +942,22 @@ msgstr "{action, select, install {Installieren} approve {Freigeben} update {Aktu
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.type-id"
 msgstr "Geben Sie {id} zur Bestätigung ein"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.granted"
+msgstr "Läuft ohne Nachfrage:"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.revoke"
+msgstr "Widerrufen"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.revoke.label"
+msgstr "{action} widerrufen"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.revoked"
+msgstr "{action} von {id} widerrufen: Die App fragt wieder vor jedem Lauf."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.done"

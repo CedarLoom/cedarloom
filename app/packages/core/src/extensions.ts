@@ -61,7 +61,8 @@ export const AccountRole = z.enum(['use', 'turn-on', 'turn-off', 'set-limit', 'r
 export type AccountRole = z.infer<typeof AccountRole>;
 
 /**
- * An action an extension declares: a button in the view it names, which runs only after the owner confirms it; with a row,
+ * An action an extension declares: a button in the view it names, which runs only after the owner confirms it, or at once where
+ * it is granted (`cedarloom ext grant`, for the approved commit); with a row,
  * the column that keys the rows of its table view, a button on each row; with an input, the JSON Schema of the value it asks;
  * with a timeout, a long-running action that runs as a run the page follows, for up to that many seconds, and with a reply, the
  * JSON Schema of each reply it takes while it runs.
@@ -79,6 +80,7 @@ const ExtensionAction = z.object({
   input: JsonValue.optional(),
   timeout: z.number().int().optional(),
   reply: JsonValue.optional(),
+  granted: z.boolean().optional(),
 });
 
 /**
@@ -260,11 +262,13 @@ export const ExtensionActionPath = z.strictObject({ id: ExtensionId, action: Ext
 export type ExtensionActionPath = z.infer<typeof ExtensionActionPath>;
 
 /**
- * The owner's confirmation an action carries, which the server runs none without, with the key of the row a row action acts
- * on and the value an action with an input takes; `ext run` checks both against the action.
+ * The owner's confirmation an action carries, which the server runs none without unless the action is granted, with whether
+ * to grant it (`remember`, only with the confirmation), the key of the row a row action acts on and the value an action with
+ * an input takes; `ext run` checks both against the action.
  */
 export const ExtensionActionRun = z.strictObject({
-  confirm: z.literal(true),
+  confirm: z.literal(true).optional(),
+  remember: z.literal(true).optional(),
   row: z.union([z.string(), z.number()]).optional(),
   input: JsonValue.optional(),
 });

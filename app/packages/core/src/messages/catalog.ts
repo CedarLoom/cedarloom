@@ -53,12 +53,14 @@ export const MESSAGE_IDS = [
   'extension.action-long',
   'extension.action-short',
   'extension.action-size',
+  'extension.action-unconfirmed',
   'extension.action-unknown',
   'extension.ambiguous',
   'extension.catalog-unknown',
   'extension.commit-changed',
   'extension.confirm-id',
   'extension.data',
+  'extension.grant-unknown',
   'extension.id-mismatch',
   'extension.id-mismatch-kept',
   'extension.installed',
@@ -167,12 +169,14 @@ export interface MessagePlaceholders {
   'extension.action-long': 'action' | 'id';
   'extension.action-short': 'action' | 'id';
   'extension.action-size': 'action' | 'id' | 'max';
+  'extension.action-unconfirmed': 'action' | 'id';
   'extension.action-unknown': 'action' | 'id';
   'extension.ambiguous': 'command' | 'id' | 'view';
   'extension.catalog-unknown': 'id';
   'extension.commit-changed': 'id';
   'extension.confirm-id': 'id';
   'extension.data': 'field' | 'id' | 'kind' | 'view';
+  'extension.grant-unknown': 'action' | 'id';
   'extension.id-mismatch': 'actual' | 'expected';
   'extension.id-mismatch-kept': 'actual' | 'expected' | 'kept';
   'extension.installed': 'id';

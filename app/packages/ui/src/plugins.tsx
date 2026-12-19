@@ -230,17 +230,68 @@ const useInstalledRow = ({ client, extension, onRemoved }: InstalledRowProps) =>
     });
     if (ok) close(false);
   };
-  return { asking, typedId, setTypedId, step, open, close, confirm };
+  return { asking, typedId, setTypedId, step, setStep, open, close, confirm };
+};
+
+// The actions the app runs on a click without asking (`ext grant`), each with Revoke, after which it asks before each run
+// again; nothing where none is granted.
+const GrantedActions = ({
+  client,
+  extension,
+  sending,
+  setStep,
+}: {
+  client: Api;
+  extension: InstalledExtension;
+  sending: boolean;
+  setStep: (step: Step) => void;
+}): ReactNode => {
+  const queries = useQueryClient();
+  const { id } = extension;
+  const granted = extension.actions.filter((action) => action.granted === true);
+  if (granted.length === 0) return null;
+  const revoke = (action: string) =>
+    runExtensionMutation({
+      queries,
+      setStep,
+      okMessage: text('ui.plugins.revoked', { action, id }),
+      request: () =>
+        client.POST('/api/extensions/{id}/actions/{action}/revoke', {
+          params: { path: { id, action } },
+          body: { confirm: true },
+        }),
+      targetId: id,
+    });
+  return (
+    <Group gap="xs" wrap="wrap">
+      <Text size="sm">{text('ui.plugins.granted')}</Text>
+      {granted.map(({ name }) => (
+        <Group key={name} gap={4} wrap="nowrap">
+          <Code fz="xs">{name}</Code>
+          <Button
+            size="compact-xs"
+            variant="default"
+            disabled={sending}
+            aria-label={text('ui.plugins.revoke.label', { action: name })}
+            onClick={() => void revoke(name)}
+          >
+            {text('ui.plugins.revoke')}
+          </Button>
+        </Group>
+      ))}
+    </Group>
+  );
 };
 
 const InstalledRow = (props: InstalledRowProps): ReactNode => {
   const { extension } = props;
-  const { asking, typedId, setTypedId, step, open, close, confirm } = useInstalledRow(props);
+  const { asking, typedId, setTypedId, step, setStep, open, close, confirm } = useInstalledRow(props);
   return (
     <Paper withBorder radius="md" p="md" role="group" aria-labelledby={`plugin-installed-${extension.id}`}>
       <Stack gap="xs">
         <InstalledHeader extension={extension} sending={step === 'sending'} onAsk={open} />
         <ExtensionMeta source={extension.source} commit={extension.commit} />
+        <GrantedActions client={props.client} extension={extension} sending={step === 'sending'} setStep={setStep} />
         {asking !== null && !(asking === 'approve' && extension.approved) && (
           <InstalledConfirm
             extension={extension}

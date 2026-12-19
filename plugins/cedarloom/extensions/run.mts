@@ -31,6 +31,8 @@ export type RunOptions = {
   point?: string;
   // The key of the table row a row action acts on.
   row?: string | number;
+  // The commit the caller read the extension at: a run of the extension at another commit is refused before any code runs.
+  commit?: string;
   // A long-running action's replies, one JSON text per line, read only where it declares reply.
   replies?: () => AsyncIterable<string>;
   // Each line a long-running action prints, as it comes, and last its checked output.
@@ -386,6 +388,7 @@ export async function runExtensionCommand(store: string, id: string, commandName
 
   const { timeoutMs, maxOutputBytes, env, git } = resolveLimits(opts);
   const verified = verifyApprovedExtension(store, id, git);
+  if (opts.commit !== undefined && opts.commit !== verified.commit) throw new Error(`${id} is at commit ${verified.commit}, not ${opts.commit}`);
   if (opts.point !== undefined) return runCheck(verified, id, commandName, opts.point, opts, { timeoutMs, maxOutputBytes, env });
   const rawCommands = own(verified.manifest, 'commands');
   const rawActions = own(verified.manifest, 'actions');

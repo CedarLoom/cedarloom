@@ -69,7 +69,7 @@ const FUNSUB = /^[ \t\n|]$/;
 // git's own options that take a value as the next word (git.c handle_options).
 const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--shallow-file', '--attr-source']);
 
-// The characters the readings of one tool command may scan in all. A body is read again from each substitution and an unclosed
+// The characters the readings of one tool command may scan in all; a nesting past the depth limit throws OVER too. A body is read again from each substitution and an unclosed
 // quote reads to the line's end on each row, quadratic in their number: a command over the budget is refused before the readings
 // exhaust the memory or the hook's time.
 const BUDGET = 2_000_000;
@@ -548,7 +548,8 @@ function aliased(words: string[], depth: number): string[][] {
 
 // skip: a here-document body may read as data.
 function guardLine(line: string, depth: number, skip: boolean): string[][] {
-  if (depth > 3) return [];
+  // Past the depth limit the line cannot be read: refuse it, since its calls may be any judge's.
+  if (depth > 3) throw OVER;
   // A call refused in any shell's reading is refused, and a substitution reads its bodies as data only where every reading lets it.
   const found: Sub[] = [];
   // bash and zsh drop a backslash-newline outside single quotes before they expand, so $\<newline>( is $(: a second reading drops them all.
@@ -577,10 +578,10 @@ function gitCategory(args: string[]) {
 }
 
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config);
-// cedarloom ext approve approves outside extension code (always the owner's step); issue edit and issue split cannot set owner-only labels.
+// cedarloom ext approve approves outside extension code and ext grant lets the app run an action without asking (always the owner's step); issue edit and issue split cannot set owner-only labels.
 function cliCategory(args: string[], _command: string, allow: boolean) {
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
-  if (args[0] === 'ext' && args[1] === 'approve') return CLI_EXT_APPROVE;
+  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
@@ -616,7 +617,7 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
     calls = guardLine(command, 0, true);
   } catch (error) {
     if (error !== OVER) throw error;
-    return "CedarLoom guard refused a command too long for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.";
+    return "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.";
   }
   for (const words of calls) {
     const found = JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, allow) ?? null;
