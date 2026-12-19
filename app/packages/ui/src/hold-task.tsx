@@ -12,11 +12,12 @@ import { text } from './message.ts';
  */
 export const HoldTask = ({ client, task }: { client: Api; task: MatrixTask }): ReactNode => {
   const { sent, send } = useSent();
-  // What the last answered request set, until the overview reads the task's hold anew.
-  const [set, setSet] = useState<{ from: boolean | null; hold: boolean } | null>(null);
+  // The hold a successful command set, until a fresh overview differs from the one it started from.
+  const [changed, setChanged] = useState<{ from: boolean; to: boolean } | null>(null);
   if (task.state !== 'queued' || task.number === null || task.hold === null) return null;
   const issue = `${task.repo}#${String(task.number)}`;
-  const held = set !== null && set.from === task.hold ? set.hold : task.hold;
+  const from = task.hold;
+  const held = changed !== null && changed.from === from ? changed.to : from;
   const action = held ? 'release' : 'hold';
   return (
     <Stack gap="xs" align="flex-start">
@@ -29,7 +30,9 @@ export const HoldTask = ({ client, task }: { client: Api; task: MatrixTask }): R
           void send(
             () => client.POST('/api/watcher/hold', { body: { issue, hold: !held } }),
             ({ output }) => output,
-          ).then((answered) => answered && setSet({ from: task.hold, hold: !held }))
+          ).then((answered) => {
+            if (answered) setChanged({ from, to: !held });
+          })
         }
       >
         {text('ui.hold.action', { action })}

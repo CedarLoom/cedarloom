@@ -108,7 +108,9 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   // An issue as a ready start of the start order; waits: one held at this read, with why.
   const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: ref(i.number), number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }), ...(i.head ? { head: i.head } : {}) });
   const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
-  const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), why); };
+  // A deferred issue is never picked: it waits for its label, not for room.
+  const parked = (i: (typeof issues)[number]) => i.labels.some((l) => sameLabel(l.name, names.deferred));
+  const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), parked(i) ? `it is on hold (${names.deferred})` : why); };
   // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate
   // counts, a size's included: each issue's start checks its own.
   const allCandidates = cfg.models.levels?.build
@@ -129,7 +131,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);
     unread('it waits for room under the worker cap');
-    waiting(true);
+    if (issues.some((i) => free(i) && !parked(i))) waiting(true);
     return noteHeld(poll, at, `held: ${cap.line}`);
   }
   // The limits per scope hold each issue as its turn comes, once every repository's pull requests are read.
