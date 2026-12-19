@@ -30,6 +30,7 @@ import {
   scoreCosts,
   statusOf,
   type Task,
+  taskKey,
   tokensOf,
   typicalTimes,
 } from './task-measures.ts';
@@ -320,14 +321,16 @@ const TaskHeader = ({
   );
 };
 
-// The board's data and its task for this one; null while the board loads, card undefined where it does not hold it.
+// The board's data and its task for this one; null while the board loads, card undefined where it does not hold it or
+// holds a newer task of the same issue or pull request.
 type Board = { data: BoardMatrixData; card: MatrixTask | undefined } | null;
 
 const useBoardTask = (task: Task, client: Api): Board => {
   const data = useBoardMatrix(client);
   const number = task.issue ?? task.pr;
   if (data === null) return null;
-  return { data, card: number === null ? undefined : matrixTaskOf(data, task.repo, number) };
+  const card = number === null ? undefined : matrixTaskOf(data, task.repo, number);
+  return { data, card: card?.taskId === taskKey(task) ? card : undefined };
 };
 
 // A task's score, time to merge, rounds and tokens, its score's parts, and its time per phase against `tasks`.
