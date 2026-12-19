@@ -43,7 +43,7 @@ if (args[0] === 'api' && args[1] === 'graphql') { console.log(JSON.stringify({ d
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { flowEnded, settleFlowRuns } = await import('../watcher/issues.mts');
-const { appendEvent, readJournal, reduceRun } = await import('../core/journal.mts');
+const { appendEvent, readJournal, recordArtifact, reduceRun } = await import('../core/journal.mts');
 
 test('flow run settle: a flow run end whose tracker call fails settles its issue on a later poll, with one owner comment', () => {
   const runId = 'flow-settle-7';
@@ -74,5 +74,17 @@ test('flow run pull request to owner: a run that ended escalated after its pull 
   appendEvent(runId, { event: 'pr.pushed', pr: 8, headSha: 'a'.repeat(40) });
   appendEvent(runId, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
   flowEnded(reduceRun(runId, readJournal(runId).events));
+  assert.deepEqual(readFileSync(prLabels, 'utf8').trim().split('\n'), ['labels[]=cl:needs-human']);
+
+  // So does an alert fix's run, which has no issue: its alerts are in its start record.
+  rmSync(prLabels);
+  const alertRun = 'flow-alert-8';
+  appendEvent(alertRun, { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/alerts-1', taskKeys: [] });
+  const start = join(root, 'start.json');
+  writeFileSync(start, JSON.stringify({ alerts: ['o/a:dependabot:1'], retries: null }));
+  recordArtifact(alertRun, { sourcePath: start, name: 'start.json', kind: 'run-start' });
+  appendEvent(alertRun, { event: 'pr.pushed', pr: 8, headSha: 'a'.repeat(40) });
+  appendEvent(alertRun, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
+  flowEnded(reduceRun(alertRun, readJournal(alertRun).events));
   assert.deepEqual(readFileSync(prLabels, 'utf8').trim().split('\n'), ['labels[]=cl:needs-human']);
 });

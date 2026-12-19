@@ -516,10 +516,8 @@ export function flowEnded(state: RunState, again = false) {
   if (issue === null) return alertRunEnded(state, again);
   const home = issueHome(state);
   try {
-    // A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
-    // moved found what its fix rounds did not fix, leaves the pull request to you too, first, apart from its issue's tracker: the poll
-    // merges nothing its verdicts failed.
-    if (state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(repo, state.pr, labelsOf(repo).needsHuman);
+    // First, apart from its issue's tracker.
+    leavePullRequest(state);
     const { ready, shape } = labelsOf(repo);
     const label = state.branch === shapeBranch(issue) ? shape : ready;
     // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
@@ -555,6 +553,11 @@ export function flowEnded(state: RunState, again = false) {
     if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${home}#${issue}: flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
   }
 }
+// A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
+// moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed.
+function leavePullRequest(state: RunState) {
+  if (state.repo !== null && state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(state.repo, state.pr, labelsOf(state.repo).needsHuman);
+}
 // Drops run runId from unsettled.json (settled), else records it there to settle on a later poll (settleFlowRuns).
 const unsettled = (runId: string, settled: boolean) => edited(UNSETTLED, () => {
   const all = readJson<Record<string, string>>(UNSETTLED, {});
@@ -562,15 +565,20 @@ const unsettled = (runId: string, settled: boolean) => edited(UNSETTLED, () => {
   else all[runId] = new Date().toISOString();
   writeJson(UNSETTLED, all);
 });
-// The end of an alert fix's flow run (poll.mts pollAlerts), as a fix worker's (ends.mts endFix): its pull request stands for its alerts.
-// Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
+// The end of an alert fix's flow run (poll.mts pollAlerts), as a fix worker's (ends.mts endFix): its pull request stands for its alerts,
+// and goes to you as an issue run's does (leavePullRequest). Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
 // one owner issue that names all its alerts, recorded on each in alerts.json, so closing it retries them. The issue is found again by
 // its title, so a later poll's settle opens no second one.
 function alertRunEnded(state: RunState, again: boolean) {
   const { alerts, retries } = alertsOf(state);
   const repo = state.repo ?? '', branch = state.branch ?? '', at = `${repo} flow run ${state.runId}`;
-  if (!alerts.length || state.pr !== null) return;
+  if (!alerts.length) return;
   try {
+    if (state.pr !== null) {
+      leavePullRequest(state);
+      if (again) unsettled(state.runId, true);
+      return;
+    }
     const pushed = headOf({ repo, branch }) !== null;
     const handled = readJson<Handled>(ALERTS, {});
     if (state.outcome === 'stopped' && state.reason === CANCELLED && !pushed) {
