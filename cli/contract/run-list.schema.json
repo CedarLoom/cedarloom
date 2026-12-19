@@ -24,6 +24,12 @@
               }
             ]
           },
+          "tracker": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "issue": {
             "anyOf": [
               {
@@ -118,6 +124,7 @@
         "required": [
           "runId",
           "repo",
+          "tracker",
           "issue",
           "pr",
           "risk",

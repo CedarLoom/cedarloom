@@ -89,11 +89,13 @@ function summary(s: RunState): string[] {
 const utc = (at: string) => (at.endsWith('Z') ? at : new Date(at).toISOString());
 const utcOpt = (at: string | null) => (at === null ? null : utc(at));
 
-// A run as list gives it: its reduced state's ID, task, flow, current step (the newest running one of an open run, else null), status,
-// claim, verdicts and gates, with timestamps normalized to UTC Z for the JSON contract.
+// A run as list gives it: its reduced state's ID, task (its repository, outside tracker, issue and pull request), flow, current step
+// (the newest running one of an open run, else null), status, claim, verdicts and gates, with timestamps normalized to UTC Z for the
+// JSON contract.
 const listed = (s: RunState, current: ReturnType<typeof currents>) => ({
   runId: s.runId,
   repo: s.repo,
+  tracker: s.tracker,
   issue: s.issue,
   pr: s.pr,
   template: s.template,

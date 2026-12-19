@@ -78,6 +78,7 @@ const RUNS_INITIAL: RunList = {
     {
       runId: 'run-1',
       repo: 'acme/app',
+      tracker: null,
       issue: 10,
       pr: 11,
       template: 'builtin/default',
@@ -89,6 +90,7 @@ const RUNS_INITIAL: RunList = {
     {
       runId: 'run-other',
       repo: 'acme/app',
+      tracker: null,
       issue: 12,
       pr: 13,
       template: 'quick-check',
@@ -106,6 +108,7 @@ const RUNS_UPDATED: RunList = {
     {
       runId: 'run-2',
       repo: 'acme/site',
+      tracker: null,
       issue: 20,
       pr: 21,
       template: 'builtin/default',
@@ -210,6 +213,7 @@ it('flows needs you: hides an older template gate superseded by a newer gate on 
       {
         runId: 'run-newer-other',
         repo: 'acme/site',
+        tracker: null,
         issue: 20,
         pr: 21,
         template: 'quick-check',

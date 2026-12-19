@@ -1788,6 +1788,7 @@ it('run list: the task and running step of each open run, and a warning that cou
         {
           runId: '1c968edc-c2d6-4511-a2ff-6b5f32c70743',
           repo: 'acme/site',
+          tracker: null,
           issue: null,
           pr: 71,
           template: 'builtin/default',
@@ -1799,6 +1800,7 @@ it('run list: the task and running step of each open run, and a warning that cou
         {
           runId: 'build-acme-app-12.gate',
           repo: 'acme/app',
+          tracker: null,
           issue: 12,
           pr: 14,
           template: 'builtin/default',
@@ -1848,9 +1850,10 @@ it('task runs: shows each run of the task that started in its span, in the order
 const START = '2026-12-11T09:00:00.000Z';
 const LIST = `cedarloom run list --since ${START} --json`;
 const task = { repo: 'acme/site', issue: 70, pr: 71, start: START, end: null };
-const listed = (runId: string, numbers: { issue?: number; pr?: number }) => ({
+const listed = (runId: string, numbers: { issue?: number; pr?: number }, tracker: string | null = null) => ({
   runId,
   repo: 'acme/site',
+  tracker,
   issue: numbers.issue ?? null,
   pr: numbers.pr ?? null,
   risk: 'elevated',
@@ -1862,12 +1865,13 @@ const shown = (runId: string, startedAt: string) =>
 const show = (runId: string) => `cedarloom run show ${runId} --json`;
 
 describe('the runs of a task', () => {
-  it('task runs: orders the runs of its issue and its pull request by start, not by name, and leaves out earlier ones', async () => {
+  it("task runs: orders the runs of its issue and its pull request by start, not by name, and leaves out earlier ones and an outside tracker's issue of the same number", async () => {
     const runs = [
       listed('a-fix', { pr: 71 }),
       listed('b-build', { issue: 70 }),
       listed('c-old', { issue: 70 }),
       listed('d', { pr: 72 }),
+      listed('e-outside', { issue: 70 }, 'acme/tracker'),
     ];
     const { exec, ran } = fake({
       [LIST]: printed(JSON.stringify({ runs, unreadable: [] })),
@@ -1887,6 +1891,7 @@ describe('the runs of a task', () => {
       },
     });
     expect(ran).not.toContain(show('d'));
+    expect(ran).not.toContain(show('e-outside'));
   });
 });
 

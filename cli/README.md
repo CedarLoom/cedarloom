@@ -735,7 +735,7 @@ Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/
 Prints each open run of the watcher's run journal and, with `--since` (`<n>m`, `<n>h`, `<n>d` or a date), each run that ended since then. A run folder without a started run is left out.
 
 - Without `--json`: a line per run with its ID, status, task and current step, and a line on stderr per run it cannot read.
-- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`, each verdict with its `current`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
+- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `tracker` (the outside tracker whose issue it is, `null` for one of `repo` itself), `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`, each verdict with its `current`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
 - A `--since` it cannot read exits 2.
 
 ### `cedarloom run artifact <runId> <artifactId>`

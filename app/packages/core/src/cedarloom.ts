@@ -1175,6 +1175,8 @@ export const RunList = z.object({
     z.object({
       runId: RunId,
       repo: RepoName.nullable(),
+      /** The outside tracker (`providers.issueMap`) whose issue the run is of; null for an issue of `repo` itself or none. */
+      tracker: z.string().nullable(),
       issue: z.int().positive().nullable(),
       pr: z.int().positive().nullable(),
       template: z.string().nullable().optional(),
