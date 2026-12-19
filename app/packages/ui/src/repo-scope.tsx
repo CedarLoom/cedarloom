@@ -1,10 +1,23 @@
-import { Button, CheckIcon, Group, MultiSelect, Stack, Text } from '@mantine/core';
+import {
+  Button,
+  Checkbox,
+  Combobox,
+  Group,
+  Loader,
+  ScrollArea,
+  Stack,
+  Text,
+  useCombobox,
+  VisuallyHidden,
+} from '@mantine/core';
 import { SCOPE_MAX } from '@cedarloom/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Filter } from 'lucide-react';
-import { createContext, type ReactNode, use, useEffect } from 'react';
+import { ChevronsUpDown, Filter } from 'lucide-react';
+import { createContext, type ReactNode, type RefObject, use, useEffect, useRef, useState } from 'react';
 import { text } from './message.ts';
 import {
+  appliedOf,
+  draftOf,
   hiddenOf,
   inScope,
   isActive,
@@ -12,11 +25,14 @@ import {
   type Offer,
   type Option,
   optionsFor,
+  ownerOf,
+  picked,
   type Scope,
   type ScopeSearch,
   scopeOf,
   searchOf,
-  withOrgs,
+  toggleOrg,
+  toggleRepo,
 } from './repo-filter.ts';
 
 // The last chosen scope as a query string, the default of a page opened without one.
@@ -88,7 +104,7 @@ const useOffer = ({ refs, names }: Offer): void => {
 };
 
 // While a filter is on, the note above a view: what its figures `cover`, or with null that nothing matches, how many items
-// without a repository it hides, and Clear filter.
+// without a repository it hides, and Clear filter, one click from every filtered view.
 const FilterNote = ({ cover, hidden }: { cover: string | null; hidden: number }): ReactNode => {
   const { scope, choose } = useScope();
   return (
@@ -99,11 +115,9 @@ const FilterNote = ({ cover, hidden }: { cover: string | null; hidden: number })
           {cover ?? text('ui.filter.none')}
           {hidden > 0 && ` ${text('ui.filter.hidden', { count: hidden })}`}
         </Text>
-        {cover === null && (
-          <Button size="compact-sm" variant="default" onClick={() => choose(EVERYTHING)}>
-            {text('ui.filter.clear')}
-          </Button>
-        )}
+        <Button size="compact-sm" variant="default" onClick={() => choose(EVERYTHING)}>
+          {text('ui.filter.clear')}
+        </Button>
       </Group>
     )
   );
@@ -169,115 +183,309 @@ export const ServerScoped = ({
 
 const namesOf = ({ orgs, repos }: Scope): string => [...orgs, ...repos].join(', ');
 
-interface Choosing {
-  filter: 'org' | 'repo';
-  options: Option[];
-  value: string[];
-  choose: (value: string[]) => void;
-}
+// The scope in a few words: all, one organization with its known repositories, one repository, or how many.
+const labelOf = ({ orgs, repos }: Scope, known: readonly string[]): string => {
+  const [org] = orgs;
+  const [repo] = repos;
+  if (repo !== undefined) return repos.length === 1 ? repo : text('ui.filter.repos', { count: repos.length });
+  if (org === undefined) return text('ui.filter.all', { filter: 'repo' });
+  return orgs.length === 1
+    ? text('ui.filter.org', { org, count: known.filter((one) => ownerOf(one) === org).length })
+    : text('ui.filter.orgs', { count: orgs.length });
+};
 
-const Picker = ({ filter, options, value, choose }: Choosing): ReactNode => {
-  const counts = new Map(options.map((option) => [option.value, option.count]));
+/** Whether the watched repositories, the filter's list beside the view's own, are loading, failed or read. */
+export type Listed = 'loading' | 'failed' | 'read';
+
+// An option's check box, a picture only: the option itself is what a pick or a screen reader acts on.
+const Mark = ({ checked, indeterminate = false }: { checked: boolean; indeterminate?: boolean }): ReactNode => (
+  <Checkbox.Indicator checked={checked} indeterminate={indeterminate} size="xs" aria-hidden />
+);
+
+// The view's items of an option, after a space so a screen reader parts them from its name.
+const Count = ({ count }: { count: number | null }): ReactNode =>
+  count !== null && (
+    <>
+      {' '}
+      <Text span size="xs" c="dimmed" className="filter-count">
+        {text('ui.filter.count', { count })}
+      </Text>
+    </>
+  );
+
+// The panel's line while it has no option to show: loading, failed, none yet, or none matching the search.
+const Empty = ({ listed, searched }: { listed: Listed; searched: boolean }): ReactNode => {
+  if (searched) return <Combobox.Empty>{text('ui.filter.no-match')}</Combobox.Empty>;
+  if (listed === 'loading') {
+    return (
+      <Combobox.Empty>
+        <Group gap="xs" justify="center" role="status">
+          <Loader size="xs" />
+          {text('ui.filter.loading')}
+        </Group>
+      </Combobox.Empty>
+    );
+  }
+  return <Combobox.Empty>{text('ui.filter.empty')}</Combobox.Empty>;
+};
+
+// An organization's option, which picks it whole, checked part way while some of its repositories are picked.
+const OrgOption = ({ org, count, draft }: { org: string; count: number | null; draft: Scope }): ReactNode => {
+  const whole = draft.orgs.includes(org);
   return (
-    <MultiSelect
-      label={text('ui.filter.by', { filter })}
-      placeholder={value.length === 0 ? text('ui.filter.all', { filter }) : undefined}
-      data={options.map((option) => option.value)}
-      value={value}
-      onChange={choose}
-      searchable
-      size="sm"
-      maxValues={SCOPE_MAX}
-      description={value.length >= SCOPE_MAX ? text('ui.filter.most', { count: SCOPE_MAX }) : undefined}
-      comboboxProps={{ width: 'max-content', position: 'bottom-start' }}
-      renderOption={({ option, checked = false }) => {
-        const count = counts.get(option.value) ?? null;
-        return (
-          <Group gap="xs" wrap="nowrap" w="100%">
-            {checked ? <CheckIcon size={10} /> : <span className="filter-check" />}
-            <span className="filter-name">{option.label}</span>
-            {count !== null && (
-              <Text span size="xs" c="dimmed">
-                {text('ui.filter.count', { count })}
-              </Text>
-            )}
-          </Group>
-        );
-      }}
-    />
+    <Combobox.Option value={`org:${org}`} aria-selected={whole} className="filter-org">
+      <Mark checked={whole} indeterminate={!whole && draft.repos.some((repo) => ownerOf(repo) === org)} />
+      <span className="filter-name">{org}</span>
+      <Count count={count} />
+      <VisuallyHidden component="span">, {text('ui.filter.whole')}</VisuallyHidden>
+    </Combobox.Option>
   );
 };
 
-// A filter the data leaves one value of, as text: there is nothing to choose.
-const Fixed = ({ filter, value }: { filter: 'org' | 'repo'; value: string }): ReactNode => (
-  <Stack gap={0}>
-    <Text size="sm" fw={500}>
-      {text('ui.filter.by', { filter })}
-    </Text>
-    <Text size="sm" c="dimmed">
-      {value}
-    </Text>
-  </Stack>
-);
-
-// A picker while there is a choice or a chosen value; one value as text; none without data.
-const FilterOf = ({ filter, options, value, choose }: Choosing): ReactNode => {
-  if (options.length > 1 || value.length > 0) {
-    return <Picker filter={filter} options={options} value={value} choose={choose} />;
-  }
-  const [only] = options;
-  return only !== undefined && filter === 'repo' ? <Fixed filter={filter} value={only.value} /> : null;
+// A repository's option under its organization, with Only, which a click sets before the option's own pick.
+const RepoOption = ({ option, draft, only }: { option: Option; draft: Scope; only: () => void }): ReactNode => {
+  const checked = picked(draft, option.value);
+  const org = ownerOf(option.value);
+  return (
+    <Combobox.Option value={`repo:${option.value}`} aria-selected={checked} className="filter-repo">
+      <Mark checked={checked} />
+      {/* The organization's part of the name goes unseen under its heading, but a screen reader says it. */}
+      <span className="filter-name">
+        <VisuallyHidden component="span">{org}/</VisuallyHidden>
+        {option.value.slice(org.length + 1)}
+      </span>
+      <Count count={option.count} />
+      <span className="filter-only" aria-hidden onClick={only}>
+        {text('ui.filter.only')}
+      </span>
+    </Combobox.Option>
+  );
 };
 
+// The panel's list: each organization's option with those of its repositories `search` matches by name or
+// organization, else a line why it has none.
+const FilterList = ({
+  orgs,
+  repos,
+  search,
+  draft,
+  only,
+  listed,
+}: {
+  orgs: readonly Option[];
+  repos: readonly Option[];
+  search: string;
+  draft: Scope;
+  only: () => void;
+  listed: Listed;
+}): ReactNode => {
+  const rows = orgs.flatMap(({ value: org, count }) => {
+    const all = repos.filter(({ value }) => ownerOf(value) === org);
+    const named = org.toLowerCase().includes(search);
+    const shown = named ? all : all.filter(({ value }) => value.toLowerCase().includes(search));
+    if (!named && shown.length === 0) return [];
+    const head = <OrgOption key={`org:${org}`} org={org} count={count} draft={draft} />;
+    return [head].concat(
+      shown.map((option) => <RepoOption key={`repo:${option.value}`} option={option} draft={draft} only={only} />),
+    );
+  });
+  return (
+    <Combobox.Options aria-label={text('ui.filter.by', { filter: 'repo' })} aria-multiselectable>
+      <ScrollArea.Autosize mah="min(50dvh, 22rem)" type="auto" offsetScrollbars>
+        {rows.length > 0 ? rows : <Empty listed={listed} searched={search !== ''} />}
+      </ScrollArea.Autosize>
+    </Combobox.Options>
+  );
+};
+
+// The button that opens the panel, with the chosen scope in a few words.
+const FilterButton = ({ label, active, toggle }: { label: string; active: boolean; toggle: () => void }): ReactNode => (
+  <Combobox.Target targetType="button">
+    <Button
+      className="filter-trigger"
+      variant={active ? 'light' : 'default'}
+      fullWidth
+      justify="space-between"
+      leftSection={<Filter size={14} aria-hidden />}
+      rightSection={<ChevronsUpDown size={14} aria-hidden />}
+      onClick={toggle}
+    >
+      {label}
+    </Button>
+  </Combobox.Target>
+);
+
+// The organizations to choose from: those offered, with their counts, and the chosen ones they lack.
+const orgsOf = (offered: readonly Option[], chosen: readonly string[]): Option[] =>
+  [
+    ...offered,
+    ...chosen.filter((org) => !offered.some(({ value }) => value === org)).map((value) => ({ value, count: null })),
+  ].toSorted((one, other) => one.value.localeCompare(other.value));
+
+// The panel's foot: the items without a repository, the keys or the limit, Clear and Apply.
+const PanelFoot = ({
+  unknown,
+  tooMany,
+  clear,
+  apply,
+}: {
+  unknown: number;
+  tooMany: boolean;
+  clear: () => void;
+  apply: () => void;
+}): ReactNode => (
+  <Combobox.Footer>
+    <Stack gap="xs">
+      {unknown > 0 && (
+        <Text size="xs" c="dimmed">
+          {text('ui.filter.unknown', { count: unknown })}
+        </Text>
+      )}
+      <Text size="xs" c={tooMany ? 'red' : 'dimmed'}>
+        {tooMany ? text('ui.filter.most', { count: SCOPE_MAX }) : text('ui.filter.hint')}
+      </Text>
+      <Group justify="flex-end" gap="xs">
+        <Button size="compact-sm" variant="default" onClick={clear}>
+          {text('ui.filter.reset')}
+        </Button>
+        <Button size="compact-sm" disabled={tooMany} onClick={apply}>
+          {text('ui.filter.apply')}
+        </Button>
+      </Group>
+    </Stack>
+  </Combobox.Footer>
+);
+
+// The panel's notes above its list: the view does not honor the filter, or the watched repositories did not load.
+const PanelNotes = ({ applies, listed }: { applies: boolean; listed: Listed }): ReactNode => (
+  <>
+    {!applies && (
+      <Text size="xs" c="dimmed" className="filter-unused">
+        {text('ui.filter.unused')}
+      </Text>
+    )}
+    {listed === 'failed' && (
+      <Text size="xs" c="dimmed" className="filter-unused">
+        {text('ui.filter.failed')}
+      </Text>
+    )}
+  </>
+);
+
+// The panel's state: the store, the draft it opens on from `scope`, the search, whether the next pick is Only, and the
+// pick of an option among the `known` repositories.
+const usePanel = (scope: Scope, known: readonly string[]) => {
+  const [draft, setDraft] = useState(scope);
+  const [query, setQuery] = useState('');
+  // Set by Shift+Enter or a click on Only, read by the pick that follows.
+  const only = useRef(false);
+  const store = useCombobox({
+    onDropdownOpen: () => {
+      setDraft(draftOf(scope));
+      setQuery('');
+      store.focusSearchInput();
+    },
+    onDropdownClose: (source) => {
+      store.resetSelectedOption();
+      if (source === 'keyboard') store.focusTarget();
+    },
+  });
+  const pick = (value: string): void => {
+    const [kind, name = ''] = value.split(/:(.*)/);
+    if (only.current) setDraft(kind === 'org' ? { orgs: [name], repos: [] } : { orgs: [], repos: [name] });
+    else setDraft(kind === 'org' ? toggleOrg(draft, name) : toggleRepo(draft, name, known));
+    only.current = false;
+  };
+  return { store, draft, setDraft, query, setQuery, only, pick };
+};
+
+// Beside the sidebar, the panel opens to the right of its button and shifts to fit the window; in the phone's drawer,
+// below it, as wide.
+const placementOf = (narrow: boolean) =>
+  ({
+    position: narrow ? 'bottom-start' : 'right-start',
+    offset: narrow ? 4 : 12,
+    width: narrow ? 'target' : 340,
+    withinPortal: !narrow,
+    floatingStrategy: 'fixed',
+    middlewares: { flip: true, shift: { padding: 8 } },
+    shadow: 'md',
+  }) as const;
+
+// The panel's search, which has the focus while it is open; Shift+Enter there makes the pick it sends Only.
+const PanelSearch = ({
+  query,
+  setQuery,
+  only,
+}: {
+  query: string;
+  setQuery: (query: string) => void;
+  only: RefObject<boolean>;
+}): ReactNode => (
+  <Combobox.Search
+    value={query}
+    onChange={(event) => setQuery(event.currentTarget.value)}
+    onKeyDownCapture={(event) => {
+      only.current = event.key === 'Enter' && event.shiftKey;
+    }}
+    placeholder={text('ui.filter.search')}
+    aria-label={text('ui.filter.search')}
+  />
+);
+
 /**
- * The organization and repository filter of every view: its options are those `offer` names and counts; on a view it
- * does not apply to, it shows the chosen scope as text.
+ * The organization and repository filter of every view: a button with the chosen scope opens a panel that searches the
+ * organizations and repositories `offer` names and counts, picks whole organizations or single repositories, and applies
+ * them; `applies` says whether the active view honors it, `listed` how the watched repositories' read went, and `narrow`
+ * that the panel opens in the phone's drawer.
  */
-export const RepoFilter = ({ offer, applies }: { offer: Offer; applies: boolean }): ReactNode => {
+export const RepoFilter = ({
+  offer,
+  applies,
+  listed,
+  narrow,
+}: {
+  offer: Offer;
+  applies: boolean;
+  listed: Listed;
+  narrow: boolean;
+}): ReactNode => {
   const { scope, choose } = useScope();
-  const options = optionsFor(offer, scope);
+  const options = optionsFor(offer, { orgs: [], repos: scope.repos });
+  const known = options.repos.map(({ value }) => value);
+  const { store, draft, setDraft, query, setQuery, only, pick } = usePanel(scope, known);
+  const search = query.trim().toLowerCase();
+  const applied = appliedOf(draft, known);
   return (
     <div className="filter" role="group" aria-labelledby="filter-label">
       <span id="filter-label" className="nav-label">
         {text('ui.filter')}
       </span>
-      <Stack className="filter-fields" gap="xs">
-        {applies ? (
-          <>
-            <FilterOf
-              filter="org"
-              options={options.orgs}
-              value={scope.orgs}
-              choose={(orgs) => choose(withOrgs(scope, orgs))}
-            />
-            <FilterOf
-              filter="repo"
-              options={options.repos}
-              value={scope.repos}
-              choose={(repos) => choose({ ...scope, repos })}
-            />
-            {options.repos.length === 0 && !isActive(scope) && (
-              <Text size="sm" c="dimmed">
-                {text('ui.filter.all', { filter: 'repo' })}
-              </Text>
-            )}
-            {options.unknown > 0 && (
-              <Text size="sm" c="dimmed">
-                {text('ui.filter.unknown', { count: options.unknown })}
-              </Text>
-            )}
-          </>
-        ) : (
-          <Text size="sm" c={isActive(scope) ? 'var(--cl-ink)' : 'dimmed'}>
-            {isActive(scope) ? namesOf(scope) : text('ui.filter.all', { filter: 'repo' })}
-          </Text>
-        )}
-        {isActive(scope) && (
-          <Button size="compact-sm" variant="default" onClick={() => choose(EVERYTHING)}>
-            {text('ui.filter.clear')}
-          </Button>
-        )}
-      </Stack>
+      <Combobox store={store} onOptionSubmit={pick} {...placementOf(narrow)}>
+        <FilterButton label={labelOf(scope, known)} active={isActive(scope)} toggle={() => store.toggleDropdown()} />
+        <Combobox.Dropdown className="filter-panel">
+          <PanelSearch query={query} setQuery={setQuery} only={only} />
+          <PanelNotes applies={applies} listed={listed} />
+          <FilterList
+            orgs={orgsOf(options.orgs, scope.orgs)}
+            repos={options.repos}
+            search={search}
+            draft={draft}
+            only={() => (only.current = true)}
+            listed={listed}
+          />
+          <PanelFoot
+            unknown={options.unknown}
+            tooMany={applied.repos.length > SCOPE_MAX || applied.orgs.length > SCOPE_MAX}
+            clear={() => setDraft(EVERYTHING)}
+            apply={() => {
+              choose(applied);
+              store.closeDropdown();
+              store.focusTarget();
+            }}
+          />
+        </Combobox.Dropdown>
+      </Combobox>
     </div>
   );
 };

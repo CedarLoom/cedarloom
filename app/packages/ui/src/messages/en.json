@@ -991,11 +991,14 @@
     "ui.filter.all": [
       ["filter", "select", { "org": ["All organizations"], "repo": ["All repositories"], "other": ["All"] }]
     ],
+    "ui.filter.apply": ["Apply"],
     "ui.filter.by": [
       ["filter", "select", { "org": ["Organizations"], "repo": ["Repositories"], "other": [["filter"]] }]
     ],
     "ui.filter.clear": ["Clear filter"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
+    "ui.filter.empty": ["No repository to choose yet."],
+    "ui.filter.failed": ["The watched repositories did not load: only this view's repositories are listed."],
     "ui.filter.hidden": [
       [
         "count",
@@ -1006,9 +1009,18 @@
         }
       ]
     ],
+    "ui.filter.hint": ["Enter picks, Shift+Enter picks only that one, Esc closes."],
+    "ui.filter.loading": ["Loading the repositories"],
     "ui.filter.most": ["At most ", ["count"], " at once."],
     "ui.filter.narrowed": ["Filtered to ", ["names"], ": the figures count only their repositories."],
+    "ui.filter.no-match": ["No repository matches."],
     "ui.filter.none": ["Nothing on this view matches the filter."],
+    "ui.filter.only": ["Only"],
+    "ui.filter.org": [["org"], " (", ["count"], ")"],
+    "ui.filter.orgs": [["count", "plural", { "one": ["#", " organization"], "other": ["#", " organizations"] }]],
+    "ui.filter.repos": [["count", "plural", { "one": ["#", " repository"], "other": ["#", " repositories"] }]],
+    "ui.filter.reset": ["Clear"],
+    "ui.filter.search": ["Search repositories"],
     "ui.filter.shown": [
       "Filtered to ",
       ["names"],
@@ -1022,6 +1034,10 @@
       "Unknown repository: ",
       ["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]
     ],
+    "ui.filter.unused": [
+      "This view lists every repository: the filter applies to the views of tasks, runs, changes and costs."
+    ],
+    "ui.filter.whole": ["all its repositories"],
     "ui.findings": ["Findings"],
     "ui.fix.cli": [
       [

@@ -1216,6 +1216,62 @@ msgid "ui.filter.most"
 msgstr "Höchstens {count} auf einmal."
 
 #. js-lingui-explicit-id
+msgid "ui.filter.org"
+msgstr "{org} ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.orgs"
+msgstr "{count, plural, one {# Organisation} other {# Organisationen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.repos"
+msgstr "{count, plural, one {# Repository} other {# Repositorys}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.search"
+msgstr "Repositorys suchen"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.whole"
+msgstr "alle ihre Repositorys"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.only"
+msgstr "Nur"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.reset"
+msgstr "Leeren"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.apply"
+msgstr "Anwenden"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.hint"
+msgstr "Enter wählt, Umschalt+Enter wählt nur dieses, Esc schließt."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.loading"
+msgstr "Die Repositorys werden geladen"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.failed"
+msgstr "Die beobachteten Repositorys wurden nicht geladen: nur die Repositorys dieser Ansicht stehen zur Wahl."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.empty"
+msgstr "Noch kein Repository zur Wahl."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.no-match"
+msgstr "Kein Repository passt."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.unused"
+msgstr "Diese Ansicht zeigt jedes Repository: der Filter gilt für die Ansichten der Tasks, Läufe, Änderungen und Kosten."
+
+#. js-lingui-explicit-id
 msgid "ui.attention.problem-icon"
 msgstr "Problem"
 

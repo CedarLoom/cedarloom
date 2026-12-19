@@ -245,15 +245,29 @@ export const MESSAGE_IDS = [
   'ui.feature.source',
   'ui.filter',
   'ui.filter.all',
+  'ui.filter.apply',
   'ui.filter.by',
   'ui.filter.clear',
   'ui.filter.count',
+  'ui.filter.empty',
+  'ui.filter.failed',
   'ui.filter.hidden',
+  'ui.filter.hint',
+  'ui.filter.loading',
   'ui.filter.most',
   'ui.filter.narrowed',
+  'ui.filter.no-match',
   'ui.filter.none',
+  'ui.filter.only',
+  'ui.filter.org',
+  'ui.filter.orgs',
+  'ui.filter.repos',
+  'ui.filter.reset',
+  'ui.filter.search',
   'ui.filter.shown',
   'ui.filter.unknown',
+  'ui.filter.unused',
+  'ui.filter.whole',
   'ui.findings',
   'ui.fix.cli',
   'ui.fix.guide',
@@ -1015,15 +1029,29 @@ export interface MessagePlaceholders {
   'ui.feature.source': 'layer';
   'ui.filter': never;
   'ui.filter.all': 'filter';
+  'ui.filter.apply': never;
   'ui.filter.by': 'filter';
   'ui.filter.clear': never;
   'ui.filter.count': 'count';
+  'ui.filter.empty': never;
+  'ui.filter.failed': never;
   'ui.filter.hidden': 'count';
+  'ui.filter.hint': never;
+  'ui.filter.loading': never;
   'ui.filter.most': 'count';
   'ui.filter.narrowed': 'names';
+  'ui.filter.no-match': never;
   'ui.filter.none': never;
+  'ui.filter.only': never;
+  'ui.filter.org': 'count' | 'org';
+  'ui.filter.orgs': 'count';
+  'ui.filter.repos': 'count';
+  'ui.filter.reset': never;
+  'ui.filter.search': never;
   'ui.filter.shown': 'kept' | 'names' | 'total';
   'ui.filter.unknown': 'count';
+  'ui.filter.unused': never;
+  'ui.filter.whole': never;
   'ui.findings': never;
   'ui.fix.cli': 'label';
   'ui.fix.guide': never;

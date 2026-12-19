@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { hiddenOf, inScope, measureQuery, optionsFor, scopeOf, searchOf, withOrgs } from './repo-filter.ts';
+import {
+  appliedOf,
+  draftOf,
+  hiddenOf,
+  inScope,
+  measureQuery,
+  optionsFor,
+  scopeOf,
+  searchOf,
+  toggleOrg,
+  toggleRepo,
+  withOrgs,
+} from './repo-filter.ts';
 
 describe('the repository filter', () => {
   it('keeps everything while empty, else the chosen organizations narrowed by the chosen repositories', () => {
@@ -107,5 +119,29 @@ describe('the scope of the measures', () => {
     expect(measureQuery({ orgs: ['acme'], repos: ['acme/app'] })).toEqual({ repo: ['acme/app'] });
     expect(measureQuery({ orgs: ['acme', 'beta'], repos: [] })).toEqual({ owner: ['acme', 'beta'] });
     expect(measureQuery({ orgs: [], repos: [] })).toEqual({});
+  });
+});
+
+describe('the filter panel draft', () => {
+  const known = ['acme/app', 'acme/site', 'beta/api'];
+
+  it('makes an organization whole once its last repository is picked, and splits it when one is unpicked', () => {
+    const one = toggleRepo({ orgs: [], repos: [] }, 'acme/app', known);
+    expect(one).toEqual({ orgs: [], repos: ['acme/app'] });
+    expect(toggleRepo(one, 'acme/site', known)).toEqual({ orgs: ['acme'], repos: [] });
+    expect(toggleRepo({ orgs: ['acme'], repos: [] }, 'acme/app', known)).toEqual({ orgs: [], repos: ['acme/site'] });
+    expect(toggleOrg({ orgs: [], repos: ['acme/app', 'beta/api'] }, 'acme')).toEqual({
+      orgs: ['acme'],
+      repos: ['beta/api'],
+    });
+  });
+
+  it('applies whole organizations beside repositories as the repositories they hold', () => {
+    expect(appliedOf({ orgs: ['acme'], repos: ['beta/api'] }, known)).toEqual({
+      orgs: [],
+      repos: ['beta/api', 'acme/app', 'acme/site'],
+    });
+    expect(appliedOf({ orgs: ['acme'], repos: [] }, known)).toEqual({ orgs: ['acme'], repos: [] });
+    expect(draftOf({ orgs: ['acme'], repos: ['acme/app'] })).toEqual({ orgs: [], repos: ['acme/app'] });
   });
 });

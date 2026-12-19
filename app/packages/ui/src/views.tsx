@@ -87,7 +87,7 @@ import type { BoardTab } from './board-tabs.tsx';
 import { AccountsToolbar } from './accounts-slot.tsx';
 import { BoardToolbar } from './extension-slot.tsx';
 import { TopBar, useWatcherState } from './top-bar.tsx';
-import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
+import { listedOf, useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { WatcherEvents } from './watcher-events.tsx';
 import { Clock } from './when.tsx';
 
@@ -379,28 +379,6 @@ const SideLinks = ({
   </nav>
 );
 
-// The views and repository filter shared by the desktop sidebar scroll area and the phone drawer.
-const SideNavigation = ({
-  client,
-  extensions,
-  offer,
-  repos,
-  filtered,
-  picked,
-}: {
-  client: Api | null;
-  extensions: readonly ExtensionLink[];
-  offer: Offer | null;
-  repos: readonly string[];
-  filtered: boolean;
-  picked?: (() => void) | undefined;
-}): ReactNode => (
-  <>
-    <Nav client={client} extensions={extensions} picked={picked} />
-    <RepoFilter offer={{ refs: offer?.refs ?? null, names: [...repos, ...(offer?.names ?? [])] }} applies={filtered} />
-  </>
-);
-
 const isPaletteKey = (event: KeyboardEvent, mac: boolean): boolean => {
   if (event.isComposing || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return false;
   return mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
@@ -589,11 +567,13 @@ const ShellPalette = ({
 const Sidebar = ({
   narrow,
   nav,
+  filter,
   footer,
   main,
 }: {
   narrow: boolean;
   nav: (picked?: () => void) => ReactNode;
+  filter: ReactNode;
   footer: { version: string | null; notesUrl: string; bugUrl: string };
   main: RefObject<HTMLElement | null>;
 }): ReactNode => {
@@ -607,6 +587,7 @@ const Sidebar = ({
           <PhoneMenu
             side={(picked) => (
               <>
+                {filter}
                 {nav(picked)}
                 <div className="drawer-footer">{links}</div>
               </>
@@ -616,6 +597,7 @@ const Sidebar = ({
         </>
       ) : (
         <>
+          <div className="side-filter">{filter}</div>
           <div className="side-scroll">{nav()}</div>
           <div className="side-footer">
             {links}
@@ -638,20 +620,21 @@ const Shell = (): ReactNode => {
   const footer = useFooterLinks(opened.watched);
   const palette = usePaletteControl(extensions, footer);
   const sideNav = (picked?: () => void): ReactNode => (
-    <SideNavigation
-      client={opened.client}
-      extensions={extensions}
-      offer={offer}
-      repos={opened.repos}
-      filtered={filtered}
-      picked={picked}
+    <Nav client={opened.client} extensions={extensions} picked={picked} />
+  );
+  const filter = (
+    <RepoFilter
+      offer={{ refs: offer?.refs ?? null, names: [...opened.repos, ...(offer?.names ?? [])] }}
+      applies={filtered}
+      listed={listedOf(opened.watched)}
+      narrow={narrow}
     />
   );
   return (
     <Clock now={Date.now}>
       <div className="shell">
         <Skip main={main} />
-        <Sidebar narrow={narrow} nav={sideNav} footer={footer} main={main} />
+        <Sidebar narrow={narrow} nav={sideNav} filter={filter} footer={footer} main={main} />
         <div className="column">
           {opened.client !== null && <WatcherEvents />}
           {opened.client !== null && (

@@ -1040,11 +1040,16 @@
     "ui.filter.all": [
       ["filter", "select", { "org": ["Alle Organisationen"], "repo": ["Alle Repositorys"], "other": ["Alle"] }]
     ],
+    "ui.filter.apply": ["Anwenden"],
     "ui.filter.by": [
       ["filter", "select", { "org": ["Organisationen"], "repo": ["Repositorys"], "other": [["filter"]] }]
     ],
     "ui.filter.clear": ["Filter aufheben"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]],
+    "ui.filter.empty": ["Noch kein Repository zur Wahl."],
+    "ui.filter.failed": [
+      "Die beobachteten Repositorys wurden nicht geladen: nur die Repositorys dieser Ansicht stehen zur Wahl."
+    ],
     "ui.filter.hidden": [
       [
         "count",
@@ -1055,9 +1060,18 @@
         }
       ]
     ],
+    "ui.filter.hint": ["Enter wählt, Umschalt+Enter wählt nur dieses, Esc schließt."],
+    "ui.filter.loading": ["Die Repositorys werden geladen"],
     "ui.filter.most": ["Höchstens ", ["count"], " auf einmal."],
     "ui.filter.narrowed": ["Gefiltert auf ", ["names"], ": die Zahlen umfassen nur deren Repositorys."],
+    "ui.filter.no-match": ["Kein Repository passt."],
     "ui.filter.none": ["Nichts in dieser Ansicht passt zum Filter."],
+    "ui.filter.only": ["Nur"],
+    "ui.filter.org": [["org"], " (", ["count"], ")"],
+    "ui.filter.orgs": [["count", "plural", { "one": ["#", " Organisation"], "other": ["#", " Organisationen"] }]],
+    "ui.filter.repos": [["count", "plural", { "one": ["#", " Repository"], "other": ["#", " Repositorys"] }]],
+    "ui.filter.reset": ["Leeren"],
+    "ui.filter.search": ["Repositorys suchen"],
     "ui.filter.shown": [
       "Gefiltert auf ",
       ["names"],
@@ -1071,6 +1085,10 @@
       "Unbekanntes Repository: ",
       ["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]
     ],
+    "ui.filter.unused": [
+      "Diese Ansicht zeigt jedes Repository: der Filter gilt für die Ansichten der Tasks, Läufe, Änderungen und Kosten."
+    ],
+    "ui.filter.whole": ["alle ihre Repositorys"],
     "ui.findings": ["Befunde"],
     "ui.fix.cli": [
       [
