@@ -1737,7 +1737,7 @@
     "ui.model.loading": ["Reading the choices…"],
     "ui.model.none": ["No choice its risk class allows"],
     "ui.model.not-waiting": ["Its model is set while it waits to start, in the queue"],
-    "ui.model.open": ["Model of ", ["issue"]],
+    "ui.model.open": ["Model of ", ["issue"], ": ", ["label"]],
     "ui.model.pick": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }], " for ", ["issue"]],
     "ui.model.placeholder": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }]],
     "ui.model.reading": ["Reading the override…"],

@@ -204,7 +204,7 @@ export const ModelCell = ({ client, issue, read }: { client: Api; issue: string;
           variant="default"
           w={160}
           title={label}
-          aria-label={text('ui.model.open', { issue })}
+          aria-label={text('ui.model.open', { issue, label })}
           disabled={read.failure !== null || override === null}
         >
           {label}

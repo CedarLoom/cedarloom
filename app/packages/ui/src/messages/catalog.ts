@@ -1331,7 +1331,7 @@ export interface MessagePlaceholders {
   'ui.model.loading': never;
   'ui.model.none': never;
   'ui.model.not-waiting': never;
-  'ui.model.open': 'issue';
+  'ui.model.open': 'issue' | 'label';
   'ui.model.pick': 'issue' | 'kind';
   'ui.model.placeholder': 'kind';
   'ui.model.reading': never;
