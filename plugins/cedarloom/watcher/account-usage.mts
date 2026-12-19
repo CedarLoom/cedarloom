@@ -29,7 +29,7 @@ const pct = (w: Window | null) => (w ? `${Math.round(w.pct)}` : '-');
 // The accounts whose reading counts: status ok and read at most STALE_S ago.
 export const counted = (accounts: Account[]) => accounts.filter((a) => a.status === 'ok' && a.age <= STALE_S);
 // The accounts a start can reach: the signed-in one, or one the switcher has enabled.
-const reachable = (accounts: Account[]) => counted(accounts).filter((a) => a.active || !a.disabled);
+const reachable = (accounts: Account[]) => counted(accounts).filter((a) => !a.held && (a.active || !a.disabled));
 const windowed = (accounts: Account[]) => accounts.flatMap((a) => (a.five && a.seven ? [{ a, five: a.five, seven: a.seven }] : []));
 
 // This precheck's reading of one agent for its burn, by account id; null unless the active account, which the workers burn, counts
@@ -135,10 +135,11 @@ export const accountName = (accounts: Account[], id: string) => {
 // limits.json applied to usage at now (limits: each key's reset time, ms). An account held at its limit (key agent@id) counts as
 // switched off in its agent's reading, so a start picks another account, and the burn samples still count it. A start that cannot
 // pick its account (no cswap --account, a sandbox, a leftover run) runs on the signed-in one, so its agent pauses while that account
-// is held, until its reset; it also pauses, until the earliest held reset, once no reachable account is left, and until the latest
+// is held, until its reset; a start that picks its account (picks, of its agent) passes over the held signed-in one as another account
+// (held), so only starts that cannot pick wait for it. The agent also pauses, until the earliest held reset, once no reachable account is left, and until the latest
 // while its reading is not read. held names the accounts it waits on. A key of a whole agent, written when the account was
 // unknown, pauses it while its reading is not read; a read reading decides alone. Any other key (agent:model) passes as it is.
-export function heldBy(usage: Usage, limits: Record<string, number>, now: number): { usage: Usage; paused: Record<string, number>; held: Partial<Record<Agent, string[]>> } {
+export function heldBy(usage: Usage, limits: Record<string, number>, now: number, picks: (agent: Agent) => boolean): { usage: Usage; paused: Record<string, number>; held: Partial<Record<Agent, string[]>> } {
   const read = new Map(usage.state === 'on' ? usage.agents.flatMap((h) => (h.state === 'read' ? [[h.agent as string, h.accounts] as const] : [])) : []);
   const paused: Record<string, number> = {};
   const holds = new Map<Agent, Map<string, number>>();
@@ -157,11 +158,12 @@ export function heldBy(usage: Usage, limits: Record<string, number>, now: number
   for (const [agent, ids] of holds) {
     const accounts = read.get(agent);
     if (!accounts) { pause(agent, Math.max(...ids.values()), [...ids.keys()], []); continue; }
-    const next = accounts.map((a) => (ids.has(a.id) && !a.active ? { ...a, disabled: true } : a));
+    const lift = picks(agent);
+    const next = accounts.map((a) => (!ids.has(a.id) ? a : !a.active ? { ...a, disabled: true } : lift ? { ...a, held: true as const } : a));
     marked.set(agent, next);
     const signedIn = accounts.find((a) => a.active && ids.has(a.id));
     const out = accounts.filter((a) => ids.has(a.id));
-    if (signedIn) pause(agent, ids.get(signedIn.id) as number, [signedIn.id], accounts);
+    if (signedIn && !lift) pause(agent, ids.get(signedIn.id) as number, [signedIn.id], accounts);
     else if (out.length && !reachable(next).length) pause(agent, Math.min(...out.map((a) => ids.get(a.id) as number)), out.map((a) => a.id), accounts);
   }
   if (usage.state === 'off') return { usage, paused, held };

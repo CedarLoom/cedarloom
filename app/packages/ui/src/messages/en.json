@@ -1,6 +1,17 @@
 {
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.legend": [
+      "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
+    ],
+    "ui.accounts.limit-line": [
+      ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
+      ": new work stops at ",
+      ["line"],
+      "%"
+    ],
+    "ui.accounts.limits": ["Limits"],
+    "ui.accounts.limits-of": ["Limits of ", ["id"]],
     "ui.accounts.lines": [
       [
         "from",
@@ -12,6 +23,7 @@
         }
       ]
     ],
+    "ui.accounts.more": ["More actions for ", ["id"]],
     "ui.accounts.none": ["No accounts."],
     "ui.accounts.source": [
       [
@@ -24,7 +36,19 @@
       ]
     ],
     "ui.accounts.state": [["state", "select", { "active": ["Active"], "off": ["Off"], "other": ["Ready"] }]],
+    "ui.accounts.switch": ["Account ", ["id"], " on"],
     "ui.accounts.unknown": ["Not read: ", ["why"]],
+    "ui.accounts.why": [
+      [
+        "why",
+        "select",
+        {
+          "active": ["Already the active account."],
+          "off": ["This account is off: switch it on first."],
+          "other": ["The active account cannot be removed: use another one first."]
+        }
+      ]
+    ],
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
@@ -1037,14 +1061,13 @@
       ]
     ],
     "ui.filter": ["Filter"],
-    "ui.filter.all": [
-      ["filter", "select", { "org": ["All organizations"], "repo": ["All repositories"], "other": ["All"] }]
-    ],
-    "ui.filter.by": [
-      ["filter", "select", { "org": ["Organizations"], "repo": ["Repositories"], "other": [["filter"]] }]
-    ],
+    "ui.filter.all": ["All repositories"],
+    "ui.filter.apply": ["Apply"],
+    "ui.filter.by": ["Repositories"],
     "ui.filter.clear": ["Clear filter"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
+    "ui.filter.empty": ["No repository to choose yet."],
+    "ui.filter.failed": ["The watched repositories did not load: only this view's repositories are listed."],
     "ui.filter.hidden": [
       [
         "count",
@@ -1055,9 +1078,18 @@
         }
       ]
     ],
+    "ui.filter.hint": ["Enter picks, Shift+Enter picks only that one, Esc closes."],
+    "ui.filter.loading": ["Loading the repositories"],
     "ui.filter.most": ["At most ", ["count"], " at once."],
     "ui.filter.narrowed": ["Filtered to ", ["names"], ": the figures count only their repositories."],
+    "ui.filter.no-match": ["No repository matches."],
     "ui.filter.none": ["Nothing on this view matches the filter."],
+    "ui.filter.only": ["Only"],
+    "ui.filter.org": [["org"], " (", ["count"], ")"],
+    "ui.filter.orgs": [["count", "plural", { "one": ["#", " organization"], "other": ["#", " organizations"] }]],
+    "ui.filter.repos": [["count", "plural", { "one": ["#", " repository"], "other": ["#", " repositories"] }]],
+    "ui.filter.reset": ["Clear"],
+    "ui.filter.search": ["Search repositories"],
     "ui.filter.shown": [
       "Filtered to ",
       ["names"],
@@ -1071,6 +1103,10 @@
       "Unknown repository: ",
       ["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]
     ],
+    "ui.filter.unused": [
+      "This view lists every repository: the filter applies to the views of tasks, runs, changes and costs."
+    ],
+    "ui.filter.whole": ["all its repositories"],
     "ui.findings": ["Findings"],
     "ui.fix.cli": [
       [
@@ -1109,6 +1145,13 @@
       ]
     ],
     "ui.flow.from": ["From ", ["day"], ", the first day of the window with activity."],
+    "ui.flow.round-gate": [
+      "Round gate trial: of ",
+      ["threads", "plural", { "one": ["#", " review bot thread"], "other": ["#", " review bot threads"] }],
+      " on second and later follow-ups, ",
+      ["share"],
+      " lie away from the last push."
+    ],
     "ui.flow.section": [
       [
         "section",
@@ -2364,6 +2407,61 @@
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],
+    "ui.task.live.blockers": ["Blocked by"],
+    "ui.task.live.blocks": ["Blocks"],
+    "ui.task.live.done": ["Done when"],
+    "ui.task.live.flow": [
+      [
+        "step",
+        "select",
+        { "null": ["Flow ", ["flow"], ", between steps"], "other": ["Flow ", ["flow"], ", step ", ["step"]] }
+      ]
+    ],
+    "ui.task.live.goal": ["Goal: ", ["goal"]],
+    "ui.task.live.hold": ["Not started: ", ["reason"]],
+    "ui.task.live.position": ["Place ", ["position"], " in the start order"],
+    "ui.task.live.priority": ["Priority ", ["priority"]],
+    "ui.task.live.review": [
+      [
+        "review",
+        "select",
+        {
+          "approved": ["Approved"],
+          "changes_requested": ["Changes requested"],
+          "review_required": ["Review required"],
+          "other": [["review"]]
+        }
+      ]
+    ],
+    "ui.task.live.size": ["Size ", ["size"]],
+    "ui.task.live.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Ready"],
+          "blocked": ["Blocked"],
+          "working": ["Running"],
+          "review": ["In review"],
+          "needs": ["Waiting for you"],
+          "shipped": ["Merged"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.task.live.worker": [["agent"], " for ", ["age"]],
+    "ui.task.timeline.empty": [
+      [
+        "why",
+        "select",
+        {
+          "blocked": ["No run yet: blocked by ", ["blockers"], "."],
+          "held": ["No run yet: ", ["reason"]],
+          "queued": ["No run yet: the task waits in the start order."],
+          "other": ["No phase recorded yet."]
+        }
+      ]
+    ],
     "ui.tasks.all": [["filter", "select", { "model": ["All models"], "status": ["All statuses"], "other": ["All"] }]],
     "ui.tasks.back": ["All tasks"],
     "ui.tasks.costs": [
@@ -2398,6 +2496,7 @@
         "key",
         "select",
         {
+          "queued": ["Queued"],
           "running": ["Running"],
           "owner": ["Waiting for you"],
           "merged": ["Merged"],

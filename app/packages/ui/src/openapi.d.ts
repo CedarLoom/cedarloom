@@ -7278,6 +7278,7 @@ export interface components {
         url: string;
         checks: string;
         mergeState: string;
+        review: string | null;
         watcher: string | null;
         followUps: number | null;
         needsOwner: string | null;
@@ -7303,8 +7304,13 @@ export interface components {
           title: string;
           priority: string | null;
           size: string | null;
+          labels: string[] | null;
+          risk: ('routine' | 'elevated' | 'critical') | null;
+          goal: string | null;
+          done: string[] | null;
           blockers: string[] | null;
           blocks: number | null;
+          blocking: string[] | null;
         }[];
       }[];
       next: {
@@ -7855,6 +7861,10 @@ export interface components {
         threads: number;
         rate: number;
       }[];
+      roundGate: {
+        threads: number;
+        wouldSkipShare: number;
+      };
       days: {
         /** Format: date */
         day: string;
@@ -8968,6 +8978,8 @@ export interface components {
           name: string | null;
           active: boolean;
           disabled: boolean;
+          /** @enum {string} */
+          kind: 'subscription' | 'api-key';
           status: string;
           readAt: string | null;
           fiveHour: {
@@ -9347,6 +9359,8 @@ export interface components {
           [key: string]: string | string[];
         };
         row?: string;
+        /** @enum {string} */
+        role?: 'use' | 'turn-on' | 'turn-off' | 'set-limit' | 'reset-limit' | 'sign-in' | 'remove';
         input?: components['schemas']['JsonValueInput'];
         timeout?: number;
         reply?: components['schemas']['JsonValueInput'];
@@ -11796,6 +11810,7 @@ export interface components {
         url: string;
         checks: string;
         mergeState: string;
+        review: string | null;
         watcher: string | null;
         followUps: number | null;
         needsOwner: string | null;
@@ -11821,8 +11836,13 @@ export interface components {
           title: string;
           priority: string | null;
           size: string | null;
+          labels: string[] | null;
+          risk: ('routine' | 'elevated' | 'critical') | null;
+          goal: string | null;
+          done: string[] | null;
           blockers: string[] | null;
           blocks: number | null;
+          blocking: string[] | null;
         }[];
       }[];
       next: {
@@ -12373,6 +12393,10 @@ export interface components {
         threads: number;
         rate: number;
       }[];
+      roundGate: {
+        threads: number;
+        wouldSkipShare: number;
+      };
       days: {
         /** Format: date */
         day: string;
@@ -13492,6 +13516,8 @@ export interface components {
           name: string | null;
           active: boolean;
           disabled: boolean;
+          /** @enum {string} */
+          kind: 'subscription' | 'api-key';
           status: string;
           readAt: string | null;
           fiveHour: {
@@ -13871,6 +13897,8 @@ export interface components {
           [key: string]: string | string[];
         };
         row?: string;
+        /** @enum {string} */
+        role?: 'use' | 'turn-on' | 'turn-off' | 'set-limit' | 'reset-limit' | 'sign-in' | 'remove';
         input?: components['schemas']['JsonValue'];
         timeout?: number;
         reply?: components['schemas']['JsonValue'];

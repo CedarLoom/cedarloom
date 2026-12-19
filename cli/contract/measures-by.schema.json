@@ -172,6 +172,29 @@
               ]
             }
           },
+          "roundGate": {
+            "type": "object",
+            "properties": {
+              "threads": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "wouldSkip": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "wouldSkipShare": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "threads",
+              "wouldSkip",
+              "wouldSkipShare"
+            ]
+          },
           "runs": {
             "type": "object",
             "properties": {
@@ -183,6 +206,12 @@
             },
             "required": [
               "withOwner"
+            ]
+          },
+          "footprintThreshold": {
+            "type": [
+              "number",
+              "null"
             ]
           },
           "window": {
@@ -216,7 +245,9 @@
           "reverts",
           "fixedAfterRate",
           "addressedRate",
+          "roundGate",
           "runs",
+          "footprintThreshold",
           "window"
         ]
       }

@@ -13,6 +13,7 @@ export const ConfirmBox = ({
   prompt,
   sending,
   disabled = false,
+  danger = false,
   locked = false,
   confirmLabel,
   onConfirm,
@@ -23,6 +24,8 @@ export const ConfirmBox = ({
   prompt: string;
   sending: boolean;
   disabled?: boolean;
+  /** The confirm button warns, as for an action that deletes. */
+  danger?: boolean;
   /** Cancel stays off, as while what the confirm button started still runs. */
   locked?: boolean;
   confirmLabel: string;
@@ -37,7 +40,7 @@ export const ConfirmBox = ({
       </Text>
       {children}
       <Group gap="xs">
-        <Button size="xs" loading={sending} disabled={disabled} onClick={onConfirm}>
+        <Button size="xs" loading={sending} disabled={disabled} color={danger ? 'red' : undefined} onClick={onConfirm}>
           {confirmLabel}
         </Button>
         <Button size="xs" variant="default" disabled={sending || locked} onClick={onCancel}>

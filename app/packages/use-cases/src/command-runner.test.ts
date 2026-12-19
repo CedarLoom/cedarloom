@@ -73,9 +73,10 @@ describe('spawnIn', () => {
     'reads lines as they come, writes a line to stdin, and a stop ends the whole process group; null when not on PATH',
     async () => {
       // A cedarloom that starts a child of its own, which writes `stopped` beside the script when SIGTERM reaches it (dash
-      // reports its stopped sleep on stderr, which the child drops), says it is ready, echoes one line and waits.
+      // reports its stopped sleep on stderr, which the child drops), says it is ready once the child's trap is set, echoes
+      // one line and waits.
       const { bin, empty } = withCedarloom(
-        '#!/bin/sh\nmark="$(dirname "$0")/stopped"\n(trap \'echo stopped > "$mark"; exit 0\' TERM; while :; do sleep 0.1; done) 2>/dev/null &\necho ready\nread line\necho "got $line"\nwait\n',
+        '#!/bin/sh\nmark="$(dirname "$0")/stopped"\n(trap \'echo stopped > "$mark"; exit 0\' TERM; : > "$mark.armed"; while :; do sleep 0.1; done) 2>/dev/null &\nwhile [ ! -e "$mark.armed" ]; do sleep 0.05; done\necho ready\nread line\necho "got $line"\nwait\n',
       );
       vi.stubEnv('PATH', `${bin}:/bin:/usr/bin`);
       const child = spawnIn(bin)('cedarloom', ['ext', 'run']);

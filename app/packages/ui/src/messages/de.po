@@ -525,7 +525,7 @@ msgstr "Keine Einträge passen zu den Filtern."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
-msgstr "{key, select, running {Läuft} owner {Wartet auf Sie} merged {Gemergt} closed {Geschlossen} failed {Fehlgeschlagen} stopped {Gestoppt} timed_out {Zeit überschritten} other {{outcome}}}"
+msgstr "{key, select, queued {Wartet} running {Läuft} owner {Wartet auf Sie} merged {Gemergt} closed {Geschlossen} failed {Fehlgeschlagen} stopped {Gestoppt} timed_out {Zeit überschritten} other {{outcome}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
@@ -722,6 +722,34 @@ msgstr "Keine Konten."
 #. js-lingui-explicit-id
 msgid "ui.accounts.state"
 msgstr "{state, select, active {Aktiv} off {Aus} other {Bereit}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.legend"
+msgstr "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.why"
+msgstr "{why, select, active {Bereits das aktive Konto.} off {Dieses Konto ist aus: Schalte es zuerst ein.} other {Das aktive Konto lässt sich nicht entfernen: Nutze zuerst ein anderes.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.switch"
+msgstr "Konto {id} an"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits"
+msgstr "Grenzen"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits-of"
+msgstr "Grenzen von {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limit-line"
+msgstr "{window, select, fiveHour {5 Stunden} other {7 Tage}}: neue Arbeit stoppt bei {line} %"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.more"
+msgstr "Weitere Aktionen für {id}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.settings-of"
@@ -1076,6 +1104,10 @@ msgid "ui.flow.tile"
 msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} reverts {Zurückgenommen} fixed_after {Nach Merge korrigiert} other {{tile}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.flow.round-gate"
+msgstr "Probelauf der Rundenregel: Von {threads, plural, one {# Review-Bot-Thread} other {# Review-Bot-Threads}} der zweiten und späteren Nacharbeiten liegen {share} abseits des letzten Pushs."
+
+#. js-lingui-explicit-id
 msgid "ui.flow.from"
 msgstr "Ab {day}, dem ersten Tag des Zeitraums mit Aktivität."
 
@@ -1193,11 +1225,11 @@ msgstr "Filter"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.by"
-msgstr "{filter, select, org {Organisationen} repo {Repositorys} other {{filter}}}"
+msgstr "Repositorys"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.all"
-msgstr "{filter, select, org {Alle Organisationen} repo {Alle Repositorys} other {Alle}}"
+msgstr "Alle Repositorys"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.count"
@@ -1230,6 +1262,62 @@ msgstr "{count, plural, one {# Eintrag ohne Repository ist ausgeblendet.} other 
 #. js-lingui-explicit-id
 msgid "ui.filter.most"
 msgstr "Höchstens {count} auf einmal."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.org"
+msgstr "{org} ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.orgs"
+msgstr "{count, plural, one {# Organisation} other {# Organisationen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.repos"
+msgstr "{count, plural, one {# Repository} other {# Repositorys}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.search"
+msgstr "Repositorys suchen"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.whole"
+msgstr "alle ihre Repositorys"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.only"
+msgstr "Nur"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.reset"
+msgstr "Leeren"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.apply"
+msgstr "Anwenden"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.hint"
+msgstr "Enter wählt, Umschalt+Enter wählt nur dieses, Esc schließt."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.loading"
+msgstr "Die Repositorys werden geladen"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.failed"
+msgstr "Die beobachteten Repositorys wurden nicht geladen: nur die Repositorys dieser Ansicht stehen zur Wahl."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.empty"
+msgstr "Noch kein Repository zur Wahl."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.no-match"
+msgstr "Kein Repository passt."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.unused"
+msgstr "Diese Ansicht zeigt jedes Repository: der Filter gilt für die Ansichten der Tasks, Läufe, Änderungen und Kosten."
 
 #. js-lingui-explicit-id
 msgid "ui.attention.problem-icon"
@@ -3075,3 +3163,55 @@ msgstr "Einen Flow wählen."
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.duplicate"
 msgstr "Ein Auslöser namens {name} existiert bereits. Bearbeiten Sie ihn stattdessen."
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.position"
+msgstr "Platz {position} der Startreihenfolge"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.priority"
+msgstr "Priorität {priority}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.size"
+msgstr "Größe {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.hold"
+msgstr "Nicht gestartet: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.worker"
+msgstr "{agent} seit {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.flow"
+msgstr "{step, select, null {Flow {flow}, zwischen Schritten} other {Flow {flow}, Schritt {step}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blockers"
+msgstr "Blockiert durch"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.state"
+msgstr "{state, select, queued {Bereit} blocked {Blockiert} working {Läuft} review {Im Review} needs {Wartet auf Sie} shipped {Gemergt} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.timeline.empty"
+msgstr "{why, select, blocked {Noch kein Lauf: blockiert durch {blockers}.} held {Noch kein Lauf: {reason}} queued {Noch kein Lauf: die Aufgabe wartet in der Startreihenfolge.} other {Noch keine Phase erfasst.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blocks"
+msgstr "Blockiert"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.review"
+msgstr "{review, select, approved {Freigegeben} changes_requested {Änderungen angefordert} review_required {Review nötig} other {{review}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.goal"
+msgstr "Ziel: {goal}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.done"
+msgstr "Fertig, wenn"

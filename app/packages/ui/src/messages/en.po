@@ -525,7 +525,7 @@ msgstr "No queued items match the filters."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
-msgstr "{key, select, running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
+msgstr "{key, select, queued {Queued} running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
@@ -722,6 +722,34 @@ msgstr "No accounts."
 #. js-lingui-explicit-id
 msgid "ui.accounts.state"
 msgstr "{state, select, active {Active} off {Off} other {Ready}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.legend"
+msgstr "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.why"
+msgstr "{why, select, active {Already the active account.} off {This account is off: switch it on first.} other {The active account cannot be removed: use another one first.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.switch"
+msgstr "Account {id} on"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits"
+msgstr "Limits"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits-of"
+msgstr "Limits of {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limit-line"
+msgstr "{window, select, fiveHour {5-hour} other {7-day}}: new work stops at {line}%"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.more"
+msgstr "More actions for {id}"
 
 #. js-lingui-explicit-id
 msgid "ui.extension.settings-of"
@@ -1076,6 +1104,10 @@ msgid "ui.flow.tile"
 msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Median pull request to owner} ownerToMerge {Median owner to merge} claimToMerge {Median claim to merge} touches {Owner touches} reverts {Reverted} fixed_after {Fixed after merge} other {{tile}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.flow.round-gate"
+msgstr "Round gate trial: of {threads, plural, one {# review bot thread} other {# review bot threads}} on second and later follow-ups, {share} lie away from the last push."
+
+#. js-lingui-explicit-id
 msgid "ui.flow.from"
 msgstr "From {day}, the first day of the window with activity."
 
@@ -1193,11 +1225,11 @@ msgstr "Filter"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.by"
-msgstr "{filter, select, org {Organizations} repo {Repositories} other {{filter}}}"
+msgstr "Repositories"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.all"
-msgstr "{filter, select, org {All organizations} repo {All repositories} other {All}}"
+msgstr "All repositories"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.count"
@@ -1230,6 +1262,62 @@ msgstr "{count, plural, one {# item without a repository is hidden.} other {# it
 #. js-lingui-explicit-id
 msgid "ui.filter.most"
 msgstr "At most {count} at once."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.org"
+msgstr "{org} ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.orgs"
+msgstr "{count, plural, one {# organization} other {# organizations}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.repos"
+msgstr "{count, plural, one {# repository} other {# repositories}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.search"
+msgstr "Search repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.whole"
+msgstr "all its repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.only"
+msgstr "Only"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.reset"
+msgstr "Clear"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.apply"
+msgstr "Apply"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.hint"
+msgstr "Enter picks, Shift+Enter picks only that one, Esc closes."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.loading"
+msgstr "Loading the repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.failed"
+msgstr "The watched repositories did not load: only this view's repositories are listed."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.empty"
+msgstr "No repository to choose yet."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.no-match"
+msgstr "No repository matches."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.unused"
+msgstr "This view lists every repository: the filter applies to the views of tasks, runs, changes and costs."
 
 #. js-lingui-explicit-id
 msgid "ui.attention.problem-icon"
@@ -3075,3 +3163,55 @@ msgstr "Pick a flow."
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.duplicate"
 msgstr "A trigger named {name} already exists. Edit it instead of creating a duplicate."
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.position"
+msgstr "Place {position} in the start order"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.priority"
+msgstr "Priority {priority}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.size"
+msgstr "Size {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.hold"
+msgstr "Not started: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.worker"
+msgstr "{agent} for {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.flow"
+msgstr "{step, select, null {Flow {flow}, between steps} other {Flow {flow}, step {step}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blockers"
+msgstr "Blocked by"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.state"
+msgstr "{state, select, queued {Ready} blocked {Blocked} working {Running} review {In review} needs {Waiting for you} shipped {Merged} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.timeline.empty"
+msgstr "{why, select, blocked {No run yet: blocked by {blockers}.} held {No run yet: {reason}} queued {No run yet: the task waits in the start order.} other {No phase recorded yet.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blocks"
+msgstr "Blocks"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.review"
+msgstr "{review, select, approved {Approved} changes_requested {Changes requested} review_required {Review required} other {{review}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.goal"
+msgstr "Goal: {goal}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.done"
+msgstr "Done when"

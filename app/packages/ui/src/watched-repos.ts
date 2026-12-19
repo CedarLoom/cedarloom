@@ -1,13 +1,20 @@
 import { useEffect, useRef } from 'react';
 import type { Api } from './api.ts';
-import { type Renewed, useAnswer } from './load.tsx';
+import { dataOf, type Renewed, useAnswer } from './load.tsx';
 import type { components } from './openapi.d.ts';
+import type { Listed } from './repo-scope.tsx';
 
 export type WatchedRepos = Renewed<components['schemas']['WatchedRepos']>;
 
 /** Whether the read after the list failed, as a pause's read anew can: the list may hold the state before the pause. */
 export const unsureRepos = ({ answered }: WatchedRepos): boolean =>
   answered !== null && answered !== 'unreachable' && answered.kept !== null && answered.kept.failure !== null;
+
+/** How the read of the list went, for the filter: still loading, failed, or read. */
+export const listedOf = ({ answered }: WatchedRepos): Listed => {
+  if (answered === null) return 'loading';
+  return dataOf(answered) === null ? 'failed' : 'read';
+};
 
 // How old the list may grow before the window's focus reads it again.
 const STALE_MS = 5 * 60_000;

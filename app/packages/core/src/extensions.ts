@@ -54,11 +54,19 @@ const ExtensionView = z.object({
 });
 
 /**
+ * What an `accounts.row` action does, which places it in the row: use is the row's button, turn-on and turn-off its switch,
+ * set-limit and reset-limit its limits, sign-in and remove (and an action without a role) its menu.
+ */
+export const AccountRole = z.enum(['use', 'turn-on', 'turn-off', 'set-limit', 'reset-limit', 'sign-in', 'remove']);
+export type AccountRole = z.infer<typeof AccountRole>;
+
+/**
  * An action an extension declares: a button in the view it names, which runs only after the owner confirms it; with a row,
  * the column that keys the rows of its table view, a button on each row; with an input, the JSON Schema of the value it asks;
  * with a timeout, a long-running action that runs as a run the page follows, for up to that many seconds, and with a reply, the
  * JSON Schema of each reply it takes while it runs.
- * An action for a built-in page slot names the slot instead of a view, and where it has a when, shows only where it matches.
+ * An action for a built-in page slot names the slot instead of a view, and where it has a when, shows only where it matches;
+ * on an account row, its role places it.
  */
 const ExtensionAction = z.object({
   name: ExtensionName,
@@ -67,6 +75,7 @@ const ExtensionAction = z.object({
   slot: ExtensionSlot.optional(),
   when: ExtensionWhen.optional(),
   row: z.string().optional(),
+  role: AccountRole.optional(),
   input: JsonValue.optional(),
   timeout: z.number().int().optional(),
   reply: JsonValue.optional(),
