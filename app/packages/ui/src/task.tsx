@@ -11,7 +11,7 @@ import { ModelOverride } from './model-override.tsx';
 import { chartColor } from './chart-color.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Empty, Listing } from './listing.tsx';
-import { dataOf, focused, useAnswer } from './load.tsx';
+import { dataOf, Failed, failureOf, focused, useAnswer } from './load.tsx';
 import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { ScoreBreakdown } from './score-breakdown.tsx';
@@ -327,18 +327,30 @@ const TaskHeader = ({
   );
 };
 
-// The Model control of a task's issue, as the watcher keys it: an outside tracker's, which its run in the journal names
-// (KEY-n, or path#n), else its repository's; none until the journal is read.
+// The Model control of a task's issue, as the watcher keys it: the reference its start in the start order names (an
+// outside tracker's KEY-n or path#n, else owner/repo#n). A task that waits for no start, or whose repository and number two
+// starts share, has none: its override is set in the queue or with `cedarloom model set`.
 const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client: Api }): ReactNode => {
-  const runs = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs;
-  if (runs === undefined) return null;
-  const tracker = runs.find(
-    (run) => run.repo?.toLowerCase() === task.repo.toLowerCase() && run.issue === issue && run.tracker !== null,
-  )?.tracker;
-  const ref =
-    tracker === undefined || tracker === null
-      ? `${task.repo}#${String(issue)}`
-      : `${tracker}${tracker.includes('/') ? '#' : '-'}${String(issue)}`;
+  const { answered } = useAnswer(['queue'], () => client.GET('/api/queue'), RUNS_MS);
+  const failure = failureOf(answered);
+  if (failure !== null) return <Failed message={failure} focus={false} />;
+  const starts = dataOf(answered)?.starts;
+  if (starts === undefined)
+    return (
+      <Text size="sm" c="dimmed">
+        {text('ui.model.reading')}
+      </Text>
+    );
+  const matched = starts.filter(
+    (start) => start.repo.toLowerCase() === task.repo.toLowerCase() && start.number === issue && start.issue !== null,
+  );
+  const ref = matched.length === 1 ? matched[0]?.issue : undefined;
+  if (ref === undefined || ref === null)
+    return (
+      <Text size="sm" c="dimmed">
+        {text('ui.model.not-waiting')}
+      </Text>
+    );
   return <ModelOverride client={client} issue={ref} />;
 };
 

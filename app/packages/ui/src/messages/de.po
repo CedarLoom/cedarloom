@@ -3301,6 +3301,10 @@ msgid "ui.model.unread"
 msgstr "Vorgabe nicht gelesen"
 
 #. js-lingui-explicit-id
+msgid "ui.model.not-waiting"
+msgstr "Sein Modell wird gesetzt, während es auf den Start wartet, in der Warteschlange"
+
+#. js-lingui-explicit-id
 msgid "ui.model.set"
 msgstr "Setzen"
 

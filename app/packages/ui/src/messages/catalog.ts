@@ -478,6 +478,7 @@ export const MESSAGE_IDS = [
   'ui.model.ignored',
   'ui.model.loading',
   'ui.model.none',
+  'ui.model.not-waiting',
   'ui.model.open',
   'ui.model.pick',
   'ui.model.placeholder',
@@ -1329,6 +1330,7 @@ export interface MessagePlaceholders {
   'ui.model.ignored': never;
   'ui.model.loading': never;
   'ui.model.none': never;
+  'ui.model.not-waiting': never;
   'ui.model.open': 'issue';
   'ui.model.pick': 'issue' | 'kind';
   'ui.model.placeholder': 'kind';

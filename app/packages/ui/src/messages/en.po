@@ -3301,6 +3301,10 @@ msgid "ui.model.unread"
 msgstr "Override not read"
 
 #. js-lingui-explicit-id
+msgid "ui.model.not-waiting"
+msgstr "Its model is set while it waits to start, in the queue"
+
+#. js-lingui-explicit-id
 msgid "ui.model.set"
 msgstr "Set"
 

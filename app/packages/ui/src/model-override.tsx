@@ -113,7 +113,15 @@ const Picker = ({
     aria-label={text('ui.model.pick', { kind, issue })}
     placeholder={text('ui.model.placeholder', { kind })}
     nothingFoundMessage={emptyOf(choices)}
-    data={typeof choices === 'object' && choices !== null ? optionsOf(choices, kind) : []}
+    data={optionsOf(
+      [
+        ...new Set([
+          ...(value === null ? [] : [value]),
+          ...(typeof choices === 'object' && choices !== null ? choices : []),
+        ]),
+      ],
+      kind,
+    )}
     // Inside a popover, a list in a portal would close it on a click.
     comboboxProps={{ withinPortal: false }}
     value={value}
@@ -170,10 +178,13 @@ export const ModelForm = ({ client, issue, read }: { client: Api; issue: string;
   );
 };
 
-/** The Model control of a task's page: its override and the form that changes it. */
-export const ModelOverride = ({ client, issue }: { client: Api; issue: string }): ReactNode => (
-  <ModelForm client={client} issue={issue} read={useModelOverrides(client)} />
-);
+/** The Model control of a task's page: its override and the form that changes it, which starts from the override once read. */
+export const ModelOverride = ({ client, issue }: { client: Api; issue: string }): ReactNode => {
+  const read = useModelOverrides(client);
+  const override = overrideOf(read, issue);
+  if (override === null) return <OverrideLine read={read} override={override} />;
+  return <ModelForm key={override?.at ?? 'class'} client={client} issue={issue} read={read} />;
+};
 
 // A queue cell's label: the override's texts, the class's models, or that the read runs.
 const cellOf = (override: Override | undefined | null): string => {
