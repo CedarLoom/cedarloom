@@ -39,6 +39,7 @@
     }
   },
   "ignoreRefs": [
+    ".claude/skills/verify/SKILL.md",
     "docs/agents/review-checklist.md",
     ".github/copilot-instructions.md",
     ".github/ISSUE_TEMPLATE",
