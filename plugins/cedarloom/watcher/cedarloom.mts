@@ -285,7 +285,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
       // An open pull request from the repository itself that closes it (a worker's `Closes` line links one; an outsider's comes from a fork).
       const pulled = found.closedBy.some((p) => p.state === 'OPEN' && !p.isCrossRepository);
       const outside = at.repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
-      read.set(k, { number: n, title: found.title, state: found.state, labels: found.labels.map((name) => ({ name })), createdAt: found.createdAt, updatedAt: found.updatedAt, body: found.body, pulled, ...outside });
+      read.set(k, { number: n, title: found.title, state: found.state, labels: found.labels.map((name) => ({ name })), ...(found.assignees ? { assignees: found.assignees } : {}), createdAt: found.createdAt, updatedAt: found.updatedAt, body: found.body, pulled, ...outside });
     }
     return { repo: at.repo, tracker, key, n, ...(read.get(k) as Issue) };
   };
@@ -306,9 +306,9 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
     } catch (e) { log(`queue: ${closed.join(', ')} closed, not taken out: ${message(e)}`, 'warn'); }
   }
   for (const { ref, position, head } of start) {
-    const { repo, n, title, labels, createdAt, updatedAt, body, tracker, key } = issue(ref);
+    const { repo, n, title, labels, assignees, createdAt, updatedAt, body, tracker, key } = issue(ref);
     const outside = repo.toLowerCase() === tracker.toLowerCase() ? {} : { tracker, key };
-    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, createdAt, updatedAt, body, queued: position, ...(head ? { head } : {}), ...outside }]);
+    found.set(repo.toLowerCase(), [...(found.get(repo.toLowerCase()) ?? []), { number: n, title, labels, ...(assignees ? { assignees } : {}), createdAt, updatedAt, body, queued: position, ...(head ? { head } : {}), ...outside }]);
   }
   return found;
 }

@@ -95,10 +95,11 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
     const untrusted = issue.queued !== undefined ? null
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access` : null;
-    const session = labels.includes(names.session.toLowerCase()), owner = labels.includes(names.needsHuman.toLowerCase());
-    const problems = session || owner || untrusted ? [] : ready(issue.body);
+    const session = labels.includes(names.session.toLowerCase()), owner = labels.includes(names.needsHuman.toLowerCase()), parked = labels.includes(names.deferred.toLowerCase());
+    const problems = session || owner || parked || untrusted ? [] : ready(issue.body);
     const reason = session ? `a worker holds it (${names.session})`
       : owner ? `it waits for the owner (${names.needsHuman})`
+      : parked ? `it is on hold (${names.deferred})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
       : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body) ?? (full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null));
     if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });

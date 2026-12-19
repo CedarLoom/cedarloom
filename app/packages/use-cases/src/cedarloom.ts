@@ -21,6 +21,7 @@ import {
   extractCliVersion,
   type OwnerAskBypass,
   type CapChange,
+  type HoldChange,
   type CliFix,
   ConfigCompare,
   ConfigFeatures,
@@ -995,6 +996,10 @@ const BOTTOM = '999999';
 /** Moves an entry of the local queue to its top or bottom with `cedarloom queue move`, which wakes the watcher. */
 export const queueMove = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['queue', 'move', issue, to === 'top' ? '1' : BOTTOM]);
+
+/** Holds an issue's start with `cedarloom hold`, or lifts the hold with `cedarloom release`, which wake the watcher. */
+export const holdIssue = (exec: Exec, { issue, hold }: HoldChange): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', [hold ? 'hold' : 'release', issue]);
 
 /** Sets the usage caps of a task's running job and its next jobs with `cedarloom cap`, which wakes the watcher. */
 export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<string>> =>

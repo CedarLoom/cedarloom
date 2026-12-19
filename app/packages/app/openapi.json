@@ -2683,6 +2683,10 @@
                       "priority": { "type": ["string", "null"] },
                       "size": { "type": ["string", "null"] },
                       "labels": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
+                      "assignees": {
+                        "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+                      },
+                      "hold": { "type": ["boolean", "null"] },
                       "risk": {
                         "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
                       },
@@ -2725,6 +2729,8 @@
                       "priority",
                       "size",
                       "labels",
+                      "assignees",
+                      "hold",
                       "risk",
                       "goal",
                       "done",
@@ -6019,6 +6025,18 @@
           }
         },
         "required": ["task", "value"],
+        "additionalProperties": false
+      },
+      "HoldChangeInput": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "hold": { "type": "boolean" }
+        },
+        "required": ["issue", "hold"],
         "additionalProperties": false
       },
       "CliCompatInput": {
@@ -11044,6 +11062,10 @@
                       "priority": { "type": ["string", "null"] },
                       "size": { "type": ["string", "null"] },
                       "labels": { "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }] },
+                      "assignees": {
+                        "anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }]
+                      },
+                      "hold": { "type": ["boolean", "null"] },
                       "risk": {
                         "anyOf": [{ "type": "string", "enum": ["routine", "elevated", "critical"] }, { "type": "null" }]
                       },
@@ -11086,6 +11108,8 @@
                       "priority",
                       "size",
                       "labels",
+                      "assignees",
+                      "hold",
                       "risk",
                       "goal",
                       "done",
@@ -14494,6 +14518,18 @@
           }
         },
         "required": ["task", "value"],
+        "additionalProperties": false
+      },
+      "HoldChange": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+          },
+          "hold": { "type": "boolean" }
+        },
+        "required": ["issue", "hold"],
         "additionalProperties": false
       },
       "CliCompat": {
@@ -18362,6 +18398,28 @@
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CapChangeInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/watcher/hold": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HoldChangeInput" } } }
         },
         "responses": {
           "200": {

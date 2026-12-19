@@ -10,6 +10,7 @@ export {
   benchStart,
   benchSuites,
   capTask,
+  holdIssue,
   choicesMade,
   cliCompatibility,
   cliUpdate,

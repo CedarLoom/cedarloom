@@ -147,6 +147,13 @@ test('github pullRequests, reviewThreads and issues: app/<slug> uses --app, user
   assert.deepEqual(labeled.added.map((e) => e.actor), ['alice[bot]', 'alice', null]);
 });
 
+test('github issues: a listed issue and a read one give the logins they are assigned to', () => {
+  const listed = githubIssues(() => JSON.stringify([{ number: 4, title: 't', state: 'OPEN', body: '', url: 'u', labels: [], assignees: [{ login: 'ada', id: 'x' }, { login: 'bo' }], createdAt: '', updatedAt: '', closedAt: '' }]));
+  assert.deepEqual(listed.list('o/r', { state: 'open', limit: 1 })[0].assignees, ['ada', 'bo']);
+  const read = githubIssues(() => JSON.stringify({ data: { repository: { issue: { state: 'OPEN', title: 't', body: '', createdAt: '', updatedAt: '', labels: { nodes: [] }, assignees: { nodes: [{ login: 'ada' }] }, closedByPullRequestsReferences: { nodes: [] } } } } }));
+  assert.deepEqual(read.issue('o/r', 4).assignees, ['ada']);
+});
+
 test('github pull request rules: the most approving reviews, thread resolution and the checks of all pull request and check rules of a branch', () => {
   // GitHub's documented rule shapes (https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch), one per line as --jq '.[]' prints them.
   const rules = [
