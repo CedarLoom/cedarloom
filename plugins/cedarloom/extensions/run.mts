@@ -218,6 +218,15 @@ process.on('exit', () => {
   for (const group of live) { try { process.kill(-group, 'SIGKILL'); } catch { /* the group already ended */ } }
 });
 
+// Kills the group once the process that started it is gone: SIGKILL runs no exit handler. It ends when the group does.
+// shortcut: it polls each second, so a group ends within about one second of the kill, and a reused parent pid keeps it alive until the group ends.
+const WATCHDOG = `const [parent, group] = process.argv.slice(1).map(Number);
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+setInterval(() => {
+  if (!alive(-group)) process.exit();
+  if (!alive(parent)) { try { process.kill(-group, 'SIGKILL'); } catch {} process.exit(); }
+}, 1000);`;
+
 function spawnExtensionProcess(
   label: string,
   realFolder: string,
@@ -244,7 +253,10 @@ function spawnExtensionProcess(
       detached: true,
       windowsHide: true,
     });
-    if (child.pid) live.add(child.pid);
+    if (child.pid) {
+      live.add(child.pid);
+      spawn(process.execPath, ['-e', WATCHDOG, String(process.pid), String(child.pid)], { detached: true, stdio: 'ignore', env: {} }).unref();
+    }
 
     let settled = false;
     let exited = false;

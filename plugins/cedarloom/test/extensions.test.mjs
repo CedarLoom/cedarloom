@@ -2089,9 +2089,9 @@ test('ext run validates --row and --input identically for slot actions', async (
   assert.deepEqual(JSON.parse(globalRes.stdout), { argv: ['--global', '90'] });
 });
 
-// Whether pid ends within a second, as the kernel reaps a killed process.
-async function ends(pid) {
-  for (let i = 0; i < 40; i++) {
+// Whether pid ends within ms, as the kernel reaps a killed process.
+async function ends(pid, ms = 1000) {
+  for (let i = 0; i < ms / 25; i++) {
     try { process.kill(pid, 0); } catch { return true; }
     await new Promise((r) => setTimeout(r, 25));
   }
@@ -2184,6 +2184,16 @@ if (process.argv[2] === 'login') {
   assert.equal(await exited, 143);
   assert.equal(await ends(ownLong), true, 'the action dies when ext run is stopped');
   assert.equal(await ends(grandchildLong), true, 'its grandchild dies too');
+
+  // 4b. SIGKILL runs no handler of ext run: the action and its grandchild still end within 5 seconds.
+  rmSync(pidFile);
+  const killed = spawn(process.execPath, [EXT, 'run', 'long-ext', 'wait-long'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  await new Promise((resolve) => killed.stdout.on('data', (chunk) => { if (String(chunk).includes('"ask"')) resolve(true); }));
+  const [ownKilled, grandchildKilled] = readFileSync(pidFile, 'utf8').split(' ').map(Number);
+  pids.push(ownKilled, grandchildKilled);
+  killed.kill('SIGKILL');
+  assert.equal(await ends(ownKilled, 5000), true, 'the action dies when ext run is killed');
+  assert.equal(await ends(grandchildKilled, 5000), true, 'its grandchild dies too');
 
   // 5. An action that asks without declaring reply could never get its answer: the ask ends the run.
   const noReply = await invokeExt(['run', 'long-ext', 'login-no-reply'], { env, stdin: new PassThrough() });
