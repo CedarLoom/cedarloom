@@ -37,6 +37,8 @@ const FILES = (old, next, release) => [
   rule('pnpm-lock.yaml', new RegExp(`('@cedarloom/skills':\\n\\s+specifier: )${escaped(old.version)}(\\n\\s+version: )${escaped(old.version)}`), (m) => `${m[1]}${next.version}${m[2]}${next.version}`),
   rule('pnpm-lock.yaml', new RegExp(`('@cedarloom/skills@)${escaped(old.version)}(':\\n\\s+resolution: \\{integrity: )[^}]+\\}\\n(\\s+)engines: \\{[^}]*\\}`), (m) => `${m[1]}${next.version}${m[2]}${release.integrity}}\n${m[3]}engines: {node: '${release.node}'}`),
   rule('pnpm-lock.yaml', new RegExp(`('@cedarloom/skills@)${escaped(old.version)}(': \\{\\})`), (m) => `${m[1]}${next.version}${m[2]}`),
+  // The install commands of the docs name the skills tag of the pin, so a new install never takes a release the plugin refuses.
+  ...['README.md', 'site/docs/index.mdx'].map((path) => rule(path, new RegExp(`(CedarLoom/skills(?:#|@|/tree/)v)${escaped(old.version)}(?![\\d])`, 'g'), (m) => `${m[1]}${next.version}`)),
   rule('cli/test/cli.test.mjs', new RegExp(`~${escaped(old.constraint.slice(1))}(?![\\d])`, 'g'), () => next.constraint),
   rule('cli/test/cli.test.mjs', new RegExp(at(old.version), 'g'), () => next.version),
 ];

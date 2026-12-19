@@ -23,7 +23,7 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
 2. Start Claude Code in any project (`claude`) and type these lines at its prompt, one at a time:
 
    ```text
-   /plugin marketplace add CedarLoom/skills#stable
+   /plugin marketplace add CedarLoom/skills#v0.7.0
    /plugin marketplace add CedarLoom/cedarloom#stable
    /plugin install cedarloom@cedarloom
    ```
@@ -97,7 +97,7 @@ If something fails:
 The [quick start](#quick-start) installs `cedarloom`, the one plugin of the marketplace. The same from a shell:
 
 ```sh
-claude plugin marketplace add CedarLoom/skills#stable
+claude plugin marketplace add CedarLoom/skills#v0.7.0
 claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
@@ -124,7 +124,7 @@ Codex reads the same plugin, with limits. Away mode is an instruction there that
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
 codex plugin add cedarloom@cedarloom
-codex plugin marketplace add CedarLoom/skills@stable
+codex plugin marketplace add CedarLoom/skills@v0.7.0
 codex plugin add cedarloom-skills@cedarloom-skills
 ```
 
@@ -136,7 +136,7 @@ Google Antigravity (`agy`) installs the plugin folder from the `stable` branch, 
 
 ```sh
 agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom
-agy plugin install https://github.com/CedarLoom/skills/tree/stable
+agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0
 ```
 
 You type bare `/<name>`, such as `/setup` or `/spec` (Antigravity lists bare `/<name>` without `/cedarloom-skills:` or `/cedarloom:`). Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins/index.md#agents)).

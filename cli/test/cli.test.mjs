@@ -3763,7 +3763,7 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   const log = readFileSync(calls, 'utf8').trim().split('\n');
   assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
   assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0'));
-  assert.ok(log.includes('copilot plugin marketplace add CedarLoom/skills'));
+  assert.ok(log.includes('copilot plugin marketplace add CedarLoom/skills#v0.7.0'));
   assert.ok(log.includes('copilot plugin install cedarloom-skills@cedarloom-skills'));
 
   // Without cedarloom-skills installed on Copilot CLI, update skips Copilot, and a marketplace pin bump on Claude Code resolves the new skills tag before updating cedarloom@cedarloom.
