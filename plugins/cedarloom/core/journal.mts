@@ -24,6 +24,7 @@ import {
 } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
 import { RISKS, TRANSITION_OUTCOMES, type Risk, type TransitionOutcome } from './flow.mts';
+import { OVERRIDE_SOURCES, OVERRIDE_STEPS, type RunModels } from './model-override.mts';
 import { withLock } from './lock.mts';
 import { REPO_NAME, TRACKER_KEY } from './registry.mts';
 import { stateFolder } from './state.mts';
@@ -102,6 +103,8 @@ export type JournalEventPayload =
       agent?: string | undefined;
       model?: string | undefined;
       effort?: string | undefined;
+      // The models a task's override set per step role, where it set any, and each override it ignored with why (model-override.mts).
+      models?: RunModels | undefined;
       sessionProvider?: string | undefined;
       // A run a flow trigger started: the trigger's name and the key of the event it fired on, both or neither. chainDepth: from 0 to
       // MAX_CHAIN_DEPTH, 0 by default; from 1, a chained run, with parentRunId the run it follows.
@@ -475,6 +478,8 @@ export type RunState = {
   agent: string | null;
   model: string | null;
   effort: string | null;
+  // The run's model override per step role (run.started.models), null for a run whose steps run on their risk class's models.
+  models: RunModels | null;
   sessionProvider: string | null;
   trigger: string | null;
   dedupKey: string | null;
@@ -776,6 +781,7 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
       }
     }
     if (v['version'] !== undefined && typeof v['version'] !== 'string') throw new Error('taskEvent.version must be a string');
+    if (v['tracker'] !== undefined && !isNonEmptyString(v['tracker'])) throw new Error('taskEvent.tracker must be a non-empty string');
     return v as TaskIndexEvent;
   }
   if (kind === 'closed') {
@@ -846,6 +852,28 @@ function checkPlace(raw: Record<string, unknown>, name: string): void {
   if (raw['target'] !== undefined && !isNonNegInt(raw['target'])) throw new Error(`${name}.target must be a non-negative safe integer`);
 }
 
+// A run.started.models value: per step role { candidates (each { agent, model, effort? }), from, by?, asked (texts) }, and ignored
+// ({ what, why } each); short strings without a control character, as a brief and the app show them.
+const TEXT = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,300}$/u;
+function checkModels(models: unknown): void {
+  const bad = (why: string) => new Error(`run.started.models${why}`);
+  if (typeof models !== 'object' || models === null || Array.isArray(models)) throw bad(' must be an object');
+  const m = models as Record<string, unknown>;
+  for (const key of Object.keys(m)) if (key !== 'ignored' && !(OVERRIDE_STEPS as readonly string[]).includes(key)) throw bad(` has an unknown key ${key}`);
+  const texts = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((t) => typeof t === 'string' && TEXT.test(t));
+  for (const step of OVERRIDE_STEPS) {
+    const s = m[step] as Record<string, unknown> | undefined;
+    if (s === undefined) continue;
+    const candidates = s['candidates'];
+    if (!Array.isArray(candidates) || !candidates.length || !candidates.every((c) => typeof c === 'object' && c !== null && TEXT.test(String((c as Record<string, unknown>)['agent'] ?? '')) && TEXT.test(String((c as Record<string, unknown>)['model'] ?? '')) && ((c as Record<string, unknown>)['effort'] === undefined || TEXT.test(String((c as Record<string, unknown>)['effort']))))) throw bad(`.${step}.candidates must be a non-empty list of { agent, model, effort? }`);
+    if (!(OVERRIDE_SOURCES as readonly string[]).includes(s['from'] as string)) throw bad(`.${step}.from must be one of ${OVERRIDE_SOURCES.join(', ')}`);
+    if (s['by'] !== undefined && !(typeof s['by'] === 'string' && TEXT.test(s['by']))) throw bad(`.${step}.by must be a login`);
+    if (!texts(s['asked'])) throw bad(`.${step}.asked must be a non-empty list of texts`);
+  }
+  const ignored = m['ignored'];
+  if (ignored !== undefined && !(Array.isArray(ignored) && ignored.every((i) => typeof i === 'object' && i !== null && texts([(i as Record<string, unknown>)['what']]) && texts([(i as Record<string, unknown>)['why']])))) throw bad('.ignored must be a list of { what, why }');
+}
+
 function checkOptionalString(obj: Record<string, unknown>, key: string, nonEmpty = false): void {
   const val = obj[key];
   if (val === undefined) return;
@@ -884,6 +912,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if ((raw['parentRunId'] !== undefined) !== ((depth ?? 0) > 0)) throw new Error('run.started.parentRunId goes with a chainDepth of 1 or more, and only with one');
       if (raw['planHash'] !== undefined && !isPlanHash(raw['planHash'])) throw new Error('run.started.planHash must be 64 lowercase hex characters');
       checkOptionalString(raw, 'entry', true);
+      if (raw['models'] !== undefined) checkModels(raw['models']);
       return (taskKeys !== undefined ? { ...raw, taskKeys } : raw) as JournalEvent;
     }
     case 'step.started': {
@@ -1115,6 +1144,7 @@ export function initialRunState(runId: string): RunState {
     agent: null,
     model: null,
     effort: null,
+    models: null,
     sessionProvider: null,
     trigger: null,
     dedupKey: null,
@@ -1168,6 +1198,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       agent: event.agent ?? null,
       model: event.model ?? null,
       effort: event.effort ?? null,
+      models: event.models ?? null,
       sessionProvider: event.sessionProvider ?? null,
       trigger: event.trigger ?? null,
       dedupKey: event.dedupKey ?? null,

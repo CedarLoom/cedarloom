@@ -1,6 +1,6 @@
 # Watcher: start order and limits
 
-This page states what the [watcher](index.md) starts and when: the order of each poll's starts, the worker cap, the limits per scope, your local queue, the ready issues it builds and a monorepo's areas. It also states how a worker's run ends early: at its agent's usage limit, on a stall or past its usage cap. The other watcher pages: [the overview](index.md), [follow-ups and merges](follow-ups.md), [scheduled work](scheduled.md), [config](config.md).
+This page states what the [watcher](index.md) starts and when: the order of each poll's starts, the worker cap, the limits per scope, a task's model override, your local queue, the ready issues it builds and a monorepo's areas. It also states how a worker's run ends early: at its agent's usage limit, on a stall or past its usage cap. The other watcher pages: [the overview](index.md), [follow-ups and merges](follow-ups.md), [scheduled work](scheduled.md), [config](config.md).
 
 ## Start order
 
@@ -88,6 +88,23 @@ A queued issue of another tracker, a Jira project, a Linear team or another repo
 - **Held.** An open pull request of the repository whose branch names the issue holds it.
 - **Flow run.** Where [`flow.select`](config.md#flowselect) picks another template than `builtin/default`, the issue starts a [flow run](index.md#flow-runs) as an issue of the repository does. The run records the tracker in `run.started` (`tracker`, with `key` for a tracker that names its issues by key), reads the issue's text and the replies to its questions there, by `trustedAuthors` alone, and labels and comments on the issue there.
 - **Claim and close.** The start labels the tracker's issue `cl:session`. The pull request, a worker's or a flow run's, names the issue without a closing line; once it merges, the watcher closes the issue as completed with a comment that links it, then drops `cl:session`. A worker that fails without a pull request gets no retry: it goes to you.
+
+## Model override
+
+A task runs on its risk class's models (`models` per class, [Config](config.md)) unless its issue carries an override label. Add one to run a routine task on Opus, or its review at a higher effort:
+
+| Label | Sets |
+|---|---|
+| `cl:model:<target>` | The model of every step of the task: build, review and verify. |
+| `cl:model:<step>:<target>` | The model of one step: `build`, `review` or `verify`. |
+| `cl:effort:<effort>`, `cl:effort:<step>:<effort>` | The effort, of every step or of one. |
+
+A target is a grade (`fast`, `standard`, `frontier`), resolved through the grade table on your agents as a role's grade is; an agent (`claude`, `codex`, ...), which keeps the class's grade on that agent; a model of the grade table, such as `opus`; or `<agent>/<model>`. An effort is `medium`, `high`, `xhigh` or `max` on Claude, and `medium`, `high` or `xhigh` on Codex; a candidate whose agent does not take it is left out. Antigravity and OpenCode models carry their effort in their names. A step's own label wins over the task's, the target and the effort each on their own. Every tracker's labels are parsed alike; they count on GitHub, Azure DevOps, Jira and Linear (see below for GitLab, Gitea and Forgejo). `labels.model` and `labels.effort` rename the prefixes ([`labels`](config.md#labels)).
+
+- **Only a writer sets it.** A label counts only where its last addition came from a login with write access or in `trustedAuthors`, while no job of its task ran (workers act as your login), and the label was not changed after it. GitLab, Gitea and Forgejo cannot date a label's change, and there a reporter may rename a label a writer added, so their override labels count for nothing and are recorded as ignored. An outside tracker's issue (Jira, Linear) counts `trustedAuthors` only, as its text does. The guard refuses a session that sets one. A label from anyone else is ignored, and so are both of two counted labels that set the same field.
+- **Never below the class.** An override may raise or lower the build, but never lowers the review or the verify below the class's, and never lowers any step of critical work, also where a run rises to critical after its start (a step whose override then falls below its floor fails with that reason): a Claude model ranks by model, then effort, against the class's strongest Claude candidate; another agent's model by its grade in the grade table, then effort where both carry one. The review's floor is its reviewers' models, the build's where every reviewer is a command; the verify's also counts the review's. A model in no grade row has no known level and passes no floor.
+- **No fallback.** The step starts on the override's models alone. Without usage room it waits, and its hold line in the start order names the override; it does not start a lower model, nor `models.fableFallback`.
+- **Recorded.** The override resolves once, as the task starts, and its flow run's `run.started` event records each step's models in `models`, with its source (`label`), the login that added it and the labels it read. A change applies at the task's next start. Each ignored label is logged and recorded in `models.ignored` with why; its step keeps the class's models. Where the label history cannot be read, the start waits for the next poll. A step handed off to a session provider that makes no worktrees takes its override as any other step.
 
 ## Fast lane
 
