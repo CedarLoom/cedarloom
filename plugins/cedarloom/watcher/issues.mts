@@ -490,9 +490,9 @@ export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
   if (repo === null || issue === null) return;
   const home = issueHome(state);
-  const { ready, shape } = labelsOf(repo);
-  const label = state.branch === shapeBranch(issue) ? shape : ready;
   try {
+    const { ready, shape } = labelsOf(repo);
+    const label = state.branch === shapeBranch(issue) ? shape : ready;
     // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
     // queue entry (pollTracker building) until the merge closes it (closeOutside).
     // A run that failed outside its work, by the worker of its newest failed step (step.ended failure), after which only steps of
@@ -532,10 +532,11 @@ export function flowEnded(state: RunState, again = false) {
     } catch (f) { log(`${home}#${issue}: flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
   }
 }
-// Settles each flow run end that unsettled.json holds again (flowEnded). One whose run's journal is gone is dropped, and so is one whose
-// issue a build worker or another flow run holds now, whose labels are that one's.
+// Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
+// meanwhile. One whose run's journal is gone is dropped, and so is one whose issue a build worker or another flow run holds now, whose
+// labels are that one's. One that cannot be read keeps its entry and holds no other.
 export function settleFlowRuns(poll: Poll) {
-  for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) {
+  for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
     const state = events.length ? reduceRun(runId, events) : null;
     if (state?.issue != null && !takenIn(issueHome(state), poll).has(state.issue)) flowEnded(state, true);
@@ -544,5 +545,5 @@ export function settleFlowRuns(poll: Poll) {
       delete all[runId];
       writeJson(UNSETTLED, all);
     });
-  }
+  } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
 }

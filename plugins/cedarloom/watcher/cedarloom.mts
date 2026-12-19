@@ -1059,6 +1059,7 @@ export function cycle(memory: Memory) {
     memory.issuesRead.delete(QUEUE_READ);
   }
   const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
+  try { settleFlowRuns(poll); } catch (e) { note(poll, 'flow run ends', `not settled, tried again next poll: ${message(e)}`, 'error'); }
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.
@@ -1085,7 +1086,6 @@ export function cycle(memory: Memory) {
       poll.seen.delete(`${repo} jobs`);
     } catch (e) { note(poll, `${repo} jobs`, `not retired, tried again next poll: ${message(e)}`, 'warn'); }
   }
-  try { settleFlowRuns(poll); } catch (e) { note(poll, 'flow run ends', `not settled, tried again next poll: ${message(e)}`, 'error'); }
   try { queueFlowSteps(poll, repos, { ended: flowEnded }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
