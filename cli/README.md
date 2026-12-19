@@ -169,7 +169,7 @@ Adds the ready label (`labels.ready` of the repository's config, as the watcher 
 - A failed check prints its reason and exits 1 with no label added.
 - It never adds `cl:removal-ok`, the owner's consent the [guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
 
-### `cedarloom hold <owner/repo#n>` and `cedarloom release <owner/repo#n>`
+### `cedarloom hold | release <owner/repo#n>`
 
 `hold` adds the deferred label (`labels.deferred` of the repository's config, as the watcher reads it, `cl:deferred` by default) to an open issue, `release` removes it, and each wakes the watcher. While an issue has the label the watcher starts nothing for it, whether it has the ready label or sits in your [queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue), where it keeps its place, and the start order shows `it is on hold (cl:deferred)` as its held reason.
 
