@@ -52,7 +52,7 @@ export const NEXT: Record<string, string> = {
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's consent label (removalOk).`,
   [LABEL]: 'Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config, and the labels of its model and effort prefixes.',
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
-  [CLI_MODEL]: 'The owner sets a model override with `cedarloom model` or in the app: tell them which task needs which model and why.',
+  [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set`: tell them which task needs which model and why.',
   [CALL_WRITE]: "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
   [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>` or `cedarloom ext grant <id> <action>` themselves after reviewing the extension.',
   [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or set allowRemovals in the user config.',

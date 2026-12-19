@@ -9,13 +9,6 @@
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "by": {
-            "type": "string",
-            "enum": [
-              "cli",
-              "app"
-            ]
-          },
           "at": {
             "type": "string",
             "format": "date-time"
@@ -28,7 +21,6 @@
           }
         },
         "required": [
-          "by",
           "at",
           "texts"
         ]

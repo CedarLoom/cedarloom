@@ -597,7 +597,7 @@ test('guard: refuses cedarloom merge, however it is run, and lets the other ceda
 });
 
 test('guard: refuses cedarloom model set and clear, also through the watcher script, and lets its list pass', async () => {
-  for (const command of ['cedarloom model set o/r#1 model:opus', 'cedarloom model clear o/r#1 --json', 'cedarloom model --json set o/r#1 model:opus', 'npx @cedarloom/cli model set o/r#1 effort:max', 'node /p/watcher/cedarloom.mts model set o/r#1 cli model:opus']) {
+  for (const command of ['cedarloom model set o/r#1 model:opus', 'cedarloom model clear o/r#1 --json', 'cedarloom model --json set o/r#1 model:opus', 'npx @cedarloom/cli model set o/r#1 effort:max', 'node /p/watcher/cedarloom.mts model set o/r#1 model:opus']) {
     assert.match(await guard(command) ?? '', /cedarloom model, the owner's model override/, command);
   }
   for (const command of ['cedarloom model', 'cedarloom model --json', 'node /p/watcher/cedarloom.mts model list']) assert.equal(await guard(command), null, command);

@@ -12,7 +12,7 @@ import { agentPost, byAgent } from './thread.mjs';
 import { buildFor, configFacts, overrideLabel, type Facts } from '../core/config.mts';
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
-import { labelSources, resolveRunModels, storedSource, type RunModels, type Source } from '../core/model-override.mts';
+import { labelSources, resolveRunModels, shownIgnored, storedSources, type RunModels, type Source } from '../core/model-override.mts';
 import { readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
@@ -285,7 +285,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const models = runModels(home, n, ref(n), item.labels.map((l) => l.name), freshRisk, cfg, (login) => writes(login) || trustedAuthors.some((a) => a.toLowerCase() === login.toLowerCase()), poll);
       if (models === null) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-        return hold('not started: its model override labels were not read, tried again next poll');
+        return hold('not started: its model override (overrides.json or its labels) was not read, tried again next poll');
       }
       const effectiveRole: Role = { build: models.build ? { candidates: models.build.candidates } : freshOwn, risk: freshRisk, session: repoSession, ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}), ...(models.build ? { override: true as const } : {}) };
       const candidateRoom = freshRisk === risk && !models.build && now.fits ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
@@ -478,15 +478,15 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
     note(poll, at, `not read: ${message(e)}`, 'warn');
     return null;
   }
-  const own = stored && storedSource(stored.by, stored.texts);
   const marked = labels.filter((l) => isOverrideLabel(home, l));
   let sources: Source[] = [];
   let ignored: { what: string; why: string }[] = [];
-  if (stored && own) {
+  if (stored) {
     // The stored override replaces the labels whole, so no label's step pick outranks it.
-    if ('problems' in own) ignored = own.problems.map((p) => ({ what: `${stored.by}: ${p.what}`, why: p.why }));
-    else sources = [own];
-    ignored = [...ignored, ...marked.map((l) => ({ what: l, why: `the override set from the ${stored.by} replaces the labels` }))];
+    const own = storedSources(stored.texts);
+    if ('problems' in own) ignored = own.problems.map((p) => ({ what: `cli: ${p.what}`, why: p.why }));
+    else sources = own;
+    ignored = [...ignored, ...marked.map((l) => shownIgnored({ what: l, why: 'the override set with cedarloom model replaces the labels' }))];
   } else if (marked.length) {
     let added: LabelHistory['added'];
     try { added = trackerOf(home).labelled([{ repo: home, number: n }])[0]?.added ?? []; } catch (e) {

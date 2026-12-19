@@ -286,7 +286,7 @@ export type Command =
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
-  | { name: 'model'; verb: 'list' | 'set' | 'clear'; issue: string; texts: string[]; by: 'cli' | 'app'; json: boolean }
+  | { name: 'model'; verb: 'list' | 'set' | 'clear'; issue: string; texts: string[]; json: boolean }
   | { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'restore'; ids: string[]; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
@@ -323,17 +323,16 @@ function gateArgs(argv: string[]): Command {
   }
   return { name: 'gate', args, ...(seen.has('--json') ? { json: true as const } : {}) };
 }
-// model's arguments: [--json], set <issue> <text>... or clear <issue>, each with --json and --by app (the app's own call) once.
+// model's arguments: [--json], set <issue> <text>... or clear <issue>, each with --json once.
 function modelArgs(argv: string[]): Command {
   const usage = 'model [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--json] | model clear <owner/repo#n | KEY-n> [--json]';
-  const json = argv.includes('--json'), at = argv.indexOf('--by');
-  const words = argv.filter((a, i) => a !== '--json' && (at < 0 || (i !== at && i !== at + 1)));
-  if ((at >= 0 && argv[at + 1] !== 'app') || words.includes('--by') || argv.length - words.length !== (json ? 1 : 0) + (at < 0 ? 0 : 2)) throw new Usage(usage);
-  const [verb, issue = '', ...texts] = words, by = at < 0 ? 'cli' as const : 'app' as const;
-  if (verb === undefined && by === 'cli') return { name: 'model', verb: 'list', issue, texts, by, json };
+  const json = argv.includes('--json'), words = argv.filter((a) => a !== '--json');
+  if (argv.length - words.length > 1) throw new Usage(usage);
+  const [verb, issue = '', ...texts] = words;
+  if (verb === undefined) return { name: 'model', verb: 'list', issue, texts, json };
   if (!(verb === 'set' ? texts.length > 0 : verb === 'clear' && !texts.length)) throw new Usage(usage);
   if (!(ISSUE.test(issue) || ENTRY.test(issue))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
-  return { name: 'model', verb: verb === 'set' ? 'set' : 'clear', issue, texts, by, json };
+  return { name: 'model', verb: verb === 'set' ? 'set' : 'clear', issue, texts, json };
 }
 // attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
 function attentionArgs([verb = '', ...rest]: string[]): Command {

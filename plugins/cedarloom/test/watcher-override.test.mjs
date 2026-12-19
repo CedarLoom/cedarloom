@@ -120,25 +120,25 @@ test('model override: with its only model at its usage limit, the issue waits wi
 test('model override: the owner\'s stored override replaces the issue\'s labels, which are recorded as ignored', () => withOrigin(() => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
   writeFileSync(join(dir, 'limits.json'), '{}');
-  writeFileSync(join(dir, 'overrides.json'), JSON.stringify({ 'O/A#4': { by: 'cli', at: '2026-12-01T00:00:00Z', texts: ['model:build:frontier'] } }));
+  writeFileSync(join(dir, 'overrides.json'), JSON.stringify({ 'O/A#4': { at: '2026-12-01T00:00:00Z', texts: ['Model:build:frontier', 'effort:review:max'] } }));
   try {
     run();
-    assert.deepEqual(modelsOf(4), {
-      build: { candidates: opus, from: 'cli', asked: ['model:build:frontier'] },
-      ignored: [{ what: 'cl:model:build:opus', why: 'the override set from the cli replaces the labels' }],
-    });
+    const { build, review, ignored } = modelsOf(4);
+    assert.deepEqual(build, { candidates: opus, from: 'cli', asked: ['Model:build:frontier'] });
+    assert.deepEqual([review.candidates.map((c) => c.effort), review.from, review.asked], [['max'], 'cli', ['effort:review:max']]);
+    assert.deepEqual(ignored, [{ what: 'cl:model:build:opus', why: 'the override set with cedarloom model replaces the labels' }]);
   } finally { rmSync(join(dir, 'overrides.json'), { force: true }); stopAll(); }
 }));
 
 test('model set: refuses a review below the elevated issue\'s floor and keeps none; takes a build override and clear drops it', () => {
   configure({ host: { maxWorkers: 3 }, repo: {} });
   const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'watcher', 'cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
-  const low = model('set', 'o/a#2', 'cli', 'model:review:fast');
+  const low = model('set', 'o/a#2', 'model:review:fast');
   assert.equal(low.status, 2, low.stderr);
   assert.match(low.stderr, /o\/a#2 \(elevated\): review: model:review:fast: .*the floor of review at elevated/);
   assert.deepEqual(JSON.parse(model('list').stdout), { overrides: {} });
-  const set = model('set', 'o/a#2', 'app', 'model:build:fast');
+  const set = model('set', 'o/a#2', 'model:build:fast');
   assert.equal(set.status, 0, set.stderr);
-  assert.deepEqual(Object.entries(JSON.parse(set.stdout).overrides).map(([k, o]) => [k, o.by, o.texts]), [['o/a#2', 'app', ['model:build:fast']]]);
+  assert.deepEqual(Object.entries(JSON.parse(set.stdout).overrides).map(([k, o]) => [k, o.texts]), [['o/a#2', ['model:build:fast']]]);
   assert.deepEqual(JSON.parse(model('clear', 'o/a#2').stdout), { overrides: {} });
 });

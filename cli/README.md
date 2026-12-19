@@ -301,9 +301,9 @@ Takes an issue out of the queue and wakes the watcher.
 
 ### `cedarloom model [--json]`
 
-Prints the model overrides you set on this machine, from `overrides.json` in the watcher's state folder: each issue's override, whether you set it here or in the app, and when.
+Prints the model overrides you set on this machine, from `overrides.json` in the watcher's state folder: each issue's override and when you set it.
 
-- `--json` prints `{ "overrides": { "<issue>": { "by", "at", "texts" } } }`, a document of the [JSON contract](#json-contract).
+- `--json` prints `{ "overrides": { "<issue>": { "at", "texts" } } }`, a document of the [JSON contract](#json-contract).
 
 ### `cedarloom model set <entry> <text>... [--json]`
 

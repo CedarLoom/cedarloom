@@ -19,9 +19,8 @@ type Scope = OverrideStep | 'task';
 // What an override asks of one scope: a target (an agent, a model with or without its agent, or a grade), an effort, or both.
 type Pick = { agent?: Agent; model?: string; grade?: Grade; effort?: string };
 type Asked = Partial<Record<Scope, Pick>>;
-// Where an override comes from, lowest precedence first: a tracker label, then the owner's edit on this machine (`cedarloom model`
-// from the CLI or the app).
-export const OVERRIDE_SOURCES = ['label', 'cli', 'app'] as const;
+// Where an override comes from: a tracker label, or the owner's `cedarloom model set` on this machine.
+export const OVERRIDE_SOURCES = ['label', 'cli'] as const;
 export type Source = { from: (typeof OVERRIDE_SOURCES)[number]; by?: string; asked: Asked; text: string[] };
 type Model = Candidate & { effort?: string };
 // One step's models as the run's start records them: its candidates, where they came from and what asked for them.
@@ -83,7 +82,7 @@ function picksOf(texts: { kind: 'model' | 'effort'; value: string; what: string 
 // An issue's label as a record shows it: control and format characters replaced, cut at 100 characters.
 const shownLabel = (name: string) => escaped(name).slice(0, 100);
 // A refusal as a record shows it, within run.started.models' 300 characters a text (core/journal.mts).
-const shownIgnored = ({ what, why }: { what: string; why: string }) => ({ what: escaped(what).slice(0, 300), why: escaped(why).slice(0, 300) });
+export const shownIgnored = ({ what, why }: { what: string; why: string }) => ({ what: escaped(what).slice(0, 300), why: escaped(why).slice(0, 300) });
 
 // The override labels among an issue's labels: each named <prefix>:<value> of the model or effort prefix (labels.model, labels.effort),
 // case aside. Each counts as a source of its own where its last addition (added, the issue provider's label history) came from a login
@@ -112,14 +111,15 @@ export function labelSources(labels: string[], prefixes: { model: string; effort
   return { sources, ignored: [...ignored, ...problems].map(shownIgnored) };
 }
 
-// The owner's override of a task as stored on this machine (overrides.json): by, the CLI or the app; texts, each model:<value> or
-// effort:<value>, a value as a label's after its prefix. The source they make, or why one of them makes none.
-export function storedSource(by: 'cli' | 'app', texts: string[]): Source | { problems: { what: string; why: string }[] } {
-  const parsed = texts.map((t) => ({ kind: t.slice(0, t.indexOf(':')), value: t.slice(t.indexOf(':') + 1), what: shownLabel(t) }));
-  const bad = parsed.filter((t) => (t.kind !== 'model' && t.kind !== 'effort') || !t.value).map((t) => ({ what: t.what, why: 'not model:<value> or effort:<value>' }));
-  const { asked, problems } = picksOf(parsed.filter((t): t is typeof t & { kind: 'model' | 'effort' } => t.kind === 'model' || t.kind === 'effort'));
-  const all = [...bad, ...problems];
-  return all.length || !texts.length ? { problems: all.length ? all : [{ what: '', why: 'no override given' }] } : { from: by, asked, text: parsed.map((t) => t.what) };
+// The owner's override of a task as stored on this machine (overrides.json): texts, each model:<value> or effort:<value>, a value as a
+// label's after its prefix, its kind in any case. Their sources, one per text as a label's, or why one of them makes none.
+export function storedSources(texts: string[]): Source[] | { problems: { what: string; why: string }[] } {
+  const parsed = texts.map((t) => ({ kind: t.slice(0, t.indexOf(':')).toLowerCase(), value: t.slice(t.indexOf(':') + 1), what: shownLabel(t) }));
+  const kinded = parsed.filter((t): t is typeof t & { kind: 'model' | 'effort' } => (t.kind === 'model' || t.kind === 'effort') && t.value !== '');
+  const bad = parsed.filter((t) => !kinded.includes(t as (typeof kinded)[number])).map((t) => ({ what: t.what, why: 'not model:<value> or effort:<value>' }));
+  const all = [...bad, ...picksOf(kinded).problems];
+  if (all.length || !texts.length) return { problems: all.length ? all : [{ what: '', why: 'no override given' }] };
+  return kinded.map((t) => ({ from: 'cli' as const, asked: picksOf([t]).asked, text: [t.what] }));
 }
 
 // A grade's rows on agent, each a candidate; OpenCode's grade names none, as a role's grade does (config.mts graded).
