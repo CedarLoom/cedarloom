@@ -110,7 +110,8 @@ export const progressOf = (runs: readonly BenchRun[]): Progress | null => {
   const planned = own[0]?.planned;
   if (started === undefined || planned === undefined || own.length >= planned) return null;
   const k = Math.max(...own.map(({ run }) => run));
-  // shortcut: a task of the suite run with no recorded run yet is not known here, so its cells show no missing runs; record the planned cells in bench.jsonl when that matters.
+  // shortcut: bench.jsonl names neither k nor the planned cells, so k is the highest run recorded (low while the first cell is
+  // unfinished) and a task or configuration with no recorded run yet shows no missing runs; record both on each line when that matters.
   const tasks = new Set(own.map(({ task }) => task));
   const keys = new Set(own.map(({ configuration }) => keyOf(configuration)));
   return {

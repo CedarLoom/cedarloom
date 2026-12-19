@@ -7,6 +7,7 @@ import { type BenchRun, type Cell, matrixOf, type Progress, type Total } from '.
 import { Listing } from './listing.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
+import { FOCUS_TOO } from './usage-lines.tsx';
 import { ItemLink } from './starts.tsx';
 import { durationText, timeText, tokensText } from './task-format.ts';
 
@@ -195,6 +196,19 @@ const MatrixTable = ({
   </div>
 );
 
+// Why the latest suite run is incomplete: its start, its recorded and planned runs, and the error it stopped on.
+const ProgressLine = ({ progress }: { progress: Progress }): ReactNode => (
+  <Text size="sm">
+    {text('ui.bench.progress', {
+      started: timeText(progress.started),
+      recorded: progress.recorded,
+      planned: progress.planned,
+      stopped: String(progress.stopped !== null),
+      error: progress.stopped ?? '',
+    })}
+  </Text>
+);
+
 /**
  * The tasks by the configurations: a cell per task and configuration that opens its runs in a drawer. The first column and
  * the header stay in view, and the table scrolls inside its frame only when its configurations do not fit.
@@ -208,34 +222,34 @@ export const Matrix = ({
   totals: readonly Total[];
   progress: Progress | null;
 }): ReactNode => {
+  // The last opened cell stays in the drawer while it slides out.
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [open, setOpen] = useState(false);
   return (
     <Section title={text('ui.bench.section', { section: 'matrix' })}>
-      {progress !== null && (
-        <Text size="sm">
-          {text('ui.bench.progress', {
-            started: timeText(progress.started),
-            recorded: progress.recorded,
-            planned: progress.planned,
-            stopped: String(progress.stopped !== null),
-            error: progress.stopped ?? '',
-          })}
-        </Text>
-      )}
+      {progress !== null && <ProgressLine progress={progress} />}
       <Group gap={6} wrap="nowrap">
         <Text size="sm" c="dimmed">
           {text('ui.bench.cell', { part: 'legend' })}
         </Text>
-        <Tooltip label={text('ui.bench.cell', { part: 'help' })} multiline w={300} withArrow>
+        <Tooltip label={text('ui.bench.cell', { part: 'help' })} multiline w={300} withArrow events={FOCUS_TOO}>
           <ActionIcon variant="subtle" size="sm" aria-label={text('ui.bench.cell', { part: 'help' })}>
             <Info size={14} aria-hidden />
           </ActionIcon>
         </Tooltip>
       </Group>
-      <MatrixTable runs={runs} totals={totals} progress={progress} open={setOpened} />
+      <MatrixTable
+        runs={runs}
+        totals={totals}
+        progress={progress}
+        open={(cell) => {
+          setOpened(cell);
+          setOpen(true);
+        }}
+      />
       <Drawer
-        opened={opened !== null}
-        onClose={() => setOpened(null)}
+        opened={open}
+        onClose={() => setOpen(false)}
         position="right"
         size="xl"
         closeButtonProps={{ 'aria-label': text('ui.bench.cell', { part: 'close' }) }}

@@ -39,6 +39,9 @@
   left: 0;
   z-index: 1;
   width: 13rem;
+}
+
+.bench-matrix tbody th {
   font-weight: 400;
 }
 

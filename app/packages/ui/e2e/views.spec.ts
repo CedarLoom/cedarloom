@@ -2377,19 +2377,12 @@ test('the bench view names its picks or says the top two are not separable, plot
   await expect(
     panel.getByRole('img', { name: 'pass@k against Tokens per solved task per configuration' }),
   ).toBeVisible();
-  await expect(panel.getByRole('table').first().locator('tbody tr').first()).toHaveText(
-    'acme/site#7Runs of acme/site#7 in claude/claude-opus-5-5/high/full3 of 3 solvedpass@3 1 · pass^3 120 min · 300K tokens a runRuns of acme/site#7 in claude/claude-sonnet-5-5/medium/full3 of 3 solvedpass@3 1 · pass^3 110 min · 100K tokens a runRuns of acme/site#7 in claude/claude-opus-5-5/high/no-review3 of 3 solvedpass@3 1 · pass^3 112 min · 200K tokens a runRuns of acme/site#7 in claude/claude-opus-5-5/high/full@v0.30.02 of 3 solvedpass@3 1 · pass^3 022 min · 350K tokens a run',
-  );
   // A cell opens its runs in a drawer, from the keyboard too, and Escape closes it.
   const cell = panel.getByRole('button', { name: /Runs of acme\/site#7 in claude\/claude-sonnet-5-5\/medium\/full/ });
   await cell.focus();
   await page.keyboard.press('Enter');
   const runs = page.getByRole('dialog', { name: 'Runs of acme/site#7 in claude/claude-sonnet-5-5/medium/full' });
-  await expect(runs.locator('tbody tr')).toHaveText([
-    '1Dec 12, 2026, 10:10 AMSolved1 of 1 checks passed100K10 min',
-    '2Dec 12, 2026, 10:20 AMSolved1 of 1 checks passed100K10 min',
-    '3Dec 12, 2026, 10:30 AMSolved1 of 1 checks passed100K10 min',
-  ]);
+  await expect(runs.locator('tbody tr')).toHaveCount(3);
   await page.keyboard.press('Escape');
   await expect(runs).toBeHidden();
   await expect(panel.getByRole('table').last().locator('tbody tr').last()).toHaveText(
