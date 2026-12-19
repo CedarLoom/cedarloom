@@ -6,13 +6,15 @@
 // (labels: the repository's labels; branches: branch names; logins: account names; names: workflow names; query: one search in the
 // provider's own language, so the list holds one entry); options, the closed set of names it takes, where there is one. A list holds 1
 // to 50 different names.
-export type FilterKey = 'labels' | 'branches' | 'authors' | 'assignees' | 'reviewers' | 'states' | 'statuses' | 'workflows' | 'conclusions' | 'query';
+import { TERMINAL_OUTCOMES } from './flow.mts';
+export type FilterKey = 'labels' | 'branches' | 'authors' | 'assignees' | 'reviewers' | 'states' | 'statuses' | 'workflows' | 'conclusions' | 'query' | 'templates' | 'outcomes';
 export type FilterField = { key: FilterKey; required: boolean; values: 'labels' | 'branches' | 'logins' | 'names' | 'query'; options?: readonly string[] };
-// capability: the provider capability that reports the event; clock, the watcher's own clock (schedule, which takes `at`). state: the
-// event matches what holds now (an issue carrying a label), also before the trigger was switched on; else what happens after it.
+// capability: the provider capability that reports the event; clock, the watcher's own clock (schedule, which takes `at`); watcher, the
+// watcher's own run journal (run.ended). state: the event matches what holds now (an issue carrying a label), also before the trigger
+// was switched on; else what happens after it.
 export type EventDeclaration = {
-  category: 'issues' | 'pull-requests' | 'ci' | 'releases' | 'code' | 'schedule';
-  capability: 'issues' | 'repository' | 'clock';
+  category: 'issues' | 'pull-requests' | 'ci' | 'releases' | 'code' | 'runs' | 'schedule';
+  capability: 'issues' | 'repository' | 'clock' | 'watcher';
   state: boolean;
   description: string;
   filter: readonly FilterField[];
@@ -130,6 +132,11 @@ export const TRIGGER_EVENTS = {
     description: 'One of the branches gets a new head commit.',
     filter: [{ ...BRANCHES, required: true }],
   },
+  'run.ended': {
+    category: 'runs', capability: 'watcher', state: false,
+    description: 'A flow run of the repository ends, of one of the templates and with one of the outcomes where they are set: the run it starts follows it, as a chain of at most 3 runs.',
+    filter: [{ key: 'templates', required: false, values: 'names' }, { key: 'outcomes', required: false, values: 'names', options: TERMINAL_OUTCOMES }],
+  },
   schedule: {
     category: 'schedule', capability: 'clock', state: false,
     description: 'A time comes, as at names it: every few hours, every day, on weekdays, on a weekday, every 2 weeks or on a day of the month.',
@@ -139,8 +146,8 @@ export const TRIGGER_EVENTS = {
 
 export type TriggerKind = keyof typeof TRIGGER_EVENTS;
 export const TRIGGER_KINDS = Object.keys(TRIGGER_EVENTS) as TriggerKind[];
-// An event a provider reports: every kind but the clock's.
-export type TriggerEvent = { [K in TriggerKind]: (typeof TRIGGER_EVENTS)[K]['capability'] extends 'clock' ? never : K }[TriggerKind];
+// An event a provider reports: every kind but the clock's and the watcher's own.
+export type TriggerEvent = { [K in TriggerKind]: (typeof TRIGGER_EVENTS)[K]['capability'] extends 'clock' | 'watcher' ? never : K }[TriggerKind];
 // Every filter key any event declares.
 export const FILTER_KEYS: FilterKey[] = [...new Set(Object.values(TRIGGER_EVENTS).flatMap((e): readonly FilterField[] => e.filter).map((f) => f.key))];
 

@@ -7645,7 +7645,7 @@
               "properties": {
                 "name": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "category": { "type": "string" },
-                "capability": { "type": "string", "enum": ["issues", "repository", "clock"] },
+                "capability": { "type": "string", "enum": ["issues", "repository", "clock", "watcher"] },
                 "state": { "type": "boolean" },
                 "description": { "type": "string" },
                 "filter": {
@@ -16215,7 +16215,7 @@
               "properties": {
                 "name": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "category": { "type": "string" },
-                "capability": { "type": "string", "enum": ["issues", "repository", "clock"] },
+                "capability": { "type": "string", "enum": ["issues", "repository", "clock", "watcher"] },
                 "state": { "type": "boolean" },
                 "description": { "type": "string" },
                 "filter": {

@@ -38,7 +38,7 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
       start: (s) => {
         if (start) start(s);
         starts.push(s);
-        appendEvent(s.runId, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger.name, dedupKey: s.trigger.dedupKey });
+        appendEvent(s.runId, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger.name, dedupKey: s.trigger.dedupKey, ...(s.chain ? { parentRunId: s.chain.parentRunId, chainDepth: s.chain.depth } : {}) });
       },
     },
   };
@@ -179,4 +179,47 @@ test('trigger runner skips: an issue with cl:session or cl:needs-human, or one a
     assert.equal(starts.length, 0, JSON.stringify(issue));
     assert.equal(triggerCursor('o/r', 'skipping'), T(minutes).toISOString());
   }
+});
+
+// A flow run of o/r of template on issue (null for none) that ended with outcome, depth deep in its chain.
+const endedRun = (runId, template, outcome, issue = null, depth = 0) => {
+  appendEvent(runId, { event: 'run.started', repo: 'o/r', template, risk: 'routine', issue, pr: null, branch: `b/${runId}`, taskKeys: issue === null ? [] : [`o/r#${issue}`], ...(depth ? { parentRunId: 'flow-1-root0000', chainDepth: depth } : {}) });
+  appendEvent(runId, { event: 'run.ended', outcome });
+};
+const chained = { enabled: true, trigger: 'run.ended', filter: { templates: ['builtin/shape'], outcomes: ['done'] }, flow: 'builtin/default' };
+
+test('flow chain starts: a run of a template and outcome the trigger names that ends starts its flow after it, on its issue, with parentRunId and the next chainDepth', () => {
+  const cfg = configure({ chained });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  endedRun('flow-2-shape001', 'builtin/shape', 'done', 21, 1);
+  endedRun('flow-3-other001', 'builtin/default', 'done', 22);
+  endedRun('flow-4-shape002', 'builtin/shape', 'failed', 23);
+  const { starts, io: given } = io([]);
+  fire(cfg, p, T(40), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.template, s.chain, s.trigger.dedupKey]), [[21, 'cedarloom/chained-21', 'builtin/default', { parentRunId: 'flow-2-shape001', depth: 2 }, 'flow-2-shape001:chained']]);
+  const run = reduceRun(starts[0].runId, readJournal(starts[0].runId).events);
+  assert.deepEqual([run.parentRunId, run.chainDepth], ['flow-2-shape001', 2]);
+});
+
+test('flow chain depth limit: a run 3 deep in its chain starts no chained run, and the refusal is logged', () => {
+  const cfg = configure({ deep: { ...chained } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  endedRun('flow-5-shape003', 'builtin/shape', 'done', null, 3);
+  const { starts, io: given } = io([]);
+  const lines = fire(cfg, p, T(40), given);
+  assert.equal(starts.length, 0);
+  assert.ok(lines.some((l) => /trigger deep flow-5-shape003: no run: flow run flow-5-shape003 is 3 deep in its chain, and a chain goes 3 deep at most/.test(l)), lines.join('\n'));
+});
+
+test('flow chain dedup: a run.ended read again starts no second chained run', () => {
+  const cfg = configure({ once: { ...chained } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  endedRun('flow-6-shape004', 'builtin/shape', 'done');
+  const { starts, io: given } = io([]);
+  fire(cfg, p, T(40), given);
+  fire(cfg, p, T(41), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.chain]), [[null, 'cedarloom/once-flow-6-shape004', { parentRunId: 'flow-6-shape004', depth: 1 }]]);
 });

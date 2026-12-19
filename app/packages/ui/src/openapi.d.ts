@@ -10106,7 +10106,7 @@ export interface components {
         name: string;
         category: string;
         /** @enum {string} */
-        capability: 'issues' | 'repository' | 'clock';
+        capability: 'issues' | 'repository' | 'clock' | 'watcher';
         state: boolean;
         description: string;
         filter: {
@@ -14811,7 +14811,7 @@ export interface components {
         name: string;
         category: string;
         /** @enum {string} */
-        capability: 'issues' | 'repository' | 'clock';
+        capability: 'issues' | 'repository' | 'clock' | 'watcher';
         state: boolean;
         description: string;
         filter: {
