@@ -37,7 +37,7 @@ import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolv
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, headChecks, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, flowEnded, pollIssues, pollShape, releaseStaleClaims, runOrBuild } from './issues.mts';
+import { factsOf, flowHooks, pollIssues, pollShape, releaseStaleClaims, runOrBuild } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
@@ -510,7 +510,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
         const way = runOrBuild(cfg, ALERT_RISK, level, level, sessionOf(cfg.watch, repo, cfg.session), picked.template);
         if ('held' in way) return hold(`fix held: ${way.held}`);
         if (!way.plain) {
-          const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, alerts, ...(issue === undefined ? {} : { retries: issue }), body: alertTask(group), risk: ALERT_RISK, labels: [], taskKeys: issue === undefined ? [] : [key(repo, issue)], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, { ended: flowEnded });
+          const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, alerts, ...(issue === undefined ? {} : { retries: issue }), body: alertTask(group), risk: ALERT_RISK, labels: [], taskKeys: issue === undefined ? [] : [key(repo, issue)], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, flowHooks);
           // A run whose start was not recorded ended at once and holds no alert: the next alert read starts their fix again.
           const run = reduceRun(runId, readJournal(runId).events);
           if (run.status === 'ended') return hold(`fix not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);

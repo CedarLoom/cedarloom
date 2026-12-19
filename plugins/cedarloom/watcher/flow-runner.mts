@@ -289,7 +289,7 @@ function mergeTargetsOf(state: RunState, step: string, place: Place, occurrence:
 
 // Hooks of a run's advance: ended gets the state of a run that ended; untrusted says why a gate's decision in the journal may not be the
 // owner's alone (a worker that could write the journal ran without a sandbox since the run started), or null.
-export type FlowHooks = { ended?: ((state: RunState) => void) | undefined; untrusted?: ((state: RunState) => string | null) | undefined };
+export type FlowHooks = { ending?: ((state: RunState) => void) | undefined; ended?: ((state: RunState) => void) | undefined; untrusted?: ((state: RunState) => string | null) | undefined };
 
 export type FlowStart = {
   repo: string;
@@ -897,8 +897,10 @@ function removeWorktree(tree: string) {
 }
 
 // Ends the run with outcome, settles its issue (ended), folds it into the indexes, stops each worker of the run still running, as in
-// its other branches and targets, then removes its worktrees: one a worker made unremovable throws, after the others are removed.
+// its other branches and targets, then removes its worktrees: one a worker made unremovable throws, after the others are removed. ending
+// runs before the end is recorded, so a settlement a stop between the two would lose is recorded first.
 export function endFlowRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
+  hooks.ending?.(reduceRun(runId, readJournal(runId).events));
   appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }) });
   hooks.ended?.(reduceRun(runId, readJournal(runId).events));
   foldRunToIndexes(runId);
