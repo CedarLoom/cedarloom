@@ -15,7 +15,7 @@ Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root,
 test.after(() => rmSync(root, { recursive: true, force: true }));
 // gh knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
 // comments gh.json sets, gives the default branch with a cedarloom.json of the ownerAsk gh.json sets, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
-// the body it opened with to pr-body.md, and gives its checks.
+// the body it opened with, or an edit gave it, to pr-body.md, and gives its checks.
 const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
 writeFileSync(join(ghBin, 'gh'), `#!${process.execPath}
@@ -36,6 +36,7 @@ else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) ou
 else if (ctl.ownerAsk && args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: { text: JSON.stringify({ ownerAsk: ctl.ownerAsk }), isTruncated: false } } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') writeFileSync(file('pr-body.md'), input);
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else out('[]');
@@ -81,7 +82,7 @@ if (args[0] === 'start') {
 const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
 const { advanceFlowRun, flowWorktree, pickTemplate, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
 const { resolveConfig } = await import('../core/config.mts');
-const { acquireClaim, appendEvent, readJournal, reduceRun, releaseClaim } = await import('../core/journal.mts');
+const { acquireClaim, appendEvent, readJournal, recordArtifact, reduceRun, releaseClaim } = await import('../core/journal.mts');
 const { cycle } = await import('../watcher/cedarloom.mts');
 const { QUESTION } = await import('../core/question.mts');
 const { ruleHashOf, VERDICTS } = await import('../core/verdict.mts');
@@ -749,26 +750,28 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
   assert.match(forged.state.reason, /is no merge of main/);
 });
 
-test('flow runner pull request body: the build step\'s worker gives the title and fields of the run\'s pull request, which the watcher fills into the repository\'s template in its clone and opens the pull request with; none, or fields the template check refuses, fail the step', async () => {
+test('flow runner pull request body: the build step\'s worker gives the title and fields of the run\'s pull request, which the watcher fills into the repository\'s template in its clone and opens the pull request with, and a later text becomes its body once; none, or fields the template check refuses, fail the step, and a worker that reports the issue done writes none', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const risk = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
   // A run of shipped on an issue with one Done when item, in a clone whose template has a Summary and a Merge risk section, whose build
-  // commits and writes fields where given; gives its state once the build ended and the gate read its pull request.
-  const shipped = async (fields) => {
+  // commits and writes fields where given, or reports the issue done where done; gives its state once the build ended and the gate read
+  // its pull request.
+  const shipped = async (fields, done) => {
     const s = start('shipped', { body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n' });
     mkdirSync(join(s.clone, '.github'), { recursive: true });
     writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
-    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [] });
+    // A done commit reads the ownerAsk of the default branch's config.
+    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { ownerAsk: 'strict' } : {}) });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
     poll();
     const tree = flowWorktree(runId);
-    git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
+    if (!done) git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build it');
     if (fields) {
       mkdirSync(join(tree, '.cedarloom'), { recursive: true });
       writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build it as asked', fields }));
     }
-    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null, ...(done ? { done } : {}) } });
     poll();
     return advanceFlowRun(runId);
   };
@@ -777,6 +780,16 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /pr create .*--title feat: build it as asked/);
   const body = readFileSync(join(root, 'pr-body.md'), 'utf8');
   for (const part of ['## Summary\n\nBuilds it.', `## Merge risk\n\n${risk.join('\n')}`, '- It builds: met, `true` passes.', '#1']) assert.ok(body.includes(part), part);
+  // A text recorded since, as a fix step's worker gives it, becomes the body on the next advance, once, its closing line put outside code.
+  const text = join(root, 'text.json');
+  writeFileSync(text, JSON.stringify({ title: 'feat: build it as asked', body: 'Fixed text.\n\n```\nCloses o/r#1\n```\n' }));
+  recordArtifact(opened.runId, { sourcePath: text, name: 'pull-request-text-fix.json', kind: 'pull-request' });
+  await advanceFlowRun(opened.runId);
+  await advanceFlowRun(opened.runId);
+  assert.equal(readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('pr edit 7 ')).length, 1);
+  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Fixed text\.\n\n```\nCloses o\/r#1\n```\n\nCloses o\/r#1$/m);
+  const done = await shipped(undefined, 'b'.repeat(40));
+  assert.equal(done.outcome, 'escalated');
   const none = await shipped(undefined);
   assert.equal(none.outcome, 'failed');
   assert.match(none.steps.at(-1).reason, /its worker wrote no \.cedarloom\/pull-request\.json/);

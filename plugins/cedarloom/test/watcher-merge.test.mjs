@@ -480,14 +480,27 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
     writeFileSync(headFile, `${head}\n`);
     assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, run: runId, gate: `owner-${head}`, head, decision: 'approved' });
     const merged = gate([10], { ...held, labels, m });
-    assert.ok(merged.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith(`; the owner approved its gate at ${head} past merge grade high (merge risk lines high)`)), merged.lines.join('\n'));
+    // The run's issue counts in the grade, which this gh cannot read.
+    assert.ok(merged.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith(`; the owner approved its gate at ${head} past merge grade high (merge risk lines high; o/a#7 cannot be read)`)), merged.lines.join('\n'));
   } finally {
     writeFileSync(jobsFile, before);
     rmSync(runDir(runId), { recursive: true, force: true });
   }
 });
 
-test('watcher merge: flow run closed event: a flow run\'s merged pull request that no job holds gets one closed event in tasks.jsonl', () => {
+test('watcher merge: flow run merge grade: a pull request a critical flow run holds grades high whatever its body\'s merge risk lines say', () => {
+  holdsMain();
+  const runId = 'flow-grade-10';
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'critical', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
+  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: tip('feat/7-x') });
+  try {
+    const { lines } = gate([10], { files: A_TXT, grade: { body: risk(...LOW) } });
+    // Its issue counts too, which this gh cannot read.
+    assert.ok(lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (o/a#7 cannot be read; its build ran as critical work)'), lines.join('\n'));
+  } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
+});
+
+test('watcher merge: flow run closed event:a flow run\'s merged pull request that no job holds gets one closed event in tasks.jsonl', () => {
   holdsMain();
   const runId = 'flow-pr-21', tasksFile = join(dir, 'tasks.jsonl');
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 21, pr: null, branch: 'feat/21-x', taskKeys: ['o/a#21'] });

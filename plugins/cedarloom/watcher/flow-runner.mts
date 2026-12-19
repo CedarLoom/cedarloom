@@ -56,6 +56,14 @@ const ISSUE_BODY = 'issue-body';
 // The kind of the title and body the watcher fills from the fields a build or fix step's worker writes (PR_FIELDS, pullRequestText),
 // which the run's pull request opens with or takes at its next push.
 const PR_TEXT = 'pull-request';
+// The kind of the record that the run's pull request carries a PR_TEXT: it holds that artifact's ID.
+const PR_POSTED = 'pull-request-posted';
+// The most bytes of the fields file text.mts fills a template from, whose check takes time by the square of its sentences, and the most
+// characters of the body it fills, below the 65536 GitHub takes, as the closing line and the agent marker come on top.
+const FIELDS_MAX = 64 * 1024;
+const BODY_MAX = 60_000;
+// The longest text.mts runs on a step's end, which blocks the poll.
+const TEXT_MS = 60_000;
 const TEXT = join(PLUGIN, 'skills', 'workflow', 'scripts', 'text.mts');
 // The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
 // of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it compares with, which the
@@ -97,10 +105,10 @@ const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' ||
 // push checks what the run changed since it, an agent step that writes, after which the run's changes may escalate it (changesOf), or a
 // review step, whose standing reads the head from it (reviewStanding).
 // The run then records the base's tree at its start.
-// Whether step writes the text of the run's pull request (PR_FIELDS): a build or fix agent step that may write, of a run whose plan reads
-// a pull request, which opens it.
-const authors = (state: RunState, step: FlowStep) => step.kind === 'agent' && step.writeAccess === 'workspace' && (step.role === 'build' || step.role === 'fix') && runPlan(state).steps.some(readsPr);
 const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : readsPr(s) || ((s.kind === 'agent' || s.kind === 'merge') && (s.writeAccess === 'workspace' || REVIEWS.has(s.role ?? ''))) || (s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base')));
+// Whether step, running in tree, writes the text of the run's pull request (PR_FIELDS): a build or fix agent step that may write, in the
+// run's worktree, whose head the pull request carries, of a run whose plan reads a pull request, which opens it.
+const authors = (state: RunState, step: FlowStep, tree: string) => step.kind === 'agent' && step.writeAccess === 'workspace' && (step.role === 'build' || step.role === 'fix') && tree === flowWorktree(state.runId) && runPlan(state).steps.some(readsPr);
 const runSandbox = (state: RunState) => runStart(state).sandbox;
 const run = promisify(execFile);
 
@@ -547,8 +555,8 @@ function linksOf(git: (...args: string[]) => string, base: string): [string, () 
 // Puts the worktree's head on the run's pull request, recorded as pr.pushed: pushes it to the run's branch with a lease on the head the
 // run last pushed there, else on the head it continued (runStart) or none, then opens the pull request where the run has none, or takes
 // the one it opened before its record: with the title and body its build step's worker gave (pullRequestText), else titled as the head's
-// commit, and with the issue's closing line where the body lacks it. A pull request the run opened takes a text recorded since its last
-// push. The push carries the watcher's own credential, which may change what a worker's token cannot, as
+// commit, and with the issue's closing line where the body lacks it (postText). The run's pull request takes a text it does not carry
+// yet as its body, also where the head did not move. The push carries the watcher's own credential, which may change what a worker's token cannot, as
 // workflows: a change that defines the checks, or a path no command can quote, fails the step, as mergeHold gives such a change to the
 // owner. So does a worktree at the commit the run started at (the head it continues, else its base), a branch that holds a head the run did not push, or an open pull request of
 // the branch that the watcher did not open into the run's base branch; a failed read, push or open throws Unread. Under a sandbox the push
@@ -560,29 +568,22 @@ function pushPullRequest(runId: string, state: RunState) {
   const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
   const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
   const pushed = lastPush(runId)?.headSha ?? null;
-  if (pushed === head) return;
+  const provider = repositoryOf(repo);
+  if (pushed === head) {
+    if (state.pr !== null) postText(runId, state, state.pr);
+    return;
+  }
   if (head === (continued ?? base)) throw new Error('the run made no commit since it started, so it has no pull request');
   const { files, links } = changesOf(tree, state, head);
   const held = [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, files, links), ...unsafe(files)];
   if (held.length) throw new Error(`the run changed ${held.map((f) => escaped(f)).join(', ')}, which define the checks or no command can quote, and the watcher pushes no such change`);
-  const provider = repositoryOf(repo);
   const at = read(`branch ${branch}`, () => provider.branchHead(repo, branch));
   if (at !== head) {
     const leased = pushed ?? continued;
     if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
     try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
   }
-  // The run's newest pull request text, and whether it was recorded since the run's last push.
-  const events = readJournal(runId).events;
-  const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
-  const textAt = events.findLastIndex((e) => e.event === 'artifact.recorded' && e.kind === PR_TEXT);
-  const { title, body } = text ? JSON.parse(readArtifact(runId, text.id).toString('utf8')) as { title: string; body: string } : { title: git('log', '-1', '--format=%s', head).trim(), body: `Flow run ${runId} of ${state.template}.` };
-  const closing = provider.closingLine(repo, issue);
-  const full = agentPost(body.includes(closing) ? body : `${body.trimEnd()}\n\n${closing}`);
   let pr = state.pr;
-  if (pr !== null && textAt > events.findLastIndex((e) => e.event === 'pr.pushed')) {
-    try { provider.editPullRequestBody(repo, pr, full); } catch (e) { throw new Unread(`the text of pull request #${pr} not updated: ${message(e)}`); }
-  }
   if (pr === null) {
     const open = read(`the pull requests of ${branch}`, () => provider.pullRequests(repo, { state: 'open', head: branch })).filter((p) => p.headRefName === branch && !p.isCrossRepository);
     const login = read('the login', () => provider.login());
@@ -592,22 +593,56 @@ function pushPullRequest(runId: string, state: RunState) {
     }
     pr = open[0]?.number ?? null;
     if (pr === null) {
+      const { title, body, text } = textOf(runId, state, head);
       try {
-        const url = provider.createPullRequest(repo, branch, title, full).trim();
+        const url = provider.createPullRequest(repo, branch, title, body).trim();
         const made = provider.parseWebUrl(url);
         if (made?.kind !== 'pullRequest') throw new Error(`its link names none: ${url}`);
         pr = made.number;
       } catch (e) { throw new Unread(`pull request of ${branch} not opened: ${message(e)}`); }
+      if (text) posted(runId, text);
+      appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
+      return;
     }
   }
+  postText(runId, state, pr);
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
+}
+// The title and body of the run's pull request: its newest text (PR_TEXT), else the head's commit subject and a line that names the run,
+// with the issue's closing line where no line of the body outside code and HTML comments is that line, as the forge reads none there;
+// text: the PR_TEXT artifact's ID, if any. The artifact is the watcher's own record: one that cannot be read fails the step.
+function textOf(runId: string, state: RunState, head: string): { title: string; body: string; text: string | null } {
+  const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
+  const { title, body } = text ? JSON.parse(readArtifact(runId, text.id).toString('utf8')) as { title: string; body: string } : { title: hookFreeGit(flowWorktree(runId))('log', '-1', '--format=%s', head).trim(), body: `Flow run ${runId} of ${state.template}.` };
+  const closing = repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', state.issue ?? 0);
+  const read = body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|<!--[\s\S]*?(?:-->|$)/g, '\n').split('\n');
+  return { title, body: agentPost(read.some((l) => l.trimEnd() === closing) ? body : `${body.trimEnd()}\n\n${closing}`), text: text?.id ?? null };
+}
+// Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED).
+function posted(runId: string, id: string) {
+  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
+  try {
+    writeFileSync(join(tmp, 'posted'), id);
+    recordArtifact(runId, { sourcePath: join(tmp, 'posted'), name: `pull-request-posted-${id}`, kind: PR_POSTED });
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+// Puts the run's newest text on its pull request pr as its body where the run has not posted it yet (PR_POSTED): a fix step's worker
+// may have changed it. A failed edit throws Unread, and the next poll tries again.
+function postText(runId: string, state: RunState, pr: number) {
+  const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
+  const last = state.artifacts.findLast((a) => a.kind === PR_POSTED);
+  if (!text || (last && readArtifact(runId, last.id).toString('utf8') === text.id)) return;
+  const { body } = textOf(runId, state, lastPush(runId)?.headSha ?? '');
+  try { repositoryOf(state.repo ?? '').editPullRequestBody(state.repo ?? '', pr, body); } catch (e) { throw new Unread(`the text of pull request #${pr} not updated: ${message(e)}`); }
+  posted(runId, text.id);
 }
 
 // A checks, review or merged gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
 // at the head the run last pushed into its base branch. A checks gate reads that head's checks as the watcher judges a pull request's
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
 // passed; where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
-// rejected once the poll handed the pull request to the owner (cl:needs-human); a head that lacks a required check, or reports none, 10
+// rejected once the poll handed the pull request to the owner (cl:needs-human), which at ownerAsk bypass leaves it open past its
+// follow-ups, the gate waiting with it; a head that lacks a required check, or reports none, 10
 // minutes after its push fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
 // decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged at the
@@ -957,9 +992,9 @@ export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pic
   if (!stepRuns(job)) return false;
   const state = reduceRun(job.flow.run, readJournal(job.flow.run).events);
   const step = agentStepsOf(state).find((p) => samePlace(job, p));
-  if (!step) return false;
+  if (!step || !unbuilt(state, step.tree)) return false;
   const judged = transitionOf(state, step, s);
-  return !judged.broken && judged.transition !== 'fail' && unbuilt(state, step.tree);
+  return !judged.broken && judged.transition !== 'fail';
 }
 
 // The candidates a step runs on: a fanOut target's agent, model and effort; an agent or merge step's own, else those of its modelRole,
@@ -1011,7 +1046,7 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: str
       : step.kind === 'merge' && step.strategy === 'pick' ? "- Commit nothing and move no branch: the watcher moves the worktree to the commit you pick."
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
     ...(handsOn ? [`- Build alone: skip the skill's review, fix and pull request steps, which the run's later steps take. Last, run the project's changed-files check as the skill's pull request step does, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what fails; a gate that still fails ends the step with that reason.`] : []),
-    ...(authors(state, step) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, update'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled as the skill's pull request step fills them, with the issue's closing line, each Done when item of the issue met or not met with its evidence, and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null ? '' : ' --issue <issue body file>'}\` checks them. The watcher fills the template from them in its own clone; fields it refuses fail the step.`] : []),
+    ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, update'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled as the skill's pull request step fills them, with ${state.repo !== null && state.issue !== null ? `\`${repositoryOf(state.repo).closingLine(state.repo, state.issue)}\` as a line of its own` : "the issue's closing line"}, each Done when item of the issue met or not met with its evidence, and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null ? '' : ' --issue <issue body file>'}\` checks them. The watcher fills the template from them in its own clone; fields it refuses fail the step.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
     ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, or a reason and no summary when you could not do the step, which fails it.`,
@@ -1088,10 +1123,11 @@ type StartState = { worktree: WorktreeSnapshot | null; git: string | null; verdi
 const startName = (step: string, place: Place, occurrence: number) => `start-${placeName(step, place)}-${occurrence}.json`;
 
 // Fills the text of the run's pull request from the fields step's worker wrote (PR_FIELDS), copied as an artifact, which reads no link,
-// FIFO or file past 5 MiB: the workflow skill's text.mts fills the repository's pull request template in the watcher's clone, which no
-// worker of the run writes, and checks it with the run's issue body, its Done when items. A text other than the run's last is recorded
-// (PR_TEXT). A build step whose worker wrote none, or fields that do not parse or that the template check refuses, give why it fails; a
-// fix step's worker that left the last one gives nothing.
+// FIFO or file past 5 MiB, then removed, so a later step's worker writes its own: the workflow skill's text.mts fills the repository's
+// pull request template in the watcher's clone, which no worker of the run writes, and checks it with the run's issue body, its Done when
+// items. A text other than the run's last is recorded (PR_TEXT). A build step whose worker wrote none, or fields past FIELDS_MAX, that do
+// not parse, that the template check refuses or that fill a body past BODY_MAX, give why it fails; a fix step's worker that wrote none
+// leaves the last text.
 function pullRequestText(state: RunState, step: FlowStep, place: Place, occurrence: number, tree: string): string | null {
   const folder = lstatSync(join(tree, '.cedarloom'), { throwIfNoEntry: false });
   const file = folder?.isDirectory() ? lstatSync(join(tree, PR_FIELDS), { throwIfNoEntry: false }) : undefined;
@@ -1102,9 +1138,12 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
   let fields: unknown, title: unknown;
   try {
     const { event } = recordArtifact(state.runId, { sourcePath: join(tree, PR_FIELDS), name: `pull-request-fields-${name}.json`, kind: 'pull-request-fields', step: step.id });
-    ({ title, fields } = JSON.parse(readArtifact(state.runId, event.id).toString('utf8')) as { title?: unknown; fields?: unknown });
+    const bytes = readArtifact(state.runId, event.id);
+    rmSync(join(tree, PR_FIELDS));
+    if (bytes.length > FIELDS_MAX) return `its ${PR_FIELDS} holds more than ${FIELDS_MAX} bytes`;
+    ({ title, fields } = JSON.parse(bytes.toString('utf8')) as { title?: unknown; fields?: unknown });
   } catch (e) { return `its ${PR_FIELDS} was not read: ${message(e)}`; }
-  if (typeof title !== 'string' || !/^[^\r\n]{1,256}$/.test(title.trim())) return `its ${PR_FIELDS} names no title of one line up to 256 characters`;
+  if (typeof title !== 'string' || !/^[^\p{Cc}]{1,256}$/u.test(title.trim())) return `its ${PR_FIELDS} names no title of one line up to 256 characters without control characters`;
   if (typeof fields !== 'object' || fields === null || Array.isArray(fields) || Object.values(fields).some((v) => typeof v !== 'string')) return `its ${PR_FIELDS} has no fields object of texts`;
   const issue = state.artifacts.find((a) => a.kind === ISSUE_BODY);
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
@@ -1112,12 +1151,14 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
     writeFileSync(join(tmp, 'fields.json'), JSON.stringify(fields));
     if (issue) writeFileSync(join(tmp, 'issue.md'), readArtifact(state.runId, issue.id));
     try {
-      execFileSync(process.execPath, [TEXT, 'pr', join(tmp, 'fields.json'), join(tmp, 'body.md'), ...(issue ? ['--issue', join(tmp, 'issue.md')] : [])], { cwd: clone, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
+      execFileSync(process.execPath, [TEXT, 'pr', join(tmp, 'fields.json'), join(tmp, 'body.md'), ...(issue ? ['--issue', join(tmp, 'issue.md')] : [])], { cwd: clone, env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: TEXT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
     } catch (e) {
       const said = String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').filter(Boolean).slice(0, 5).join('; ');
       return `its pull request fields fail the template check: ${said || message(e)}`;
     }
-    const text = JSON.stringify({ title: title.trim(), body: readFileSync(join(tmp, 'body.md'), 'utf8') });
+    const body = readFileSync(join(tmp, 'body.md'), 'utf8');
+    if (body.length > BODY_MAX) return `its pull request fields fill a body of more than ${BODY_MAX} characters`;
+    const text = JSON.stringify({ title: title.trim(), body });
     const last = state.artifacts.findLast((a) => a.kind === PR_TEXT);
     if (last && readArtifact(state.runId, last.id).toString('utf8') === text) return null;
     writeFileSync(join(tmp, 'text.json'), text);
@@ -1294,7 +1335,8 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
   }
   const r = s.result;
   if (s.status !== 'done' || !r || r.question || r.reason || r.rerun) return fail(r?.reason || (r?.question ? `its worker asked: ${r.question.text}` : s.reason) || `its worker ended ${s.status}${r ? '' : ' without a result'}`);
-  if (authors(state, step) && tree === flowWorktree(state.runId)) {
+  // A worker that reports its issue done in a run that built nothing writes no pull request text: no pull request opens.
+  if (authors(state, step, tree) && !(typeof r.done === 'string' && unbuilt(state, tree))) {
     const why = pullRequestText(state, step, place, occurrence, tree);
     if (why) return fail(why);
   }
