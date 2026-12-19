@@ -96,6 +96,7 @@
         "type": "string",
         "enum": [
           "user",
+          "owner",
           "local",
           "project"
         ]

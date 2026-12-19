@@ -73,10 +73,11 @@ const read: SettingsRead = {
       sensitivePaths: ['infra'],
       models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     },
+    owner: { daysKept: 21 },
     local: { mode: 'away' },
     project: { merge: true },
   },
-  hidden: { user: ['notify.ntfy'], local: [], project: [] },
+  hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'user' },
   repo: 'acme/app',
 };

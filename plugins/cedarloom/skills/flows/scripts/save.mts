@@ -1,5 +1,5 @@
 // Usage: node save.mts <file|-> --expect <planHash|none> [--scope user|project]
-//        node save.mts --select <file|-> [--scope user|local|project]
+//        node save.mts --select <file|-> [--scope user|owner|local|project]
 // Saves a flow template, the file (or stdin for -), with `cedarloom flow save` only while the saved one still has the planHash the
 // approved `cedarloom flow preview` read (--expect, its previousPlanHash, none for a new flow), so a flow changed since is not
 // overwritten. With --select the file
@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { help } from '../../../core/help.mts';
 
-const USAGE = 'usage: node save.mts <file|-> --expect <planHash|none> [--scope user|project] | node save.mts --select <file|-> [--scope user|local|project]';
+const USAGE = 'usage: node save.mts <file|-> --expect <planHash|none> [--scope user|project] | node save.mts --select <file|-> [--scope user|owner|local|project]';
 
 type Result = { status: number; stdout: string; stderr: string };
 function cedarloom(args: string[], input?: string): Result {

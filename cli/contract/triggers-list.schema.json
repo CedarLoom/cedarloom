@@ -24,6 +24,7 @@
             "enum": [
               "default",
               "user",
+              "owner",
               "local",
               "project"
             ]

@@ -1547,7 +1547,7 @@
                 "set": {
                   "type": "object",
                   "properties": {
-                    "scope": { "type": "string", "enum": ["user", "local", "project"] },
+                    "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
                     "key": { "type": "string", "minLength": 1 },
                     "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
                   },
@@ -1593,7 +1593,7 @@
                   }
                 },
                 "command": { "type": ["string", "null"] },
-                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
               },
               "required": ["role", "reviewer", "candidates", "command", "layer"],
               "additionalProperties": false
@@ -1618,7 +1618,7 @@
         "properties": {
           "role": { "type": "string", "enum": ["build", "light", "review", "judge", "improve", "analyze"] },
           "reviewer": { "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 20 }, { "type": "null" }] },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "candidates": {
             "minItems": 1,
             "maxItems": 20,
@@ -5627,7 +5627,7 @@
               "properties": {
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
-                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
@@ -5638,7 +5638,7 @@
                       "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
                     },
                     "required": ["key", "on", "default", "layer"],
                     "additionalProperties": false
@@ -5661,26 +5661,28 @@
             "type": "object",
             "properties": {
               "user": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+              "owner": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
               "local": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
               "project": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
             },
-            "required": ["user", "local", "project"],
+            "required": ["user", "owner", "local", "project"],
             "additionalProperties": false
           },
           "hidden": {
             "type": "object",
             "properties": {
               "user": { "type": "array", "items": { "type": "string" } },
+              "owner": { "type": "array", "items": { "type": "string" } },
               "local": { "type": "array", "items": { "type": "string" } },
               "project": { "type": "array", "items": { "type": "string" } }
             },
-            "required": ["user", "local", "project"],
+            "required": ["user", "owner", "local", "project"],
             "additionalProperties": false
           },
           "sources": {
             "type": "object",
             "propertyNames": { "type": "string" },
-            "additionalProperties": { "type": "string", "enum": ["default", "user", "local", "project"] }
+            "additionalProperties": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
           },
           "repo": { "type": ["string", "null"] }
         },
@@ -5701,7 +5703,7 @@
               "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
             }
           },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
         },
         "required": ["path", "scope", "value"],
@@ -5712,7 +5714,7 @@
         "properties": {
           "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
           "part": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "on": { "type": "boolean" }
         },
         "required": ["feature", "scope", "on"],
@@ -5731,7 +5733,7 @@
               "properties": {
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
-                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
@@ -5742,7 +5744,7 @@
                       "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
                     },
                     "required": ["key", "on", "default", "layer"],
                     "additionalProperties": false
@@ -7428,7 +7430,7 @@
               "type": "object",
               "properties": {
                 "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
                 "supported": { "type": "boolean" },
@@ -7623,7 +7625,7 @@
         "type": "object",
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "enabled": { "type": "boolean", "const": true },
           "effective": { "type": "boolean" }
         },
@@ -7633,7 +7635,7 @@
         "type": "object",
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "enabled": { "type": "boolean", "const": false },
           "effective": { "type": "boolean" }
         },
@@ -7687,14 +7689,14 @@
         "type": "object",
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "removed": { "type": "boolean", "const": true }
         },
         "required": ["name", "scope", "removed"]
       },
       "TriggerToggleBodyInput": {
         "type": "object",
-        "properties": { "scope": { "type": "string", "enum": ["user", "local", "project"] } },
+        "properties": { "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] } },
         "required": ["scope"],
         "additionalProperties": false
       },
@@ -7738,7 +7740,7 @@
                 "required": ["runs", "minutes"],
                 "additionalProperties": false
               },
-              "scope": { "type": "string", "enum": ["user", "local"] }
+              "scope": { "type": "string", "enum": ["user", "owner", "local"] }
             },
             "required": ["enabled", "trigger", "flow", "scope"],
             "additionalProperties": false
@@ -7746,7 +7748,7 @@
           {
             "type": "object",
             "properties": {
-              "scope": { "type": "string", "enum": ["user", "local"] },
+              "scope": { "type": "string", "enum": ["user", "owner", "local"] },
               "enabled": { "type": "boolean" },
               "activeHours": {
                 "type": "string",
@@ -7902,7 +7904,7 @@
                 "point": { "type": "string" },
                 "extension": { "type": "string" },
                 "check": { "type": "string" },
-                "layer": { "type": "string", "enum": ["user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["user", "owner", "local", "project"] },
                 "attached": { "type": "boolean" },
                 "why": { "type": ["string", "null"] }
               },
@@ -8215,7 +8217,10 @@
                 "propertyNames": { "type": "string" },
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
               },
-              "x-scopes": { "type": "array", "items": { "type": "string", "enum": ["user", "local", "project"] } },
+              "x-scopes": {
+                "type": "array",
+                "items": { "type": "string", "enum": ["user", "owner", "local", "project"] }
+              },
               "x-effect": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
               "x-project": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
               "x-on-only": { "type": "boolean" },
@@ -9787,7 +9792,7 @@
                 "set": {
                   "type": "object",
                   "properties": {
-                    "scope": { "type": "string", "enum": ["user", "local", "project"] },
+                    "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
                     "key": { "type": "string", "minLength": 1 },
                     "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
                   },
@@ -9836,7 +9841,7 @@
                   }
                 },
                 "command": { "type": ["string", "null"] },
-                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
               },
               "required": ["role", "reviewer", "candidates", "command", "layer"],
               "additionalProperties": false
@@ -9861,7 +9866,7 @@
         "properties": {
           "role": { "type": "string", "enum": ["build", "light", "review", "judge", "improve", "analyze"] },
           "reviewer": { "anyOf": [{ "type": "integer", "minimum": 0, "maximum": 20 }, { "type": "null" }] },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "candidates": {
             "minItems": 1,
             "maxItems": 20,
@@ -13985,7 +13990,7 @@
               "properties": {
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
-                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
@@ -13996,7 +14001,7 @@
                       "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
                     },
                     "required": ["key", "on", "default", "layer"],
                     "additionalProperties": false
@@ -14023,6 +14028,11 @@
                 "propertyNames": { "type": "string" },
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
               },
+              "owner": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+              },
               "local": {
                 "type": "object",
                 "propertyNames": { "type": "string" },
@@ -14034,23 +14044,24 @@
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
               }
             },
-            "required": ["user", "local", "project"],
+            "required": ["user", "owner", "local", "project"],
             "additionalProperties": false
           },
           "hidden": {
             "type": "object",
             "properties": {
               "user": { "type": "array", "items": { "type": "string" } },
+              "owner": { "type": "array", "items": { "type": "string" } },
               "local": { "type": "array", "items": { "type": "string" } },
               "project": { "type": "array", "items": { "type": "string" } }
             },
-            "required": ["user", "local", "project"],
+            "required": ["user", "owner", "local", "project"],
             "additionalProperties": false
           },
           "sources": {
             "type": "object",
             "propertyNames": { "type": "string" },
-            "additionalProperties": { "type": "string", "enum": ["default", "user", "local", "project"] }
+            "additionalProperties": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
           },
           "repo": { "type": ["string", "null"] }
         },
@@ -14071,7 +14082,7 @@
               "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$"
             }
           },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "value": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
         },
         "required": ["path", "scope", "value"],
@@ -14082,7 +14093,7 @@
         "properties": {
           "feature": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" },
           "part": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "on": { "type": "boolean" }
         },
         "required": ["feature", "scope", "on"],
@@ -14101,7 +14112,7 @@
               "properties": {
                 "on": { "type": "boolean" },
                 "default": { "type": "boolean" },
-                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "model": { "type": "boolean" },
                 "effects": { "type": "array", "items": { "type": "string", "enum": ["security", "merging"] } },
                 "parts": {
@@ -14112,7 +14123,7 @@
                       "key": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}\\.[a-z][A-Za-z]{0,31}$" },
                       "on": { "type": "boolean" },
                       "default": { "type": "boolean" },
-                      "layer": { "type": "string", "enum": ["default", "user", "local", "project"] }
+                      "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
                     },
                     "required": ["key", "on", "default", "layer"],
                     "additionalProperties": false
@@ -15845,7 +15856,7 @@
               "type": "object",
               "properties": {
                 "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-                "layer": { "type": "string", "enum": ["default", "user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] },
                 "builtin": { "type": "boolean" },
                 "enabled": { "type": "boolean" },
                 "supported": { "type": "boolean" },
@@ -16049,7 +16060,7 @@
         "type": "object",
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "enabled": { "type": "boolean", "const": true },
           "effective": { "type": "boolean" }
         },
@@ -16060,7 +16071,7 @@
         "type": "object",
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "enabled": { "type": "boolean", "const": false },
           "effective": { "type": "boolean" }
         },
@@ -16117,7 +16128,7 @@
         "type": "object",
         "properties": {
           "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
-          "scope": { "type": "string", "enum": ["user", "local", "project"] },
+          "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] },
           "removed": { "type": "boolean", "const": true }
         },
         "required": ["name", "scope", "removed"],
@@ -16125,7 +16136,7 @@
       },
       "TriggerToggleBody": {
         "type": "object",
-        "properties": { "scope": { "type": "string", "enum": ["user", "local", "project"] } },
+        "properties": { "scope": { "type": "string", "enum": ["user", "owner", "local", "project"] } },
         "required": ["scope"],
         "additionalProperties": false
       },
@@ -16169,7 +16180,7 @@
                 "required": ["runs", "minutes"],
                 "additionalProperties": false
               },
-              "scope": { "type": "string", "enum": ["user", "local"] }
+              "scope": { "type": "string", "enum": ["user", "owner", "local"] }
             },
             "required": ["enabled", "trigger", "flow", "scope"],
             "additionalProperties": false
@@ -16177,7 +16188,7 @@
           {
             "type": "object",
             "properties": {
-              "scope": { "type": "string", "enum": ["user", "local"] },
+              "scope": { "type": "string", "enum": ["user", "owner", "local"] },
               "enabled": { "type": "boolean" },
               "activeHours": {
                 "type": "string",
@@ -16339,7 +16350,7 @@
                 "point": { "type": "string" },
                 "extension": { "type": "string" },
                 "check": { "type": "string" },
-                "layer": { "type": "string", "enum": ["user", "local", "project"] },
+                "layer": { "type": "string", "enum": ["user", "owner", "local", "project"] },
                 "attached": { "type": "boolean" },
                 "why": { "type": ["string", "null"] }
               },

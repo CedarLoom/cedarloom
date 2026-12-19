@@ -357,7 +357,7 @@ const CompactScopePick = ({
 
 // The first scope that holds `field`, else user.
 const scopeOf = (read: SettingsRead, field: string | undefined): ConfigScope =>
-  (['user', 'local', 'project'] as const).find((scope) =>
+  (['user', 'owner', 'local', 'project'] as const).find((scope) =>
     settingFields(read, scope).some(({ path }) => path.join('.') === field),
   ) ?? 'user';
 
