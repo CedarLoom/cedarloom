@@ -60,7 +60,7 @@ savePrefix: ""
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   - '@cedarloom/brand@1.0.0'
-  - '@cedarloom/skills@0.6.1'
+  - '@cedarloom/skills@0.7.0'
 # One YAML document in pnpm-lock.yaml: with the packageManager pin enforced, pnpm writes a second one first, and GitHub's
 # dependency graph then finds no dependency in the file (no Dependabot alerts). CI installs the pinned version itself.
 pmOnFail: ignore
