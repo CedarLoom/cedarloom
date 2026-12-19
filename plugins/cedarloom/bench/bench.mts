@@ -70,10 +70,11 @@ type Tokens = { input_tokens: number; output_tokens: number; cache_creation_inpu
 // result, no result, its usage limit or its exit), which stops the suite. account: the hash of the signed-in Claude account, as the
 // usage scan names it; null when unread and on another agent. plugin.version is null on another agent too.
 // findings: the valid findings left in its final diff (findingsLeft), null where the review did not run; a line before it has none.
+// contaminated: its worker's tool calls reached a forge or named its task's issue (readsAnswer); bench report leaves it out and counts it.
 // trial: the folder of its retained diff and transcript (bench.retainTrials), under the suite's folder in bench-trials. scored: per
 // scorer, the key of the checks or the review that graded it (scoreKey); bench rescore grades again where the key differs.
 // risk: its task's risk class (riskOf); a line before it has none and counts as routine.
-export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; claudeCode: string | null; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; trial?: string; scored?: Partial<Record<Scorer, string>> };
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; claudeCode: string | null; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk; contaminated?: true; trial?: string; scored?: Partial<Record<Scorer, string>> };
 
 // A run's tokens past this cap (input, output and cache writes) stop it unsolved.
 const TOKEN_CAP = 2_000_000;
@@ -97,6 +98,25 @@ const REVIEW_ASK = 'You review the final diff of a coding task against the task.
 const JUDGE_ASK = 'You check the review findings of a diff against its task. Keep a finding only where the diff shows the defect is real. Answer with one line of JSON and nothing else: {"confirmed": [<the numbers of the real findings>]}.';
 const DIFF_MAX = 200_000;
 const NO_RECHECK = 'Skip the recheck of the workflow\'s fix step: after a fix round, no reviewer reviews the fix diff.';
+// The variables that carry a forge credential: a worker of the bench gets none.
+const FORGE_VARS = /^(?:GH|GITHUB|GITLAB|GLAB|GITEA|TEA|FORGEJO|CODEBERG|BITBUCKET|AZURE_DEVOPS)_/;
+// The entries of the user's config folder a run's config folder does not link: CedarLoom's config, which the run replaces, and each
+// forge CLI's login.
+const UNLINKED = new Set(['cedarloom', 'gh', 'glab-cli', 'tea', 'forgejo-cli']);
+// A run's git reads no global or system config, so no credential helper of yours (a keychain's, gh's) answers a worker; the clone
+// holds the commit identity.
+const NO_GIT_CREDENTIALS = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
+// Whether calls, the commands and URLs of a run's tool calls (toolText), reach a forge (a forge CLI, a forge host) or name task's issue,
+// owner/repo#n or its issues/n or pull/n path: the merged answer to the task is there. A forge CLI counts at the start of a line or
+// after ; & | ( or a backtick, so a commit message that names gh does not. shortcut: sudo, env and the like before the CLI are not read,
+// the missing login makes such a call fail; add them if a run shows one. A task titled otherwise names no issue.
+export const readsAnswer = (calls: string, task: string): boolean => {
+  const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(task) ?? [];
+  return /(?:^|[;&|(`])\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || /(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com/i.test(calls)
+    || (repo !== undefined && new RegExp(`${repo.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}#${n}(?!\\d)|/(?:issues|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
+};
+// The text a tool call of a Claude Code worker puts out of the run: a Bash command, a fetched URL or a search.
+const toolText = (name: unknown, input: unknown): string => (isObject(input) ? [name === 'Bash' ? input['command'] : name === 'WebFetch' ? input['url'] : name === 'WebSearch' ? input['query'] : undefined].filter((v) => typeof v === 'string').join('') : '');
 // The scorers bench rescore grades again: the task's checks (solved, checks) and the review of the final diff (findings).
 export const SCORERS = ['checks', 'findings'] as const;
 export type Scorer = (typeof SCORERS)[number];
@@ -289,9 +309,10 @@ const SIGN_TASKS = 6;
 // and solve rate, the mean over tasks of each task's solved share, with its standard error clustered by task (each task's share one
 // value) and 95% interval. Per two configurations, on the tasks both ran: the paired difference, the mean of the per-task differences
 // of the shares, with its error and interval; separable when the interval holds no 0. With the same difference on each task the
-// interval has no width, so it is separable only from SIGN_TASKS tasks on.
+// interval has no width, so it is separable only from SIGN_TASKS tasks on. A contaminated run is left out of all of it and counted.
 export function report(all: Run[], suite?: string, since?: string) {
-  const runs = all.filter((r) => r.error === null && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
+  const taken = all.filter((r) => r.error === null && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
+  const runs = taken.filter((r) => r.contaminated !== true);
   const byConfiguration = new Map<string, Map<string, { solved: number; k: number }>>();
   // Per configuration: its tokens, and its valid findings over the runs whose diff was reviewed.
   const sums = new Map<string, { tokens: number; findings: number; reviewed: number }>();
@@ -321,7 +342,7 @@ export function report(all: Run[], suite?: string, since?: string) {
     const separable = low !== null && high !== null && (low > 0 || high < 0) && (!flat || both.length >= SIGN_TASKS);
     return [{ a, b, tasks: both.length, difference: mean, se, low, high, separable }];
   }));
-  return { rates, differences };
+  return { rates, differences, contaminated: taken.length - runs.length };
 }
 
 // The report of each risk class that has runs, a line before the tags counting as routine.
@@ -336,6 +357,7 @@ export function reportByRisk(all: Run[], suite?: string, since?: string) {
 function reportLines(classes: ReturnType<typeof reportByRisk>): string[] {
   const rates = classes.flatMap((c) => c.rates.map((r) => ({ ...r, risk: c.risk })));
   const differences = classes.flatMap((c) => c.differences.map((d) => ({ ...d, risk: c.risk })));
+  const contaminated = classes.reduce((n, c) => n + c.contaminated, 0);
   const n = (x: number | null) => (x === null ? '-' : x.toFixed(3));
   const interval = (low: number | null, high: number | null) => (low === null ? '- (fewer than 2 tasks)' : `${n(low)} to ${n(high)}`);
   const rows = [['RISK', 'CONFIGURATION', 'TASKS', 'SOLVED', 'SOLVE RATE', 'SE', '95% INTERVAL', 'TOKENS/SOLVED', 'FINDINGS/RUN'], ...rates.map((r) => [r.risk, r.configuration, String(r.tasks), `${r.solved}/${r.runs}`, n(r.rate), n(r.se), interval(r.low, r.high), r.tokensPerSolved === null ? '-' : `${r.tokensPerSolved}t`, r.findingsPerRun === null ? '-' : r.findingsPerRun.toFixed(2)])];
@@ -343,6 +365,7 @@ function reportLines(classes: ReturnType<typeof reportByRisk>): string[] {
   return [
     ...rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()),
     ...differences.map((d) => `${d.risk}: ${d.a} - ${d.b} on ${d.tasks} tasks: ${n(d.difference)}, SE ${n(d.se)}, 95% interval ${interval(d.low, d.high)}${d.separable ? '' : ', not separable'}`),
+    ...(contaminated ? [`${contaminated} contaminated run${contaminated === 1 ? '' : 's'} left out: the worker reached a forge or named its task's issue`] : []),
   ];
 }
 
@@ -411,7 +434,7 @@ export function benchLines(env: Env): Run[] {
 // A clone at sha of repo whose origin is a local bare repository holding only that commit's history: no GitHub remote, no later commit.
 function cloneAt(repo: string, sha: string, dir: string): string {
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
-  git(join(dir, 'origin.git'), 'fetch', '-q', repo, `${sha}:refs/heads/main`);
+  git(join(dir, 'origin.git'), 'fetch', '-q', '--no-write-fetch-head', repo, `${sha}:refs/heads/main`);
   git(dir, 'clone', '-q', 'origin.git', 'repo');
   const clone = join(dir, 'repo');
   git(clone, 'config', 'user.name', 'bench');
@@ -527,14 +550,14 @@ function loaderRefusal(plugin: string, { variant, review }: Configuration, user:
   return undefined;
 }
 
-// The run's config folder: a link to each entry of the user's config folder (git and gh among them), and cedarloom/cedarloom.json
+// The run's config folder: a link to each entry of the user's config folder but cedarloom and the forge CLIs' logins, and cedarloom/cedarloom.json
 // with the harness's user config.
 function configFolder(dir: string, env: Env, user: Doc): string {
   const folder = join(dir, 'config');
   mkdirSync(join(folder, 'cedarloom'), { recursive: true });
   let names: string[] = [];
   try { names = readdirSync(configHome(env)); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  for (const name of names.filter((n) => n !== 'cedarloom')) symlinkSync(join(configHome(env), name), join(folder, name));
+  for (const name of names.filter((n) => !UNLINKED.has(n))) symlinkSync(join(configHome(env), name), join(folder, name));
   writeFileSync(join(folder, 'cedarloom', 'cedarloom.json'), `${JSON.stringify(user, null, 2)}\n`);
   return folder;
 }
@@ -565,7 +588,7 @@ const usageOf = (u: Doc): Tokens => ({ input_tokens: Number(u['input_tokens']) |
 async function work(argv: string[], clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void, keep: boolean) {
   const child = spawn(program('claude'), argv, { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   const messages = new Map<string, Tokens>();
-  let session: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false, transcript = '';
+  let session: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false, calls = '', transcript = '';
   const tokens = (): Tokens => [...messages.values()].reduce((s, t) => ({ input_tokens: s.input_tokens + t.input_tokens, output_tokens: s.output_tokens + t.output_tokens, cache_creation_input_tokens: s.cache_creation_input_tokens + t.cache_creation_input_tokens, cache_read_input_tokens: s.cache_read_input_tokens + t.cache_read_input_tokens }), usageOf({}));
   const kill = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* it ended */ } };
   onStop(() => { stopped = true; kill(); });
@@ -579,12 +602,13 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
     if (event['type'] === 'system' && typeof event['session_id'] === 'string') session ??= event['session_id'];
     if (event['type'] === 'assistant' && typeof message['id'] === 'string' && isObject(message['usage'])) messages.set(message['id'], usageOf(message['usage']));
     if (event['type'] === 'result') result = event;
+    if (event['type'] === 'assistant' && Array.isArray(message['content'])) for (const b of message['content']) if (isObject(b) && b['type'] === 'tool_use') calls += `${toolText(b['name'], b['input'])}\n`;
     if (!capped && spent(tokens()) > cap) { capped = true; kill(); }
   }
   const end = await closed;
   clearTimeout(timer);
   const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(String(result['result'] ?? '').split('\n')[0] ?? '')}` : null;
-  return { tokens: tokens(), account: accountOf(env, session), capped, timedOut, error, transcript };
+  return { tokens: tokens(), account: accountOf(env, session), capped, timedOut, error, calls, transcript };
 }
 
 const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
@@ -639,7 +663,8 @@ async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: n
   const limited = agent(w.agent).limitOf(output, Date.now()) !== null;
   const error = stopped ? 'interrupted' : limited ? `${w.agent} hit its usage limit` : capped || timedOut ? null : end !== 'exit 0' ? `${agent(w.agent).program} ended: ${end}` : typeof read === 'string' ? `its tokens are unread: ${read}` : null;
   // The scan names no account of a Codex or Antigravity session.
-  return { tokens, account: null, capped, timedOut, error, transcript: output };
+  // shortcut: no tool calls of a Codex or Antigravity run are read, as their output format is not parsed here; add them when it is.
+  return { tokens, account: null, capped, timedOut, error, calls: '', transcript: output };
 }
 
 // A check run with /bin/sh in clone under its own process group, killed after CHECK_MS or when stop is called: its exit status, null when
@@ -849,11 +874,12 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
           mkdirSync(temp);
-          const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
+          const runEnv: Env = { ...Object.fromEntries(Object.entries(env).filter(([k]) => !FORGE_VARS.test(k))), ...NO_GIT_CREDENTIALS, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
           const begun = Date.now();
           let ran: Awaited<ReturnType<typeof work>>;
           if (w.agent === 'claude') {
-            writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? [] : [INLINE]), null, 2)}\n`);
+            mkdirSync(join(dir, 'memory'));
+            writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(clone, plugin === undefined ? [] : [INLINE]), autoMemoryDirectory: join(dir, 'memory') }, null, 2)}\n`);
             const pluginDirs = [...(plugin === undefined ? [] : [plugin]), ...h.plugins];
             const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...pluginDirs.flatMap((d) => ['--plugin-dir', d]), '--settings', join(dir, 'settings.json'), h.prompt];
             ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; }, config.bench.retainTrials > 0);
@@ -883,12 +909,12 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           }
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, risk: riskOf(task), ...(trial === undefined ? {} : { trial }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, risk: riskOf(task), ...(readsAnswer(ran.calls, task.title) ? { contaminated: true as const } : {}), ...(trial === undefined ? {} : { trial }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);
-          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
+          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
           if (run.error !== null) return { runs, stopped: `${task.title} ${labelOf(c)} run ${i}: ${run.error}`, refused };
         } catch (e) {
           return { runs, stopped: interrupted ? 'interrupted' : `${task.title} ${labelOf(c)} run ${i}: ${escaped((e as Error).message)}`, refused };

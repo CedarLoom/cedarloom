@@ -224,11 +224,13 @@ export function endFix(job: Job & { alerts: string[] }, s: Status): string {
   const { status } = s;
   if (prOf(job)) return `opened #${job.pr}`;
   const pushed = headOf(job) !== null;
-  const handled = readJson<Handled>(ALERTS, {});
   if (job.stopped && !pushed) {
     // A stopped retry keeps its issue for the next one.
-    for (const k of job.alerts) if (handled[k]?.job === job.job) { if (job.issue === undefined) delete handled[k]; else handled[k] = { retry: job.issue }; }
-    writeJson(ALERTS, handled);
+    edited(ALERTS, () => {
+      const handled = readJson<Handled>(ALERTS, {});
+      for (const k of job.alerts) if (handled[k]?.job === job.job) { if (job.issue === undefined) delete handled[k]; else handled[k] = { retry: job.issue }; }
+      writeJson(ALERTS, handled);
+    });
     return `no pull request, ${job.cancelled ? 'cancelled by cedarloom cancel' : 'stopped by cedarloom stop'}: its alerts get a new fix job`;
   }
   if (status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
@@ -236,8 +238,11 @@ export function endFix(job: Job & { alerts: string[] }, s: Status): string {
   const question = job.stopped ? null : s.result?.question ?? (status === 'needs-you' ? s.reason || null : null);
   const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null;
   const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', repositoryOf(job.repo), { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
-  for (const k of job.alerts) handled[k] = { job: job.job, issue };
-  writeJson(ALERTS, handled);
+  edited(ALERTS, () => {
+    const handled = readJson<Handled>(ALERTS, {});
+    for (const k of job.alerts) handled[k] = { job: job.job, issue };
+    writeJson(ALERTS, handled);
+  });
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.cancelled ? ', cancelled by cedarloom cancel' : job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
 }
 export const waitsOn = (job: Pick<Job, 'waited'>, cause: WaitCause) => job.waited?.some((w) => w.cause === cause && w.to === undefined) ?? false;
@@ -413,7 +418,7 @@ export function continueLimited(poll: Poll) {
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, sandbox: (job.sandbox ?? 'none') === 'none' ? 'none' : sandboxOf(job.sessionProvider, poll.cfg.sandbox), agent: c.agent, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
-      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'capped', 'hours', 'stalled'] as const) delete next[k];
+      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used', 'session', 'account', 'stage', 'outOfTime', 'capped', 'hours', 'stalled', 'roundGate'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (picked) next.account = picked.id;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
@@ -438,9 +443,12 @@ export function continueLimited(poll: Poll) {
       try {
         reserved(DIR, begun, out.job);
         if (job.alerts) {
-          const handled = readJson<Handled>(ALERTS, {});
-          for (const k of job.alerts) if (handled[k]?.job === job.job) handled[k] = { ...handled[k], job: out.job };
-          writeJson(ALERTS, handled);
+          const alerts = job.alerts;
+          edited(ALERTS, () => {
+            const handled = readJson<Handled>(ALERTS, {});
+            for (const k of alerts) if (handled[k]?.job === job.job) handled[k] = { ...handled[k], job: out.job };
+            writeJson(ALERTS, handled);
+          });
         }
       } catch (e) { note(poll, at, `worker ${out.job}: after its continue: ${message(e)}`, 'warn'); }
     } catch (e) {

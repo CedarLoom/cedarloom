@@ -66,6 +66,12 @@ export const USAGE = `usage: cedarloom <command>
                                    create split issues from draft files and optionally add blocked-by edges through the configured IssueProvider
   issue block <ref> <blocker> [--remove] [--json]
                                    add or remove a blocked-by dependency on an issue through the configured IssueProvider
+  claim <ref> --owner <name> [--json]
+                                   claim an issue for a worker outside the watcher: sets the session label and posts an owner comment;
+                                   run again it is the heartbeat, and the watcher releases a claim with none for sessionHours
+  claim release --owner <name> [--repo <repo>] [--json]
+                                   remove the session label from every open issue of the repository (default: this clone's) that
+                                   the owner claimed
   watch add <owner>                watch every repository of a user or organization on the host
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
@@ -322,6 +328,10 @@ export function parse(argv: string[]): Command {
   if (first === 'triggers') return triggersArgs(argv.slice(1));
   if (first === 'run') return runArgs(argv.slice(1));
   if (first === 'issue') return issueArgs(argv.slice(1));
+  if (first === 'claim') {
+    if (argv.length < 2) throw new Usage('claim <ref> --owner <name> [--json] | claim release --owner <name> [--repo <repo>] [--json]');
+    return { name: 'issue', args: argv };
+  }
   if (first === 'kaizen') return kaizenArgs(argv.slice(1));
   if (first === 'ready-check') return readyCheckArgs(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));

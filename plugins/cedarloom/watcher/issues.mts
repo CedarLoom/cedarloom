@@ -15,14 +15,15 @@ import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
+import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
 import { addLabel, ALERTS, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld } from './starts.mts';
-import { headOf, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
+import { headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
-import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, CANCELLED, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
+import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -281,7 +282,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const { template } = picked;
       const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
       let runId: string;
-      try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, { ended: flowEnded }); } catch (e) {
+      try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
         if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
         throw e;
       }
@@ -331,7 +332,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
       continue;
     }
     const branch = shapeBranch(n);
-    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: issueRisk(item.body), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, { ended: flowEnded });
+    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: issueRisk(item.body), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
     const run = reduceRun(runId, readJournal(runId).events);
     if (run.status === 'ended') { note(poll, at, `no shape run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);
@@ -355,6 +356,34 @@ export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>, repos: [s
     const slot = branchKey(r.repo, r.branch);
     poll.running.add(slot);
     poll.runFiles.set(slot, runFilesOf(r));
+  }
+}
+// Releases each claim of an open issue of repo (its own tracker) that outlived its worker (staleClaim): no job of jobs.json, flow run or take
+// holds it, and neither its label nor a `cedarloom claim` heartbeat is sessionHours old. The label goes first, so a failed call posts
+// nothing twice and the next poll tries again. Takes or flow runs unreadable this poll release nothing, and an issue whose label time is
+// unread is kept. An issue that fails is logged and the rest go on.
+// shortcut: the newest 100 claimed issues only; page through gh api once a repository keeps more.
+export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
+  // Only GitHub reports who a comment's author is, which a claim comment needs.
+  if (cfg.providers.issues !== 'github' || poll.takes.partial) return;
+  const flows = listRuns({ only: isFlowRun });
+  if (flows.unreadable.length) return;
+  const open = openFlowRuns(flows.runs);
+  const names = labelsOf(repo);
+  const tracker = trackerOf(repo);
+  const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && homeOf(j).toLowerCase() === repo.toLowerCase())
+    || open.some((r) => r.issue === n && issueHome(r).toLowerCase() === repo.toLowerCase())
+    || Object.hasOwn(poll.takes.claims, key(repo, n));
+  for (const { number: n } of tracker.list(repo, { state: 'open', label: names.session, limit: 100 })) {
+    if (tracked(n)) continue;
+    try {
+      const labelled = labelTimes(repo, n)('labeled', names.session);
+      const beat = labelled === null ? null : claimOf(tracker.comments(repo, n, false), labelled)?.at ?? null;
+      if (!staleClaim({ tracked: false, labelled, beat, hours: cfg.sessionHours, now: Date.now() })) continue;
+      dropLabel(repo, n, names.session);
+      tracker.comment(repo, n, staleComment(cfg.sessionHours, names.session, `${repo}#${n}`));
+      log(`${repo}#${n}: ${names.session} removed, no worker or flow run on it and no heartbeat for ${cfg.sessionHours} hours`);
+    } catch (e) { log(`${repo}#${n}: claim not released: ${message(e)}`, 'warn'); }
   }
 }
 // The issues of repo, a repository or an outside tracker, a build worker of jobs.json or an open flow run holds, also one whose claim was
@@ -514,6 +543,21 @@ export function flowEnded(state: RunState, again = false) {
 function leavePullRequest(state: RunState) {
   if (state.repo !== null && state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(state.repo, state.pr, labelsOf(state.repo).needsHuman);
 }
+// An alert fix's run, as one without an issue, is recorded unsettled before its end is (endFlowRun's ending), so a stop between the end
+// and its settlement (alertRunEnded, which drops the entry) leaves the settlement to a later poll; a failed record is logged, and the
+// end goes on.
+function flowEnding(state: RunState) {
+  if (state.repo === null || state.issue !== null) return;
+  try { unsettled(state.runId, false); } catch (e) { log(`${state.repo} flow run ${state.runId}: its end not recorded as unsettled first: ${message(e)}`, 'warn'); }
+}
+// The hooks of every flow run the watcher ends.
+export const flowHooks = { ending: flowEnding, ended: (state: RunState) => flowEnded(state) };
+// The number of a pull request of repo's branch that the run that started at startedAt opened, as prOf takes a fix worker's; null for none.
+function openedOn(repo: string, branch: string, startedAt: string): number | null {
+  const at = Date.parse(startedAt);
+  if (!branch || Number.isNaN(at)) return null;
+  return repositoryOf(repo).pullRequests(repo, { state: 'all', head: branch }).find((p) => p.headRefName === branch && !p.isCrossRepository && Date.parse(p.createdAt) >= at - 10 * 60_000 && !(p.closedAt && Date.parse(p.closedAt) < at))?.number ?? null;
+}
 // Drops run runId from unsettled.json (settled), else records it there to settle on a later poll (settleFlowRuns).
 const unsettled = (runId: string, settled: boolean) => edited(UNSETTLED, () => {
   const all = readJson<Record<string, string>>(UNSETTLED, {});
@@ -522,30 +566,46 @@ const unsettled = (runId: string, settled: boolean) => edited(UNSETTLED, () => {
   writeJson(UNSETTLED, all);
 });
 // The end of an alert fix's flow run (poll.mts pollAlerts), as a fix worker's (ends.mts endFix): its pull request stands for its alerts,
-// and goes to you as an issue run's does (leavePullRequest). Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
+// which alerts.json then records for the run where it records nothing (its start's write failed), and goes to you as an issue run's
+// does (leavePullRequest). Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
 // one owner issue that names all its alerts, recorded on each in alerts.json, so closing it retries them. The issue is found again by
 // its title, so a later poll's settle opens no second one.
 function alertRunEnded(state: RunState, again: boolean) {
-  const { alerts, retries } = alertsOf(state);
   const repo = state.repo ?? '', branch = state.branch ?? '', at = `${repo} flow run ${state.runId}`;
-  if (!alerts.length) return;
   try {
-    if (state.pr !== null) {
-      leavePullRequest(state);
-      if (again) unsettled(state.runId, true);
+    const { alerts, retries } = alertsOf(state);
+    if (!alerts.length) return unsettled(state.runId, true);
+    // A pull request the run opened whose number its journal missed (a lost answer of the create) is found by its branch, as a fix
+    // worker's is (ends.mts prOf).
+    const pr = state.pr ?? openedOn(repo, branch, state.startedAt ?? '');
+    if (pr !== null) {
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        const missing = alerts.filter((k) => !Object.hasOwn(handled, k));
+        for (const k of missing) handled[k] = { job: state.runId };
+        if (missing.length) writeJson(ALERTS, handled);
+      });
+      leavePullRequest({ ...state, pr });
+      unsettled(state.runId, true);
       return;
     }
     const pushed = headOf({ repo, branch }) !== null;
-    const handled = readJson<Handled>(ALERTS, {});
     if (state.outcome === 'stopped' && state.reason === CANCELLED && !pushed) {
-      for (const k of alerts) if (handled[k]?.job === state.runId) { if (retries === null) delete handled[k]; else handled[k] = { retry: retries }; }
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        for (const k of alerts) if (handled[k]?.job === state.runId) { if (retries === null) delete handled[k]; else handled[k] = { retry: retries }; }
+        writeJson(ALERTS, handled);
+      });
     } else {
       const reason = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why.`;
       const issue = ownerIssue(repo, issueText(repo, alerts[0] ?? '', repositoryOf(repo), { job: state.runId, branch, alerts, reason, pushed }), true, retries ?? undefined);
-      for (const k of alerts) handled[k] = { job: state.runId, issue };
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        for (const k of alerts) handled[k] = { job: state.runId, issue };
+        writeJson(ALERTS, handled);
+      });
     }
-    writeJson(ALERTS, handled);
-    if (again) unsettled(state.runId, true);
+    unsettled(state.runId, true);
   } catch (e) {
     log(`${at} ended, its alerts not settled, tried again next poll: ${message(e)}`, 'warn');
     if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${at}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
@@ -553,11 +613,13 @@ function alertRunEnded(state: RunState, again: boolean) {
 }
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
 // meanwhile. One whose run's journal is gone is dropped, and so is one whose issue a build worker or another flow run holds now, whose
-// labels are that one's. One that cannot be read keeps its entry and holds no other.
+// labels are that one's. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet
+// (flowEnding).
 export function settleFlowRuns(poll: Poll) {
   for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
     const state = events.length ? reduceRun(runId, events) : null;
+    if (state !== null && state.status !== 'ended') continue;
     if (state !== null && (state.issue === null || !takenIn(issueHome(state), poll).has(state.issue))) flowEnded(state, true);
     else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }

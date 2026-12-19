@@ -990,6 +990,7 @@ const quiet = {
   fixedAfterRate: 0,
   footprintThreshold: null,
   addressedRate: {},
+  roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
   runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
 };
 const merging = {
@@ -1004,6 +1005,7 @@ const merging = {
   fixedAfterRate: 0.5,
   footprintThreshold: null,
   addressedRate: { 'review-bot[bot]': { threads: 4, addressed: 3, rate: 0.75 } },
+  roundGate: { threads: 5, wouldSkip: 2, wouldSkipShare: 0.4 },
   runs: { tasks: 1, jobs: 1, tokensUnread: 0, withOwner: 1 },
 };
 // The window's bounds, each UTC midnight it touches between them.
