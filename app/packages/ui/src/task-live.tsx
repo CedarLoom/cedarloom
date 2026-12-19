@@ -92,9 +92,9 @@ const NotStarted = ({ task, data }: { task: MatrixTask; data: BoardMatrixData })
   ) : null;
 };
 
-// The worker at work on the task and for how long, and its open run's flow and step.
+// The worker at work on the task and for how long, while one works or waits for the owner, and its open run's flow and step.
 const workOf = (task: MatrixTask): string[] => {
-  const age = ageText(task.ageMs);
+  const age = task.state === 'working' || task.state === 'needs' ? ageText(task.ageMs) : null;
   const flow = task.run?.template ?? null;
   return [
     ...(task.agent === null || age === null ? [] : [text('ui.task.live.worker', { agent: task.agent, age })]),
