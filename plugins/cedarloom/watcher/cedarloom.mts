@@ -20,7 +20,7 @@ import type { Kept as Refused } from '../providers/session/salvage.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { parseQuestion, QUESTION } from '../core/question.mts';
 import { budget, calls, onRateLimit } from '../core/registry.mts';
-import { endContainers, followUpThrottle, measureMachine, readMachine, type HostConfig, type Machine } from './capacity.mts';
+import { DEFAULTS as HOST_DEFAULTS, endContainers, followUpThrottle, idleJobs, measureMachine, readMachine, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, readResources, type Resources } from './resources.mts';
 import { BRANCH, escaped, watcherEnv } from './policy.mjs';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
@@ -63,6 +63,8 @@ const HINT_GAP = 60_000;
 // The providers whose job folders lie in <state>/cedarloom/session/<provider>/.
 const UNLISTED_PROVIDERS = ['plain', 'terminal'];
 const STOP_WAIT = 10 * 60_000;
+// The polls in a row whose machine reading failed after which paused follow-ups resume (throttleFollowUps).
+const UNREAD_POLLS = 3;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
@@ -983,12 +985,21 @@ export function cycle(memory: Memory) {
     }
   }
   const host = measureMachine(DIR);
-  if (throttleFollowUps(jobs, running, host)) writeJobs(jobs);
+  // One unreadable reading, as a vm_stat that fails under the pressure that paused follow-ups, resumes none: UNREAD_POLLS in a row do.
+  memory.unread = host.machine ? 0 : (memory.unread ?? 0) + 1;
+  if ((host.machine || memory.unread >= UNREAD_POLLS) && throttleFollowUps(jobs, running, host)) writeJobs(jobs);
   // A job that ended this poll stops its containers, so the next workers get their memory; its cleanup removes them later. One whose
   // job folder is gone may still run: its containers stay.
   for (const job of unhandled.filter((j) => j.handled && j.worktree && !dropped.has(j))) {
     const lines = removals({ ...endContainers(job.worktree as string, cfg.containerEngine), removed: [] });
     if (lines.length) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} ended: ${lines.join('; ')}`);
+  }
+  // A job that has waited host.json's containers.idleMinutes, for an answer, its usage limit or set aside, stops its containers too.
+  const unrun = unhandled.filter((j) => !j.handled && j.worktree && !dropped.has(j));
+  for (const id of idleJobs(unrun.map((j) => ({ job: j.job, runs: !(waiting.has(live(j)) || j.limited || j.waitedOut) })), (memory.idle ??= new Map()), Date.now(), (host.config ?? HOST_DEFAULTS).containerIdleMinutes)) {
+    const job = unrun.find((j) => j.job === id) as Job;
+    const lines = removals({ ...endContainers(job.worktree as string, cfg.containerEngine), removed: [] });
+    if (lines.length) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} idle: ${lines.join('; ')}`);
   }
   // A failed end without a result file and without a pull request (a follow-up's is its starting point) adds to its agent's ends in a
   // row; any other end clears them. The NO_RESULT_ENDS-th holds the agent's starts for an hour (admitted).

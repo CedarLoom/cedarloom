@@ -1,5 +1,5 @@
 // The guard's judge of Jira (guard.mts): of Atlassian's acli and of requests to Jira's REST API (http.mts), Cloud's /rest/api/3 and
-// Data Center's /rest/api/2. Jira has no consent label, so a removal or description edit needs allowRemovals; a transition's target the
+// Data Center's /rest/api/2. Jira has no consent label, so a removal or description edit needs ownerAsk bypass; a transition's target the
 // guard cannot read (a REST transition id) counts as one that may close the work item as Won't Do.
 import { FILLED, JR_ADMIN, JR_BODY, JR_REMOVAL, JR_TOKEN, LABEL } from './categories.mts';
 import { holdsOwnerLabel, optionValues, ownerLabel, positionals, type ApiRequest } from './github.mts';
@@ -17,7 +17,7 @@ const setsLabels = (text: string, parsed: boolean) => !parsed || /"labels"\s*:|"
 const strings = (value: unknown): string[] => typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(strings) : value !== null && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
 
 // Whether label values name an owner's label or one the guard cannot read.
-const labelsRefused = (values: string[], allow: boolean) => values.some(unread) || ownerLabel(values, allow);
+const labelsRefused = (values: string[]) => values.some(unread) || ownerLabel(values);
 // Top-level resources below rest/api/<version> whose writes change projects, schemes, workflows, roles, groups, users, fields,
 // webhooks or the site's settings.
 const ADMIN = new Set(['project', 'projectcategory', 'permissionscheme', 'notificationscheme', 'issuesecurityschemes', 'workflow', 'workflows', 'workflowscheme', 'role', 'group', 'user', 'webhook', 'field', 'fieldconfiguration', 'screens', 'issuetype', 'issuetypescheme', 'status', 'statuses', 'resolution', 'priority', 'application-properties', 'settings']);
@@ -39,7 +39,7 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
   if (resource === 'issue') {
     const itself = key !== '' && !['bulk', 'archive', 'unarchive'].includes(key) && parts.length === 2;
     // A work item write (create, bulk create, edit) sets labels from its body.
-    if ((itself || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded, allow)))) return LABEL;
+    if ((itself || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded)))) return LABEL;
     if (allow) return null;
     if ((itself && method === 'DELETE') || key === 'archive' || sub === 'transitions') return JR_REMOVAL;
     if (itself && /"description"\s*:/.test(text)) return JR_BODY;
@@ -48,7 +48,7 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
   // Cloud's bulk operations: an edit or move sets labels and descriptions, a delete or transition removes; any other but a watch counts
   // as a removal.
   if (resource === 'bulk' && key === 'issues') {
-    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded, allow)))) return LABEL;
+    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded)))) return LABEL;
     if (allow || ['watch', 'unwatch'].includes(sub)) return null;
     // A bulk edit names the description as a field id.
     return ['fields', 'move'].includes(sub) ? (/"description"\s*:|"fieldid"\s*:\s*"description"/.test(text) ? JR_BODY : null) : JR_REMOVAL;
@@ -87,9 +87,9 @@ function acliJudge({ words, help, rest }: ReturnType<typeof positionals>, _comma
   if (product !== 'jira') return null;
   if (group === 'workitem') {
     // A work item definition from a file may carry labels; --generate-json only writes a template.
-    if (sub === 'create' && (labelsRefused(values('l', 'label'), allow) || values('', 'from-json').length)) return LABEL;
+    if (sub === 'create' && (labelsRefused(values('l', 'label')) || values('', 'from-json').length)) return LABEL;
     if (sub === 'create-bulk' && (values('', 'from-json').length || values('', 'from-csv').length)) return LABEL;
-    if (sub === 'edit' && (labelsRefused(values('l', 'labels'), allow) || values('', 'from-json').length)) return LABEL;
+    if (sub === 'edit' && (labelsRefused(values('l', 'labels')) || values('', 'from-json').length)) return LABEL;
     if (allow) return null;
     if (['delete', 'archive'].includes(sub) || (sub === 'transition' && closing(values('s', 'status')))) return JR_REMOVAL;
     if (sub === 'link' && fourth === 'create' && (closing(values('', 'type')) || values('', 'from-json').length || values('', 'from-csv').length)) return JR_REMOVAL;
