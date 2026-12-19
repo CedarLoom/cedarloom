@@ -306,8 +306,7 @@ const PanelActions = ({ task }: { task: MatrixTask }): ReactNode => {
   );
 };
 
-/** The open issues a ready task blocks, and each issue that blocks it, linked. */
-export const ReadyBadges = ({ task }: { task: MatrixTask }): ReactNode => {
+const ReadyBadges = ({ task }: { task: MatrixTask }): ReactNode => {
   const hasUnblocks = task.unblocks !== null && task.unblocks > 0;
   if (task.blockers.length === 0 && !hasUnblocks) return null;
   return (

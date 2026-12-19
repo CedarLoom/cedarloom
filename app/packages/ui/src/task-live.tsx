@@ -7,11 +7,11 @@ import { Tokens } from './board-matrix.tsx';
 import { ageText } from './factory-map.ts';
 import { text } from './message.ts';
 
-/** A task's state on the board: blocked while an open issue blocks it, else its board state. */
-export const liveState = (task: MatrixTask): string => (task.blockers.length > 0 ? 'blocked' : task.state);
+// A task's state on the board: blocked while an open issue blocks it, else its board state.
+const liveState = (task: MatrixTask): string => (task.blockers.length > 0 ? 'blocked' : task.state);
 
-/** A task's board state as a badge. */
-export const LiveBadge = ({ task }: { task: MatrixTask }): ReactNode => (
+// A task's board state as a badge.
+const LiveBadge = ({ task }: { task: MatrixTask }): ReactNode => (
   <StatusBadge kind="live" status={liveState(task)}>
     {text('ui.task.live.state', { state: liveState(task) })}
   </StatusBadge>
