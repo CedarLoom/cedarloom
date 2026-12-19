@@ -228,7 +228,7 @@ export function ImproveLoop(): ReactNode {
 export function ReviewLoop(): ReactNode {
   return (
     <Flow
-      caption="Every pull request gets a fresh review in its build session; in the default flow, one fix round, re-reviewed by the reviewers that raised its findings when it fixed a Blocking one; critical changes get a re-check per round, two at most."
+      caption="Every pull request gets a fresh review in its build session; in the default flow, one fix round, re-reviewed by the reviewers that raised its findings when it fixed a Blocking one or rejected one; critical changes get a re-check per round, two at most."
       steps={[
         {icon: 'code', title: 'Build session'},
         {
