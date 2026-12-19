@@ -284,8 +284,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       let plain = '';
       if (template !== 'builtin/default') {
         // Any candidate a step may start on (none of Colab's) needs it; one whose agent the provider refuses starts no step, as a step's
-        // start tries the next candidate. Build candidates all of Colab's, on which no step runs, get a build worker too.
-        const hosted = freshOwn.candidates.filter((c) => !isColabCandidate(c));
+        // start tries the next candidate. A size whose candidates all are Colab's takes the class's, as a step does (flow-runner.mts
+        // candidatesOf); build candidates all of Colab's, on which no step runs, get a build worker too.
+        const hostedOf = (cs: readonly AnyCandidate[]) => cs.filter((c) => !isColabCandidate(c));
+        const hosted = hostedOf(freshOwn.candidates).length ? hostedOf(freshOwn.candidates) : hostedOf(freshLevelBuild.candidates);
         const read = hosted.flatMap((c) => { try { return [[c.agent, capabilitiesOf(repoSession, c.agent).worktree] as const]; } catch { return []; } });
         if (hosted.length && !read.length) return hold(`not started: ${repoSession} gives the capabilities of none of the build candidates' agents`);
         const agent = read.find(([, worktree]) => !worktree)?.[0];
