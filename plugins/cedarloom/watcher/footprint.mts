@@ -19,12 +19,11 @@ const LEFT_OUT = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|npm-s
 export const FOOTPRINT_REASON = 'its diff footprint is';
 const counted = (path: string) => !LEFT_OUT.test(path);
 
-// A binary file the footprint counts as no lines: an image, a font or an archive. Any other counted file git reads as binary (a NUL byte
+// A binary file the footprint counts as no lines: an image, a font, an archive, a document or a media file. Any other counted file git reads as binary (a NUL byte
 // in a source file) counts as Infinity: its lines are hidden.
-const ASSET = /\.(?:png|jpe?g|gif|ico|webp|avif|bmp|pdf|woff2?|ttf|otf|eot|zip|gz|tgz|mp[34]|mov|wasm)$/i;
+const ASSET = /\.(?:png|jpe?g|gif|ico|webp|avif|bmp|tiff?|heic|pdf|woff2?|ttf|otf|eot|zip|gz|tgz|bz2|xz|7z|tar|jar|mp[34]|mov|webm|wav|ogg|flac|wasm|docx?|xlsx?|pptx?)$/i;
 
 // The lines (added and deleted) in the counted files of a numstat -z listing ("<added>\t<deleted>\t<path>\0" per file).
-
 function footprintOf(numstat: string): number {
   return numstat.split('\0').filter(Boolean).reduce((sum, row) => {
     const [added = '', deleted = '', ...path] = row.split('\t');
