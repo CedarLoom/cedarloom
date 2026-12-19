@@ -270,8 +270,10 @@ export type JournalEventPayload =
       pr: number | null;
       job: string | null;
       sessions: string[];
-      judge: JudgeCandidate;
+      // judge: none for a script scorer, which grades with no model call; scoreId: its grade's identity (job, scorer and scorer version).
+      judge: JudgeCandidate | null;
       tokens: ScoreTokens | null;
+      scoreId?: string | undefined;
     }
   | {
       event: 'run.escalated';
@@ -293,6 +295,8 @@ export type JournalEventPayload =
       event: 'run.ended';
       outcome: string;
       reason?: string | undefined;
+      // One hash of the resolved flow and its gates, the model map and the plugin's skill files the run ran under (core/fingerprint.mts).
+      configFingerprint?: string | undefined;
       taskEvent?: TaskIndexEvent | undefined;
     };
 
@@ -428,8 +432,9 @@ export type ScoreState = {
   pr: number | null;
   job: string | null;
   sessions: string[];
-  judge: JudgeCandidate;
+  judge: JudgeCandidate | null;
   tokens: ScoreTokens | null;
+  scoreId?: string | undefined;
 };
 
 export type EscalationState = {
@@ -1046,10 +1051,13 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['pr'] !== null && !isPosInt(raw['pr'])) throw new Error('score.recorded.pr must be a positive integer or null');
       if (raw['job'] !== null && !isNonEmptyString(raw['job'])) throw new Error('score.recorded.job must be non-empty string or null');
       if (!Array.isArray(raw['sessions']) || !raw['sessions'].every((s) => typeof s === 'string')) throw new Error('score.recorded.sessions must be string[]');
-      if (!isObject(raw['judge']) || !isNonEmptyString(raw['judge']['agent']) || !isNonEmptyString(raw['judge']['model'])) {
-        throw new Error('score.recorded.judge must hold agent and model');
+      if (raw['judge'] !== null) {
+        if (!isObject(raw['judge']) || !isNonEmptyString(raw['judge']['agent']) || !isNonEmptyString(raw['judge']['model'])) {
+          throw new Error('score.recorded.judge must hold agent and model, or be null');
+        }
+        checkOptionalString(raw['judge'], 'effort', true);
       }
-      checkOptionalString(raw['judge'], 'effort', true);
+      checkOptionalString(raw, 'scoreId');
       if (raw['tokens'] !== null) {
         const t = raw['tokens'];
         if (!isObject(t) || !isNonNegInt(t['input']) || !isNonNegInt(t['output']) || !isNonNegInt(t['cacheWrite'])) {
@@ -1079,6 +1087,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
     case 'run.ended': {
       if (!isNonEmptyString(raw['outcome'])) throw new Error('run.ended.outcome must be non-empty');
       checkOptionalString(raw, 'reason');
+      checkOptionalString(raw, 'configFingerprint');
       if (raw['taskEvent'] !== undefined) validateTaskIndexEvent(raw['taskEvent']);
       return raw as JournalEvent;
     }
@@ -1459,8 +1468,9 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         pr: event.pr,
         job: event.job,
         sessions: [...event.sessions],
-        judge: { ...event.judge },
+        judge: event.judge ? { ...event.judge } : null,
         tokens: event.tokens ? { ...event.tokens } : null,
+        ...(event.scoreId === undefined ? {} : { scoreId: event.scoreId }),
       };
       return { ...state, lastSeq: event.seq, scores: [...state.scores, score] };
     }
@@ -2085,8 +2095,9 @@ export function foldRunToIndexes(runId: string, opts: Pick<JournalOptions, 'env'
         pr: ev.pr,
         job: ev.job,
         sessions: [...ev.sessions],
-        judge: { ...ev.judge },
+        judge: ev.judge ? { ...ev.judge } : null,
         tokens: ev.tokens ? { ...ev.tokens } : null,
+        ...(ev.scoreId === undefined ? {} : { scoreId: ev.scoreId }),
       };
       scoreItems.push({ seq: ev.seq, row });
     } else if (

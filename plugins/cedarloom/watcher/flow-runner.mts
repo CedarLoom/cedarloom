@@ -18,6 +18,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
+import { fingerprintOf } from '../core/fingerprint.mts';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { buildFor, configFacts, gitEnv, Refused, resolveConfig } from '../core/config.mts';
@@ -882,7 +883,7 @@ function removeWorktree(tree: string) {
 // Ends the run with outcome, settles its issue (ended), folds it into the indexes, stops each worker of the run still running, as in
 // its other branches and targets, then removes its worktrees: one a worker made unremovable throws, after the others are removed.
 export function endFlowRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
-  appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }) });
+  appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }), ...fingerprintOf(reduceRun(runId, readJournal(runId).events).repo ?? null) });
   hooks.ended?.(reduceRun(runId, readJournal(runId).events));
   foldRunToIndexes(runId);
   for (const job of readJobs().jobs.filter((j) => j.flow?.run === runId && !j.handled)) {

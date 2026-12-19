@@ -1067,6 +1067,24 @@ test('flow runner footprint escalation: a diff over the threshold raises the run
   assert.deepEqual([state.risk, state.escalations], ['routine', []]);
 });
 
+test('flow runner config fingerprint: runs under one config end with the same fingerprint, and a changed gate changes it', async () => {
+  const fingerprint = async () => {
+    const runId = startFlowRun(start('check-approve'));
+    const open = await advanceFlowRun(runId);
+    appendEvent(runId, { event: 'gate.resolved', gateId: 'approve.1', decision: 'approved', actor: 'owner', authenticated: true, headSha: open.gates['approve.1'].headSha });
+    await advanceFlowRun(runId, { untrusted: () => null });
+    return readJournal(runId).events.find((e) => e.event === 'run.ended').configFingerprint;
+  };
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const first = await fingerprint();
+  assert.match(first, /^[0-9a-f]{16}$/);
+  assert.equal(await fingerprint(), first);
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { gates: { elevated: { fixRounds: 3 } } } }));
+  try {
+    assert.notEqual(await fingerprint(), first);
+  } finally { writeFileSync(config, before); }
+});
+
 test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: its own verdict under another rule or on a base the worktree\'s ref moved to fails it, a fail gives findings; the build before it runs the gate and no review', async () => {
   const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
   // A run of reviewed whose build commits and whose review's worker records a verdict on the head per reviewer, under the routine gates
