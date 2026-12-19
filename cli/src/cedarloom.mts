@@ -1383,7 +1383,7 @@ async function main(c: Command) {
     }
     // The plugin's bench prints its progress and the matrix as it goes; its status is this command's.
     case 'bench run': {
-      const out = run(process.execPath, [join(pluginFolder(), 'bench', 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), ...(c.k === undefined ? [] : ['--k', String(c.k)]), ...(c.split === undefined ? [] : ['--split', c.split]), ...(c.compare === undefined ? [] : ['--compare', c.compare])], { stdio: 'inherit' });
+      const out = run(process.execPath, [join(pluginFolder(), 'bench', 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), ...(c.k === undefined ? [] : ['--k', String(c.k)]), ...(c.split === undefined ? [] : ['--split', c.split]), ...(c.risk === undefined ? [] : ['--risk', c.risk]), ...(c.compare === undefined ? [] : ['--compare', c.compare])], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
