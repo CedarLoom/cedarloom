@@ -45,6 +45,8 @@ type Job = { job: string; pid: number; started: string; repo: string; worktree: 
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[]; selectedIndex?: number };
 
 export const RESULT = '.cedarloom/result.json';
+// The title and fields of a flow run's pull request, which its build or fix step's worker writes (watcher/flow-runner.mts).
+export const PR_FIELDS = '.cedarloom/pull-request.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // An OpenCode session id as a shell word may hold it.
 const OPENCODE_SESSION = /^ses_[A-Za-z0-9]{1,64}$/;
@@ -212,7 +214,7 @@ export function readResult(worktree: string, origin: () => string): Result | nul
 export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
 // The worktree files of a job, which each start puts in the git folder's info/exclude, so commits and cleanup's count leave them out.
-export const EXCLUDED = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG];
+export const EXCLUDED = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG, PR_FIELDS];
 // The text of the brief file at path; a blank one starts no worker, which would idle on it. Every provider reads its brief here.
 export function readBrief(path: string) {
   const text = readFileSync(path, 'utf8');
