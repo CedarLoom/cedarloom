@@ -233,19 +233,69 @@ html {
   margin-inline-start: auto;
 }
 
-/* The repository filter under the navigation, and the note of a view it narrows. */
-.filter-fields {
-  padding: 0 var(--cl-space-xs);
+/* The repository filter pinned under the brand, its panel, and the note of a view it narrows. */
+.side-filter {
+  flex: none;
+  padding: 0 var(--cl-space-sm-md) var(--cl-space-sm);
 }
 
-.filter-check {
-  width: 10px;
-  flex: none;
+/* A long name ends in an ellipsis, and the button's title gives it whole. */
+.filter-trigger .mantine-Button-inner {
+  min-width: 0;
+}
+
+.filter-trigger .mantine-Button-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.filter-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-panel .mantine-Combobox-option {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+}
+
+.filter-org {
+  font-weight: 600;
+}
+
+.filter-repo {
+  padding-inline-start: calc(var(--cl-space-md) + var(--cl-space-xs));
 }
 
 .filter-name {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.filter-count {
+  flex: none;
+}
+
+/* Only shows on the hovered or active option; it keeps its width, so the counts never move. */
+.filter-only {
+  flex: none;
+  font-size: var(--mantine-font-size-xs);
+  text-decoration: underline;
+  visibility: hidden;
+}
+
+.filter-repo:hover .filter-only,
+.filter-repo[data-combobox-selected] .filter-only {
+  visibility: visible;
+}
+
+.filter-unused {
+  padding: var(--cl-space-xs) var(--cl-space-xs) 0;
 }
 
 .filter-note svg {

@@ -9347,6 +9347,8 @@ export interface components {
           [key: string]: string | string[];
         };
         row?: string;
+        /** @enum {string} */
+        role?: 'use' | 'turn-on' | 'turn-off' | 'set-limit' | 'reset-limit' | 'sign-in' | 'remove';
         input?: components['schemas']['JsonValueInput'];
         timeout?: number;
         reply?: components['schemas']['JsonValueInput'];
@@ -13871,6 +13873,8 @@ export interface components {
           [key: string]: string | string[];
         };
         row?: string;
+        /** @enum {string} */
+        role?: 'use' | 'turn-on' | 'turn-off' | 'set-limit' | 'reset-limit' | 'sign-in' | 'remove';
         input?: components['schemas']['JsonValue'];
         timeout?: number;
         reply?: components['schemas']['JsonValue'];

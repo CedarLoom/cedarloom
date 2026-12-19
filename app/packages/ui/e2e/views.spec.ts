@@ -21,6 +21,20 @@ const accessible = async (page: Page): Promise<void> => {
 const viewLink = (page: Page, view: string) =>
   page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: view, exact: true });
 
+// The sidebar's filter button, and the text a screen reader says of each option of its open panel.
+const filterButton = (page: Page) => page.getByRole('group', { name: 'Filter' }).getByRole('button');
+const filterOptions = (page: Page) =>
+  page
+    .getByRole('listbox', { name: 'Repositories' })
+    .getByRole('option')
+    .evaluateAll((options) =>
+      options.map((option) => {
+        const hidden = [...option.querySelectorAll('[aria-hidden]')].map((one) => one.textContent);
+        const said = hidden.reduce((all, one) => all.replace(one, ''), option.textContent);
+        return said.replaceAll(/\s+/g, ' ').trim();
+      }),
+    );
+
 // The view at `path`, opened by URL, once its request is answered without an error.
 const opened = async (page: Page, path: string, view: string): Promise<void> => {
   await page.goto(new URL(path, url).href);
@@ -1399,14 +1413,20 @@ test('the repository filter narrows each view, stays in the address from view to
   page,
 }) => {
   await changesWith(page, { ...machine, ...dashboards }, '/');
-  const side = page.getByRole('group', { name: 'Filter' });
   const panel = page.getByRole('main');
-  // One organization: only the repositories to choose from, each with its items on the view.
-  await expect(side.getByLabel('Organizations')).toHaveCount(0);
-  await side.getByLabel('Repositories').click();
-  await expect(page.getByRole('option')).toHaveText(['acme/app4 items', 'acme/site1 item']);
-  await page.getByRole('option', { name: /acme\/site/ }).click();
-  await page.keyboard.press('Escape');
+  // The organization with its repositories, each with its items on the view.
+  await expect(filterButton(page)).toHaveText('All repositories');
+  await filterButton(page).click();
+  await expect
+    .poll(() => filterOptions(page))
+    .toEqual(['acme 5 items, all its repositories', 'acme/app 4 items', 'acme/site 1 item']);
+  await accessible(page);
+  await page
+    .getByRole('option')
+    .filter({ hasText: /^acme\/site 1 item/ })
+    .click();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(filterButton(page)).toHaveText('acme/site');
   await expect(page).toHaveURL(/[?&]repo=acme(%2F|\/)site$/);
   await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 5 items.');
   await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('progress0');
@@ -1426,14 +1446,48 @@ test('the repository filter narrows each view, stays in the address from view to
   await page.goto(new URL('/overview?repo=acme/gone', url).href);
   await expect(page).toHaveURL(/\/\?repo=acme(%2F|\/)gone$/);
   await expect(panel).toContainText('Nothing on this view matches the filter.');
-  await side.getByLabel('Repositories').click();
-  await expect(page.getByRole('option')).toHaveText(['acme/app4 items', 'acme/gone0 items', 'acme/site1 item']);
+  await filterButton(page).click();
+  await expect
+    .poll(() => filterOptions(page))
+    .toEqual(['acme 5 items, all its repositories', 'acme/app 4 items', 'acme/gone 0 items', 'acme/site 1 item']);
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(filterButton(page)).toBeFocused();
   await panel.getByRole('button', { name: 'Clear filter' }).click();
   await expect(page).toHaveURL(new URL('/', url).href);
   await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('progress1');
   await page.reload();
   await expect(page).toHaveURL(new URL('/', url).href);
+});
+
+test('the filter panel opens on its search, picks by keyboard and gives the focus back to its button', async ({
+  page,
+}) => {
+  await changesWith(page, { ...machine, ...dashboards }, '/');
+  await filterButton(page).click();
+  await expect(page.getByLabel('Search repositories')).toBeFocused();
+  // The search narrows the list, the arrows move to an option and Enter picks it.
+  await page.keyboard.type('site');
+  await expect.poll(() => filterOptions(page)).toEqual(['acme 5 items, all its repositories', 'acme/site 1 item']);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const site = page.getByRole('option').filter({ hasText: /^acme\/site 1 item/ });
+  await expect(site).toHaveAttribute('aria-selected', 'true');
+  // Esc drops the pick; Apply keeps it.
+  await page.keyboard.press('Escape');
+  await expect(filterButton(page)).toBeFocused();
+  await expect(filterButton(page)).toHaveText('All repositories');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Search repositories')).toBeFocused();
+  await page.keyboard.type('site');
+  await expect.poll(() => filterOptions(page)).toHaveLength(2);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(filterButton(page)).toHaveText('acme/site');
+  await expect(filterButton(page)).toBeFocused();
 });
 
 test('the filter on Home offers and keeps the repositories of the tasks its tiles count', async ({ page }) => {
@@ -1447,8 +1501,31 @@ test('the filter on Home offers and keeps the repositories of the tasks its tile
   const panel = page.getByRole('main');
   await expect(panel).toContainText('Filtered to beta/api: the counts and lists cover 1 of 9 items.');
   await expect(panel.getByRole('link', { name: /^Failed tasks in 7 days/ })).toContainText('days1');
-  await page.getByRole('group', { name: 'Filter' }).getByLabel('Repositories').click();
-  await expect(page.getByRole('option')).toHaveText(['acme/app7 items', 'acme/site1 item', 'beta/api1 item']);
+  await filterButton(page).click();
+  await expect
+    .poll(() => filterOptions(page))
+    .toEqual([
+      'acme 8 items, all its repositories',
+      'acme/app 7 items',
+      'acme/site 1 item',
+      'beta 1 item, all its repositories',
+      'beta/api 1 item',
+    ]);
+  // Select only: one repository in place of the chosen set, then an organization picked whole.
+  const site = page.getByRole('option').filter({ hasText: /^acme\/site 1 item/ });
+  await site.hover();
+  await site.getByText('Only').click();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(filterButton(page)).toHaveText('acme/site');
+  await filterButton(page).click();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page
+    .getByRole('option')
+    .filter({ hasText: /^acme 8 items/ })
+    .click();
+  await page.getByRole('button', { name: 'Apply' }).click();
+  await expect(filterButton(page)).toHaveText('acme (2)');
+  await expect(page).toHaveURL(/[?&]org=acme$/);
 });
 
 test('the watched repositories from the server memory, older than five minutes, are read again on the next focus', async ({
@@ -1464,15 +1541,14 @@ test('the watched repositories from the server memory, older than five minutes, 
     },
     '/',
   );
-  const repositories = page.getByRole('group', { name: 'Filter' }).getByLabel('Repositories');
   const options = page.getByRole('listbox').getByRole('option');
   // The filter offers the list once the page took the answer in, with the age of its read.
-  await repositories.click();
+  await filterButton(page).click();
   await expect(options.filter({ hasText: /^zeta\/watched/ })).toBeVisible();
   await page.keyboard.press('Escape');
   repo = 'zeta/renewed';
   await page.evaluate(() => dispatchEvent(new Event('focus')));
-  await repositories.click();
+  await filterButton(page).click();
   await expect(options.filter({ hasText: /^zeta\/renewed/ })).toBeVisible();
   await expect(options.filter({ hasText: /^zeta\/watched/ })).toHaveCount(0);
 });
@@ -1493,24 +1569,25 @@ test('the filter keeps the watched repositories when a view switches while its r
     },
     '/tasks',
   );
-  const side = page.getByRole('group', { name: 'Filter' });
-  // The open picker's options; the Tasks view's own choices are native selects.
-  const options = page.getByRole('listbox').getByRole('option');
-  // The watched repositories and their organizations, counted by the view's items.
-  await side.getByLabel('Organizations').click();
-  await expect(options).toHaveText(['acme5 items', 'beta0 items']);
-  await page.keyboard.press('Escape');
-  await side.getByLabel('Repositories').click();
-  await expect(options).toHaveText(['acme/app3 items', 'acme/site2 items', 'beta/api0 items']);
+  // The watched repositories by organization, counted by the view's items.
+  await filterButton(page).click();
+  await expect
+    .poll(() => filterOptions(page))
+    .toEqual([
+      'acme 5 items, all its repositories',
+      'acme/app 3 items',
+      'acme/site 2 items',
+      'beta 0 items, all its repositories',
+      'beta/api 0 items',
+    ]);
   await page.keyboard.press('Escape');
   // Before Board's items arrive, the same choices without counts.
   await viewLink(page, 'Board').click();
   await expect(page.getByRole('main').getByRole('status')).toHaveCount(1);
-  await side.getByLabel('Organizations').click();
-  await expect(options).toHaveText(['acme', 'beta']);
-  await page.keyboard.press('Escape');
-  await side.getByLabel('Repositories').click();
-  await expect(options).toHaveText(['acme/app', 'acme/site', 'beta/api']);
+  await filterButton(page).click();
+  await expect
+    .poll(() => filterOptions(page))
+    .toEqual(['acme, all its repositories', 'acme/app', 'acme/site', 'beta, all its repositories', 'beta/api']);
 });
 
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
@@ -3245,6 +3322,14 @@ const proposalsOn = async (page: Page, answers: Answers = {}) => {
   return { panel: page.getByRole('main'), sent };
 };
 
+test("kaizen proposals: the tab lists only the proposals of the filter's repositories", async ({ page }) => {
+  const { panel } = await proposalsOn(page);
+  await page.goto(new URL('/kaizen?tab=proposals&repo=acme/app', url).href);
+  await expect(panel).toContainText('Filtered to acme/app');
+  await expect(panel.getByRole('article', { name: 'Retry the <b>flaky</b> checkout test' })).toHaveCount(0);
+  await expect(panel.getByRole('article', { name: 'Drop the CSV export that no screen links to' })).toBeVisible();
+});
+
 test('kaizen proposals: the tab lists each open proposal as text, and File asks before it opens the issue', async ({
   page,
 }) => {
@@ -3532,23 +3617,24 @@ test('Cost and Metrics ask the server for the chosen repositories and say what t
     '/cost?repo=acme/site',
   );
   const panel = page.getByRole('main');
-  const side = page.getByRole('group', { name: 'Filter' });
   await viewLink(page, 'Metrics').click();
-  await side.getByRole('button', { name: 'Clear filter' }).click();
+  await filterButton(page).click();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('button', { name: 'Apply' }).click();
   await expect(panel).not.toContainText('Filtered to');
   // Metrics holds nothing per repository: its repositories go without a count; Cost counts the window's tasks of each.
-  // The filter's options, not those of the window's native select, once the view's answer is in.
-  const options = page.locator('[role="option"]');
   await expect.poll(() => asked).toContain('/api/metrics?since=7d');
   await expect(panel.getByRole('table').last().locator('tbody tr')).toHaveCount(3);
-  await side.getByLabel('Repositories').click();
-  await expect(options).toHaveText(['acme/app', 'acme/site']);
+  await filterButton(page).click();
+  await expect.poll(() => filterOptions(page)).toEqual(['acme, all its repositories', 'acme/app', 'acme/site']);
   await page.keyboard.press('Escape');
   await viewLink(page, 'Cost').click();
   await expect.poll(() => asked).toContain('/api/cost?since=7d&by=day');
   await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveCount(3);
-  await side.getByLabel('Repositories').click();
-  await expect(options).toHaveText([/^acme\/app22\D*$/, /^acme\/site1\D*$/]);
+  await filterButton(page).click();
+  await expect
+    .poll(() => filterOptions(page))
+    .toEqual(['acme 23 items, all its repositories', 'acme/app 22 items', 'acme/site 1 item']);
   await page.keyboard.press('Escape');
   await expect
     .poll(() => asked)
@@ -4427,6 +4513,15 @@ const accountsAnswers: Answers = {
             description: 'Switch to this account.',
             slot: 'accounts.row',
             row: 'id',
+            role: 'use',
+            when: { provider: 'cswap' },
+          },
+          {
+            name: 'turn-on',
+            description: 'Switch this account on.',
+            slot: 'accounts.row',
+            row: 'id',
+            role: 'turn-on',
             when: { provider: 'cswap' },
           },
           { name: 'login', description: 'Sign in again.', slot: 'accounts.row', row: 'id', when: { vendor: 'openai' } },
@@ -4447,7 +4542,7 @@ const accountsAnswers: Answers = {
   'GET /api/extensions/swap/views/spent': () => stats('Spent today', 41),
 };
 
-test('accounts: a row per account and quota bucket with its name, whole-number meters and state, the row actions whose when matches, and the header and section slots', async ({
+test('accounts: a row per account with its name, state, whole-number meters and a meter per quota bucket, the row actions placed by role where their when matches, and the header and section slots', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
@@ -4468,23 +4563,31 @@ test('accounts: a row per account and quota bucket with its name, whole-number m
     'aria-valuenow',
     '12',
   );
-  // The models of one group share a row; percents show whole; no action matches Antigravity, so it has no Action column.
+  // The account's buckets share its row; percents show whole; no action matches Antigravity, so it has no Action column.
   const antigravity = main.getByRole('table').nth(2);
-  await expect(antigravity.getByRole('row')).toHaveCount(3);
+  await expect(antigravity.getByRole('row')).toHaveCount(2);
   await expect(antigravity.getByRole('row').nth(1)).toContainText('1%');
   await expect(antigravity.getByRole('row').nth(1)).toContainText('94%');
-  await expect(antigravity.getByRole('columnheader')).toHaveCount(4);
+  await expect(antigravity.getByRole('columnheader')).toHaveCount(3);
   await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
-  // use matches cswap's rows, login the openai vendor's.
+  // use matches cswap's rows, off on the active account and on one that is off; login, with no role, goes to the openai
+  // vendor's menu.
   await expect(main.getByRole('button', { name: /^use for / })).toHaveText(['use', 'use']);
-  await expect(main.getByRole('button', { name: /^login for / })).toHaveAccessibleName('login for signed-in');
+  await expect(main.getByRole('button', { name: 'use for 2' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(main.getByRole('switch', { name: 'Account 2 on' })).not.toBeChecked();
+  await main.getByRole('button', { name: 'More actions for signed-in' }).click();
+  await expect(page.getByRole('menuitem', { name: 'login for signed-in' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
   const toolbar = main.getByRole('group', { name: 'Extension controls' });
   await expect(toolbar).toContainText('Pool 3');
   await expect(main.getByRole('heading', { name: 'spent' })).toBeVisible();
   await accessibleInBoth(page);
 
-  await main.getByRole('button', { name: 'use for 2' }).click();
-  await expect(main.getByText(`cedarloom ext run swap use --row '"2"' --json`)).toBeVisible();
+  // The switch of an account that is off asks to run turn-on.
+  await main.getByRole('switch', { name: 'Account 2 on' }).click();
+  await expect(page.getByRole('dialog').getByText(`cedarloom ext run swap turn-on --row '"2"' --json`)).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await toolbar.getByRole('button', { name: 'swap settings' }).click();
   await expect(page.getByRole('dialog').getByRole('group', { name: 'threshold' })).toBeVisible();
 });
