@@ -530,9 +530,9 @@ The bench's first step, in a clone: runs the plugin's `bench.mts`, which writes 
 - It prints each task's checks, the runs `bench run` plans and, while `features.bench` is off, the command that turns it on; it never turns it on.
 - It refuses to replace your `default` suite ([Bench](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench)).
 
-### `cedarloom bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--compare <version>]`
+### `cedarloom bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>]`
 
-Runs the plugin's `bench.mts` in the current repository: each task of the suite (a suite name, the repository's suite of that name, else yours; a suite file; the first of `bench.suites` without one) in the split, `dev` by default (the tasks without `split:heldout`; `heldout`: the held-out tasks; `all`: every task), in each of its configurations `k` times (`bench.k` by default), and with `--compare` also each Claude Code configuration pinned to that CedarLoom tag, branch, commit or `pull/<n>`, each run a Claude Code, Codex or Antigravity worker in a new clone at the task's commit, stopped unsolved at the suite's token cap and graded by the task's checks.
+Runs the plugin's `bench.mts` in the current repository: each task of the suite (a suite name, the repository's suite of that name, else yours; a suite file; the first of `bench.suites` without one) in the split, `dev` by default (the tasks without `split:heldout`; `heldout`: the held-out tasks; `all`: every task) and, with `--risk`, of that risk class (a task without a `risk:` tag is `routine`), in each of its configurations `k` times (`bench.k` by default), and with `--compare` also each Claude Code configuration pinned to that CedarLoom tag, branch, commit or `pull/<n>`, each run a Claude Code, Codex or Antigravity worker in a new clone at the task's commit, stopped unsolved at the suite's token cap and graded by the task's checks.
 
 - Before the first run it refuses a suite with a task whose checks pass at its start or fail at its merge.
 - It appends each run to `bench.jsonl` and prints a matrix of tasks by configurations, then each cell's pass@k, pass^k, tokens per solved task by agent and account, and wall time ([Bench](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench)).
@@ -541,7 +541,7 @@ Runs the plugin's `bench.mts` in the current repository: each task of the suite 
 
 ### `cedarloom bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]`
 
-Runs the plugin's `bench.mts`, which reads the issue with `gh` and adds it to the suite (`default` unless named) as a task: its repository, its body as the prompt, the `Check:` commands of its Done when items as the checks, the base commit of the merged pull request that closes it as the start, its merge commit as the merge, its test files as the files that grade a run, and its kind, size and split as tags: one task in three, chosen by a hash of its title, `split:heldout`, the others `split:dev`.
+Runs the plugin's `bench.mts`, which reads the issue with `gh` and adds it to the suite (`default` unless named) as a task: its repository, its body as the prompt, the `Check:` commands of its Done when items as the checks, the base commit of the merged pull request that closes it as the start, its merge commit as the merge, its test files as the files that grade a run, and its kind, size, risk class (its `Risk` line, `routine` without one) and split as tags: one task in three, chosen by a hash of its title, `split:heldout`, the others `split:dev`.
 
 - `user` (the default) writes your suite folder, `$XDG_CONFIG_HOME/cedarloom/bench/`; `project` writes `.cedarloom/bench/` in the current repository.
 - It refuses an issue without a `Check:` command or a merged pull request, naming why, and prints the checks it added ([Suites from finished tasks](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#suites-from-finished-tasks)).
@@ -560,7 +560,7 @@ Prints the suites of your suite folder and the current repository's, each with i
 
 ### `cedarloom bench report [<suite>] [--since <t>]`
 
-Runs the plugin's `bench.mts`, which reads `bench.jsonl` and prints each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
+Runs the plugin's `bench.mts`, which reads `bench.jsonl` and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
 
 ### `cedarloom bench suggest [--repo <owner/repo>] [--pick <n>]`
 

@@ -32,8 +32,10 @@ import { hosted, REPO_NAME, runner } from '../core/registry.mts';
 import type { SolvedIssue } from '../providers/issues/contract.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
+import { riskClass } from '../watcher/watch.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
 import { configHome, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
+import { RISKS, type Risk } from '../core/flow.mts';
 import { stateFolder } from '../core/state.mts';
 import { doneItems, size } from '../skills/workflow/scripts/text.mts';
 import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
@@ -67,7 +69,8 @@ type Tokens = { input_tokens: number; output_tokens: number; cache_creation_inpu
 // result, no result, its usage limit or its exit), which stops the suite. account: the hash of the signed-in Claude account, as the
 // usage scan names it; null when unread and on another agent. plugin.version is null on another agent too.
 // findings: the valid findings left in its final diff (findingsLeft), null where the review did not run; a line before it has none.
-export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; claudeCode: string | null; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null };
+// risk: its task's risk class (riskOf); a line before it has none and counts as routine.
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; claudeCode: string | null; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number; findings?: number | null; risk?: Risk };
 
 // A run's tokens past this cap (input, output and cache writes) stop it unsolved.
 const TOKEN_CAP = 2_000_000;
@@ -214,6 +217,10 @@ export function cellOf(all: Run[]) {
 // A task's split: heldout for one task in three, chosen by the hash of its title in lower case, else dev. bench add tags each task
 // with its split; a task without the tag is in dev.
 export const splitOf = (title: string): 'dev' | 'heldout' => (parseInt(createHash('sha256').update(title.toLowerCase()).digest('hex').slice(0, 8), 16) % 3 === 0 ? 'heldout' : 'dev');
+// A task's risk class: its risk:<class> tag, routine without one.
+export const riskOf = (task: Pick<Task, 'tags'>): Risk => RISKS.find((r) => task.tags.includes(`risk:${r}`)) ?? 'routine';
+// The suite with only the tasks of risk class.
+export const ofRisk = (suite: Suite, risk: Risk): Suite => ({ ...suite, tasks: suite.tasks.filter((t) => riskOf(t) === risk) });
 // The splits bench run takes: all runs every task.
 const SPLITS = ['dev', 'heldout', 'all'] as const;
 type Split = (typeof SPLITS)[number];
@@ -305,15 +312,25 @@ export function report(all: Run[], suite?: string, since?: string) {
   return { rates, differences };
 }
 
-// The report as a table of configurations, then one line per paired difference.
-function reportLines({ rates, differences }: ReturnType<typeof report>): string[] {
+// The report of each risk class that has runs, a line before the tags counting as routine.
+export function reportByRisk(all: Run[], suite?: string, since?: string) {
+  return RISKS.flatMap((risk) => {
+    const mine = all.filter((r) => (r.risk ?? 'routine') === risk);
+    return mine.length ? [{ risk, ...report(mine, suite, since) }] : [];
+  });
+}
+
+// The report as a table of each risk class's configurations, then one line per paired difference.
+function reportLines(classes: ReturnType<typeof reportByRisk>): string[] {
+  const rates = classes.flatMap((c) => c.rates.map((r) => ({ ...r, risk: c.risk })));
+  const differences = classes.flatMap((c) => c.differences.map((d) => ({ ...d, risk: c.risk })));
   const n = (x: number | null) => (x === null ? '-' : x.toFixed(3));
   const interval = (low: number | null, high: number | null) => (low === null ? '- (fewer than 2 tasks)' : `${n(low)} to ${n(high)}`);
-  const rows = [['CONFIGURATION', 'TASKS', 'SOLVED', 'SOLVE RATE', 'SE', '95% INTERVAL', 'TOKENS/SOLVED', 'FINDINGS/RUN'], ...rates.map((r) => [r.configuration, String(r.tasks), `${r.solved}/${r.runs}`, n(r.rate), n(r.se), interval(r.low, r.high), r.tokensPerSolved === null ? '-' : `${r.tokensPerSolved}t`, r.findingsPerRun === null ? '-' : r.findingsPerRun.toFixed(2)])];
+  const rows = [['RISK', 'CONFIGURATION', 'TASKS', 'SOLVED', 'SOLVE RATE', 'SE', '95% INTERVAL', 'TOKENS/SOLVED', 'FINDINGS/RUN'], ...rates.map((r) => [r.risk, r.configuration, String(r.tasks), `${r.solved}/${r.runs}`, n(r.rate), n(r.se), interval(r.low, r.high), r.tokensPerSolved === null ? '-' : `${r.tokensPerSolved}t`, r.findingsPerRun === null ? '-' : r.findingsPerRun.toFixed(2)])];
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
   return [
     ...rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()),
-    ...differences.map((d) => `${d.a} - ${d.b} on ${d.tasks} tasks: ${n(d.difference)}, SE ${n(d.se)}, 95% interval ${interval(d.low, d.high)}${d.separable ? '' : ', not separable'}`),
+    ...differences.map((d) => `${d.risk}: ${d.a} - ${d.b} on ${d.tasks} tasks: ${n(d.difference)}, SE ${n(d.se)}, 95% interval ${interval(d.low, d.high)}${d.separable ? '' : ', not separable'}`),
   ];
 }
 
@@ -850,7 +867,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           }
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, risk: riskOf(task) };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
@@ -934,7 +951,7 @@ const KIND = /^(\w+)(?:\([^)\n]*\))?!?:/;
 // The bench task of issue ref: its body the prompt, the Check: commands of its Done when items the success criteria, the base
 // commit of the newest merged pull request of its repository that closes it the start, its merge commit the merge, the test files it
 // added or changed the reference paths, and as tags its kind (the conventional type of its title, else of that pull request's), its
-// Size and its split. Throws each reason it cannot be one.
+// Size, its risk class (its Risk line, routine without) and its split. Throws each reason it cannot be one.
 function taskOf(ref: string, issue: SolvedIssue): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
   const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
@@ -944,7 +961,8 @@ function taskOf(ref: string, issue: SolvedIssue): Task {
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
   const sized = size(body);
-  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!, referencePaths: pr.files.filter((f) => !f.deleted && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), `split:${splitOf(ref)}`] };
+  const risk = riskClass(body) ?? 'routine';
+  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!, referencePaths: pr.files.filter((f) => !f.deleted && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), `risk:${risk}`, `split:${splitOf(ref)}`] };
 }
 
 // The issues of repo by number that the issue provider returns (not deleted, transferred or a pull request), and repo's canonical name.
@@ -1153,12 +1171,12 @@ function init(env: Env = process.env): string[] {
   ];
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--compare <version>], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--compare <version>] [--risk routine|elevated|critical], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
   const [command = '', given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (!Object.hasOwn(TAKES, command) || extra.length || options.some((o) => !TAKES[command]!.includes(o))) throw new Error(USAGE);
@@ -1173,7 +1191,7 @@ async function main() {
     return;
   }
   if (command === 'report') {
-    const lines = reportLines(report(benchLines(process.env), given, values.since === undefined ? undefined : sinceOf(values.since)));
+    const lines = reportLines(reportByRisk(benchLines(process.env), given, values.since === undefined ? undefined : sinceOf(values.since)));
     console.log(lines.length > 1 ? lines.join('\n') : `no run in ${join(stateFolder(), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);
     return;
   }
@@ -1214,8 +1232,11 @@ async function main() {
   // current folder.
   const named = given === undefined || SUITE_NAME.test(given);
   const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
-  const read = ofSplit(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), split);
-  if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split; bench run --split all runs every task`);
+  const risk = values.risk as Risk | undefined;
+  if (risk !== undefined && !RISKS.includes(risk)) throw new Error(`--risk takes ${RISKS.join(', ')}, not ${escaped(risk)}`);
+  const whole = ofSplit(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), split);
+  const read = risk === undefined ? whole : ofRisk(whole, risk);
+  if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split${risk === undefined ? '' : ` and the ${risk} risk class`}; bench run --split all runs every task`);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
   console.error(`${plan(suite, k, config.bench.maxTokens)}; split ${split}`);
   const { runs, stopped, refused } = await runSuite(suite, { repo, k, maxTokens: config.bench.maxTokens });

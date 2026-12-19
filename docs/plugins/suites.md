@@ -64,5 +64,5 @@ A task is one change to build in the repository `bench run` runs in.
 | `startingRepoRefs` | yes | A list of one commit of the repository: each run starts there. |
 | `mergeRef` | no | The commit that solved the task. The task's checks must pass there. |
 | `referencePaths` | no, and only with `mergeRef` | A list of file paths in the repository: relative, with `/` between parts, none empty, `.`, `..` or `.git` in any case, and no `\`. Each is copied from `mergeRef` over a run's clone before its checks, so those files grade it. |
-| `tags` | no | A list of texts. A task tagged `split:heldout` is in the held-out split, any other in `dev`. |
+| `tags` | no | A list of texts. A task tagged `split:heldout` is in the held-out split, any other in `dev`. A task tagged `risk:routine`, `risk:elevated` or `risk:critical` is of that risk class, `routine` without one. |
 | `repo` | no | The task's `owner/repo`; without it, the `owner/repo` of a `title` `owner/repo#n`. `bench run` refuses a task of another repository than the one it runs in. |
