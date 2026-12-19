@@ -309,8 +309,9 @@ const FilterButton = ({ label, active, toggle }: { label: string; active: boolea
       leftSection={<Filter size={14} aria-hidden />}
       rightSection={<ChevronsUpDown size={14} aria-hidden />}
       onClick={toggle}
+      title={label}
     >
-      {label}
+      <span className="filter-label">{label}</span>
     </Button>
   </Combobox.Target>
 );
