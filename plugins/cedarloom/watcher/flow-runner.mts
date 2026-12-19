@@ -729,7 +729,8 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
 // no review config (one that took no review, as by the behavior-free pass) or whose plan has no such step goes on, and so does one at a
 // head that merged base branch commits past the run's base, which no verdict of the run can name (reviewStanding onBase): the poll's
 // review gate judges the head, on its newer base, at the run's merged gate (poll.mts). A head whose standing is not judged fails the step,
-// as at a review step (transitionOf), so the run ends and the poll's review gate takes its pull request: no hold outlasts it.
+// as at a review step (transitionOf), so the run ends: no hold outlasts it, and its pull request goes to the poll's review gate, or to you on a failing verdict
+// (issues.mts flowEnded).
 // A head judged so is recorded (HEAD_JUDGED), once: the poll merges the run's pull request at that head alone (mergeHead).
 function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' | 'retry' } | null {
   if (mergeHead(state) === head) return null;
