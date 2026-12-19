@@ -56,6 +56,14 @@ test('queue: a closed entry leaves; cl:needs-human, an open pull request that cl
 test('queue: an entry with the deferred label reaches the ready pick alone, with no blocker and never as the head, so the next entry that can start is the head', () => {
   issues['o/r#15'] = { open: true, labels: ['cl:deferred'], blockers: ['o/r#4'] };
   assert.deepEqual(resolve(['o/r#15', 'o/r#11'], read, place, () => LABELS).start, [{ ref: 'o/r#15', position: 0 }, { ref: 'o/r#11', position: 1, head: true }]);
+  // A deferred entry and one that starts nothing leave the head to the next entry that starts something.
+  assert.deepEqual(resolve(['o/r#15', 'o/r#14', 'o/r#11'], read, place, () => LABELS).start, [{ ref: 'o/r#15', position: 0 }, { ref: 'o/r#11', position: 1, head: true }]);
+  // A blocker in another repository is judged by that repository's own deferred label.
+  issues['o/lib#20'] = { open: true, labels: ['parked'], blockers: ['o/lib#21'] };
+  issues['o/lib#21'] = { open: true, labels: [], blockers: [] };
+  issues['o/r#17'] = { open: true, labels: [], blockers: ['o/lib#20'] };
+  const renamed = resolve(['o/r#17'], read, place, (repo) => ({ ...LABELS, deferred: repo === 'o/lib' ? 'parked' : 'cl:deferred' }));
+  assert.deepEqual([renamed.start, renamed.held], [[], [{ entry: 'o/r#17', reason: 'blocker o/lib#20 has parked' }]]);
   // An entry blocked by a deferred issue is held, and passes the head on, so the deferred issue is listed once.
   issues['o/r#16'] = { open: true, labels: [], blockers: ['o/r#15'] };
   const behind = resolve(['o/r#16', 'o/r#15', 'o/r#11'], read, place, () => LABELS);

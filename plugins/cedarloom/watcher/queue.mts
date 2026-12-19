@@ -68,7 +68,10 @@ export function resolve(entries: string[], read: (ref: string) => Read, place: P
         const it = ref === entry ? issue : read(ref);
         // A blocker closed since its issue's blockers were read starts nothing.
         if (!it.open) return null;
-        if (ref !== entry && it.labels.some((n) => n.toLowerCase() === deferred.toLowerCase())) return `blocker ${ref} has ${deferred}`;
+        // The blocker's own repository names its deferred label.
+        const parked = ref === entry ? null : place(entryOf(ref)?.tracker ?? '');
+        const label = parked === null || typeof parked === 'string' ? null : labels(parked.repo).deferred;
+        if (label !== null && it.labels.some((n) => n.toLowerCase() === label.toLowerCase())) return `blocker ${ref} has ${label}`;
         const blockers = it.blockers();
         if (!blockers.length) { if (!it.pulled) leaves.push(ref); return null; }
         for (const b of blockers) {
@@ -84,7 +87,7 @@ export function resolve(entries: string[], read: (ref: string) => Read, place: P
       const why = visit(entry, [entry]);
       if (why) { held.push({ entry, reason: why }); continue; }
       for (const ref of leaves) if (!start.some((s) => s.ref.toLowerCase() === ref.toLowerCase())) start.push({ ref, position: start.length, ...(head ? { head: true as const } : {}) });
-      if (start.length > 0) top = false;
+      if (leaves.length > 0) top = false;
     } catch (e) { held.push({ entry, reason: (e as Error).message }); }
   }
   return { start, held, closed };
