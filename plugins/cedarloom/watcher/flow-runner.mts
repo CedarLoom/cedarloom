@@ -667,16 +667,18 @@ function pushable(tree: string, state: RunState, head: string) {
 const handOffBranch = (runId: string) => `cedarloom/hand-off/${runId}`;
 type HandOff = { branch: string; head: string };
 
-// A path as a case-insensitive file system names it: in NFC, without the code points HFS+ ignores, in lower case.
-const folded = (path: string) => path.normalize('NFC').replace(/[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, '').toLowerCase();
+// A path as a case-insensitive file system may name it: compatibility-composed (NFKC: a ligature as its letters), without the code points
+// HFS+ ignores, case-folded through upper case (ſ as s).
+const folded = (path: string) => path.normalize('NFKC').replace(/[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, '').toUpperCase().toLowerCase();
 const WORKER_FILES = new Set([VERDICTS, PR_FIELDS].map(folded));
 // Throws where commit tracks a file a step's worker writes for the watcher to read (its verdicts or pull request fields), by any name a
-// case-insensitive checkout gives that file (folded): a hand-off worker's copy would start with its lines, which the watcher would take
-// as the worker's own.
+// case-insensitive checkout may give that file: a folded name that is one of them, or any name past ASCII in the folder that holds them,
+// whose folding no table here can match to the file system's. A hand-off worker's copy would start with its lines, which the watcher
+// would take as the worker's own.
 function tracksNoWorkerFile(git: (...args: string[]) => string, commit: string) {
   const list = (...paths: string[]) => git('--literal-pathspecs', 'ls-tree', '-z', '--name-only', ...(paths.length ? ['-r'] : []), commit, ...(paths.length ? ['--', ...paths] : [])).split('\0').filter(Boolean);
   const top = folded(VERDICTS.split('/')[0]!), dirs = list().filter((name) => folded(name) === top);
-  const tracked = dirs.length ? list(...dirs).filter((path) => WORKER_FILES.has(folded(path))) : [];
+  const tracked = dirs.length ? list(...dirs).filter((path) => WORKER_FILES.has(folded(path)) || /[^\x20-\x7e]/.test(path)) : [];
   if (tracked.length) throw new Error(`${commit} tracks ${tracked.join(', ')}, which a step's worker writes for the watcher alone`);
 }
 
@@ -719,15 +721,17 @@ function fetched(state: RunState, tree: string, branch: string): string {
 // The worktree a hand-off step's worker ran in, as its provider named it, where its files are read; null where it named none.
 const handedFiles = (job: Pick<Job, 'worktree'>) => (typeof job.worktree === 'string' && isAbsolute(job.worktree) ? job.worktree : null);
 
-// Deletes the run's hand-off branch on origin where it is there, from the run's worktree, else, once the run's end removed it, from the
-// run's clone: when the provider cleaned up a hand-off step's worker, whose processes then push no more (retireFlowJobs), when a start
-// that pushed it failed, and when the run ends. Gives whether the branch is gone; a failed delete is logged.
+// Deletes the run's hand-off branch on origin where it is there, from the run's worktree while the run is open, else from the run's
+// clone, to the origin the run recorded at its start where it did, as the run's end removes its worktree, maybe partly: when the provider
+// cleaned up a hand-off step's worker, whose processes then push no more (retireFlowJobs), when a start that pushed it failed, and when
+// the run ends. Gives whether the branch is gone; a failed delete is logged.
 function dropHandOff(state: RunState, branch: string): boolean {
   try {
-    const tree = flowWorktree(state.runId), clone = runStart(state).clone;
-    if (!existsSync(tree) && clone === null) throw new Error("the run's worktree is gone and its start names no clone");
-    const git = existsSync(tree) ? runGit(state, tree) : hookFreeGit(clone!);
-    if (git('ls-remote', 'origin', `refs/heads/${branch}`).trim()) git('push', '--quiet', 'origin', `:refs/heads/${branch}`);
+    const tree = flowWorktree(state.runId), { clone, origin } = runStart(state), open = state.status !== 'ended';
+    if (!open && clone === null) throw new Error("the run ended and its start names no clone");
+    const git = open ? runGit(state, tree) : hookFreeGit(clone!, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
+    const remote = open ? 'origin' : origin ?? 'origin';
+    if (git('ls-remote', remote, `refs/heads/${branch}`).trim()) git('push', '--quiet', remote, `:refs/heads/${branch}`);
     return true;
   } catch (e) {
     log(`${state.repo} flow run ${state.runId}: hand-off branch ${branch} not deleted: ${message(e)}`, 'warn');

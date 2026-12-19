@@ -1556,14 +1556,14 @@ if (args[0] === 'start') {
     poll();
     const build = jobs().find((j) => j.flow?.run === forged);
     const blob = execFileSync(gitProgram(), ['-C', build.worktree, 'hash-object', '-w', '--stdin'], { input: '{}\n', encoding: 'utf8' }).trim();
-    git(build.worktree, 'update-index', '--add', '--cacheinfo', `100644,${blob},.CedarLoom/Verdicts.jsonl`);
+    git(build.worktree, 'update-index', '--add', '--cacheinfo', `100644,${blob},.CedarLoom/Verdict\u017f.jsonl`);
     git(build.worktree, 'commit', '-q', '-m', 'feat: build it');
     git(build.worktree, 'push', '-q', 'origin', `HEAD:refs/heads/${build.flow.handOff.branch}`);
     status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
     poll();
     const ended = await advanceFlowRun(forged);
     assert.deepEqual([ended.steps[0].status, ended.outcome], ['failed', 'failed']);
-    assert.match(ended.steps[0].reason, /tracks \.CedarLoom\/Verdicts\.jsonl/);
+    assert.match(ended.steps[0].reason, /tracks \.CedarLoom\/Verdict\u017f\.jsonl/);
     drop(forged);
   } finally { writeFileSync(config, before); }
   // Build candidates all of Colab's: the build step takes the model server, which answers, in the run's worktree.
