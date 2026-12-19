@@ -1546,7 +1546,8 @@ if (args[0] === 'start') {
     await through(runId, origin, handed);
     assert.equal(execFileSync(gitProgram(), ['-C', origin, 'branch', '--list', 'cedarloom/hand-off/*'], { encoding: 'utf8' }), '');
     drop(runId);
-    // A pushed head that tracks the verdicts file is not taken, as a later hand-off review's copy would start with its lines.
+    // A pushed head that tracks the verdicts file, by a name a case-insensitive checkout gives it, is not taken, as a later hand-off
+    // review's copy would start with its lines.
     const f = start('handed', { body }), forgedOrigin = join(root, `origin-${n}`);
     writeFileSync(join(root, 'hand-origin'), forgedOrigin);
     gh({ origin: forgedOrigin, branch: f.branch, checks: [] });
@@ -1554,16 +1555,15 @@ if (args[0] === 'start') {
     await advanceFlowRun(forged);
     poll();
     const build = jobs().find((j) => j.flow?.run === forged);
-    mkdirSync(join(build.worktree, '.cedarloom'), { recursive: true });
-    writeFileSync(join(build.worktree, VERDICTS), '{}\n');
-    git(build.worktree, 'add', VERDICTS);
+    const blob = execFileSync(gitProgram(), ['-C', build.worktree, 'hash-object', '-w', '--stdin'], { input: '{}\n', encoding: 'utf8' }).trim();
+    git(build.worktree, 'update-index', '--add', '--cacheinfo', `100644,${blob},.CedarLoom/Verdicts.jsonl`);
     git(build.worktree, 'commit', '-q', '-m', 'feat: build it');
     git(build.worktree, 'push', '-q', 'origin', `HEAD:refs/heads/${build.flow.handOff.branch}`);
     status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
     poll();
     const ended = await advanceFlowRun(forged);
     assert.deepEqual([ended.steps[0].status, ended.outcome], ['failed', 'failed']);
-    assert.match(ended.steps[0].reason, /tracks \.cedarloom\/verdicts\.jsonl/);
+    assert.match(ended.steps[0].reason, /tracks \.CedarLoom\/Verdicts\.jsonl/);
     drop(forged);
   } finally { writeFileSync(config, before); }
   // Build candidates all of Colab's: the build step takes the model server, which answers, in the run's worktree.

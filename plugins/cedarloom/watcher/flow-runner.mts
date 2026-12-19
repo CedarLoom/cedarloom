@@ -667,11 +667,17 @@ function pushable(tree: string, state: RunState, head: string) {
 const handOffBranch = (runId: string) => `cedarloom/hand-off/${runId}`;
 type HandOff = { branch: string; head: string };
 
-// Throws where commit tracks a file a step's worker writes for the watcher to read (its verdicts or pull request fields): a hand-off
-// worker's copy would start with its lines, which the watcher would take as the worker's own.
+// A path as a case-insensitive file system names it: in NFC, without the code points HFS+ ignores, in lower case.
+const folded = (path: string) => path.normalize('NFC').replace(/[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g, '').toLowerCase();
+const WORKER_FILES = new Set([VERDICTS, PR_FIELDS].map(folded));
+// Throws where commit tracks a file a step's worker writes for the watcher to read (its verdicts or pull request fields), by any name a
+// case-insensitive checkout gives that file (folded): a hand-off worker's copy would start with its lines, which the watcher would take
+// as the worker's own.
 function tracksNoWorkerFile(git: (...args: string[]) => string, commit: string) {
-  const tracked = git('ls-tree', '--name-only', commit, '--', VERDICTS, PR_FIELDS).trim();
-  if (tracked) throw new Error(`${commit} tracks ${tracked.split('\n').join(', ')}, which a step's worker writes for the watcher alone`);
+  const list = (...paths: string[]) => git('--literal-pathspecs', 'ls-tree', '-z', '--name-only', ...(paths.length ? ['-r'] : []), commit, ...(paths.length ? ['--', ...paths] : [])).split('\0').filter(Boolean);
+  const top = folded(VERDICTS.split('/')[0]!), dirs = list().filter((name) => folded(name) === top);
+  const tracked = dirs.length ? list(...dirs).filter((path) => WORKER_FILES.has(folded(path))) : [];
+  if (tracked.length) throw new Error(`${commit} tracks ${tracked.join(', ')}, which a step's worker writes for the watcher alone`);
 }
 
 // Hands the run's head to such a step: pushes the run worktree's head to its hand-off branch, which the watcher alone writes before the
@@ -713,13 +719,20 @@ function fetched(state: RunState, tree: string, branch: string): string {
 // The worktree a hand-off step's worker ran in, as its provider named it, where its files are read; null where it named none.
 const handedFiles = (job: Pick<Job, 'worktree'>) => (typeof job.worktree === 'string' && isAbsolute(job.worktree) ? job.worktree : null);
 
-// Deletes the run's hand-off branch on origin where it is there: once a step's end that took it is recorded, a start that pushed it
-// failed, or the run ends; a failed delete is logged, and the run's next hand-off pushes over it, or its end deletes it.
-function dropHandOff(state: RunState, branch: string) {
-  const git = runGit(state, flowWorktree(state.runId));
+// Deletes the run's hand-off branch on origin where it is there, from the run's worktree, else, once the run's end removed it, from the
+// run's clone: when the provider cleaned up a hand-off step's worker, whose processes then push no more (retireFlowJobs), when a start
+// that pushed it failed, and when the run ends. Gives whether the branch is gone; a failed delete is logged.
+function dropHandOff(state: RunState, branch: string): boolean {
   try {
+    const tree = flowWorktree(state.runId), clone = runStart(state).clone;
+    if (!existsSync(tree) && clone === null) throw new Error("the run's worktree is gone and its start names no clone");
+    const git = existsSync(tree) ? runGit(state, tree) : hookFreeGit(clone!);
     if (git('ls-remote', 'origin', `refs/heads/${branch}`).trim()) git('push', '--quiet', 'origin', `:refs/heads/${branch}`);
-  } catch (e) { log(`${state.repo} flow run ${state.runId}: hand-off branch ${branch} not deleted: ${message(e)}`, 'warn'); }
+    return true;
+  } catch (e) {
+    log(`${state.repo} flow run ${state.runId}: hand-off branch ${branch} not deleted: ${message(e)}`, 'warn');
+    return false;
+  }
 }
 
 // The title and body of the run's pull request: its newest text (PR_TEXT), else the head's commit subject and a line that names the run,
@@ -961,8 +974,8 @@ function removeWorktree(tree: string) {
 }
 
 // Ends the run with outcome, settles its issue (ended), folds it into the indexes, stops each worker of the run still running, as in
-// its other branches and targets, deletes its hand-off branch where a step was handed one, then removes its worktrees: one a
-// worker made unremovable throws, after the others are removed.
+// its other branches and targets, deletes its hand-off branch, which a start may have pushed without recording its job, then removes its
+// worktrees: one a worker made unremovable throws, after the others are removed.
 export function endFlowRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
   appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }) });
   hooks.ended?.(reduceRun(runId, readJournal(runId).events));
@@ -971,7 +984,7 @@ export function endFlowRun(runId: string, outcome: string, reason: string | unde
   for (const job of jobs.filter((j) => !j.handled)) {
     try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo} flow run ${runId}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); }
   }
-  if (jobs.some((j) => j.flow?.handOff)) dropHandOff(reduceRun(runId, readJournal(runId).events), handOffBranch(runId));
+  dropHandOff(reduceRun(runId, readJournal(runId).events), handOffBranch(runId));
   // The side worktrees first: under no sandbox they are linked worktrees beside the run's.
   const sides = sideRoot(runId), failed: string[] = [];
   const remove = (tree: string) => { try { removeWorktree(tree); } catch (e) { failed.push(`${tree}: ${message(e)}`); } };
@@ -1405,7 +1418,9 @@ const lastEnd = (state: RunState) => Math.max(0, ...state.steps.map((s) => Date.
 const failStep = ({ state, step, place }: AgentStep, reason: string) => appendEvent(state.runId, { event: 'step.ended', step: step.id, outcome: 'failed', transition: 'fail', reason, ...placeFields(place) });
 
 // Each flow job whose end is recorded goes through its provider's cleanup, which keeps the run's worktree, and leaves jobs.json: a
-// provider starts no worker in a worktree that another job's folder names. One the provider keeps stays, for the next poll.
+// provider starts no worker in a worktree that another job's folder names. One the provider keeps stays, for the next poll. The last
+// hand-off job of its run leaves once its run's hand-off branch is deleted (dropHandOff), as its worker pushes no more: a run's next
+// hand-off waits for it (queueFlowSteps).
 function retireFlowJobs(poll: Poll) {
   for (const job of poll.jobs.filter((j) => j.flow !== undefined && j.handled)) {
     const at = `${job.repo} flow run ${job.flow!.run}`;
@@ -1414,6 +1429,12 @@ function retireFlowJobs(poll: Poll) {
       if (!out.removed) { note(poll, at, `worker ${job.job} not cleaned up, tried again next poll: ${cleaned(out)}`, 'warn'); continue; }
     } catch (e) {
       if (!missingJob(e)) { note(poll, at, `worker ${job.job} not cleaned up, tried again next poll: ${message(e)}`, 'warn'); continue; }
+    }
+    const run = job.flow!.run;
+    if (job.flow!.handOff && !poll.jobs.some((j) => j !== job && j.flow?.run === run && j.flow.handOff)) {
+      let state: RunState;
+      try { state = reduceRun(run, readJournal(run).events); } catch (e) { note(poll, at, `worker ${job.job} kept, tried again next poll: its run was not read: ${message(e)}`, 'warn'); continue; }
+      if (!dropHandOff(state, handOffBranch(run))) continue;
     }
     poll.jobs.splice(poll.jobs.indexOf(job), 1);
     writeJobs(poll.jobs);
@@ -1448,10 +1469,10 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     const at = `${repo} flow run ${runId}`, what = `step ${placeName(step.id, place)}`;
     // A run whose task a person took starts no step worker until the handback.
     if (poll.jobs.some((j) => j.flow?.run === runId && isTaken(j))) { note(poll, at, `${what} waits for its worker: skip: taken`); continue; }
-    // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed, and a hand-off job's
-    // processes could still push to the branch the next hand-off pushes over: the step waits, and fails once the run's last step ended
-    // LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
-    const held = poll.jobs.find((j) => j.flow?.run === runId && (j.worktree === tree || j.flow.handOff !== undefined) && j !== asked);
+    // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed, and in the run's worktree,
+    // where a step may hand off, a hand-off job's processes could still push to the branch the next hand-off pushes over: the step
+    // waits, and fails once the run's last step ended LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
+    const held = poll.jobs.find((j) => j.flow?.run === runId && (j.worktree === tree || (tree === flowWorktree(runId) && j.flow.handOff !== undefined)) && j !== asked);
     if (held) {
       if (Date.now() - lastEnd(state) < LINGER_MS) { note(poll, at, `${what} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
       failStep(p, `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`);
@@ -1707,8 +1728,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   // A worker that failed outside its work, as a build worker can, earns the run's issue its one retry (issues.mts flowEnded).
   const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;
   ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });
-  if (handed) dropHandOff(state, handed.branch);
-  else if (authors(state, step.step, step.tree)) dropFields(step.tree);
+  if (!handed && authors(state, step.step, step.tree)) dropFields(step.tree);
   if (broken) {
     endFlowRun(runId, 'failed', `step ${id}: ${reason}`, hooks);
     return `step ${id} of flow run ${runId} ended fail and the run failed: ${reason}`;
