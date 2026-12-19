@@ -138,7 +138,7 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
   ];
 };
 
-// The list, its filters and order from the address, of one read, with `templates` after the trends; a task's button opens its detail.
+// The list, its filters and order from the address, of one read, with `templates` after the list; a task's button opens its detail.
 const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
@@ -163,7 +163,6 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
     <Stack>
       <TaskTiles tasks={listed} />
       <Trends weeks={weekly(listed)} />
-      {templates}
       <Filters
         tasks={tasks}
         shown={shown}
@@ -187,6 +186,7 @@ const Dashboard = ({ tasks, templates }: { tasks: Task[]; templates: ReactNode }
           />
         )}
       </ShowAll>
+      {templates}
     </Stack>
   );
 };
