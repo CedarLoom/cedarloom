@@ -73,6 +73,8 @@ const REVIEW_TRIES = 2;
 export const reviewLine = (d: Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck'>) => `${REVIEW} ${d.head}: ${d.recheck ? `a recheck of ${d.recheck.files.length} file(s) changed since the reviewed commit ${d.recheck.since}` : 'a full review'}. ${WORKER}`;
 // A counted follow-up's comment when a worker started: the head it started on and its reasons.
 const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
+// A worker follow-up's count comment, a review fix's too: the head it started on, a commit id (FollowUp pushed).
+const PUSHED = new RegExp(`^(?:CedarLoom follow-up|${REVIEW_FIX}) \\d+ of \\d+ at ([0-9a-f]{40}): [^]*\\. ${WORKER.replace('.', '\\.')}`);
 // The comment the watcher posts for a follow-up, which COUNT or, for a conflict follow-up at "<default branch> <head>", CONFLICT counts.
 // reran: the runs the watcher reruns in place of a worker; merged: the merge commit it pushed in place of a conflict follow-up's worker.
 // merged: the merge commit the watcher pushed, or the generated files a regenerate job took from the base and regenerated.
@@ -613,9 +615,12 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const threads = asked.some((t) => t.kind === 'review comment' && listed(t.author)) ? c.threads().filter((t) => t.bot && listed(t.author)) : [];
     return threads.length ? { reasons: [...why, `${threads.length} unresolved review thread(s) at ${pr.headRefOid}`], threads } : { reasons: why };
   };
-  // The head the last counted worker follow-up started on, for a second or later follow-up with review bot threads (FollowUp pushed).
+  // The head the newest worker follow-up or review fix started on, for a second or later follow-up with review bot threads (FollowUp
+  // pushed); a follow-up whose worker ended quickly (a no-try record) pushed nothing.
   const pushedFrom = (n: number, threads: Thread[] | undefined) => {
-    const head = n >= 2 && threads?.length ? counts.findLast((t) => STARTED.test(t.body))?.body.match(STARTED)?.[1] : undefined;
+    if (n < 2 || !threads?.length) return {};
+    const fixes = c.texts.filter((t) => t.kind === 'comment' && trustOf(t, unfixed) !== null && t.body.startsWith(`${REVIEW_FIX} `));
+    const head = [...kept, ...fixes].filter((t) => PUSHED.test(t.body)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1)?.body.match(PUSHED)?.[1];
     return head ? { pushed: head } : {};
   };
   const checks = checkStates(pr.checks);

@@ -1065,7 +1065,7 @@
       ["threads", "plural", { "one": ["#", " review bot thread"], "other": ["#", " review bot threads"] }],
       " on second and later follow-ups, ",
       ["share"],
-      " lie away from the last push, so their follow-up would not start."
+      " lie away from the last push."
     ],
     "ui.flow.section": [
       [

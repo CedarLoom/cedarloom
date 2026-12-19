@@ -1069,7 +1069,7 @@ msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner 
 
 #. js-lingui-explicit-id
 msgid "ui.flow.round-gate"
-msgstr "Probelauf der Rundenregel: Von {threads, plural, one {# Review-Bot-Thread} other {# Review-Bot-Threads}} der zweiten und späteren Nacharbeiten liegen {share} abseits des letzten Pushs, ihre Nacharbeit entfiele."
+msgstr "Probelauf der Rundenregel: Von {threads, plural, one {# Review-Bot-Thread} other {# Review-Bot-Threads}} der zweiten und späteren Nacharbeiten liegen {share} abseits des letzten Pushs."
 
 #. js-lingui-explicit-id
 msgid "ui.flow.from"

@@ -76,12 +76,12 @@ export const mayBeNamed = (path: string, name: string): boolean => {
 export type ComparedFile = { path: string; previousPath: string | null; status: string; additions: number; patch: string | null };
 
 // An unresolved review thread by its opening comment: comment its id, null where unreadable; bot whether a bot wrote it; author a
-// login (a bot's as <slug>[bot]); path and line where it sits; outdated once the code moved; answeredBy the login of its last reply
+// login (a bot's as <slug>[bot]); path and line where it sits, left where that line is on the base's side of the diff (a removed line); outdated once the code moved; answeredBy the login of its last reply
 // where that reply carries the agent line, else null.
 // A review comment with its thread (the id of the thread's opening comment); bot whether a bot wrote it; path, line and commit the file,
 // line and commit it was written on, each null where the forge names none.
 export type ReviewComment = Post & { thread: string; bot: boolean; path: string | null; line: number | null; commit: string | null };
-export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; outdated: boolean; url: string; body: string; answeredBy: string | null };
+export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; left?: true; outdated: boolean; url: string; body: string; answeredBy: string | null };
 
 // A CI run: its workflow (pipeline) by name, file path and id; what started it (push, pull_request, schedule, ...); its status (queued,
 // in_progress, completed) and once completed its conclusion (success, failure, cancelled, skipped, timed_out, startup_failure, ...);

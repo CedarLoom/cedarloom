@@ -164,13 +164,13 @@ export function botThreads(comments: ReviewComment[], head: string, compared: (c
 
 // The round gate's shadow of a second or later follow-up (docs/watcher/follow-ups.md#round-gate-shadow): each review bot thread it
 // counts would start it where its line lies within ADDRESS_LINES of a line the last follow-up's push changed in the thread's file
-// (pushed: that push's files, new side), else it would skip. A thread with no line, a file without a patch, or a push not compared
-// (null) would start: the rule skips only what it can judge.
+// (pushed: that push's files, new side), else it would skip. A thread with no line or on the base's side of the diff (left), a file
+// without a patch, or a push not compared (null) would start: the rule skips only what it can judge.
 export type RoundGate = { wouldStart: number; wouldSkip: number };
-export function roundGate<T extends { path: string; line: number | null }>(threads: T[], pushed: ComparedFile[] | null): { thread: T; start: boolean }[] {
+export function roundGate<T extends { path: string; line: number | null; left?: true }>(threads: T[], pushed: ComparedFile[] | null): { thread: T; start: boolean }[] {
   return threads.map((thread) => {
     const file = pushed?.find((f) => f.path === thread.path);
-    const start = pushed === null || thread.line === null || (file !== undefined && (file.patch === null || changedLines(file.patch, 'new').some((l) => Math.abs(l - thread.line!) <= ADDRESS_LINES)));
+    const start = pushed === null || thread.line === null || thread.left === true || (file !== undefined && (file.patch === null || changedLines(file.patch, 'new').some((l) => Math.abs(l - thread.line!) <= ADDRESS_LINES)));
     return { thread, start };
   });
 }

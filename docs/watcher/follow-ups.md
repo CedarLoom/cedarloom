@@ -79,9 +79,9 @@ A pull request with every check green, GitHub's merge state `BLOCKED`, no review
 
 A second or later follow-up that carries review bot threads measures a rule before any start obeys it: a bot thread away from what the last follow-up pushed would not start the next one. It changes no start.
 
-- The last push runs from the head the newest count comment of a worker follow-up names to the pull request's head, as GitHub compares them.
-- When the follow-up starts, the log names each review bot thread `would-start`, where its line lies within 3 lines of a line that push changed in its file, else `would-skip`: `<owner/repo>#<n>: round gate shadow, follow-up <n>: would-skip <thread link>`.
-- A thread with no line, a file GitHub gives no patch for, and a push GitHub cannot compare from that head (a rebase, or 300 files or more) count as `would-start`: the rule skips only what it can judge. A comparison that fails is logged, and that follow-up records no counts.
+- The last push runs from the head the newest count comment of a follow-up worker or a review fix names to the pull request's head, as the repository provider compares them. A follow-up whose worker ended quickly, which counts no try, pushed nothing.
+- Once the follow-up's worker runs and its count comment is posted, the log names each review bot thread `would-start`, where its line lies within 3 lines of a line that push changed in its file, else `would-skip`: `<owner/repo>#<n>: round gate shadow, follow-up <n>: would-skip <thread link>`.
+- A thread with no line or on a removed line, a file without a patch, and a push that cannot be compared from that head (a rebase, or 300 files or more) count as `would-start`: the rule skips only what it can judge. A comparison that fails is logged, and that follow-up records no counts.
 - The follow-up's job records both counts, which its `ended` event in `tasks.jsonl` carries as `roundGate`; `cedarloom measures` reports their share ([Kaizen measures](../monitor.md#kaizen-measures)) and the app's Flow view shows it under the review bots.
 
 ## Questions and replies

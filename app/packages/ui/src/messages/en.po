@@ -1069,7 +1069,7 @@ msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Media
 
 #. js-lingui-explicit-id
 msgid "ui.flow.round-gate"
-msgstr "Round gate trial: of {threads, plural, one {# review bot thread} other {# review bot threads}} on second and later follow-ups, {share} lie away from the last push, so their follow-up would not start."
+msgstr "Round gate trial: of {threads, plural, one {# review bot thread} other {# review bot threads}} on second and later follow-ups, {share} lie away from the last push."
 
 #. js-lingui-explicit-id
 msgid "ui.flow.from"

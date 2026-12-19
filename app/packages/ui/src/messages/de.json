@@ -1119,7 +1119,7 @@
       ["threads", "plural", { "one": ["#", " Review-Bot-Thread"], "other": ["#", " Review-Bot-Threads"] }],
       " der zweiten und späteren Nacharbeiten liegen ",
       ["share"],
-      " abseits des letzten Pushs, ihre Nacharbeit entfiele."
+      " abseits des letzten Pushs."
     ],
     "ui.flow.section": [
       [

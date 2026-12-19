@@ -689,6 +689,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
           author: first.user?.login ?? null,
           path: first.path ?? '',
           line: first.position || first.original_position || null,
+          ...(!first.position && first.original_position ? { left: true as const } : {}),
           outdated: first.position === 0 || (Boolean(first.commit_id) && Boolean(prHead) && first.commit_id !== prHead),
           url: first.html_url || links.webUrl(own, { kind: 'pullRequest', number: Number(num) }),
           body: first.body,
