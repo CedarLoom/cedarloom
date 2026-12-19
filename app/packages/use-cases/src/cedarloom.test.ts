@@ -848,8 +848,8 @@ describe('the watcher dashboards', () => {
 describe('the hold of a start', () => {
   it('holds an issue with cedarloom hold and lifts the hold with cedarloom release', async () => {
     const { exec, ran } = fake({
-      'cedarloom hold acme/docs#3': printed('acme/docs#3: labelled cl:deferred\n'),
-      'cedarloom release acme/docs#3': printed('acme/docs#3: unlabelled cl:deferred\n'),
+      'cedarloom hold acme/docs#3': printed('acme/docs#3: held\n'),
+      'cedarloom release acme/docs#3': printed('acme/docs#3: released\n'),
     });
     await holdIssue(exec, { issue: 'acme/docs#3', hold: true });
     await holdIssue(exec, { issue: 'acme/docs#3', hold: false });
