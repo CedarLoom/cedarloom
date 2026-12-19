@@ -1,15 +1,18 @@
-// Issue operations over the configured IssueProvider (contract.mts): view, edit, split and block.
+// Issue operations over the configured IssueProvider (contract.mts): view, edit, split, block and claim.
 // Usage: node issue.mts view <ref> [--json]
 //        node issue.mts edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name> | --clear-milestone] [--json]
 //        node issue.mts split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]
 //        node issue.mts block <ref> <blocker> [--remove] [--json]
+//        node issue.mts claim <ref> --owner <name> [--json]
+//        node issue.mts claim release --owner <name> [--repo <repo>] [--json]
 // <ref>: <repo>#<n> (owner/repo#n, group/sub/project#n, org/project/repo#n) or <KEY>-<n> (Linear/Jira key).
 // <blocker>: <ref>, or a bare issue number in the same repository.
 // Exit 0 ok, 1 provider or runtime error, 2 bad input or guard refusal.
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookSettings, removalOkFor, resolveConfig, type OwnerLabels } from '../../core/config.mts';
+import { claimComment, claimOf, OWNER, releaseComment } from '../../core/claim.mts';
+import { hookSettings, originRepo, removalOkFor, resolveConfig, type OwnerLabels } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
 import { hosted, REPO_NAME, runner } from '../../core/registry.mts';
 import { ownerLabels } from '../../hooks/guard/github.mts';
@@ -18,7 +21,8 @@ import { doneItems } from '../../skills/workflow/scripts/text.mts';
 import type { IssueProvider } from './contract.mts';
 
 type IssueRef = { repo: string; number: number; keyForm: boolean };
-type LoadedProvider = { name: string; issues: IssueProvider };
+// session: the label that marks an issue claimed.
+type LoadedProvider = { name: string; issues: IssueProvider; session: string };
 // owners: the owner's labels (core/config.mts hookSettings), which issue edit and split never add; null where the config was not
 // read, so they add no label. removalOk: resolves the target repository's own consent label (never another repository's).
 type GuardPolicy = { guard: boolean; allowRemovals: boolean; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null };
@@ -28,6 +32,7 @@ type RunDeps = {
   provider?: (repo: string) => LoadedProvider;
   guardPolicy?: GuardPolicy;
   print?: (line: string) => void;
+  now?: () => Date;
 };
 
 const REPO_SEGMENT = /^(?!\.\.?$)[A-Za-z0-9_][A-Za-z0-9._-]*$/;
@@ -119,7 +124,7 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
     const cfg = resolveConfig({ project: cwd, skipProject: true, ...(REPO_NAME.test(repo) ? { repo } : {}), env });
     const name = cfg.providers.issues;
     const { issues } = hosted(cfg.providers, name === 'github' ? { issues: runner() } : undefined);
-    return { name, issues };
+    return { name, issues, session: cfg.labels.session };
   };
 }
 
@@ -409,6 +414,54 @@ function blockCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   return 0;
 }
 
+const sameLabel = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+// claim <ref> --owner <name>: sets the session label and posts the owner's claim comment; again, it is the heartbeat. An issue another
+// owner or the watcher holds is refused. Not atomic: two claims in the same moment may both pass.
+// claim release --owner <name> [--repo <repo>]: removes the label from each open issue of the repository (by default the clone's) whose newest claim is the owner's.
+function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvider, print: (line: string) => void, now: () => Date, here: () => string | undefined): number {
+  const release = rest[0] === 'release';
+  const usage = 'usage: claim <ref> --owner <name> [--json] | claim release --owner <name> [--repo <repo>] [--json]';
+  let parsed;
+  try {
+    parsed = parseArgs({ args: release ? rest.slice(1) : rest, allowPositionals: true, strict: true, options: { owner: { type: 'string' }, json: { type: 'boolean' }, ...(release ? { repo: { type: 'string' } } : {}) } });
+  } catch (error) {
+    throw new BadInput(`${firstLine(error)}; ${usage}`);
+  }
+  const { owner, repo: named, json } = parsed.values as { owner?: string; repo?: string; json?: boolean };
+  if (owner === undefined || !OWNER.test(owner)) throw new BadInput(`--owner needs a name of letters, digits, . _ - (at most 64); ${usage}`);
+  if (parsed.positionals.length !== (release ? 0 : 1)) throw new BadInput(usage);
+  if (release) {
+    const repo = named ?? here();
+    if (!repo) throw new BadInput('no repository here: pass --repo');
+    const { name, issues, session } = getProvider(repo);
+    const released: string[] = [];
+    for (const { number } of issues.list(repo, { state: 'open', label: session, limit: 100 })) {
+      if (claimOf(issues.comments(repo, number, false))?.owner !== owner) continue;
+      issues.removeLabel(repo, number, session);
+      issues.comment(repo, number, releaseComment(owner));
+      released.push(formatRef(repo, number, !repo.includes('/')));
+    }
+    if (json) print(printable({ provider: name, owner, released }));
+    else print(released.length ? released.map((r) => `${r}: released`).join('\n') : `no claim of ${owner} in ${repo}`);
+    return 0;
+  }
+  const target = parseRef(parsed.positionals[0]!);
+  const ref = formatRef(target.repo, target.number, target.keyForm);
+  const { name, issues, session } = getProvider(target.repo);
+  const issue = issues.view(target.repo, target.number);
+  if (issue.state !== 'OPEN') throw new BadInput(`${ref} is not open`);
+  const held = issue.labels.some((l) => sameLabel(l.name, session));
+  const last = claimOf(issues.comments(target.repo, target.number, false));
+  if (held && last?.owner !== owner) throw new BadInput(`${ref} is claimed by ${last ? safeLine(last.owner) : 'the watcher or a session without an owner'}`);
+  if (!held) issues.addLabel(target.repo, target.number, session);
+  const at = now();
+  issues.comment(target.repo, target.number, claimComment(owner, at));
+  if (json) print(printable({ provider: name, repo: target.repo, number: target.number, ref, owner, at: at.toISOString() }));
+  else print(`${ref}: claimed by ${owner} at ${at.toISOString()}`);
+  return 0;
+}
+
 export function runIssue(argv: string[], deps: RunDeps = {}): number {
   const [command, ...rest] = argv;
   const cwd = deps.cwd ?? process.cwd();
@@ -422,8 +475,9 @@ export function runIssue(argv: string[], deps: RunDeps = {}): number {
     case 'edit': return editCommand(rest, getProvider, policy, print);
     case 'split': return splitCommand(rest, getProvider, policy, print);
     case 'block': return blockCommand(rest, getProvider, print);
+    case 'claim': return claimCommand(rest, getProvider, print, deps.now ?? (() => new Date()), () => originRepo(cwd));
     default:
-      throw new BadInput('usage: issue view <ref> [--json] | edit <ref> [options] | split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json] | block <ref> <blocker> [--remove] [--json]');
+      throw new BadInput('usage: issue view <ref> [--json] | edit <ref> [options] | split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json] | block <ref> <blocker> [--remove] [--json] | claim <ref> --owner <name> [--json] | claim release --owner <name> [--repo <repo>] [--json]');
   }
 }
 

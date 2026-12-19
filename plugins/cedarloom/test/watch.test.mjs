@@ -15,6 +15,7 @@ import { trusts } from '../watcher/precheck.mjs';
 import { workerBrief } from '../watcher/ready.mts';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
+import { claimOf, staleClaim } from '../core/claim.mts';
 import { LABELS } from '../core/config.mts';
 import { acquireClaim, appendEvent, releaseClaim } from '../core/journal.mts';
 import { githubLinks } from '../providers/repository/github.mts';
@@ -1763,4 +1764,20 @@ test('review follow-up findings start a fix follow-up, and past fixRounds the pu
   assert.deepEqual([held.action, held.recheck], ['review', null]);
   const second = decide(pr(), ctx({ ...reviewed, review: failed, texts: [findings, fixes[0]], followUps: 0 }));
   assert.deepEqual([second.action, second.n], ['follow-up', 2]);
+});
+
+test('watch: a stale issue claim goes after sessionHours with no worker, run, take or heartbeat; a fresh heartbeat or a tracked one stays', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  const c = { tracked: false, labelled: '2026-12-01T09:00:00Z', beat: null, hours: 2, now };
+  assert.equal(staleClaim(c), true);
+  assert.equal(staleClaim({ ...c, tracked: true }), false);
+  assert.equal(staleClaim({ ...c, beat: '2026-12-01T10:30:00Z' }), false);
+  assert.equal(staleClaim({ ...c, beat: '2026-12-01T09:30:00Z' }), true);
+  assert.equal(staleClaim({ ...c, labelled: '2026-12-01T10:00:00Z' }), true);
+  assert.equal(staleClaim({ ...c, labelled: '2026-12-01T10:01:00Z' }), false);
+  assert.equal(staleClaim({ ...c, labelled: null }), false);
+  // The newest claim comment counts by its own time, whatever time it names; a comment without the agent line is no claim.
+  const claim = (owner, named) => `CedarLoom claim by \`${owner}\` at ${named}.\n\n<!-- cedarloom: agent -->`;
+  assert.deepEqual(claimOf([{ body: claim('a', '2030-01-01T00:00:00Z'), at: '2026-12-01T09:00:00Z' }, { body: claim('b', '2026-12-01T09:00:00Z'), at: '2026-12-01T10:00:00Z' }]), { owner: 'b', at: '2026-12-01T10:00:00Z' });
+  assert.equal(claimOf([{ body: 'CedarLoom claim by `a` at 2026-12-01T09:00:00Z.', at: '2026-12-01T09:00:00Z' }]), null);
 });
