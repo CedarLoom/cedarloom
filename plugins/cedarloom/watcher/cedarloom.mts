@@ -49,7 +49,7 @@ import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, lat
 import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { flowEnded, openBlockers } from './issues.mts';
+import { flowEnded, holdRunSlots, openBlockers } from './issues.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
@@ -805,6 +805,17 @@ export function cycle(memory: Memory) {
           log(`${job.repo}#${n}: ${what} ${job.job} of flow run ${run} asked a question, labelled ${labelsOf(job.repo).needsHuman}`);
           continue;
         }
+        // A question no reply continues (resumeOnReply off, an outside tracker), as a default ownerAsk strict leaves to the owner, goes to
+        // the issue once, as a build worker's does (settle): its step fails below, and its run's end gives the issue to the owner
+        // (flowEnded). Once: a poll that fails to record the step's end below does not post it again.
+        if (question) {
+          if (!job.questionPosted) {
+            trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(questionComment(question)));
+            job.questionPosted = true;
+            writeJobs(jobs);
+          }
+          if (s.status === 'done') s = { ...s, status: 'failed', reason: 'its worker left a question for the owner' };
+        }
         // Once: a poll that fails to record the step's end below does not post it again.
         if (taken && !job.defaultPosted) {
           defaulted({ repo: homeOf(job), n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(defaultComment(taken.text, taken.ask))));
@@ -1058,7 +1069,15 @@ export function cycle(memory: Memory) {
     for (const [repo] of listedRepos) memory.issuesRead.delete(repo.toLowerCase());
     memory.issuesRead.delete(QUEUE_READ);
   }
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
+  // Unread run slots would let ready issues start past the limits, so no ready or queued issue is read until the next read period.
+  try { holdRunSlots(poll, listedRepos); } catch (e) {
+    poll.asked = false;
+    poll.queued.clear();
+    for (const [repo] of listedRepos) poll.issuesRead.set(repo.toLowerCase(), Date.now());
+    poll.issuesRead.set(QUEUE_READ, Date.now());
+    note(poll, 'flow runs', `their slots not read, so no ready issue starts this poll: ${message(e)}`, 'error');
+  }
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.
