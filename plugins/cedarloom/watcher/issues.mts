@@ -2,7 +2,7 @@
 // fails the ready spec (readyComments); and its shape issues (pollShape), each started as a flow run.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { FlowValidationError, RISKS } from '../core/flow.mts';
+import { FlowValidationError, RISKS, type Risk } from '../core/flow.mts';
 import type { Selected } from '../core/flow-select.mts';
 import { runs } from '../providers/agent/contract.mts';
 import type { Editor, Post } from '../providers/issues/contract.mts';
@@ -17,12 +17,35 @@ import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
-import { addLabel, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
+import { addLabel, ALERTS, askOf, branchKey, type Build, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, capabilitiesOf, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
-import { headOf, labelTimes, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
+import { headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
+import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { isFlowRun, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
+
+// Whether a start of template's flow run at risk goes ahead ({ plain: '' }), else why it takes a build worker instead: a run's steps
+// start in worktrees the watcher makes, which a session provider without the worktree capability cannot take. Any candidate a step may
+// start on (none of Colab's) needs it: the build candidates own, else the class's (level), as a step takes them (flow-runner.mts
+// candidatesOf), and the review role's of the class, as a review step takes; one whose agent the provider refuses starts no step, as a
+// step's start tries the next candidate. Build candidates all of Colab's, on which no step runs, take a build worker too. held: no
+// candidate's capabilities were read.
+export function runOrBuild(cfg: Pick<Config, 'models'>, risk: Risk, own: Build, level: Build, session: string, template: string): { plain: string } | { held: string } {
+  const hostedOf = (cs: readonly AnyCandidate[]) => cs.filter((c) => !isColabCandidate(c));
+  const hosted = hostedOf(own.candidates).length ? hostedOf(own.candidates) : hostedOf(level.candidates);
+  const reviewing = hostedOf((cfg.models.levels?.review[risk] ?? []).flatMap((r) => ('command' in r ? [] : r.candidates)));
+  const refused: string[] = [];
+  const reads = (cs: readonly AnyCandidate[]) => cs.flatMap((c) => { try { return [[c.agent, capabilitiesOf(session, c.agent).worktree] as const]; } catch (e) { refused.push(message(e)); return []; } });
+  const building = reads(hosted);
+  // No build candidate's capabilities read: no step could build, whatever the review candidates say.
+  if (hosted.length && !building.length) return { held: refused.join('; ') };
+  const read = hosted.length ? [...building, ...reads(reviewing)] : [];
+  const agent = read.find(([, worktree]) => !worktree)?.[0];
+  return { plain: !hosted.length ? `; flow template ${template} runs no step on Colab, its only build candidates`
+    : agent !== undefined ? `; flow template ${template} needs a session provider with the worktree capability, which ${session} lacks for ${agent}` : '' };
+}
+
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -279,27 +302,15 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         throw e;
       }
       const { template } = picked;
-      // A run's steps start in worktrees the watcher makes, which a session provider without the worktree capability cannot take: there
-      // the issue gets a build worker, whose start's log line says why.
-      // Any candidate a step may start on (none of Colab's) needs it: the build candidates and the review role's of the class, as a review
-      // step takes; one whose agent the provider refuses starts no step, as a step's start tries the next candidate. A size whose
-      // candidates all are Colab's takes the class's, as a step does (flow-runner.mts candidatesOf); build candidates all of Colab's, on
-      // which no step runs, get a build worker too.
-      const hostedOf = (cs: readonly AnyCandidate[]) => cs.filter((c) => !isColabCandidate(c));
-      const hosted = hostedOf(freshOwn.candidates).length ? hostedOf(freshOwn.candidates) : hostedOf(freshLevelBuild.candidates);
-      const reviewing = hostedOf((cfg.models.levels?.review[freshRisk] ?? []).flatMap((r) => ('command' in r ? [] : r.candidates)));
-      const refused: string[] = [];
-      const read = (hosted.length ? [...hosted, ...reviewing] : []).flatMap((c) => { try { return [[c.agent, capabilitiesOf(repoSession, c.agent).worktree] as const]; } catch (e) { refused.push(message(e)); return []; } });
-      if (hosted.length && !read.length) return hold(`not started: ${refused.join('; ')}`);
-      const agent = read.find(([, worktree]) => !worktree)?.[0];
-      const plain = !hosted.length ? `; flow template ${template} runs no step on Colab, its only build candidates`
-        : agent !== undefined ? `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}` : '';
+      const way = runOrBuild(cfg, freshRisk, freshOwn, freshLevelBuild, repoSession, template);
+      if ('held' in way) return hold(`not started: ${way.held}`);
+      const { plain } = way;
       // An outside tracker's issue and a queued one start a run as a build starts for them: the run records the tracker, which it reads,
       // comments on and labels the issue in, and the queue, whose entry cl:session holds.
       if (!plain) {
         const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
         let runId: string;
-        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, { ended: flowEnded }); } catch (e) {
+        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
           if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
           throw e;
         }
@@ -368,7 +379,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
       continue;
     }
     const branch = shapeBranch(n);
-    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: issueRisk(item.body), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, { ended: flowEnded });
+    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: issueRisk(item.body), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
     const run = reduceRun(runId, readJournal(runId).events);
     if (run.status === 'ended') { note(poll, at, `no shape run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);
@@ -383,12 +394,12 @@ const shapeBranch = (n: number) => `shape/${n}`;
 // Each open flow run of a ready issue without a pull request holds a slot for its whole build, as a build worker holds one until its pull
 // request opens: under its branch's key (live), which its step jobs run under, so it counts as a worker and toward maxOpenPullRequests
 // (starts.mts usage) between its steps too, with the files its issue names for area limits (runFiles). A step's start takes the slot
-// (flow-runner.mts queueFlowSteps). A shape run opens no pull request: each of its steps waits for room alone, as a run of no issue. A
+// (flow-runner.mts queueFlowSteps). A shape run opens no pull request: each of its steps waits for room alone. A
 // run of a repository no longer in repos, the watched ones, starts no step, so it holds none.
 export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>, repos: [string, string | undefined][]) {
   const watched = new Set(repos.map(([r]) => r.toLowerCase()));
   for (const r of openFlowRuns()) {
-    if (r.repo === null || !watched.has(r.repo.toLowerCase()) || r.issue === null || r.branch === null || r.pr !== null || r.branch === shapeBranch(r.issue)) continue;
+    if (r.repo === null || !watched.has(r.repo.toLowerCase()) || r.branch === null || r.pr !== null || (r.issue !== null && r.branch === shapeBranch(r.issue))) continue;
     const slot = branchKey(r.repo, r.branch);
     poll.running.add(slot);
     poll.runFiles.set(slot, runFilesOf(r));
@@ -533,13 +544,12 @@ function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string
 // and posts no second owner comment where the first try posted it before its label failed.
 export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
-  if (repo === null || issue === null) return;
+  if (repo === null) return;
+  if (issue === null) return alertRunEnded(state, again);
   const home = issueHome(state);
   try {
-    // A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
-    // moved found what its fix rounds did not fix, leaves the pull request to you too, first, apart from its issue's tracker: the poll
-    // merges nothing its verdicts failed.
-    if (state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(repo, state.pr, labelsOf(repo).needsHuman);
+    // First, apart from its issue's tracker.
+    leavePullRequest(state);
     const { ready, shape } = labelsOf(repo);
     const label = state.branch === shapeBranch(issue) ? shape : ready;
     // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
@@ -569,30 +579,95 @@ export function flowEnded(state: RunState, again = false) {
       const said = again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
       toOwner(home, issue, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null);
     }
-    if (again) edited(UNSETTLED, () => {
-      const all = readJson<Record<string, string>>(UNSETTLED, {});
-      delete all[state.runId];
-      writeJson(UNSETTLED, all);
-    });
+    if (again) unsettled(state.runId, true);
   } catch (e) {
     log(`${home}#${issue}: flow run ${state.runId} ended, its labels not settled, tried again next poll: ${message(e)}`, 'warn');
-    if (!again) try {
-      edited(UNSETTLED, () => writeJson(UNSETTLED, { ...readJson<Record<string, string>>(UNSETTLED, {}), [state.runId]: new Date().toISOString() }));
-    } catch (f) { log(`${home}#${issue}: flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+    if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${home}#${issue}: flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+  }
+}
+// A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
+// moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed.
+function leavePullRequest(state: RunState) {
+  if (state.repo !== null && state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(state.repo, state.pr, labelsOf(state.repo).needsHuman);
+}
+// An alert fix's run, as one without an issue, is recorded unsettled before its end is (endFlowRun's ending), so a stop between the end
+// and its settlement (alertRunEnded, which drops the entry) leaves the settlement to a later poll; a failed record is logged, and the
+// end goes on.
+function flowEnding(state: RunState) {
+  if (state.repo === null || state.issue !== null) return;
+  try { unsettled(state.runId, false); } catch (e) { log(`${state.repo} flow run ${state.runId}: its end not recorded as unsettled first: ${message(e)}`, 'warn'); }
+}
+// The hooks of every flow run the watcher ends.
+export const flowHooks = { ending: flowEnding, ended: (state: RunState) => flowEnded(state) };
+// The number of a pull request of repo's branch that the run that started at startedAt opened, as prOf takes a fix worker's; null for none.
+function openedOn(repo: string, branch: string, startedAt: string): number | null {
+  const at = Date.parse(startedAt);
+  if (!branch || Number.isNaN(at)) return null;
+  return repositoryOf(repo).pullRequests(repo, { state: 'all', head: branch }).find((p) => p.headRefName === branch && !p.isCrossRepository && Date.parse(p.createdAt) >= at - 10 * 60_000 && !(p.closedAt && Date.parse(p.closedAt) < at))?.number ?? null;
+}
+// Drops run runId from unsettled.json (settled), else records it there to settle on a later poll (settleFlowRuns).
+const unsettled = (runId: string, settled: boolean) => edited(UNSETTLED, () => {
+  const all = readJson<Record<string, string>>(UNSETTLED, {});
+  if (settled) delete all[runId];
+  else all[runId] = new Date().toISOString();
+  writeJson(UNSETTLED, all);
+});
+// The end of an alert fix's flow run (poll.mts pollAlerts), as a fix worker's (ends.mts endFix): its pull request stands for its alerts,
+// which alerts.json then records for the run where it records nothing (its start's write failed), and goes to you as an issue run's
+// does (leavePullRequest). Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
+// one owner issue that names all its alerts, recorded on each in alerts.json, so closing it retries them. The issue is found again by
+// its title, so a later poll's settle opens no second one.
+function alertRunEnded(state: RunState, again: boolean) {
+  const repo = state.repo ?? '', branch = state.branch ?? '', at = `${repo} flow run ${state.runId}`;
+  try {
+    const { alerts, retries } = alertsOf(state);
+    if (!alerts.length) return unsettled(state.runId, true);
+    // A pull request the run opened whose number its journal missed (a lost answer of the create) is found by its branch, as a fix
+    // worker's is (ends.mts prOf).
+    const pr = state.pr ?? openedOn(repo, branch, state.startedAt ?? '');
+    if (pr !== null) {
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        const missing = alerts.filter((k) => !Object.hasOwn(handled, k));
+        for (const k of missing) handled[k] = { job: state.runId };
+        if (missing.length) writeJson(ALERTS, handled);
+      });
+      leavePullRequest({ ...state, pr });
+      unsettled(state.runId, true);
+      return;
+    }
+    const pushed = headOf({ repo, branch }) !== null;
+    if (state.outcome === 'stopped' && state.reason === CANCELLED && !pushed) {
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        for (const k of alerts) if (handled[k]?.job === state.runId) { if (retries === null) delete handled[k]; else handled[k] = { retry: retries }; }
+        writeJson(ALERTS, handled);
+      });
+    } else {
+      const reason = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why.`;
+      const issue = ownerIssue(repo, issueText(repo, alerts[0] ?? '', repositoryOf(repo), { job: state.runId, branch, alerts, reason, pushed }), true, retries ?? undefined);
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        for (const k of alerts) handled[k] = { job: state.runId, issue };
+        writeJson(ALERTS, handled);
+      });
+    }
+    unsettled(state.runId, true);
+  } catch (e) {
+    log(`${at} ended, its alerts not settled, tried again next poll: ${message(e)}`, 'warn');
+    if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${at}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
   }
 }
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
 // meanwhile. One whose run's journal is gone is dropped, and so is one whose issue a build worker or another flow run holds now, whose
-// labels are that one's. One that cannot be read keeps its entry and holds no other.
+// labels are that one's. One that cannot be read keeps its entry and holds no other, and so does one whose end is not recorded yet
+// (flowEnding).
 export function settleFlowRuns(poll: Poll) {
   for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
     const state = events.length ? reduceRun(runId, events) : null;
-    if (state?.issue != null && !takenIn(issueHome(state), poll).has(state.issue)) flowEnded(state, true);
-    else edited(UNSETTLED, () => {
-      const all = readJson<Record<string, string>>(UNSETTLED, {});
-      delete all[runId];
-      writeJson(UNSETTLED, all);
-    });
+    if (state !== null && state.status !== 'ended') continue;
+    if (state !== null && (state.issue === null || !takenIn(issueHome(state), poll).has(state.issue))) flowEnded(state, true);
+    else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
 }
