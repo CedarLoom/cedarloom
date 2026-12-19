@@ -2613,7 +2613,7 @@ export function configSchema(): Schema {
     if (!form) throw new Refused(`--schema: no definition of ${key}`);
     return [key, {
       ...form,
-      'x-scopes': [...(USER_KEYS.includes(key) ? ['user'] : []), ...(REPO_KEYS.includes(key) ? ['owner', 'local'] : []), ...(PROJECT_KEYS.includes(key) ? ['project'] : [])],
+      'x-scopes': [...(USER_KEYS.includes(key) ? ['user'] : []), ...(OWNER_KEYS.includes(key) ? ['owner'] : []), ...(REPO_KEYS.includes(key) ? ['local'] : []), ...(PROJECT_KEYS.includes(key) ? ['project'] : [])],
       ...(effects[key]?.length ? { 'x-effect': effects[key] } : {}),
       ...(own && USER_KEYS.includes(key) ? { 'x-project': { $ref: `#/$defs/project/properties/${key}` } } : {}),
     }];

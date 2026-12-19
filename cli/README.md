@@ -798,7 +798,7 @@ Reads the output of one worker of a flow run from a byte offset, so a reader can
 
 ### `cedarloom triggers list [--json]`
 
-Prints merged `flow.triggers` entries across the default, user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready` and `shape`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, its flow (`flow`, the id, and `flowName`, the flow's display name or `null` when the flow does not load; the text shows the name first, then the id), event support (`supported` and `unsupportedReason`), last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`, and for a schedule trigger its next time (`nextDue`, an ISO 8601 UTC time), worked out by the clock of its `timezone`, else the machine's local time.
+Prints merged `flow.triggers` entries across the default, user, owner, local and project layers (the most specific of user, owner and local sets the switch; the project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready` and `shape`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, its flow (`flow`, the id, and `flowName`, the flow's display name or `null` when the flow does not load; the text shows the name first, then the id), event support (`supported` and `unsupportedReason`), last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`, and for a schedule trigger its next time (`nextDue`, an ISO 8601 UTC time), worked out by the clock of its `timezone`, else the machine's local time.
 
 ### `cedarloom triggers events [--json]`
 
@@ -814,7 +814,7 @@ Writes `flow.triggers.<name>.enabled` in the selected config scope (`user` by de
 
 ### `cedarloom triggers remove <name> [--scope user|owner|local|project] [--json]`
 
-Deletes `flow.triggers.<name>` from the selected config scope (`user` by default) through the same validated `config set` path, keeping the replaced file as `<file>.bak`. It refuses a name that scope's file does not set, such as a trigger another layer defines, and writes nothing then. With `--scope user` it also refuses while a repository's local section in the user config, or the project config of the current folder, still changes that trigger, since the loader would refuse that entry once the definition is gone; it cannot see the project configs of other clones. `--json` prints `{"name", "scope", "removed": true}`.
+Deletes `flow.triggers.<name>` from the selected config scope (`user` by default) through the same validated `config set` path, keeping the replaced file as `<file>.bak`. It refuses a name that scope's file does not set, such as a trigger another layer defines, and writes nothing then. With `--scope user` it also refuses while an owner's or repository's section in the user config, or the project config of the current folder, still changes that trigger, and with `--scope owner` while a section of one of that owner's repositories does, since the loader would refuse that entry once the definition is gone; it cannot see the project configs of other clones. `--json` prints `{"name", "scope", "removed": true}`.
 
 ### `cedarloom triggers test <name> [--json]`
 

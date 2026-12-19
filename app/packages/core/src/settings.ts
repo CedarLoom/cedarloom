@@ -120,8 +120,8 @@ export type SettingSet = z.infer<typeof SettingSet>;
 
 // The watcher reads these as secrets and config show never prints them: the view shows only whether a scope sets them.
 const SECRET_SETTINGS: ReadonlySet<string> = new Set(['notify']);
-// The keys other views or scopes own: the Features tab writes features, and repos holds the local scope.
-const NOT_SETTINGS: ReadonlySet<string> = new Set(['features', 'repos']);
+// The keys other views or scopes own: the Features tab writes features, owners holds the owner scope and repos the local scope.
+const NOT_SETTINGS: ReadonlySet<string> = new Set(['features', 'owners', 'repos']);
 // A $ref chain longer than this is refused rather than followed.
 const REF_HOPS = 32;
 

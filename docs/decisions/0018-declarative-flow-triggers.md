@@ -18,12 +18,12 @@ The watcher starts work in two fixed ways: a switch builds issues labelled ready
 - `activeHours` is a window of time, `HH:MM-HH:MM`, from its start to before its end. An end before the start runs across midnight.
 - `timezone`, an IANA name such as `Europe/Berlin`, is the zone of `at` and `activeHours`; without it they are in the watcher machine's local time.
 - `maxRunsPerWindow` is `{ runs, minutes }`, runs 1 to 100 and minutes 1 to 10,080. A trigger starts a run only while fewer than `runs` of its starts lie in the `minutes` before now. A start exactly that long ago lies outside.
-- The user, local and project configs merge in that order. A layer changes a trigger field by field and its filter list by list.
-  - Off wins: a trigger a layer switches off stays off in every later layer. An entry refused for another field still switches its trigger off.
+- The user, owner, local and project configs merge in that order. A layer changes a trigger field by field and its filter list by list.
+  - The user, owner and local configs each switch a trigger on or off over the ones before them, so the most specific wins. An entry refused for another field still switches its trigger off.
   - A layer that changes a trigger's `trigger` drops the fields the new kind does not take, such as `at` or `filter`.
   - The project config only narrows. It may switch a trigger off, drop names from a filter list or add a list, narrow `activeHours`, lower `runs` or raise `minutes`, and name a later or rarer `at`, in the order every N hours (a larger N is rarer), daily, weekdays, weekly, every 2 weeks, monthly. It never adds a trigger, switches one on, or changes `trigger`, `flow`, `step` or `timezone`.
 - The default layer holds two triggers, both off: `ready` starts the template `flow.select` picks, else `flow.default`, on an issue with the ready label (`labels.ready`), and `shape` starts `builtin/shape` on an issue with the shape label (`labels.shape`, default `cl:shape`). `cedarloom config show` and `cedarloom triggers list` name them with the layer `default`, and the app's Triggers page lists them as built-in.
-  - The default layer's off is no off-wins vote: the user or local config switches one on, and any layer switches it off.
+  - The default layer's off is no vote: the user, owner or local config switches one on, and any of them or the project config switches it off.
   - Their event, label and flow come from `labels` and `flow.default`, each set in one place, so a renamed label needs no second edit. A layer sets only their `enabled` and `activeHours`.
   - The watcher's read of labelled issues starts them, with its trust checks, worker cap and limits, which pace them in place of `maxRunsPerWindow`.
 - The watcher keeps each trigger's cursor, the place its event reading reached, and each started event key in `triggers.json`. The run's `run.started` names its trigger and `dedupKey`, so one event never starts two runs.

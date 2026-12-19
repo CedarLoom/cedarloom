@@ -25,15 +25,8 @@ function claudeSkillsInstalled(pin: SkillsPin): boolean {
 function write(c: Command | Command[], planned?: Buffer | null, quiet = false) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
-  // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
-  let repo: string | null = null;
-  if (scope !== 'user') {
-    const here = run(process.execPath, [loaderPath(), process.cwd(), '--json']);
-    if (here.status !== 0) throw new Error(`not written: the config here is refused, fix it first:\n${here.stderr}`);
-    const { repo: named } = JSON.parse(here.stdout) as { repo?: string | null };
-    if (named === undefined) throw new Error('the installed plugin names no repository here; update both to one version: cedarloom update');
-    repo = named;
-  }
+  // The repository here: the owner and local scopes' section, and the layers a project value is checked over.
+  const repo = scope === 'user' ? null : repoHere();
   if ((scope === 'local' || scope === 'owner') && !repo) throw new Error(`--scope ${scope}: no origin here names a supported repository`);
   // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
   if (scope === 'project' && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
@@ -118,17 +111,28 @@ async function triggerEvents(json: boolean) {
   console.log(printable(labelsError ? `labels: not read, ${labelsError}` : `labels: ${labels !== null ? labels.join(', ') || 'none' : doc.repo ? 'the issues provider keeps no label list' : 'no repository here'}`));
 }
 
+// The repository here, as the loader finds it from origin; null without one.
+function repoHere(): string | null {
+  const here = run(process.execPath, [loaderPath(), process.cwd(), '--json']);
+  if (here.status !== 0) throw new Error(`not written: the config here is refused, fix it first:\n${here.stderr}`);
+  const { repo } = JSON.parse(here.stdout) as { repo?: string | null };
+  if (repo === undefined) throw new Error('the installed plugin names no repository here; update both to one version: cedarloom update');
+  return repo;
+}
+
 // The entries over the user config's trigger name that the loader would refuse once its definition goes: each owner's and
-// repository's section in the user config, and the project config of the folder here. Other clones' project configs cannot be seen from here.
-function triggerOverrides(name: string): string[] {
+// repository's section in the user config, and the project config of the folder here; with login, only the sections of that
+// owner's repositories, whose definition an owner section may hold. Other clones' project configs cannot be seen from here.
+function triggerOverrides(name: string, login?: string): string[] {
   const sets = (doc: unknown) => {
     const triggers = isObject(doc) && isObject(doc['flow']) ? doc['flow']['triggers'] : undefined;
     return isObject(triggers) && Object.hasOwn(triggers, name);
   };
   const user = readJson(userFile());
-  const found = (['owners', 'repos'] as const).flatMap((section) => {
+  const found = (login === undefined ? ['owners', 'repos'] as const : ['repos'] as const).flatMap((section) => {
     const entries = isObject(user) && isObject(user[section]) ? user[section] : {};
-    return Object.entries(entries).filter(([, entry]) => sets(entry)).map(([key]) => `${section}.${key}.flow.triggers.${name} in ${userFile()}`);
+    const ofOwner = ([key]: [string, unknown]) => login === undefined || key.toLowerCase().startsWith(`${login.toLowerCase()}/`);
+    return Object.entries(entries).filter((entry) => ofOwner(entry) && sets(entry[1])).map(([key]) => `${section}.${key}.flow.triggers.${name} in ${userFile()}`);
   });
   // Only a regular file: a FIFO there would hang the read.
   const project = join(process.cwd(), 'cedarloom.json');
@@ -1461,7 +1465,8 @@ async function main(c: Command) {
       return;
     }
     case 'triggers remove': {
-      const overrides = c.scope === 'user' ? triggerOverrides(c.trigger) : [];
+      const owner = c.scope === 'owner' ? repoHere()?.split('/')[0] : undefined;
+      const overrides = c.scope === 'user' ? triggerOverrides(c.trigger) : owner !== undefined ? triggerOverrides(c.trigger, owner) : [];
       if (overrides.length) throw new Error(`not written: ${overrides.join(' and ')} still change trigger ${c.trigger}; remove them first (--scope owner, local or project)`);
       write({ name: 'config set', scope: c.scope, key: ['flow', 'triggers', c.trigger], value: null, present: true }, undefined, c.json);
       if (c.json) console.log(JSON.stringify({ name: c.trigger, scope: c.scope, removed: true }));

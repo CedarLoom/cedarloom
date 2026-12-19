@@ -210,7 +210,7 @@ export const USAGE = `usage: cedarloom <command>
   triggers preview <file|-> [--json]
                                    dry-run a draft trigger (a file, or stdin for -): what it would match here now, with no write
   triggers enable|disable <name> [--scope user|owner|local|project] [--json]
-                                   switch a flow trigger on or off in the chosen config layer (off wins)
+                                   switch a flow trigger on or off in the chosen config layer (the most specific of user, owner and local wins; project only switches off)
   triggers remove <name> [--scope user|owner|local|project] [--json]
                                    delete a flow trigger's entry from the chosen config layer (user by default), keeping a backup
   triggers test <name> [--json]    dry-run a flow trigger against current state with no side effects

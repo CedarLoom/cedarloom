@@ -227,7 +227,7 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   const nightly = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' };
   const labelled = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, flow: 'builtin/default' };
   const { home, cli, json } = makeEnv(
-    { flow: { triggers: { nightly, labelled } }, repos: { 'acme/app': { flow: { triggers: { labelled: { enabled: false } } } } } },
+    { flow: { triggers: { nightly, labelled } }, owners: { ACME: { flow: { triggers: { orgwide: labelled } } } }, repos: { 'acme/app': { flow: { triggers: { labelled: { enabled: false }, orgwide: { enabled: false } } } } } },
     { flow: { triggers: { nightly: { enabled: false } } } },
   );
   const userFile = join(home, 'config', 'cedarloom', 'cedarloom.json');
@@ -243,11 +243,13 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   refuses(['remove', 'nightly', '--scope', 'local'], /flow\.triggers\.nightly: not set in this file/);
   refuses(['remove', 'labelled'], /repos\.acme\/app\.flow\.triggers\.labelled in .* still change trigger labelled/);
   refuses(['remove', 'nightly'], /flow\.triggers\.nightly in .*cedarloom\.json still change trigger nightly/);
+  // An owner section's definition stays while a section of one of its repositories changes it.
+  refuses(['remove', 'orgwide', '--scope', 'owner'], /repos\.acme\/app\.flow\.triggers\.orgwide in .* still change trigger orgwide/);
 
   assert.deepEqual(json('remove', 'nightly', '--scope', 'project'), { name: 'nightly', scope: 'project', removed: true });
   assert.deepEqual(json('remove', 'nightly'), { name: 'nightly', scope: 'user', removed: true });
   assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { labelled });
   assert.deepEqual(JSON.parse(readFileSync(`${userFile}.bak`, 'utf8')).flow.triggers, { nightly, labelled });
-  assert.deepEqual(json('list').triggers.map((t) => t.name), ['labelled', 'ready', 'shape']);
+  assert.deepEqual(json('list').triggers.map((t) => t.name), ['labelled', 'orgwide', 'ready', 'shape']);
   assert.equal(cli('remove', 'nightly').status, 1);
 });
