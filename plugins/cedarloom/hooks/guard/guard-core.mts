@@ -6,8 +6,9 @@
 // command it cannot read within its budget, and any error of its own, it refuses (agents block on its failure too). A config that
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { hookConfig } from '../hook-config.mts';
+import { logRemoval } from '../../core/removal-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, BODY, TOKEN } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, REMOVALS, BODY, TOKEN } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -580,14 +581,14 @@ function gitCategory(args: string[]) {
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config); cedarloom model
 // set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list reads;
 // cedarloom ext approve approves outside extension code and ext grant lets the app run an action without asking (always the owner's step); issue edit and issue split cannot set owner-only labels.
-function cliCategory(args: string[], _command: string, allow: boolean) {
+function cliCategory(args: string[]) {
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
   if (args[0] === 'model' && args.slice(1).some((a) => a !== '--json' && a !== 'list')) return CLI_MODEL;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
-    if (ownerLabel(labels, allow)) return LABEL;
+    if (ownerLabel(labels)) return LABEL;
   }
   return null;
 }
@@ -596,7 +597,8 @@ const callCategory = ([capability = '', operation = '']: string[]) =>
   (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? CALL_WRITE : null;
 
 // The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the
-// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: allowRemovals.
+// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: ownerAsk is bypass, which skips the
+// removal categories (REMOVALS) and nothing else.
 type Judge = (args: string[], command: string, allow: boolean) => string | null;
 const JUDGES: Record<string, Judge> = {
   gh: ghCategory,
@@ -612,21 +614,35 @@ const JUDGES: Record<string, Judge> = {
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 
-// The refusal for a tool command, or null. allow: allowRemovals; consent: whether the owner consented to the command's removal.
+// The repository and the issue a removal call names, as -R or --repo, a repos/ endpoint or a URL, and the first number or tracker key
+// (ENG-12) show them; the repository else from the checkout's origin; "?" for what it does not show.
+const REMOVAL_REPO = /(?:^|\s)(?:-R|--repo)[ =](\S+)|\brepos\/([\w.-]+\/[\w.-]+)|\/\/[^/\s]+\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:issues|pull)/;
+const REMOVAL_ISSUE = /(?:^|[\s/#=])(\d+|[A-Z][A-Z0-9]*-\d+)(?=$|[\s?/"'])/;
+function removalTarget(call: string, origin: () => string | undefined): [string, string] {
+  const [, flag, endpoint, url] = REMOVAL_REPO.exec(call) ?? [];
+  return [flag ?? endpoint ?? url ?? origin() ?? '?', REMOVAL_ISSUE.exec(call)?.[1] ?? '?'];
+}
+
+// The refusal for a tool command, or null, and each removal it lets through because allow holds (ownerAsk is bypass). consent: whether
+// the owner consented to the command's removal.
 async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>) {
+  const removals = new Set<string>();
   let calls: string[][];
   try {
     calls = guardLine(command, 0, true);
   } catch (error) {
     if (error !== OVER) throw error;
-    return "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.";
+    return { reason: "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", removals: [] };
   }
   for (const words of calls) {
-    const found = JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, allow) ?? null;
+    const judge = JUDGES[program(words[0] ?? '')];
+    const found = judge?.(words.slice(1), command, allow) ?? null;
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
-    if (found) return `CedarLoom guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this themselves.'}`;
+    if (found) return { reason: `CedarLoom guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this themselves.'}`, removals: [] };
+    // What allow let through: the call judged again as without it.
+    if (allow && REMOVALS.has(judge?.(words.slice(1), command, false) ?? '')) removals.add(words.join(' ').replaceAll(FILLED, '').slice(0, 500));
   }
-  return null;
+  return { reason: null, removals: [...removals] };
 }
 
 export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
@@ -644,12 +660,18 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
     const command = input?.tool_input?.command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
-    const allow = !('warning' in loaded) && loaded.settings.allowRemovals;
+    const allow = !('warning' in loaded) && loaded.settings.bypass;
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
-    reason = typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', options.env ?? process.env)) ? await refusal(command, allow, (calls) => (consent ??= consented(command, calls, runGh))) : null;
+    if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', options.env ?? process.env))) {
+      const found = await refusal(command, allow, (calls) => (consent ??= consented(command, calls, runGh)));
+      reason = found.reason;
+      // Each removal that passes at bypass goes in the watcher log before it runs; a failed write refuses the command (the catch below).
+      const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
+      for (const call of found.removals) logRemoval(...removalTarget(call, () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } }), call, options.env);
+    }
   } catch (error) {
     // Fails closed: a call the guard could not check is refused.
     reason = `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.`;

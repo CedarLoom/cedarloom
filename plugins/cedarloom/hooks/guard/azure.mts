@@ -1,6 +1,6 @@
 // The guard's judge of Azure DevOps (guard.mts): of az with its azure-devops extension (az repos, pipelines, boards, artifacts and
 // devops) and the Azure login commands, and of requests to the REST API below _apis from az devops invoke or an HTTP client (http.mts,
-// which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs allowRemovals.
+// which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs ownerAsk bypass.
 import { AZ_ADMIN, AZ_BODY, AZ_REMOVAL, AZ_TOKEN, AZ_UNREAD, FILLED, LABEL, MERGE, RELEASE } from './categories.mts';
 import { ownerLabel, positionals, type ApiRequest } from './github.mts';
 import { decode } from './gitlab.mts';
@@ -35,7 +35,7 @@ const unread = (value: string) => value.startsWith('@') || /[$`]/.test(value) ||
 // Whether a three-state flag (bare, true or false in any case) is set: any use but false.
 const set = (uses: string[][]) => uses.some((v) => !v.length || v.some((x) => x.toLowerCase() !== 'false'));
 // Whether tag or label values name an owner's label or one the guard cannot read. Work item tags are one text separated by ;.
-const tagsRefused = (values: string[], allow: boolean) => values.some(unread) || ownerLabel(values.map((v) => v.replaceAll(';', ',')), allow);
+const tagsRefused = (values: string[]) => values.some(unread) || ownerLabel(values.map((v) => v.replaceAll(';', ',')));
 // A work item field name as Azure DevOps matches it: case-insensitive, with or without System.
 const fieldName = (name: string) => name.trim().toLowerCase().replace(/^\/?fields\//, '').replace(/^system\./, '');
 
@@ -43,7 +43,7 @@ const fieldName = (name: string) => name.trim().toLowerCase().replace(/^\/?field
 function fieldsCategory(fields: { name: string; value: string }[], update: boolean, allow: boolean) {
   const named = (name: string) => fields.filter((f) => fieldName(f.name) === name).map((f) => f.value);
   if (fields.some((f) => unread(f.name)) || named('state').some(unread)) return AZ_UNREAD;
-  if (tagsRefused(named('tags'), allow)) return LABEL;
+  if (tagsRefused(named('tags'))) return LABEL;
   if (allow) return null;
   if (update && named('state').some((v) => v.trim().toLowerCase() === 'removed')) return AZ_REMOVAL;
   return update && fields.some((f) => fieldName(f.name) === 'description') ? AZ_BODY : null;
@@ -66,7 +66,7 @@ const TOKEN_AREAS = new Set(['tokens', 'tokenadmin', 'token']);
 
 // The category of a request to Azure DevOps' REST API, or null. endpoint: the path from _apis on with its query string. fields: a
 // JSON body's members, key=value; own: the body's raw text, read for JSON patches. A work item delete, a state set to Removed and a
-// description edit on an existing work item pass with allow (allowRemovals).
+// description edit on an existing work item pass with allow (ownerAsk bypass).
 export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRequest, _command: string, allow: boolean) {
   const path = endpoint.replaceAll(FILLED, '').split(/[?#]/)[0] ?? '';
   // Split before decoding, so an encoded name stays one part.
@@ -80,9 +80,9 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
   const repository = area === 'git' && resource === 'repositories';
   if (repository && parts[3] === 'pullrequests' && parts.length <= 5) {
     if (input || named('status').some((s) => !OPEN_STATUSES.has(s.toLowerCase())) || named('autocompletesetby').length || named('completionoptions').length) return MERGE;
-    if (tagsRefused(named('labels'), allow)) return LABEL;
+    if (tagsRefused(named('labels'))) return LABEL;
   }
-  if (repository && parts[3] === 'pullrequests' && parts[5] === 'labels' && (input || tagsRefused(named('name'), allow))) return LABEL;
+  if (repository && parts[3] === 'pullrequests' && parts[5] === 'labels' && (input || tagsRefused(named('name')))) return LABEL;
   if (area === 'wit' && ['workitems', 'recyclebin'].includes(resource) && method === 'DELETE') return allow ? null : AZ_REMOVAL;
   if (area === 'wit' && (resource === 'workitems' || resource === '$batch')) {
     let body: unknown;
@@ -95,7 +95,7 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
     // A path part holding $ names the type of a new work item (workitems/$Bug).
     return fieldsCategory(patches(body), resource === '$batch' || !(parts[2] ?? '').startsWith('$'), allow);
   }
-  if (area === 'wit' && resource === 'tags' && tagsRefused(named('name'), allow)) return LABEL;
+  if (area === 'wit' && resource === 'tags' && tagsRefused(named('name'))) return LABEL;
   if ((area === 'pipelines' && (parts[2] === 'runs' || resource === 'approvals')) || (area === 'build' && resource === 'builds' && method === 'POST') || area === 'release' || area === 'packaging') return RELEASE;
   if (repository && (parts.length <= 3 || (parts[3] === 'refs' && method === 'PATCH'))) return AZ_ADMIN;
   return ADMIN_AREAS.has(area) || (area === 'git' && resource === 'recyclebin') || (area === 'pipelines' && ['pipelinepermissions', 'checks'].includes(resource)) ? AZ_ADMIN : null;
@@ -156,7 +156,7 @@ function azJudge({ words, help, rest }: ReturnType<typeof positionals>, _command
   const values = (long: string, short = '') => azOption(rest, long, short).flat();
   if ((pr('create') || pr('update')) && (set(azOption(rest, 'auto-complete')) || set(azOption(rest, 'bypass-policy')))) return MERGE;
   if (pr('update') && values('status').some((s) => !OPEN_STATUSES.has(s.toLowerCase()))) return MERGE;
-  if (pr('create') && tagsRefused(values('labels').flatMap((v) => v.split(/\s+/)), allow)) return LABEL;
+  if (pr('create') && tagsRefused(values('labels').flatMap((v) => v.split(/\s+/)))) return LABEL;
   if (at('boards work-item delete')) return allow ? null : AZ_REMOVAL;
   const update = at('boards work-item update');
   if (update || at('boards work-item create')) {

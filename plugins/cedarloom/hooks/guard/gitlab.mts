@@ -42,7 +42,7 @@ const QUICK_LABEL = new Set(['label', 'labels', 'relabel', 'board_move']);
 const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
 
 // The category of the quick actions in a text, or null: a merge or approval (also /submit_review approve); a pipeline run or a tag;
-// unless allow (allowRemovals), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
+// unless allow (ownerAsk bypass), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
 // number, labels the guard cannot read, or labels copied from another issue (/copy_metadata). quoted: the text is GraphQL or JSON
 // source, where a name sits between escaped quotes, so any label set is refused.
 export function quickCategory(text: string, allow: boolean, quoted = false) {
@@ -55,7 +55,7 @@ export function quickCategory(text: string, allow: boolean, quoted = false) {
     if (!QUICK_LABEL.has(name)) continue;
     if (quoted || filled(args)) return LABEL;
     const names = [...args.matchAll(QUICK_NAMES)].map(([, quoted, bare]) => quoted ?? bare ?? '');
-    if (ownerLabel(names, allow) || names.some((n) => /^\d+$/.test(n))) return LABEL;
+    if (ownerLabel(names) || names.some((n) => /^\d+$/.test(n))) return LABEL;
   }
   return null;
 }
@@ -182,12 +182,12 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
       const found = TEXT_FIELDS.has(key) ? textCategory(value, allow, false) : null;
       if (found) return found;
     }
-    if (ownerLabel(values.filter((f) => LABEL_FIELDS.has(f.key)).map((f) => f.value), allow)) return LABEL;
+    if (ownerLabel(values.filter((f) => LABEL_FIELDS.has(f.key)).map((f) => f.value))) return LABEL;
     if (values.some((f) => LABEL_FIELDS.has(f.key) && filled(f.value))) return GL_UNREAD;
   }
   // A label renamed to an owner's label puts it on every issue and merge request that carries the label; GitLab renames with a PUT.
   const renames = values.filter((f) => f.key === 'new_name').map((f) => f.value);
-  if (find('labels') >= 0 && method === 'PUT' && (input || ownerLabel(renames, allow) || renames.some(filled))) return LABEL;
+  if (find('labels') >= 0 && method === 'PUT' && (input || ownerLabel(renames) || renames.some(filled))) return LABEL;
   if (mr >= 0 && ['merge', 'approve', 'unapprove', 'approvals', 'approval_rules', 'reset_approvals', 'merge_when_pipeline_succeeds'].includes(parts[mr + 2] ?? '')) return MERGE;
   if (find('merge_trains') >= 0) return MERGE;
   // An issue, merge request or epic itself: a DELETE removes it; GitLab has no POST there, and Rack's method override may run one as a
@@ -281,7 +281,7 @@ const BOOLS = 'cfprwy';
 // copied from an issue, the quick actions of a description (-d/--description) or note (-m/--message), a note without -m (stdin or an
 // editor), a description from a file or template, and --fill without a description, which takes it from commit messages.
 function textsCategory(sub: string, leaf: string, rest: string[], allow: boolean) {
-  if (['create', 'update', 'for'].includes(sub) && ownerLabel(optionValues(rest, 'l', 'label', BOOLS), allow)) return LABEL;
+  if (['create', 'update', 'for'].includes(sub) && ownerLabel(optionValues(rest, 'l', 'label', BOOLS))) return LABEL;
   if (rest.some((a) => /^--(copy-issue-labels|with-labels)(=|$)/.test(a))) return LABEL;
   if (rest.some((a) => /^--(description-file|template|fill-description|fill-commit-body|recover)(=|$)/.test(a))) return GL_UNREAD;
   const descriptions = optionValues(rest, 'd', 'description', BOOLS);
@@ -325,7 +325,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (!allow && ['issue', 'mr', 'work-items'].includes(group) && sub === 'delete') return GL_REMOVAL;
   if (!allow && group === 'work-items' && sub === 'update' && optionValues(rest, '', 'status').some((s) => ['wont-do', 'duplicate'].includes(s.toLowerCase()))) return GL_REMOVAL;
   if (!allow && (group === 'issue' || group === 'work-items') && sub === 'update' && optionValues(rest, 'd', 'description', BOOLS).length) return GL_BODY;
-  if (group === 'label' && sub === 'edit' && optionValues(rest, 'n', 'new-name').some((name) => filled(name) || ownerLabel([name], allow))) return LABEL;
+  if (group === 'label' && sub === 'edit' && optionValues(rest, 'n', 'new-name').some((name) => filled(name) || ownerLabel([name]))) return LABEL;
   if ((group === 'release' && !['list', 'view', 'download'].includes(sub)) || (group === 'ci' && ['run', 'run-trig', 'trigger'].includes(sub)) || (group === 'schedule' && sub === 'run') || (group === 'repo' && sub === 'publish')) return RELEASE;
   if (group === 'auth' && !(sub === 'status' && !rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a)))) return GL_TOKEN;
   if (group === 'config' && ['get', 'set'].includes(sub) && SECRET_KEYS.has((third ?? '').toLowerCase())) return GL_TOKEN;

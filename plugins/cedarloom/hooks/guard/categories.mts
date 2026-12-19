@@ -5,11 +5,10 @@ export const ADMIN = 'a GitHub admin operation';
 export const TOKEN = 'a command that prints or changes the gh token';
 export const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot read';
 export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
-// Removals, which need the owner's consent unless the user config's allowRemovals is on: closing an issue as not planned or as a
-// duplicate, deleting it, and an issue body edit that drops Done when items. BODY: a body edit the guard cannot show keeps them.
-// LABEL: an owner's label set by a session (github.mts ownerLabel): the consent label (removalOk), unless allowRemovals is on, and the
-// labels that accept a plan (planAccepted), lift a task's usage caps (uncapped) and override its models (the model and effort
-// prefixes), always.
+// Removals, which need the owner's consent unless ownerAsk is bypass: closing an issue as not planned or as a duplicate, deleting it,
+// and an issue body edit that drops Done when items. BODY: a body edit the guard cannot show keeps them.
+// LABEL: an owner's label set by a session (github.mts ownerLabel): the consent label (removalOk), the labels that accept a plan
+// (planAccepted), lift a task's usage caps (uncapped) and override its models (the model and effort prefixes), at every ownerAsk level.
 export const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 export const BODY = 'an issue body edit that may drop Done when items';
 export const LABEL = "a change that sets an owner's label";
@@ -18,19 +17,19 @@ export const CLI_MODEL = "cedarloom model, the owner's model override of a task,
 // A write of the cedarloom command's host call script (providers/call.mts), whose merge, labels and texts come on stdin.
 export const CALL_WRITE = "a write through the cedarloom command's providers/call.mts, which merges, labels or files what the guard cannot read";
 export const CLI_EXT_APPROVE = "cedarloom ext approve or ext grant, the owner's approval of outside extension code or of running one of its actions from the app without asking";
-// GitLab's (gitlab.mts): no consent path, so a removal or description edit needs allowRemovals. GL_UNREAD: a text GitLab may run quick
+// GitLab's (gitlab.mts): no consent path, so a removal or description edit needs ownerAsk bypass. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
 export const GL_ADMIN = 'a GitLab admin operation';
 export const GL_TOKEN = 'a command that prints or changes a GitLab token or CI secret';
 export const GL_REMOVAL = "a removal of a GitLab issue or merge request without the owner's consent (a delete, a move, a promotion, a close as a duplicate or a status that closes it)";
 export const GL_BODY = 'a GitLab issue description edit that may drop Done when items';
 export const GL_UNREAD = 'a GitLab text or request body the guard cannot read for quick actions and labels (a file, stdin, an editor, a form body or a word the shell fills in)';
-// Gitea's and Forgejo's (gitea.mts): no consent path either, so a removal or body edit needs allowRemovals.
+// Gitea's and Forgejo's (gitea.mts): no consent path either, so a removal or body edit needs ownerAsk bypass.
 export const GT_ADMIN = 'a Gitea or Forgejo admin operation';
 export const GT_TOKEN = 'a command that prints or changes a Gitea or Forgejo token or a runner registration token';
 export const GT_REMOVAL = "a removal of a Gitea or Forgejo issue without the owner's consent (a delete)";
 export const GT_BODY = 'a Gitea or Forgejo issue body edit that may drop Done when items';
-// Azure DevOps' (azure.mts): no consent path either, so a work item removal or description edit needs allowRemovals. AZ_UNREAD: a value
+// Azure DevOps' (azure.mts): no consent path either, so a work item removal or description edit needs ownerAsk bypass. AZ_UNREAD: a value
 // or request body that may complete a pull request, remove a work item or set its tags, which the guard cannot read.
 export const AZ_ADMIN = 'an Azure DevOps admin operation';
 export const AZ_TOKEN = 'a command that prints or changes an Azure or Azure DevOps token or sign-in';
@@ -46,6 +45,8 @@ export const JR_ADMIN = 'a Jira admin operation';
 export const JR_TOKEN = 'a command that changes an Atlassian sign-in';
 export const JR_REMOVAL = "a removal of a Jira work item without the owner's consent (a delete, an archive, a transition that may close it as Won't Do, or a Duplicate link)";
 export const JR_BODY = 'a Jira work item description edit that may drop Done when items';
+// Each category of a removal or of a body edit that may drop Done when items, on every tracker: what ownerAsk bypass lets a session do.
+export const REMOVALS = new Set([REMOVAL, BODY, GL_REMOVAL, GL_BODY, GT_REMOVAL, GT_BODY, AZ_REMOVAL, AZ_BODY, LN_REMOVAL, LN_BODY, JR_REMOVAL, JR_BODY]);
 // What a session does instead of a refused call, by category.
 export const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
@@ -55,18 +56,18 @@ export const NEXT: Record<string, string> = {
   [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set`: tell them which task needs which model and why.',
   [CALL_WRITE]: "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
   [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>` or `cedarloom ext grant <id> <action>` themselves after reviewing the extension.',
-  [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or set allowRemovals in the user config.',
-  [GL_BODY]: 'Ask the owner: they edit it on GitLab, or set allowRemovals in the user config.',
+  [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or the owner sets ownerAsk to bypass in the user config.',
+  [GL_BODY]: 'Ask the owner: they edit it on GitLab, or the owner sets ownerAsk to bypass in the user config.',
   [GL_UNREAD]: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.',
   [GL_TOKEN]: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.',
-  [GT_REMOVAL]: 'Ask the owner: they do it on Gitea or Forgejo, or set allowRemovals in the user config.',
-  [GT_BODY]: 'Ask the owner: they edit it on Gitea or Forgejo, or set allowRemovals in the user config.',
-  [AZ_REMOVAL]: 'Ask the owner: they do it on Azure DevOps, or set allowRemovals in the user config.',
-  [AZ_BODY]: 'Ask the owner: they edit it on Azure DevOps, or set allowRemovals in the user config.',
-  [LN_REMOVAL]: 'Ask the owner: they do it on Linear, or set allowRemovals in the user config.',
-  [LN_BODY]: 'Ask the owner: they edit it on Linear, or set allowRemovals in the user config.',
-  [JR_REMOVAL]: 'Ask the owner: they do it on Jira, or set allowRemovals in the user config.',
-  [JR_BODY]: 'Ask the owner: they edit it on Jira, or set allowRemovals in the user config.',
+  [GT_REMOVAL]: 'Ask the owner: they do it on Gitea or Forgejo, or the owner sets ownerAsk to bypass in the user config.',
+  [GT_BODY]: 'Ask the owner: they edit it on Gitea or Forgejo, or the owner sets ownerAsk to bypass in the user config.',
+  [AZ_REMOVAL]: 'Ask the owner: they do it on Azure DevOps, or the owner sets ownerAsk to bypass in the user config.',
+  [AZ_BODY]: 'Ask the owner: they edit it on Azure DevOps, or the owner sets ownerAsk to bypass in the user config.',
+  [LN_REMOVAL]: 'Ask the owner: they do it on Linear, or the owner sets ownerAsk to bypass in the user config.',
+  [LN_BODY]: 'Ask the owner: they edit it on Linear, or the owner sets ownerAsk to bypass in the user config.',
+  [JR_REMOVAL]: 'Ask the owner: they do it on Jira, or the owner sets ownerAsk to bypass in the user config.',
+  [JR_BODY]: 'Ask the owner: they edit it on Jira, or the owner sets ownerAsk to bypass in the user config.',
   [AZ_UNREAD]: 'Give the values literally, without @file, $ or a backtick.',
 };
 // The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion
