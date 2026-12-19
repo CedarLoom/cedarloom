@@ -148,7 +148,7 @@ test('accounts report: each agent prints its provider and reader and each accoun
     accounts: { claude: { provider: 'cswap' }, codex: { provider: 'signed-in' }, antigravity: { provider: 'signed-in' }, opencode: { provider: 'signed-in' } },
     usage: { lines: { claude: lines(90, 95, 'default'), codex: lines(70, 95, 'user'), antigravity: lines(90, 95, 'default'), opencode: lines(90, 95, 'default') } },
   };
-  const account = (id, extra) => ({ id, name: null, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
+  const account = (id, extra) => ({ id, kind: 'subscription', name: null, active: true, disabled: false, status: 'ok', readAt: '2026-12-14T08:59:00.000Z', fiveHour: null, sevenDay: null, models: {}, ...extra });
   assert.deepEqual(accountsReport(readings, resolved, now), { agents: [
     { agent: 'claude', provider: 'cswap', reader: 'cswap', vendor: 'anthropic', state: 'read', accounts: [
       account('2', { name: 'work', fiveHour: { pct: 91, resetsAt: '2026-12-14T12:00:00.000Z' }, sevenDay: { pct: 40, resetsAt: null }, lines: { fiveHour: 90, weekly: 95, from: 'account' } }),
