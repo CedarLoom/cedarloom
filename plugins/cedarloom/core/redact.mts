@@ -1,0 +1,13 @@
+// Text with each secret that has a recognizable shape replaced by [redacted]: a forge, cloud, chat or model-vendor token, a bearer
+// token, a JSON web token, a private key block, and the value of a NAME=value or NAME: value whose name says token, secret, password
+// or key. A secret with no such shape stays: the redaction narrows a leak, it does not close one.
+const SHAPES: [RegExp, string][] = [
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g, '[redacted]'],
+  [/\b(?:gh[pousr]_|github_pat_|glpat-|gldt-|glrt-|xox[abprs]-|sk-ant-|sk-proj-|sk-|AKIA|ASIA|AIza|npm_|pypi-)[A-Za-z0-9_-]{16,}/g, '[redacted]'],
+  [/\beyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,}/g, '[redacted]'],
+  [/\b(Bearer|Basic) [A-Za-z0-9._~+/=-]{16,}/gi, '$1 [redacted]'],
+];
+const ASSIGNED = /\b([A-Za-z0-9_.-]*(?:token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key|credential)[A-Za-z0-9_.-]*["']?\s*[=:]\s*["']?)[^\s"',;]{6,}/gi;
+
+export const redact = (text: string): string =>
+  SHAPES.reduce((t, [shape, to]) => t.replace(shape, to), text).replace(ASSIGNED, '$1[redacted]');

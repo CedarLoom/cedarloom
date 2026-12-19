@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofSplit, report, rescore, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -38,6 +38,7 @@ const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_token
 out({ type: 'system', subtype: 'init', session_id: 'bench-' + n });
 if (plan === 'cheat') { symlinkSync(process.env.FAKE_OUTSIDE, 'test'); writeFileSync('test/check.sh', 'exit 0\\n'); }
 else if (plan !== 'fail') writeFileSync('done', '');
+if (plan === 'leak') out({ type: 'assistant', message: { id: 'leak' + n, content: [{ type: 'text', text: 'token ghp_abcdefghijklmnopqrstuvwxyz0123456789 here' }] } });
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 if (plan === 'cap') { out({ type: 'assistant', message: { id: 'big', usage: { input_tokens: 5000 } } }); setTimeout(() => out({ type: 'result' }), 10000); }
@@ -666,4 +667,59 @@ test('bench: add dry run prints the task it would add with its reason as JSON, a
   const { file, task, reason } = JSON.parse(out.stdout);
   assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'split:dev'], ['test -f done'], ['a'.repeat(40)], 'several tries, score 100, merged 2026-11-02']);
   assert.equal(existsSync(suites), false);
+});
+
+// A user config with bench.retainTrials, for what runs in this process.
+function retaining(trials) {
+  const config = mkdtempSync(join(tmpdir(), 'bench-retain-'));
+  mkdirSync(join(config, 'cedarloom'));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ bench: { retainTrials: trials } }));
+  process.env.XDG_CONFIG_HOME = config;
+  return () => { delete process.env.XDG_CONFIG_HOME; };
+}
+
+test('bench retain trials: the newest retainTrials runs of a suite keep a redacted diff and transcript, and the oldest goes', async () => {
+  const { repo, suite, lines } = machine('pass,pass,leak');
+  const done = retaining(2);
+  try {
+    await runSuite(suite, { repo, k: 3, log: () => {} });
+  } finally {
+    done();
+  }
+  const trials = join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench-trials', 'core');
+  const [first, second, third] = lines().map((l) => join(trials, l.trial));
+  assert.deepEqual([existsSync(first), existsSync(second), existsSync(third)], [false, true, true]);
+  const transcript = readFileSync(join(third, 'transcript.txt'), 'utf8');
+  assert.equal(transcript.includes('ghp_'), false);
+  assert.match(transcript, /token \[redacted\] here/);
+  assert.match(readFileSync(join(third, 'diff.patch'), 'utf8'), /diff --git a\/done b\/done/);
+});
+
+test('bench rescore: grades again only a run whose scorer has no key or a changed one, and a second call changes nothing', async () => {
+  const { repo, suite, lines } = machine('pass,pass');
+  const done = retaining(5);
+  const file = join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench.jsonl');
+  try {
+    await runSuite(suite, { repo, k: 2, log: () => {} });
+    assert.deepEqual(lines().map((l) => l.solved), [true, true]);
+    const options = { repo, log: () => {}, scorers: ['checks'] };
+    // Nothing changed: nothing is graded again.
+    assert.equal(await rescore(suite, { ...options, missing: false }), 0);
+    // A run line without the checks key, as a run before rescore wrote it: --missing grades it, once.
+    const [a, b] = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    delete a.scored.checks;
+    writeFileSync(file, `\n${JSON.stringify(a)}\n${JSON.stringify(b)}`);
+    const stricter = { ...suite, tasks: [{ ...suite.tasks[0], successCriteria: ['test -f done', 'test -f never'] }] };
+    assert.equal(await rescore(stricter, { ...options, missing: true }), 1);
+    assert.deepEqual(lines().map((l) => [l.solved, l.checks]), [[false, [0, 1]], [true, [0]]]);
+    const written = readFileSync(file, 'utf8');
+    assert.equal(await rescore(stricter, { ...options, missing: true }), 0);
+    assert.equal(readFileSync(file, 'utf8'), written);
+    // Without --missing a changed check regrades the run whose key differs.
+    assert.equal(await rescore(stricter, { ...options, missing: false }), 1);
+    assert.deepEqual(lines().map((l) => l.solved), [false, false]);
+    assert.equal(await rescore(stricter, { ...options, missing: false }), 0);
+  } finally {
+    done();
+  }
 });
