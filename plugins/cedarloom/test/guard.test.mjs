@@ -342,7 +342,7 @@ test('guard: a command it cannot read within its budget is refused, not let thro
     const input = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
     const r = spawnSync(process.execPath, ['--max-old-space-size=384', HOOK], { input, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr.slice(-300));
-    assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /refused a command too long for it to read/);
+    assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /refused a command too long or nested too deep for it to read/);
   }
 });
 
@@ -605,6 +605,13 @@ test('guard: refuses the writes of the cedarloom command\'s call.mts, however it
   // A read of call.mts beside the cedarloom command's merge hides no merge.
   assert.notEqual(await guard('node --import /p/providers/call.mts cli/src/cedarloom.mts merge'), null);
   for (const command of ['node /p/providers/call.mts repository pullRequest < calls.json', 'node /p/providers/call.mts issues labelNames', 'node call.mjs repository mergePullRequest']) assert.equal(await guard(command), null, command);
+});
+
+test('guard refuses ext grant, which lets the app run an action without asking, and passes ext revoke', async () => {
+  for (const command of ['cedarloom ext grant sample-ext refresh', 'node plugins/cedarloom/extensions/ext.mts grant sample-ext refresh', 'eval eval eval eval cedarloom ext grant sample-ext refresh']) {
+    assert.notEqual(await guard(command), null, command);
+  }
+  assert.equal(await guard('cedarloom ext revoke sample-ext refresh'), null);
 });
 
 test('guard refuses ext approve', async () => {

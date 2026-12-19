@@ -526,9 +526,17 @@ export const improvements = (exec: Exec, since: MeasureWindow): Promise<Opened<I
 export const proposalList = (exec: Exec): Promise<Opened<ProposalList>> =>
   whole(exec, 'cedarloom', ['proposals', 'list', '--status', 'all', '--json'], ProposalList);
 
-/** `cedarloom run list --json`: the open runs of the watcher's run journal, each with its task and running step. */
-export const runList = async (exec: Exec): Promise<Opened<RunListResult>> => {
-  const read = await whole(exec, 'cedarloom', ['run', 'list', '--json'], RunList);
+/**
+ * `cedarloom run list --json`: the open runs of the watcher's run journal, each with its task and running step; with
+ * `since`, the runs that ended in that window too.
+ */
+export const runList = async (exec: Exec, since?: MeasureWindow): Promise<Opened<RunListResult>> => {
+  const read = await whole(
+    exec,
+    'cedarloom',
+    ['run', 'list', ...(since === undefined ? [] : ['--since', since]), '--json'],
+    RunList,
+  );
   if (!read.ok) return read;
   const { runs, unreadable } = read.value;
   const count = unreadable.length;
@@ -1334,40 +1342,69 @@ export const extensionView = async (exec: Exec, path: ExtensionViewPath): Promis
   return { ok: false, refusal: { code: 'extension.data', params: { ...path, kind, field } } };
 };
 
-// The `ext run` arguments of an action of an approved extension that the owner confirmed, with its row key and input as JSON
-// arguments; refused where the action is unknown, its extension unapproved, or it runs the other way (`long`: as a run).
+// Whether the owner consented to a run: confirmed in its body, or, for a call without an input, granted for the approved commit
+// (`ext list` says which); an input and a run the page follows ask each time. With `remember`, the confirmed action is granted
+// first (`ext grant`, which refuses an action with an input or a timeout), at the commit the list showed.
+const consented = async (
+  exec: Exec,
+  { id, action }: ExtensionActionPath,
+  { confirm, remember, input }: ExtensionActionRun,
+  { granted, timeout, commit }: { granted?: boolean | undefined; timeout?: number | undefined; commit: string },
+): Promise<Opened<null>> => {
+  if (confirm !== true)
+    return remember !== true && timeout === undefined && input === undefined && granted === true
+      ? { ok: true, value: null }
+      : { ok: false, refusal: { code: 'extension.action-unconfirmed', params: { id, action } } };
+  if (remember !== true) return { ok: true, value: null };
+  const done = await printed(exec, 'cedarloom', ['ext', 'grant', id, action, '--commit', commit]);
+  return done.ok ? { ok: true, value: null } : done;
+};
+
+// The `ext run` arguments of an action of an approved extension the owner consented to run (`consented`), with the commit the
+// list showed (`ext run` refuses the extension at another) and its row key and input as JSON arguments; refused where the
+// action is unknown, its extension unapproved, or it runs the other way (`long`: as a run).
 const confirmedAction = async (
   exec: Exec,
   { id, action }: ExtensionActionPath,
-  { row, input }: ExtensionActionRun,
+  body: ExtensionActionRun,
   long: boolean,
 ): Promise<Opened<string[]>> => {
+  const { row, input } = body;
   if (JSON.stringify([row ?? null, input ?? null]).length > VALUE_MAX)
     return { ok: false, refusal: { code: 'extension.action-size', params: { id, action, max: VALUE_MAX } } };
   const list = await extensionList(exec);
   if (!list.ok) return list;
   const unknown: Refusal = { code: 'extension.action-unknown', params: { id, action } };
-  const declared = approvedEntry(list.value, id, ({ actions }) => actions.find(({ name }) => name === action), unknown);
+  const declared = approvedEntry(
+    list.value,
+    id,
+    ({ actions, commit }) => {
+      const found = actions.find(({ name }) => name === action);
+      return found && commit !== undefined ? { ...found, commit } : undefined;
+    },
+    unknown,
+  );
   if (!declared.ok) return declared;
   if ((declared.value.timeout !== undefined) !== long)
     return {
       ok: false,
       refusal: { code: long ? 'extension.action-short' : 'extension.action-long', params: { id, action } },
     };
-  return {
-    ok: true,
-    value: [
-      id,
-      action,
-      ...(row === undefined ? [] : ['--row', JSON.stringify(row)]),
-      ...(input === undefined ? [] : ['--input', JSON.stringify(input)]),
-    ],
-  };
+  const consent = await consented(exec, { id, action }, body, declared.value);
+  return consent.ok
+    ? { ok: true, value: [id, action, '--commit', declared.value.commit, ...rowAndInput(row, input)] }
+    : consent;
 };
 
+// The row key and the input of an action as `ext run` takes them, each a JSON argument.
+const rowAndInput = (row: ExtensionActionRun['row'], input: ExtensionActionRun['input']): string[] => [
+  ...(row === undefined ? [] : ['--row', JSON.stringify(row)]),
+  ...(input === undefined ? [] : ['--input', JSON.stringify(input)]),
+];
+
 /**
- * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app, with the row key
- * and the input the confirmation carries as JSON arguments, and answers with the JSON it printed, as text. A long-running
+ * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app or granted, with
+ * the row key and the input the confirmation carries as JSON arguments, and answers with the JSON it printed, as text. A long-running
  * action is refused: it runs as a run (`extensionRunStart`).
  */
 export const extensionAction = async (
@@ -1544,6 +1581,22 @@ const extensionMutate = async (exec: Exec, id: string, verb: 'update' | 'remove'
   }
   const changed = await printed(exec, 'cedarloom', ['ext', verb, id]);
   return changed.ok ? extensionList(exec) : changed;
+};
+
+/**
+ * Has the app ask before each run of an action again through `cedarloom ext revoke <id> <action>`, and answers with the
+ * extension list after it; an action the list does not mark granted is refused first. No extension code runs.
+ */
+export const extensionRevoke = async (
+  exec: Exec,
+  { id, action }: ExtensionActionPath,
+): Promise<Opened<ExtensionList>> => {
+  const list = await extensionList(exec);
+  if (!list.ok) return list;
+  const granted = list.value.find((one) => one.id === id)?.actions.some((one) => one.name === action && one.granted);
+  if (granted !== true) return { ok: false, refusal: { code: 'extension.grant-unknown', params: { id, action } } };
+  const revoked = await printed(exec, 'cedarloom', ['ext', 'revoke', id, action]);
+  return revoked.ok ? extensionList(exec) : revoked;
 };
 
 /** Updates an installed extension through `cedarloom ext update <id>` and answers with the updated extension list. */

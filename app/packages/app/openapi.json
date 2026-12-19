@@ -92,12 +92,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -549,12 +551,14 @@
                             "extension.action-long",
                             "extension.action-short",
                             "extension.action-size",
+                            "extension.action-unconfirmed",
                             "extension.action-unknown",
                             "extension.ambiguous",
                             "extension.catalog-unknown",
                             "extension.commit-changed",
                             "extension.confirm-id",
                             "extension.data",
+                            "extension.grant-unknown",
                             "extension.id-mismatch",
                             "extension.id-mismatch-kept",
                             "extension.installed",
@@ -692,12 +696,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -827,12 +833,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -1022,12 +1030,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -1165,12 +1175,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -1303,12 +1315,14 @@
               "extension.action-long",
               "extension.action-short",
               "extension.action-size",
+              "extension.action-unconfirmed",
               "extension.action-unknown",
               "extension.ambiguous",
               "extension.catalog-unknown",
               "extension.commit-changed",
               "extension.confirm-id",
               "extension.data",
+              "extension.grant-unknown",
               "extension.id-mismatch",
               "extension.id-mismatch-kept",
               "extension.installed",
@@ -1435,12 +1449,14 @@
               "extension.action-long",
               "extension.action-short",
               "extension.action-size",
+              "extension.action-unconfirmed",
               "extension.action-unknown",
               "extension.ambiguous",
               "extension.catalog-unknown",
               "extension.commit-changed",
               "extension.confirm-id",
               "extension.data",
+              "extension.grant-unknown",
               "extension.id-mismatch",
               "extension.id-mismatch-kept",
               "extension.installed",
@@ -1805,12 +1821,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -1987,12 +2005,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -2175,12 +2195,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -2778,12 +2800,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -2954,12 +2978,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -4525,6 +4551,53 @@
                 },
                 "step": { "type": ["string", "null"] },
                 "status": { "type": "string" },
+                "outcome": { "type": ["string", "null"] },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "endedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "trigger": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
+                "headSha": {
+                  "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "step": { "type": "string" },
+                      "status": { "type": "string" },
+                      "startedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      "endedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": ["step", "status", "startedAt", "endedAt"]
+                  }
+                },
                 "gates": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
@@ -4603,12 +4676,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -4732,6 +4807,16 @@
               "type": "object",
               "properties": {
                 "runId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
+                "repo": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "outcome": { "type": ["string", "null"] },
                 "startedAt": {
                   "anyOf": [
                     {
@@ -4741,6 +4826,21 @@
                     },
                     { "type": "null" }
                   ]
+                },
+                "endedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "trigger": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
+                "headSha": {
+                  "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
                 },
                 "steps": {
                   "type": "array",
@@ -4815,7 +4915,19 @@
                   }
                 }
               },
-              "required": ["runId", "startedAt", "steps", "verdicts", "artifacts"]
+              "required": [
+                "runId",
+                "repo",
+                "outcome",
+                "startedAt",
+                "endedAt",
+                "trigger",
+                "agent",
+                "headSha",
+                "steps",
+                "verdicts",
+                "artifacts"
+              ]
             }
           },
           "findings": {
@@ -4874,12 +4986,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -5070,7 +5184,30 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "planned": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "cells": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "task": { "type": "string" },
+                      "configuration": {
+                        "type": "object",
+                        "properties": {
+                          "agent": { "type": "string" },
+                          "model": { "type": "string" },
+                          "effort": { "type": "string" },
+                          "variant": { "type": "string" },
+                          "version": { "type": "string" }
+                        },
+                        "required": ["agent", "model", "variant"]
+                      }
+                    },
+                    "required": ["task", "configuration"]
+                  }
+                },
                 "task": { "type": "string" },
+                "heading": { "type": "string" },
                 "configuration": {
                   "type": "object",
                   "properties": {
@@ -5193,12 +5330,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -5360,12 +5499,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -5668,12 +5809,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -6272,12 +6415,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -6793,7 +6938,8 @@
                   },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
                   "timeout": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                  "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
+                  "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
+                  "granted": { "type": "boolean" }
                 },
                 "required": ["name", "description"]
               }
@@ -7036,10 +7182,10 @@
         "type": "object",
         "properties": {
           "confirm": { "type": "boolean", "const": true },
+          "remember": { "type": "boolean", "const": true },
           "row": { "type": ["string", "number"] },
           "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
         },
-        "required": ["confirm"],
         "additionalProperties": false
       },
       "ExtensionRunStateInput": {
@@ -7122,12 +7268,14 @@
                   "extension.action-long",
                   "extension.action-short",
                   "extension.action-size",
+                  "extension.action-unconfirmed",
                   "extension.action-unknown",
                   "extension.ambiguous",
                   "extension.catalog-unknown",
                   "extension.commit-changed",
                   "extension.confirm-id",
                   "extension.data",
+                  "extension.grant-unknown",
                   "extension.id-mismatch",
                   "extension.id-mismatch-kept",
                   "extension.installed",
@@ -7836,12 +7984,14 @@
                       "extension.action-long",
                       "extension.action-short",
                       "extension.action-size",
+                      "extension.action-unconfirmed",
                       "extension.action-unknown",
                       "extension.ambiguous",
                       "extension.catalog-unknown",
                       "extension.commit-changed",
                       "extension.confirm-id",
                       "extension.data",
+                      "extension.grant-unknown",
                       "extension.id-mismatch",
                       "extension.id-mismatch-kept",
                       "extension.installed",
@@ -8182,12 +8332,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -8639,12 +8791,14 @@
                             "extension.action-long",
                             "extension.action-short",
                             "extension.action-size",
+                            "extension.action-unconfirmed",
                             "extension.action-unknown",
                             "extension.ambiguous",
                             "extension.catalog-unknown",
                             "extension.commit-changed",
                             "extension.confirm-id",
                             "extension.data",
+                            "extension.grant-unknown",
                             "extension.id-mismatch",
                             "extension.id-mismatch-kept",
                             "extension.installed",
@@ -8782,12 +8936,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -8917,12 +9073,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -9112,12 +9270,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -9255,12 +9415,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -9393,12 +9555,14 @@
               "extension.action-long",
               "extension.action-short",
               "extension.action-size",
+              "extension.action-unconfirmed",
               "extension.action-unknown",
               "extension.ambiguous",
               "extension.catalog-unknown",
               "extension.commit-changed",
               "extension.confirm-id",
               "extension.data",
+              "extension.grant-unknown",
               "extension.id-mismatch",
               "extension.id-mismatch-kept",
               "extension.installed",
@@ -9525,12 +9689,14 @@
               "extension.action-long",
               "extension.action-short",
               "extension.action-size",
+              "extension.action-unconfirmed",
               "extension.action-unknown",
               "extension.ambiguous",
               "extension.catalog-unknown",
               "extension.commit-changed",
               "extension.confirm-id",
               "extension.data",
+              "extension.grant-unknown",
               "extension.id-mismatch",
               "extension.id-mismatch-kept",
               "extension.installed",
@@ -9904,12 +10070,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -10087,12 +10255,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -10275,12 +10445,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -10889,12 +11061,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -11067,12 +11241,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -12708,6 +12884,54 @@
                 },
                 "step": { "type": ["string", "null"] },
                 "status": { "type": "string" },
+                "outcome": { "type": ["string", "null"] },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "endedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "trigger": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
+                "headSha": {
+                  "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "step": { "type": "string" },
+                      "status": { "type": "string" },
+                      "startedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                      },
+                      "endedAt": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": ["step", "status", "startedAt", "endedAt"],
+                    "additionalProperties": false
+                  }
+                },
                 "gates": {
                   "type": "object",
                   "propertyNames": { "type": "string" },
@@ -12788,12 +13012,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -12919,6 +13145,16 @@
               "type": "object",
               "properties": {
                 "runId": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
+                "repo": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "outcome": { "type": ["string", "null"] },
                 "startedAt": {
                   "anyOf": [
                     {
@@ -12928,6 +13164,21 @@
                     },
                     { "type": "null" }
                   ]
+                },
+                "endedAt": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    { "type": "null" }
+                  ]
+                },
+                "trigger": { "type": ["string", "null"] },
+                "agent": { "type": ["string", "null"] },
+                "headSha": {
+                  "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
                 },
                 "steps": {
                   "type": "array",
@@ -13007,7 +13258,19 @@
                   }
                 }
               },
-              "required": ["runId", "startedAt", "steps", "verdicts", "artifacts"],
+              "required": [
+                "runId",
+                "repo",
+                "outcome",
+                "startedAt",
+                "endedAt",
+                "trigger",
+                "agent",
+                "headSha",
+                "steps",
+                "verdicts",
+                "artifacts"
+              ],
               "additionalProperties": false
             }
           },
@@ -13067,12 +13330,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -13269,7 +13534,32 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "planned": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "cells": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "task": { "type": "string" },
+                      "configuration": {
+                        "type": "object",
+                        "properties": {
+                          "agent": { "type": "string" },
+                          "model": { "type": "string" },
+                          "effort": { "type": "string" },
+                          "variant": { "type": "string" },
+                          "version": { "type": "string" }
+                        },
+                        "required": ["agent", "model", "variant"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["task", "configuration"],
+                    "additionalProperties": false
+                  }
+                },
                 "task": { "type": "string" },
+                "heading": { "type": "string" },
                 "configuration": {
                   "type": "object",
                   "properties": {
@@ -13397,12 +13687,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -13565,12 +13857,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -13885,12 +14179,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -14506,12 +14802,14 @@
                     "extension.action-long",
                     "extension.action-short",
                     "extension.action-size",
+                    "extension.action-unconfirmed",
                     "extension.action-unknown",
                     "extension.ambiguous",
                     "extension.catalog-unknown",
                     "extension.commit-changed",
                     "extension.confirm-id",
                     "extension.data",
+                    "extension.grant-unknown",
                     "extension.id-mismatch",
                     "extension.id-mismatch-kept",
                     "extension.installed",
@@ -15053,7 +15351,8 @@
                   },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
                   "timeout": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
-                  "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
+                  "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
+                  "granted": { "type": "boolean" }
                 },
                 "required": ["name", "description"],
                 "additionalProperties": false
@@ -15300,10 +15599,10 @@
         "type": "object",
         "properties": {
           "confirm": { "type": "boolean", "const": true },
+          "remember": { "type": "boolean", "const": true },
           "row": { "type": ["string", "number"] },
           "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }
         },
-        "required": ["confirm"],
         "additionalProperties": false
       },
       "ExtensionRunState": {
@@ -15386,12 +15685,14 @@
                   "extension.action-long",
                   "extension.action-short",
                   "extension.action-size",
+                  "extension.action-unconfirmed",
                   "extension.action-unknown",
                   "extension.ambiguous",
                   "extension.catalog-unknown",
                   "extension.commit-changed",
                   "extension.confirm-id",
                   "extension.data",
+                  "extension.grant-unknown",
                   "extension.id-mismatch",
                   "extension.id-mismatch-kept",
                   "extension.installed",
@@ -16122,12 +16423,14 @@
                       "extension.action-long",
                       "extension.action-short",
                       "extension.action-size",
+                      "extension.action-unconfirmed",
                       "extension.action-unknown",
                       "extension.ambiguous",
                       "extension.catalog-unknown",
                       "extension.commit-changed",
                       "extension.confirm-id",
                       "extension.data",
+                      "extension.grant-unknown",
                       "extension.id-mismatch",
                       "extension.id-mismatch-kept",
                       "extension.installed",
@@ -17192,6 +17495,45 @@
             },
             "in": "path",
             "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/extensions/{id}/actions/{action}/revoke": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ExtensionConfirmInput" } } }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])$)[a-z][a-z0-9-]{0,62}[a-z0-9]$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          },
+          {
+            "schema": { "type": "string", "pattern": "^(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$" },
+            "in": "path",
+            "name": "action",
             "required": true
           }
         ],
@@ -18365,6 +18707,32 @@
     },
     "/api/journal": {
       "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/runs": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
+            "in": "query",
+            "name": "since",
+            "required": true
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response",

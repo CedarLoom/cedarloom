@@ -219,7 +219,8 @@ const Artifacts = ({ task, client }: { task: Task; client: Api }): ReactNode =>
           </Anchor>
         )}
       </Group>
-      <LoadRuns task={task} client={client}>
+      {/* The Runs tab stays mounted and reads the runs as its Refresh select says. */}
+      <LoadRuns task={task} client={client} every={null}>
         {(runs) => <TaskArtifacts runs={runs} client={client} />}
       </LoadRuns>
     </Stack>

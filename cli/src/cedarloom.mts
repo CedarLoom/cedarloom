@@ -1435,8 +1435,9 @@ async function main(c: Command) {
       return;
     }
     case 'proposals': case 'flow': case 'run': {
-      const script = c.name === 'flow' ? ['core', 'flows.mts'] : ['watcher', c.name === 'run' ? 'run-show.mts' : 'proposals.mts'];
-      const out = run(process.execPath, [join(pluginFolder(), ...script), ...c.args], { stdio: 'inherit', windowsHide: true });
+      const log = c.name === 'run' && c.args[0] === 'log';
+      const script = c.name === 'flow' ? ['core', 'flows.mts'] : log ? ['core', 'log-tail.mts'] : ['watcher', c.name === 'run' ? 'run-show.mts' : 'proposals.mts'];
+      const out = run(process.execPath, [join(pluginFolder(), ...script), ...(log ? c.args.slice(1) : c.args)], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;

@@ -646,6 +646,9 @@
           "latest": ["Latest change"],
           "changes": ["Changes"],
           "pick": ["Select"],
+          "template": ["Template"],
+          "failure_rate": ["Failure rate"],
+          "average": ["Average run time"],
           "other": [["column"]]
         }
       ]
@@ -925,6 +928,9 @@
     "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
     "ui.extension.no-action": [["action"], ": the view declares no such action"],
     "ui.extension.no-settings": ["No installed extension has settings."],
+    "ui.extension.ran": ["Ran ", ["action"]],
+    "ui.extension.remember": ["Do not ask again for this action"],
+    "ui.extension.remember.hint": ["It then runs on a click until the extension changes. Revoke it under Plugins."],
     "ui.extension.reply": ["Your answer to the last question in the lines above."],
     "ui.extension.row-action": [["action"], " for ", ["row"]],
     "ui.extension.run": ["Run"],
@@ -1929,6 +1935,7 @@
         }
       ]
     ],
+    "ui.plugins.granted": ["Runs without asking:"],
     "ui.plugins.install": ["Install"],
     "ui.plugins.installed-badge": ["Installed"],
     "ui.plugins.installed.empty": ["No extensions are installed."],
@@ -1936,6 +1943,9 @@
       "Extensions stored by cedarloom ext. Unapproved extensions do not run until approved."
     ],
     "ui.plugins.remove": ["Remove"],
+    "ui.plugins.revoke": ["Revoke"],
+    "ui.plugins.revoke.label": ["Revoke ", ["action"]],
+    "ui.plugins.revoked": ["Revoked ", ["action"], " of ", ["id"], ": the app asks before each run again."],
     "ui.plugins.tab": [
       [
         "tab",
@@ -2072,6 +2082,10 @@
         }
       ]
     ],
+    "ui.refresh": ["Refresh"],
+    "ui.refresh.every": [
+      ["every", "select", { "off": ["Off"], "10s": ["Every 10 s"], "30s": ["Every 30 s"], "other": [["every"]] }]
+    ],
     "ui.repo.github": [["repo"], " on GitHub"],
     "ui.resources.component": [
       [
@@ -2156,12 +2170,29 @@
     "ui.resources.used": ["Used machine memory"],
     "ui.resources.vm": ["VM of ", ["amount"]],
     "ui.resources.watcher": ["supervisor ", ["supervisor"], ", run ", ["run"], ", its children ", ["children"]],
+    "ui.runs.field": [
+      [
+        "field",
+        "select",
+        {
+          "trigger": ["Trigger"],
+          "agent": ["Agent"],
+          "commit": ["Commit"],
+          "status": ["Status"],
+          "duration": ["Duration"],
+          "artifacts": ["Artifacts"],
+          "other": [["field"]]
+        }
+      ]
+    ],
     "ui.runs.findings": [
       ["raised", "select", { "none": [["taken"], " taken"], "other": [["taken"], " of ", ["raised"], " taken"] }]
     ],
     "ui.runs.freshness": [
       ["current", "select", { "true": ["Verified @ ", ["tree"]], "false": ["Stale"], "other": ["Head not read"] }]
     ],
+    "ui.runs.progress": ["Progress of the step ", ["step"]],
+    "ui.runs.running": ["Running: ", ["step"]],
     "ui.runs.step-status": [
       [
         "status",
@@ -2550,6 +2581,7 @@
           "steps": ["Steps of its runs"],
           "verdicts": ["Review verdicts"],
           "artifacts": ["Files its runs recorded"],
+          "templates": ["Runs per template"],
           "other": [["section"]]
         }
       ]

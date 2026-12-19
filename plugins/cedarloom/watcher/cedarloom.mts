@@ -49,7 +49,7 @@ import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, lat
 import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { flowEnded, holdRunSlots, openBlockers, settleFlowRuns } from './issues.mts';
+import { flowHooks, holdRunSlots, openBlockers, settleFlowRuns } from './issues.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
@@ -854,7 +854,7 @@ export function cycle(memory: Memory) {
             writeJobs(jobs);
           }
           // The run ends first: a poll that fails after it finds the run ended and records the step's end as any other.
-          try { endFlowRun(run, closed === null ? 'escalated' : 'done', closed ?? `its step's worker reports every done check passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`, { ended: flowEnded }); } catch (e) {
+          try { endFlowRun(run, closed === null ? 'escalated' : 'done', closed ?? `its step's worker reports every done check passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`, flowHooks); } catch (e) {
             // Its end not recorded, the job waits for the next poll; an error after it, as a worktree not removed, is only logged.
             if (openFlowRuns().some((r) => r.runId === run)) {
               log(`${job.repo}#${n}: flow run ${run} not ended, tried again next poll: ${message(e)}`, 'warn');
@@ -876,7 +876,7 @@ export function cycle(memory: Memory) {
         if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
         const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: "stopped by the watcher: nobody answers a flow run's step" } : s;
         try {
-          const line = flowStepEnded(job as Job & { flow: NonNullable<Job['flow']> }, end, { ended: flowEnded });
+          const line = flowStepEnded(job as Job & { flow: NonNullable<Job['flow']> }, end, flowHooks);
           ended(job, end.status === 'done' && !job.stopped && !end.result?.question ? null : outcomeOf(job, end), end);
           job.handled = true;
           writeJobs(jobs);
@@ -1122,7 +1122,7 @@ export function cycle(memory: Memory) {
       poll.seen.delete(`${repo} jobs`);
     } catch (e) { note(poll, `${repo} jobs`, `not retired, tried again next poll: ${message(e)}`, 'warn'); }
   }
-  try { queueFlowSteps(poll, repos, { ended: flowEnded }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
+  try { queueFlowSteps(poll, repos, flowHooks); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
   if (poll.lastReady) memory.lastReady = poll.lastReady;
@@ -1575,7 +1575,7 @@ async function run(level: LogLevel) {
       self.machine = machine;
       pollEnded();
       probe.watch(handled, unread);
-      await advanceFlowRuns({ ended: flowEnded, untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
+      await advanceFlowRuns({ ...flowHooks, untrusted: (run) => unsandboxed(readJobs().jobs, run.startedAt ?? '') }, (line) => log(line, 'warn'));
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
       let asked = false;
@@ -2159,10 +2159,12 @@ function cancelCommand(target: string) {
   const initial = readJobs().jobs;
   const matched = initial.filter((j) => isCancellable(j) && keysOf(j, initial).includes(key)).at(-1);
   if (!matched) {
-    // A task with no such job whose flow run is open (flow-runner.mts): that run ends stopped, its newest one.
-    const flow = openFlowRuns().find((r) => r.taskKeys.includes(key));
+    // A task with no such job whose flow run is open (flow-runner.mts), by its task or its pull request (an alert fix's run has no issue):
+    // that run ends stopped, its newest one. The task wins, as an issue and a pull request can share a number (GitLab).
+    const runs = openFlowRuns();
+    const flow = runs.find((r) => r.taskKeys.includes(key)) ?? runs.find((r) => r.pr !== null && `${(r.repo ?? '').toLowerCase()}#${r.pr}` === key);
     if (!flow) throw new Error(`${target}: no running or waiting job or open flow run of the watcher works on it`);
-    stopFlowRun(flow.runId, { ended: flowEnded });
+    stopFlowRun(flow.runId, flowHooks);
     return { task: key, run: flow.runId, stopped: true };
   }
   let stopped = false;

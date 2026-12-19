@@ -527,7 +527,13 @@ const taskRuns = TaskRuns.parse({
   runs: [
     {
       runId: 'run-101-build',
+      repo: TIDE,
+      outcome: 'done',
+      trigger: 'ready',
+      agent: 'claude',
+      headSha: '4be1c0a9d3f27e5b8a6c1d0e9f8a7b6c5d4e3f21',
       startedAt: shownBuild.start,
+      endedAt: shownBuild.end,
       steps: [stepOf('build', shownBuild)],
       artifacts: [{ id: 'art-101-result', name: 'result.json', kind: 'result', bytes: ARTIFACT.length, step: 'build' }],
       verdicts: [
@@ -544,7 +550,13 @@ const taskRuns = TaskRuns.parse({
     },
     {
       runId: 'run-101-fix',
+      repo: TIDE,
+      outcome: 'done',
+      trigger: 'ci-red',
+      agent: 'claude',
+      headSha: '9c3e7a1b5d2f4e6a8c0b2d4f6e8a0c2e4b6d8f1a',
       startedAt: shownFix.start,
+      endedAt: shownFix.end,
       steps: [stepOf('fix', shownFix)],
       artifacts: [{ id: 'art-101-red-ci', name: 'followUp.redCi.1.json', kind: 'point', bytes: 1874, step: 'fix' }],
       verdicts: [
@@ -569,6 +581,22 @@ const taskRuns = TaskRuns.parse({
     },
   ],
   findings: [],
+});
+// A run of the last 7 days that ended `minutes` after it started, of the template `template`.
+const endedRun = (runId: string, template: string, minutes: number, outcome: string) => ({
+  runId,
+  repo: TIDE,
+  tracker: null,
+  issue: null,
+  pr: null,
+  template,
+  risk: 'routine',
+  step: null,
+  status: 'ended',
+  outcome,
+  startedAt: minutesBefore(minutes + 600),
+  endedAt: minutesBefore(600),
+  gates: {},
 });
 const rows = STORIES.flatMap((story, index) => rowsOf(story, tasks[index] ?? taskOf(story)));
 
@@ -1357,6 +1385,18 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/task-runs': taskRuns,
   // A text answer goes out as text/plain, as the server sends a text artifact.
   'GET /api/artifact': ARTIFACT,
+  // The ended runs of the last 7 days that the Tasks view groups by template.
+  'GET /api/runs': RunListResult.parse({
+    runs: [
+      endedRun('run-90', 'builtin/default', 52, 'done'),
+      endedRun('run-91', 'builtin/default', 38, 'failed'),
+      endedRun('run-92', 'builtin/default', 61, 'done'),
+      endedRun('run-93', 'builtin/default', 44, 'done'),
+      endedRun('run-94', 'builtin/shape', 12, 'done'),
+      endedRun('run-95', 'builtin/shape', 18, 'failed'),
+    ],
+    findings: [],
+  }),
   // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   'GET /api/journal': RunListResult.parse({
     runs: [

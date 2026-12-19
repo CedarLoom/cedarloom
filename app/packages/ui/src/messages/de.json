@@ -666,6 +666,9 @@
           "latest": ["Letzte Änderung"],
           "changes": ["Änderungen"],
           "pick": ["Auswahl"],
+          "template": ["Vorlage"],
+          "failure_rate": ["Fehlerquote"],
+          "average": ["Durchschnittliche Laufzeit"],
           "other": [["column"]]
         }
       ]
@@ -954,6 +957,11 @@
     "ui.extension.from": ["Von der Erweiterung ", ["id"], ", von der App aus den ausgegebenen Daten gezeichnet."],
     "ui.extension.no-action": [["action"], ": Die Ansicht hat keine solche Aktion"],
     "ui.extension.no-settings": ["Keine installierte Erweiterung hat Einstellungen."],
+    "ui.extension.ran": [["action"], " ausgeführt"],
+    "ui.extension.remember": ["Für diese Aktion nicht mehr fragen"],
+    "ui.extension.remember.hint": [
+      "Sie läuft dann per Klick, bis sich die Erweiterung ändert. Widerrufen unter Plugins."
+    ],
     "ui.extension.reply": ["Ihre Antwort auf die letzte Frage in den Zeilen darüber."],
     "ui.extension.row-action": [["action"], " für ", ["row"]],
     "ui.extension.run": ["Ausführen"],
@@ -2032,6 +2040,7 @@
         }
       ]
     ],
+    "ui.plugins.granted": ["Läuft ohne Nachfrage:"],
     "ui.plugins.install": ["Installieren"],
     "ui.plugins.installed-badge": ["Installiert"],
     "ui.plugins.installed.empty": ["Es sind keine Erweiterungen installiert."],
@@ -2039,6 +2048,9 @@
       "Erweiterungen, die cedarloom ext speichert. Nicht freigegebene Erweiterungen laufen erst nach Freigabe."
     ],
     "ui.plugins.remove": ["Entfernen"],
+    "ui.plugins.revoke": ["Widerrufen"],
+    "ui.plugins.revoke.label": [["action"], " widerrufen"],
+    "ui.plugins.revoked": [["action"], " von ", ["id"], " widerrufen: Die App fragt wieder vor jedem Lauf."],
     "ui.plugins.tab": [
       [
         "tab",
@@ -2187,6 +2199,10 @@
         }
       ]
     ],
+    "ui.refresh": ["Aktualisieren"],
+    "ui.refresh.every": [
+      ["every", "select", { "off": ["Aus"], "10s": ["Alle 10 s"], "30s": ["Alle 30 s"], "other": [["every"]] }]
+    ],
     "ui.repo.github": [["repo"], " auf GitHub"],
     "ui.resources.component": [
       [
@@ -2285,6 +2301,21 @@
     "ui.resources.used": ["Belegter Speicher des Rechners"],
     "ui.resources.vm": ["VM mit ", ["amount"]],
     "ui.resources.watcher": ["Supervisor ", ["supervisor"], ", Lauf ", ["run"], ", seine Kindprozesse ", ["children"]],
+    "ui.runs.field": [
+      [
+        "field",
+        "select",
+        {
+          "trigger": ["Auslöser"],
+          "agent": ["Agent"],
+          "commit": ["Commit"],
+          "status": ["Status"],
+          "duration": ["Dauer"],
+          "artifacts": ["Dateien"],
+          "other": [["field"]]
+        }
+      ]
+    ],
     "ui.runs.findings": [
       [
         "raised",
@@ -2299,6 +2330,8 @@
         { "true": ["Geprüft @ ", ["tree"]], "false": ["Veraltet"], "other": ["Kopf nicht gelesen"] }
       ]
     ],
+    "ui.runs.progress": ["Fortschritt des Schritts ", ["step"]],
+    "ui.runs.running": ["Läuft: ", ["step"]],
     "ui.runs.step-status": [
       [
         "status",
@@ -2718,6 +2751,7 @@
           "steps": ["Schritte ihrer Läufe"],
           "verdicts": ["Urteile der Reviews"],
           "artifacts": ["Dateien ihrer Läufe"],
+          "templates": ["Läufe je Vorlage"],
           "other": [["section"]]
         }
       ]

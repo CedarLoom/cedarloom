@@ -158,6 +158,10 @@ export const USAGE = `usage: cedarloom <command>
                                    grade the suite's retained runs (bench.retainTrials) again by their checks and review, with no
                                    worker run: where a scorer has no grade yet, and without --missing where its checks or review
                                    changed since; a second call changes nothing; needs features.bench
+  bench screen [<suite name or file>]
+                                   list each task of the suite whose prompt does not state what its reference tests check; exits 1 with
+                                   one; reads the reference files in this clone
+  bench clean                      remove the kept trials (bench.retainTrials) last written more than 14 days ago
   bench report [<suite>] [--since <t>]
                                    each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
                                    paired difference of two configurations on the same tasks (--since: m, h, d or a date)
@@ -171,7 +175,10 @@ export const USAGE = `usage: cedarloom <command>
                                    (--yes only for an exact catalog match; unlisted or different commits require typing the id or --confirm <id>)
   ext update <id> [--commit <sha>] fetch a new commit for an installed extension, check its manifest and reset approval when changed
   ext set <id> <key> <value>       validate a JSON setting value against an installed extension's settings schema and store it in the user-scope store
-  ext run <id> <command> [--row <json>] [--input <json>] [--json]
+  ext grant <id> <action> [--commit <sha>]
+                                   let the app run an action of an approved extension without asking, until the extension changes
+  ext revoke <id> <action>         have the app ask before each run of that action again
+  ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]
                                    run a declared command or action of an approved extension from its approved commit, with a scrubbed environment, timeout, output cap and JSON Schema check (not a sandbox)
   ext view <id> <view> [--json]    print a view's data as ext run prints it: the watcher's last refresh of a view with refresh
                                    while younger than twice its interval, else its command's output now
@@ -217,6 +224,9 @@ export const USAGE = `usage: cedarloom <command>
   run artifact <runId> <artifactId>
                                    write the bytes of an artifact a run recorded, found by its ID; refused when the file is a link
                                    or changed since
+  run log <runId> [--step <id>] [--from <byte>] [--json]
+                                   a flow step's worker output from a byte offset, ANSI-stripped and secret-redacted, with the offset
+                                   to read next
   --help | --version`;
 export type Command =
   | { name: 'stop' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
@@ -619,7 +629,7 @@ function report(args: string[]): Command {
 }
 // bench's arguments: init; run [<suite>] [--k <n>] [--split <split>] [--risk <class>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>]
 // [--scope <scope>], add also [--dry-run] [--json]; list [--json]; suggest [--repo <owner/repo>] [--pick <n>]; report [<suite>]
-// [--since <t>]; rescore [<suite>] [--missing] [--scorer <name>]. bench.mts checks the suite, the split, the version and the option values.
+// [--since <t>]; clean; screen [<suite>]; rescore [<suite>] [--missing] [--scorer <name>]. bench.mts checks the suite, the split, the version and the option values.
 function bench(args: string[]): Command {
   const [sub, issue, ...options] = args;
   // Each option of rest once: one of valued with a value, one of flags alone.
@@ -638,7 +648,7 @@ function bench(args: string[]): Command {
     if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
     return only(options, ['--suite', '--scope'], sub === 'add' ? ['--dry-run', '--json'] : []);
   }
-  if (sub === 'init' && args.length === 1) return { name: 'bench', args };
+  if ((sub === 'init' || sub === 'clean') && args.length === 1) return { name: 'bench', args };
   if (sub === 'list') return only(args.slice(1), [], ['--json']);
   if (sub === 'suggest') return only(args.slice(1), ['--repo', '--pick']);
   if (sub === 'rescore') {
@@ -652,6 +662,10 @@ function bench(args: string[]): Command {
     }
     return { name: 'bench', args };
   }
+  if (sub === 'screen') {
+    if (args.length > 2 || args[1]?.startsWith('-')) throw new Usage(`bench screen: not an argument here: ${args[1]}; bench screen [<suite name or file>]`);
+    return { name: 'bench', args };
+  }
   if (sub === 'report') {
     let suite = false, since = false;
     for (let i = 1; i < args.length; i++) {
@@ -663,7 +677,7 @@ function bench(args: string[]): Command {
     return { name: 'bench', args };
   }
   const c: Command = { name: 'bench run' };
-  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings] or bench report [<suite>] [--since <t>]');
+  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings], bench screen [<suite name or file>], bench clean or bench report [<suite>] [--since <t>]');
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1] ?? '';
     if (arg === '--k' && c.k === undefined && /^[1-9]\d?$/.test(value)) c.k = Number(args[++i]);
@@ -676,7 +690,7 @@ function bench(args: string[]): Command {
   return c;
 }
 // ext's arguments: add <git url | catalog id> [--commit <sha>], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
-// update <id> [--commit <sha>], set <id> <key> <value>, run <id> <command> [--row <json>] [--input <json>] [--json], view <id> <view>
+// update <id> [--commit <sha>], set <id> <key> <value>, grant <id> <action>, revoke <id> <action>, run <id> <command> [--row <json>] [--input <json>] [--json], view <id> <view>
 // [--json], remove <id>.
 // ext.mts checks the URL, commit, catalog, command, setting, row, input and id values.
 function ext(args: string[]): Command {
@@ -731,17 +745,26 @@ function ext(args: string[]): Command {
     return { name: 'ext', args };
   }
   if (sub === 'run') {
-    let id = false, command = false, json = false, input = false, row = false;
+    let id = false, command = false, json = false, input = false, row = false, commit = false;
     for (let i = 0; i < rest.length; i++) {
       const arg = rest[i] ?? '';
       if (arg === '--json' && !json) json = true;
       else if (arg === '--input' && !input && rest[i + 1] !== undefined) { input = true; i++; }
       else if (arg === '--row' && !row && rest[i + 1] !== undefined) { row = true; i++; }
+      else if (arg === '--commit' && !commit && rest[i + 1] !== undefined) { commit = true; i++; }
       else if (!id && arg && !arg.startsWith('-')) id = true;
       else if (!command && arg && !arg.startsWith('-')) command = true;
-      else throw new Usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
+      else throw new Usage('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]');
     }
-    if (!id || !command) throw new Usage('ext run <id> <command> [--row <json>] [--input <json>] [--json]');
+    if (!id || !command) throw new Usage('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]');
+    return { name: 'ext', args };
+  }
+  if (sub === 'grant' || sub === 'revoke') {
+    // grant takes --commit <sha> beside its two names.
+    const flag = sub === 'grant' ? rest.indexOf('--commit') : -1;
+    const names = flag < 0 ? rest : rest.filter((_, k) => k !== flag && k !== flag + 1);
+    const given = flag < 0 || (rest[flag + 1] !== undefined && !rest[flag + 1]!.startsWith('-'));
+    if (!given || names.length !== 2 || names.some((arg) => !arg || arg.startsWith('-'))) throw new Usage(sub === 'grant' ? 'ext grant <id> <action> [--commit <sha>]' : 'ext revoke <id> <action>');
     return { name: 'ext', args };
   }
   if (sub === 'view') {
@@ -753,7 +776,7 @@ function ext(args: string[]): Command {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
   }
-  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext run <id> <command> [--row <json>] [--input <json>] [--json], ext view <id> <view> [--json] or ext remove <id>');
+  throw new Usage('ext add <git url | catalog id> [--commit <sha>], ext list [--json] [--catalog], ext approve <id> [--yes | --confirm <id>], ext update <id> [--commit <sha>], ext set <id> <key> <value>, ext grant <id> <action> [--commit <sha>], ext revoke <id> <action>, ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json], ext view <id> <view> [--json] or ext remove <id>');
 }
 // backlog's arguments: fetch <owner/repo> [--state open|closed|all] [--trusted-only], apply --plan <file> [--apply], propose <file> [--dry-run].
 function backlogArgs(args: string[]): Command {
@@ -894,16 +917,17 @@ function triggersArgs(args: string[]): Command {
 }
 
 // run's arguments: show <runId> [--json], list [--since <t>] [--json] or artifact <runId> <artifactId>, forwarded to the plugin's
-// watcher/run-show.mts, which checks the run id and the time.
+// watcher/run-show.mts, which checks the run id and the time; log <runId> [--step <id>] [--from <byte>] [--json], to core/log-tail.mts, which checks its flags.
 function runArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
-  const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json] or run artifact <runId> <artifactId>';
+  const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json], run artifact <runId> <artifactId> or run log <runId> [--step <id>] [--from <byte>] [--json]';
   if (sub === 'list') {
     const json = args.at(-1) === '--json', flags = args.slice(1, json ? -1 : undefined);
     if (flags.length && (flags.length !== 2 || flags[0] !== '--since' || flags[1]?.startsWith('-'))) throw new Usage(usage);
     return { name: 'run', args };
   }
   if (sub === 'artifact' && id && !id.startsWith('-') && rest.length === 1 && !rest[0]?.startsWith('-')) return { name: 'run', args };
+  if (sub === 'log' && id && !id.startsWith('-')) return { name: 'run', args };
   if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage(usage);
   return { name: 'run', args: ['show', id, ...rest] };
 }
