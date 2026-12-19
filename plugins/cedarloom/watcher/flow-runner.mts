@@ -1143,7 +1143,8 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
     ({ title, fields } = JSON.parse(bytes.toString('utf8')) as { title?: unknown; fields?: unknown });
   } catch (e) { return `its ${PR_FIELDS} was not read: ${message(e)}`; }
   if (typeof title !== 'string' || !/^[^\p{Cc}]{1,256}$/u.test(title.trim())) return `its ${PR_FIELDS} names no title of one line up to 256 characters without control characters`;
-  if (typeof fields !== 'object' || fields === null || Array.isArray(fields) || Object.values(fields).some((v) => typeof v !== 'string')) return `its ${PR_FIELDS} has no fields object of texts`;
+  // text.mts checks each field by the template or the pr kind, whose fields take lists too.
+  if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return `its ${PR_FIELDS} has no fields object`;
   const issue = state.artifacts.find((a) => a.kind === ISSUE_BODY);
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
   try {
@@ -1157,6 +1158,8 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
     }
     const body = readFileSync(join(tmp, 'body.md'), 'utf8');
     if (body.length > BODY_MAX) return `its pull request fields fill a body of more than ${BODY_MAX} characters`;
+    // The closing line goes after the body where it lacks one (textOf), which a block left open would hide.
+    if (/```|~~~|<!--/.test(body.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|<!--[\s\S]*?-->/g, ''))) return 'its pull request fields fill a body that leaves a code block or HTML comment open';
     const text = JSON.stringify({ title: title.trim(), body });
     const last = state.artifacts.findLast((a) => a.kind === PR_TEXT);
     if (last && readArtifact(state.runId, last.id).toString('utf8') === text) return null;

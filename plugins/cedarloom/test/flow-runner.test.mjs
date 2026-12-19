@@ -753,13 +753,15 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
 test('flow runner pull request body: the build step\'s worker gives the title and fields of the run\'s pull request, which the watcher fills into the repository\'s template in its clone and opens the pull request with, and a later text becomes its body once; none, or fields the template check refuses, fail the step, and a worker that reports the issue done writes none', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const risk = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
-  // A run of shipped on an issue with one Done when item, in a clone whose template has a Summary and a Merge risk section, whose build
-  // commits and writes fields where given, or reports the issue done where done; gives its state once the build ended and the gate read
-  // its pull request.
-  const shipped = async (fields, done) => {
+  // A run of shipped on an issue with one Done when item, in a clone whose template has a Summary and a Merge risk section, or none where
+  // bare, whose build commits and writes fields where given, or reports the issue done where done; gives its state once the build ended
+  // and the gate read its pull request.
+  const shipped = async (fields, done, bare = false) => {
     const s = start('shipped', { body: '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n' });
-    mkdirSync(join(s.clone, '.github'), { recursive: true });
-    writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
+    if (!bare) {
+      mkdirSync(join(s.clone, '.github'), { recursive: true });
+      writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
+    }
     // A done commit reads the ownerAsk of the default branch's config.
     gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { ownerAsk: 'strict' } : {}) });
     const runId = startFlowRun(s);
@@ -796,6 +798,14 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   const refused = await shipped({ Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.', 'Merge risk': risk.slice(1).join('\n') });
   assert.equal(refused.outcome, 'failed');
   assert.match(refused.steps.at(-1).reason, /its pull request fields fail the template check/);
+  // A repository without a template gets the pr kind, whose fields take lists.
+  const kind = await shipped({ summary: 'Builds it.', before: ['It did not build.'], after: ['It builds.'], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], proof: ['N/A: no view changed; the test passes.'], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
+  assert.deepEqual([kind.status, kind.pr], ['open', 7]);
+  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^- It did not build\.$/m);
+  // A body that leaves a block open would hide the closing line the watcher puts after it.
+  const open = await shipped({ Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.\n\n<!-- a note', 'Merge risk': risk.join('\n') });
+  assert.equal(open.outcome, 'failed');
+  assert.match(open.steps.at(-1).reason, /leaves a code block or HTML comment open/);
 });
 
 test('flow runner checks gate red: a failed check waits for the pull request follow-ups, whose head the run takes and whose green checks approve it, and fails the step once the poll handed the pull request to the owner', async () => {

@@ -1298,7 +1298,8 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
     }
   }
   // A flow run's pull request that no job holds gets its closed event once it merged or closed, as a job's does above: tasks.jsonl,
-  // read only while one is due that this process has not seen recorded (closedSeen), says which got it.
+  // read only while one is due that this process has not seen recorded (closedSeen), says which got it. One closed before
+  // watch.logDays gets none: retention (cleanup.mts retain) dropped its task's events, and would drop a new one again.
   const held = new Set(poll.jobs.filter(ofRepo).flatMap((j) => (j.pr === undefined ? [] : [j.pr])));
   const seen = (n: number) => `${repo}#${n}`.toLowerCase();
   const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && !open.has(r.pr) && !held.has(r.pr) && !closedSeen.has(seen(r.pr)));
@@ -1310,7 +1311,10 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
     const n = r.pr!;
     if (closedSeen.has(seen(n))) continue;
     try {
-      if (repositoryOf(repo).pullRequest(repo, n).state === 'OPEN') continue;
+      const { state, closedAt, mergedAt } = repositoryOf(repo).pullRequest(repo, n);
+      if (state === 'OPEN') continue;
+      const at = Date.parse(mergedAt ?? closedAt ?? '');
+      if (at < Date.now() - poll.cfg.watch.logDays * 24 * HOUR) { closedSeen.add(seen(n)); continue; }
       task(closeTask(repo, n, r.issue));
       closedSeen.add(seen(n));
       note(poll, `${repo}#${n} flow run ${r.runId}`, 'closed event recorded');
