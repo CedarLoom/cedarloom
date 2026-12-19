@@ -58,7 +58,10 @@ writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
   claimed(2, ago(12)), ended(2, 'b2', ago(12), ago(11), 'failed'),
   claimed(3, ago(2)),
 ]));
-writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
+writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', flow: { run: 'b3', step: 'build', occurrence: 1 }, repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
+// Run b3's build worker's output, with a token in its second line.
+mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3'), { recursive: true });
+writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3', 'output.jsonl'), '{"type":"thread.started"}\n{"text":"token ghp_0123456789abcdefghijkl"}\n');
 writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO}#1`, reason: 'which test runner', ask: 'balanced', asks: 'strict', choice: 'the existing one', url: null, risk: 'routine' }]));
 // Run b3's journal, as the watcher writes it (core/journal.mts): started, with its build step running, a review verdict and the build's recorded result.
 mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
@@ -145,6 +148,7 @@ const DOCUMENTS = [
   ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
   ['run-list', () => ['run', 'list', '--json']],
   ['run-show', () => ['run', 'show', 'b3', '--json']],
+  ['run-log', () => ['run', 'log', 'b3', '--from', '26', '--json']],
   ['flow-list', () => ['flow', 'list', '--json'], 1],
   ['flow-catalog', () => ['flow', 'catalog', '--json']],
   ['flow-show', () => ['flow', 'show', 'builtin/default', '--json']],
@@ -183,6 +187,7 @@ for (const [name, args, status = 0] of DOCUMENTS) {
     if (name === 'run-list') assert.deepEqual(JSON.parse(out.stdout).runs.map((r) => [r.runId, r.risk, r.step, Object.keys(r.gates)]).sort(), [['b3', 'routine', 'build', []], ['b3.gate', 'routine', null, [`owner-${head}`]]]);
     // A valid and an invalid template both fit: the schema takes either entry.
     if (name === 'flow-list') assert.deepEqual(JSON.parse(out.stdout).templates.filter((t) => t.layer === 'user').map((t) => [t.id, 'error' in t]), [['broken', true], ['triage', false]]);
+    if (name === 'run-log') assert.deepEqual(JSON.parse(out.stdout), { runId: 'b3', step: 'build', text: '{"text":"token [redacted]"}\n', next: 70 });
     if (name === 'run-show') {
       const { state } = JSON.parse(out.stdout);
       assert.deepEqual([state.verdicts.length, state.artifacts.map((a) => [a.id, a.step])], [1, [['art-b3-result', 'build']]]);

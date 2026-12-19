@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { tail } from '../core/log-tail.mts';
+
+const file = (content) => {
+  const path = join(mkdtempSync(join(tmpdir(), 'log-tail-')), 'output.jsonl');
+  writeFileSync(path, content);
+  return path;
+};
+
+test('log tail: gives the lines after an offset, ANSI-stripped and redacted, with the next offset', () => {
+  const path = file('first\n\u001b[31mred\u001b[0m ghp_0123456789abcdefghijkl\n{"t":"\\u001b[1mbold\\u001b[0m g\u001b[2mhp_0123456789abcdefghijkl"}\n');
+  assert.deepEqual(tail(path, 6), { text: 'red [redacted]\n{"t":"bold [redacted]"}\n', next: 108 });
+  assert.deepEqual(tail(path, 108), { text: '', next: 108 });
+});
+
+test('log tail: holds a last line that has no newline yet', () => {
+  assert.deepEqual(tail(file('one\ntw'), 0), { text: 'one\n', next: 4 });
+});
+
+test('log tail: refuses an offset inside a line or past the end', () => {
+  const path = file('one\ntwo\n');
+  assert.throws(() => tail(path, 2), /not the start of a line/);
+  assert.throws(() => tail(path, 9), /past the end/);
+});

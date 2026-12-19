@@ -763,6 +763,14 @@ Writes the bytes of one artifact a run recorded to stdout, found by its ID in th
 
 - It refuses, exit 2, an invalid or unknown run ID, an ID the journal does not record, a file that is gone, a link or not a regular file, and a file whose size or SHA-256 is not the recorded one. A journal or folder it cannot read exits 1.
 
+### `cedarloom run log <runId> [--step <id>] [--from <byte>] [--json]`
+
+Reads the output of one worker of a flow run from a byte offset, so a reader can tail it: `output.jsonl` in the job folder of the newest worker of the run (of step `--step`, if given) under the plain session provider, which keeps one. A worker of another session provider keeps none.
+
+- It gives whole lines only, at most 1 MiB of them (a longer line comes whole, up to 16 MiB), after `--from` (0 by default), with ANSI escapes stripped and each secret of a recognizable shape replaced by `[redacted]` ([`core/redact.mts`](../plugins/cedarloom/core/redact.mts)); a secret of no such shape stays, so the output is no safe place for one. A last line without its newline waits until it ends.
+- Without `--json`: the text on stdout, control characters escaped, and `next <offset>` on stderr. `--json` prints `{"runId", "step", "text", "next"}`; pass `next` as the following `--from`.
+- `--from` must be 0 or the `next` of an earlier read: an offset inside a line, or past the end, exits 2, since a start inside a line could show the end of a secret whose start was cut off. A run with no worker, a worker that keeps no output file or has none yet, and an output it cannot read exit 1; an invalid run ID or flag exits 2.
+
 ### `cedarloom triggers list [--json]`
 
 Prints merged `flow.triggers` entries across the default, user, local and project layers (off wins; project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready` and `shape`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, its flow (`flow`, the id, and `flowName`, the flow's display name or `null` when the flow does not load; the text shows the name first, then the id), event support (`supported` and `unsupportedReason`), last cursor from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json`, and for a schedule trigger its next time (`nextDue`, an ISO 8601 UTC time), worked out by the clock of its `timezone`, else the machine's local time.
