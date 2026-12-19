@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -96,6 +96,28 @@ test('followUp.redCi: a red-check follow-up gets the text of each step that pass
   assert.deepEqual(JSON.parse(readFileSync(join(root, 'ci-notes.json'), 'utf8')), { point: 'followUp.redCi', repo: 'o/a', pr: 10, head: HEAD, base: 'main', failed: ['unit'], logs: [] });
   const artifacts = readJournal('job-10').events.filter((e) => e.event === 'artifact.recorded').map((e) => [e.name, e.kind, e.step]);
   assert.deepEqual(artifacts, [['followUp.redCi.1.json', 'point', 'follow-up'], ['followUp.redCi.2.json', 'point', 'follow-up']]);
+});
+
+test('follow-up: a pull request whose branch a lead works on in a worktree of the clone gets no follow-up, and the hold names that worktree', async () => {
+  step('ci-notes', '{"pass":true}');
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, session: provider, watch: { repos: { 'o/a': { path: clone } } } }));
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  git(clone, 'fetch', '--quiet', 'origin', 'feat/10-x:feat/10-x');
+  const lead = join(root, 'lead');
+  git(clone, 'worktree', 'add', '--quiet', lead, 'feat/10-x');
+  const busy = spawn('sleep', ['60'], { cwd: lead, stdio: 'ignore' });
+  const before = readFileSync(starts, 'utf8');
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  logAt('info');
+  try { cycle(memory()); } finally {
+    console.log = log;
+    busy.kill();
+    git(clone, 'worktree', 'remove', '--force', lead);
+  }
+  assert.equal(readFileSync(starts, 'utf8'), before);
+  assert.ok(lines.some((l) => l.startsWith('o/a#10: skip: a session works on its branch in ') && l.includes('/lead; no follow-up or merge until no process has worked there for 30 minutes')), lines.join('\n'));
 });
 
 test('redCiContext: bounds failed check names and logs together within 100,000 bytes and records omitted counts', () => {
