@@ -4,17 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, endContainers, estimate, followUpThrottle, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/capacity.mts';
+import { admit, capacity, cpuBusy, endContainers, estimate, followUpThrottle, idleJobs, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/capacity.mts';
 import { throttleFollowUps } from '../watcher/cedarloom.mts';
 import { readAccount } from '../providers/accounts/run.mts';
 
 const GiB = 2 ** 30;
 const MiB = 2 ** 20;
 const OFF = { state: 'off', why: 'usage.enabled is false' };
-const CONFIG = { maxWorkers: 'auto', reservePct: 10, compressorPct: 25, hardCompressorPct: 35, minFreeMiB: 64, hardMinFreeMiB: 16, holdLoadPerCore: 1, hardLoadPerCore: 2, usage: 'auto' };
+const CONFIG = { maxWorkers: 'auto', reservePct: 10, compressorPct: 25, hardCompressorPct: 35, minFreeMiB: 64, hardMinFreeMiB: 16, holdCpuPct: 85, hardCpuPct: 98, holdLoadPerCore: 1, hardLoadPerCore: 2, containerIdleMinutes: 60, usage: 'auto' };
 const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
-// A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker.
-const machine = (fields = {}) => ({ available: 2 * GiB, free: 2 * GiB, compressor: 0, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
+// A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker. Its CPU use is
+// unread unless a test sets it, so the load average decides.
+const machine = (fields = {}) => ({ available: 2 * GiB, free: 2 * GiB, compressor: 0, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, cpu: null, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
 const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, others: 0, candidate: { agent: 'claude', model: 'opus' }, lines: LINES, diskFloor: 20 * GiB, now: 0, ...fields });
 
 test('host capacity: little available memory starts fewer workers, plenty starts more up to the cores', () => {
@@ -77,13 +78,14 @@ test('host capacity: an unreadable machine allows at most 2, an invalid host.jso
 
 test('host capacity: host.json is optional, and an unknown setting or a bad value is refused', () => {
   assert.deepEqual(parseHost(null), CONFIG);
-  assert.deepEqual(parseHost('{"maxWorkers": 4, "memory": {"reservePct": 15, "compressorPct": 20, "hardCompressorPct": 30, "minFreeMiB": 256, "hardMinFreeMiB": 64}, "load": {"holdPerCore": 1.5, "hardPerCore": 3}, "usage": {"enabled": false}}'), {
-    maxWorkers: 4, reservePct: 15, compressorPct: 20, hardCompressorPct: 30, minFreeMiB: 256, hardMinFreeMiB: 64, holdLoadPerCore: 1.5, hardLoadPerCore: 3, usage: false,
+  assert.deepEqual(parseHost('{"maxWorkers": 4, "memory": {"reservePct": 15, "compressorPct": 20, "hardCompressorPct": 30, "minFreeMiB": 256, "hardMinFreeMiB": 64}, "cpu": {"holdPct": 70, "hardPct": 100}, "load": {"holdPerCore": 1.5, "hardPerCore": 3}, "containers": {"idleMinutes": 15}, "usage": {"enabled": false}}'), {
+    maxWorkers: 4, reservePct: 15, compressorPct: 20, hardCompressorPct: 30, minFreeMiB: 256, hardMinFreeMiB: 64, holdCpuPct: 70, hardCpuPct: 100, holdLoadPerCore: 1.5, hardLoadPerCore: 3, containerIdleMinutes: 15, usage: false,
   });
   for (const text of [
     '', '[]', '{"maxWorker": 4}', '{"maxWorkers": 0}', '{"maxWorkers": 65}', '{"maxWorkers": "2"}',
     '{"memory": {"reservePct": 95}}', '{"memory": {"compressorPct": 0}}', '{"memory": {"compressorPct": 40, "hardCompressorPct": 35}}',
     '{"memory": {"minFreeMiB": 128, "hardMinFreeMiB": 256}}', '{"load": {"holdPerCore": 3, "hardPerCore": 2}}', '{"load": {"holdPerCore": 0}}',
+    '{"cpu": {"holdPct": 9}}', '{"cpu": {"hardPct": 101}}', '{"cpu": {"holdPct": 90, "hardPct": 80}}', '{"cpu": {"holdPct": 85.5}}', '{"containers": {"idleMinutes": 0}}',
     '{"usage": {"enabled": true}}', '{"projects": {"alpha": {"maxWorkers": 2}}}',
   ]) assert.throws(() => parseHost(text), Error, text);
 });
@@ -216,7 +218,7 @@ test('host capacity: a load hold names the load first, and the candidate\'s agen
   assert.doesNotMatch(held.line, /opus/);
 });
 
-test('host capacity: job end stops containers its worktree started, on containerEngine alone', () => {
+test('host capacity: job end stops the containers its worktree started, on containerEngine, else on Podman and Docker, never another folder\'s', () => {
   const root = folder();
   const worktree = join(root, 'worktree');
   mkdirSync(worktree);
@@ -234,16 +236,16 @@ test('host capacity: job end stops containers its worktree started, on container
   chmodSync(join(bin, 'podman'), 0o755);
   chmodSync(join(bin, 'docker'), 0o755);
   const path = process.env.PATH;
-  let none, podman;
+  let any, docker;
   try {
     process.env.PATH = bin;
-    none = endContainers(worktree, null);
-    podman = endContainers(worktree, 'podman');
+    any = endContainers(worktree, null);
+    docker = endContainers(worktree, 'docker');
   } finally { process.env.PATH = path; }
-  assert.deepEqual(none, { stopped: [], kept: [] });
-  assert.deepEqual(podman.stopped, ['podman app']);
+  assert.deepEqual(any, { stopped: ['podman app'], kept: [] });
+  assert.deepEqual(docker, { stopped: [], kept: [] });
   const called = readFileSync(calls, 'utf8').trim().split('\n');
-  assert.deepEqual(called.filter((c) => !c.startsWith('podman ps ') && !c.startsWith('podman inspect ')), ['podman stop -t 5 a1']);
+  assert.deepEqual(called.filter((c) => !/^(podman|docker) (ps|inspect) /.test(c)), ['podman stop -t 5 a1']);
 });
 
 test('host capacity: prechecks seconds apart hold every start once swap grows faster than its rate over a minute, and start again when it shrinks', () => {
@@ -423,4 +425,48 @@ test('host capacity: hard threshold pauses follow-ups and resumes them once read
   assert.deepEqual(calls, [['f1', 'pause'], ['f1', 'resume']]);
   assert.equal(jobs[1].paused, undefined);
   assert.deepEqual(jobs[1].waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:11:00.000Z' }]);
+});
+
+test('host capacity: measured CPU use decides over the load average, which stands in only where CPU use is unread', () => {
+  // The Mac of 2026-12-19: load 29.7 on 18 cores while every process together kept a quarter of the cores busy, memory normal.
+  const mac = machine({ total: 36 * GiB, available: 12 * GiB, free: 4 * GiB, compressor: 2 * GiB, cores: 18, load: 29.7, cpu: 0.25 });
+  assert.equal(decide({ machine: mac, working: 2 }).limit > 2, true);
+  const busy = decide({ machine: { ...mac, cpu: 0.9 }, working: 2 });
+  assert.deepEqual([busy.limit, busy.limitedBy, busy.reason], [2, 'cpu', 'cpu: cpu 90% busy, above 85%']);
+  assert.deepEqual([decide({ machine: { ...mac, cpu: 0.85 }, working: 2 }).limit > 2, decide({ machine: { ...mac, cpu: null }, working: 2 }).limitedBy], [true, 'load']);
+  // Pauses follow the same signal: past 98% busy, never on the load beside low CPU use; paused ones resume below the hold line.
+  const followUps = [{ job: 'f1' }], paused = [{ job: 'f1', paused: true }];
+  assert.equal(followUpThrottle({ ...mac, load: 80 }, CONFIG, followUps).action, 'none');
+  assert.deepEqual(followUpThrottle({ ...mac, cpu: 0.99 }, CONFIG, followUps), { action: 'pause', jobs: ['f1'], reason: 'cpu 99% busy, above 98%' });
+  assert.equal(followUpThrottle({ ...mac, cpu: 0.9 }, CONFIG, paused).action, 'none');
+  assert.equal(followUpThrottle({ ...mac, load: 80 }, CONFIG, paused).action, 'resume');
+});
+
+test('host capacity: Windows, whose load average is 0, is read by its CPU use, and a failed CPU reading wedges nothing', () => {
+  const windows = (cpu) => () => ({ ...reader()(), platform: 'win32', free: 41 * GiB, load: 0, parallelism: 4, cpu });
+  const idle = check(folder({ 'worker-memory.json': SAMPLED }), windows(0.1), 3);
+  assert.deepEqual([idle.limit, idle.limitedBy], [4, 'ceiling']);
+  const held = check(folder({ 'worker-memory.json': SAMPLED }), windows(0.95), 3);
+  assert.deepEqual([held.fits, held.limitedBy], [false, 'cpu']);
+  // A broken CPU reading falls back to the load average; an unreadable machine resumes the follow-ups it paused.
+  for (const cpu of [null, NaN, 2, undefined]) assert.equal(check(folder({ 'worker-memory.json': SAMPLED }), windows(cpu), 3).limit, 4, String(cpu));
+  assert.deepEqual(followUpThrottle(null, CONFIG, [{ job: 'f1', paused: true }, { job: 'f2' }]), { action: 'resume', jobs: ['f1'], reason: 'machine unreadable' });
+  assert.equal(followUpThrottle(null, CONFIG, [{ job: 'f2' }]).action, 'none');
+});
+
+test('host capacity: CPU use is the busy share of every core between two counter readings', () => {
+  assert.equal(cpuBusy({ at: 0, idle: 100, total: 200 }, { at: 1, idle: 175, total: 300 }), 0.25);
+  // No time passed, or counters that went back (a sleep or a counter reset), give no reading.
+  for (const to of [{ at: 1, idle: 100, total: 200 }, { at: 1, idle: 50, total: 300 }, { at: 1, idle: 400, total: 300 }]) assert.equal(cpuBusy({ at: 0, idle: 100, total: 200 }, to), null);
+});
+
+test('host capacity: a job whose worker has not run for the idle minutes stops its containers once, until it runs again', () => {
+  const idle = new Map();
+  const at = (minutes, runs) => idleJobs([{ job: 'w', runs }, { job: 'r', runs: true }], idle, minutes * 60_000, 60);
+  assert.deepEqual([at(0, false), at(59, false), at(60, false), at(120, false)], [[], [], ['w'], []]);
+  // Its worker runs again: the count starts over.
+  assert.deepEqual([at(121, true), at(122, false), at(181, false), at(182, false)], [[], [], [], ['w']]);
+  // A job gone from the list leaves the map.
+  idleJobs([], idle, 0, 60);
+  assert.equal(idle.size, 0);
 });

@@ -20,7 +20,7 @@ import type { Kept as Refused } from '../providers/session/salvage.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { parseQuestion, QUESTION } from '../core/question.mts';
 import { budget, calls, onRateLimit } from '../core/registry.mts';
-import { endContainers, followUpThrottle, measureMachine, readMachine, type HostConfig, type Machine } from './capacity.mts';
+import { DEFAULTS as HOST_DEFAULTS, endContainers, followUpThrottle, idleJobs, measureMachine, readMachine, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, readResources, type Resources } from './resources.mts';
 import { BRANCH, escaped, watcherEnv } from './policy.mjs';
 import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
@@ -1050,6 +1050,14 @@ export function cycle(memory: Memory) {
   for (const job of unhandled.filter((j) => j.handled && j.worktree && !dropped.has(j))) {
     const lines = removals({ ...endContainers(job.worktree as string, cfg.containerEngine), removed: [] });
     if (lines.length) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} ended: ${lines.join('; ')}`);
+  }
+  // A job whose worker has not run for host.json's containers.idleMinutes, as one that waits for an answer or its usage limit, stops its
+  // containers too.
+  const unrun = unhandled.filter((j) => !j.handled && j.worktree && !dropped.has(j));
+  for (const id of idleJobs(unrun.map((j) => ({ job: j.job, runs: running.has(live(j)) })), (memory.idle ??= new Map()), Date.now(), (host.config ?? HOST_DEFAULTS).containerIdleMinutes)) {
+    const job = unrun.find((j) => j.job === id) as Job;
+    const lines = removals({ ...endContainers(job.worktree as string, cfg.containerEngine), removed: [] });
+    if (lines.length) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} idle: ${lines.join('; ')}`);
   }
   // A failed end without a result file and without a pull request (a follow-up's is its starting point) adds to its agent's ends in a
   // row; any other end clears them. The NO_RESULT_ENDS-th holds the agent's starts for an hour (admitted).

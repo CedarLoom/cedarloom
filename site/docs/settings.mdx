@@ -68,7 +68,9 @@ The watcher's capacity check, `capacity.mts`, reads `host.json` in the watcher's
 |---|---|---|
 | [`maxWorkers`](#host-maxWorkers) | string or integer | `auto` |
 | [`memory`](#host-memory) | object | per field |
+| [`cpu`](#host-cpu) | object | per field |
 | [`load`](#host-load) | object | per field |
+| [`containers`](#host-containers) | object | per field |
 | [`usage`](#host-usage) | object | per field |
 
 ### `maxWorkers` \{#host-maxWorkers}
@@ -135,11 +137,43 @@ The memory the capacity check keeps free beside the workers.
   </div>
 </dl>
 
+### `cpu` \{#host-cpu}
+
+**Type** object · **Default** per field
+
+The share of every core's time spent busy, over the last minute at most, above which starts hold and running follow-ups pause.
+
+```json
+{
+  "cpu": {
+    "holdPct": 85,
+    "hardPct": 98
+  }
+}
+```
+
+<dl>
+  <div>
+    <dt id="host-cpu-holdPct"><code>cpu.holdPct</code></dt>
+    <dd>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 10 to 100 · <strong>Default</strong> <code>85</code></p>
+      <p>The percent of CPU use above which every new start is held. <code>100</code> holds none.</p>
+    </dd>
+  </div>
+  <div>
+    <dt id="host-cpu-hardPct"><code>cpu.hardPct</code></dt>
+    <dd>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 10 to 100 (at least <code>cpu.holdPct</code>) · <strong>Default</strong> <code>98</code></p>
+      <p>The percent of CPU use above which running follow-ups pause until readings recover. <code>100</code> pauses none.</p>
+    </dd>
+  </div>
+</dl>
+
 ### `load` \{#host-load}
 
 **Type** object · **Default** per field
 
-The 1-minute load average per core at which starts hold and running follow-ups pause.
+The 1-minute load average per core at which starts hold and running follow-ups pause, only where the CPU use cannot be read: the load average also counts waiting threads, I/O wait and VM threads, so it overstates a busy Mac's CPU use, and Windows reports none.
 
 ```json
 {
@@ -163,6 +197,30 @@ The 1-minute load average per core at which starts hold and running follow-ups p
     <dd>
       <p><strong>Type</strong> number · <strong>Allowed</strong> 0.1 to 20 (at least <code>load.holdPerCore</code>) · <strong>Default</strong> <code>2</code></p>
       <p>The 1-minute load average per core at or above which running follow-ups pause until readings recover.</p>
+    </dd>
+  </div>
+</dl>
+
+### `containers` \{#host-containers}
+
+**Type** object · **Default** per field
+
+When the containers of a worker that waits stop.
+
+```json
+{
+  "containers": {
+    "idleMinutes": 60
+  }
+}
+```
+
+<dl>
+  <div>
+    <dt id="host-containers-idleMinutes"><code>containers.idleMinutes</code></dt>
+    <dd>
+      <p><strong>Type</strong> integer · <strong>Allowed</strong> 1 to 10080 · <strong>Default</strong> <code>60</code></p>
+      <p>The minutes a job's worker has not run, as while it waits for an answer or its usage limit, after which the watcher stops the running containers in its worktree. Its continue starts them again.</p>
     </dd>
   </div>
 </dl>
