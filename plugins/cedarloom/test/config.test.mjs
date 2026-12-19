@@ -484,9 +484,9 @@ test('config: feature keys, feature set: each feature and the mode come from the
 
 test('config: bench key: suites, k, maxTokens and auto come from the last of the user and local config, with their defaults; a project config may not set it', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).bench;
-  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null, auto: false });
-  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000, auto: true } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000, auto: true });
-  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null, auto: false });
+  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null, auto: false, retainTrials: 0 });
+  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000, auto: true } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000, auto: true, retainTrials: 0 });
+  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null, auto: false, retainTrials: 0 });
   for (const [files, message] of [
     [{ project: { bench: { k: 1 } } }, /cedarloom\.json: bench: set it in the user or local config/],
     [{ user: { bench: { k: 0 } } }, /bench\.k: must be a whole number from 1 to 99/],
@@ -1328,4 +1328,13 @@ test('config: project extensions only request', () => {
   assert.throws(() => resolveConfig(setup({ project: { extensions: ['http://insecure.example/repo.git'] } })), /extensions\[0\]: must be an extension catalog id or git URL/);
   assert.throws(() => resolveConfig(setup({ project: { extensions: ['cswap', 'cswap'] } })), /extensions\[1\]: duplicate extension request cswap/);
   assert.throws(() => resolveConfig(setup({ user: { extensions: ['cswap'] } })), /extensions: unknown key/);
+});
+
+test('config: bench.retainTrials user only: the user config sets it, a project config refuses it', () => {
+  const resolved = (user) => resolveConfig(setup({ user })).bench.retainTrials;
+  assert.equal(resolved({ bench: { retainTrials: 2 } }), 2);
+  for (const [files, message] of [
+    [{ project: { bench: { retainTrials: 2 } } }, /cedarloom\.json: bench: set it in the user or local config/],
+    [{ user: { bench: { retainTrials: -1 } } }, /bench\.retainTrials: must be a whole number from 0 to 1000/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message);
 });

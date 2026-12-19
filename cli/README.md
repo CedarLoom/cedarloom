@@ -558,6 +558,14 @@ Prints the suites of your suite folder and the current repository's, each with i
 
 - `bench list --json` prints an array of each suite with its `scope` (`user` or `project`), `file`, `name`, `configurations`, `tasks` and `tokenCap`, or for a suite file the bench refuses its `scope`, `file` and `error`; either way a refused file exits 1.
 
+### `cedarloom bench rescore [<suite>] [--missing] [--scorer checks|findings]`
+
+Runs the plugin's `bench.mts`, which grades the suite's retained runs again with no worker run: `checks` runs each task's checks on a clone at its start with the run's retained diff applied, `findings` has the review and judge read the diff again ([Retained trials](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#retained-trials)).
+
+- A run is graded again by a scorer where its line has no grade of it, and without `--missing` also where the task's checks, or the review, changed since the grade. A second call with nothing new changes no line of `bench.jsonl`.
+- `--scorer` grades one scorer only; both without it. It prints how many runs it graded again.
+- It needs `features.bench`.
+
 ### `cedarloom bench report [<suite>] [--since <t>]`
 
 Runs the plugin's `bench.mts`, which reads `bench.jsonl` and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
