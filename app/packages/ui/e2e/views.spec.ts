@@ -2587,6 +2587,20 @@ test('the bench view names its picks or says the top two are not separable, plot
     page,
     {
       'GET /api/bench': () => [200, { runs: benchRuns, state: null, findings: [] }],
+      'GET /api/bench/suites': () => [
+        200,
+        {
+          suites: [
+            {
+              name: 'default',
+              scope: 'user',
+              tasks: ['acme/site#7', 'acme/site#9'],
+              configurations: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', variant: 'full' }],
+            },
+          ],
+          findings: [],
+        },
+      ],
       'GET /api/features': () => [200, featuresOf(true, 'user')],
     },
     '/bench',
