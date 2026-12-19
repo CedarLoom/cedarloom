@@ -161,7 +161,13 @@ writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProv
 const { cycle, gateCommand } = await import('../watcher/cedarloom.mts');
 const { writeJobs } = await import('../watcher/common.mts');
 const { merge } = await import('../watcher/poll.mts');
-const { appendEvent, readJournal, reduceRun, runDir } = await import('../core/journal.mts');
+const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('../core/journal.mts');
+// The record of a head a flow run's gates judged to stand (flow-runner.mts restand), at which the poll merges the run's pull request.
+const judged = (runId, head) => {
+  const file = join(mkdtempSync(join(tmpdir(), 'judged-')), 'head');
+  writeFileSync(file, head);
+  recordArtifact(runId, { sourcePath: file, name: `head-judged-${head}`, kind: 'head-judged' });
+};
 const { FLOW } = await import('../core/flow.mts');
 const { ruleHashOf } = await import('../core/verdict.mts');
 // The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
@@ -465,6 +471,7 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
   const runId = 'flow-pr-10';
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
+  judged(runId, head);
   // Every listed worker, a build worker of #10 too, ran in the srt sandbox, so none could write the run journal.
   writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' })), { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } }]));
   // The run waits at an owner gate of its own step, on a head the pull request no longer holds.
@@ -498,7 +505,11 @@ test('watcher merge: flow run merge grade: a pull request a critical flow run ho
   const head = tip('feat/7-x');
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   try {
-    // The run's class holds the pull request's review gate too, over its build job's lower one: it waits for a critical review.
+    // A head the run's gates did not judge yet is the run's to review, not a review follow-up's of the poll.
+    const unjudged = gate([10], { files: A_TXT, grade: { body: risk(...LOW) } });
+    assert.ok(unjudged.lines.includes(`o/a#10: skip: its flow run ${runId} judges ${head}`), unjudged.lines.join('\n'));
+    // Judged, the run's class holds the pull request's review gate too, over its build job's lower one: it waits for a critical review.
+    judged(runId, head);
     const unreviewed = gate([10], { files: A_TXT, grade: { body: risk(...LOW) } });
     assert.ok(unreviewed.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review`)), unreviewed.lines.join('\n'));
   } catch (e) { rmSync(runDir(runId), { recursive: true, force: true }); throw e; }
@@ -924,6 +935,7 @@ const reviewed = (head, cycles = 1, built = true) => {
   if (head) {
     appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'elevated', pr: 10, branch: 'feat/7-x' });
     appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
+    if (!built) judged(runId, head);
   }
   try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT, built })); } finally {
     writeFileSync(jobsFile, before);
