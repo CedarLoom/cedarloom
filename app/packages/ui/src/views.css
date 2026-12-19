@@ -373,15 +373,6 @@ main {
   margin-bottom: var(--mantine-spacing-lg);
 }
 
-.bypass-badge {
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.bypass-badge:hover {
-  text-decoration: underline;
-}
-
 /* The main content takes the focus only to start the next Tab there. */
 main:focus {
   outline: none;
@@ -461,7 +452,6 @@ main:focus {
 /* On a phone or coarse pointer, every control is at least 44 px tall and inputs stay at 16 px so mobile browsers never zoom them. */
 @media (max-width: 48em), (pointer: coarse) {
   .skip,
-  .bypass-badge,
   .inbox-header a,
   .bell-drawer .mantine-Anchor-root,
   .shell td .mantine-Anchor-root,
@@ -477,10 +467,9 @@ main:focus {
   }
 
   .skip,
-  .bypass-badge,
   .watcher-check,
-  .top-watcher,
-  .top-usage,
+  .top-chip,
+  .top-start,
   .top-palette,
   .top-bell,
   .attention-chip,

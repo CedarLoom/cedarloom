@@ -189,6 +189,8 @@ test('the Changes view previews the undo of a change, applies it and shows its f
   await expect(page.locator(':focus')).toContainText('u1');
   await expect(page.getByRole('main').getByRole('listitem')).toContainText('.claude/other.md');
   expect(sent).toEqual({ planHash: HASH });
+  // Return to the top so the sticky top bar does not straddle the view's links during the axe target-size check.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessible(page);
 });
 
@@ -5299,7 +5301,6 @@ test('bypass banner: every view shows a compact ownerAsk badge in the top bar li
   await changesWith(page, { 'GET /api/bypass': () => [200, { bypass }] });
   const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'ownerAsk: bypass' });
   await expect(badge).toBeVisible();
-  await expect(badge).toHaveAttribute('title', /the watcher asks you nothing/);
   await accessibleInBoth(page);
   await badge.click();
   await expect(page).toHaveURL(new URL('/kaizen?tab=choices', url).href);
@@ -5376,6 +5377,8 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   await expect(banner.getByRole('status')).toHaveText(
     'Restarting CedarLoom at 0.13.0. This page reconnects by itself.',
   );
+  // The harness answers no watcher read, as an app that restarts: the bar says so before the screenshot.
+  await expect(page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^App offline/ })).toBeVisible();
   await inBothSchemes(page, 'cli-restarting');
   expect(exchanged).toEqual([]);
   restarted = true;

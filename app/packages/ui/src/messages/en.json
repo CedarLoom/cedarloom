@@ -387,7 +387,7 @@
     ],
     "ui.bypass": ["ownerAsk: bypass"],
     "ui.bypass.detail": [
-      "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop. See the choices made for you."
+      "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop, which you review afterwards. Change it with cedarloom config set ownerAsk strict, balanced or auto, or in Commands. Opens the choices made for you."
     ],
     "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
     "ui.cap.lift-ask": [
@@ -2548,12 +2548,24 @@
         { "no": ["OK"], "near": ["near limit"], "limited": ["limited"], "other": ["limited until ", ["until"]] }
       ]
     ],
+    "ui.top.start": ["Start"],
     "ui.top.usage": [["name"], " 5h ", ["five"], "% · 7d ", ["week"], "%"],
     "ui.top.watcher": [
       [
         "light",
         "select",
-        { "running": ["Running"], "paused": ["Paused"], "failing": ["Checks failing"], "other": ["Stopped"] }
+        {
+          "running": ["Running"],
+          "starting": ["Starting"],
+          "paused": ["Paused"],
+          "failing": ["Checks failing"],
+          "stale": ["Poll overdue"],
+          "crashed": ["Crashed"],
+          "missing": ["Not installed"],
+          "unread": ["Status unknown"],
+          "offline": ["App offline"],
+          "other": ["Stopped"]
+        }
       ]
     ],
     "ui.triggers.action.add": ["Add trigger"],
