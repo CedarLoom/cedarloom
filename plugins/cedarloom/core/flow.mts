@@ -932,9 +932,9 @@ export const skipsReview = (risk: Risk, gate: Gate): boolean => risk === 'routin
 
 const isBehaviorFree = (step: FlowStep): boolean => step.kind === 'script' && step.scriptId === 'behavior-free';
 
-// A step as a run of risk under gate takes it. A fix step's approved outcome means its round fixed no Blocking finding: only at recheck
-// blocking may it skip the recheck. The behavior-free script's approved outcome means the change is behavior-free: only where skipsReview
-// may it skip the review. Elsewhere either outcome leads where the step's ok outcome leads.
+// A step as a run of risk under gate takes it. A fix step's approved outcome means its round fixed no Blocking finding and rejected no
+// finding or review bot comment: only at recheck blocking may it skip the recheck. The behavior-free script's approved outcome means the
+// change is behavior-free: only where skipsReview may it skip the review. Elsewhere either outcome leads where the step's ok outcome leads.
 export function stepAt(step: FlowStep, risk: Risk, gate: Gate): FlowStep {
   if (step.kind === 'terminal' || step.transitions.approved === undefined || step.transitions.ok === undefined) return step;
   const kept = step.role === 'fix' ? gate.recheck === 'blocking' : isBehaviorFree(step) ? skipsReview(risk, gate) : true;
@@ -1131,7 +1131,8 @@ function verifyGraphDominance(
       if (gate.securityReview && hasFixPreDominanceBypass(byId, entry, w.id, ['securityReview'])) {
         throw new FlowValidationError(`${where}: fix step ${w.id} is reachable without a prior guaranteed workspace write followed by a passing fresh read-only securityReview step`);
       }
-      // Every outcome of a fix round passes a recheck, except at recheck blocking a round that fixed no Blocking finding (approved).
+      // Every outcome of a fix round passes a recheck, except at recheck blocking a round that fixed no Blocking finding and rejected none
+      // (approved).
       const fix = byId.get(w.id) ?? w;
       const outcomes = fix.kind === 'terminal' ? {} : fix.transitions;
       // The skip needs an ok outcome beside it for the rounds that fixed a Blocking finding.
