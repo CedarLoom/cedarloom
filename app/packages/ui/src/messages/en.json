@@ -152,9 +152,21 @@
         "select",
         {
           "solved": [["solved"], " of ", ["k"], " solved"],
-          "pass": ["pass@", ["k"], " ", ["passAtK"], ", pass^", ["k"], " ", ["passHatK"]],
-          "tokens": [["tokens"], " per solved task"],
-          "other": [["time"], " per run"]
+          "pass": ["pass@", ["k"], " ", ["passAtK"], " · pass^", ["k"], " ", ["passHatK"]],
+          "checks": [["passed"], " of ", ["count"], " checks passed"],
+          "errors": [["count", "plural", { "one": ["#", " error"], "other": ["#", " errors"] }]],
+          "missing": [["count", "plural", { "one": ["#", " run not recorded"], "other": ["#", " runs not recorded"] }]],
+          "incomplete": ["Incomplete"],
+          "legend": [
+            "Each cell: a dot per run, filled green solved, hollow unsolved, amber capped or out of time, red error, dashed not recorded. Open a cell for its runs."
+          ],
+          "close": ["Close the runs"],
+          "none": ["No run in this configuration"],
+          "open": ["Runs of ", ["task"], " in ", ["configuration"]],
+          "help": [
+            "pass@k is 1 when at least one of the k runs solved the task, pass^k is 1 when every run solved it. A run that ended in an error counts in neither."
+          ],
+          "other": [["time"], " · ", ["tokens"], " tokens a run"]
         }
       ]
     ],
@@ -184,7 +196,38 @@
     ],
     "ui.bench.new-name": ["Name of the new suite"],
     "ui.bench.new-suite": ["New suite"],
+    "ui.bench.progress": [
+      "The latest run of this suite, started ",
+      ["started"],
+      ", recorded ",
+      ["recorded"],
+      " of ",
+      ["planned"],
+      " planned runs. ",
+      [
+        "stopped",
+        "select",
+        {
+          "true": ["It stopped on an error: ", ["error"]],
+          "other": ["Its other runs are still running, or it stopped before them."]
+        }
+      ]
+    ],
     "ui.bench.reason": ["Why it is a candidate: ", ["reason"], "."],
+    "ui.bench.result": [
+      [
+        "result",
+        "select",
+        {
+          "solved": ["Solved"],
+          "unsolved": ["Unsolved"],
+          "capped": ["Token cap reached"],
+          "timed_out": ["Time limit reached"],
+          "error": ["Error"],
+          "other": ["Not recorded"]
+        }
+      ]
+    ],
     "ui.bench.scope": ["Suite folder"],
     "ui.bench.scope-option": [
       [
@@ -344,7 +387,7 @@
     ],
     "ui.bypass": ["ownerAsk: bypass"],
     "ui.bypass.detail": [
-      "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop. See the choices made for you."
+      "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop, which you review afterwards. Change it with cedarloom config set ownerAsk strict, balanced or auto, or in Commands. Opens the choices made for you."
     ],
     "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
     "ui.cap.lift-ask": [
@@ -378,9 +421,13 @@
     "ui.changes.empty": [
       "No changes yet. A change is a recorded edit CedarLoom made to files below .claude/ or .cedarloom/workflows/ of this project, which you can undo here; the watcher's work on issues and pull requests is not one. CedarLoom records one when it adds, edits, generates, turns off or turns on a workflow, or installs, snapshots or restores its bot."
     ],
-    "ui.changes.no-clones": [
-      "No watched repository has a clone the watcher works in at the top folder of a Git working tree. cedarloom watch list names each clone."
+    "ui.changes.intro": [
+      "Each watched clone with the newest edit CedarLoom recorded in it, newest first. Open a repository for all its changes and their undo."
     ],
+    "ui.changes.no-clones": [
+      "No watched repository has a clone yet. Watch one with cedarloom watch add owner/repo followed by the path of its clone, the top folder of a Git working tree; cedarloom watch list names each clone."
+    ],
+    "ui.changes.refresh": ["Refresh"],
     "ui.chart.week": ["Week of ", ["week"]],
     "ui.checks": [
       [
@@ -572,6 +619,8 @@
           "bot": ["Review bot"],
           "threads": ["Threads"],
           "addressed": ["Addressed"],
+          "latest": ["Latest change"],
+          "changes": ["Changes"],
           "pick": ["Select"],
           "other": [["column"]]
         }
@@ -2528,12 +2577,24 @@
         { "no": ["OK"], "near": ["near limit"], "limited": ["limited"], "other": ["limited until ", ["until"]] }
       ]
     ],
+    "ui.top.start": ["Start"],
     "ui.top.usage": [["name"], " 5h ", ["five"], "% · 7d ", ["week"], "%"],
     "ui.top.watcher": [
       [
         "light",
         "select",
-        { "running": ["Running"], "paused": ["Paused"], "failing": ["Checks failing"], "other": ["Stopped"] }
+        {
+          "running": ["Running"],
+          "starting": ["Starting"],
+          "paused": ["Paused"],
+          "failing": ["Checks failing"],
+          "stale": ["Poll overdue"],
+          "crashed": ["Crashed"],
+          "missing": ["Not installed"],
+          "unread": ["Status unknown"],
+          "offline": ["App offline"],
+          "other": ["Stopped"]
+        }
       ]
     ],
     "ui.triggers.action.add": ["Add trigger"],

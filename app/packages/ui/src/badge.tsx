@@ -136,6 +136,14 @@ const LOOKS = {
   risk: { routine: ['neutral', Minus], elevated: ['warn', TriangleAlert], critical: ['bad', X] },
   ask: { balanced: ['neutral', Hand], auto: ['accent', Play], bypass: ['warn', TriangleAlert] },
   proposal: { removal: ['warn', TriangleAlert] },
+  bench: {
+    solved: ['ok', Check],
+    unsolved: ['neutral', X],
+    capped: ['warn', Coins],
+    'timed out': ['warn', Clock],
+    error: ['bad', CircleX],
+    incomplete: ['warn', Clock],
+  },
 } satisfies Record<string, Looks>;
 
 /** A status of `kind` as a badge: an icon and its text `children`, colored from the brand's status tokens. */
