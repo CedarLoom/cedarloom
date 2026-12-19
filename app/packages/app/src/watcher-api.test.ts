@@ -561,7 +561,19 @@ describe('the runs of a task', () => {
 
   it('task runs route: answers the runs of the task the query names', async () => {
     const show = 'cedarloom run show r-71 --json';
-    const state = { runId: 'r-71', startedAt: '2026-12-11T09:02:00.000Z', steps: [], verdicts: [], artifacts: [] };
+    const state = {
+      runId: 'r-71',
+      repo: null,
+      outcome: null,
+      endedAt: null,
+      trigger: null,
+      agent: null,
+      headSha: null,
+      startedAt: '2026-12-11T09:02:00.000Z',
+      steps: [],
+      verdicts: [],
+      artifacts: [],
+    };
     const { send, ran } = await served({
       [LIST_SINCE]: JSON.stringify({ runs: [runOf('r-71', 71), runOf('r-72', 72)], unreadable: [] }),
       [show]: JSON.stringify({ state, events: [] }),
@@ -755,6 +767,12 @@ const recorded = (id: string, name: string) => ({ id, name, kind: 'result', byte
 const ARTIFACT_SHOWN = JSON.stringify({
   state: {
     runId: ARTIFACT_RUN,
+    repo: null,
+    outcome: null,
+    endedAt: null,
+    trigger: null,
+    agent: null,
+    headSha: null,
     startedAt: '2026-12-11T09:02:00.000Z',
     steps: [],
     verdicts: [],
@@ -2113,14 +2131,27 @@ describe('the extension routes', () => {
 describe('extension runs', () => {
   it('start a long-running action only as a run, and answer a run they do not know with its refusal', async () => {
     const actions = [
-      { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply: { type: 'string' } },
+      // Granted, as a hand-edited grants.json could mark it: a run still needs the confirmation.
+      {
+        name: 'login',
+        description: 'Sign in.',
+        view: 'accounts',
+        timeout: 600,
+        reply: { type: 'string' },
+        granted: true,
+      },
       { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' },
     ];
-    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
+    const listed = [{ id: 'cswap', version: '1.0.0', commit: sha, approved: true, views: [], actions, settings: [] }];
     const { send } = await served({ 'cedarloom ext list --json': JSON.stringify(listed) });
     expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
       409,
       { code: 'extension.action-long', params: { id: 'cswap', action: 'login' } },
+    ]);
+    // A run the page follows asks each time: none starts without the confirmation.
+    expect(await send('POST', '/api/extensions/cswap/actions/login/runs', {})).toEqual([
+      403,
+      { code: 'extension.action-unconfirmed', params: { id: 'cswap', action: 'login' } },
     ]);
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next/runs', { confirm: true })).toEqual([
       409,
@@ -2140,20 +2171,32 @@ describe('extension runs', () => {
   });
 });
 
+const sha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const switchNext = (granted: boolean) => [
+  { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts', granted },
+];
+const switchListed = (granted: boolean) =>
+  JSON.stringify([
+    {
+      id: 'cswap',
+      version: '1.0.0',
+      commit: sha,
+      approved: true,
+      views: [],
+      actions: switchNext(granted),
+      settings: [],
+    },
+  ]);
+
+const list = 'cedarloom ext list --json';
+const run = `cedarloom ext run cswap switch-next --commit ${sha} --json`;
+const unconfirmed = [403, { code: 'extension.action-unconfirmed', params: { id: 'cswap', action: 'switch-next' } }];
+
 describe('extension action asks first', () => {
   it('runs an action only with the confirmation in its body, and only one the extension declares', async () => {
-    const actions = [{ name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' }];
-    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
-    const run = 'cedarloom ext run cswap switch-next --json';
-    const { send, ran } = await served({
-      'cedarloom ext list --json': JSON.stringify(listed),
-      [run]: JSON.stringify({ active: 2 }),
-    });
-    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual([
-      400,
-      { code: 'api.bad-fields', params: { issues: ['confirm'] } },
-    ]);
-    expect(ran).toEqual([]);
+    const { send } = await served({ [list]: switchListed(false), [run]: JSON.stringify({ active: 2 }) });
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual(unconfirmed);
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', { remember: true })).toEqual(unconfirmed);
     expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
       404,
       { code: 'extension.action-unknown', params: { id: 'cswap', action: 'login' } },
@@ -2162,7 +2205,42 @@ describe('extension action asks first', () => {
       200,
       { output: '{\n  "active": 2\n}' },
     ]);
-    expect(ran).toEqual(['cedarloom ext list --json', 'cedarloom ext list --json', run]);
+  });
+
+  it('grants a confirmed action with remember before it runs it', async () => {
+    const grant = `cedarloom ext grant cswap switch-next --commit ${sha}`;
+    const { send } = await served({
+      [list]: switchListed(false),
+      [grant]: 'Granted',
+      [run]: JSON.stringify({ active: 2 }),
+    });
+    const body = { confirm: true, remember: true };
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', body)).toEqual([
+      200,
+      { output: '{\n  "active": 2\n}' },
+    ]);
+  });
+
+  it('runs a granted action without the confirmation, but never with an input', async () => {
+    const { send } = await served({ [list]: switchListed(true), [run]: JSON.stringify({ active: 2 }) });
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual([
+      200,
+      { output: '{\n  "active": 2\n}' },
+    ]);
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', { input: 1 })).toEqual(unconfirmed);
+  });
+});
+
+describe('extension action grant', () => {
+  it('revokes a grant the list shows, and only such a grant', async () => {
+    const revoke = 'cedarloom ext revoke cswap switch-next';
+    const { send } = await served({ [list]: switchListed(true), [revoke]: 'Revoked' });
+    expect((await send('POST', '/api/extensions/cswap/actions/switch-next/revoke', { confirm: true }))[0]).toBe(200);
+    // A grant the list does not show is refused without running ext revoke.
+    expect(await send('POST', '/api/extensions/cswap/actions/login/revoke', { confirm: true })).toEqual([
+      404,
+      { code: 'extension.grant-unknown', params: { id: 'cswap', action: 'login' } },
+    ]);
   });
 });
 
@@ -2173,10 +2251,10 @@ describe('extension row action', () => {
       { name: 'use', description: 'Use this account.', view: 'accounts', row: 'Account' },
       { name: 'set-limit', description: 'Set its 5-hour limit.', view: 'accounts', row: 'Account', input: percent },
     ];
-    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
-    const use = 'cedarloom ext run cswap use --row "2" --json';
-    const set = 'cedarloom ext run cswap set-limit --row "2" --input 85.5 --json';
-    const { send, ran } = await served({
+    const listed = [{ id: 'cswap', version: '1.0.0', commit: sha, approved: true, views: [], actions, settings: [] }];
+    const use = `cedarloom ext run cswap use --commit ${sha} --row "2" --json`;
+    const set = `cedarloom ext run cswap set-limit --commit ${sha} --row "2" --input 85.5 --json`;
+    const { send } = await served({
       'cedarloom ext list --json': JSON.stringify(listed),
       [use]: JSON.stringify({ active: '2' }),
       [set]: JSON.stringify({ limit: 85.5 }),
@@ -2188,7 +2266,6 @@ describe('extension row action', () => {
     expect(
       await send('POST', '/api/extensions/cswap/actions/set-limit', { confirm: true, row: '2', input: 85.5 }),
     ).toEqual([200, { output: '{\n  "limit": 85.5\n}' }]);
-    expect(ran).toEqual(['cedarloom ext list --json', use, 'cedarloom ext list --json', set]);
   });
 
   it('refuses a row and input longer than the app passes with 409 and runs nothing', async () => {

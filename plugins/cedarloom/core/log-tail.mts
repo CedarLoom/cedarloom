@@ -1,0 +1,109 @@
+// A flow run step's worker output, read from a byte offset for `cedarloom run log`: the output.jsonl of the step's plain-provider job,
+// ANSI-stripped and secret-redacted (core/redact.mts), by whole lines, so a reader tails it by passing back the next offset.
+// Usage: node core/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]
+// Prints the lines after --from (0 by default), at most 1 MiB of them, and the offset to read next: with --json {"runId", "step", "text",
+// "next"}, else the text on stdout and "next <offset>" on stderr. Without --step, the newest worker of the run. A last line without its
+// newline waits until it ends. An offset must be 0 or one a read gave: a start inside a line could show the end of a secret whose
+// start was cut off. A step with no plain-provider worker, or a worker with no output yet, exits 1; bad input exits 2.
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { escaped, printableJson } from '../watcher/policy.mjs';
+import { readJobs } from '../watcher/common.mts';
+import { help } from './help.mts';
+import { validateRunId } from './journal.mts';
+import { redact } from './redact.mts';
+import { stateFolder } from './state.mts';
+
+const USAGE = 'usage: node core/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]';
+const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const CHUNK = 1 << 20;
+// A line longer than this is refused: it is read whole, so a secret in it is never cut.
+const MAX_LINE = 16 << 20;
+
+class BadInput extends Error {}
+
+// A terminal escape, as the terminal reads it (ESC, or the C1 CSI) or as a JSON string holds it (\u001b, \x1b): CSI, OSC up to BEL or ST,
+// and any other ESC alone, which leaves the character after it, as a token may start there.
+const ESC = String.raw`(?:\x1b|\\u001[bB]|\\x1[bB])`;
+const ANSI = new RegExp(
+  [
+    String.raw`(?:${ESC}\[|\u009b)[0-?]*[ -/]*[@-~]`,
+    String.raw`${ESC}\].*?(?:\x07|\\u0007|${ESC}(?:\\|\\\\)|$)`,
+    ESC,
+  ].join('|'),
+  'gm',
+);
+// Stripped first, as an escape inside a token splits it.
+const plain = (text: string): string => redact(text.replace(ANSI, ''));
+
+// The lines of the file from byte offset from: whole lines only, at most CHUNK bytes unless one line is longer, and the offset after them.
+// Throws BadInput for an offset past the end or inside a line.
+export function tail(file: string, from: number): { text: string; next: number } {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${file} is no regular file`);
+    const at = (length: number, position: number) => {
+      const buf = Buffer.alloc(length);
+      return buf.subarray(0, readSync(fd, buf, 0, length, position));
+    };
+    if (from > 0) {
+      const before = at(1, from - 1);
+      if (!before.length) throw new BadInput(`--from ${from} is past the end of the output`);
+      if (before[0] !== 0x0a) throw new BadInput(`--from ${from} is not the start of a line: pass the next offset of an earlier read`);
+    }
+    for (let want = CHUNK; ; want *= 4) {
+      const buf = at(want, from), end = buf.lastIndexOf(0x0a) + 1;
+      if (end > 0 || buf.length < want) return { text: plain(buf.subarray(0, end).toString('utf8')), next: from + end };
+      if (want >= MAX_LINE) throw new Error(`a line of the output is longer than ${MAX_LINE} bytes`);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// The output file of the run's step, or of its newest worker without a step.
+function outputOf(runId: string, step: string | undefined): { step: string; file: string } {
+  const job = readJobs().jobs.findLast((j) => j.flow?.run === runId && (step === undefined || j.flow.step === step));
+  if (!job?.flow) throw new Error(`run ${runId}: no worker${step === undefined ? '' : ` of step ${step}`}`);
+  if (job.sessionProvider !== 'plain' || !JOB_ID.test(job.job)) throw new Error(`run ${runId}: the worker of step ${job.flow.step} keeps no output file (${job.sessionProvider} provider)`);
+  const dir = join(stateFolder(), 'session', 'plain', job.job);
+  if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`run ${runId}: the worker of step ${job.flow.step} has no output yet`);
+  return { step: job.flow.step, file: join(dir, 'output.jsonl') };
+}
+
+function runCli(argv: string[], out: (text: string) => void): number {
+  let runId: string | undefined, step: string | undefined, from = 0, json = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === '--json') json = true;
+    else if (a === '--step' && step === undefined && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith('-')) step = argv[++i];
+    else if (a === '--from' && argv[i + 1]?.match(/^\d{1,15}$/)) from = Number(argv[++i]);
+    else if (!a.startsWith('-') && runId === undefined) runId = a;
+    else throw new BadInput(USAGE);
+  }
+  if (runId === undefined) throw new BadInput(USAGE);
+  try { validateRunId(runId); } catch (e) { throw new BadInput((e as Error).message); }
+  const found = outputOf(runId, step);
+  let read: ReturnType<typeof tail>;
+  try { read = tail(found.file, from); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`run ${runId}: the worker of step ${found.step} has no output yet`);
+    throw e;
+  }
+  if (json) out(printableJson({ runId, step: found.step, ...read }));
+  else {
+    process.stdout.write(read.text.split('\n').map((line) => escaped(line)).join('\n'));
+    console.error(`next ${read.next}`);
+  }
+  return 0;
+}
+
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
+if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
+  try {
+    process.exitCode = runCli(process.argv.slice(2), console.log);
+  } catch (e) {
+    console.error(escaped((e as Error).message.split('\n')[0] ?? ''));
+    process.exitCode = e instanceof BadInput ? 2 : 1;
+  }
+}

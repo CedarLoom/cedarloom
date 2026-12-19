@@ -748,6 +748,16 @@ export const CostReport = z.object({
 });
 export type CostReport = z.infer<typeof CostReport>;
 
+const BenchConfiguration = z.object({
+  agent: z.string(),
+  model: z.string(),
+  // None for an agent without effort levels.
+  effort: z.string().optional(),
+  variant: z.string(),
+  // The CedarLoom version the run's workers ran; none for the installed plugin.
+  version: z.string().optional(),
+});
+
 /**
  * A line of `bench.jsonl` in CedarLoom's state folder, which `cedarloom bench run` appends per run: its repository, suite,
  * task and configuration, whether its checks solved it, whether its token cap or time limit stopped it, the worker's error
@@ -758,19 +768,16 @@ export const BenchRun = z.object({
   // The origin of the folder the run ran in, null without a GitHub one; a line written before the repo field has none.
   repo: RepoName.nullable().default(null),
   suite: z.string(),
-  // The start of the suite run that recorded it and the runs that suite run planned; a line written before them has none.
+  // The start of the suite run that recorded it, the runs that suite run planned, its k and its planned cells; a line written before
+  // them has none.
   started: z.iso.datetime().optional(),
   planned: z.int().positive().optional(),
+  k: z.int().positive().optional(),
+  cells: z.array(z.object({ task: z.string(), configuration: BenchConfiguration })).optional(),
   task: z.string(),
-  configuration: z.object({
-    agent: z.string(),
-    model: z.string(),
-    // None for an agent without effort levels.
-    effort: z.string().optional(),
-    variant: z.string(),
-    // The CedarLoom version the run's workers ran; none for the installed plugin.
-    version: z.string().optional(),
-  }),
+  // The title of the task's issue; a line written before it, and a task without one, has none.
+  heading: z.string().optional(),
+  configuration: BenchConfiguration,
   run: z.int().positive(),
   solved: z.boolean(),
   capped: z.boolean(),
@@ -1179,6 +1186,16 @@ export type ProposalList = z.infer<typeof ProposalList>;
 // A run as the run journal names its folder: never a flag, a path or a space, as it goes to `cedarloom run show`.
 const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
 
+const CommitSha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
+
+// A step of a run: its status, when it started and, once it ended, when.
+const RunStep = z.object({
+  step: z.string(),
+  status: z.string(),
+  startedAt: z.iso.datetime(),
+  endedAt: z.iso.datetime().nullable(),
+});
+
 /**
  * A gate of a run: an owner gate holds the merge of its pull request at one head until the owner approves or rejects it;
  * one on an older head stays open and no longer matches.
@@ -1186,7 +1203,7 @@ const RunId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
 const RunGate = z.object({
   kind: z.string(),
   status: z.enum(['open', 'resolved']),
-  headSha: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/),
+  headSha: CommitSha,
   openedAt: z.iso.datetime(),
 });
 
@@ -1207,6 +1224,17 @@ export const RunList = z.object({
       risk: ChoiceRisk.nullable(),
       step: z.string().nullable(),
       status: z.string().optional(),
+      /** How an ended run ended, null while it is open. */
+      outcome: z.string().nullable().optional(),
+      startedAt: z.iso.datetime().optional(),
+      endedAt: z.iso.datetime().nullable().optional(),
+      /** The flow trigger that started the run, null for one it did not start. */
+      trigger: z.string().nullable().optional(),
+      /** The agent that works the run. */
+      agent: z.string().nullable().optional(),
+      /** The head commit of the run's pull request as the watcher last saw it. */
+      headSha: CommitSha.nullable().optional(),
+      steps: z.array(RunStep).optional(),
       gates: z.record(z.string(), RunGate),
     }),
   ),
@@ -1243,15 +1271,14 @@ export type GateDecided = z.infer<typeof GateDecided>;
 export const RunShow = z.object({
   state: z.object({
     runId: RunId,
+    repo: RepoName.nullable(),
+    outcome: z.string().nullable(),
     startedAt: z.iso.datetime().nullable(),
-    steps: z.array(
-      z.object({
-        step: z.string(),
-        status: z.string(),
-        startedAt: z.iso.datetime(),
-        endedAt: z.iso.datetime().nullable(),
-      }),
-    ),
+    endedAt: z.iso.datetime().nullable(),
+    trigger: z.string().nullable(),
+    agent: z.string().nullable(),
+    headSha: CommitSha.nullable(),
+    steps: z.array(RunStep),
     verdicts: z.array(
       z.object({
         step: z.string(),

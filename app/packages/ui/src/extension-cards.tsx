@@ -18,7 +18,7 @@ export const cardActions = (data: Cards): Set<string> =>
     ),
   );
 
-// A button of a card: a link opens in a new tab, a copy keeps its width as it confirms, and an action asks before it runs.
+// A button of a card: a link opens in a new tab, a copy keeps its width as it confirms, and an action asks before it runs unless it is granted.
 const CardButtonOf = ({
   button,
   action,
