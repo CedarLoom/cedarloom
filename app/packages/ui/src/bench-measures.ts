@@ -17,6 +17,10 @@ export type Cell = {
   tokensPerSolved: number | null;
   tokensPerRun: number | null;
   wallMs: number | null;
+  /** Every recorded run, a failed one too, oldest first. */
+  runs: readonly BenchRun[];
+  /** The runs the latest suite run planned here and has not recorded: still running, or it stopped before them. */
+  missing: number;
 };
 
 /** The bounds of a 95% interval. */
@@ -78,6 +82,46 @@ const cellOf = (all: readonly BenchRun[]): Cell => {
     tokensPerSolved: solved > 0 ? Math.round(tokens / solved) : null,
     tokensPerRun: runs.length > 0 ? Math.round(tokens / runs.length) : null,
     wallMs: runs.length > 0 ? Math.round(sum(runs.map(({ wallMs }) => wallMs)) / runs.length) : null,
+    runs: all,
+    missing: 0,
+  };
+};
+
+/**
+ * The latest suite run when it has recorded fewer runs than it planned: its start, its planned and recorded runs, the error it
+ * stopped on (bench run stops at a failed run) and the runs each cell lacks, by task and configuration key, k less the cell's
+ * recorded runs, k the highest run number it recorded.
+ */
+export type Progress = {
+  started: string;
+  planned: number;
+  recorded: number;
+  stopped: string | null;
+  missing: (task: string, key: string) => number;
+};
+
+export const progressOf = (runs: readonly BenchRun[]): Progress | null => {
+  const started = runs.reduce<string | undefined>(
+    (latest, run) =>
+      run.started !== undefined && (latest === undefined || run.started > latest) ? run.started : latest,
+    undefined,
+  );
+  const own = runs.filter((run) => run.started === started);
+  const planned = own[0]?.planned;
+  if (started === undefined || planned === undefined || own.length >= planned) return null;
+  const k = Math.max(...own.map(({ run }) => run));
+  // shortcut: a task of the suite run with no recorded run yet is not known here, so its cells show no missing runs; record the planned cells in bench.jsonl when that matters.
+  const tasks = new Set(own.map(({ task }) => task));
+  const keys = new Set(own.map(({ configuration }) => keyOf(configuration)));
+  return {
+    started,
+    planned,
+    recorded: own.length,
+    stopped: own.at(-1)?.error ?? null,
+    missing: (task, key) =>
+      tasks.has(task) && keys.has(key)
+        ? Math.max(0, k - own.filter((run) => run.task === task && keyOf(run.configuration) === key).length)
+        : 0,
   };
 };
 
@@ -93,7 +137,7 @@ const axesOf = (runs: readonly BenchRun[]): { tasks: string[]; configurations: M
 });
 
 /** The cell of each task in each configuration, by task, then by configuration key. */
-export const matrixOf = (runs: readonly BenchRun[]): Map<string, Map<string, Cell>> => {
+export const matrixOf = (runs: readonly BenchRun[], progress: Progress | null): Map<string, Map<string, Cell>> => {
   const { tasks, configurations } = axesOf(runs);
   return new Map(
     tasks.map((task) => [
@@ -101,7 +145,10 @@ export const matrixOf = (runs: readonly BenchRun[]): Map<string, Map<string, Cel
       new Map(
         [...configurations.keys()].map((key) => [
           key,
-          cellOf(runs.filter((run) => run.task === task && keyOf(run.configuration) === key)),
+          {
+            ...cellOf(runs.filter((run) => run.task === task && keyOf(run.configuration) === key)),
+            missing: progress?.missing(task, key) ?? 0,
+          },
         ]),
       ),
     ]),

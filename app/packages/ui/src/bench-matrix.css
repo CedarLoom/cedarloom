@@ -1,0 +1,116 @@
+/* The tasks-by-configuration table: its header and first column stay in view while its frame scrolls. */
+.bench-matrix {
+  max-height: 70vh;
+  overflow: auto;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+}
+
+.bench-matrix table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.bench-matrix th,
+.bench-matrix td {
+  padding: var(--cl-space-xs) var(--cl-space-sm);
+  border-bottom: 1px solid var(--cl-line);
+  text-align: left;
+  vertical-align: top;
+  background: var(--cl-page);
+}
+
+.bench-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  width: 12rem;
+  font-weight: 600;
+}
+
+.bench-matrix thead th > * {
+  display: block;
+}
+
+.bench-matrix th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 13rem;
+  font-weight: 400;
+}
+
+.bench-matrix thead th:first-child {
+  z-index: 3;
+}
+
+.bench-config {
+  overflow-wrap: anywhere;
+}
+
+/* A cell opens its runs: the whole cell is the button, two lines high whatever its state. */
+.bench-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: var(--cl-space-2xs);
+  border: 0;
+  border-radius: var(--cl-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bench-cell:hover {
+  background: var(--cl-raised);
+}
+
+.bench-cell:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 1px;
+}
+
+.bench-cell-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.bench-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.bench-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--cl-ink-2);
+}
+
+.bench-dot[data-result="solved"] {
+  background: var(--cl-success);
+  border-color: var(--cl-success);
+}
+
+.bench-dot[data-result="error"] {
+  background: var(--cl-danger);
+  border-color: var(--cl-danger);
+}
+
+.bench-dot[data-result="capped"],
+.bench-dot[data-result="timed_out"] {
+  border-color: var(--cl-warn-text);
+}
+
+.bench-dot[data-result="missing"] {
+  border-style: dashed;
+}

@@ -1327,6 +1327,8 @@ describe('the bench routes', () => {
     const run = {
       at: '2026-12-12T10:00:00.000Z',
       suite: 'default',
+      started: '2026-12-12T09:00:00.000Z',
+      planned: 2,
       task: 'acme/site#7',
       configuration,
       run: 1,
@@ -1334,6 +1336,7 @@ describe('the bench routes', () => {
       capped: false,
       timedOut: false,
       error: null,
+      checks: [0, null],
       tokens,
       wallMs: 60_000,
     };
