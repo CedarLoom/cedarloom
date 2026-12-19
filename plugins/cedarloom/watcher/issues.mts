@@ -400,7 +400,8 @@ export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>, repos: [s
 // unread is kept. An issue that fails is logged and the rest go on.
 // shortcut: the newest 100 claimed issues only; page through gh api once a repository keeps more.
 export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
-  if (poll.takes.partial) return;
+  // Only GitHub reports who a comment's author is, which a claim comment needs.
+  if (cfg.providers.issues !== 'github' || poll.takes.partial) return;
   const flows = listRuns({ only: isFlowRun });
   if (flows.unreadable.length) return;
   const open = openFlowRuns(flows.runs);

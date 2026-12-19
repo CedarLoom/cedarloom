@@ -441,6 +441,7 @@ function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
     const repo = named ?? here();
     if (!repo) throw new BadInput('no repository here: pass --repo');
     const { name, issues, session } = getProvider(repo);
+    if (name !== 'github') throw new BadInput(`claim needs the github issue provider, not ${name}`);
     const released: string[] = [];
     // shortcut: the newest 100 claimed issues only; run it again once a repository keeps more.
     for (const { number } of issues.list(repo, { state: 'open', label: session, limit: 100 })) {
@@ -456,6 +457,7 @@ function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   const target = parseRef(parsed.positionals[0]!);
   const ref = formatRef(target.repo, target.number, target.keyForm);
   const { name, issues, session } = getProvider(target.repo);
+  if (name !== 'github') throw new BadInput(`claim needs the github issue provider, not ${name}`);
   const issue = issues.view(target.repo, target.number);
   if (issue.state !== 'OPEN') throw new BadInput(`${ref} is not open`);
   const held = issue.labels.some((l) => sameLabel(l.name, session));

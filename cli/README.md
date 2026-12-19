@@ -222,7 +222,7 @@ Adds (or with `--remove`, removes) a blocked-by dependency on `<ref>` pointing t
 Claims an open issue for a worker outside the watcher through the configured `IssueProvider` via the plugin's `issue.mts`: it adds the session label (`cl:session`) and posts one agent comment with the owner and the time.
 
 - Running it again is the heartbeat: it posts a new comment. The watcher removes `cl:session` from a claim that no worker, flow run or take holds and that has had no heartbeat for `sessionHours`; a claim with no owner comment counts from its label time.
-- Refuses an issue that has the session label without this owner's claim since it was last added, with exit 2. Only a claim comment by an owner, member or collaborator counts. `<name>` is letters, digits, `.`, `_` and `-`, up to 64.
+- Needs the `github` issue provider, as the watcher reads who wrote a claim comment only there. Refuses an issue that has the session label without this owner's claim since it was last added, with exit 2. Only a claim comment by an owner, member or collaborator counts. `<name>` is letters, digits, `.`, `_` and `-`, up to 64.
 
 ### `cedarloom claim release --owner <name> [--repo <repo>] [--json]`
 
