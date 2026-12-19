@@ -248,7 +248,7 @@ test('default flow: builtin/shape and builtin/deliver name a model role on each 
   const home = mkdtempSync(join(tmpdir(), 'cedarloom-shape-'));
   try {
     const { models } = resolveConfig({ project: home, skipProject: true, env: { HOME: home, XDG_CONFIG_HOME: join(home, 'config') } });
-    assert.deepEqual(shape.steps.filter((s) => s.kind === 'agent').map((s) => [s.id, models[s.modelRole].grade]), [['plan', 'standard'], ['refine', 'standard'], ['file', 'standard']]);
+    assert.deepEqual(shape.steps.filter((s) => s.kind === 'agent').map((s) => [s.id, models[s.modelRole].grade]), [['plan', 'standard'], ['refine', 'standard'], ['split', 'standard'], ['file', 'standard']]);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

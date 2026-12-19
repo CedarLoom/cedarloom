@@ -585,6 +585,14 @@ test('flow: merge step model: a merge step names a modelRole and its own agent, 
   assert.throws(() => validateFlowTemplate(withMerge({ agent: 'claude', effort: 'high' }), { layer: 'user' }), /steps\[2\]\.model: must be a non-empty string/);
 });
 
+test('flow: the shape template stays valid without its optional split step', (t) => {
+  const root = makeDir(t);
+  const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
+  const { template } = loadFlowById('builtin/shape', { project: null, env });
+  const bare = { ...template, id: 'shape-without-split', steps: template.steps.filter((s) => s.id !== 'split').map((s) => (s.id === 'refine' ? { ...s, transitions: { ...s.transitions, ok: 'ready' } } : s)) };
+  assert.equal(validateFlowTemplate(bare, { layer: 'user' }).id, 'shape-without-split');
+});
+
 test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {
   const root = makeDir(t);
   const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };

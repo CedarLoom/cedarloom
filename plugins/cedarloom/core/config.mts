@@ -41,7 +41,6 @@ import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, sessionOf, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
-import { SIZES } from '../skills/workflow/scripts/text-kinds.mts';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { BYPASSES, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
@@ -236,6 +235,8 @@ type ListRole = (typeof LIST_ROLES)[number];
 // A model on an agent; an Antigravity candidate has no effort, its slug names it, and an OpenCode one's effort is an optional variant. run, on a reviewer's Codex candidate, is the command
 // line that reads the brief and the diff on stdin and prints its findings.
 type Candidate = { agent: Agent; model: string; effort?: string; run?: string[] };
+// The sizes a model candidate is benched at; a ticket's size L is not one of them.
+const SIZES = ['S', 'M'] as const;
 type Size = (typeof SIZES)[number];
 // A build candidate for the issues of one size, with the bench run that chose it.
 type Sized = Candidate & { size: Size; bench: string };

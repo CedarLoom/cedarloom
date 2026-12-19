@@ -39,14 +39,17 @@ const OPEN: Field = { about: 'open points, risks and the defaults taken, one per
 const AGENT: Field = { about: 'yes when the comment posts under the owner\'s login and the user did not dictate it: it then ends with the agent line', optional: true, oneOf: ['yes'], plain: true };
 const agentLine = (v: Values) => text(v, 'agent') === 'yes' && '<!-- cedarloom: agent -->';
 
+// The most Done when items of a ready spec: S and M, and L.
+export const MAX_DONE = 6;
+export const MAX_DONE_L = 8;
 export const KINDS: Record<string, Kind> = {
   goal: {
     words: 200,
     fields: {
       summary: { about: 'the result wanted, in one to three sentences', words: 40 },
       why: { about: 'the problem or the reason now', optional: true, words: 60 },
-      done: { about: 'what shows it is done, one per item, each with Check: and the command that checks it in a code span', items: [1, 4], words: 40 },
-      size: { about: 'S, M or L (L splits into several cards)', oneOf: ['S', 'M', 'L'], plain: true },
+      done: { about: 'what shows it is done, one per item, each with Check: and the command that checks it in a code span', items: [1, MAX_DONE_L], words: 40 },
+      size: { about: 'S, M or L (L: one coherent change that does not fit M)', oneOf: ['S', 'M', 'L'], plain: true },
       outOfScope: { about: 'what this does not cover', optional: true, items: [1, 5], words: 30 },
       links: { about: 'related issues, pull requests and documents with what each is', optional: true, items: [1, 8], words: 30 },
     },
@@ -226,15 +229,18 @@ export const KINDS: Record<string, Kind> = {
   },
 };
 
-// The sizes of a ready spec; larger work splits into several issues.
-export const SIZES = ['S', 'M'] as const;
+// The sizes of a ready spec; L is one coherent change that does not fit S or M and has no independent deliverable to split off.
+export const SIZES = ['S', 'M', 'L'] as const;
 
 // A done item's check: Check: and the command in a code span, the command its first group; it never runs into a further code span.
 export const CHECK = /\bCheck: `([^`\n]*[^`\s][^`\n]*)`/;
 
 // Kind-level checks beyond the field limits.
 export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {
-  goal: (v) => list(v, 'done').flatMap((item, i) => (CHECK.test(item) ? [] : [`done[${i}]: no Check: with the command in a code span`])),
+  goal: (v) => [
+    ...(list(v, 'done').length > MAX_DONE && v['size'] !== 'L' ? [`done: ${list(v, 'done').length} items, not 1 to ${MAX_DONE} (size L takes up to ${MAX_DONE_L})`] : []),
+    ...list(v, 'done').flatMap((item, i) => (CHECK.test(item) ? [] : [`done[${i}]: no Check: with the command in a code span`])),
+  ],
   pr: (v) => {
     // closes: [none] says the task has no issue; none next to a reference is no reference.
     const closes = list(v, 'closes');
