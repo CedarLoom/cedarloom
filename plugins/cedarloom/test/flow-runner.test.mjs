@@ -1329,3 +1329,56 @@ console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, 
     writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => !j.ready)));
   }
 });
+
+// A look at an alert fix's task in the build role, which writes nothing, so the template needs no review; the checks gate that opens its
+// pull request, then the owner's gate.
+template('alert-fix', 'build', [
+  { ...agent('build', 'read-only', 'checks'), role: 'build' },
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'approve', rejected: 'failed' } },
+  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
+
+test('alert flow run: an open alert with a patched version starts a flow run whose build step carries its task, a second poll starts nothing more for it, and its pull request\'s owner gate opens in the run\'s journal', async () => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8'), alertsFile = join(watcher, 'alerts.json');
+  const { dir, origin, answers, done } = queuedTracker();
+  // gh's answer to the open Dependabot alerts read, as its --jq gives it.
+  const alert = { number: 7, severity: 'high', ecosystem: 'npm', package: 'lodash', manifest: 'package.json', patched: '4.17.21' };
+  const alerting = [...answers, ['dependabot/alerts', `HTTP/2.0 200 OK\r\n\r\n1\n${JSON.stringify(alert)}`]];
+  const lines = [];
+  const logged = () => {
+    const log = console.log;
+    console.log = (l) => lines.push(String(l));
+    try { cycle(memory()); } finally { console.log = log; }
+  };
+  try {
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'alert-fix' }] } }));
+    gh({ answers: alerting });
+    logged();
+    const runId = lines.join('\n').match(/fix flow run (\S+) of alert-fix started for #7 on cedarloom\/dependabot-7/)?.[1];
+    assert.ok(runId, lines.join('\n'));
+    assert.deepEqual(JSON.parse(readFileSync(alertsFile, 'utf8')), { 'o/r dependabot-7-fix': { job: runId } });
+    // The run's build step starts its worker with the task; the next poll reads the alert again and starts no other fix.
+    await advanceFlowRun(runId, { ended: flowEnded });
+    lines.length = 0;
+    logged();
+    assert.doesNotMatch(lines.join('\n'), /fix (flow run|worker) .*started/);
+    const [build] = jobs().filter((j) => j.flow?.run === runId);
+    assert.deepEqual([build.flow.step, build.alerts], ['build', ['o/r dependabot-7-fix']]);
+    assert.match(readFileSync(join(root, `brief-${build.job}`), 'utf8'), /^Task: [^\n]*\n\n# Security fix: `lodash` in `package.json`\n/m);
+    // It ends; its checks gate opens its pull request, which closes no issue, and its owner gate opens in the run's journal.
+    status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
+    gh({ origin, branch: stateOf(runId).branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }], answers: alerting });
+    logged();
+    // A commit after the read-only step, which the gate pushes.
+    execFileSync(gitProgram(), ['-C', flowWorktree(runId), '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'fix(deps): bump lodash in package.json']);
+    let state = stateOf(runId);
+    for (let i = 0; i < 3 && !Object.keys(state.gates).length; i++) state = await advanceFlowRun(runId, { ended: flowEnded });
+    assert.deepEqual([state.pr, Object.values(state.gates).map((g) => [g.kind, g.status])], [7, [['owner', 'open']]]);
+    assert.doesNotMatch(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^(Closes|Fixes|Resolves)\b/im);
+  } finally {
+    done();
+    writeFileSync(config, before);
+    rmSync(alertsFile, { force: true });
+  }
+});

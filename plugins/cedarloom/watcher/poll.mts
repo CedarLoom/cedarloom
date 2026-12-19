@@ -6,10 +6,11 @@ import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/repository/contract.mts';
 import { isManifest, manifestChanges } from './merge-checks.mjs';
-import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
+import { FlowValidationError, RISKS, type PointStep, type Risk } from '../core/flow.mts';
+import { type Selected } from '../core/flow-select.mts';
 import { inActiveHours } from '../core/triggers.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { listRuns, type RunState } from '../core/journal.mts';
+import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
 import { freshness, ruleHashOf, standing, type Standing } from '../core/verdict.mts';
 import { budget, unguarded } from '../core/registry.mts';
 import { type Usage } from './account-usage.mts';
@@ -18,28 +19,30 @@ import { BRANCH, keep, RATE_LIMIT } from './policy.mjs';
 import { authorLogin, writers } from './precheck.mjs';
 import { agentPost } from './thread.mjs';
 import { type LabelRole } from '../core/config.mts';
-import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
+import { alertBrief, alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, gateRun, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
-import { isFlowRun, issueHome, openFlowRuns } from './flow-runner.mts';
+import { isFlowRun, issueHome, openFlowRuns, pickTemplate, startFlowRun } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, type BotThread, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { ALERTS, branchKey, homeOf, noTried, noTriesOf, restarted, restartsOf, type Build, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
+import { ALERTS, branchKey, homeOf, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, headChecks, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, pollIssues, pollShape } from './issues.mts';
+import { factsOf, flowEnded, pollIssues, pollShape, runOrBuild } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
+// The risk class of an alert fix's flow run: it changes a dependency (the workflow skill's risk classes).
+const ALERT_RISK: Risk = 'elevated';
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
 // Whether a person's take holds pull request n of repo, whose head is branch: a job of it taken now, or a key of it claimed in an open run journal
@@ -412,10 +415,12 @@ export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefNa
   git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.headRefName}`);
   return commit;
 }
-// The open Dependabot, code scanning and secret scanning alerts of repo: a fix worker per group of fixable ones, within the cap, while
-// fix (alerts.fix) is on, and an owner issue for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes
+// The open Dependabot, code scanning and secret scanning alerts of repo: a fix per group of fixable ones, within the cap, while
+// alerts.fix is on, and an owner issue for each other one. A fix is a flow run of the template flow.select picks at ALERT_RISK, on the
+// group's task (alertTask), where the session provider takes one (runOrBuild), else a build worker (alertBrief). An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes
 // the issue of its failed fix job (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
-function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], build: Build, poll: Poll, paused: boolean, fix: boolean) {
+function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], cfg: Config, poll: Poll, paused: boolean) {
+  const { fix } = cfg.alerts, build = cfg.models.build;
   const read: Partial<Record<AlertKind, SecurityAlert[]>> = {};
   for (const kind of ALERT_KINDS) {
     try {
@@ -455,14 +460,34 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
         // A scope's limit holds this fix alone: it skips maxOpenPullRequests but takes a worker.
         const limit = scopeHeld(poll, repo, false);
         if (limit) return hold(`fix held: ${limit}`);
-        const branch = `cedarloom/${first.kind}-${first.number}`;
+        const branch = `cedarloom/${first.kind}-${first.number}`, alerts = group.map((a) => a.key), files = first.fix ? [first.fix.manifest] : [];
+        let picked: Selected;
+        try { picked = pickTemplate(cfg.flow, { risk: ALERT_RISK, repo, paths: files, labels: [] }); } catch (e) {
+          if (e instanceof FlowValidationError) return hold(`fix held: ${e.message}`);
+          throw e;
+        }
+        const level = cfg.models.levels?.build[ALERT_RISK] ?? build;
+        const way = runOrBuild(cfg, ALERT_RISK, level, level, sessionOf(cfg.watch, repo, cfg.session), picked.template);
+        if ('held' in way) return hold(`fix held: ${way.held}`);
+        if (!way.plain) {
+          const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, alerts, ...(issue === undefined ? {} : { retries: issue }), body: alertTask(group), risk: ALERT_RISK, labels: [], taskKeys: [], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, { ended: flowEnded });
+          // A run whose start was not recorded ended at once, and its end gave its alerts an owner issue (flowEnded).
+          const run = reduceRun(runId, readJournal(runId).events);
+          if (run.status === 'ended') return hold(`fix not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
+          const now = readJson<Handled>(ALERTS, {});
+          for (const a of group) now[a.key] = { job: runId };
+          writeJson(ALERTS, now);
+          // The run holds its build's slot from its start (holdRunSlots), as a fix worker does: later starts of this poll count it.
+          poll.running.add(branchKey(repo, branch));
+          return note(poll, at, `fix flow run ${runId} of ${picked.template} started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
+        }
         const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, room, poll);
         // Read again: other repositories' starts wrote alerts.json since this repository's read.
         const now = readJson<Handled>(ALERTS, {});
         for (const a of group) now[a.key] = { job: job.job };
         writeJson(ALERTS, now);
         poll.running.add(live(job));
-        note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
+        note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}${way.plain}`);
       } catch (e) { hold(`fix not started: ${message(e)}`, null); }
     });
   }
@@ -1160,7 +1185,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   }
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in a paused repository too.
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
-  if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused, cfg.alerts.fix);
+  if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, cfg, poll, paused);
 }
 // Each open plan of repo with the owner's planAccepted label (plan.mts acceptPlan): its accepted items filed as issues, labelled
 // the ready label where the default trigger ready is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
