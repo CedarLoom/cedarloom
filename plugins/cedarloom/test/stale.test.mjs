@@ -48,8 +48,8 @@ test('stale work outside tracker: an issue of a key providers.issueMap names rea
   } finally { rmSync(join(dir, 'cedarloom.json')); }
 });
 
-test('stale work other pull request: an open pull request of another branch exits 1 and names it; its own branch, a closed one and a fork do not count', () => {
-  const { status, stdout, stderr } = stale(open([pr(8, 'OPEN', 'feat'), pr(5, 'CLOSED', 'old'), pr(6, 'MERGED', 'fork', true), pr(9, 'OPEN', 'other')]));
+test('stale work other pull request: an open pull request of another branch exits 1 and names it; its own branch, a closed one, a fork and one named with neither branch nor head do not count', () => {
+  const { status, stdout, stderr } = stale(open([pr(8, 'OPEN', 'feat'), pr(5, 'CLOSED', 'old'), pr(6, 'MERGED', 'fork', true), pr(10, 'OPEN', '', false, ''), pr(9, 'OPEN', 'other')]));
   assert.equal(status, 1, stderr);
   assert.equal(stdout, 'o/r#7 is closed by the open pull request #9 of the branch other\n');
 });

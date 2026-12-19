@@ -2,7 +2,8 @@
 // Run in the task branch's checkout. Exit 1 with the reason when issue n is closed (of an outside tracker providers.issueMap names, by
 // its path or key, through that tracker's provider), or when an open or merged pull request of the
 // repository itself closes it whose branch is not the one checked out and whose head is not HEAD or before it (a detached worker
-// checkout of its own pull request): the work is done or taken elsewhere. Otherwise fetches
+// checkout of its own pull request): the work is done or taken elsewhere. A pull request named with neither branch nor head, as a Jira
+// link without branch text, may be this checkout's: it ends nothing. Otherwise fetches
 // the default branch from origin and prints its commits since the merge base that touch a file the branch changed, committed,
 // uncommitted or untracked, one `git log --oneline` line each, and exits 0. Exit 2 on a usage error, an issue that does not exist,
 // or a failed gh or git call.
@@ -29,12 +30,12 @@ function trackerFor(name: string) {
 }
 
 // Why the issue's work is stale, or null when it is not; undefined for an issue that does not exist. own: whether a pull request is
-// this checkout's.
+// this checkout's, which one named with neither branch nor head may be.
 export function staleReason(repo: string, n: number, own: (pr: ClosingPullRequest) => boolean, ref = `${repo}#${n}`): string | null | undefined {
   const issue = trackerFor(repo).closing(repo, n);
   if (!issue) return undefined;
   if (issue.state !== 'OPEN') return `${ref} is closed`;
-  const pr = issue.closedBy.find((p) => p.state !== 'CLOSED' && !p.isCrossRepository && !own(p));
+  const pr = issue.closedBy.find((p) => p.state !== 'CLOSED' && !p.isCrossRepository && (p.headRefName !== '' || p.headRefOid !== '') && !own(p));
   return pr ? `${ref} is closed by the ${pr.state.toLowerCase()} pull request #${pr.number} of the branch ${pr.headRefName}` : null;
 }
 
