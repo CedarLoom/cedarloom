@@ -47,7 +47,7 @@ function makeEnv(userConfig, projectConfig) {
   return { home, repo, env, cli, json };
 }
 
-test('triggers cli: parses all five subcommands, prints valid JSON, and enforces off-wins on enable/disable', () => {
+test('triggers cli: parses all five subcommands, prints valid JSON, and the more specific config wins on enable/disable', () => {
   assert.deepEqual(parse(['triggers', 'list', '--json']), { name: 'triggers', sub: 'list', json: true });
   assert.deepEqual(parse(['triggers', 'enable', 'nightly', '--scope', 'local', '--json']), { name: 'triggers toggle', enable: true, trigger: 'nightly', scope: 'local', json: true });
   assert.deepEqual(parse(['triggers', 'disable', 'nightly', '--scope', 'project']), { name: 'triggers toggle', enable: false, trigger: 'nightly', scope: 'project', json: false });
@@ -79,13 +79,13 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and enforces
   const disabledProject = json('disable', 'nightly', '--scope', 'project');
   assert.deepEqual(disabledProject, { name: 'nightly', scope: 'project', enabled: false, effective: false });
 
-  // Off wins: disabling in user keeps effective=false even if local sets enabled=true.
+  // The more specific of the user, owner and local configs wins: off for the user config, on for the owner, off for the repository.
   const disabledUser = json('disable', 'ready', '--scope', 'user');
   assert.deepEqual(disabledUser, { name: 'ready', scope: 'user', enabled: false, effective: false });
-  const enabledLocal = json('enable', 'ready', '--scope', 'local');
-  assert.deepEqual(enabledLocal, { name: 'ready', scope: 'local', enabled: true, effective: false });
-  const enabledUser = json('enable', 'ready', '--scope', 'user');
-  assert.deepEqual(enabledUser, { name: 'ready', scope: 'user', enabled: true, effective: true });
+  const enabledOwner = json('enable', 'ready', '--scope', 'owner');
+  assert.deepEqual(enabledOwner, { name: 'ready', scope: 'owner', enabled: true, effective: true });
+  const disabledLocal = json('disable', 'ready', '--scope', 'local');
+  assert.deepEqual(disabledLocal, { name: 'ready', scope: 'local', enabled: false, effective: false });
 
   // Only the watcher starts a default trigger.
   assert.match(cli('run', 'ready').stderr, /trigger ready: a default trigger/);
@@ -227,7 +227,7 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   const nightly = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' };
   const labelled = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['ready'] }, flow: 'builtin/default' };
   const { home, cli, json } = makeEnv(
-    { flow: { triggers: { nightly, labelled } }, repos: { 'acme/app': { flow: { triggers: { labelled: { enabled: false } } } } } },
+    { flow: { triggers: { nightly, labelled } }, owners: { ACME: { flow: { triggers: { orgwide: labelled } } } }, repos: { 'acme/app': { flow: { triggers: { labelled: { enabled: false }, orgwide: { enabled: false } } } } } },
     { flow: { triggers: { nightly: { enabled: false } } } },
   );
   const userFile = join(home, 'config', 'cedarloom', 'cedarloom.json');
@@ -243,11 +243,13 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   refuses(['remove', 'nightly', '--scope', 'local'], /flow\.triggers\.nightly: not set in this file/);
   refuses(['remove', 'labelled'], /repos\.acme\/app\.flow\.triggers\.labelled in .* still change trigger labelled/);
   refuses(['remove', 'nightly'], /flow\.triggers\.nightly in .*cedarloom\.json still change trigger nightly/);
+  // An owner section's definition stays while a section of one of its repositories changes it.
+  refuses(['remove', 'orgwide', '--scope', 'owner'], /repos\.acme\/app\.flow\.triggers\.orgwide in .* still change trigger orgwide/);
 
   assert.deepEqual(json('remove', 'nightly', '--scope', 'project'), { name: 'nightly', scope: 'project', removed: true });
   assert.deepEqual(json('remove', 'nightly'), { name: 'nightly', scope: 'user', removed: true });
   assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { labelled });
   assert.deepEqual(JSON.parse(readFileSync(`${userFile}.bak`, 'utf8')).flow.triggers, { nightly, labelled });
-  assert.deepEqual(json('list').triggers.map((t) => t.name), ['labelled', 'ready', 'shape']);
+  assert.deepEqual(json('list').triggers.map((t) => t.name), ['labelled', 'orgwide', 'ready', 'shape']);
   assert.equal(cli('remove', 'nightly').status, 1);
 });

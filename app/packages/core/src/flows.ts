@@ -66,7 +66,7 @@ const FlowExtensionCheck = z.object({
   point: z.string(),
   extension: z.string(),
   check: z.string(),
-  layer: z.enum(['user', 'local', 'project']),
+  layer: z.enum(['user', 'owner', 'local', 'project']),
   attached: z.boolean(),
   why: z.string().nullable(),
 });

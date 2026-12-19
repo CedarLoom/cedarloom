@@ -8,13 +8,15 @@ const weekly = { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'aud
 const merged = { enabled: true, trigger: 'pr.merged', flow: 'builtin/default' };
 const GITHUB = { issues: 'github', repository: 'github' };
 
-test('mergeTriggers: off wins in every layer, and a project config only narrows', () => {
+test('mergeTriggers: the user, owner and local configs switch a trigger, the most specific winning, and a project config only narrows', () => {
   const user = mergeTriggers({}, { ready, weekly, merged }, 'user');
   assert.deepEqual(user, { triggers: { ready, weekly, merged }, errors: [] });
 
-  // Switched off in the user config, switched on again in the local one: it stays off.
+  // Switched off in the user config, on again for an owner and off again for one repository.
   const off = mergeTriggers(user.triggers, { ready: { enabled: false } }, 'user');
-  assert.deepEqual(mergeTriggers(off.triggers, { ready: { enabled: true } }, 'local'), { triggers: { ready: { ...ready, enabled: false }, weekly, merged }, errors: [] });
+  const owner = mergeTriggers(off.triggers, { ready: { enabled: true } }, 'owner');
+  assert.deepEqual(owner, { triggers: { ready, weekly, merged }, errors: [] });
+  assert.deepEqual(mergeTriggers(owner.triggers, { ready: { enabled: false } }, 'local').triggers.ready, { ...ready, enabled: false });
   // The local config changes any field of a trigger it leaves on.
   assert.deepEqual(mergeTriggers(user.triggers, { weekly: { at: 'Mon 01:00', flow: 'other' } }, 'local').triggers.weekly, { ...weekly, at: 'Mon 01:00', flow: 'other' });
 

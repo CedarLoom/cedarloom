@@ -695,7 +695,8 @@ export async function extensionFindings(folder: string, requested: string[]): Pr
   return checks.filter((c): c is Check => c !== null);
 }
 type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
-type CompareScope = 'user' | 'local' | 'project';
+type CompareScope = 'user' | 'owner' | 'local' | 'project';
+const isCompareScope = (layer: unknown): layer is CompareScope => layer === 'user' || layer === 'owner' || layer === 'local' || layer === 'project';
 type SetTarget = { scope: CompareScope; key: string; value: unknown };
 // A row of config compare: CedarLoom's suggested value of an agent's key, the machine's, and for a difference the fix (plus the
 // structured `set` target for CedarLoom-owned settings). missing: a value is not set or not read (null), or the agent is not installed.
@@ -863,15 +864,20 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
   if (!loaded.value) return { rows, folders };
   const [suggested, actual] = loaded.value;
   // The fix of a feature goes to the last layer that sets it, which the loader takes: the project config, the user config's
-  // repos section (files.local names it as <user config> repos["<owner/repo>"]), else the user config.
+  // repos section (files.local names it as <user config> repos["<owner/repo>"]), its owners section (files.owner names it as
+  // <user config> owners["<login>"]), else the user config.
   const projectFile = actual.files['project'];
-  const localRepo = /repos\[(".*")\]$/.exec(actual.files['local'] ?? '')?.[1];
+  const sectionKey = (file: string | undefined, name: RegExp) => {
+    const key = name.exec(file ?? '')?.[1];
+    return key === undefined ? undefined : String(JSON.parse(key));
+  };
   const featureTarget = (key: string, on: boolean): SetTarget => {
     const setIn = (doc: unknown) => isObject(doc) && isObject(doc['features']) && typeof doc['features'][key] === 'boolean';
     if (projectFile && setIn(readJson(projectFile))) return { scope: 'project', key: `features.${key}`, value: on ? true : null };
-    const repo = localRepo === undefined ? undefined : String(JSON.parse(localRepo));
-    const repos = (readJson(userFile()) as { repos?: Doc } | undefined)?.repos;
-    if (repo !== undefined && setIn(repos?.[repo])) return { scope: 'local', key: `features.${key}`, value: on };
+    const user = readJson(userFile()) as { owners?: Doc; repos?: Doc } | undefined;
+    const repo = sectionKey(actual.files['local'], /repos\[(".*")\]$/), login = sectionKey(actual.files['owner'], /owners\[(".*")\]$/);
+    if (repo !== undefined && setIn(user?.repos?.[repo])) return { scope: 'local', key: `features.${key}`, value: on };
+    if (login !== undefined && setIn(user?.owners?.[login])) return { scope: 'owner', key: `features.${key}`, value: on };
     return { scope: 'user', key: `features.${key}`, value: on };
   };
   for (const agent of installedAgents) {
@@ -893,10 +899,10 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
     // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.
     const reviewers = (r: Resolved, list = r.models.review) => list.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['agent'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (agent === 'claude-code' ? model(r.verifier) : 'default');
-    // A role set in user, local or project scope resets via models.<role> = null; a default role differs only by the user config's grade row.
+    // A role set in user, owner, local or project scope resets via models.<role> = null; a default role differs only by the user config's grade row.
     const modelTarget = (role: string, v: Doc | undefined): SetTarget | undefined => {
       const layer = v?.['layer'];
-      if (layer === 'user' || layer === 'local' || layer === 'project') return { scope: layer, key: `models.${role}`, value: null };
+      if (isCompareScope(layer)) return { scope: layer, key: `models.${role}`, value: null };
       if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return { scope: 'user', key: `grades.${own}.${v['grade']}`, value: null };
       return undefined;
     };
@@ -923,7 +929,7 @@ export async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<
         // The loader refuses an empty per-level map, so the last level of its layer's map resets the whole role.
         const levels = Object.values(actual.models.levels[role]).filter((l) => [l].flat().some((r) => r['byRisk'] === true && r['layer'] === layer)).length;
         const key = levels > 1 ? `models.${role}.${risk}` : `models.${role}`;
-        const target: SetTarget | undefined = layer === 'user' || layer === 'local' || layer === 'project' ? { scope: layer, key, value: null } : undefined;
+        const target: SetTarget | undefined = isCompareScope(layer) ? { scope: layer, key, value: null } : undefined;
         rows.push(compared(agent, `models.${role}.${risk}`, show(suggested, suggested.models.levels[role][risk]!), show(actual, level), modelFix(`${role}.${risk}`, set, target), target));
       }
     }
