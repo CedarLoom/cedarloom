@@ -12,6 +12,7 @@ const run = {
   capped: true,
   timedOut: false,
   error: null,
+  checks: [],
   tokens: { input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3, cache_read_input_tokens: 4 },
   wallMs: 60_000,
 };

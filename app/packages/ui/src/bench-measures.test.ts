@@ -1,6 +1,15 @@
 import { BenchRuns } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-import { pointsOf, recommendationsOf, suitesOf, summaryOf, tieShifts, totalsOf } from './bench-measures.ts';
+import {
+  matrixOf,
+  pointsOf,
+  progressOf,
+  recommendationsOf,
+  suitesOf,
+  summaryOf,
+  tieShifts,
+  totalsOf,
+} from './bench-measures.ts';
 import recorded from './fixtures/bench.jsonl?raw';
 
 // The runs of a bench.jsonl, each after a line break.
@@ -90,6 +99,39 @@ it('bench recommendations: two configurations whose paired difference holds 0 ar
       difference: { low: expect.closeTo(-0.1067, 4), high: expect.closeTo(0.3289, 4) },
     },
   });
+});
+
+it('bench matrix: a suite run that recorded fewer runs than it planned marks the runs each of its cells lacks', () => {
+  const started = '2026-12-19T07:12:48.000Z';
+  const bench = [
+    ...runsOf('a', { t1: 'xx', t2: 'xx' }),
+    ...runsOf('b', { t1: 'xx' }),
+    ...runsOf('b', { t2: 'x' }).map((run) => Object.assign({}, run, { error: 'antigravity ended: exit 1' })),
+  ].map((run, index) => Object.assign({}, run, { started, planned: 8, run: (index % 2) + 1 }));
+  const progress = progressOf(bench);
+  expect(progress).toMatchObject({ started, planned: 8, recorded: 7, stopped: 'antigravity ended: exit 1' });
+  const cells = matrixOf(bench, progress);
+  expect(
+    [...cells].map(([task, row]) => [task, [...row.values()].map((cell) => [cell.k, cell.missing, cell.runs.length])]),
+  ).toEqual([
+    [
+      't1',
+      [
+        [2, 0, 2],
+        [2, 0, 2],
+      ],
+    ],
+    [
+      't2',
+      [
+        [2, 0, 2],
+        [0, 1, 1],
+      ],
+    ],
+  ]);
+  // A suite run that recorded every planned run, or a line without them, is complete.
+  expect(progressOf(bench.slice(0, 4).map((run) => Object.assign({}, run, { planned: 4 })))).toBeNull();
+  expect(progressOf(runsOf('a', { t1: 'x' }))).toBeNull();
 });
 
 const shifts = (points: { x: number; y: number }[]): number[] => tieShifts(points).map(({ shift }) => shift);

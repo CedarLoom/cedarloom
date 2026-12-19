@@ -152,9 +152,21 @@
         "select",
         {
           "solved": [["solved"], " of ", ["k"], " solved"],
-          "pass": ["pass@", ["k"], " ", ["passAtK"], ", pass^", ["k"], " ", ["passHatK"]],
-          "tokens": [["tokens"], " per solved task"],
-          "other": [["time"], " per run"]
+          "pass": ["pass@", ["k"], " ", ["passAtK"], " · pass^", ["k"], " ", ["passHatK"]],
+          "checks": [["passed"], " of ", ["count"], " checks passed"],
+          "errors": [["count", "plural", { "one": ["#", " error"], "other": ["#", " errors"] }]],
+          "missing": [["count", "plural", { "one": ["#", " run not recorded"], "other": ["#", " runs not recorded"] }]],
+          "incomplete": ["Incomplete"],
+          "legend": [
+            "Each cell: a dot per run, filled green solved, hollow unsolved, amber capped or out of time, red error, dashed not recorded. Open a cell for its runs."
+          ],
+          "close": ["Close the runs"],
+          "none": ["No run in this configuration"],
+          "open": ["Runs of ", ["task"], " in ", ["configuration"]],
+          "help": [
+            "pass@k is 1 when at least one of the k runs solved the task, pass^k is 1 when every run solved it. A run that ended in an error counts in neither."
+          ],
+          "other": [["time"], " · ", ["tokens"], " tokens a run"]
         }
       ]
     ],
@@ -184,7 +196,38 @@
     ],
     "ui.bench.new-name": ["Name of the new suite"],
     "ui.bench.new-suite": ["New suite"],
+    "ui.bench.progress": [
+      "The latest run of this suite, started ",
+      ["started"],
+      ", recorded ",
+      ["recorded"],
+      " of ",
+      ["planned"],
+      " planned runs. ",
+      [
+        "stopped",
+        "select",
+        {
+          "true": ["It stopped on an error: ", ["error"]],
+          "other": ["Its other runs are still running, or it stopped before them."]
+        }
+      ]
+    ],
     "ui.bench.reason": ["Why it is a candidate: ", ["reason"], "."],
+    "ui.bench.result": [
+      [
+        "result",
+        "select",
+        {
+          "solved": ["Solved"],
+          "unsolved": ["Unsolved"],
+          "capped": ["Token cap reached"],
+          "timed_out": ["Time limit reached"],
+          "error": ["Error"],
+          "other": ["Not recorded"]
+        }
+      ]
+    ],
     "ui.bench.scope": ["Suite folder"],
     "ui.bench.scope-option": [
       [

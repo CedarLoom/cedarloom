@@ -1109,7 +1109,15 @@ msgstr "{y} against {x} per configuration"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.cell"
-msgstr "{part, select, solved {{solved} of {k} solved} pass {pass@{k} {passAtK}, pass^{k} {passHatK}} tokens {{tokens} per solved task} other {{time} per run}}"
+msgstr "{part, select, solved {{solved} of {k} solved} pass {pass@{k} {passAtK} · pass^{k} {passHatK}} checks {{passed} of {count} checks passed} errors {{count, plural, one {# error} other {# errors}}} missing {{count, plural, one {# run not recorded} other {# runs not recorded}}} incomplete {Incomplete} legend {Each cell: a dot per run, filled green solved, hollow unsolved, amber capped or out of time, red error, dashed not recorded. Open a cell for its runs.} close {Close the runs} none {No run in this configuration} open {Runs of {task} in {configuration}} help {pass@k is 1 when at least one of the k runs solved the task, pass^k is 1 when every run solved it. A run that ended in an error counts in neither.} other {{time} · {tokens} tokens a run}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.progress"
+msgstr "The latest run of this suite, started {started}, recorded {recorded} of {planned} planned runs. {stopped, select, true {It stopped on an error: {error}} other {Its other runs are still running, or it stopped before them.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.result"
+msgstr "{result, select, solved {Solved} unsolved {Unsolved} capped {Token cap reached} timed_out {Time limit reached} error {Error} other {Not recorded}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.empty"

@@ -62,7 +62,9 @@ export const MESSAGE_IDS = [
   'ui.bench.name-rule',
   'ui.bench.new-name',
   'ui.bench.new-suite',
+  'ui.bench.progress',
   'ui.bench.reason',
+  'ui.bench.result',
   'ui.bench.scope',
   'ui.bench.scope-option',
   'ui.bench.section',
@@ -822,7 +824,18 @@ export interface MessagePlaceholders {
   'ui.bench.add': never;
   'ui.bench.axis': 'axis';
   'ui.bench.card': 'card';
-  'ui.bench.cell': 'k' | 'part' | 'passAtK' | 'passHatK' | 'solved' | 'time' | 'tokens';
+  'ui.bench.cell':
+    | 'configuration'
+    | 'count'
+    | 'k'
+    | 'part'
+    | 'passAtK'
+    | 'passHatK'
+    | 'passed'
+    | 'solved'
+    | 'task'
+    | 'time'
+    | 'tokens';
   'ui.bench.chart': 'x' | 'y';
   'ui.bench.checks': 'count';
   'ui.bench.confirm': never;
@@ -834,7 +847,9 @@ export interface MessagePlaceholders {
   'ui.bench.name-rule': never;
   'ui.bench.new-name': never;
   'ui.bench.new-suite': never;
+  'ui.bench.progress': 'error' | 'planned' | 'recorded' | 'started' | 'stopped';
   'ui.bench.reason': 'reason';
+  'ui.bench.result': 'result';
   'ui.bench.scope': never;
   'ui.bench.scope-option': 'scope';
   'ui.bench.section': 'section';
