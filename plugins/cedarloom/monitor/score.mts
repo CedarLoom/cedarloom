@@ -21,6 +21,7 @@ import { REPO_NAME } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
 import { claudeProjects, stateFolder } from '../core/state.mts';
 import { continued, grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
+import * as testsRun from './scorers/tests-run.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 const SESSION = /^[\w-]{1,100}$/;
@@ -44,7 +45,7 @@ export type Tokens = { input: number; output: number; cacheWrite: number };
 export type Judge = (c: Candidate, prompt: string) => { text: string; tokens: Tokens | null };
 // One graded run: a watcher job (job and repo set) or a local session (both null).
 type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; transcripts: string[] };
-type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate; tokens: Tokens | null };
+type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate | null; tokens: Tokens | null; scoreId?: string };
 type Env = Record<string, string | undefined>;
 // The parts of a transcript line condense() reads.
 type Block = { type?: unknown; text?: unknown; name?: unknown; id?: unknown; input?: Record<string, unknown>; tool_use_id?: unknown; is_error?: unknown; content?: unknown };
@@ -74,9 +75,21 @@ function readScorers(folder: string, inRepo: boolean): Scorer[] {
   return scorers;
 }
 
+// The script scorers, which grade a run's transcripts with no model call: each as a Scorer with the labels passed and failed, and its
+// grade; a folder's scorer of the same name replaces it, and is a rubric scorer.
+type Script = { name: string; version: number; grade: (transcripts: string[]) => { label: string; score: number; reason: string } };
+const SCRIPTS = new WeakMap<Scorer, Script>();
+const scriptScorers = (): Scorer[] => [testsRun].map((script) => {
+  const scorer: Scorer = { name: script.name, description: script.description, labels: [{ value: 'passed', score: 1, description: '' }, { value: 'failed', score: 0, description: '' }], passingScore: script.passingScore, samplingRate: script.samplingRate, rubric: '' };
+  SCRIPTS.set(scorer, script);
+  return scorer;
+});
+// The deterministic id of a script scorer's grade of a run: its job (a local session's sessions), the scorer and its version.
+const scoreIdOf = (run: { job: string | null; sessions: string[] }, script: Script) => createHash('sha256').update(JSON.stringify([run.job ?? run.sessions.join(' '), script.name, script.version])).digest('hex').slice(0, 16);
+
 // The scorers of the plugin's and the user's folders and, given project, its .cedarloom/scorers, each replacing an earlier one of the same name.
 function scorersOf(env: Env, project: string | null): Scorer[] {
-  const byName = new Map<string, Scorer>();
+  const byName = new Map<string, Scorer>(scriptScorers().map((s) => [s.name, s]));
   const folders: [string, boolean][] = [[SCORERS, false], [join(userFolder(env), 'scorers'), false], ...(project === null ? [] : [[projectFolder(project, 'scorers'), true] as [string, boolean]])];
   for (const [folder, inRepo] of folders) for (const s of readScorers(folder, inRepo)) byName.set(s.name, s);
   return [...byName.values()];
@@ -316,10 +329,10 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
     return picked;
   };
   const key = (run: { job: string | null; sessions: string[] }, scorer: string) => `${run.job ?? run.sessions.join(' ')}\0${scorer}`;
-  const done = new Set<string>();
+  const done = new Set<string>(), doneIds = new Set<string>();
   try {
     for (const line of readFileSync(file, 'utf8').split('\n')) {
-      try { const row = JSON.parse(line) as Row; done.add(key(row, row.scorer)); } catch { /* a line a crash cut off */ }
+      try { const row = JSON.parse(line) as Row; if (typeof row.scoreId === 'string') doneIds.add(row.scoreId); else done.add(key(row, row.scorer)); } catch { /* a line a crash cut off */ }
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const events = read(join(stateFolder(env), 'watcher', 'tasks.jsonl'));
@@ -355,29 +368,43 @@ function scoreRows(file: string, { env = process.env, project = null, since, ses
     appendFileSync(file, `\n${JSON.stringify(row)}`);
     rows.push(row);
   };
+  // A script scorer's grade of run, a row with no judge and no tokens, its scoreId the grade's identity.
+  const recordScript = (run: Run, scorer: Scorer) => {
+    const script = SCRIPTS.get(scorer)!;
+    const graded = script.grade(run.transcripts);
+    const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: null, tokens: { input: 0, output: 0, cacheWrite: 0 }, scoreId: scoreIdOf(run, script) };
+    appendFileSync(file, `\n${JSON.stringify(row)}`);
+    rows.push(row);
+    doneIds.add(row.scoreId!);
+  };
   // The prompts of a batch provider's judge, by its model: each model's run as one batch after the pass, so one session serves them all.
   const batched = new Map<string, { c: Candidate; asks: { run: Run; scorer: Scorer; prompt: string }[] }>();
   for (const run of runs) {
     const config = configOf(run.repo);
     const all = selected(run.repo);
     if (!all) continue;
-    const due = all.filter((s) => !done.has(key(run, s.name)) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
+    const due = all.filter((s) => !(SCRIPTS.has(s) ? doneIds.has(scoreIdOf(run, SCRIPTS.get(s)!)) : done.has(key(run, s.name))) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
     if (!due.length) continue;
+    // A script scorer needs no judge, so it grades where models.judge names none, and in a plan it costs no tokens.
+    const scripts = due.filter((s) => SCRIPTS.has(s)), judged = due.filter((s) => !SCRIPTS.has(s));
+    if (plan && !judged.length) { plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: 0 }); continue; }
+    if (!plan) for (const s of scripts) recordScript(run, s);
+    if (!judged.length) continue;
     const c = judgeOf(config.models.judge, run.builder);
     if (!c) throw new Error(`models.judge names no candidate on claude or codex, the agents a judge runs on, nor a batch provider's model`);
     if (only !== undefined && c.agent !== only) continue;
     const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
     if (plan) {
-      plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: due.reduce((sum, s) => sum + Math.ceil(prompt(s, transcript).length / ESTIMATE), 0) });
+      plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: judged.reduce((sum, s) => sum + Math.ceil(prompt(s, transcript).length / ESTIMATE), 0) });
       continue;
     }
     if (batchOf(c.agent, c.model)) {
       const key = JSON.stringify([c.agent, c.model]);
       if (!batched.has(key)) batched.set(key, { c, asks: [] });
-      batched.get(key)!.asks.push(...due.map((scorer) => ({ run, scorer, prompt: prompt(scorer, transcript) })));
+      batched.get(key)!.asks.push(...judged.map((scorer) => ({ run, scorer, prompt: prompt(scorer, transcript) })));
       continue;
     }
-    for (const scorer of due) {
+    for (const scorer of judged) {
       let answer;
       try { answer = judge(c, prompt(scorer, transcript)); } catch (e) { log(`${named(run)}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); continue; }
       record(run, scorer, c, answer);

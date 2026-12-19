@@ -90,7 +90,7 @@ test('scorer precedence: a project scorer replaces the user\'s of its name for t
 test('scorer selection: scoring.scorers of the local config narrows the run for that repository only, and its project config narrows it further', () => {
   const config = { models: { judge: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100 }, repos: { 'acme/app': { scoring: { scorers: ['efficiency', 'verbosity'] } } } };
   const jobs = [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })];
-  const others = [['job-o', 'efficiency', 'efficient'], ['job-o', 'procedure-compliance', 'compliant'], ['job-o', 'redundant-tests', 'justified'], ['job-o', 'verbosity', 'concise']];
+  const others = [['job-o', 'tests-run', 'failed'], ['job-o', 'efficiency', 'efficient'], ['job-o', 'procedure-compliance', 'compliant'], ['job-o', 'redundant-tests', 'justified'], ['job-o', 'verbosity', 'concise']];
   const local = machine(config, jobs);
   assert.deepEqual(graded(score({ env: local.env, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'efficiency', 'efficient'], ['job-a', 'verbosity', 'concise'], ...others]);
   // The project config narrows the owner's selection and adds no scorer to it.
@@ -103,6 +103,17 @@ test('scorer selection: scoring.scorers of the local config narrows the run for 
   const sampled = clone('acme/app', { 'cedarloom.json': JSON.stringify({ scoring: { sample: 100 } }) });
   assert.deepEqual(graded(score({ env: refused.env, project: sampled, since: SINCE, judge: first, now, log: (l) => lines.push(l) })), others);
   assert.equal(lines.filter((l) => l.startsWith('acme/app: not graded')).length, 1);
+});
+
+test('tests-run scorer: a transcript that ran tests after its last edit passes, one that did not fails, with no judge call, and a second scoring adds no line', () => {
+  const m = machine({ features: { judge: true }, scoring: { sample: 100, scorers: ['tests-run'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-tested'])]);
+  const noJudge = () => { throw new Error('the judge was called'); };
+  const rows = score({ env: m.env, since: SINCE, judge: noJudge, now, log: () => {} });
+  assert.deepEqual(graded(rows), [['job-a', 'tests-run', 'failed'], ['job-b', 'tests-run', 'passed']]);
+  assert.deepEqual(rows.map((r) => [r.passed, r.judge, r.tokens]), [[false, null, { input: 0, output: 0, cacheWrite: 0 }], [true, null, { input: 0, output: 0, cacheWrite: 0 }]]);
+  assert.equal(rows[0].scoreId, '6fa38ad9930ec646');
+  assert.deepEqual(score({ env: m.env, since: SINCE, judge: noJudge, now, log: () => {} }), []);
+  assert.equal(readFileSync(m.scores, 'utf8').trim().split('\n').length, 2);
 });
 
 test('a scorer file is read by its format, and lint names what breaks it', () => {

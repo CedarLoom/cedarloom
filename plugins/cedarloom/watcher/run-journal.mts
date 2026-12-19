@@ -5,6 +5,7 @@
 import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { fingerprintOf } from '../core/fingerprint.mts';
 import { appendEvent, foldRunToIndexes, readJournal, readTaskGeneration, recordArtifact, reduceRun, type GateDecision, type StepOutcome, taskGeneration } from '../core/journal.mts';
 import { RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { resolveConfig } from '../core/config.mts';
@@ -144,7 +145,7 @@ export function runEnded(job: Job, event: Ended, strict: boolean, say: Say = log
       if (!has('gate-log')) gateLog(job, step, say);
       if (!has('merge-risk') && event.kind === 'build' && event.pr !== null) risk(job, event.pr, step, say);
       points(job, step, say, new Set(state.artifacts.filter((a) => a.kind === 'point').map((a) => a.name)));
-      appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), taskEvent: event });
+      appendEvent(job.job, { event: 'run.ended', outcome: event.outcome ?? 'done', ...(event.reason ? { reason: event.reason.text } : {}), ...fingerprintOf(job.repo), taskEvent: event });
     }
     if (!replaces) { foldRunToIndexes(job.job); return true; }
   } catch (e) {
