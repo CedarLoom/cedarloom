@@ -119,6 +119,7 @@ const FILTER_LABELS: Record<string, keyof MessagePlaceholders> = {
   assignees: 'ui.triggers.field.assignees',
   reviewers: 'ui.triggers.field.reviewers',
   states: 'ui.triggers.field.states',
+  statuses: 'ui.triggers.field.statuses',
   workflows: 'ui.triggers.field.workflows',
   conclusions: 'ui.triggers.field.conclusions',
   query: 'ui.triggers.field.query',

@@ -14,18 +14,20 @@ export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIR
 
 // The trigger events each issue provider reports, which its triggerEvents reads.
 const GITHUB_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.assigned', 'issue.commented', 'issue.closed', 'issue.reopened', 'issue.matched'];
-const ISSUE_EVENTS: readonly TriggerEvent[] = ['issue.labeled'];
+// The trackers with a workflow give status and assignee changes; Jira and Linear take a query in their own language.
+const FORGE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.commented', 'issue.closed', 'issue.reopened'];
+const BOARD_EVENTS: readonly TriggerEvent[] = [...FORGE_EVENTS, 'issue.assigned', 'issue.status-changed'];
 
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables of its
 // CLI and the trigger events it reports.
 export const ISSUE_PROVIDERS: Record<string, HostedProvider> = {
   github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_EVENTS },
-  linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: ISSUE_EVENTS },
-  jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: ISSUE_EVENTS },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: ISSUE_EVENTS },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: ISSUE_EVENTS },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: ISSUE_EVENTS },
-  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: ISSUE_EVENTS },
+  linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'] },
+  jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'] },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: FORGE_EVENTS },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS },
 };
 
 // A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the
@@ -38,6 +40,9 @@ export const UNKNOWN_EDITOR: Editor = { author: null, association: 'NONE' };
 // A post of an issue tracker: editors are the accounts that edited its text, as far as the provider can name them (empty: unedited).
 export type IssuePost = Post & { editors: Editor[] };
 
+// An issue or pull request as updatedSince gives it.
+export type UpdatedIssue = { number: number; url: string; title: string; user: { login: string | null }; labels: string[]; createdAt: string; pullRequest: boolean };
+
 // An issue as a list gives it; closedAt null while open.
 export type ListedIssue = { number: number; title: string; state: string; body: string; url: string; labels: { name: string }[]; createdAt: string; updatedAt: string; closedAt: string | null };
 
@@ -48,8 +53,9 @@ export type Issue = { state: string; stateReason: string | null; title: string; 
 export type Item = IssuePost & { number: number; title: string; state: string; labels: { name: string }[]; repo: string; pullRequest: boolean };
 
 // An event of an issue or pull request: event names it (labeled, unlabeled, closed, ...); label: the label of a labeled or unlabeled
-// event, else null; actor: a login, null for none or a deleted account.
-export type IssueEvent = { event: string; label: string | null; actor: string | null; at: string };
+// event, else null; actor: a login, null for none or a deleted account; to: where a tracker with a workflow gives them, the status a
+// moved event moves to, or the assignee an assigned event names.
+export type IssueEvent = { event: string; label: string | null; actor: string | null; at: string; to?: string };
 
 // An issue that blocks another, in its repository.
 export type Blocker = { repo: string; number: number; state: string };
@@ -93,8 +99,9 @@ export type IssueProvider = {
   // The issues of repo by number that exist (deleted, transferred or non-issue numbers left out), and repo's canonical name as the
   // provider writes it, each with the pull requests that close it and their commits and files.
   solved(repo: string, numbers: number[]): { repo: string; issues: Map<number, SolvedIssue> };
-  // The issues and pull requests of repo updated after since (an ISO time), at most limit of them: each one's title, author and label names.
-  updatedSince(repo: string, since: string, limit: number): { title: string; user: { login: string | null }; labels: string[] }[];
+  // The issues and pull requests of repo updated after since (an ISO time), newest update first, at most limit of them: each one's
+  // number, page, title, author, label names, creation time and whether it is a pull request.
+  updatedSince(repo: string, since: string, limit: number): UpdatedIssue[];
   // One issue, and one issue or pull request with its body as a post.
   view(repo: string, n: number): Issue;
   // editors: whether to read who edited the body, a call of its own on GitHub; without it a GitHub item lists UNKNOWN_EDITOR, the other

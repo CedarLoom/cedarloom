@@ -83,7 +83,7 @@ test('gitea reads: list, updatedSince, view, read, closing, issue, labelled, las
       closedAt: null,
     });
     assert.deepEqual(p.updatedSince('octocat/Hello-World', '2026-06-05T00:00:00Z', 10), [
-      { title: 'Fix memory leak in background worker', user: { login: 'octocat' }, labels: ['kind/bug', 'cl:ready'] },
+      { number: 42, url: 'https://code.example.org/octocat/Hello-World/issues/42', createdAt: '2026-06-05T08:30:15Z', pullRequest: false, title: 'Fix memory leak in background worker', user: { login: 'octocat' }, labels: ['kind/bug', 'cl:ready'] },
     ]);
     assert.deepEqual(p.view('octocat/Hello-World', 42), {
       state: 'OPEN',

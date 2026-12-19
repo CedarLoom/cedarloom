@@ -8,6 +8,9 @@
       "issues": {
         "nodes": [
           {
+            "number": 42,
+            "url": "https://linear.app/acme/issue/ENG-42",
+            "createdAt": "2026-12-10T08:00:00.000Z",
             "title": "Fix OAuth token expiration bug",
             "creator": { "displayName": "jdoe", "name": "Jane Doe", "email": "jane@acme.example" },
             "labels": { "nodes": [{ "name": "cl:ready" }] }

@@ -6,6 +6,7 @@ import { AGENT_LINE } from '../../watcher/thread.mjs';
 import { httpRunner, isNotFound, json, nextLink, text as httpText } from '../issues/http.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from './contract.mts';
 import { mayBeNamed } from './contract.mts';
+import { repositoryEvents } from './events.mts';
 
 type Flavor = 'gitea' | 'forgejo';
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;
@@ -433,7 +434,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     return p === 'owner' ? 'admin' : ['admin', 'write', 'read'].includes(p) ? p : 'none';
   };
 
-  return {
+  const provider: RepositoryProvider = {
     ...links,
     login: () => get<GtUser>('/user').data?.login ?? '',
     viewerPermission: (repo) => permOf(getRepo(repo).permissions) ?? '',
@@ -523,7 +524,15 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     },
     rawFile: (repo, name) => getRaw(`/repos/${repoPath(repo)}/raw/${safePath(name, 'file path')}`),
 
-    triggerEvents: (_repo, event) => { throw new Error(`${event}: the Gitea and Forgejo repository provider reads no trigger event yet`); },
+    triggerEvents: (...ask) => repositoryEvents(() => provider, {
+      pulls: (repo) => all<GtPr>(`/repos/${repoPath(repo)}/pulls?state=all&sort=recentupdate`, 100).map((pr) => ({
+        number: pr.number, title: pr.title, url: pr.html_url, base: pr.base?.ref ?? '', author: pr.user?.login ?? null, labels: (pr.labels ?? []).map((l) => l.name),
+        created: pr.created_at, closed: pr.closed_at ?? null, merged: pr.merged ? pr.merged_at ?? pr.closed_at ?? null : null,
+      })),
+      releases: (repo) => all<{ id: number; tag_name: string; name?: string | null; html_url: string; draft?: boolean; published_at?: string | null }>(`/repos/${repoPath(repo)}/releases?draft=false`, 100).map((r) => ({
+        id: r.id, title: r.name || r.tag_name, url: r.html_url, at: r.draft ? null : r.published_at ?? null,
+      })),
+    }, flavor === 'forgejo' ? 'Forgejo' : 'Gitea')(...ask),
     pullRequests: (repo, { state, head, author, limit = 30 }) => {
       let targetAuthor = author;
       if (targetAuthor === '@me') {
@@ -815,6 +824,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       return [head, pr.state, Boolean(pr.draft), pr.mergeable ?? null, pr.updated_at, head ? commitChecks(repo, head).map((c) => `${c.name}:${c.state}:${c.conclusion ?? ''}`) : []];
     }))),
   };
+  return provider;
 };
 
 export const forgejoRepository = (run: Run = httpRunner()): RepositoryProvider => giteaRepository(run, 'forgejo');

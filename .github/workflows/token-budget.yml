@@ -1,7 +1,7 @@
 name: Token budget
 
 # Writes the estimated token change of the files agents load into the pull request description and the job summary.
-# Never fails on a budget overrun: `checks-core` in checks.yml binds the budget in .github/token-budget.json. Not a required
+# Never fails on a budget overrun: `checks-core` in ci.yml binds the budget in .github/token-budget.json. Not a required
 # check: a required check that the paths filter skips would stay pending. The token-budget job runs code from the pull
 # request with a read-only token; the report job, whose token can edit pull requests, runs the block script of the
 # default branch.

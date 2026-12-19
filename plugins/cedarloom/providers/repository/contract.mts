@@ -32,17 +32,21 @@ const GITHUB_EVENTS: readonly TriggerEvent[] = [
   'pr.opened', 'pr.ready', 'pr.review-requested', 'pr.reviewed', 'pr.checks-failed', 'pr.checks-passed', 'pr.conflicted', 'pr.merged', 'pr.closed',
   'release.published', 'workflow.completed', 'branch.pushed',
 ];
-// shortcut: GitLab, Gitea, Forgejo and Azure DevOps name pr.merged without a reader, which they refuse; read it there with their other events.
-const REPOSITORY_EVENTS: readonly TriggerEvent[] = ['pr.merged'];
+// Without pr.ready, pr.review-requested, pr.reviewed and the check events, which take a read per pull request there; pr.conflicted
+// where the open pull request list says it (Gitea's mergeable is false for a draft or a pending check too).
+const PULL_EVENTS: readonly TriggerEvent[] = ['pr.opened', 'pr.merged', 'pr.closed', 'branch.pushed'];
+const GITLAB_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted', 'release.published', 'workflow.completed'];
+const GITEA_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'release.published'];
+const AZURE_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted', 'workflow.completed'];
 
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
 // of its CLI and the trigger events it reports.
 export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = {
   github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_EVENTS },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: REPOSITORY_EVENTS },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: REPOSITORY_EVENTS },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: REPOSITORY_EVENTS },
-  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: REPOSITORY_EVENTS },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: GITEA_EVENTS },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: GITEA_EVENTS },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS },
 };
 
 // A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind

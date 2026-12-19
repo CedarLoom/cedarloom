@@ -4,9 +4,9 @@
 
 // A filter field: key, its name in a trigger's filter; required, whether the event needs it; values, where its names come from
 // (labels: the repository's labels; branches: branch names; logins: account names; names: workflow names; query: one search in the
-// provider's own syntax, so the list holds one entry); options, the closed set of names it takes, where there is one. A list holds 1
+// provider's own language, so the list holds one entry); options, the closed set of names it takes, where there is one. A list holds 1
 // to 50 different names.
-export type FilterKey = 'labels' | 'branches' | 'authors' | 'assignees' | 'reviewers' | 'states' | 'workflows' | 'conclusions' | 'query';
+export type FilterKey = 'labels' | 'branches' | 'authors' | 'assignees' | 'reviewers' | 'states' | 'statuses' | 'workflows' | 'conclusions' | 'query';
 export type FilterField = { key: FilterKey; required: boolean; values: 'labels' | 'branches' | 'logins' | 'names' | 'query'; options?: readonly string[] };
 // capability: the provider capability that reports the event; clock, the watcher's own clock (schedule, which takes `at`). state: the
 // event matches what holds now (an issue carrying a label), also before the trigger was switched on; else what happens after it.
@@ -60,9 +60,14 @@ export const TRIGGER_EVENTS = {
     description: 'An issue is reopened, carrying one of the labels where they are set.',
     filter: [LABELS],
   },
+  'issue.status-changed': {
+    category: 'issues', capability: 'issues', state: false,
+    description: 'An issue moves to another status of the tracker\'s workflow, to one of the statuses where they are set.',
+    filter: [{ key: 'statuses', required: false, values: 'names' }, LABELS],
+  },
   'issue.matched': {
     category: 'issues', capability: 'issues', state: true,
-    description: 'An open issue matches the query, in the issue provider\'s search syntax: when it comes to match, or already when the trigger is switched on.',
+    description: 'An open issue matches the query, in the issue provider\'s language (GitHub\'s search syntax, Jira\'s JQL, a Linear IssueFilter as JSON): when it comes to match, or already when the trigger is switched on.',
     filter: [{ key: 'query', required: true, values: 'query' }],
   },
   'pr.opened': {
@@ -149,3 +154,9 @@ export type EventMatch = { key: string; at: string; subject: EventSubject };
 // A provider's event reader: the events of repo that match filter, for a state event what holds now, else what happened after since
 // (an ISO time). It throws on an event the provider does not report.
 export type EventReader = (repo: string, event: TriggerEvent, filter: EventFilter, since: string) => EventMatch[];
+
+// Whether at (an ISO time) comes after since.
+export const after = (at: string, since: string) => Date.parse(at) > Date.parse(since);
+// Whether a filter list, where set, holds one of names, case aside, as the providers compare label, login and status names.
+export const anyOf = (list: readonly string[] | undefined, names: readonly (string | null)[]) =>
+  list === undefined || names.some((n) => n !== null && list.some((l) => l.toLowerCase() === n.toLowerCase()));

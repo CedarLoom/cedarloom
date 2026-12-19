@@ -1,0 +1,26 @@
+# The German UI catalogs, the release-please changelog and recorded third-party API fixtures are not English prose.
+[files]
+extend-exclude = [
+  "CHANGELOG.md",
+  "app/packages/*/src/messages/de.*",
+  "plugins/cedarloom/test/fixtures/**",
+]
+
+# Names and strings of the code, not prose: regex fragments (ba, nd), Linear's `nin` filter, GitLab's `noteable`, the
+# `pn` field of lsof, `caf` and `mis` as test values, and the typos the spelling tests feed on purpose.
+[default.extend-words]
+ba = "ba"
+caf = "caf"
+mis = "mis"
+nd = "nd"
+nin = "nin"
+noteable = "noteable"
+pn = "pn"
+Sumary = "Sumary"
+teh = "teh"
+tpyo = "tpyo"
+# Node's HTTP parser error-code prefix, the accessibility engine of the end-to-end tests, and a hex color of the design
+# mock-up. app/_typos.toml holds the same for runs from app/.
+HPE = "HPE"
+Axe = "Axe"
+BA = "BA"

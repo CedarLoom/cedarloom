@@ -2877,6 +2877,10 @@ msgid "ui.triggers.field.states"
 msgstr "Review states"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.field.statuses"
+msgstr "Statuses"
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.workflows"
 msgstr "Workflows"
 
@@ -2890,7 +2894,7 @@ msgstr "Query"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.query-hint"
-msgstr "A search in the issue tracker's own syntax, as is:open label:bug."
+msgstr "A query in the issue tracker's own language: GitHub's search syntax (is:open label:bug), Jira's JQL, or a Linear IssueFilter in JSON."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.title"

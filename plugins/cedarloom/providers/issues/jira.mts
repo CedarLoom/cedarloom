@@ -1,8 +1,8 @@
 // The Jira issue provider (contract.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
 import type { Run } from '../repository/contract.mts';
-import { labelledOnly } from './labelled-events.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
+import { issueMatch, trackerEvents } from './tracker-events.mts';
 import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from './http.mts';
 
@@ -17,7 +17,7 @@ type JiraLink = {
   inwardIssue?: { id: string; key: string; fields?: { status?: JiraStatus } };
   outwardIssue?: { id: string; key: string; fields?: { status?: JiraStatus } };
 };
-type JiraHistoryItem = { field: string; fromString?: string | null; toString?: string | null };
+type JiraHistoryItem = { field: string; fromString?: string | null; toString?: string | null; to?: string | null };
 type JiraHistory = { created: string; author?: JiraUser; items: JiraHistoryItem[] };
 type JiraIssue = {
   id: string;
@@ -250,8 +250,12 @@ function changelogEvents(histories: JiraHistory[]): IssueEvent[] {
       } else if (item.field === 'status') {
         const fromDone = DONE_STATUS_RE.test(item.fromString ?? '');
         const toDone = DONE_STATUS_RE.test(item.toString ?? '');
+        if (item.toString) events.push({ event: 'moved', label: null, actor, at: h.created, to: item.toString });
         if (!fromDone && toDone) events.push({ event: 'closed', label: null, actor, at: h.created });
         else if (fromDone && !toDone) events.push({ event: 'reopened', label: null, actor, at: h.created });
+      } else if (item.field === 'assignee' && (item.to || item.toString)) {
+        // The assignee by account id, which history items give, else by display name.
+        events.push({ event: 'assigned', label: null, actor, at: h.created, to: item.to || item.toString || '' });
       }
     }
   }
@@ -503,9 +507,14 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
       // Jira interprets zoneless JQL dates in the user's configured timezone (UTC-12 to UTC+14): widen the JQL bound by 14h and filter by exact instant below.
       const wideSince = Number.isNaN(sinceMs) ? since : new Date(sinceMs - 14 * 3600_000).toISOString();
       const jql = `project = "${escapeJql(repo)}" AND updated >= "${escapeJql(jqlDate(wideSince))}" ORDER BY updated DESC`;
-      return searchIssues(jql, ['summary', 'reporter', 'creator', 'labels', 'updated'], limit)
+      const { base } = config();
+      return searchIssues(jql, ['summary', 'reporter', 'creator', 'labels', 'created', 'updated'], limit)
         .filter((i) => Number.isNaN(sinceMs) || !i.fields.updated || Date.parse(i.fields.updated) >= sinceMs)
         .map((i) => ({
+          number: parseKey(i.key)?.number ?? Number(i.id),
+          url: `${base}/browse/${i.key}`,
+          createdAt: i.fields.created ?? '',
+          pullRequest: false,
           title: i.fields.summary ?? '',
           user: { login: userLogin(i.fields.reporter ?? i.fields.creator) },
           labels: i.fields.labels ?? [],
@@ -730,7 +739,17 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on Jira: cedarloom answer reads questions on GitHub'); },
-    triggerEvents: (...ask) => labelledOnly(issues.list, 'Jira')(...ask),
+    // issue.matched by the trigger's JQL, within the project's open issues.
+    triggerEvents: (...ask) => trackerEvents(() => issues, 'Jira', (repo, query) => {
+      if (/\border\s+by\b/i.test(query)) throw new Error(`issue.matched: leave ORDER BY out of the JQL: ${query}`);
+      const { base } = config();
+      // A query that closes the parenthesis can reach past the project: keep the project's issues alone.
+      return searchIssues(`project = "${escapeJql(repo)}" AND statusCategory != Done AND (${query}) ORDER BY updated DESC`, ['summary', 'updated'], 100)
+        .filter((i) => i.key.toUpperCase().startsWith(`${repo.toUpperCase()}-`)).map((i) => {
+        const n = parseKey(i.key)?.number ?? Number(i.id);
+        return issueMatch(`issue:${n}`, i.fields.updated ?? '', n, i.fields.summary ?? '', `${base}/browse/${i.key}`);
+      });
+    })(...ask),
     commentPullRequest: () => {
       throw new Error('Jira has no pull requests to comment on');
     },

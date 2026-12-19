@@ -1,6 +1,6 @@
 version = 1
 
-# Copyright and license of every file, checked by `reuse lint` in checks.yml. When several annotations match a file,
+# Copyright and license of every file, checked by `reuse lint` in ci.yml. When several annotations match a file,
 # the last one wins; `precedence = "override"` also ignores notices inside the file.
 
 [[annotations]]
