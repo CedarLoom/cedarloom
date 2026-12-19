@@ -401,6 +401,8 @@ const overview = {
           blocks: 2,
           blocking: ['#900', '#901'],
           labels: null,
+          assignees: [],
+          hold: null,
           risk: null,
           goal: null,
           done: null,
@@ -414,6 +416,8 @@ const overview = {
           blocks: 0,
           blocking: [],
           labels: ['cl:ready-for-agent', 'area:files'],
+          assignees: ['ada'],
+          hold: false,
           risk: 'routine',
           goal: 'Each exported file is named after its content.',
           done: ['The export names each file after its title.', 'A name clash adds a number.'],
@@ -2234,6 +2238,8 @@ test('a queued task shows its board card: title, state, blockers, place in the s
     'https://github.com/acme/app/issues/12',
   );
   await expect(panel.getByRole('link', { name: 'Start now' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Hold the start of acme/app#15' })).toBeVisible();
+  await expect(panel).toContainText('Assigned to ada');
   await expect(panel).toContainText('area:files');
   await expect(panel).toContainText('Routine');
   await expect(panel).toContainText('Goal: Each exported file is named after its content.');
@@ -2332,6 +2338,8 @@ const blocked = Array.from({ length: 11 }, (_, index) => ({
   blocks: 0,
   blocking: [],
   labels: null,
+  assignees: null,
+  hold: null,
   risk: null,
   goal: null,
   done: null,

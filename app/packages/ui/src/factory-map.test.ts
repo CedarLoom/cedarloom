@@ -107,6 +107,8 @@ const overview: Schemas['WatcherOverview'] = {
           blocks: 0,
           blocking: [],
           labels: null,
+          assignees: ['ada'],
+          hold: false,
           risk: null,
           goal: null,
           done: null,
