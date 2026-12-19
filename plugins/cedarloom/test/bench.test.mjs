@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofRisk, ofSplit, report, reportByRisk, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -401,7 +401,7 @@ test('bench: held-out split: a title\'s split is stable, about one in three is h
   const held = titles.filter((t) => splitOf(t) === 'heldout');
   assert.ok(held.length > 160 && held.length < 240, `${held.length} of 600 held out`);
   assert.deepEqual(['acme/widget#3', 'acme/widget#4', 'Acme/Widget#4', 'acme/widget#5'].map(splitOf), ['dev', 'heldout', 'heldout', 'dev']);
-  assert.deepEqual(added().tasks[0].tags, ['kind:feat', 'size:S', 'split:dev']);
+  assert.deepEqual(added().tasks[0].tags, ['kind:feat', 'size:S', 'risk:routine', 'split:dev']);
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: ['dev', 'heldout', null].map((split, i) => ({ title: `t${i}`, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags: split ? [`split:${split}`] : [] })) }, 'suite.json');
   assert.deepEqual(['dev', 'heldout', 'all'].map((split) => ofSplit(suite, split).tasks.map((t) => t.title)), [['t0', 't2'], ['t1'], ['t0', 't1', 't2']]);
   assert.equal(matrix(ofSplit(suite, 'heldout'), 'heldout', []).split('\n')[0], 'TASK (heldout)  claude/opus/high/full');
@@ -469,8 +469,8 @@ test('bench: report valid findings per run and tokens per solved task beside sol
   writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), runs.map((r) => JSON.stringify({ repo: 'acme/widget', started: r.at, planned: 5, plugin: { version: null }, claudeCode: null, run: 1, capped: false, timedOut: false, checks: [], account: null, wallMs: 1000, ...r })).join('\n'));
   const out = spawnSync(process.execPath, [BENCH, 'report'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
-  const rows = out.stdout.split('\n').filter((l) => l.startsWith('claude/') && !l.includes(' on ')).map((l) => l.split(/ {2,}/));
-  assert.deepEqual(rows.map((r) => [r[0], r[2], r.at(-2), r.at(-1)]), [['claude/opus/high/full', '2/3', '450t', '0.50'], ['claude/opus/high/no-recheck', '1/2', '400t', '3.00']]);
+  const rows = out.stdout.split('\n').filter((l) => l.startsWith('routine  claude/') && !l.includes(' on ')).map((l) => l.split(/ {2,}/));
+  assert.deepEqual(rows.map((r) => [r[1], r[3], r.at(-2), r.at(-1)]), [['claude/opus/high/full', '2/3', '450t', '0.50'], ['claude/opus/high/no-recheck', '1/2', '400t', '3.00']]);
 });
 
 test('bench: findings left: the reviewer\'s findings on the diff that the judge confirms, 0 with none found, null without a list', () => {
@@ -546,7 +546,7 @@ test('bench: report calls the same difference on every task separable only from 
 });
 
 // An issue of acme/widget with one check, closed by a pull request merged at base and merge.
-const widget = (title, size) => ({ title, body: `**Done when:**\n- It works. Check: \`test -f done\`\n\n**Size:** ${size}`, closedByPullRequestsReferences: { nodes: [{ title, merged: true, mergedAt: '2026-11-01T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } });
+const widget = (title, size, risk = '') => ({ title, body: `**Done when:**\n- It works. Check: \`test -f done\`\n\n**Size:** ${size}${risk}`, closedByPullRequestsReferences: { nodes: [{ title, merged: true, mergedAt: '2026-11-01T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } });
 // The task log's events of acme/widget#issue: its build workers from 2026-11-<day> 00:00, one per try, and its merge hours later.
 function merged(issue, day, hours, tries = 1) {
   const start = `2026-11-${day}T00:00:00.000Z`, end = new Date(Date.parse(start) + hours * 3_600_000).toISOString(), half = `2026-11-${day}T00:30:00.000Z`;
@@ -664,6 +664,23 @@ test('bench: add dry run prints the task it would add with its reason as JSON, a
   const out = bench('add', 'acme/widget#2', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
   const { file, task, reason } = JSON.parse(out.stdout);
-  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'split:dev'], ['test -f done'], ['a'.repeat(40)], 'several tries, score 100, merged 2026-11-02']);
+  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'risk:routine', 'split:dev'], ['test -f done'], ['a'.repeat(40)], 'several tries, score 100, merged 2026-11-02']);
   assert.equal(existsSync(suites), false);
+});
+
+test('bench risk tag: add tags a task with the class of its issue\'s Risk line', () => {
+  const { bench } = widgetHome({ issues: { 7: widget('feat: widget seven', 'M', '\n\n**Risk:** critical (stores credentials)') }, events: [] });
+  const out = bench('add', 'acme/widget#7', '--dry-run', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).task.tags, ['kind:feat', 'size:M', 'risk:critical', 'split:heldout']);
+});
+
+test('bench per risk class: run keeps one class\'s tasks and report gives each class its own rows', () => {
+  const task = (title, tags) => ({ title, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags });
+  const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: [task('a', ['risk:elevated']), task('b', []), task('c', ['risk:critical']), task('d', ['risk:elevated'])] }, 'suite.json');
+  assert.deepEqual(ofRisk(suite, 'elevated').tasks.map((t) => t.title), ['a', 'd']);
+  assert.deepEqual(ofRisk(suite, 'routine').tasks.map((t) => t.title), ['b']);
+  const run = (task, risk, solved) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration: CLAUDE, solved, error: null, tokens: NO_TOKENS, ...(risk ? { risk } : {}) });
+  const classes = reportByRisk([run('b', undefined, true), run('a', 'elevated', true), run('d', 'elevated', false), run('c', 'critical', false)]);
+  assert.deepEqual(classes.map((c) => [c.risk, c.rates.map((r) => [r.tasks, r.rate])]), [['routine', [[1, 1]]], ['elevated', [[2, 0.5]]], ['critical', [[1, 0]]]]);
 });
