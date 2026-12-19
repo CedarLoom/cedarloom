@@ -43,7 +43,15 @@ const openGates = (runs: readonly Run[]): OpenGate[] => {
       ? []
       : Object.values(gates)
           .filter(({ kind }) => kind === 'owner')
-          .map(({ status: state, headSha, openedAt }) => ({ repo, pr, risk, template, head: headSha, openedAt, open: state === 'open' })),
+          .map(({ status: state, headSha, openedAt }) => ({
+            repo,
+            pr,
+            risk,
+            template,
+            head: headSha,
+            openedAt,
+            open: state === 'open',
+          })),
   );
   const taskOf = ({ repo, pr }: OpenGate): string => `${repo.toLowerCase()}#${String(pr)}`;
   const newest = new Map<string, OpenGate & { open: boolean }>();
@@ -54,7 +62,11 @@ const openGates = (runs: readonly Run[]): OpenGate[] => {
   const shown = new Map<string, OpenGate>();
   for (const { open, ...gate } of all) {
     const seen = shown.get(taskOf(gate));
-    if (open && gate.head === newest.get(taskOf(gate))?.head && (seen === undefined || at(gate.openedAt) > at(seen.openedAt)))
+    if (
+      open &&
+      gate.head === newest.get(taskOf(gate))?.head &&
+      (seen === undefined || at(gate.openedAt) > at(seen.openedAt))
+    )
       shown.set(taskOf(gate), gate);
   }
   return [...shown.values()].toSorted((a, b) => at(a.openedAt) - at(b.openedAt));
