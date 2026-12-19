@@ -24,18 +24,18 @@ const MAX_LINE = 16 << 20;
 class BadInput extends Error {}
 
 // A terminal escape, as the terminal reads it (ESC, or the C1 CSI) or as a JSON string holds it (\u001b, \x1b): CSI, OSC up to BEL or ST,
-// and any other two-character escape. Taken out before redaction, so none splits a token.
-const ESC = String.raw`(?:\x1b|\u009b|\\u001b|\\x1b)`;
+// and any other ESC alone, which leaves the character after it, as a token may start there.
+const ESC = String.raw`(?:\x1b|\\u001b|\\x1b)`;
 const ANSI = new RegExp(
   [
-    String.raw`${ESC}\[[0-?]*[ -/]*[@-~]`,
+    String.raw`(?:${ESC}\[|\u009b)[0-?]*[ -/]*[@-~]`,
     String.raw`${ESC}\].*?(?:\x07|\\u0007|${ESC}(?:\\|\\\\)|$)`,
-    String.raw`${ESC}[@-Z\\-_]`,
-    String.raw`\x1b`,
+    ESC,
   ].join('|'),
-  'gim',
+  'gm',
 );
-export const plain = (text: string): string => redact(text.replace(ANSI, ''));
+// Stripped first, as an escape inside a token splits it.
+const plain = (text: string): string => redact(text.replace(ANSI, ''));
 
 // The lines of the file from byte offset from: whole lines only, at most CHUNK bytes unless one line is longer, and the offset after them.
 // Throws BadInput for an offset past the end or inside a line.
@@ -77,7 +77,7 @@ function runCli(argv: string[], out: (text: string) => void): number {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '--json') json = true;
-    else if (a === '--step' && step === undefined && argv[i + 1] !== undefined) step = argv[++i];
+    else if (a === '--step' && step === undefined && argv[i + 1] !== undefined && !argv[i + 1]!.startsWith('-')) step = argv[++i];
     else if (a === '--from' && argv[i + 1]?.match(/^\d{1,15}$/)) from = Number(argv[++i]);
     else if (!a.startsWith('-') && runId === undefined) runId = a;
     else throw new BadInput(USAGE);
