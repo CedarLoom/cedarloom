@@ -135,7 +135,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 |---|---|---|
 | User config | `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, with an `owners["<login>"]` section per owner and a `repos["<owner/repo>"]` section per repository | you, `setup` and `cedarloom config` |
 | Project config | `cedarloom.json` in the repository root, in git; it can only tighten the user config ([Features](plugins/index.md#features), [Config](watcher/config.md#keys)) | the repository's maintainers |
-| Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `outside-closed.json`, `attention.json`, `order.json`, `limits.json`, `leftover.json`, `tasks.jsonl`, `choices.jsonl`, `watcher.json` and `watcher.log` | the watcher |
+| Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `outside-closed.json`, `attention.json`, `overrides.json`, `order.json`, `limits.json`, `leftover.json`, `tasks.jsonl`, `choices.jsonl`, `watcher.json` and `watcher.log` | the watcher |
 | Watcher clones | `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` | the watcher |
 | Provider jobs | one folder per job, for the plain provider `$XDG_STATE_HOME/cedarloom/session/plain/<job>/`: `job.json`, the brief and the agent's output | the provider |
 | Worker files | `.cedarloom/brief.md` and `.cedarloom/result.json` in the worker's worktree, excluded from git ([Result file](providers/session.md#result-file)) | the provider and the worker |
