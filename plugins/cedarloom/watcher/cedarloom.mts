@@ -468,7 +468,7 @@ function endUnlisted(jobs: Job[], dropped: Set<string>) {
     try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); }
     job.stopped = true;
     job.handled = true;
-    ended(job, 'stopped', { status: 'stopped', reason: 'stopped by the watcher: its repository is not listed by its owner any more' });
+    ended(job, 'stopped', { status: 'stopped', result: null, reason: 'stopped by the watcher: its repository is not listed by its owner any more' });
     endWaits(job, Date.now());
     log(`${job.repo}: worker ${job.job} ended, its repository is not listed by its owner any more`);
   }
