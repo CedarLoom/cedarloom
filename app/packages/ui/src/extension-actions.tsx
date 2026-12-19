@@ -156,39 +156,6 @@ const RanToast = ({ action, sent, onClose }: { action: string; sent: Sent; onClo
     </Portal>
   );
 
-// A granted action's button: a click runs it at once, and its answer shows in a toast.
-const GrantedAction = ({
-  client,
-  id,
-  refresh,
-  action,
-  row,
-  label,
-  ariaLabel,
-  title,
-}: ActionProps & { label: string; ariaLabel?: string | undefined; title?: string | undefined }): ReactNode => {
-  const [shown, setShown] = useState(false);
-  const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
-  return (
-    <>
-      <Button
-        variant="default"
-        size="xs"
-        title={title}
-        aria-label={ariaLabel}
-        loading={sent === 'sending'}
-        onClick={() => {
-          setShown(true);
-          void run(undefined, 'granted');
-        }}
-      >
-        {label}
-      </Button>
-      {shown && <RanToast action={action.name} sent={sent} onClose={() => setShown(false)} />}
-    </>
-  );
-};
-
 /** The reads an action's answer refreshes: `['extensions', id, view]` for one view, `[]` for every read on screen. */
 type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key | undefined };
 
@@ -280,7 +247,9 @@ const useRun = ({
       () => client.POST('/api/extensions/{id}/actions/{action}', { params, body }),
       ({ output }) => output,
     );
-    if (how === 'remember') await queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
+    // A grant changes the list; a granted run refused, as after a revoke in a terminal, reads it again so the button asks.
+    if (how === 'remember' || (how === 'granted' && !answered))
+      await queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
     if (!answered) return;
     done();
     await queries.invalidateQueries({ queryKey: refresh });
@@ -288,30 +257,30 @@ const useRun = ({
   return { sent, run };
 };
 
+// A granted action's run on a click, which sends no confirmation, and its toast; `start` is undefined where the action is
+// not granted. It lives beside the confirmation, so the list reading the grant after a first Run unmounts neither.
+const useGranted = ({ client, id, refresh, action, row }: ActionProps) => {
+  const [shown, setShown] = useState(false);
+  const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
+  const start = (): void => {
+    setShown(true);
+    void run(undefined, 'granted');
+  };
+  return {
+    start: runsAtOnce(action) ? start : undefined,
+    sending: sent === 'sending',
+    toast: shown && <RanToast action={action.name} sent={sent} onClose={() => setShown(false)} />,
+  };
+};
+
 // An action's button, which asks first, and only the confirmation's Run sends the request, unless the action is granted; the
 // views of `refresh` read their data again after an answer. A row action's button names its row.
 export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
-  const named = { id, action: action.name, row: String(row) };
-  const ariaLabel = row === undefined ? undefined : text('ui.extension.row-action', named);
-  if (runsAtOnce(action))
-    return (
-      <Group gap="sm" wrap="nowrap">
-        <GrantedAction {...{ client, id, refresh, action, row }} label={action.name} ariaLabel={ariaLabel} />
-        {row === undefined && (
-          <Text size="sm" c="dimmed">
-            {action.description}
-          </Text>
-        )}
-      </Group>
-    );
-  return <AskedAction {...{ client, id, refresh, action, row }} />;
-};
-
-const AskedAction = ({ client, id, refresh, action, row }: ActionProps) => {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const named = { id, action: action.name, row: String(row) };
   const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => setAsking(false) });
+  const granted = useGranted({ client, id, refresh, action, row });
   const cancel = (): void => {
     setAsking(false);
     trigger.current?.focus();
@@ -324,7 +293,8 @@ const AskedAction = ({ client, id, refresh, action, row }: ActionProps) => {
           variant="default"
           size="xs"
           aria-label={row === undefined ? undefined : text('ui.extension.row-action', named)}
-          onClick={() => setAsking(true)}
+          loading={granted.sending}
+          onClick={granted.start ?? (() => setAsking(true))}
         >
           {action.name}
         </Button>
@@ -348,11 +318,15 @@ const AskedAction = ({ client, id, refresh, action, row }: ActionProps) => {
           <LongActionAsk {...{ client, id, refresh, action, row }} named={named} onCancel={cancel} />
         ))}
       <SentAnswer sent={sent} focus />
+      {granted.toast}
     </Stack>
   );
 };
 
-/** The actions an extension declares for a view or a slot, other than its row actions, each run only after the owner confirms it. */
+/**
+ * The actions an extension declares for a view or a slot, other than its row actions, each run only after the owner confirms
+ * it, or at once where it is granted.
+ */
 export const ExtensionActions = ({
   client,
   id,
@@ -467,14 +441,7 @@ const DialogBody = ({
  * dialog, so the toolbar or card keeps its height; it runs only after the owner confirms it, or at once where it is granted,
  * with its answer in a toast.
  */
-export const ExtensionDialogAction = (props: Omit<ActionProps, 'row'> & { label?: string }): ReactNode =>
-  runsAtOnce(props.action) ? (
-    <GrantedAction {...props} label={props.label ?? props.action.name} title={props.action.description} />
-  ) : (
-    <DialogAction {...props} />
-  );
-
-const DialogAction = ({
+export const ExtensionDialogAction = ({
   client,
   id,
   refresh,
@@ -487,11 +454,19 @@ const DialogAction = ({
   const close = (): void => {
     if (!busy) setOpen(false);
   };
+  const granted = useGranted({ client, id, refresh, action });
   return (
     <>
-      <Button variant="default" size="xs" title={action.description} onClick={() => setOpen(true)}>
+      <Button
+        variant="default"
+        size="xs"
+        title={action.description}
+        loading={granted.sending}
+        onClick={granted.start ?? (() => setOpen(true))}
+      >
         {label ?? action.name}
       </Button>
+      {granted.toast}
       <Modal
         opened={open}
         onClose={close}

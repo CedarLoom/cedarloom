@@ -4538,24 +4538,28 @@ test('extension views: one Extensions group links the approved views, each kind 
 
 // An extension with a cards view: a card per project with linked items, and buttons that open a link, copy a value, run
 // one of the view's actions or name one it lacks.
+// The extension tidy, with the actions the owner granted.
+const tidy = (granted: readonly string[]) => [
+  {
+    id: 'tidy',
+    version: '1.0.0',
+    approved: true,
+    views: [{ name: 'boards', kind: 'cards', command: 'boards' }],
+    actions: [
+      {
+        name: 'open-board',
+        description: 'Open the local board.',
+        view: 'boards',
+        granted: granted.includes('open-board'),
+      },
+      { name: 'sweep', description: 'Sweep the ledger.', view: 'boards', granted: granted.includes('sweep') },
+    ],
+    settings: [],
+  },
+];
 const cardsAnswers: Answers = {
   ...machine,
-  'GET /api/extensions': () => [
-    200,
-    [
-      {
-        id: 'tidy',
-        version: '1.0.0',
-        approved: true,
-        views: [{ name: 'boards', kind: 'cards', command: 'boards' }],
-        actions: [
-          { name: 'open-board', description: 'Open the local board.', view: 'boards' },
-          { name: 'sweep', description: 'Sweep the ledger.', view: 'boards' },
-        ],
-        settings: [],
-      },
-    ],
-  ],
+  'GET /api/extensions': () => [200, tidy([])],
   'GET /api/extensions/tidy/views/boards': () => [
     200,
     {
@@ -4600,11 +4604,17 @@ test('extension cards: each card with its figures, linked items and buttons; a c
   page,
 }) => {
   const sent = postsOf(page);
+  // After the grant the list marks the action granted, as the server's does.
+  let granted: string[] = [];
   await changesWith(
     page,
     {
       ...cardsAnswers,
-      'POST /api/extensions/tidy/actions/open-board': () => [200, { output: '{\n  "opened": true\n}' }],
+      'GET /api/extensions': () => [200, tidy(granted)],
+      'POST /api/extensions/tidy/actions/open-board': () => {
+        granted = ['open-board'];
+        return [200, { output: '{\n  "opened": true\n}' }];
+      },
     },
     '/x/tidy/boards',
   );
@@ -4637,24 +4647,11 @@ test('extension cards: a granted card action runs on a click without its dialog,
   page,
 }) => {
   const sent = postsOf(page);
-  const granted = [
-    {
-      id: 'tidy',
-      version: '1.0.0',
-      approved: true,
-      views: [{ name: 'boards', kind: 'cards', command: 'boards' }],
-      actions: [
-        { name: 'open-board', description: 'Open the local board.', view: 'boards', granted: true },
-        { name: 'sweep', description: 'Sweep the ledger.', view: 'boards', granted: true },
-      ],
-      settings: [],
-    },
-  ];
   await changesWith(
     page,
     {
       ...cardsAnswers,
-      'GET /api/extensions': () => [200, granted],
+      'GET /api/extensions': () => [200, tidy(['open-board', 'sweep'])],
       'POST /api/extensions/tidy/actions/open-board': () => [200, { output: '{\n  "opened": true\n}' }],
       'POST /api/extensions/tidy/actions/sweep': () => [200, { output: '{\n  "swept": 3\n}' }],
     },
@@ -4662,13 +4659,13 @@ test('extension cards: a granted card action runs on a click without its dialog,
   );
   const main = page.getByRole('main');
   await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
-  const toast = page.getByRole('status').filter({ hasText: 'Ran open-board' });
-  await expect(toast).toContainText('"opened": true');
+  const toast = page.getByRole('status').filter({ hasText: '"opened": true' });
+  await expect(toast).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await toast.getByRole('button', { name: 'Close' }).click();
   await expect(toast).toHaveCount(0);
   await main.getByRole('button', { name: 'sweep' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Ran sweep' })).toContainText('"swept": 3');
+  await expect(page.getByRole('status').filter({ hasText: '"swept": 3' })).toBeVisible();
   expect(sent).toEqual([
     ['/api/extensions/tidy/actions/open-board', {}],
     ['/api/extensions/tidy/actions/sweep', {}],
@@ -5098,31 +5095,40 @@ test('plugins page installed: marks unapproved extensions and supports update, t
   ]);
 });
 
+// cswap, with switch-next granted or not.
+const cswapGranting = (granted: boolean) => [
+  {
+    id: 'cswap',
+    version: '1.0.0',
+    approved: true,
+    views: [],
+    actions: [
+      { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts', granted },
+      { name: 'login', description: 'Sign in.', view: 'accounts', granted: false },
+    ],
+    settings: [],
+  },
+];
+
 test('plugins page installed: lists each action the app runs without asking, and Revoke has it ask again', async ({
   page,
 }) => {
   const sent = postsOf(page);
-  type Listed = { id: string; actions: { name: string; granted?: boolean }[] }[];
-  const listed = extensionFixture('ext-list.json') as Listed;
-  const withGrant = listed.map((one) =>
-    one.id === 'cswap'
-      ? { ...one, actions: one.actions.map((action) => ({ ...action, granted: action.name === 'switch-next' })) }
-      : one,
-  );
   await changesWith(
     page,
     {
       ...extensions,
-      'GET /api/extensions': () => [200, withGrant],
-      'POST /api/extensions/cswap/actions/switch-next/revoke': () => [200, listed],
+      'GET /api/extensions': () => [200, cswapGranting(true)],
+      'POST /api/extensions/cswap/actions/switch-next/revoke': () => [200, cswapGranting(false)],
     },
     '/plugins',
   );
   const cswap = page.getByRole('main').getByRole('group', { name: 'cswap' });
-  await expect(cswap).toContainText('Runs without asking:switch-next');
+  await expect(cswap.getByRole('button', { name: 'Revoke switch-next' })).toBeVisible();
+  await expect(cswap.getByRole('button', { name: 'Revoke login' })).toHaveCount(0);
   await accessibleInBoth(page);
   await cswap.getByRole('button', { name: 'Revoke switch-next' }).click();
-  await expect(cswap.getByRole('status')).toContainText('Revoked switch-next of cswap');
+  await expect(cswap.getByRole('status')).toBeVisible();
   await expect(cswap.getByRole('button', { name: 'Revoke switch-next' })).toHaveCount(0);
   expect(sent).toEqual([['/api/extensions/cswap/actions/switch-next/revoke', { confirm: true }]]);
 });

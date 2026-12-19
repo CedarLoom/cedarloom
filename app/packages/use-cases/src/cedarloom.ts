@@ -1379,8 +1379,8 @@ const rowAndInput = (row: ExtensionActionRun['row'], input: ExtensionActionRun['
 ];
 
 /**
- * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app, with the row key
- * and the input the confirmation carries as JSON arguments, and answers with the JSON it printed, as text. A long-running
+ * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app or granted, with
+ * the row key and the input the confirmation carries as JSON arguments, and answers with the JSON it printed, as text. A long-running
  * action is refused: it runs as a run (`extensionRunStart`).
  */
 export const extensionAction = async (

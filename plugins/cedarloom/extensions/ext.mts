@@ -630,6 +630,8 @@ function updateExtension(args: string[], rt: Runtime): void {
         return false;
       }
 
+      // Checked before anything changes, so a corrupt or symlinked grants.json leaves the extension as it was.
+      const grants = readMap(store, 'grants.json');
       const dest = join(store, id);
       const backup = join(store, `.old-${randomUUID()}`);
       let backedUp = false;
@@ -661,7 +663,6 @@ function updateExtension(args: string[], rt: Runtime): void {
       }
       if (backedUp) rmSync(backup, { recursive: true, force: true });
       // Grants hold for the commit they were given at; the new commit has none.
-      const grants = readMap(store, 'grants.json');
       if (Object.hasOwn(grants, id)) {
         delete grants[id];
         writeMap(store, 'grants.json', grants);

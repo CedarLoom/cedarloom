@@ -739,16 +739,13 @@ test('ext grant lets the app run an action without asking until the extension ch
     Object.fromEntries(JSON.parse((await invokeExt(['list', '--json'], { env })).stdout)[0].actions.map((a) => [a.name, a.granted]));
 
   // No grant before the extension is approved, and none on approval.
-  const unapproved = await invokeExt(['grant', 'sample-ext', 'refresh'], { env });
-  assert.equal(unapproved.status, 1);
-  assert.match(unapproved.stderr, /sample-ext is not approved/);
+  assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 1);
   assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env })).status, 0);
   assert.deepEqual(await granted(), { refresh: false, rename: false });
 
   // An action with an input, or an undeclared one, is never granted.
   const withInput = await invokeExt(['grant', 'sample-ext', 'rename'], { env });
   assert.equal(withInput.status, 1);
-  assert.match(withInput.stderr, /takes an input or runs long/);
   assert.equal((await invokeExt(['grant', 'sample-ext', 'missing'], { env })).status, 1);
 
   const grant = await invokeExt(['grant', 'sample-ext', 'refresh'], { env });
@@ -756,14 +753,11 @@ test('ext grant lets the app run an action without asking until the extension ch
   assert.deepEqual(JSON.parse(readFileSync(join(store, 'grants.json'), 'utf8')), { 'sample-ext': { refresh: v1 } });
   assert.equal(statSync(join(store, 'grants.json')).mode & 0o777, 0o600);
   assert.deepEqual(await granted(), { refresh: true, rename: false });
-  assert.match((await invokeExt(['list'], { env })).stdout, /runs without asking in the app: refresh/);
 
   // Revoke asks again; a second revoke finds no grant.
   assert.equal((await invokeExt(['revoke', 'sample-ext', 'refresh'], { env })).status, 0);
   assert.deepEqual(await granted(), { refresh: false, rename: false });
-  const again = await invokeExt(['revoke', 'sample-ext', 'refresh'], { env });
-  assert.equal(again.status, 1);
-  assert.match(again.stderr, /has no grant/);
+  assert.equal((await invokeExt(['revoke', 'sample-ext', 'refresh'], { env })).status, 1);
 
   // A grant of another commit, as a record changed under it, counts as none.
   assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 0);

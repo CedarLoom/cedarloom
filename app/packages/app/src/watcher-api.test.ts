@@ -2117,6 +2117,11 @@ describe('extension runs', () => {
       409,
       { code: 'extension.action-long', params: { id: 'cswap', action: 'login' } },
     ]);
+    // A run the page follows asks each time: none starts without the confirmation.
+    expect(await send('POST', '/api/extensions/cswap/actions/login/runs', {})).toEqual([
+      403,
+      { code: 'extension.action-unconfirmed', params: { id: 'cswap', action: 'login' } },
+    ]);
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next/runs', { confirm: true })).toEqual([
       409,
       { code: 'extension.action-short', params: { id: 'cswap', action: 'switch-next' } },
