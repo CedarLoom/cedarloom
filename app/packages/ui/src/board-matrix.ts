@@ -14,7 +14,14 @@ type ReadyIssue = Watched['ready'][number]['issues'][number];
 export const MATRIX_FILTERS = ['all', 'needs', 'stuck'] as const;
 export type MatrixFilter = (typeof MATRIX_FILTERS)[number];
 
-/** One task in a Board matrix cell, enriched with blocker, unblock and token-cap details for the side panel. */
+/** A run of the watcher's journal: its flow and the step an agent works on, null between steps. */
+type OpenRun = Pick<Journal['runs'][number], 'step' | 'risk'> & { template: string | null };
+
+/**
+ * One task in a Board matrix cell, enriched for the side panel and the task's page: token cap, blockers and the open
+ * issues it blocks (a count, and linked where read), rank, size, labels, risk class, Goal line and Done when items, its
+ * place among the held starts (1 first), its pull request's checks, merge state and review, and its open run.
+ */
 export interface MatrixTask extends FactoryTask {
   tokens: Usage | null;
   capTask: string | null;
@@ -22,6 +29,16 @@ export interface MatrixTask extends FactoryTask {
   capped: boolean;
   blockers: { ref: string; url: string }[];
   unblocks: number | null;
+  blocking: { ref: string; url: string }[];
+  priority: string | null;
+  size: string | null;
+  labels: string[];
+  risk: ReadyIssue['risk'];
+  goal: string | null;
+  done: string[];
+  position: number | null;
+  pull: Pick<PullMeta, 'checks' | 'mergeState' | 'review'> | null;
+  run: OpenRun | null;
 }
 
 /** One repository row in the Board matrix, with its tasks partitioned across the five states. */
@@ -79,6 +96,9 @@ interface JobMeta {
 interface PullMeta {
   capped: boolean;
   capTask: string | null;
+  checks: string;
+  mergeState: string;
+  review: string | null;
 }
 
 const indexJobs = (overview: Watched): Map<string, JobMeta> => {
@@ -100,7 +120,13 @@ const indexPulls = (overview: Watched): Map<string, PullMeta> =>
   new Map(
     overview.pullRequests.map((pull) => [
       refKey(pull.repo, pull.number),
-      { capped: pull.capped, capTask: pull.capped ? itemOf(pull) : null },
+      {
+        capped: pull.capped,
+        capTask: pull.capped ? itemOf(pull) : null,
+        checks: pull.checks,
+        mergeState: pull.mergeState,
+        review: pull.review,
+      },
     ]),
   );
 
@@ -168,27 +194,74 @@ const capDetails = (
   return pull === undefined ? base : { ...base, capped: pull.capped, capTask: pull.capTask ?? base.capTask };
 };
 
+// A task the ready read does not hold, or not ready.
+const NO_READY = { unblocks: null, priority: null, size: null, risk: null, goal: null } as const;
+
 const readyDetails = (
   task: FactoryTask,
   key: string,
   ready: Map<string, ReadyIssue>,
-): Pick<MatrixTask, 'blockers' | 'unblocks'> => {
+): Pick<
+  MatrixTask,
+  'blockers' | 'unblocks' | 'blocking' | 'priority' | 'size' | 'labels' | 'risk' | 'goal' | 'done'
+> => {
   const issue = task.state === 'queued' ? ready.get(key) : undefined;
-  if (issue === undefined) return { blockers: [], unblocks: null };
+  if (issue === undefined) {
+    return { ...NO_READY, blockers: [], blocking: [], labels: [], done: [] };
+  }
   return {
     blockers: (issue.blockers ?? []).map((ref) => blockerOf(task.repo, ref)),
     unblocks: issue.blocks,
+    blocking: (issue.blocking ?? []).map((ref) => blockerOf(task.repo, ref)),
+    priority: issue.priority,
+    size: issue.size,
+    labels: issue.labels ?? [],
+    risk: issue.risk,
+    goal: issue.goal,
+    done: issue.done ?? [],
   };
 };
 
-const enrichTask = (
-  task: FactoryTask,
-  jobs: Map<string, JobMeta>,
-  pulls: Map<string, PullMeta>,
-  ready: Map<string, ReadyIssue>,
-): MatrixTask => {
+// Each held start's place in the start order, 1 first, by repo#number; a held start without a number holds its place too.
+const indexPositions = (queue: Queued): Map<string, number> =>
+  new Map(
+    queue.starts
+      .filter(({ held }) => held !== null)
+      .flatMap(({ repo, number }, index) => (number === null ? [] : [[refKey(repo, number), index + 1] as const]))
+      .toReversed(),
+  );
+
+// Each open run by the issues and pull requests it works on; an outside tracker's issue is no number of the repository.
+const indexOpenRuns = (journal: Journal | null): Map<string, OpenRun> =>
+  new Map(
+    (journal?.runs ?? []).flatMap(({ repo, tracker, issue, pr, template, step, risk }) =>
+      repo === null
+        ? []
+        : [tracker === null ? issue : null, pr].flatMap((number) =>
+            number === null ? [] : [[refKey(repo, number), { template: template ?? null, step, risk }] as const],
+          ),
+    ),
+  );
+
+interface Indexes {
+  jobs: Map<string, JobMeta>;
+  pulls: Map<string, PullMeta>;
+  ready: Map<string, ReadyIssue>;
+  positions: Map<string, number>;
+  runs: Map<string, OpenRun>;
+}
+
+const enrichTask = (task: FactoryTask, { jobs, pulls, ready, positions, runs }: Indexes): MatrixTask => {
   const key = refKey(task.repo, task.number);
-  return { ...task, ...capDetails(task, key, jobs, pulls), ...readyDetails(task, key, ready) };
+  const pull = pulls.get(key);
+  return {
+    ...task,
+    ...capDetails(task, key, jobs, pulls),
+    ...readyDetails(task, key, ready),
+    position: task.state === 'queued' ? (positions.get(key) ?? null) : null,
+    pull: pull === undefined ? null : { checks: pull.checks, mergeState: pull.mergeState, review: pull.review },
+    run: runs.get(key) ?? null,
+  };
 };
 
 const compareTasks = (a: MatrixTask, b: MatrixTask): number =>
@@ -212,6 +285,12 @@ const groupByRepo = (tasks: readonly MatrixTask[]): BoardMatrixRow[] => {
   }
   return sorted;
 };
+
+/** The Board's task of an issue or pull request, or undefined when the Board does not hold it. */
+export const matrixTaskOf = (data: BoardMatrixData, repo: string, number: number): MatrixTask | undefined =>
+  data.rows
+    .flatMap((row) => TASK_STATES.flatMap((state) => row.cells[state]))
+    .find((task) => task.number === number && task.repo.toLowerCase() === repo.toLowerCase());
 
 /** Whether `task` matches the chosen Board matrix filter. */
 export const matchesMatrixFilter = (task: MatrixTask, filter: MatrixFilter): boolean => {
@@ -262,9 +341,14 @@ export const boardMatrix = (
   },
 ): BoardMatrixData => {
   const keep = options.keep ?? (() => true);
-  const jobs = indexJobs(overview);
-  const pulls = indexPulls(overview);
   const ready = indexReady(overview);
+  const indexes: Indexes = {
+    jobs: indexJobs(overview),
+    pulls: indexPulls(overview),
+    ready,
+    positions: indexPositions(options.queue),
+    runs: indexOpenRuns(options.journal ?? null),
+  };
   const scoped = factoryTasks(overview, {
     queue: options.queue,
     tasks: options.tasks ?? null,
@@ -272,7 +356,7 @@ export const boardMatrix = (
     now: options.now,
   })
     .filter(({ repo }) => keep(repo))
-    .map((task) => enrichTask(task, jobs, pulls, ready));
+    .map((task) => enrichTask(task, indexes));
   const rows = groupByRepo(scoped);
   const totals = emptyTotals();
   let stuckTotal = 0;

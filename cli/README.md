@@ -147,8 +147,8 @@ What the watcher does, as plain tables for an 80-column terminal: long titles cu
 - Next starts: the first ten of the last poll's start order, as `queue` prints it.
 - It reads `notes.json` and `owner.json` in the watcher's state folder, `status`, `list`, the user config, `ready.json`, the task records, and through the installed plugin's `providers/call.mts` the repository and issue providers of each repository: its pull requests, the titles and states of the items above, how many open issues each ready issue blocks, and the checks of a red default branch, the reads at once; the blockers are the watcher's own read.
 - `--json` prints the same as one JSON document: `since`, `health`, `limits`, `waits` (`null` where not read), `inProgress`, `pullRequests`, `merged`, `held`, `ready` and `next`.
-- Each `inProgress` entry has the job's `branch`, `worktree` (its absolute path as its last status named it, `null` before), `metrics`, `active`, `waits` and `lastProgress` as `list --json` names them; each `pullRequests` entry has `capped`, `true` while its `cl:needs-human` comes from the stop of its worker past its usage cap, and `cap`, that cap's metric (`tokens`, `outputTokens` or `minutes`; `null` otherwise).
-- Each `ready` entry has `repo`, `read` and `issues`, each issue its `number`, `title`, `priority` (its `cl:p` label or `null`), `size` (the value of its body's `Size:` line or `null`), `blockers` (the open issues that block it, `#12` or `owner/repo#12`; `null` where the read left them unread) and `blocks` (how many open issues it blocks; `null` while the host was not read).
+- Each `inProgress` entry has the job's `branch`, `worktree` (its absolute path as its last status named it, `null` before), `metrics`, `active`, `waits` and `lastProgress` as `list --json` names them; each `pullRequests` entry has `capped`, `true` while its `cl:needs-human` comes from the stop of its worker past its usage cap, and `cap`, that cap's metric (`tokens`, `outputTokens` or `minutes`; `null` otherwise), and `review`, its review decision (`approved`, `changes_requested` or `review_required`; `null` where no review is required).
+- Each `ready` entry has `repo`, `read` and `issues`, each issue its `number`, `title`, `priority` (its `cl:p` label or `null`), `size` (the value of its body's `Size:` line or `null`), `labels` (its label names), `risk` (the risk class its body names, `elevated` without one), `goal` (its body's `Goal:` line or `null`), `done` (the first line of each Done when item, without its `Check:`), each of these four `null` where the read did not record it, `blockers` (the open issues that block it, `#12` or `owner/repo#12`; `null` where the read left them unread), `blocks` (how many open issues it blocks) and `blocking` (those issues, written as `blockers` are), both `null` while the host was not read.
 - A host read of the login, pull requests, comments or labels that fails prints a warning, leaves that part empty (or `null` for `followUps`) and exits 1. A failed read of a single issue or pull request, a default branch's head or a ready issue's `blocks` prints no warning and leaves the exit status unchanged: an item or default branch not read keeps its hold, a missing title is empty, and `blocks` is `null`.
 
 ### `cedarloom poll`
@@ -216,6 +216,17 @@ Creates one issue per draft file (first line the title, rest the body) in the re
 Adds (or with `--remove`, removes) a blocked-by dependency on `<ref>` pointing to `<blocker>` (another `<ref>`, or a bare issue number in the same repository) through the configured `IssueProvider` via the plugin's `issue.mts`.
 
 - Refuses self-blocking with exit 2.
+
+### `cedarloom claim <ref> --owner <name> [--json]`
+
+Claims an open issue for a worker outside the watcher through the configured `IssueProvider` via the plugin's `issue.mts`: it adds the session label (`cl:session`) and posts one agent comment with the owner and the time.
+
+- Running it again is the heartbeat: it posts a new comment. The watcher removes `cl:session` from a claim that no worker, flow run or take holds and that has had no heartbeat for `sessionHours`; a claim with no owner comment counts from its label time.
+- Needs the `github` issue provider, as the watcher reads who wrote a claim comment only there. Refuses an issue that has the session label without this owner's claim since it was last added, with exit 2. Only a claim comment by an owner, member or collaborator counts. `<name>` is letters, digits, `.`, `_` and `-`, up to 64.
+
+### `cedarloom claim release --owner <name> [--repo <repo>] [--json]`
+
+Removes the session label from every open issue of the repository (by default this clone's origin) whose newest claim is the owner's, and posts a comment on each.
 
 ### `cedarloom watch add <owner>`
 

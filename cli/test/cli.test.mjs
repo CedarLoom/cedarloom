@@ -1238,20 +1238,22 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   fakeHost(home, hostAnswer, {
     open: { 'o/r': [
       openPr('o/r', 4, 'BLOCKED', { title: `A title long enough to be cut ${'x'.repeat(80)}`, labels: [], ...failed }),
-      openPr('o/r', 3, 'BLOCKED', { title: 'Three', ...failed }),
+      openPr('o/r', 3, 'BLOCKED', { title: 'Three', reviewDecision: 'CHANGES_REQUESTED', ...failed }),
       openPr('o/r', 6, 'BLOCKED', { title: 'Six', ...failed }),
       openPr('o/r', 5, 'BLOCKED', { title: 'Not mine', author: { login: 'someone' } }),
     ] },
     comments: { 'o/r#3': [followUp('me', 1), followUp('someone', 2), followUp('me', 2)] },
     merged: { 'o/r': [merged(2, 'Two', new Date(Date.now() - 3_600_000).toISOString()), merged(1, 'Old', '2020-01-01T00:00:00Z')] },
     items: Object.fromEntries([item(7, 'Seven', 'OPEN'), item(3, 'Three', 'OPEN'), item(8, 'Eight', 'OPEN'), item(11, 'Eleven', 'MERGED'), item(13, 'Thirteen', 'OPEN'), item(14, 'Fourteen', 'OPEN'), item(15, 'Fifteen', 'CLOSED')].map((i) => [`o/r#${i.number}`, i])),
-    blocking: { 'o/r#14': [{ repo: 'o/r', number: 16, state: 'OPEN' }, { repo: 'o/r', number: 17, state: 'OPEN' }, { repo: 'o/r', number: 18, state: 'CLOSED' }] },
+    blocking: { 'o/r#14': [{ repo: 'o/r', number: 16, state: 'OPEN' }, { repo: 'x/y', number: 17, state: 'OPEN' }, { repo: 'o/r', number: 18, state: 'CLOSED' }] },
     branch: { 'o/r': 'FAILURE', 'o/s': 'SUCCESS' },
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
-  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
-  const ready = (number, priority, size, blockers) => ({ number, title: `T${number}`, priority, size, blockers });
-  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2']), ready(14, null, null, []), ready(15, null, null, [])] } }));
+  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready. #14 is as a watcher wrote it
+  // before it wrote labels, risk, goal and done.
+  const ready = (number, priority, size, blockers, more = {}) => ({ number, title: `T${number}`, priority, size, ...more, blockers });
+  const spec = { labels: ['cl:p1', 'area:ui'], risk: 'routine', goal: 'Ship it.', done: ['It ships.'] };
+  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, []), ready(15, null, null, [])] } }));
   writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
 
   const out = run('overview', '--json');
@@ -1260,10 +1262,10 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   const o = JSON.parse(out.stdout);
   assert.deepEqual([o.health.running, o.health.ended, o.health.sessionProvider, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', 'plain', 'auto']);
   assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['worker', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
-  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.createdAt, p.checks, p.mergeState, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
-    [3, '2026-01-01T00:00:00Z', 'failure', 'blocked', 2, 'cl:needs-human: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (cl:needs-human)'],
-    [4, '2026-01-01T00:00:00Z', 'failure', 'blocked', 0, null, false, null, 'wait: merge is off'],
-    [6, '2026-01-01T00:00:00Z', 'failure', 'blocked', 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
+  assert.deepEqual(o.pullRequests.map((p) => [p.number, p.createdAt, p.checks, p.mergeState, p.review, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
+    [3, '2026-01-01T00:00:00Z', 'failure', 'blocked', 'changes_requested', 2, 'cl:needs-human: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (cl:needs-human)'],
+    [4, '2026-01-01T00:00:00Z', 'failure', 'blocked', null, 0, null, false, null, 'wait: merge is off'],
+    [6, '2026-01-01T00:00:00Z', 'failure', 'blocked', null, 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
   ]);
   assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
   assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
@@ -1272,8 +1274,8 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     ['o/r main', 'red at abc1234, merges held, owner issue #10'],
   ]);
   assert.deepEqual(o.ready, [{ repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [
-    { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', blockers: ['#14', 'x/y#2'], blocks: 0 },
-    { number: 14, title: 'T14', priority: null, size: null, blockers: [], blocks: 2 },
+    { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', ...spec, blockers: ['#14', 'x/y#2'], blocks: 0, blocking: [] },
+    { number: 14, title: 'T14', priority: null, size: null, labels: null, risk: null, goal: null, done: null, blockers: [], blocks: 2, blocking: ['#16', 'x/y#17'] },
   ] }]);
 
   writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, issue: `o/r#${20 + i}`, title: 'T', priority: 'normal', held: null }))));
@@ -3763,7 +3765,7 @@ if [ "$2" = list ]; then echo "$FAKE_AGY_PLUGINS"; else echo "agy $*" >> '${call
   const log = readFileSync(calls, 'utf8').trim().split('\n');
   assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
   assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0'));
-  assert.ok(log.includes('copilot plugin marketplace add CedarLoom/skills'));
+  assert.ok(log.includes('copilot plugin marketplace add CedarLoom/skills#v0.7.0'));
   assert.ok(log.includes('copilot plugin install cedarloom-skills@cedarloom-skills'));
 
   // Without cedarloom-skills installed on Copilot CLI, update skips Copilot, and a marketplace pin bump on Claude Code resolves the new skills tag before updating cedarloom@cedarloom.

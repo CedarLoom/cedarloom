@@ -422,7 +422,7 @@ export const gitlab = (run: Run): RepositoryProvider => {
         const last = d.notes.at(-1)!;
         return {
           // resolveThread takes the id alone, so it names the merge request too.
-          id: `${mrAt(repo, n)}/discussions/${d.id}`, comment: String(first.id), bot: isBot(first.author), author: first.author?.username ?? null, path: first.position?.new_path ?? first.position?.old_path ?? '', line: first.position?.new_line ?? first.position?.old_line ?? null,
+          id: `${mrAt(repo, n)}/discussions/${d.id}`, comment: String(first.id), bot: isBot(first.author), author: first.author?.username ?? null, path: first.position?.new_path ?? first.position?.old_path ?? '', line: first.position?.new_line ?? first.position?.old_line ?? null, ...(first.position?.new_line == null && first.position?.old_line != null ? { left: true as const } : {}),
           outdated: first.position != null && first.position.head_sha !== mr.sha, url: `${mr.web_url}#note_${first.id}`, body: first.body, answeredBy: d.notes.length > 1 && last.body.split('\n').some((l) => l.trim() === AGENT_LINE) ? last.author?.username ?? null : null,
         };
       });

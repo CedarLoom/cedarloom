@@ -525,7 +525,7 @@ msgstr "No queued items match the filters."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
-msgstr "{key, select, running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
+msgstr "{key, select, queued {Queued} running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
@@ -1122,6 +1122,10 @@ msgstr "{total} total: {active} active, {queue} queued, {owner} on owner, {ci} i
 #. js-lingui-explicit-id
 msgid "ui.flow.tile"
 msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Median pull request to owner} ownerToMerge {Median owner to merge} claimToMerge {Median claim to merge} touches {Owner touches} reverts {Reverted} fixed_after {Fixed after merge} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flow.round-gate"
+msgstr "Round gate trial: of {threads, plural, one {# review bot thread} other {# review bot threads}} on second and later follow-ups, {share} lie away from the last push."
 
 #. js-lingui-explicit-id
 msgid "ui.flow.from"
@@ -3179,3 +3183,55 @@ msgstr "Pick a flow."
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.duplicate"
 msgstr "A trigger named {name} already exists. Edit it instead of creating a duplicate."
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.position"
+msgstr "Place {position} in the start order"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.priority"
+msgstr "Priority {priority}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.size"
+msgstr "Size {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.hold"
+msgstr "Not started: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.worker"
+msgstr "{agent} for {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.flow"
+msgstr "{step, select, null {Flow {flow}, between steps} other {Flow {flow}, step {step}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blockers"
+msgstr "Blocked by"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.state"
+msgstr "{state, select, queued {Ready} blocked {Blocked} working {Running} review {In review} needs {Waiting for you} shipped {Merged} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.timeline.empty"
+msgstr "{why, select, blocked {No run yet: blocked by {blockers}.} held {No run yet: {reason}} queued {No run yet: the task waits in the start order.} other {No phase recorded yet.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blocks"
+msgstr "Blocks"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.review"
+msgstr "{review, select, approved {Approved} changes_requested {Changes requested} review_required {Review required} other {{review}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.goal"
+msgstr "Goal: {goal}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.done"
+msgstr "Done when"

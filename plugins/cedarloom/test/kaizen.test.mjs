@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -77,7 +77,9 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     revertsByAgent: {},
     revertsByModel: {},
     addressedRate: {},
+    roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
+    footprintThreshold: null,
     flowPoints: {},
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
@@ -125,6 +127,15 @@ test('kaizen: addressed rate: a bot thread on a line a later commit changed with
   const [claim2, end2, merge2] = build(2, 'claude', 'opus');
   const out = measures([claim1, end1, { ...merge1, bots: botThreads(comments, 'h', compared) }, claim2, end2, { ...merge2, bots: [{ bot: 'qodo[bot]', addressed: false }] }]);
   assert.deepEqual(out.addressedRate, { 'qodo[bot]': { threads: 2, addressed: 1, rate: 0.5 }, 'rabbit[bot]': { threads: 2, addressed: 1, rate: 0.5 } });
+});
+
+test('kaizen: wouldSkipShare: the round gate shadow counts of the follow-ups that ended in the window, over their review bot threads', () => {
+  const followUp = (job, exitAt, roundGate) => ({ ...ended(1, job, 'follow-up', new Date(Date.parse(exitAt) - 600_000).toISOString(), exitAt, null, []), ...(roundGate ? { roundGate } : {}) });
+  const out = measures([...build(1, 'claude', 'opus'),
+    followUp('f1', '2026-11-01T10:30:00.000Z', { wouldStart: 1, wouldSkip: 2 }), followUp('f2', '2026-11-01T11:00:00.000Z', { wouldStart: 2, wouldSkip: 3 }),
+    // A first follow-up records none; one that ended before the window does not count.
+    followUp('f0', '2026-11-01T10:20:00.000Z'), followUp('fx', '2026-10-31T10:00:00.000Z', { wouldStart: 0, wouldSkip: 4 })]);
+  assert.deepEqual(out.roundGate, { threads: 8, wouldSkip: 5, wouldSkipShare: 0.625 });
 });
 
 test('kaizen: reverted task is no first try, though one worker built it with no round', () => {
@@ -192,8 +203,10 @@ test('kaizen: an empty window prints zeros, no null', () => {
     revertsByAgent: {},
     revertsByModel: {},
     addressedRate: {},
+    roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     flowPoints: {},
+    footprintThreshold: null,
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
 });
@@ -363,4 +376,45 @@ test('improvements report: the window\'s newest row per cause, ranked by score, 
     cause('agent outage', 2, null, { proposal: false, reason: 'seen in 1 run, a proposal needs 2' }),
     cause('Stale docs', 2, { number: 42, url: 'https://github.com/CedarLoom/cedarloom/issues/42', state: 'open' }),
   ], { open: 1, closed: 1 }]);
+});
+
+// A clone of acme/widget at its default folder under data, with commit i (1 to count) replacing src/app.js by 2 * i lines, so changing 4 * i - 2 of
+// them, and the lockfile by 100 + i, and the watcher's events for count merged tasks, task i merged by commit i a day ago, task i marked fixed where fixed(i).
+function footprints(count, fixed) {
+  const root = mkdtempSync(join(tmpdir(), 'footprint-'));
+  const clone = join(root, 'data', 'cedarloom', 'clones', 'acme', 'widget');
+  mkdirSync(join(clone, 'src'), { recursive: true });
+  const git = (...args) => execFileSync('git', ['-C', clone, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  git('remote', 'add', 'origin', 'https://github.com/acme/widget.git');
+  writeFileSync(join(clone, 'README.md'), 'x\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'start');
+  const day = new Date(Date.now() - 86_400_000).toISOString(), later = new Date(Date.now() - 3_600_000).toISOString();
+  const events = [];
+  for (let i = 1; i <= count; i++) {
+    writeFileSync(join(clone, 'src', 'app.js'), Array.from({ length: 2 * i }, (_, n) => `line ${i} ${n}\n`).join(''));
+    writeFileSync(join(clone, 'package-lock.json'), Array.from({ length: 100 + i }, (_, n) => `lock ${i} ${n}\n`).join(''));
+    git('add', '.');
+    git('commit', '-q', '-m', `task ${i}`);
+    const merge = git('rev-parse', 'HEAD');
+    events.push({ event: 'closed', at: day, repo: 'acme/widget', issue: i, pr: 100 + i, state: 'merged', pushed: day, opened: day, ci: [], reviews: [], questions: 0, owner: [], mergeCommit: merge });
+    if (fixed(i)) events.push({ event: 'fixed-after', at: later, repo: 'acme/widget', issue: i, pr: 100 + i, merge, commit: 'f'.repeat(40) });
+  }
+  const state = join(root, 'state');
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', '30d'], { env: { ...process.env, XDG_STATE_HOME: state, XDG_DATA_HOME: join(root, 'data') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout).footprintThreshold;
+}
+
+test('kaizen footprintThreshold: the lowest percentile of a merged task\'s changed lines, lockfiles left out, above which a later fix is twice as likely', () => {
+  // 50 tasks of 2, 6, ... 198 lines. Fixed again: tasks 1 to 10 and 40 to 50. Above the 50th percentile (98 lines, tasks 26 to 50) 11 of
+  // 25 are fixed, 0.44, under twice the 0.4 of the rest. Above the 75th (150 lines, tasks 39 to 50) 11 of 12, 0.92, over twice the
+  // 0.26 of the rest. Above the 90th (178 lines) 5 tasks are too few.
+  assert.equal(footprints(50, (i) => i <= 10 || i >= 40), 150);
+  // The same tasks with fewer than 40 merged, or where no percentile holds, give none.
+  assert.equal(footprints(39, (i) => i <= 10 || i >= 30), null);
+  assert.equal(footprints(50, () => false), null);
 });

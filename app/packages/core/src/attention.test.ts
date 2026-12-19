@@ -16,6 +16,7 @@ const pull = {
   url: 'https://github.com/acme/app/pull/20',
   checks: 'success',
   mergeState: 'clean',
+  review: null,
   watcher: null,
   followUps: 0,
   needsOwner: null,

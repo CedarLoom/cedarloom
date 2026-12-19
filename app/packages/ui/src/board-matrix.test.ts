@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { api } from './api.ts';
 import { Board } from './board.tsx';
-import { boardMatrix, boardRefs, defaultMatrixSelection, matchesMatrixFilter } from './board-matrix.ts';
+import { boardMatrix, boardRefs, defaultMatrixSelection, matchesMatrixFilter, matrixTaskOf } from './board-matrix.ts';
 import { BoardMatrix } from './board-matrix.tsx';
 import { TASK_STATES } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
@@ -15,7 +15,7 @@ type Schemas = components['schemas'];
 const NOW = Date.parse('2026-11-19T18:00:00Z');
 const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).toISOString();
 
-const pullBase = { checks: 'pending', mergeState: 'blocked', watcher: null };
+const pullBase = { checks: 'pending', mergeState: 'blocked', review: null, watcher: null };
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
   health: { running: true, pid: 4242, polled: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },
@@ -86,11 +86,39 @@ const overview: Schemas['WatcherOverview'] = {
   ready: [
     {
       repo: 'acme/cedarloom',
-      issues: [{ number: 30, title: 'Sort ready items', priority: 'cl:p1', size: 'S', blockers: ['#10'], blocks: 0 }],
+      issues: [
+        {
+          number: 30,
+          title: 'Sort ready items',
+          priority: 'cl:p1',
+          size: 'S',
+          blockers: ['#10'],
+          blocks: 0,
+          blocking: [],
+          labels: null,
+          risk: null,
+          goal: null,
+          done: null,
+        },
+      ],
     },
     {
       repo: 'acme/app',
-      issues: [{ number: 25, title: 'Cache queue answers', priority: 'cl:p2', size: 'M', blockers: [], blocks: 2 }],
+      issues: [
+        {
+          number: 25,
+          title: 'Cache queue answers',
+          priority: 'cl:p2',
+          size: 'M',
+          blockers: [],
+          blocks: 2,
+          blocking: ['#900', '#901'],
+          labels: null,
+          risk: null,
+          goal: null,
+          done: null,
+        },
+      ],
     },
   ],
   next: [],
@@ -169,6 +197,70 @@ it('board matrix: the next start of an outside tracker names its own reference a
   expect([next?.issue, next?.url]).toEqual(['PROJ-5', null]);
   const tracked = { ...queue, starts: queue.starts.map((start) => ({ ...start, issue: 'grp/proj#5' })) };
   expect(boardMatrix(overview, { queue: tracked, tasks: taskRecords, now: NOW }).next?.url).toBeNull();
+});
+
+// A review run of acme/app#20 and an outside tracker's run.
+const journal: Schemas['RunList'] = {
+  runs: [
+    {
+      runId: 'r1',
+      repo: 'acme/app',
+      tracker: null,
+      issue: null,
+      pr: 20,
+      template: 'review',
+      risk: 'elevated',
+      step: 'review',
+      gates: {},
+    },
+    // An outside tracker's issue 25 is not acme/app#25.
+    {
+      runId: 'r2',
+      repo: 'acme/app',
+      tracker: 'PROJ',
+      issue: 25,
+      pr: null,
+      template: 'build',
+      risk: 'routine',
+      step: 'build',
+      gates: {},
+    },
+  ],
+  findings: [],
+};
+// A held flow step without a number holds the first place.
+const step = {
+  class: 'flow',
+  source: 'flow',
+  repo: 'acme/app',
+  number: null,
+  issue: null,
+  title: 'step',
+  priority: 'normal',
+  held: 'not picked: worker cap',
+};
+it("board matrix task: a ready task carries its rank, size and place among the held starts, a pull request its checks and an open run's flow", () => {
+  const data = boardMatrix(overview, {
+    queue: { ...queue, starts: [step, ...queue.starts] },
+    tasks: taskRecords,
+    journal,
+    now: NOW,
+  });
+  const ready = matrixTaskOf(data, 'ACME/cedarloom', 30);
+  expect([ready?.priority, ready?.size, ready?.position, ready?.blockers.map(({ ref }) => ref)]).toEqual([
+    'cl:p1',
+    'S',
+    3,
+    ['#10'],
+  ]);
+  const pull = matrixTaskOf(data, 'acme/app', 20);
+  expect([pull?.pull, pull?.run, pull?.position]).toEqual([
+    { checks: 'pending', mergeState: 'blocked', review: null },
+    { template: 'review', step: 'review', risk: 'elevated' },
+    null,
+  ]);
+  expect(matrixTaskOf(data, 'acme/app', 25)?.run).toBeNull();
+  expect(matrixTaskOf(data, 'acme/app', 99)).toBeUndefined();
 });
 
 it('board matrix: renders a row per repository, all five state columns, legend totals, filters and a totals row', async () => {
@@ -308,7 +400,21 @@ const duplicatedOverview: Schemas['WatcherOverview'] = {
     ...overview.ready,
     {
       repo: 'ACME/CedarLoom',
-      issues: [{ number: 10, title: 'Stabilize the watcher loop', priority: null, size: 'M', blockers: [], blocks: 0 }],
+      issues: [
+        {
+          number: 10,
+          title: 'Stabilize the watcher loop',
+          priority: null,
+          size: 'M',
+          blockers: [],
+          blocks: 0,
+          blocking: [],
+          labels: null,
+          risk: null,
+          goal: null,
+          done: null,
+        },
+      ],
     },
   ],
   merged: [
