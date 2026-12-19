@@ -294,10 +294,10 @@ html {
   pointer-events: none;
 }
 
-/* Room below the top bar, so the view title does not crowd it. */
+/* The top bar above holds the first space, so the view starts close below it. */
 main {
   min-width: 0;
-  padding: var(--cl-space-lg) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
+  padding: var(--cl-space-sm) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
 }
 
 /* The view title, and on the Board its extensions' toolbar, which scrolls sideways rather than wrap onto a line of its own. */
