@@ -60,8 +60,8 @@ const answers = {
   pause: () => `paused ${args[1]}\n`,
   resume: () => `resumed ${args[1]}\n`,
   cap: () => `${args[1]}: cap ${args[2]}\n`,
-  hold: () => `${args[1]}: labelled deferred\n`,
-  release: () => `${args[1]}: unlabelled deferred\n`,
+  hold: () => `${args[1]}: held\n`,
+  release: () => `${args[1]}: released\n`,
   'proposals list --status all --json': () => recorded('proposals.json'),
   'run list --json': () => recorded('run-list.json'),
   // run list --since <time> --json: the recorded open runs, whatever the time.
