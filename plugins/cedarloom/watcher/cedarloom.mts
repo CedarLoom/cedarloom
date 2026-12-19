@@ -5,7 +5,7 @@
 // it and starts it again after an end no stop asked for (supervisor.mts); the user's service manager runs the supervisor and starts it
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
-// Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
+// Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -31,7 +31,7 @@ import { prober, waker } from './events.mts';
 import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { type OwnerAsk } from './order.mts';
 import { ENTRY_ID, isMarks, marked } from './attention-marks.mts';
-import { ENTRY, entryOf, queued, resolve, type Place, type QueueEdit } from './queue.mts';
+import { ENTRY, entryOf, queued, refOf, resolve, type Place, type QueueEdit } from './queue.mts';
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
@@ -62,7 +62,7 @@ const UNLISTED_PROVIDERS = ['plain', 'terminal'];
 const STOP_WAIT = 10 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
-const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
+const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
 const TAKE_USAGE = 'take <owner/repo#n>';
@@ -746,7 +746,7 @@ export function cycle(memory: Memory) {
         } else {
           if (stop === undefined) {
             ownerLabel(homeOf(job), job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
-            trackerOf(homeOf(job)).comment(homeOf(job), job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${homeOf(job)}#${job.issue} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
+            trackerOf(homeOf(job)).comment(homeOf(job), job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${refOf(homeOf(job), job.issue, job.key === true)} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
             ended(job, outcomeOf(job, s), s);
             wait(job, 'owner', now);
             writeJobs(jobs);
@@ -1842,15 +1842,16 @@ function list() {
   }));
 }
 
-// `cap <owner/repo#n> <tokens|x2|unlimited>`: sets the owner's usage cap of a task, its issue or pull request (caps.mts), which the next
+// `cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>`: sets the owner's usage cap of a task, its issue (an outside tracker's too) or pull
+// request (caps.mts), which the next
 // poll enforces on its running job and the briefs of its later jobs carry, until its pull request merges or closes (pruneCaps). It
 // refuses a task with no job in jobs.json, any value while no metric is on, a number while tokens is off or where its job stopped past
 // another metric's cap, a cap at or under what its current job used by the last poll, and x2 where that job has no cap. On a pull request whose last worker the watcher stopped past its cap, it then removes needs-human where that stop alone
 // set it (capStopped), and decide starts the follow-up that goes on; a failed removal exits 1 with the cap set.
 function capCommand(target: string, value: string) {
-  const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
-  if (!repo || !VALUE.test(value)) throw new Error(`usage: cedarloom.mts ${CAP_USAGE}`);
-  const key = `${repo.toLowerCase()}#${n}`;
+  const entry = entryOf(target);
+  if (!entry || !VALUE.test(value)) throw new Error(`usage: cedarloom.mts ${CAP_USAGE}`);
+  const key = `${entry.tracker.toLowerCase()}#${entry.n}`;
   const { jobs } = readJobs();
   const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
   const job = mine.findLast((j) => !j.handled) ?? mine.at(-1);

@@ -62,6 +62,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
+    [['cap', 'PROJ-42', 'x2'], { name: 'cap', task: 'PROJ-42', value: 'x2' }],
     [['take', 'o/r#5'], { name: 'take', task: 'o/r#5', json: false, open: false }],
     [['take', 'o/r#5', '--open', '--json'], { name: 'take', task: 'o/r#5', json: true, open: true }],
     [['handback', 'o/r#5'], { name: 'handback', task: 'o/r#5', push: false, discard: false, json: false }],

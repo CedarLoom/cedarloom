@@ -1300,11 +1300,13 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
   // A flow run's pull request that merged or closed: one that no job holds gets its closed event, as a job's does above, tasks.jsonl,
   // read only while one is due that this process has not seen recorded (closedSeen), saying which got it, unless it closed before
   // watch.logDays: retention (cleanup.mts retain) dropped its task's events, and would drop a new one again. A merged one closes the
-  // run's outside tracker's issue (closeOutside), once per run this process (outsideClosed), also where a follow-up job holds it.
+  // run's outside tracker's issue (closeOutside), once per run (OUTSIDE_CLOSED, so a restart closes no reopened issue again), also
+  // where a follow-up job holds it.
   const held = new Set(poll.jobs.filter(ofRepo).flatMap((j) => (j.pr === undefined ? [] : [j.pr])));
   const seen = (n: number) => `${repo}#${n}`.toLowerCase();
   const event = (r: RunState) => !held.has(r.pr!) && !closedSeen.has(seen(r.pr!));
-  const outside = (r: RunState) => r.tracker !== null && r.issue !== null && !outsideClosed.has(r.runId);
+  const settled = new Set(readJson<string[]>(OUTSIDE_CLOSED, []));
+  const outside = (r: RunState) => r.tracker !== null && r.issue !== null && !settled.has(r.runId);
   const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && !open.has(r.pr) && (event(r) || outside(r)));
   if (!due.length) return;
   if (due.some(event)) {
@@ -1320,7 +1322,10 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       if (state === 'OPEN') continue;
       if (outside(r)) {
         if (state === 'MERGED') closeOutside({ tracker: r.tracker!, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
-        outsideClosed.add(r.runId);
+        settled.add(r.runId);
+        // Only the runs still kept stay listed.
+        const kept = new Set(runsOf(poll).map((x) => x.runId));
+        writeJson(OUTSIDE_CLOSED, [...settled].filter((id) => kept.has(id)));
       }
       if (!event(r)) continue;
       const at = Date.parse(mergedAt ?? closedAt ?? '');
@@ -1333,8 +1338,8 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
 }
 // The pull requests, `owner/repo#n` in lower case, whose closed event this process read in tasks.jsonl or recorded.
 const closedSeen = new Set<string>();
-// The flow runs whose outside tracker's issue this process settled after their pull request merged or closed.
-const outsideClosed = new Set<string>();
+// The flow runs whose outside tracker's issue the watcher settled after their pull request merged or closed.
+const OUTSIDE_CLOSED = join(DIR, 'outside-closed.json');
 // The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self) or
 // its configured GitHub App's bot (appBot), gets `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to
 // that issue. Another author's text stays as it is. The log line, or null when nothing changed.

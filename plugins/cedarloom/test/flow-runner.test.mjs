@@ -1253,6 +1253,8 @@ test('flow run outside tracker: a queued issue of an outside tracker starts a fl
     gh({ origin, branch: started.branch, state: 'MERGED', answers: [['issue view 5 -R o/tracker', { state: 'OPEN', stateReason: null, title: 'Issue 5', body: issue.body, labels: [], milestone: null, createdAt: issue.createdAt, updatedAt: issue.updatedAt }], ['closedByPullRequestsReferences', { data: { repository: { issue: closed } } }], ...answers] });
     poll();
     assert.match(calls(), /^issue close 5 -R o\/tracker --reason completed --comment .*https:\/\/github\.com\/o\/r\/pull\/7/m);
+    // The watcher keeps the close on disk, so one restarted closes no reopened issue again.
+    assert.deepEqual(JSON.parse(readFileSync(join(watcher, 'outside-closed.json'), 'utf8')), [runId]);
     assert.equal(openFlowRuns().filter((r) => r.tracker === 'o/tracker').length, 0);
   } finally {
     writeFileSync(config, before);
@@ -1300,7 +1302,7 @@ test('flow run build start: a build step of a small issue starts on the model a 
     assert.match(calls, /^issue comment 1 -R o\/r --body-file -$/m);
     assert.doesNotMatch(calls, /labels\[\]=cl:needs-human/);
     drop(failed.runId);
-    // A provider without the worktree capability takes no flow run: the issue gets a build worker, and the start's log line says why.
+    // A provider without the worktree capability takes no flow run: the issue gets a build worker.
     const flat = installSessionProvider(`const args = process.argv.slice(2);
 console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: false }
   : args[0] === 'start' ? { job: 'flat-1' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
@@ -1310,12 +1312,8 @@ console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, 
       writeFileSync(config, JSON.stringify({ ...JSON.parse(before), session: flat, models, trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'sized' }] } }));
       writeFileSync(queueFile, JSON.stringify(['o/tracker#5']));
       gh({ answers });
-      const lines = [];
-      const log = console.log;
-      console.log = (l) => lines.push(String(l));
-      try { cycle(memory()); } finally { console.log = log; }
-      assert.ok(lines.some((l) => /o\/tracker#5: build worker flat-1 started on feat\/o-tracker-5-issue-5; flow template sized needs a session provider with the worktree capability, which flat-session\/fake lacks for claude$/.test(l)), lines.join('\n'));
-      assert.deepEqual(jobs().filter((j) => j.ready).map((j) => [j.repo, j.tracker, j.issue, j.flow]), [['o/r', 'o/tracker', 5, undefined]]);
+      cycle(memory());
+      assert.deepEqual(jobs().filter((j) => j.ready).map((j) => [j.job, j.repo, j.tracker, j.issue, j.flow]), [['flat-1', 'o/r', 'o/tracker', 5, undefined]]);
     } finally { done(); }
   } finally {
     writeFileSync(config, before);

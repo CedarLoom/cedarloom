@@ -283,9 +283,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // the issue gets a build worker, whose start's log line says why.
       let plain = '';
       if (template !== 'builtin/default') {
-        const agent = freshOwn.candidates[0]?.agent;
         try {
-          if (agent !== undefined && !capabilitiesOf(repoSession, agent).worktree) plain = `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}`;
+          // Any candidate may start a step, so each one's agent needs it.
+          const agent = freshOwn.candidates.map((c) => c.agent).find((a) => !capabilitiesOf(repoSession, a).worktree);
+          if (agent !== undefined) plain = `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}`;
         } catch (e) { return hold(`not started: ${message(e)}`); }
       }
       // An outside tracker's issue and a queued one start a run as a build starts for them: the run records the tracker, which it reads,
@@ -487,13 +488,19 @@ export function flowEnded(state: RunState) {
   try {
     // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
     // queue entry (pollTracker building) until the merge closes it (closeOutside).
-    // A run that failed outside its work, by the worker of the step whose end ended it (step.ended failure), without a pull request gets
-    // the one retry a build worker gets (retryOnce): its issue gets its ready label back, unless queued, and the retry continues the
-    // branch where the run pushed it. The retry's labels are its own.
-    const last = state.steps.filter((x) => x.transition !== undefined && x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!)).at(-1);
-    const failure = state.outcome === 'failed' && state.pr === null && label === ready ? last?.failure : undefined;
+    // A run that failed outside its work, by the worker of the step whose end ended it (step.ended failure), with no other step failed
+    // on its work, and without a pull request gets the one retry a build worker gets (retryOnce): its issue gets its ready label back,
+    // unless queued, and the retry continues the branch where the run pushed it. The retry's labels are its own. A retry that fails
+    // part-way leaves the issue to its owner below, as this end runs once.
+    const ended = state.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!));
+    const outside = ended.filter((x) => x.transition === 'fail').every((x) => x.failure !== undefined);
+    const failure = state.outcome === 'failed' && state.pr === null && label === ready && outside ? ended.at(-1)?.failure : undefined;
     const ask = failure ? askOf(repo) : 'strict';
-    if (failure && ask !== 'strict' && retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login())) {
+    let retried = false;
+    if (failure && ask !== 'strict') {
+      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
+    }
+    if (retried) {
       log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by ownerAsk ${ask}`);
       return;
     }

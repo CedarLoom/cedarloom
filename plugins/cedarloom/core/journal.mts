@@ -570,7 +570,8 @@ export function normalizeTaskKey(key: string): string {
   if (typeof key !== 'string') throw new Error('taskKey must be a string');
   const trimmed = key.trim();
   const m = TASK_KEY_RE.exec(trimmed);
-  if (!m || !REPO_NAME.test(m[1] ?? '') || !isPosInt(Number(m[2]))) {
+  // A repository, or an outside tracker's path or key (providers.issueMap), as a tracker's issue is its task.
+  if (!m || !TRACKER_KEY.test(m[1] ?? '') || !isPosInt(Number(m[2]))) {
     throw new Error(`invalid taskKey: ${key}`);
   }
   return `${(m[1] ?? '').toLowerCase()}#${Number(m[2])}`;

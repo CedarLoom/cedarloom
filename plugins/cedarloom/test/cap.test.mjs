@@ -125,6 +125,11 @@ test('cap override: the next poll stops a job past the cap the owner set; a cap 
   assert.equal(script('cap', 'o/r#2', 'unlimited').json.metrics.tokens.cap, null);
 });
 
+test('cap outside tracker: an outside tracker\'s issue takes its cap by its key', () => {
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('p42', { tracker: 'PROJ', key: true, issue: 42 })]));
+  assert.deepEqual([script('cap', 'PROJ-42', '2000').json.task, JSON.parse(readFileSync(join(dir, 'caps.json'), 'utf8'))['proj#42'].tokens], ['proj#42', 2000]);
+});
+
 test('list cap: the watcher\'s list carries each job\'s cap in force and its usage as the last poll read it', () => {
   spend('l3', 1100);
   poll([job('l3', { issue: 3, caps: { tokens: 5000 } }), job('l4', { issue: 4 })]);
