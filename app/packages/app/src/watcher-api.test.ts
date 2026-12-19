@@ -547,6 +547,7 @@ describe('the watcher routes that read gh and check their input', () => {
 const runOf = (runId: string, pr: number) => ({
   runId,
   repo: 'acme/site',
+  tracker: null,
   issue: null,
   pr,
   risk: 'elevated',
@@ -1267,8 +1268,22 @@ describe('the queue move', () => {
     expect(ran).toEqual(['cedarloom queue move acme/docs#3 999999', 'cedarloom queue --json']);
   });
 
+  it('moves an outside entry by its own reference', async () => {
+    const queue = { starts: [], unreached: ['PROJ-5'] };
+    const { send, ran } = await served({
+      'cedarloom queue move PROJ-5 1': '1. PROJ-5\n',
+      'cedarloom queue --json': JSON.stringify(queue),
+    });
+    expect(await send('POST', '/api/queue/move', { issue: 'PROJ-5', to: 'top' })).toEqual([
+      200,
+      { ...queue, findings: [] },
+    ]);
+    expect(ran).toEqual(['cedarloom queue move PROJ-5 1', 'cedarloom queue --json']);
+  });
+
   it.each([
     [{ issue: '--help', to: 'top' }, 'issue'],
+    [{ issue: '-PROJ-5', to: 'top' }, 'issue'],
     [{ issue: 'acme/site#0', to: 'top' }, 'issue'],
     [{ issue: 'acme/site#1 & calc', to: 'top' }, 'issue'],
     [{ issue: 'acme/site#1', to: 'up' }, 'to'],

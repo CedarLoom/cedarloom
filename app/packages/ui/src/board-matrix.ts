@@ -1,7 +1,7 @@
 import { type FactoryTask, factoryTasks, TASK_STATES, type TaskState } from './factory-map.ts';
 import { GITHUB, pageOf } from './github-page.ts';
 import type { components } from './openapi.d.ts';
-import { itemOf } from './starts.tsx';
+import { isOutside, itemOf } from './starts.tsx';
 import type { Task } from './task-measures.ts';
 import { recentDone, type Usage } from './work-board.ts';
 
@@ -43,8 +43,9 @@ export interface MatrixSelection {
 interface NextStart {
   repo: string;
   number: number | null;
+  issue: string | null;
   title: string;
-  url: string;
+  url: string | null;
 }
 
 /** Complete data for the Board matrix view in the active repository scope. */
@@ -140,7 +141,14 @@ const nextStartOf = (
     const issue = readyMap.get(key);
     const blocked = issue !== undefined && issue.blockers !== null && issue.blockers.length > 0;
     if (taken.has(key) || blocked) continue;
-    return { repo: start.repo, number: start.number, title: start.title, url: pageOf(start.repo, start.number) };
+    // An outside tracker's issue has no GitHub page.
+    return {
+      repo: start.repo,
+      number: start.number,
+      issue: start.issue,
+      title: start.title,
+      url: isOutside(start) ? null : pageOf(start.repo, start.number),
+    };
   }
   return null;
 };

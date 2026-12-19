@@ -82,13 +82,13 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
     issue: 42,
     pr: 99,
     branch: 'feat/42',
-    taskKeys: ['Acme/App#42', 'acme/app#42', 'acme/app#99'],
+    taskKeys: ['Acme/App#42', 'acme/app#42', 'acme/app#99', 'PROJ#42'],
     jobId: 'job-42',
   }, { env, at: '2026-12-16T10:00:00.000Z' });
   assert.equal(e1.seq, 1);
-  // Persisted taskKeys are normalized lowercase and deduplicated on disk.
+  // Persisted taskKeys, an outside tracker key's too, are normalized lowercase and deduplicated on disk.
   const persistedFirst = JSON.parse(readFileSync(journalPath(runId, env), 'utf8').trim().split('\n')[0]);
-  assert.deepEqual(persistedFirst.taskKeys, ['acme/app#42', 'acme/app#99']);
+  assert.deepEqual(persistedFirst.taskKeys, ['acme/app#42', 'acme/app#99', 'proj#42']);
 
   // Malformed nested taskEvent (e.g. ci: [null], reviews: [null]) is rejected.
   assert.throws(() => appendEvent(runId, {

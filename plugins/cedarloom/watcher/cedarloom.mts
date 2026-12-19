@@ -5,7 +5,7 @@
 // it and starts it again after an end no stop asked for (supervisor.mts); the user's service manager runs the supervisor and starts it
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
-// Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
+// Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -31,7 +31,7 @@ import { prober, waker } from './events.mts';
 import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { type OwnerAsk } from './order.mts';
 import { ENTRY_ID, isMarks, marked } from './attention-marks.mts';
-import { ENTRY, entryOf, queued, resolve, type Place, type QueueEdit } from './queue.mts';
+import { ENTRY, entryOf, queued, refOf, resolve, type Place, type QueueEdit } from './queue.mts';
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
@@ -42,14 +42,14 @@ import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, O
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
-import { ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
-import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
+import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf, workerFailure } from './starts.mts';
 import { agentPost } from './thread.mjs';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { flowEnded, openBlockers } from './issues.mts';
+import { flowEnded, holdRunSlots, openBlockers } from './issues.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
@@ -62,7 +62,7 @@ const UNLISTED_PROVIDERS = ['plain', 'terminal'];
 const STOP_WAIT = 10 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
-const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
+const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
 const TAKE_USAGE = 'take <owner/repo#n>';
@@ -226,13 +226,6 @@ export async function sendNotices(userFile: string | undefined) {
 // A regenerate job past this many active minutes is stopped; each of its steps stops after 30 (regenerate.mts).
 const REGENERATE_MINUTES = 60;
 
-// repo's ownerAsk by the config its default branch holds; strict when that config cannot be read.
-function askOf(repo: string): OwnerAsk {
-  try { return repoConfig(repo)?.cfg.ownerAsk ?? 'strict'; } catch (e) {
-    log(`${repo}: ownerAsk not read, strict: ${message(e)}`, 'warn');
-    return 'strict';
-  }
-}
 // Whether job is past the wait limit at now: a wait of a cause other than unwatched lasts, and its run's waits less the time no watcher
 // ran reach hours (the user config's caps.waits).
 function pastWaits(job: Pick<Job, 'started' | 'begun' | 'waited' | 'released'>, now: number, hours: number): boolean {
@@ -520,7 +513,7 @@ export function cycle(memory: Memory) {
       // stopped at its usage limit does (limitEnd), its wait limit included. A flow run's step worker that waited for its owner (its
       // question, its usage cap) takes the handback as the answer: needs-human goes from its issue.
       if (job.stage === 'build' && !job.limited && !job.stopped && !job.closed) {
-        if (job.flow && (job.asked || job.capped !== undefined) && job.issue !== undefined) ownerLift(job.repo, job.issue);
+        if (job.flow && (job.asked || job.capped !== undefined) && job.issue !== undefined) ownerLift(homeOf(job), job.issue);
         ended(job, 'taken', null);
         job.limited = true;
         wait(job, 'limit', Date.now());
@@ -743,7 +736,7 @@ export function cycle(memory: Memory) {
         const stop = job.waited?.find((w) => w.cause === 'owner' && w.to === undefined)?.from;
         if (!open) {
           if (stop !== undefined) {
-            ownerLift(job.repo, job.issue);
+            ownerLift(homeOf(job), job.issue);
             endWaits(job, now);
             job.handled = true;
             writeJobs(jobs);
@@ -752,14 +745,14 @@ export function cycle(memory: Memory) {
           }
         } else {
           if (stop === undefined) {
-            ownerLabel(job.repo, job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
-            trackerOf(job.repo).comment(job.repo, job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.issue} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
+            ownerLabel(homeOf(job), job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
+            trackerOf(homeOf(job)).comment(homeOf(job), job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${refOf(homeOf(job), job.issue, job.key === true)} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
             ended(job, outcomeOf(job, s), s);
             wait(job, 'owner', now);
             writeJobs(jobs);
             log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}, labelled ${labelsOf(job.repo).needsHuman}`);
           } else if (owner !== null && Date.parse(owner.at) > Date.parse(stop)) {
-            ownerLift(job.repo, job.issue);
+            ownerLift(homeOf(job), job.issue);
             job.limited = true;
             wait(job, 'limit', now);
             writeJobs(jobs);
@@ -786,7 +779,7 @@ export function cycle(memory: Memory) {
             continue;
           }
           if (!open) {
-            ownerLift(job.repo, n);
+            ownerLift(homeOf(job), n);
             endWaits(job, now);
             job.handled = true;
             writeJobs(jobs);
@@ -802,8 +795,8 @@ export function cycle(memory: Memory) {
         if (question && job.flow.asks) {
           if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
           // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
-          ownerLabel(job.repo, n, `${what} ${job.job} of flow run ${run} asked a question`);
-          trackerOf(job.repo).comment(job.repo, n, agentPost(questionComment(question)));
+          ownerLabel(homeOf(job), n, `${what} ${job.job} of flow run ${run} asked a question`);
+          trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(questionComment(question)));
           ended(job, 'question', s);
           job.asked = true;
           wait(job, 'owner', now);
@@ -812,9 +805,20 @@ export function cycle(memory: Memory) {
           log(`${job.repo}#${n}: ${what} ${job.job} of flow run ${run} asked a question, labelled ${labelsOf(job.repo).needsHuman}`);
           continue;
         }
+        // A question no reply continues (resumeOnReply off, an outside tracker), as a default ownerAsk strict leaves to the owner, goes to
+        // the issue once, as a build worker's does (settle): its step fails below, and its run's end gives the issue to the owner
+        // (flowEnded). Once: a poll that fails to record the step's end below does not post it again.
+        if (question) {
+          if (!job.questionPosted) {
+            trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(questionComment(question)));
+            job.questionPosted = true;
+            writeJobs(jobs);
+          }
+          if (s.status === 'done') s = { ...s, status: 'failed', reason: 'its worker left a question for the owner' };
+        }
         // Once: a poll that fails to record the step's end below does not post it again.
         if (taken && !job.defaultPosted) {
-          defaulted({ repo: job.repo, n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(defaultComment(taken.text, taken.ask))));
+          defaulted({ repo: homeOf(job), n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(defaultComment(taken.text, taken.ask))));
           job.defaultPosted = true;
           writeJobs(jobs);
         }
@@ -914,10 +918,7 @@ export function cycle(memory: Memory) {
         // A run that failed outside its work (no result file, a stall, a GitHub 5xx): above strict, one retry from its pushed branch.
         // A task handed back at review or merge has no worker to retry: it goes to the owner.
         const onward = job.stage === 'review' || job.stage === 'merge' ? job.stage : undefined;
-        const failure = question || job.stopped || job.closed || job.refused || onward || dropped.has(job) ? null
-          : s.status === 'failed' && s.result === null && !job.outOfTime ? 'ended without a result file'
-          : job.outOfTime && job.stalled && job.capped === undefined ? 'stalled'
-          : [s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'met a GitHub 5xx' : null;
+        const failure = question || job.stopped || job.closed || job.refused || onward || dropped.has(job) ? null : workerFailure(job, s);
         // A question goes to the owner at every level; a stop by `cedarloom stop` is the owner's own.
         const ask = question || job.stopped ? 'strict' : askOf(job.repo);
         if (failure && ask !== 'strict' && retryOnce(job, failure, ask, (memory.self ||= ownRepository().login()))) {
@@ -1068,7 +1069,15 @@ export function cycle(memory: Memory) {
     for (const [repo] of listedRepos) memory.issuesRead.delete(repo.toLowerCase());
     memory.issuesRead.delete(QUEUE_READ);
   }
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
+  // Unread run slots would let ready issues start past the limits, so no ready or queued issue is read until the next read period.
+  try { holdRunSlots(poll, listedRepos); } catch (e) {
+    poll.asked = false;
+    poll.queued.clear();
+    for (const [repo] of listedRepos) poll.issuesRead.set(repo.toLowerCase(), Date.now());
+    poll.issuesRead.set(QUEUE_READ, Date.now());
+    note(poll, 'flow runs', `their slots not read, so no ready issue starts this poll: ${message(e)}`, 'error');
+  }
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.
@@ -1852,15 +1861,16 @@ function list() {
   }));
 }
 
-// `cap <owner/repo#n> <tokens|x2|unlimited>`: sets the owner's usage cap of a task, its issue or pull request (caps.mts), which the next
+// `cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>`: sets the owner's usage cap of a task, its issue (an outside tracker's too) or pull
+// request (caps.mts), which the next
 // poll enforces on its running job and the briefs of its later jobs carry, until its pull request merges or closes (pruneCaps). It
 // refuses a task with no job in jobs.json, any value while no metric is on, a number while tokens is off or where its job stopped past
 // another metric's cap, a cap at or under what its current job used by the last poll, and x2 where that job has no cap. On a pull request whose last worker the watcher stopped past its cap, it then removes needs-human where that stop alone
 // set it (capStopped), and decide starts the follow-up that goes on; a failed removal exits 1 with the cap set.
 function capCommand(target: string, value: string) {
-  const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
-  if (!repo || !VALUE.test(value)) throw new Error(`usage: cedarloom.mts ${CAP_USAGE}`);
-  const key = `${repo.toLowerCase()}#${n}`;
+  const entry = entryOf(target);
+  if (!entry || !VALUE.test(value)) throw new Error(`usage: cedarloom.mts ${CAP_USAGE}`);
+  const key = `${entry.tracker.toLowerCase()}#${entry.n}`;
   const { jobs } = readJobs();
   const mine = jobs.filter((j) => !j.closed && keysOf(j, jobs).includes(key));
   const job = mine.findLast((j) => !j.handled) ?? mine.at(-1);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -12,7 +12,7 @@ const commit = (cwd, file, text) => { writeFileSync(join(cwd, file), text); git(
 
 // Runs stale.mts o/r#7 in a clone on the branch feat, with a fake gh on PATH that answers the closing query with issue, or with what
 // issue returns for the clone. main runs in origin before the clone branches off; ahead runs in origin after it, and changes runs on feat.
-function stale(issue, { main = () => {}, ahead = () => {}, changes = () => {} } = {}) {
+function stale(issue, { main = () => {}, ahead = () => {}, changes = () => {}, ref = 'o/r#7' } = {}) {
   const bin = mkdtempSync(join(tmpdir(), 'stale-bin-'));
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncat "${bin}/answer.json"\n`, { mode: 0o755 });
   const origin = mkdtempSync(join(tmpdir(), 'stale-origin-'));
@@ -25,7 +25,7 @@ function stale(issue, { main = () => {}, ahead = () => {}, changes = () => {} } 
   changes(clone);
   ahead(origin);
   writeFileSync(join(bin, 'answer.json'), JSON.stringify({ data: { repository: { issue: typeof issue === 'function' ? issue(clone) : issue } } }));
-  return spawnSync(process.execPath, [script, 'o/r#7'], { cwd: clone, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  return spawnSync(process.execPath, [script, ref], { cwd: clone, encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
 }
 
 const pr = (number, state, headRefName, isCrossRepository = false, headRefOid = '0'.repeat(40)) => ({ number, state, headRefName, headRefOid, isCrossRepository });
@@ -37,8 +37,19 @@ test('stale work closed issue: a closed issue exits 1 and says so', () => {
   assert.equal(stdout, 'o/r#7 is closed\n');
 });
 
-test('stale work other pull request: an open pull request of another branch exits 1 and names it; its own branch, a closed one and a fork do not count', () => {
-  const { status, stdout, stderr } = stale(open([pr(8, 'OPEN', 'feat'), pr(5, 'CLOSED', 'old'), pr(6, 'MERGED', 'fork', true), pr(9, 'OPEN', 'other')]));
+test('stale work outside tracker: an issue of a key providers.issueMap names reads through its provider', () => {
+  const dir = join(process.env.XDG_CONFIG_HOME, 'cedarloom');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'cedarloom.json'), JSON.stringify({ providers: { issueMap: { PROJ: { issues: 'github', repo: 'o/r' } } } }));
+  try {
+    const { status, stdout, stderr } = stale({ ...open([]), state: 'CLOSED' }, { ref: 'PROJ-7' });
+    assert.equal(status, 1, stderr);
+    assert.equal(stdout, 'PROJ-7 is closed\n');
+  } finally { rmSync(join(dir, 'cedarloom.json')); }
+});
+
+test('stale work other pull request: an open pull request of another branch exits 1 and names it; its own branch, a closed one, a fork and one named with neither branch nor head do not count', () => {
+  const { status, stdout, stderr } = stale(open([pr(8, 'OPEN', 'feat'), pr(5, 'CLOSED', 'old'), pr(6, 'MERGED', 'fork', true), pr(10, 'OPEN', '', false, ''), pr(9, 'OPEN', 'other')]));
   assert.equal(status, 1, stderr);
   assert.equal(stdout, 'o/r#7 is closed by the open pull request #9 of the branch other\n');
 });

@@ -9,6 +9,7 @@ export interface SchemaNode {
   enum?: JsonValue[] | undefined;
   properties?: Record<string, SchemaNode> | undefined;
   patternProperties?: Record<string, SchemaNode> | undefined;
+  required?: string[] | undefined;
   items?: SchemaNode | undefined;
   default?: JsonValue | undefined;
   description?: string | undefined;
@@ -37,6 +38,7 @@ export const SchemaNode: z.ZodType<SchemaNode> = z.object({
   get patternProperties() {
     return z.record(z.string(), SchemaNode).optional();
   },
+  required: z.array(z.string()).optional(),
   get items() {
     return SchemaNode.optional();
   },

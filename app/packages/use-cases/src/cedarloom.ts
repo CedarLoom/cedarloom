@@ -560,12 +560,13 @@ export interface TaskSpan {
   end: string | null;
 }
 
-// Whether a run listed since the task's start belongs to its issue or pull request.
+// Whether a run listed since the task's start belongs to its issue or pull request: a task's issue is one of its repository,
+// never an outside tracker's of the same number.
 const ofTask =
   ({ repo, issue, pr }: TaskSpan) =>
   (run: RunList['runs'][number]): boolean =>
     run.repo?.toLowerCase() === repo.toLowerCase() &&
-    ((issue !== null && run.issue === issue) || (pr !== null && run.pr === pr));
+    ((issue !== null && run.tracker === null && run.issue === issue) || (pr !== null && run.pr === pr));
 
 // A task of no issue or pull request, or one that ended before it started, has no runs to read.
 const hasRuns = ({ issue, pr, start, end }: TaskSpan): boolean =>
