@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -41,6 +42,7 @@ case "$*" in
   *collaborators/eve/permission*) echo '{"permission":"read"}' ;;
   *"issueOrPullRequest(number: 2)"*) echo '{"data":{"t0":{"issueOrPullRequest":{"labels":{"nodes":[{"name":"cl:ready-for-agent"},{"name":"cl:model:frontier"}]},"timelineItems":{"nodes":[{"createdAt":"2026-12-01T00:00:00Z","label":{"name":"cl:model:frontier","updatedAt":"2026-11-01T00:00:00Z"},"actor":{"__typename":"User","login":"me"}}]}}}}}' ;;
   *"issueOrPullRequest(number: 4)"*) echo '{"data":{"t0":{"issueOrPullRequest":{"labels":{"nodes":[{"name":"cl:ready-for-agent"},{"name":"cl:model:build:opus"}]},"timelineItems":{"nodes":[{"createdAt":"2026-12-01T00:00:00Z","label":{"name":"cl:model:build:opus","updatedAt":"2026-11-01T00:00:00Z"},"actor":{"__typename":"User","login":"eve"}}]}}}}}' ;;
+  *"issue(number: \\$n)"*) echo '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 2","createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"Body 2","labels":{"nodes":[]},"assignees":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
@@ -114,3 +116,29 @@ test('model override: with its only model at its usage limit, the issue waits wi
   writeFileSync(join(dir, 'limits.json'), '{}');
   stopAll();
 }));
+
+test('model override: the owner\'s stored override replaces the issue\'s labels, which are recorded as ignored', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} });
+  writeFileSync(join(dir, 'limits.json'), '{}');
+  writeFileSync(join(dir, 'overrides.json'), JSON.stringify({ 'O/A#4': { by: 'cli', at: '2026-12-01T00:00:00Z', texts: ['model:build:frontier'] } }));
+  try {
+    run();
+    assert.deepEqual(modelsOf(4), {
+      build: { candidates: opus, from: 'cli', asked: ['model:build:frontier'] },
+      ignored: [{ what: 'cl:model:build:opus', why: 'the override set from the cli replaces the labels' }],
+    });
+  } finally { rmSync(join(dir, 'overrides.json'), { force: true }); stopAll(); }
+}));
+
+test('model set: refuses a review below the elevated issue\'s floor and keeps none; takes a build override and clear drops it', () => {
+  configure({ host: { maxWorkers: 3 }, repo: {} });
+  const model = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'watcher', 'cedarloom.mts'), 'model', ...args], { env: process.env, encoding: 'utf8' });
+  const low = model('set', 'o/a#2', 'cli', 'model:review:fast');
+  assert.equal(low.status, 2, low.stderr);
+  assert.match(low.stderr, /o\/a#2 \(elevated\): review: model:review:fast: .*the floor of review at elevated/);
+  assert.deepEqual(JSON.parse(model('list').stdout), { overrides: {} });
+  const set = model('set', 'o/a#2', 'app', 'model:build:fast');
+  assert.equal(set.status, 0, set.stderr);
+  assert.deepEqual(Object.entries(JSON.parse(set.stdout).overrides).map(([k, o]) => [k, o.by, o.texts]), [['o/a#2', 'app', ['model:build:fast']]]);
+  assert.deepEqual(JSON.parse(model('clear', 'o/a#2').stdout), { overrides: {} });
+});

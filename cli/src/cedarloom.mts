@@ -1333,6 +1333,18 @@ function attention({ verb, ids, json }: Extract<Command, { name: 'attention' }>)
   console.log(table(['ID', 'STATE', 'SET'], marks.map((m) => [m.id, m.state, m.at]), 0));
 }
 
+// The owner's model overrides (the plugin's watcher/overrides.mts): set and clear go through the watcher's model command, which checks
+// them against the issue's risk class and writes overrides.json under its lock, then wake the watcher.
+type Overrides = { overrides: Record<string, { by: 'cli' | 'app'; at: string; texts: string[] }> };
+function model({ verb, issue, texts, by, json }: Extract<Command, { name: 'model' }>) {
+  const { overrides } = watcher<Overrides>('model', ...(verb === 'list' ? ['list'] : verb === 'set' ? ['set', issue, by, ...texts] : ['clear', issue]));
+  if (json) console.log(JSON.stringify({ overrides }, null, 2));
+  else if (verb !== 'list') console.log(verb === 'set' ? `model override of ${issue}: ${texts.join(' ')}` : `model override of ${issue}: cleared`);
+  else if (!Object.keys(overrides).length) console.log('no model overrides');
+  else console.log(table(['ISSUE', 'OVERRIDE', 'BY', 'SET'], Object.entries(overrides).map(([k, o]) => [k, o.texts.join(' '), o.by, o.at]), 0));
+  if (verb !== 'list') wake(json ? console.error : console.log);
+}
+
 async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${agentLine()}`);
@@ -1351,6 +1363,7 @@ async function main(c: Command) {
     case 'cancel': return cancel(c.task);
     case 'ready': return ready(c.issue);
     case 'hold': case 'release': return hold(c.issue, c.name === 'hold');
+    case 'model': return model(c);
     case 'answer': return answer(c);
     case 'ready-check': {
       const out = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'scripts', 'text.mts'), 'ready', c.file, ...(c.redFirst ? ['--red-first'] : [])], { stdio: 'inherit', windowsHide: true });

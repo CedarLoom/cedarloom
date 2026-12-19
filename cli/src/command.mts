@@ -129,6 +129,11 @@ export const USAGE = `usage: cedarloom <command>
   queue add <issue> [<pos>]        add an issue (owner/repo#n, or KEY-n of a tracker providers.issueMap maps) to the queue, at position pos (1 is the top) or last
   queue move <issue> <pos>         move a queued issue to position pos
   queue remove <issue>             take an issue out of the queue
+  model [--json]                   the model overrides you set, each task's, with where and when you set it
+  model set <issue> <text>... [--json]
+                                   run issue on another model or effort: model:[<step>:]<target>, effort:[<step>:]<effort>, as the
+                                   cl:model and cl:effort labels name them; refused below the floor of the issue's risk class
+  model clear <issue> [--json]     drop an issue's override; its labels count again
   attention list [--json]          your seen and resolved marks on the entries that ask for you, each with when you set it
   attention seen|resolve|restore <id>... [--json]
                                    mark entries seen (off Home, the bell and badges), resolved (out of their list too) or new again
@@ -281,6 +286,7 @@ export type Command =
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
+  | { name: 'model'; verb: 'list' | 'set' | 'clear'; issue: string; texts: string[]; by: 'cli' | 'app'; json: boolean }
   | { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'restore'; ids: string[]; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
@@ -316,6 +322,18 @@ function gateArgs(argv: string[]): Command {
     else if (flag !== '--json') throw new Usage(usage);
   }
   return { name: 'gate', args, ...(seen.has('--json') ? { json: true as const } : {}) };
+}
+// model's arguments: [--json], set <issue> <text>... or clear <issue>, each with --json and --by app (the app's own call) once.
+function modelArgs(argv: string[]): Command {
+  const usage = 'model [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--json] | model clear <owner/repo#n | KEY-n> [--json]';
+  const json = argv.includes('--json'), at = argv.indexOf('--by');
+  const words = argv.filter((a, i) => a !== '--json' && (at < 0 || (i !== at && i !== at + 1)));
+  if ((at >= 0 && argv[at + 1] !== 'app') || words.includes('--by') || argv.length - words.length !== (json ? 1 : 0) + (at < 0 ? 0 : 2)) throw new Usage(usage);
+  const [verb, issue = '', ...texts] = words, by = at < 0 ? 'cli' as const : 'app' as const;
+  if (verb === undefined && by === 'cli') return { name: 'model', verb: 'list', issue, texts, by, json };
+  if (!(verb === 'set' ? texts.length > 0 : verb === 'clear' && !texts.length)) throw new Usage(usage);
+  if (!(ISSUE.test(issue) || ENTRY.test(issue))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
+  return { name: 'model', verb: verb === 'set' ? 'set' : 'clear', issue, texts, by, json };
 }
 // attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
 function attentionArgs([verb = '', ...rest]: string[]): Command {
@@ -354,6 +372,7 @@ export function parse(argv: string[]): Command {
   if (first === 'answer') return answerArgs(argv.slice(1));
   if (first === 'gate') return gateArgs(argv.slice(1));
   if (first === 'attention') return attentionArgs(argv.slice(1));
+  if (first === 'model') return modelArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
     const flags = argv.slice(2);

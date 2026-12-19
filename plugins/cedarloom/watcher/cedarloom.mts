@@ -49,7 +49,10 @@ import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, lat
 import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { flowHooks, holdRunSlots, openBlockers, settleFlowRuns } from './issues.mts';
+import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns } from './issues.mts';
+import { storedSource } from '../core/model-override.mts';
+import { OVERRIDES, readOverrides } from './overrides.mts';
+import { issueRisk } from './ready.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
@@ -63,6 +66,7 @@ const STOP_WAIT = 10 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
+const MODEL_USAGE = 'model list | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>>... | model clear <owner/repo#n|KEY-n>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
 const TAKE_USAGE = 'take <owner/repo#n>';
@@ -2260,6 +2264,40 @@ function queueCommand(rest: string[]) {
   });
 }
 
+// `model list | set <task> <cli|app> <text>... | clear <task>`: the cedarloom command's read or edit of overrides.json (overrides.mts), an
+// edit under its lock. set replaces the task's override with texts (model:<value>, effort:<value>, as a label's value after its prefix),
+// refused where one does not parse or the issue's class refuses it now (its Risk line, under its repository's config on its default
+// branch): a floor or a model no grade row lists. Returns the overrides after it.
+function modelCommand(rest: string[]) {
+  const [verb = '', task = '', by = '', ...texts] = rest;
+  if (verb === 'list' && rest.length === 1) return { overrides: readOverrides() };
+  const entry = entryOf(task);
+  if (!entry || !(verb === 'clear' ? rest.length === 2 : verb === 'set' && (by === 'cli' || by === 'app') && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
+  if (verb === 'set') {
+    const source = storedSource(by as 'cli' | 'app', texts);
+    if ('problems' in source) throw new Error(`${task}: ${source.problems.map((p) => `${p.what}: ${p.why}`).join('; ')}`);
+    const mapped = mappedOf(entry.tracker);
+    if (entry.key && !mapped) throw new Error(`${entry.tracker} is not in providers.issueMap: map it to a watched repository first`);
+    const repo = mapped?.repo ?? entry.tracker;
+    const issue = trackerOf(entry.tracker).issue(entry.tracker, entry.n);
+    if (!issue) throw new Error(`${task} is no issue`);
+    const cfg = repoConfig(repo)?.cfg;
+    if (!cfg) throw new Error(`${repo}: its default branch was not read`);
+    const risk = issueRisk(issue.body);
+    const { ignored = [] } = resolveClass([source], cfg, risk);
+    if (ignored.length) throw new Error(`${task} (${risk}): ${ignored.map((i) => `${i.what}: ${i.why}`).join('; ')}`);
+  }
+  // Private repository names: the state folder is its owner's only, as the watcher's start makes it.
+  mkdirSync(DIR, { recursive: true, mode: 0o700 });
+  chmodSync(join(DIR, '..'), 0o700);
+  return edited(OVERRIDES, () => {
+    const file = Object.fromEntries(Object.entries(readOverrides()).filter(([k]) => k.toLowerCase() !== task.toLowerCase()));
+    const next = verb === 'set' ? { ...file, [task]: { by: by as 'cli' | 'app', at: new Date().toISOString(), texts } } : file;
+    writeJson(OVERRIDES, next);
+    return { overrides: next };
+  });
+}
+
 // `attention list | attention seen|resolve|restore <id>...`: the cedarloom command's read or edit of attention.json, an edit under its
 // lock. Returns the marks after it.
 function attentionCommand(rest: string[]) {
@@ -2315,7 +2353,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${MODEL_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -2330,6 +2368,7 @@ if (isMain()) {
     else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'queue') console.log(JSON.stringify(queueCommand(rest)));
+    else if (command === 'model') console.log(JSON.stringify(modelCommand(rest)));
     else if (command === 'attention') console.log(JSON.stringify(attentionCommand(rest)));
     else if (command === 'take' && rest.length === 1) console.log(JSON.stringify(takeCommand(rest[0] ?? '')));
     else if (command === 'handback') console.log(JSON.stringify(handbackCommand(rest)));
