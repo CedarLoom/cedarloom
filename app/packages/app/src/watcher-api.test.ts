@@ -60,10 +60,10 @@ const recorder = () => {
 const starter =
   (folders: string[], note: (line: string, input: string | undefined) => void) =>
   (folder: string) =>
-  (command: 'cedarloom', args: readonly string[]) => {
+  async (command: 'cedarloom', args: readonly string[]) => {
     folders.push(folder);
     note(`${[command, ...args].join(' ')} &`, undefined);
-    return true;
+    return 'started' as const;
   };
 
 const served = async (
@@ -1388,7 +1388,7 @@ describe('the bench routes', () => {
 
 describe('the bench run routes', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
-    const args = 'bench run default --task acme/app#7 --config claude:opus:high --k 2';
+    const args = 'bench run default --task Fix the parser --config claude:opus:high --k 2';
     const plan = { suite: 'default', tasks: ['acme/app#7'], configurations: ['claude/opus/high/full'], k: 2, runs: 2 };
     const { send, ran, folders } = await served({
       [`cedarloom ${args} --dry-run --json`]: JSON.stringify(plan),
@@ -1397,7 +1397,7 @@ describe('the bench run routes', () => {
     const picks = {
       repo: 'acme/app',
       suite: 'default',
-      tasks: ['acme/app#7'],
+      tasks: ['Fix the parser'],
       configs: ['claude:opus:high'],
       grade: null,
       effort: null,

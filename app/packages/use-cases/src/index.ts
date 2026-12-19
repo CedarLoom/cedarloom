@@ -1,5 +1,5 @@
 export { apply, StepFailed } from './apply.ts';
-export { benchRuns } from './bench-runs.ts';
+export { benchRuns, stateOf as benchRunState } from './bench-runs.ts';
 export {
   agentRoleSet,
   agentSetup,

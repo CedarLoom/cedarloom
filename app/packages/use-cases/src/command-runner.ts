@@ -154,8 +154,11 @@ export const execBytesIn =
     return done === null ? null : { ...done, stderr: done.stderr.toString() };
   };
 
-/** Starts a command on its own, its output discarded; false when it is not installed. */
-export type Start = (command: 'cedarloom', args: readonly string[]) => boolean;
+/** Starts a command on its own, its output discarded: started, how its start failed, or null when it is not installed. */
+export type Start = (
+  command: 'cedarloom',
+  args: readonly string[],
+) => Promise<'started' | { exitCode: number; stderr: string } | null>;
 
 /**
  * Starts a command from PATH in cwd, as `run` finds it and without a shell, in a process group of its own that outlives this
@@ -165,9 +168,15 @@ export const startIn =
   (cwd: string): Start =>
   (command, args) => {
     const file = onPath(command, process.env['PATH'], process.platform, runnable);
-    if (file === null) return false;
-    spawn(file, args, { cwd, detached: true, stdio: 'ignore', windowsHide: true }).unref();
-    return true;
+    if (file === null) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      const child = spawn(file, args, { cwd, detached: true, stdio: 'ignore', windowsHide: true });
+      child.once('spawn', () => {
+        child.unref();
+        resolve('started');
+      });
+      child.once('error', (error) => resolve({ exitCode: 127, stderr: error.message }));
+    });
   };
 
 /** Whether the process pid runs: signal 0 checks it and sends nothing; EPERM names one of another user, which runs. */

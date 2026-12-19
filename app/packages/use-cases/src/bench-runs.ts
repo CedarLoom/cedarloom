@@ -70,8 +70,8 @@ const benchState = async (
     : { suite, started, running: false, stopped: 'interrupted' };
 };
 
-// The latest suite run's state, none with a warning for a state file this app cannot read.
-const stateOf = async (
+/** The latest suite run's state, none with a warning for a state file this app cannot read. */
+export const stateOf = async (
   path: string,
   read: (path: string) => Promise<string>,
   alive: (pid: number) => boolean,

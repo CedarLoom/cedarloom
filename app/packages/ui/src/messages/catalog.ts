@@ -93,6 +93,7 @@ export const MESSAGE_IDS = [
   'ui.bench.run.source-option',
   'ui.bench.run.start',
   'ui.bench.run.started',
+  'ui.bench.run.stopped',
   'ui.bench.run.suite-configs',
   'ui.bench.run.tasks',
   'ui.bench.scope',
@@ -949,6 +950,7 @@ export interface MessagePlaceholders {
   'ui.bench.run.source-option': 'source';
   'ui.bench.run.start': never;
   'ui.bench.run.started': never;
+  'ui.bench.run.stopped': 'error' | 'started' | 'suite';
   'ui.bench.run.suite-configs': never;
   'ui.bench.run.tasks': never;
   'ui.bench.scope': never;

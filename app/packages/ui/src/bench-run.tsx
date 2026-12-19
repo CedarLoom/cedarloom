@@ -50,11 +50,24 @@ const picksOf = (repo: string, form: Form): Picks => ({
 const completeOf = ({ source, configs }: Form): boolean =>
   source !== 'pick' || (configs.length > 0 && configs.every((config) => CONFIG.test(config)));
 
-// A suite's configurations as --config takes them.
-const configsOf = (suites: Suites, name: string): string[] =>
-  (suites.find((suite) => suite.name === name)?.configurations ?? []).map(({ agent, model, effort }) =>
-    [agent, model, ...(effort === undefined ? [] : [effort])].join(':'),
+// A suite's configurations as --config takes them, each once: variants of one model read the same.
+const configsOf = (suites: Suites, name: string): string[] => [
+  ...new Set(
+    (suites.find((suite) => suite.name === name)?.configurations ?? []).map(({ agent, model, effort }) =>
+      [agent, model, ...(effort === undefined ? [] : [effort])].join(':'),
+    ),
+  ),
+];
+
+// The suites bench run runs by name: a project suite before the user's of the same name.
+const runnable = (suites: Suites): Suites =>
+  suites.filter(
+    ({ name, scope }) =>
+      scope === 'project' || !suites.some((other) => other.name === name && other.scope === 'project'),
   );
+
+// How long Start waits after a start for the run's state to show, as a refused start writes none.
+const LAUNCH_MS = 60_000;
 
 type Part = { suites: Suites; form: Form; change: Change };
 
@@ -123,7 +136,10 @@ const ConfigFields = ({ suites, form, change }: Part): ReactNode => (
       label={(source) => text('ui.bench.run.source-option', { source })}
       choose={(source) => change({ source })}
     />
-    <SourceDetail suites={suites} form={form} change={change} />
+    {/* The detail keeps the height of its tallest form, so switching the source moves nothing below. */}
+    <Box mih="6.5rem">
+      <SourceDetail suites={suites} form={form} change={change} />
+    </Box>
     <Choice
       name={text('ui.bench.run.effort')}
       value={form.effort}
@@ -193,14 +209,24 @@ const RunForm = ({ client, repo, suites, state }: Fields): ReactNode => {
   });
   const change: Change = (patch) => setForm((prev) => ({ ...prev, ...patch }));
   const { sent, send } = useSent();
+  // When this form last started a run: Start waits until that run's state shows, at most LAUNCH_MS.
+  const [launched, setLaunched] = useState<number | null>(null);
   const picks = picksOf(repo, form);
   const start = async (): Promise<void> => {
-    await send(
-      () => client.POST('/api/bench/run', { body: picks }),
-      () => text('ui.bench.run.started'),
-    );
+    const at = Date.now();
+    if (
+      await send(
+        () => client.POST('/api/bench/run', { body: picks }),
+        () => text('ui.bench.run.started'),
+      )
+    )
+      setLaunched(at);
     await queries.invalidateQueries({ queryKey: ['bench'], exact: true });
   };
+  const launching =
+    launched !== null &&
+    Date.now() - launched < LAUNCH_MS &&
+    (state === null || Date.parse(state.started) < launched - 1000);
   return (
     <Stack gap="md">
       <SimpleGrid cols={{ base: 1, md: 3 }}>
@@ -211,7 +237,7 @@ const RunForm = ({ client, repo, suites, state }: Fields): ReactNode => {
         client={client}
         picks={picks}
         complete={completeOf(form)}
-        waits={state?.running === true}
+        waits={state?.running === true || launching}
         sent={sent}
         start={() => void start()}
       />
@@ -244,13 +270,22 @@ const InRepo = ({ client, clones, state }: { client: Api; clones: string[]; stat
             {listed.suites.length === 0 ? (
               <Text>{text('ui.bench.run.no-suite')}</Text>
             ) : (
-              <RunForm key={repo} client={client} repo={repo} suites={listed.suites} state={state} />
+              <RunForm key={repo} client={client} repo={repo} suites={runnable(listed.suites)} state={state} />
             )}
           </WithFindings>
         )}
       </Shown>
     </>
   );
+};
+
+// The latest suite run as the panel names it: running, stopped early with why, or what Start does.
+const stateText = (state: BenchState | null): string => {
+  if (state?.running === true)
+    return text('ui.bench.run.running', { suite: state.suite, started: timeText(state.started) });
+  if (state?.stopped != null)
+    return text('ui.bench.run.stopped', { suite: state.suite, started: timeText(state.started), error: state.stopped });
+  return text('ui.bench.run.about');
 };
 
 /**
@@ -273,9 +308,7 @@ export const BenchRunPanel = ({
       <Paper withBorder radius="md" p="md">
         <Stack gap="md">
           <Text size="sm" c="dimmed" mih="1.5rem">
-            {state?.running === true
-              ? text('ui.bench.run.running', { suite: state.suite, started: timeText(state.started) })
-              : text('ui.bench.run.about')}
+            {stateText(state)}
           </Text>
           {clones.length === 0 ? (
             <Text>{text('ui.bench.run.no-clone')}</Text>

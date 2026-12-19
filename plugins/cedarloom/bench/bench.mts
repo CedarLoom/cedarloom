@@ -41,6 +41,7 @@ import { configHome, GRADES, type Grade, type Grades, hookSettings, modelOnAgent
 import { redact } from '../core/redact.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { stateFolder } from '../core/state.mts';
+import { withLockAsync } from '../core/lock.mts';
 import { doneItems, size } from '../skills/workflow/scripts/text.mts';
 import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
 
@@ -241,7 +242,7 @@ export function withPicks(suite: Suite, { tasks, configs, grade, effort }: Picks
     configurations = configs.map((line) => {
       const [agent = '', model = '', own, ...rest] = line.split(':');
       if (!model || own === '' || rest.length) throw new Error(`--config takes agent:model[:effort], not ${escaped(line)}`);
-      return checked(agent, model, effort ?? own, line);
+      return checked(agent, model, own, line);
     });
   } else if (grade !== undefined) {
     if (!(GRADES as readonly string[]).includes(grade)) throw new Error(`--grade takes ${GRADES.join(', ')}, not ${escaped(grade)}`);
@@ -252,8 +253,8 @@ export function withPicks(suite: Suite, { tasks, configs, grade, effort }: Picks
       return [rows].flat().map((row) => checked(agent, row.model, row.effort, `--grade ${grade}`));
     });
   } else configurations = suite.configurations;
-  // --effort over a mixed suite sets the agents that take it (Antigravity's model name holds its effort); none taking it refuses.
-  if (effort !== undefined && !configs?.length) {
+  // --effort over mixed configurations sets the agents that take it (Antigravity's model name holds its effort); none taking it refuses.
+  if (effort !== undefined) {
     const takes = (c: Configuration) => { try { workerOf({ agent: c.agent, model: c.model, effort }); return true; } catch { return false; } };
     if (!configurations.some(takes)) checked(configurations[0]!.agent, configurations[0]!.model, effort, `--effort ${effort}`);
     configurations = configurations.map((c) => (takes(c) ? { ...c, effort } : c));
@@ -921,27 +922,31 @@ const BENCH_RUN = 'bench-run.json';
 // its version's plugin folder with --plugin-dir, with INLINE turned on in their settings; one whose version does not resolve, that
 // Claude Code would not load, or whose config loader would not run it on the variant's user config, is refused, with why, and runs
 // nothing. A run that passes its token cap or its time limit is unsolved and runs no check; any other gets its task's reference files
-// over its clone and is solved when each check exits 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM, which
-// kill the running worker or check and record nothing of that run; stopped names why. Once its runs have spent maxTokens, it starts
-// no more.
+// over its clone and is solved when each check exits 0. A run at its agent's usage limit or signed out stops the suite, and so do
+// SIGINT and SIGTERM, which kill the running worker or check and record nothing of that run; any other failed run fails alone. stopped
+// names why. Once its runs have spent maxTokens, it starts no more. One suite runs at a time on the machine: a second one is refused
+// while the first holds bench-run.lock.
 export async function runSuite(suite: Suite, options: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const now = options.now ?? (() => new Date());
   const started = now().toISOString();
-  const file = join(stateFolder(workerEnv()), BENCH_RUN);
+  const folder = stateFolder(workerEnv());
+  const file = join(folder, BENCH_RUN);
   const state = (more: Record<string, unknown>) => {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(`${file}.tmp`, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }));
+    writeFileSync(`${file}.tmp`, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }), { mode: 0o600 });
     renameSync(`${file}.tmp`, file);
   };
-  state({});
-  try {
-    const ran = await suiteRuns(suite, { ...options, now }, started);
-    state({ ended: now().toISOString(), stopped: ran.stopped });
-    return ran;
-  } catch (e) {
-    state({ ended: now().toISOString(), stopped: (e as Error).message });
-    throw e;
-  }
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  return withLockAsync(join(folder, 'bench-run.lock'), async () => {
+    state({});
+    try {
+      const ran = await suiteRuns(suite, { ...options, now }, started);
+      state({ ended: now().toISOString(), stopped: ran.stopped });
+      return ran;
+    } catch (e) {
+      state({ ended: now().toISOString(), stopped: (e as Error).message });
+      throw e;
+    }
+  });
 }
 
 // The suite run of runSuite, started at started.
@@ -1003,6 +1008,8 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
         if (maxTokens !== null && used >= maxTokens) return { runs, stopped: `bench.maxTokens is spent: ${used} tokens, at most ${maxTokens}`, refused };
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+        // The worker's tokens, which a run that fails after it still counts toward maxTokens.
+        let workerTokens = usageOf({});
         try {
           const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
@@ -1021,6 +1028,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
             ran = await workOn(w, h.prompt, realpathSync(clone), runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           }
           stop = null;
+          workerTokens = ran.tokens;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
           const checkEnv = checkEnvOf(runEnv);
@@ -1055,7 +1063,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         } catch (e) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           // A run that could not run fails alone, as a worker's error does.
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: usageOf({}), wallMs: 0, findings: null };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);

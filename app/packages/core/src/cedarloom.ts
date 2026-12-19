@@ -824,10 +824,10 @@ export type BenchScope = z.infer<typeof BenchScope>;
 /** A model grade of `models.grades`, as `cedarloom bench run --grade` takes it. */
 export const BenchGrade = z.enum(['fast', 'standard', 'frontier']);
 
-// A pick that is passed to the command as one argument: it starts with no dash, so no command takes it for a flag.
+// A task title passed to the command as one argument: one line that starts with no dash or space, so no command takes it for a flag.
 const Pick = z
   .string()
-  .regex(/^[^-\s][^\s]*$/)
+  .regex(/^[^-\s][^\n\r]*$/)
   .max(200);
 
 /**

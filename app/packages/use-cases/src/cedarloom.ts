@@ -1271,12 +1271,17 @@ export const benchPlan = (exec: Exec, picks: BenchRunPicks): Promise<Opened<Benc
  * Starts `cedarloom bench run` with the picks on its own, past this app's exit; refused while the latest suite run still runs,
  * and without cedarloom.
  */
-export const benchStart = (start: Start, state: BenchState | null, picks: BenchRunPicks): Opened<{ started: true }> => {
+export const benchStart = async (
+  start: Start,
+  state: BenchState | null,
+  picks: BenchRunPicks,
+): Promise<Opened<{ started: true }>> => {
   if (state?.running === true)
     return { ok: false, refusal: { code: 'bench.running', params: { suite: state.suite, started: state.started } } };
-  if (!start('cedarloom', benchRunArgs(picks)))
-    return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
-  return { ok: true, value: { started: true } };
+  const args = benchRunArgs(picks);
+  const started = await start('cedarloom', args);
+  if (started === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
+  return started === 'started' ? { ok: true, value: { started: true } } : failed('cedarloom', args, started);
 };
 
 // What `cedarloom bench add --dry-run --json` prints: the suite file, the task, and why bench suggest ranks it.

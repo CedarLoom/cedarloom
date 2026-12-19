@@ -5485,7 +5485,7 @@
           "tasks": {
             "maxItems": 100,
             "type": "array",
-            "items": { "type": "string", "maxLength": 200, "pattern": "^[^-\\s][^\\s]*$" }
+            "items": { "type": "string", "maxLength": 200, "pattern": "^[^-\\s][^\\n\\r]*$" }
           },
           "configs": {
             "maxItems": 20,
@@ -13946,7 +13946,7 @@
           "tasks": {
             "maxItems": 100,
             "type": "array",
-            "items": { "type": "string", "maxLength": 200, "pattern": "^[^-\\s][^\\s]*$" }
+            "items": { "type": "string", "maxLength": 200, "pattern": "^[^-\\s][^\\n\\r]*$" }
           },
           "configs": {
             "maxItems": 20,

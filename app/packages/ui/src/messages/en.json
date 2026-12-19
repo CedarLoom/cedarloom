@@ -234,7 +234,7 @@
         {
           "running": ["It is still running."],
           "stopped": ["It stopped: ", ["error"]],
-          "other": ["Its state names another run, so whether it still runs is unknown."]
+          "other": ["Whether it still runs is unknown: no state names it."]
         }
       ]
     ],
@@ -295,6 +295,14 @@
     ],
     "ui.bench.run.start": ["Start run"],
     "ui.bench.run.started": ["The bench run started. Its runs show below as each ends."],
+    "ui.bench.run.stopped": [
+      "The latest run of the suite ",
+      ["suite"],
+      ", started ",
+      ["started"],
+      ", stopped early: ",
+      ["error"]
+    ],
     "ui.bench.run.suite-configs": ["The suite's configurations"],
     "ui.bench.run.tasks": ["Tasks"],
     "ui.bench.scope": ["Suite folder"],

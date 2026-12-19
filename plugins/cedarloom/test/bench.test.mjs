@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { withLockAsync } from '../core/lock.mts';
 import { cellOf, clean, compared, findingsLeft, harness, keptLines, labelOf, matrix, ofRisk, ofSplit, withPicks, readsAnswer, report, reportByRisk, rescore, riskOf, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
@@ -776,6 +777,14 @@ test('bench agent error: a run whose agent ends with an error is recorded with i
   assert.equal(lines().length, 2);
 });
 
+test('bench lock: a suite run is refused while another holds the bench lock', async () => {
+  const { repo, suite } = machine('pass');
+  const lock = join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench-run.lock');
+  mkdirSync(dirname(lock), { recursive: true });
+  await withLockAsync(lock, () => assert.rejects(runSuite(suite, { repo, k: 1, log: () => {} }), /bench-run\.lock: held by PID/));
+  assert.equal(existsSync(join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench.jsonl')), false);
+});
+
 test('bench stop: a run at its usage limit or signed out stops the suite, which its state file says', async () => {
   for (const [plan, said] of [['limit', "You've hit your limit · resets 3pm"], ['signedout', 'Not logged in · Please run /login']]) {
     const { repo, suite, lines } = machine(`${plan},pass`);
@@ -903,6 +912,7 @@ test('bench run picks', () => {
   assert.deepEqual(withPicks(suite, { effort: 'xhigh' }, grades).configurations, [{ ...CLAUDE, effort: 'xhigh' }, { ...CLAUDE, model: 'sonnet', effort: 'xhigh' }]);
   const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
   assert.deepEqual(withPicks({ ...suite, configurations: [CLAUDE, gemini] }, { effort: 'max' }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
+  assert.deepEqual(withPicks(suite, { configs: ['claude:opus', 'antigravity:gemini-4-neon-high'], effort: 'max' }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
 });
 
 test('bench run refuses', () => {

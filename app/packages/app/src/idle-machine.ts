@@ -9,7 +9,7 @@ export const idleMachine: Machine = {
   bench: '',
   benchState: '',
   alive: () => false,
-  startIn: () => () => false,
+  startIn: () => async () => null,
   watcher: '',
   read: async () => '',
   config: async () => ({ ok: true, value: null }),

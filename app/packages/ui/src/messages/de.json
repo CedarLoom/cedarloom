@@ -240,7 +240,7 @@
         {
           "running": ["Er läuft noch."],
           "stopped": ["Er wurde beendet: ", ["error"]],
-          "other": ["Sein Zustand nennt einen anderen Lauf, daher ist unbekannt, ob er noch läuft."]
+          "other": ["Ob er noch läuft, ist unbekannt: kein Zustand nennt ihn."]
         }
       ]
     ],
@@ -303,6 +303,14 @@
     ],
     "ui.bench.run.start": ["Lauf starten"],
     "ui.bench.run.started": ["Der Bench-Lauf wurde gestartet. Seine Läufe erscheinen unten, sobald jeder endet."],
+    "ui.bench.run.stopped": [
+      "Der letzte Lauf der Suite ",
+      ["suite"],
+      ", gestartet ",
+      ["started"],
+      ", endete vorzeitig: ",
+      ["error"]
+    ],
     "ui.bench.run.suite-configs": ["Konfigurationen der Suite"],
     "ui.bench.run.tasks": ["Aufgaben"],
     "ui.bench.scope": ["Suite-Ordner"],

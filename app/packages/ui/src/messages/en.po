@@ -1193,7 +1193,7 @@ msgstr "{part, select, solved {{solved} of {k} solved} pass {pass@{k} {passAtK} 
 
 #. js-lingui-explicit-id
 msgid "ui.bench.progress"
-msgstr "The latest run of this suite, started {started}, recorded {recorded} of {planned} planned runs. {status, select, running {It is still running.} stopped {It stopped: {error}} other {Its state names another run, so whether it still runs is unknown.}}"
+msgstr "The latest run of this suite, started {started}, recorded {recorded} of {planned} planned runs. {status, select, running {It is still running.} stopped {It stopped: {error}} other {Whether it still runs is unknown: no state names it.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.result"
@@ -1342,6 +1342,10 @@ msgstr "The bench run started. Its runs show below as each ends."
 #. js-lingui-explicit-id
 msgid "ui.bench.run.running"
 msgstr "The suite {suite} has been running since {started}. Start is available again once it ends."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.stopped"
+msgstr "The latest run of the suite {suite}, started {started}, stopped early: {error}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.about"
