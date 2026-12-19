@@ -4466,6 +4466,15 @@ const accountsAnswers: Answers = {
             description: 'Switch to this account.',
             slot: 'accounts.row',
             row: 'id',
+            role: 'use',
+            when: { provider: 'cswap' },
+          },
+          {
+            name: 'turn-on',
+            description: 'Switch this account on.',
+            slot: 'accounts.row',
+            row: 'id',
+            role: 'turn-on',
             when: { provider: 'cswap' },
           },
           { name: 'login', description: 'Sign in again.', slot: 'accounts.row', row: 'id', when: { vendor: 'openai' } },
@@ -4486,7 +4495,7 @@ const accountsAnswers: Answers = {
   'GET /api/extensions/swap/views/spent': () => stats('Spent today', 41),
 };
 
-test('accounts: a row per account and quota bucket with its name, whole-number meters and state, the row actions whose when matches, and the header and section slots', async ({
+test('accounts: a row per account with its name, state, whole-number meters and a meter per quota bucket, the row actions placed by role where their when matches, and the header and section slots', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
@@ -4507,23 +4516,31 @@ test('accounts: a row per account and quota bucket with its name, whole-number m
     'aria-valuenow',
     '12',
   );
-  // The models of one group share a row; percents show whole; no action matches Antigravity, so it has no Action column.
+  // The account's buckets share its row; percents show whole; no action matches Antigravity, so it has no Action column.
   const antigravity = main.getByRole('table').nth(2);
-  await expect(antigravity.getByRole('row')).toHaveCount(3);
+  await expect(antigravity.getByRole('row')).toHaveCount(2);
   await expect(antigravity.getByRole('row').nth(1)).toContainText('1%');
   await expect(antigravity.getByRole('row').nth(1)).toContainText('94%');
-  await expect(antigravity.getByRole('columnheader')).toHaveCount(4);
+  await expect(antigravity.getByRole('columnheader')).toHaveCount(3);
   await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
-  // use matches cswap's rows, login the openai vendor's.
+  // use matches cswap's rows, off on the active account and on one that is off; login, with no role, goes to the openai
+  // vendor's menu.
   await expect(main.getByRole('button', { name: /^use for / })).toHaveText(['use', 'use']);
-  await expect(main.getByRole('button', { name: /^login for / })).toHaveAccessibleName('login for signed-in');
+  await expect(main.getByRole('button', { name: 'use for 2' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(main.getByRole('switch', { name: 'Account 2 on' })).not.toBeChecked();
+  await main.getByRole('button', { name: 'More actions for signed-in' }).click();
+  await expect(page.getByRole('menuitem', { name: 'login for signed-in' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
   const toolbar = main.getByRole('group', { name: 'Extension controls' });
   await expect(toolbar).toContainText('Pool 3');
   await expect(main.getByRole('heading', { name: 'spent' })).toBeVisible();
   await accessibleInBoth(page);
 
-  await main.getByRole('button', { name: 'use for 2' }).click();
-  await expect(main.getByText(`cedarloom ext run swap use --row '"2"' --json`)).toBeVisible();
+  // The switch of an account that is off asks to run turn-on.
+  await main.getByRole('switch', { name: 'Account 2 on' }).click();
+  await expect(page.getByRole('dialog').getByText(`cedarloom ext run swap turn-on --row '"2"' --json`)).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await toolbar.getByRole('button', { name: 'swap settings' }).click();
   await expect(page.getByRole('dialog').getByRole('group', { name: 'threshold' })).toBeVisible();
 });

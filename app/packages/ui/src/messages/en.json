@@ -1,6 +1,17 @@
 {
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.legend": [
+      "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
+    ],
+    "ui.accounts.limit-line": [
+      ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
+      ": new work stops at ",
+      ["line"],
+      "%"
+    ],
+    "ui.accounts.limits": ["Limits"],
+    "ui.accounts.limits-of": ["Limits of ", ["id"]],
     "ui.accounts.lines": [
       [
         "from",
@@ -12,6 +23,7 @@
         }
       ]
     ],
+    "ui.accounts.more": ["More actions for ", ["id"]],
     "ui.accounts.none": ["No accounts."],
     "ui.accounts.source": [
       [
@@ -24,7 +36,19 @@
       ]
     ],
     "ui.accounts.state": [["state", "select", { "active": ["Active"], "off": ["Off"], "other": ["Ready"] }]],
+    "ui.accounts.switch": ["Account ", ["id"], " on"],
     "ui.accounts.unknown": ["Not read: ", ["why"]],
+    "ui.accounts.why": [
+      [
+        "why",
+        "select",
+        {
+          "active": ["Already the active account."],
+          "off": ["This account is off: switch it on first."],
+          "other": ["The active account cannot be removed: use another one first."]
+        }
+      ]
+    ],
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],

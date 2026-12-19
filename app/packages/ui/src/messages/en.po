@@ -724,6 +724,34 @@ msgid "ui.accounts.state"
 msgstr "{state, select, active {Active} off {Off} other {Ready}}"
 
 #. js-lingui-explicit-id
+msgid "ui.accounts.legend"
+msgstr "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.why"
+msgstr "{why, select, active {Already the active account.} off {This account is off: switch it on first.} other {The active account cannot be removed: use another one first.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.switch"
+msgstr "Account {id} on"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits"
+msgstr "Limits"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits-of"
+msgstr "Limits of {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limit-line"
+msgstr "{window, select, fiveHour {5-hour} other {7-day}}: new work stops at {line}%"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.more"
+msgstr "More actions for {id}"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.settings-of"
 msgstr "{id} settings"
 

@@ -6,11 +6,18 @@
  */
 export const MESSAGE_IDS = [
   'ui.accounts.group',
+  'ui.accounts.legend',
+  'ui.accounts.limit-line',
+  'ui.accounts.limits',
+  'ui.accounts.limits-of',
   'ui.accounts.lines',
+  'ui.accounts.more',
   'ui.accounts.none',
   'ui.accounts.source',
   'ui.accounts.state',
+  'ui.accounts.switch',
   'ui.accounts.unknown',
+  'ui.accounts.why',
   'ui.again',
   'ui.agents.add-agent',
   'ui.agents.agent',
@@ -795,11 +802,18 @@ export const MESSAGE_IDS = [
  */
 export interface MessagePlaceholders {
   'ui.accounts.group': 'count' | 'name';
+  'ui.accounts.legend': never;
+  'ui.accounts.limit-line': 'line' | 'window';
+  'ui.accounts.limits': never;
+  'ui.accounts.limits-of': 'id';
   'ui.accounts.lines': 'from';
+  'ui.accounts.more': 'id';
   'ui.accounts.none': never;
   'ui.accounts.source': 'reader';
   'ui.accounts.state': 'state';
+  'ui.accounts.switch': 'id';
   'ui.accounts.unknown': 'why';
+  'ui.accounts.why': 'why';
   'ui.again': never;
   'ui.agents.add-agent': never;
   'ui.agents.agent': never;

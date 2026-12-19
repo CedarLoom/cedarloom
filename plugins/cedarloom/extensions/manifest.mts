@@ -71,6 +71,8 @@ type SlotSpec = {
   readonly rowKey: string | null;
   readonly settings: boolean;
   readonly whenKeys: readonly WhenKey[];
+  // The roles an action of the slot may take, each at most once in a manifest: where the app places it.
+  readonly roles: readonly string[];
 };
 
 // Named built-in app UI contribution slots (docs/decisions/0015-app-extension-slots.md).
@@ -80,42 +82,49 @@ const UI_SLOTS = {
     rowKey: null,
     settings: true,
     whenKeys: ['provider', 'agent', 'vendor'],
+    roles: [],
   },
   'accounts.section': {
     viewKinds: ['table', 'list', 'stat', 'chart', 'cards'],
     rowKey: null,
     settings: true,
     whenKeys: ['provider', 'agent', 'vendor'],
+    roles: [],
   },
   'accounts.row': {
     viewKinds: [],
     rowKey: 'id',
     settings: false,
     whenKeys: ['provider', 'agent', 'vendor'],
+    roles: ['use', 'turn-on', 'turn-off', 'set-limit', 'reset-limit', 'sign-in', 'remove'],
   },
   'home.widgets': {
     viewKinds: ['table', 'list', 'stat', 'chart', 'cards'],
     rowKey: null,
     settings: false,
     whenKeys: [],
+    roles: [],
   },
   'board.toolbar': {
     viewKinds: ['stat'],
     rowKey: null,
     settings: false,
     whenKeys: ['repo'],
+    roles: [],
   },
   'task.detail': {
     viewKinds: ['table', 'list', 'stat', 'chart', 'cards'],
     rowKey: null,
     settings: false,
     whenKeys: ['repo', 'risk', 'status'],
+    roles: [],
   },
   'settings.section': {
     viewKinds: ['table', 'list', 'stat', 'chart', 'cards'],
     rowKey: null,
     settings: true,
     whenKeys: ['repo'],
+    roles: [],
   },
 } as const satisfies Record<string, SlotSpec>;
 
@@ -155,7 +164,7 @@ const ACTION_TIMEOUT_SECONDS = [1, 3600] as const;
 const OPTIONAL_POINTS: Partial<Record<keyof typeof POINTS, readonly string[]>> = {
   commands: ['repos'],
   views: ['slot', 'refresh'],
-  actions: ['view', 'slot', 'when', 'input', 'row', 'timeout', 'reply'],
+  actions: ['view', 'slot', 'when', 'input', 'row', 'role', 'timeout', 'reply'],
   settings: ['slot'],
 };
 
@@ -278,6 +287,7 @@ export function manifestErrors(manifest: unknown): string[] {
     if (!Array.isArray(list)) { errors.push(`${point}: must be a list`); continue; }
     const optKeys = OPTIONAL_POINTS[point] ?? [];
     const seen = new Set<string>();
+    const roles = new Set<string>();
     list.forEach((entry, i) => {
       const at = `${point}[${i}].`;
       if (!isObject(entry)) { errors.push(`${point}[${i}]: must be an object`); return; }
@@ -364,6 +374,14 @@ export function manifestErrors(manifest: unknown): string[] {
         } else if (rowVal !== undefined) {
           const [valid, rule] = RULES['row']!;
           if (!valid(rowVal, manifest, entry)) errors.push(`${at}row: ${rule}`);
+        }
+        const roleVal = own(entry, 'role');
+        if (roleVal !== undefined) {
+          const allowed: readonly string[] = spec?.roles ?? [];
+          if (!allowed.length) errors.push(`${at}role: requires a slot whose actions take a role (accounts.row)`);
+          else if (typeof roleVal !== 'string' || !allowed.includes(roleVal)) errors.push(`${at}role: must be one of ${allowed.join(', ')}`);
+          else if (roles.has(roleVal)) errors.push(`${at}role: ${roleVal} comes twice in actions`);
+          else roles.add(roleVal);
         }
         const inputVal = own(entry, 'input');
         if (inputVal !== undefined) {
