@@ -5814,9 +5814,14 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
           },
+          "resolved": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+          },
           "repo": { "type": ["string", "null"] }
         },
-        "required": ["schema", "values", "hidden", "sources", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "repo"],
         "additionalProperties": false
       },
       "SettingSetInput": {
@@ -8381,6 +8386,20 @@
                 "type": "object",
                 "propertyNames": { "type": "string" },
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+              }
+            ]
+          },
+          "schema2": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
               }
             ]
           }
@@ -14334,9 +14353,14 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
           },
+          "resolved": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+          },
           "repo": { "type": ["string", "null"] }
         },
-        "required": ["schema", "values", "hidden", "sources", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "repo"],
         "additionalProperties": false
       },
       "SettingSet": {

@@ -2587,6 +2587,7 @@
       ]
     ],
     "ui.settings.remove": ["Entfernen"],
+    "ui.settings.resolved": ["Ergibt: ", ["value"], "."],
     "ui.settings.role-grade": ["Stufe für ", ["key"]],
     "ui.settings.role-mode": ["Modus für ", ["key"]],
     "ui.settings.role-mode-option": [

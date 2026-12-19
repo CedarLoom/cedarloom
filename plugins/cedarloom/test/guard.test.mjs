@@ -481,7 +481,7 @@ test('guard: a removal refused without consent, in each form', async () => {
   ]) assert.equal(await guard(command), null, command);
 });
 
-test('guard: a removal passes with consent: the owner\'s label on the issue, or at ownerAsk bypass', async () => {
+test('guard: a removal passes with consent: the owner\'s label on the issue, or allowRemovals', async () => {
   const guard = removalGuard({ 5: { labels: ['bug', 'CL:Removal-OK'] }, 6: { labels: ['bug'] } });
   for (const command of ['gh issue close 5 -R o/r --reason "not planned"', 'gh issue close 5 --repo=o/r -r duplicate -c "The owner rejected it."']) assert.equal(await guard(command), null, command);
   for (const command of [
@@ -533,7 +533,7 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   assert.equal(await scoped('gh issue close 6 -R acme/b --reason "not planned"'), null);
 });
 
-test('guard: removals follow the ownerAsk level: bypass passes each tracker\'s removal and logs it once, the other levels refuse it', async () => {
+test('guard: allowRemovals, by default on at ownerAsk bypass alone, passes each tracker\'s removal and logs it once; off refuses it', async () => {
   const removals = [
     ['gh issue close 5 -R o/r --reason "not planned"', REMOVED],
     ['glab issue delete 7 -R g/p', /refused a removal of a GitLab issue/],
@@ -547,16 +547,23 @@ test('guard: removals follow the ownerAsk level: bypass passes each tracker\'s r
     for (const [command, message] of removals) assert.match(await refused(command) ?? '', message, `${level}: ${command}`);
     assert.equal(refused.log(), '');
   }
+  // An explicit value beats the level's default both ways.
+  const forbidden = removalGuard({}, { ownerAsk: 'bypass', allowRemovals: false });
+  for (const [command, message] of removals) assert.match(await forbidden(command) ?? '', message, `bypass, allowRemovals false: ${command}`);
+  assert.equal(forbidden.log(), '');
+  const allowed = removalGuard({}, { watch: { repos: { 'o/r': { ownerAsk: 'auto' } } }, allowRemovals: true });
+  assert.equal(await allowed('gh issue close 5 -R o/r --reason "not planned"'), null);
+  assert.match(allowed.log(), / warn o\/r#5: removal or body edit passed by allowRemovals: gh issue close 5 -R o\/r --reason not planned$/m);
   const bypass = removalGuard({}, { ownerAsk: 'bypass' });
   for (const [command] of removals) assert.equal(await bypass(command), null, command);
   // A call made twice in one command (here through a shell) is one line.
   assert.equal(await bypass(`sh -c 'gh issue close 8 -R o/r --reason duplicate'`), null);
   const lines = bypass.log().trim().split('\n');
   assert.equal(lines.length, removals.length + 1);
-  assert.match(lines[0], / warn o\/r#5: removal or body edit passed at ownerAsk bypass: gh issue close 5 -R o\/r --reason not planned$/);
-  assert.match(lines[1], / warn g\/p#7: removal or body edit passed at ownerAsk bypass: glab issue delete 7 -R g\/p$/);
-  assert.match(lines[5], / warn \?#ENG-12: removal or body edit passed at ownerAsk bypass: acli jira workitem delete --key ENG-12$/);
-  assert.match(lines[6], / warn o\/r#8: removal or body edit passed at ownerAsk bypass: gh issue close 8 -R o\/r --reason duplicate$/);
+  assert.match(lines[0], / warn o\/r#5: removal or body edit passed by allowRemovals: gh issue close 5 -R o\/r --reason not planned$/);
+  assert.match(lines[1], / warn g\/p#7: removal or body edit passed by allowRemovals: glab issue delete 7 -R g\/p$/);
+  assert.match(lines[5], / warn \?#ENG-12: removal or body edit passed by allowRemovals: acli jira workitem delete --key ENG-12$/);
+  assert.match(lines[6], / warn o\/r#8: removal or body edit passed by allowRemovals: gh issue close 8 -R o\/r --reason duplicate$/);
   // A token in a header or a user option stays out of the log.
   assert.equal(await bypass(`curl -X POST https://api.linear.app/graphql -H 'Authorization: lin_api_0123456789abcdef' -ume:hunter2 -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`), null);
   const last = bypass.log().trim().split('\n').pop();

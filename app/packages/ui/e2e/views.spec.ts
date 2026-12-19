@@ -3168,6 +3168,7 @@ const settingsRead = {
   schema: settingsSchema,
   repo: 'acme/app',
   sources: { merge: 'user' },
+  resolved: { allowRemovals: false },
   values: {
     user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
     owner: {},

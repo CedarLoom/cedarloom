@@ -375,7 +375,7 @@ export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Open
   if (!schema.ok) return schema;
   const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
   if (!shown.ok) return shown;
-  const { files, repo, sources } = shown.value;
+  const { files, repo, sources, allowRemovals } = shown.value;
   const userFile = await settingsAt(config, files.user, true);
   if (!userFile.ok) return userFile;
   const projectFile = await settingsAt(config, files.project, false);
@@ -404,6 +404,7 @@ export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Open
         project: shownProject.hidden,
       },
       sources,
+      resolved: { allowRemovals },
       repo,
     },
   };

@@ -1504,6 +1504,7 @@ export const ANSWERS: Record<string, unknown> = {
     },
     hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
     sources: { merge: 'user', mode: 'user', maxWorkers: 'user', workerPermissionMode: 'user' },
+    resolved: { allowRemovals: false },
     repo: APP,
   }),
   'GET /api/watcher/repos': WatchedRepos.parse({
