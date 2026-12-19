@@ -2491,7 +2491,7 @@ test('cli: score one task grades its jobs once each, and refuses while features.
 
 const BASE = 'a'.repeat(40), MERGE = 'd'.repeat(40);
 const pr = (merged, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
-const done = (items, size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n`;
+const done = (items, size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n\r\n**Risk:** routine (local)\r\n`;
 // The issues of acme/widget a fake gh's GraphQL call returns: 5 merged with three checks (two in one item, before a further code span)
 // and closed by a later merge in another repository too, 6 merged without one, 7 with checks and no merged
 // pull request, 8 a merged fix of size S. Another issue is one GitHub does not return.
@@ -2540,7 +2540,7 @@ if (!repository || numbers.some((n) => !issues[n])) { console.error('GraphQL: Co
 const TASK5 = {
   title: 'acme/widget#5',
   repo: 'acme/widget',
-  prompt: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n- A note.\n- It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`\n\n**Size:** M',
+  prompt: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n- A note.\n- It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`\n\n**Size:** M\n\n**Risk:** routine (local)',
   successCriteria: ['node --test test/list.test.mjs', 'test -f widgets.json', 'grep -q w widgets.json'],
   startingRepoRefs: [BASE],
   mergeRef: MERGE,

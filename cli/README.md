@@ -584,6 +584,10 @@ Runs the plugin's `bench.mts`, which grades the suite's retained runs again with
 - `--scorer` grades one scorer only; both without it. It prints how many runs it graded again.
 - It needs `features.bench`.
 
+### `cedarloom bench clean`
+
+Runs the plugin's `bench.mts`, which removes the kept trials of every suite (`bench.retainTrials`, [Retained trials](../docs/plugins/bench.md#retained-trials)) last written more than 14 days ago, and prints how many.
+
 ### `cedarloom bench report [<suite>] [--since <t>]`
 
 Runs the plugin's `bench.mts`, which reads `bench.jsonl` and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
