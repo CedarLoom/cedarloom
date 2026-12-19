@@ -335,6 +335,13 @@
       ["kind"],
       " nicht zeigen kann, daher wird nichts davon gezeigt."
     ],
+    "extension.grant-unknown": [
+      "Die Aktion ",
+      ["action"],
+      " der Erweiterung ",
+      ["id"],
+      " hat keine Freigabe, die sich widerrufen ließe. Führen Sie cedarloom ext list aus, um die freigegebenen Aktionen zu sehen."
+    ],
     "extension.id-mismatch": [
       "Das Repository unter dieser URL gab die Erweiterung ",
       ["actual"],

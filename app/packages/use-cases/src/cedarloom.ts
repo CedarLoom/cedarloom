@@ -1561,12 +1561,16 @@ const extensionMutate = async (exec: Exec, id: string, verb: 'update' | 'remove'
 
 /**
  * Has the app ask before each run of an action again through `cedarloom ext revoke <id> <action>`, and answers with the
- * extension list after it. No extension code runs.
+ * extension list after it; an action the list does not mark granted is refused first. No extension code runs.
  */
 export const extensionRevoke = async (
   exec: Exec,
   { id, action }: ExtensionActionPath,
 ): Promise<Opened<ExtensionList>> => {
+  const list = await extensionList(exec);
+  if (!list.ok) return list;
+  const granted = list.value.find((one) => one.id === id)?.actions.some((one) => one.name === action && one.granted);
+  if (granted !== true) return { ok: false, refusal: { code: 'extension.grant-unknown', params: { id, action } } };
   const revoked = await printed(exec, 'cedarloom', ['ext', 'revoke', id, action]);
   return revoked.ok ? extensionList(exec) : revoked;
 };

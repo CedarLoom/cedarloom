@@ -2192,21 +2192,29 @@ describe('extension action asks first', () => {
     expect(ran).toEqual([list, grant, run]);
   });
 
-  it('runs a granted action without the confirmation, but never with an input, and revokes it', async () => {
-    const revoke = 'cedarloom ext revoke cswap switch-next';
-    const { send, ran } = await served({
-      [list]: switchListed(true),
-      [run]: JSON.stringify({ active: 2 }),
-      [revoke]: 'Revoked',
-    });
+  it('runs a granted action without the confirmation, but never with an input', async () => {
+    const { send, ran } = await served({ [list]: switchListed(true), [run]: JSON.stringify({ active: 2 }) });
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual([
       200,
       { output: '{\n  "active": 2\n}' },
     ]);
     expect(await send('POST', '/api/extensions/cswap/actions/switch-next', { input: 1 })).toEqual(unconfirmed);
     expect(ran).toEqual([list, run, list]);
+  });
+});
+
+describe('extension action grant', () => {
+  it('revokes a grant the list shows, and only such a grant', async () => {
+    const revoke = 'cedarloom ext revoke cswap switch-next';
+    const { send, ran } = await served({ [list]: switchListed(true), [revoke]: 'Revoked' });
     expect((await send('POST', '/api/extensions/cswap/actions/switch-next/revoke', { confirm: true }))[0]).toBe(200);
-    expect(ran.slice(3)).toEqual([revoke, list]);
+    expect(ran).toEqual([list, revoke, list]);
+    // A grant the list does not show is refused without running ext revoke.
+    expect(await send('POST', '/api/extensions/cswap/actions/login/revoke', { confirm: true })).toEqual([
+      404,
+      { code: 'extension.grant-unknown', params: { id: 'cswap', action: 'login' } },
+    ]);
+    expect(ran.slice(3)).toEqual([list]);
   });
 });
 

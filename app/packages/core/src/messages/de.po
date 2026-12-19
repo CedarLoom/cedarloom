@@ -308,6 +308,10 @@ msgid "extension.confirm-id"
 msgstr "Die Erweiterung {id} stimmt nicht mit dem Katalog überein, daher erfordert die Freigabe die Eingabe von {id}."
 
 #. js-lingui-explicit-id
+msgid "extension.grant-unknown"
+msgstr "Die Aktion {action} der Erweiterung {id} hat keine Freigabe, die sich widerrufen ließe. Führen Sie cedarloom ext list aus, um die freigegebenen Aktionen zu sehen."
+
+#. js-lingui-explicit-id
 msgid "extension.id-mismatch"
 msgstr "Das Repository unter dieser URL gab die Erweiterung {actual} statt {expected} an und wurde ohne Freigabe entfernt."
 

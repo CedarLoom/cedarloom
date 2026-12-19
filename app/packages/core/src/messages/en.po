@@ -308,6 +308,10 @@ msgid "extension.confirm-id"
 msgstr "The extension {id} is not a catalog match, so confirming it requires typing {id}."
 
 #. js-lingui-explicit-id
+msgid "extension.grant-unknown"
+msgstr "The action {action} of the extension {id} has no grant to revoke. Run cedarloom ext list to see the granted actions."
+
+#. js-lingui-explicit-id
 msgid "extension.id-mismatch"
 msgstr "The repository at that URL declared extension {actual}, not {expected}, so it was removed without approval."
 
