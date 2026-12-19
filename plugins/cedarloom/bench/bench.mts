@@ -475,10 +475,9 @@ export const MARGIN = 0.05;
 
 // A configuration as models takes it: agent, model and effort.
 type ModelPick = Pick<Configuration, 'agent' | 'model' | 'effort'>;
-const candidateOf = (label: string, runs: Run[]): ModelPick => {
-  const { agent, model, effort } = runs.find((r) => labelOf(r.configuration) === label)!.configuration;
-  return { agent, model, ...(effort === undefined ? {} : { effort }) };
-};
+const pickOf = ({ agent, model, effort }: ModelPick): ModelPick => ({ agent, model, ...(effort === undefined ? {} : { effort }) });
+// The roles a bench configuration sets per risk class: its build model, and its reviewer where it names one.
+type Role = 'build' | 'review';
 
 // How a configuration compares with the best of its class: not significantly worse (within MARGIN on SIGN_TASKS tasks or more),
 // significantly worse (the interval of the difference below 0), or undecided, with the k per task that would likely decide it: the
@@ -498,8 +497,9 @@ function verdictOf(d: ReturnType<typeof report>['differences'][number] | undefin
 // bench promote: per risk class of suite's held-out runs (the dev split never decides), each configuration's solve rate with its 95%
 // interval, tokens and minutes per solved task, and how it compares with the best (the highest rate, fewer tokens per solved task on a
 // tie); the pick, the cheapest configuration by tokens per solved task that is the best or not significantly worse, decided when no
-// undecided configuration is cheaper; and, for a decided pick, the models.build change of that class it suggests against current.
-export function promote(all: Run[], suite: Suite, current: (risk: Risk) => ModelPick[]) {
+// undecided configuration is cheaper; and, for a decided pick, the models.build change of that class it suggests against current, and
+// the models.review change where the pick names its reviewer. models.verify is never suggested: no configuration varies it.
+export function promote(all: Run[], suite: Suite, current: (risk: Risk, role: Role) => ModelPick[]) {
   const heldout = new Set(ofSplit(suite, 'heldout').tasks.map((t) => t.title));
   const runs = all.filter((r) => r.suite === suite.name && heldout.has(r.task));
   return reportByRisk(runs).map(({ risk, rates, differences }) => {
@@ -514,11 +514,16 @@ export function promote(all: Run[], suite: Suite, current: (risk: Risk) => Model
     const open = pick === undefined ? [] : compared.filter((r) => r.verdict === 'undecided' && cost(r) < cost(pick));
     const decided = pick !== undefined && !open.length;
     const k = open.some((r) => r.k === null) ? null : Math.max(0, ...open.map((r) => r.k!)) || null;
-    const was = risk === 'unknown' ? [] : current(risk);
-    const now = pick === undefined ? undefined : candidateOf(pick.configuration, runs);
-    const same = now !== undefined && was.length === 1 && labelOf({ ...was[0]!, variant: 'full' }) === labelOf({ ...now, variant: 'full' });
-    const set = decided && risk !== 'unknown' && !same ? { scope: 'user' as const, key: `models.build.${risk}`, value: [now!] } : null;
-    return { risk, configurations: compared, pick: pick?.configuration ?? null, decided, k: decided ? null : k, current: was, set };
+    const chosen = decided && risk !== 'unknown' ? runs.find((r) => labelOf(r.configuration) === pick!.configuration)!.configuration : undefined;
+    const changes = chosen === undefined || risk === 'unknown' ? [] : (['build', 'review'] as const).flatMap((role) => {
+      const now = role === 'build' ? chosen : chosen.review;
+      if (now === undefined) return [];
+      const was = current(risk, role).map(pickOf);
+      const same = was.length === 1 && labelOf({ ...was[0]!, variant: 'full' }) === labelOf({ ...now, variant: 'full' });
+      // A reviewer is a candidate list, so the review row holds one reviewer of one candidate.
+      return same ? [] : [{ scope: 'user' as const, key: `models.${role}.${risk}`, current: was, value: role === 'build' ? [pickOf(now)] : [[pickOf(now)]] }];
+    });
+    return { risk, configurations: compared, pick: pick?.configuration ?? null, decided, k: decided ? null : k, changes };
   });
 }
 
@@ -530,7 +535,7 @@ function promoteLines(classes: ReturnType<typeof promote>): string[] {
     `${c.risk}:`,
     ...c.configurations.map((r) => `  ${r.configuration}: solved ${r.solved}/${r.runs} on ${r.tasks} tasks, rate ${n(r.rate)} (95% ${r.low === null ? 'interval needs 2 tasks' : `${n(r.low)} to ${n(r.high)}`}), ${r.tokensPerSolved ?? '-'} tokens and ${r.minutesPerSolved ?? '-'} min per solved task, ${r.verdict}`),
     c.pick === null ? '  no configuration solved a task' : c.decided ? `  pick: ${c.pick}` : `  undecided: a cheaper configuration may be as good as ${c.pick}; ${c.k === null ? `more tasks decide it (${SIGN_TASKS} or more that both ran)` : `about k ${c.k} runs per task would decide it`}`,
-    ...(c.set === null ? [] : [`  suggest: cedarloom config set ${c.set.key} '${JSON.stringify(c.set.value)}' (now ${c.current.map((x) => labelOf({ ...x, variant: 'full' })).join(', ') || 'none'})`]),
+    ...c.changes.map((x) => `  suggest: cedarloom config set ${x.key} '${JSON.stringify(x.value)}' (now ${x.current.map((y) => labelOf({ ...y, variant: 'full' })).join(', ') || 'none'})`),
   ]);
 }
 
@@ -1615,7 +1620,8 @@ async function main() {
     const named = given === undefined || SUITE_NAME.test(given);
     const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
     const suite = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
-    const current = (risk: Risk) => config.models.levels.build[risk].candidates.map(({ agent, model, effort }) => ({ agent: agent as Agent, model, ...(effort === undefined ? {} : { effort }) }));
+    // A role's current candidates: build's, and the first candidate of each reviewer that has candidates.
+    const current = (risk: Risk, role: Role) => (role === 'build' ? config.models.levels.build[risk].candidates : config.models.levels.review[risk].flatMap((r) => ('candidates' in r ? r.candidates.slice(0, 1) : []))).map((c) => ({ ...c, agent: c.agent as Agent }));
     const classes = promote(benchLines(process.env), suite, current);
     console.log(values.json ? JSON.stringify({ suite: suite.name, margin: MARGIN, classes }, null, 2) : classes.length ? promoteLines(classes).join('\n') : `no held-out run of the suite ${suite.name} in ${join(stateFolder(), 'bench.jsonl')}`);
     return;

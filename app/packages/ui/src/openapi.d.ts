@@ -9084,22 +9084,34 @@ export interface components {
         pick: string | null;
         decided: boolean;
         k: number | null;
-        current: {
-          agent: string;
-          model: string;
-          effort?: string;
-        }[];
-        set: {
+        changes: {
           /** @constant */
           scope: 'user';
           /** @enum {string} */
-          key: 'models.build.routine' | 'models.build.elevated' | 'models.build.critical';
-          value: {
+          key:
+            | 'models.build.routine'
+            | 'models.build.elevated'
+            | 'models.build.critical'
+            | 'models.review.routine'
+            | 'models.review.elevated'
+            | 'models.review.critical';
+          current: {
             agent: string;
             model: string;
             effort?: string;
           }[];
-        } | null;
+          value:
+            | {
+                agent: string;
+                model: string;
+                effort?: string;
+              }[]
+            | {
+                agent: string;
+                model: string;
+                effort?: string;
+              }[][];
+        }[];
       }[];
     };
     BenchPromoteApplyInput: {
@@ -13849,22 +13861,34 @@ export interface components {
         pick: string | null;
         decided: boolean;
         k: number | null;
-        current: {
-          agent: string;
-          model: string;
-          effort?: string;
-        }[];
-        set: {
+        changes: {
           /** @constant */
           scope: 'user';
           /** @enum {string} */
-          key: 'models.build.routine' | 'models.build.elevated' | 'models.build.critical';
-          value: {
+          key:
+            | 'models.build.routine'
+            | 'models.build.elevated'
+            | 'models.build.critical'
+            | 'models.review.routine'
+            | 'models.review.elevated'
+            | 'models.review.critical';
+          current: {
             agent: string;
             model: string;
             effort?: string;
           }[];
-        } | null;
+          value:
+            | {
+                agent: string;
+                model: string;
+                effort?: string;
+              }[]
+            | {
+                agent: string;
+                model: string;
+                effort?: string;
+              }[][];
+        }[];
       }[];
     };
     BenchPromoteApply: {

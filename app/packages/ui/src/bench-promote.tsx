@@ -16,7 +16,8 @@ import { percentText, tokensText } from './task-format.ts';
 
 type Promote = components['schemas']['BenchPromote'];
 type Class = Promote['classes'][number];
-type Candidate = Class['current'][number];
+type Change = Class['changes'][number];
+type Candidate = Change['current'][number];
 
 const COLUMNS = ['configuration', 'solved', 'rate', 'tokens', 'minutes', 'verdict'] as const;
 
@@ -24,8 +25,9 @@ const COLUMNS = ['configuration', 'solved', 'rate', 'tokens', 'minutes', 'verdic
 const candidateText = ({ agent, model, effort }: Candidate): string =>
   [agent, model, effort].filter((part) => part !== undefined).join(':');
 
-const listText = (candidates: readonly Candidate[]): string =>
-  candidates.length === 0 ? text('ui.tasks.none') : candidates.map(candidateText).join(', ');
+// A list of candidates, or of reviewers, each a candidate list.
+const listText = (candidates: Change['value']): string =>
+  candidates.length === 0 ? text('ui.tasks.none') : candidates.flat().map(candidateText).join(', ');
 
 // The class's outcome: none solved, the pick, or why it is undecided and what would decide it.
 const pickText = ({ pick, decided, k }: Class): string => {
@@ -70,8 +72,8 @@ const ClassTable = ({ configurations }: { configurations: Class['configurations'
   </Table.ScrollContainer>
 );
 
-// The models.build change the class suggests, its command, and Apply, which sets it once confirmed.
-const Change = ({
+// The models changes the class suggests, each with its command, and Apply, which sets them once confirmed.
+const Changes = ({
   entry,
   sending,
   apply,
@@ -81,19 +83,21 @@ const Change = ({
   apply: (risk: ChoiceRisk) => Promise<boolean>;
 }): ReactNode => {
   const [asked, setAsked] = useState(false);
-  const { set, risk, current } = entry;
-  if (set === null || risk === 'unknown') return null;
-  const change = text('ui.bench.promote.change', {
-    key: set.key,
-    current: listText(current),
-    suggested: listText(set.value),
-  });
+  const { changes, risk } = entry;
+  if (changes.length === 0 || risk === 'unknown') return null;
+  const lines = changes.map(({ key, current, value }) =>
+    text('ui.bench.promote.change', { key, current: listText(current), suggested: listText(value) }),
+  );
   return (
     <Stack gap="xs" align="flex-start">
-      <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-        {change}
-      </Text>
-      <CopyLine line={`cedarloom config set ${set.key} '${JSON.stringify(set.value)}'`} />
+      {changes.map(({ key, value }, index) => (
+        <Stack key={key} gap={4} align="flex-start">
+          <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+            {lines[index]}
+          </Text>
+          <CopyLine line={`cedarloom config set ${key} '${JSON.stringify(value)}'`} />
+        </Stack>
+      ))}
       {asked ? (
         <ConfirmBox
           label={text('ui.bench.promote.apply', { part: 'label' })}
@@ -103,7 +107,11 @@ const Change = ({
           onConfirm={() => void apply(risk).then((done) => done && setAsked(false))}
           onCancel={() => setAsked(false)}
         >
-          <Text size="sm">{change}</Text>
+          {lines.map((line) => (
+            <Text key={line} size="sm" style={{ overflowWrap: 'anywhere' }}>
+              {line}
+            </Text>
+          ))}
         </ConfirmBox>
       ) : (
         <Button size="xs" variant="default" onClick={() => setAsked(true)}>
@@ -125,7 +133,7 @@ const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite:
   const apply = async (risk: ChoiceRisk): Promise<boolean> => {
     const done = await send(
       () => client.POST('/api/bench/promote', { body: { repo, suite, risk } }),
-      () => text('ui.bench.promote.applied', { key: `models.build.${risk}` }),
+      () => text('ui.bench.promote.applied', { risk }),
     );
     await queries.invalidateQueries({ queryKey: ['bench-promote', repo, suite], exact: true });
     return done;
@@ -148,7 +156,7 @@ const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite:
                 <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
                   {pickText(entry)}
                 </Text>
-                <Change entry={entry} sending={sent === 'sending'} apply={apply} />
+                <Changes entry={entry} sending={sent === 'sending'} apply={apply} />
               </Stack>
             ))}
           </Stack>
@@ -207,7 +215,7 @@ const Picked = ({ client, clones }: { client: Api; clones: string[] }): ReactNod
 
 /**
  * Compares the configurations of a suite's held-out runs per risk class, from `cedarloom bench promote --json`: the cheapest
- * configuration as good as the best, or what would decide it, and the models.build change it suggests, which Apply sets once
+ * configuration as good as the best, or what would decide it, and the models changes it suggests, which Apply sets once
  * confirmed.
  */
 export const BenchPromotePanel = ({ client, clones }: { client: Api; clones: string[] }): ReactNode => (

@@ -1491,12 +1491,14 @@ export const ANSWERS: Record<string, unknown> = {
         pick: 'claude/claude-sonnet-5-5/medium/full',
         decided: true,
         k: null,
-        current: [{ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' }],
-        set: {
-          scope: 'user',
-          key: 'models.build.routine',
-          value: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }],
-        },
+        changes: [
+          {
+            scope: 'user',
+            key: 'models.build.routine',
+            current: [{ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' }],
+            value: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium' }],
+          },
+        ],
       },
       {
         risk: 'elevated',
@@ -1531,8 +1533,7 @@ export const ANSWERS: Record<string, unknown> = {
         pick: 'claude/claude-opus-5-5/high/full',
         decided: false,
         k: 9,
-        current: [{ agent: 'claude', model: 'claude-opus-5-5', effort: 'high' }],
-        set: null,
+        changes: [],
       },
     ],
   }),

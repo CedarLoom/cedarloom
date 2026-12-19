@@ -1429,39 +1429,49 @@ describe('the bench run routes', () => {
   });
 });
 
-describe('the bench promote routes', () => {
-  it('sets only the models.build change bench promote suggests now, and refuses a class it suggests none for', async () => {
-    const opus = { agent: 'claude', model: 'opus', effort: 'high' };
-    const sonnet = { agent: 'claude', model: 'sonnet' };
-    const row = {
-      tasks: 6,
-      runs: 18,
-      solved: 15,
-      rate: 0.83,
-      low: 0.6,
-      high: 0.95,
-      tokensPerSolved: 900,
-      minutesPerSolved: 4,
-    };
-    const compared = {
-      suite: 'nightly',
-      margin: 0.05,
-      classes: [
-        {
-          risk: 'routine',
-          configurations: [{ ...row, configuration: 'claude/sonnet/full', verdict: 'as good', k: null }],
-          pick: 'claude/sonnet/full',
-          decided: true,
-          k: null,
-          current: [opus],
-          set: { scope: 'user', key: 'models.build.routine', value: [sonnet, opus] },
-        },
-        { risk: 'elevated', configurations: [], pick: null, decided: false, k: null, current: [opus], set: null },
+// bench promote's comparison of the suite nightly: a routine pick with a build and a review change, an elevated class with none.
+const opus = { agent: 'claude', model: 'opus', effort: 'high' };
+const sonnet = { agent: 'claude', model: 'sonnet' };
+const row = {
+  tasks: 6,
+  runs: 18,
+  solved: 15,
+  rate: 0.83,
+  low: 0.6,
+  high: 0.95,
+  tokensPerSolved: 900,
+  minutesPerSolved: 4,
+};
+const compared = {
+  suite: 'nightly',
+  margin: 0.05,
+  classes: [
+    {
+      risk: 'routine',
+      configurations: [{ ...row, configuration: 'claude/sonnet/full', verdict: 'as good', k: null }],
+      pick: 'claude/sonnet/full',
+      decided: true,
+      k: null,
+      changes: [
+        { scope: 'user', key: 'models.build.routine', current: [opus], value: [sonnet] },
+        { scope: 'user', key: 'models.review.routine', current: [opus], value: [[sonnet]] },
       ],
-    };
+    },
+    { risk: 'elevated', configurations: [], pick: null, decided: false, k: null, changes: [] },
+  ],
+};
+
+describe('the bench promote routes', () => {
+  it('sets only the models changes bench promote suggests now, and refuses a class it suggests none for', async () => {
     const promote = 'cedarloom bench promote nightly --json';
-    const set = `cedarloom config set --scope user models.build.routine ${JSON.stringify([sonnet, opus])}`;
-    const { send, ran } = await served({ [promote]: JSON.stringify(compared), [set]: 'set\n', ...IN_APP });
+    const build = `cedarloom config set --scope user models.build.routine ${JSON.stringify([sonnet])}`;
+    const review = `cedarloom config set --scope user models.review.routine ${JSON.stringify([[sonnet]])}`;
+    const { send, ran } = await served({
+      [promote]: JSON.stringify(compared),
+      [build]: 'set\n',
+      [review]: 'set\n',
+      ...IN_APP,
+    });
     expect(await send('POST', '/api/bench/promote', { repo: 'acme/app', suite: 'nightly', risk: 'routine' })).toEqual([
       200,
       compared,
@@ -1470,7 +1480,7 @@ describe('the bench promote routes', () => {
       409,
       { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'elevated' } },
     ]);
-    expect(ran).toEqual([LIST, promote, set, promote, LIST, promote]);
+    expect(ran).toEqual([LIST, promote, build, review, promote, LIST, promote]);
   });
 });
 

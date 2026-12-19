@@ -883,8 +883,8 @@ const PromoteCandidate = z.object({ agent: z.string(), model: z.string(), effort
 /**
  * `cedarloom bench promote --json`: per risk class of the suite's held-out runs, each configuration's solve rate with its 95% interval,
  * tokens and minutes per solved task and how it compares with the best; the pick, the cheapest configuration as good as the best,
- * decided or not (k: the runs per task that would likely decide it, null where only more tasks would), and the models.build change
- * of that class it suggests against the current candidates, which it never applies.
+ * decided or not (k: the runs per task that would likely decide it, null where only more tasks would), and the models.build and
+ * models.review changes of that class it suggests against the current candidates, which it never applies.
  */
 export const BenchPromote = z.object({
   suite: z.string(),
@@ -910,14 +910,22 @@ export const BenchPromote = z.object({
       pick: z.string().nullable(),
       decided: z.boolean(),
       k: z.int().positive().nullable(),
-      current: z.array(PromoteCandidate),
-      set: z
-        .object({
+      changes: z.array(
+        z.object({
           scope: z.literal('user'),
-          key: z.enum(['models.build.routine', 'models.build.elevated', 'models.build.critical']),
-          value: z.array(PromoteCandidate),
-        })
-        .nullable(),
+          key: z.enum([
+            'models.build.routine',
+            'models.build.elevated',
+            'models.build.critical',
+            'models.review.routine',
+            'models.review.elevated',
+            'models.review.critical',
+          ]),
+          current: z.array(PromoteCandidate),
+          // models.build takes candidates, models.review reviewers, each a candidate list.
+          value: z.union([z.array(PromoteCandidate), z.array(z.array(PromoteCandidate))]),
+        }),
+      ),
     }),
   ),
 });
@@ -927,7 +935,7 @@ export type BenchPromote = z.infer<typeof BenchPromote>;
 export const BenchPromotePicks = z.strictObject({ repo: RepoName, suite: BenchSuiteName });
 export type BenchPromotePicks = z.infer<typeof BenchPromotePicks>;
 
-/** Applies the models.build change `cedarloom bench promote` suggests for one risk class of the suite, as it suggests it now. */
+/** Applies the models changes `cedarloom bench promote` suggests for one risk class of the suite, as it suggests it now. */
 export const BenchPromoteApply = z.strictObject({
   repo: RepoName,
   suite: BenchSuiteName,

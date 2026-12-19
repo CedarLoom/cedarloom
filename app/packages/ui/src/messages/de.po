@@ -1401,7 +1401,7 @@ msgstr "{part, select, label {Übernehmen} prompt {In deiner Benutzerkonfigurati
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.applied"
-msgstr "{key} in deiner Benutzerkonfiguration gesetzt."
+msgstr "Die Modelle für {risk} in deiner Benutzerkonfiguration gesetzt."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.repo"

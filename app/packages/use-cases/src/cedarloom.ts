@@ -1293,7 +1293,7 @@ export const benchPromote = (exec: Exec, suite: string): Promise<Opened<BenchPro
   whole(exec, 'cedarloom', ['bench', 'promote', suite, '--json'], BenchPromote);
 
 /**
- * Applies the models.build change `cedarloom bench promote` suggests now for the risk class with `cedarloom config set`, so only a
+ * Applies each models change `cedarloom bench promote` suggests now for the risk class with `cedarloom config set`, so only a
  * change the bench decided reaches the config; refused where it suggests none. Answers the comparison after the change.
  */
 export const benchPromoteApply = async (
@@ -1302,10 +1302,14 @@ export const benchPromoteApply = async (
 ): Promise<Opened<BenchPromote>> => {
   const now = await benchPromote(exec, suite);
   if (!now.ok) return now;
-  const set = now.value.classes.find((c) => c.risk === risk)?.set ?? null;
-  if (set === null) return { ok: false, refusal: { code: 'bench.no-suggestion', params: { suite, risk } } };
-  const done = await configSet(exec, set.scope, set.key, JSON.stringify(set.value));
-  return done.ok ? benchPromote(exec, suite) : done;
+  const changes = now.value.classes.find((c) => c.risk === risk)?.changes ?? [];
+  if (changes.length === 0) return { ok: false, refusal: { code: 'bench.no-suggestion', params: { suite, risk } } };
+  for (const { scope, key, value } of changes) {
+    // oxlint-disable-next-line no-await-in-loop -- each config set writes the same file, so they run one after another
+    const done = await configSet(exec, scope, key, JSON.stringify(value));
+    if (!done.ok) return done;
+  }
+  return benchPromote(exec, suite);
 };
 
 /**

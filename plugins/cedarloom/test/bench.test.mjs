@@ -990,24 +990,26 @@ test('bench promote: the cheapest configuration not significantly worse than the
     ['claude/opus/high/full', 'undecided', 5000, 2], ['claude/sonnet/high/full', 'best', 1000, 2], ['claude/haiku/high/full', 'worse', null, null],
   ]);
   assert.deepEqual([elevated.pick, elevated.decided, elevated.k], ['claude/sonnet/high/full', true, null]);
-  assert.deepEqual(elevated.set, { scope: 'user', key: 'models.build.elevated', value: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] });
+  assert.deepEqual(elevated.changes, [{ scope: 'user', key: 'models.build.elevated', current: [{ agent: 'claude', model: 'opus', effort: 'high' }], value: [{ agent: 'claude', model: 'sonnet', effort: 'high' }] }]);
   // critical: on 100 tasks the cheaper Haiku is 0.01 below Opus with a 95% interval of about 0.047 either side, too wide to clear
   // MARGIN; k 2 grows to 3 to narrow it to 0.04. No change is suggested while undecided.
   const best = [...Array(78).fill(1), ...Array(10).fill(0.5), ...Array(12).fill(1)];
   const cheap = [...Array(78).fill(1), ...Array(10).fill(1), ...Array(12).fill(0.5)];
   const [critical] = promote([...heldoutRuns(opus, best, { risk: 'critical', tokens: 5000 }), ...heldoutRuns(haiku, cheap, { risk: 'critical', tokens: 100 })], promoteSuite(100), () => [opus]);
-  assert.deepEqual([critical.risk, critical.pick, critical.decided, critical.k, critical.set], ['critical', 'claude/opus/high/full', false, 3, null]);
+  assert.deepEqual([critical.risk, critical.pick, critical.decided, critical.k, critical.changes], ['critical', 'claude/opus/high/full', false, 3, []]);
 });
 
-test('bench promote apply: the suggested set row is the models.build change of its class, which the loader reads as that candidate', () => {
-  const sonnet = { ...CLAUDE, model: 'sonnet' };
+test('bench promote apply: the suggested changes are the models.build and models.review rows of their class, which the loader reads as those candidates', () => {
+  const sonnet = { ...CLAUDE, model: 'sonnet', review: { agent: 'claude', model: 'sonnet', effort: 'medium' } };
   const runs = [...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(sonnet, Array(8).fill(1), { tokens: 1000 })];
-  const [{ set }] = promote(runs, promoteSuite(8), () => [CLAUDE]);
+  const [{ changes }] = promote(runs, promoteSuite(8), () => [CLAUDE]);
+  assert.deepEqual(changes.map((c) => [c.scope, c.key]), [['user', 'models.build.elevated'], ['user', 'models.review.elevated']]);
   const root = mkdtempSync(join(tmpdir(), 'bench-apply-'));
   mkdirSync(join(root, 'cedarloom'));
-  // As cedarloom config set writes the key's dotted path in the user config.
-  const [models, build, risk] = set.key.split('.');
-  writeFileSync(join(root, 'cedarloom', 'cedarloom.json'), JSON.stringify({ [models]: { [build]: { [risk]: set.value } } }));
+  // As cedarloom config set writes each key's dotted path in the user config.
+  const models = Object.fromEntries(changes.map(({ key, value }) => [key.split('.')[1], { [key.split('.')[2]]: value }]));
+  writeFileSync(join(root, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models }));
   const config = resolveConfig({ project: root, skipProject: true, env: { ...process.env, XDG_CONFIG_HOME: root } });
-  assert.deepEqual([set.scope, config.models.levels.build.elevated.candidates], ['user', [{ agent: 'claude', model: 'sonnet', effort: 'high' }]]);
+  assert.deepEqual(config.models.levels.build.elevated.candidates, [{ agent: 'claude', model: 'sonnet', effort: 'high' }]);
+  assert.deepEqual(config.models.levels.review.elevated.map((r) => r.candidates.map(({ agent, model, effort }) => ({ agent, model, effort }))), [[{ agent: 'claude', model: 'sonnet', effort: 'medium' }]]);
 });

@@ -624,7 +624,7 @@ Runs the plugin's `bench.mts`, which reads `bench.jsonl` and prints, per risk cl
 
 ### `cedarloom bench promote [<suite>] [--json]`
 
-Runs the plugin's `bench.mts`, which prints, per risk class of the suite's held-out runs, each configuration's solve rate with its 95% interval, tokens and minutes per solved task and its verdict against the best; the pick, the cheapest configuration as good as the best, or the `k` that would decide it; and the `cedarloom config set models.build.<risk>` line a decided pick suggests, which it never runs ([Bench promote](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-promote)).
+Runs the plugin's `bench.mts`, which prints, per risk class of the suite's held-out runs, each configuration's solve rate with its 95% interval, tokens and minutes per solved task and its verdict against the best; the pick, the cheapest configuration as good as the best, or the `k` that would decide it; and the `cedarloom config set models.build.<risk>` and `models.review.<risk>` lines a decided pick suggests, which it never runs ([Bench promote](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-promote)).
 
 ### `cedarloom bench suggest [--repo <owner/repo>] [--pick <n>]`
 

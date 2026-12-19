@@ -249,7 +249,7 @@
       ["margin"],
       " unter 0."
     ],
-    "ui.bench.promote.applied": [["key"], " in deiner Benutzerkonfiguration gesetzt."],
+    "ui.bench.promote.applied": ["Die Modelle für ", ["risk"], " in deiner Benutzerkonfiguration gesetzt."],
     "ui.bench.promote.apply": [
       [
         "part",

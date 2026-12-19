@@ -944,7 +944,7 @@ export interface MessagePlaceholders {
   'ui.bench.new-suite': never;
   'ui.bench.progress': 'error' | 'planned' | 'recorded' | 'started' | 'status';
   'ui.bench.promote.about': 'margin';
-  'ui.bench.promote.applied': 'key';
+  'ui.bench.promote.applied': 'risk';
   'ui.bench.promote.apply': 'part';
   'ui.bench.promote.change': 'current' | 'key' | 'suggested';
   'ui.bench.promote.column': 'column';

@@ -135,76 +135,104 @@
               }
             ]
           },
-          "current": {
+          "changes": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "agent": {
-                  "type": "string"
+                "scope": {
+                  "type": "string",
+                  "const": "user"
                 },
-                "model": {
-                  "type": "string"
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "models.build.routine",
+                    "models.build.elevated",
+                    "models.build.critical",
+                    "models.review.routine",
+                    "models.review.elevated",
+                    "models.review.critical"
+                  ]
                 },
-                "effort": {
-                  "type": "string"
+                "current": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": {
+                        "type": "string"
+                      },
+                      "model": {
+                        "type": "string"
+                      },
+                      "effort": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "agent",
+                      "model"
+                    ]
+                  }
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "effort": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "agent",
+                          "model"
+                        ]
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "effort": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "model"
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               },
               "required": [
-                "agent",
-                "model"
+                "scope",
+                "key",
+                "current",
+                "value"
               ]
             }
-          },
-          "set": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "scope": {
-                    "type": "string",
-                    "const": "user"
-                  },
-                  "key": {
-                    "type": "string",
-                    "enum": [
-                      "models.build.routine",
-                      "models.build.elevated",
-                      "models.build.critical"
-                    ]
-                  },
-                  "value": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "agent": {
-                          "type": "string"
-                        },
-                        "model": {
-                          "type": "string"
-                        },
-                        "effort": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "agent",
-                        "model"
-                      ]
-                    }
-                  }
-                },
-                "required": [
-                  "scope",
-                  "key",
-                  "value"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
@@ -213,8 +241,7 @@
           "pick",
           "decided",
           "k",
-          "current",
-          "set"
+          "changes"
         ]
       }
     }

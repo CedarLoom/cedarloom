@@ -243,9 +243,9 @@
       ["margin"],
       " below 0."
     ],
-    "ui.bench.promote.applied": ["Set ", ["key"], " in your user config."],
+    "ui.bench.promote.applied": ["Set the ", ["risk"], " models in your user config."],
     "ui.bench.promote.apply": [
-      ["part", "select", { "label": ["Apply"], "prompt": ["Set this in your user config?"], "other": ["Set"] }]
+      ["part", "select", { "label": ["Apply"], "prompt": ["Set these in your user config?"], "other": ["Set"] }]
     ],
     "ui.bench.promote.change": [["key"], ": ", ["current"], " becomes ", ["suggested"]],
     "ui.bench.promote.column": [

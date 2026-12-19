@@ -5607,48 +5607,72 @@
                     { "type": "null" }
                   ]
                 },
-                "current": {
+                "changes": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "agent": { "type": "string" },
-                      "model": { "type": "string" },
-                      "effort": { "type": "string" }
-                    },
-                    "required": ["agent", "model"]
-                  }
-                },
-                "set": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "scope": { "type": "string", "const": "user" },
-                        "key": {
-                          "type": "string",
-                          "enum": ["models.build.routine", "models.build.elevated", "models.build.critical"]
-                        },
-                        "value": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "agent": { "type": "string" },
-                              "model": { "type": "string" },
-                              "effort": { "type": "string" }
-                            },
-                            "required": ["agent", "model"]
-                          }
+                      "scope": { "type": "string", "const": "user" },
+                      "key": {
+                        "type": "string",
+                        "enum": [
+                          "models.build.routine",
+                          "models.build.elevated",
+                          "models.build.critical",
+                          "models.review.routine",
+                          "models.review.elevated",
+                          "models.review.critical"
+                        ]
+                      },
+                      "current": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"]
                         }
                       },
-                      "required": ["scope", "key", "value"]
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "agent": { "type": "string" },
+                                "model": { "type": "string" },
+                                "effort": { "type": "string" }
+                              },
+                              "required": ["agent", "model"]
+                            }
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "agent": { "type": "string" },
+                                  "model": { "type": "string" },
+                                  "effort": { "type": "string" }
+                                },
+                                "required": ["agent", "model"]
+                              }
+                            }
+                          }
+                        ]
+                      }
                     },
-                    { "type": "null" }
-                  ]
+                    "required": ["scope", "key", "current", "value"]
+                  }
                 }
               },
-              "required": ["risk", "configurations", "pick", "decided", "k", "current", "set"]
+              "required": ["risk", "configurations", "pick", "decided", "k", "changes"]
             }
           }
         },
@@ -14248,51 +14272,76 @@
                     { "type": "null" }
                   ]
                 },
-                "current": {
+                "changes": {
                   "type": "array",
                   "items": {
                     "type": "object",
                     "properties": {
-                      "agent": { "type": "string" },
-                      "model": { "type": "string" },
-                      "effort": { "type": "string" }
-                    },
-                    "required": ["agent", "model"],
-                    "additionalProperties": false
-                  }
-                },
-                "set": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "scope": { "type": "string", "const": "user" },
-                        "key": {
-                          "type": "string",
-                          "enum": ["models.build.routine", "models.build.elevated", "models.build.critical"]
-                        },
-                        "value": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "agent": { "type": "string" },
-                              "model": { "type": "string" },
-                              "effort": { "type": "string" }
-                            },
-                            "required": ["agent", "model"],
-                            "additionalProperties": false
-                          }
+                      "scope": { "type": "string", "const": "user" },
+                      "key": {
+                        "type": "string",
+                        "enum": [
+                          "models.build.routine",
+                          "models.build.elevated",
+                          "models.build.critical",
+                          "models.review.routine",
+                          "models.review.elevated",
+                          "models.review.critical"
+                        ]
+                      },
+                      "current": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"],
+                          "additionalProperties": false
                         }
                       },
-                      "required": ["scope", "key", "value"],
-                      "additionalProperties": false
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "agent": { "type": "string" },
+                                "model": { "type": "string" },
+                                "effort": { "type": "string" }
+                              },
+                              "required": ["agent", "model"],
+                              "additionalProperties": false
+                            }
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "agent": { "type": "string" },
+                                  "model": { "type": "string" },
+                                  "effort": { "type": "string" }
+                                },
+                                "required": ["agent", "model"],
+                                "additionalProperties": false
+                              }
+                            }
+                          }
+                        ]
+                      }
                     },
-                    { "type": "null" }
-                  ]
+                    "required": ["scope", "key", "current", "value"],
+                    "additionalProperties": false
+                  }
                 }
               },
-              "required": ["risk", "configurations", "pick", "decided", "k", "current", "set"],
+              "required": ["risk", "configurations", "pick", "decided", "k", "changes"],
               "additionalProperties": false
             }
           }

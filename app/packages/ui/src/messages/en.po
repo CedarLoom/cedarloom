@@ -1397,11 +1397,11 @@ msgstr "{key}: {current} becomes {suggested}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.apply"
-msgstr "{part, select, label {Apply} prompt {Set this in your user config?} other {Set}}"
+msgstr "{part, select, label {Apply} prompt {Set these in your user config?} other {Set}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.applied"
-msgstr "Set {key} in your user config."
+msgstr "Set the {risk} models in your user config."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.repo"
