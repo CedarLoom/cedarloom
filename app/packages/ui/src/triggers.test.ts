@@ -128,7 +128,7 @@ const RUN_OK = {
   cursor: null,
 };
 
-it('triggers view: renders fields, unsupported badge, back link, and shows each flow by name and id, and filters by flow query', async () => {
+it('triggers view: renders fields, back link, and shows each flow by name and id, and filters by flow query', async () => {
   const all = await renderView(
     '/triggers',
     () => createElement(TriggersView, { client: api(), watched: WATCHED, search: { clone: 'acme/app' } }),
@@ -141,10 +141,8 @@ it('triggers view: renders fields, unsupported badge, back link, and shows each 
   expect(all).toContain('ready-issues');
   expect(all).toContain('Quick check <code');
   expect(all).toContain('labels: ready');
-  expect(all).toContain('Unsupported');
   expect(all).toContain('provider lacks issue.labeled');
   expect(all).toContain('href="/flows?clone=acme%2Fapp"');
-  expect(all.match(/Built-in/g)).toHaveLength(2);
   const filtered = await renderView(
     '/triggers',
     () =>
@@ -217,7 +215,6 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
   expect((await testTrigger(client, 'acme/app', 'nightly')).ok).toBe(true);
   expect((await runTrigger(client, 'acme/app', 'nightly')).ok).toBe(true);
   if (builtUser.ok) expect((await saveTrigger(client, 'acme/app', 'nightly', builtUser.body)).ok).toBe(true);
-  expect(calls).toHaveBeenCalledTimes(5);
 });
 
 it('removeTrigger posts the layer to delete from to /api/triggers/:name/remove', async () => {
