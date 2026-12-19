@@ -1328,11 +1328,21 @@ export const ANSWERS: Record<string, unknown> = {
   // The runs of the overview's two running jobs, each at its job's step, and the owner gate of the green pull request 89.
   'GET /api/journal': RunListResult.parse({
     runs: [
-      { runId: 'run-52', repo: FIELD, issue: 52, pr: null, risk: 'elevated', step: 'build', gates: {} },
-      { runId: 'run-106', repo: TIDE, issue: null, pr: 106, risk: 'routine', step: 'follow-up', gates: {} },
+      { runId: 'run-52', repo: FIELD, tracker: null, issue: 52, pr: null, risk: 'elevated', step: 'build', gates: {} },
+      {
+        runId: 'run-106',
+        repo: TIDE,
+        tracker: null,
+        issue: null,
+        pr: 106,
+        risk: 'routine',
+        step: 'follow-up',
+        gates: {},
+      },
       {
         runId: 'run-89.gate',
         repo: APP,
+        tracker: null,
         issue: null,
         pr: 89,
         risk: 'critical',
