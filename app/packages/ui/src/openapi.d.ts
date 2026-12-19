@@ -3018,6 +3018,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/watcher/hold': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['HoldChangeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/cli/compat': {
     parameters: {
       query?: never;
@@ -7305,6 +7362,8 @@ export interface components {
           priority: string | null;
           size: string | null;
           labels: string[] | null;
+          assignees: string[] | null;
+          hold: boolean | null;
           risk: ('routine' | 'elevated' | 'critical') | null;
           goal: string | null;
           done: string[] | null;
@@ -8864,6 +8923,10 @@ export interface components {
     CapChangeInput: {
       task: string;
       value: number | ('x2' | 'unlimited');
+    };
+    HoldChangeInput: {
+      issue: string;
+      hold: boolean;
     };
     CliCompatInput: {
       /** @enum {string} */
@@ -11837,6 +11900,8 @@ export interface components {
           priority: string | null;
           size: string | null;
           labels: string[] | null;
+          assignees: string[] | null;
+          hold: boolean | null;
           risk: ('routine' | 'elevated' | 'critical') | null;
           goal: string | null;
           done: string[] | null;
@@ -13402,6 +13467,10 @@ export interface components {
     CapChange: {
       task: string;
       value: number | ('x2' | 'unlimited');
+    };
+    HoldChange: {
+      issue: string;
+      hold: boolean;
     };
     CliCompat: {
       /** @enum {string} */

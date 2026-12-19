@@ -52,6 +52,9 @@ export const USAGE = `usage: cedarloom <command>
                                    with its age, size, verdict and reason, and changes nothing
   ready <owner/repo#n>             add the ready label to an open issue without the session or needs-human label, in a watched
                                    repository with the default trigger ready on that you can push to, and wake the watcher; else print why and add none
+  hold <owner/repo#n>              hold an open issue's start: add its repository's deferred label, which the watcher's ready read holds the issue for, a
+                                   queued issue too, until release; its reason shows on the board
+  release <owner/repo#n>           lift a hold: remove the deferred label
   answer <owner/repo#n> <letter> [<text>] [--question <id>]
                                    post your option letter (and text) on an open pull request or issue after reading its newest
                                    CedarLoom question again; refuses when the letter is not an option, a newer question or answer
@@ -227,6 +230,7 @@ export type Command =
   | { name: 'cancel'; task: string }
   | { name: 'gate'; args: string[]; json?: true }
   | { name: 'ready'; issue: string }
+  | { name: 'hold' | 'release'; issue: string }
   | { name: 'answer'; target: string; letter: string; text?: string; question?: string }
   | { name: 'ready-check'; file: string; redFirst: boolean }
   | { name: 'issue new'; repo: string; file: string }
@@ -404,6 +408,11 @@ export function parse(argv: string[]): Command {
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
       return { name: 'ready', issue: second };
+    case 'hold':
+    case 'release':
+      count(2);
+      if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
+      return { name: first, issue: second };
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };

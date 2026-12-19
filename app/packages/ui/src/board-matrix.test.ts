@@ -96,6 +96,8 @@ const overview: Schemas['WatcherOverview'] = {
           blocks: 0,
           blocking: [],
           labels: null,
+          assignees: ['ada', 'bo'],
+          hold: true,
           risk: null,
           goal: null,
           done: null,
@@ -114,6 +116,8 @@ const overview: Schemas['WatcherOverview'] = {
           blocks: 2,
           blocking: ['#900', '#901'],
           labels: null,
+          assignees: null,
+          hold: null,
           risk: null,
           goal: null,
           done: null,
@@ -410,6 +414,8 @@ const duplicatedOverview: Schemas['WatcherOverview'] = {
           blocks: 0,
           blocking: [],
           labels: null,
+          assignees: null,
+          hold: null,
           risk: null,
           goal: null,
           done: null,
@@ -445,6 +451,14 @@ it('board matrix one cell: places every task in exactly one cell even across mix
   expect(seen.get('acme/cedarloom#10')).toEqual(['acme/cedarloom:working']);
   expect(data.rows.map(({ repo }) => repo)).toEqual(['acme/app', 'acme/cedarloom']);
   for (const locations of seen.values()) expect(locations).toHaveLength(1);
+});
+
+it('board matrix hold: a queued task carries the logins it is assigned to and whether its start is held', () => {
+  const data = boardMatrix(overview, { queue, tasks: taskRecords, now: NOW });
+  const held = matrixTaskOf(data, 'acme/cedarloom', 30);
+  expect([held?.assignees, held?.hold]).toEqual([['ada', 'bo'], true]);
+  const other = matrixTaskOf(data, 'acme/app', 25);
+  expect([other?.assignees, other?.hold]).toEqual([[], false]);
 });
 
 it('board last read once: prints the last read notice once even when overview and owner steps both come from memory', async () => {

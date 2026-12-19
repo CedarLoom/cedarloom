@@ -39,8 +39,9 @@ export function queued(list: string[], edit: QueueEdit): string[] {
 // What the queue starts: each issue with no open blocker to start, in start order (position), head where the queue's first entry that
 // can start starts it (that issue or one of its blockers), a held entry passing the head to the next; the entries held, with why; and the closed entries, which leave the
 // queue. place gives where an entry's tracker builds, else the entry is held. An entry with its repository's session or needsHuman
-// label (labels), or one an open pull request closes, is held and stays; a blocker an open pull request closes starts nothing while it
-// waits for that pull request. read may throw (a deleted issue, a failed read): that entry is held with the error.
+// label (labels), or one an open pull request closes, is held and stays; one with its deferred label goes on to the ready pick alone, never as
+// the head and without its blockers, which holds it with that label as its reason; a blocker an open pull request closes starts
+// nothing while it waits for that pull request. read may throw (a deleted issue, a failed read): that entry is held with the error.
 export function resolve(entries: string[], read: (ref: string) => Read, place: Place, labels: (repo: string) => Labels) {
   const start: { ref: string; position: number; head?: true }[] = [], held: { entry: string; reason: string }[] = [], closed: string[] = [];
   // Whether no entry before this one started anything: a closed or held one passes the head on.
@@ -54,10 +55,12 @@ export function resolve(entries: string[], read: (ref: string) => Read, place: P
     try {
       const issue = read(entry);
       if (!issue.open) { closed.push(entry); continue; }
-      const { session, needsHuman } = labels(at.repo);
-      const label = [session, needsHuman].find((l) => issue.labels.some((n) => n.toLowerCase() === l.toLowerCase()));
+      const { session, needsHuman, deferred } = labels(at.repo);
+      const has = (l: string) => issue.labels.some((n) => n.toLowerCase() === l.toLowerCase());
+      const label = [session, needsHuman].find(has);
       if (label) { held.push({ entry, reason: `it has ${label}` }); continue; }
       if (issue.pulled) { held.push({ entry, reason: 'an open pull request closes it' }); continue; }
+      if (has(deferred)) { start.push({ ref: entry, position: start.length }); continue; }
       const leaves: string[] = [], seen = new Set<string>();
       // The hold reason of ref and its blockers, or null; path: the issues from the entry down to ref.
       const visit = (ref: string, path: string[]): string | null => {

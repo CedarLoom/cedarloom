@@ -53,6 +53,11 @@ test('queue: a closed entry leaves; cl:needs-human, an open pull request that cl
   ]);
 });
 
+test('queue: an entry with the deferred label reaches the ready pick alone, with no blocker and never as the head, so the next entry that can start is the head', () => {
+  issues['o/r#15'] = { open: true, labels: ['cl:deferred'], blockers: ['o/r#4'] };
+  assert.deepEqual(resolve(['o/r#15', 'o/r#11'], read, place, () => LABELS).start, [{ ref: 'o/r#15', position: 0 }, { ref: 'o/r#11', position: 1, head: true }]);
+});
+
 test('queue: a held head lets the next entry that can start become the head, as a closed one does', () => {
   assert.deepEqual(resolve(['o/r#6', 'o/r#11', 'o/r#4'], read, place, () => LABELS).start, [{ ref: 'o/r#11', position: 0, head: true }, { ref: 'o/r#4', position: 1 }]);
   assert.deepEqual(resolve(['o/r#7', 'o/r#11'], read, place, () => LABELS).start, [{ ref: 'o/r#11', position: 0, head: true }]);

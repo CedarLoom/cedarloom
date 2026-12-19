@@ -56,6 +56,7 @@ const tagsOf = (task: MatrixTask): string[] => [
     ? []
     : [text('ui.board.unblocks', { count: task.unblocks })]),
   ...(task.position === null ? [] : [text('ui.task.live.position', { position: task.position })]),
+  ...(task.assignees.length === 0 ? [] : [text('ui.task.live.assignees', { assignees: task.assignees.join(', ') })]),
   ...task.labels.filter((label) => label !== task.priority),
 ];
 

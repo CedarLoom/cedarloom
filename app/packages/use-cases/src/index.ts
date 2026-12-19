@@ -8,6 +8,7 @@ export {
   benchCandidate,
   benchSuites,
   capTask,
+  holdIssue,
   choicesMade,
   cliCompatibility,
   cliUpdate,

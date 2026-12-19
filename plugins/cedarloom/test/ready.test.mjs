@@ -29,6 +29,13 @@ test('ready: a worker starts only for issues a person with write access marked r
   assert.deepEqual(pick([issue(1, 'rabbit[bot]')], { trusted, labels: LABELS, waits: 'room', room: 5 }).picked, []);
 });
 
+test('ready: an issue with the deferred label is on hold, whether it comes from the label or the queue, and starts nothing', () => {
+  const held = [{ ...issue(1, 'owner', ['CL:Deferred']) }, { ...issue(2, null, ['cl:deferred']), queued: 0 }, issue(3, 'owner')];
+  const { picked, skipped } = pick(held, { trusted, labels: LABELS, waits: 'room', room: 5 });
+  assert.deepEqual(picked, [3]);
+  assert.deepEqual(skipped, [{ number: 2, reason: 'it is on hold (cl:deferred)' }, { number: 1, reason: 'it is on hold (cl:deferred)' }]);
+});
+
 test('ready: cl:p1 issues start first, then cl:p2 and unlabelled ones, then cl:p3, each oldest first; the rest wait for what the room names', () => {
   const issues = [issue(2, 'owner'), issue(3, 'owner', ['cl:p3']), issue(5, 'owner', ['CL:P1']), issue(4, 'owner', ['cl:p2']), issue(1, 'owner', ['cl:p3'])];
   const { picked, skipped } = pick(issues, { trusted, labels: LABELS, room: 3, waits: 'room under the worker cap' });

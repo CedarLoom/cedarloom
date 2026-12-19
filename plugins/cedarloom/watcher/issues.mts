@@ -75,7 +75,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
     try { kept = readJson(READY, {}); } catch { /* starts over */ }
     if (!kept || typeof kept !== 'object' || Array.isArray(kept)) kept = {};
     const others = kept as Record<string, unknown>;
-    const entry = { repo, read: new Date().toISOString(), issues: issues.filter((i) => !started.includes(i.number)).map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), labels: i.labels.map((l) => l.name), risk: issueRisk(i.body), goal: goal(i.body), done: doneLines(i.body), blockers: blockersOf(i) })) };
+    const entry = { repo, read: new Date().toISOString(), issues: issues.filter((i) => !started.includes(i.number)).map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), labels: i.labels.map((l) => l.name), assignees: i.assignees ?? [], risk: issueRisk(i.body), goal: goal(i.body), done: doneLines(i.body), blockers: blockersOf(i) })) };
     try { writeJson(READY, { ...others, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`, 'error'); }
   };
   board(() => null);
@@ -236,7 +236,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       if (item.pullRequest || item.number !== n || item.state !== 'OPEN' || item.repo.toLowerCase() !== home.toLowerCase()) return hold(`not started: it is no longer an open issue of ${home}`, null);
       // Its labels now: a session that claimed it, the owner who took it or took its label off since the listing holds it.
       const has = item.labels.map((l) => l.name.toLowerCase());
-      const claimed = [names.session, names.needsHuman].find((l) => has.includes(l.toLowerCase()));
+      const claimed = [names.session, names.needsHuman, names.deferred].find((l) => has.includes(l.toLowerCase()));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
       // Re-check Risk from the freshly read body so an issue upgraded to elevated/critical never starts on Colab.
       const freshRisk = issueRisk(item.body);

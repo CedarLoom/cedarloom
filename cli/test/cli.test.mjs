@@ -72,6 +72,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['gate', 'approve', 'o/r#5'], { name: 'gate', args: ['approve', 'o/r#5'] }],
     [['gate', 'reject', 'o/r#5', '--head', 'abc', '--reason', 'not this one', '--json'], { name: 'gate', args: ['reject', 'o/r#5', '--head', 'abc', '--reason', 'not this one'], json: true }],
     [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
+    [['hold', 'o/r#5'], { name: 'hold', issue: 'o/r#5' }],
+    [['release', 'o/r#5'], { name: 'release', issue: 'o/r#5' }],
     [['answer', 'o/r#5', 'b'], { name: 'answer', target: 'o/r#5', letter: 'B' }],
     [['answer', 'o/r#5', 'A', 'go ahead'], { name: 'answer', target: 'o/r#5', letter: 'A', text: 'go ahead' }],
     [['answer', 'o/r#5', 'c', '--question', '7000000001'], { name: 'answer', target: 'o/r#5', letter: 'C', question: '7000000001' }],
@@ -124,7 +126,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['ext', 'view', 'sample-ext', 'overview', '--json'], { name: 'ext', args: ['view', 'sample-ext', 'overview', '--json'] }],
     [['ext', 'remove', 'sample-ext'], { name: 'ext', args: ['remove', 'sample-ext'] }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['release', 'o/r#5'], ['handback', 'o/r#5', '--summary'], ['handback', 'o/r#5', '--push', '--push'], ['handback', 'o/r#5', '--summary', 'a', '--summary', 'b'], ['handback', 'o/r#5', '--force'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['attention'], ['attention', 'list', 'mishap:a'], ['attention', 'seen'], ['attention', 'seen', '-x'], ['attention', 'seen', 'mishap:a b'], ['attention', 'dismiss', 'mishap:a'], ['attention', 'seen', 'mishap:a', '--json', '--json'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['gate'], ['gate', 'approve'], ['gate', 'merge', 'o/r#5'], ['gate', 'approve', 'o/r'], ['gate', 'approve', 'o/r#5', 'x'], ['gate', 'approve', 'o/r#5', '--head'], ['gate', 'approve', 'o/r#5', '--reason', 'a', '--reason', 'b'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'], ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'], ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--row'], ['ext', 'run', 'a', 'b', '--row', '1', '--row', '2'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'view', 'a'], ['ext', 'view', 'a', 'b', 'c'], ['ext', 'view', 'a', 'b', '--json', '--json'], ['ext', 'view', 'a', '-b'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
+  for (const argv of [[], ['begin'], ['handback', 'o/r#5', '--summary'], ['handback', 'o/r#5', '--push', '--push'], ['handback', 'o/r#5', '--summary', 'a', '--summary', 'b'], ['handback', 'o/r#5', '--force'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['attention'], ['attention', 'list', 'mishap:a'], ['attention', 'seen'], ['attention', 'seen', '-x'], ['attention', 'seen', 'mishap:a b'], ['attention', 'dismiss', 'mishap:a'], ['attention', 'seen', 'mishap:a', '--json', '--json'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['take', 'o/r'], ['take', 'o/r#5', 'x'], ['release'], ['gate'], ['gate', 'approve'], ['gate', 'merge', 'o/r#5'], ['gate', 'approve', 'o/r'], ['gate', 'approve', 'o/r#5', 'x'], ['gate', 'approve', 'o/r#5', '--head'], ['gate', 'approve', 'o/r#5', '--reason', 'a', '--reason', 'b'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['answer'], ['answer', 'o/r#5'], ['answer', 'o/r', 'A'], ['answer', 'o/r#5', 'E'], ['answer', 'o/r#5', 'AB'], ['answer', 'o/r#5', 'A', '--dry-run'], ['answer', 'o/r#5', 'A', '--question'], ['answer', 'o/r#5', 'A', '--question', '--dry-run'], ['answer', 'o/r#5', 'A', '--question', '1', '--question', '2'], ['answer', 'o/r#5', 'A', 'one', 'two'], ['ready-check'], ['ready-check', '--red-first'], ['ready-check', 'a.md', 'b.md'], ['ready-check', 'a.md', '--red-first', '--red-first'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g'], ['issue', 'view'], ['issue', 'edit'], ['issue', 'split'], ['issue', 'block'], ['kaizen'], ['kaizen', 'measures'], ['kaizen', 'improve'], ['kaizen', 'improve', 'unknown'], ['capabilities'], ['capabilities', '--yaml'], ['capabilities', '--json', '--json'], ['ext'], ['ext', 'add'], ['ext', 'add', 'https://example.com/e', '--commit'], ['ext', 'list', '--yaml'], ['ext', 'list', '--catalog', '--catalog'], ['ext', 'approve'], ['ext', 'approve', 'a', '--yes', '--confirm', 'a'], ['ext', 'approve', 'a', '--yes', '--yes'], ['ext', 'approve', 'a', '--confirm'], ['ext', 'approve', 'a', '--confirm', '-x'], ['ext', 'update'], ['ext', 'update', 'a', '--commit'], ['ext', 'set'], ['ext', 'set', 'a', 'k'], ['ext', 'set', '-a', 'k', '1'], ['ext', 'set', 'a', '-k', '1'], ['ext', 'set', 'a', 'k', '1', '2'], ['ext', 'run'], ['ext', 'run', 'a'], ['ext', 'run', 'a', 'b', 'c'], ['ext', 'run', 'a', 'b', '--json', '--json'], ['ext', 'run', 'a', 'b', '--input'], ['ext', 'run', 'a', 'b', '--input', '{}', '--input', '{}'], ['ext', 'run', 'a', 'b', '--row'], ['ext', 'run', 'a', 'b', '--row', '1', '--row', '2'], ['ext', 'run', 'a', 'b', '--yaml'], ['ext', 'view', 'a'], ['ext', 'view', 'a', 'b', 'c'], ['ext', 'view', 'a', 'b', '--json', '--json'], ['ext', 'view', 'a', '-b'], ['ext', 'remove'], ['ext', 'remove', 'a', 'b']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -841,7 +843,7 @@ function hostAnswer(capability, operation, repo, args, data) {
     case 'read': case 'view': return at(args[1]) ?? new Error('gh: not found');
     case 'ownerRepositories': return data.owned?.[args[0]] ?? [];
     case 'viewerPermission': return data.permission?.[repo] ?? 'WRITE';
-    case 'addLabel': return null;
+    case 'addLabel': case 'removeLabel': return null;
     case 'create': return data.created;
     case 'pullRequestRules': return data.rules ?? { approvals: 0, threadResolution: false, checks: [] };
     case 'ruleTypes': return data.ruleTypes ?? [];
@@ -1250,9 +1252,9 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   });
   const run = cli.env({ PATH: '/usr/bin:/bin' });
   // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready. #14 is as a watcher wrote it
-  // before it wrote labels, risk, goal and done.
+  // before it wrote labels, assignees, risk, goal and done.
   const ready = (number, priority, size, blockers, more = {}) => ({ number, title: `T${number}`, priority, size, ...more, blockers });
-  const spec = { labels: ['cl:p1', 'area:ui'], risk: 'routine', goal: 'Ship it.', done: ['It ships.'] };
+  const spec = { labels: ['cl:p1', 'area:ui'], assignees: ['ada'], risk: 'routine', goal: 'Ship it.', done: ['It ships.'] };
   writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, []), ready(15, null, null, [])] } }));
   writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
 
@@ -1274,8 +1276,8 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     ['o/r main', 'red at abc1234, merges held, owner issue #10'],
   ]);
   assert.deepEqual(o.ready, [{ repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [
-    { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', ...spec, blockers: ['#14', 'x/y#2'], blocks: 0, blocking: [] },
-    { number: 14, title: 'T14', priority: null, size: null, labels: null, risk: null, goal: null, done: null, blockers: [], blocks: 2, blocking: ['#16', 'x/y#17'] },
+    { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', ...spec, hold: false, blockers: ['#14', 'x/y#2'], blocks: 0, blocking: [] },
+    { number: 14, title: 'T14', priority: null, size: null, labels: null, assignees: null, hold: null, risk: null, goal: null, done: null, blockers: [], blocks: 2, blocking: ['#16', 'x/y#17'] },
   ] }]);
 
   writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, issue: `o/r#${20 + i}`, title: 'T', priority: 'normal', held: null }))));
@@ -2729,12 +2731,12 @@ function filing() {
   const { home, cli } = setup(JSON.stringify({ flow: { triggers: { ready: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
   const issue = (labels) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
-    items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
+    items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
     permission: { 'acme/other': 'ADMIN', 'me/dots': 'READ' },
     owned: { me: [{ nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ' }] },
     created: 'https://github.com/acme/site/issues/41',
   });
-  const writes = () => host.calls().filter(([, operation]) => ['addLabel', 'create'].includes(operation)).map(([, operation, , args]) => [operation, args]);
+  const writes = () => host.calls().filter(([, operation]) => ['addLabel', 'removeLabel', 'create'].includes(operation)).map(([, operation, , args]) => [operation, args]);
   return { home, cli: cli.env({ PATH: '/usr/bin:/bin' }), writes };
 }
 
@@ -2750,6 +2752,20 @@ test('cli: ready command labels a ready issue, and one with the needs-human labe
     assert.match(refused.stderr, new RegExp(reason), issue);
   }
   assert.deepEqual(writes(), added);
+});
+
+test('cli: hold labels an open issue cl:deferred and release removes it; an issue already in that state, and a closed one to hold, change nothing', () => {
+  const { cli, writes } = filing();
+  assert.equal(cli('hold', 'acme/site#5').status, 0);
+  assert.equal(cli('release', 'acme/site#9').status, 0);
+  const done = [['addLabel', ['acme/site', 5, 'cl:deferred']], ['removeLabel', ['acme/site', 9, 'cl:deferred']]];
+  assert.deepEqual(writes(), done);
+  assert.match(cli('hold', 'acme/site#9').stdout, /already holds cl:deferred/);
+  assert.match(cli('release', 'acme/site#5').stdout, /holds no cl:deferred/);
+  const closed = cli('hold', 'acme/site#10');
+  assert.equal(closed.status, 1);
+  assert.match(closed.stderr, /not open/);
+  assert.deepEqual(writes(), done);
 });
 
 test('cli: issue new files a ready body with the first line as its title and prints its link, and an unready one prints its failures and files nothing', () => {

@@ -1495,6 +1495,14 @@
         { "overview": ["Übersicht"], "resources": ["Ressourcen"], "logs": ["Logs"], "other": [["tab"]] }
       ]
     ],
+    "ui.hold.action": [["action", "select", { "hold": ["Anhalten"], "other": ["Freigeben"] }]],
+    "ui.hold.action-task": [
+      [
+        "action",
+        "select",
+        { "hold": ["Start von ", ["task"], " anhalten"], "other": ["Start von ", ["task"], " freigeben"] }
+      ]
+    ],
     "ui.home.before": [["count"], " in der Woche davor"],
     "ui.home.cap": [["cap", "select", { "auto": ["Obergrenze auto"], "other": ["von ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " von ", ["total"], " bestanden"],
@@ -2566,6 +2574,7 @@
     "ui.steps.script": [
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
     ],
+    "ui.task.live.assignees": ["Zugewiesen an ", ["assignees"]],
     "ui.task.live.blockers": ["Blockiert durch"],
     "ui.task.live.blocks": ["Blockiert"],
     "ui.task.live.done": ["Fertig, wenn"],

@@ -78,6 +78,8 @@
           "blockers": ["#12"],
           "blocks": 0,
           "labels": null,
+          "assignees": null,
+          "hold": null,
           "risk": null,
           "goal": null,
           "done": null,

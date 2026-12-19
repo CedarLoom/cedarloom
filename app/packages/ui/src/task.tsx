@@ -6,6 +6,7 @@ import { AddToBench } from './bench-add.tsx';
 import { useBoardMatrix } from './board.tsx';
 import { type BoardMatrixData, type MatrixTask, matrixTaskOf } from './board-matrix.ts';
 import { TaskAction } from './board-matrix.tsx';
+import { HoldTask } from './hold-task.tsx';
 import { chartColor } from './chart-color.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Empty, Listing } from './listing.tsx';
@@ -315,6 +316,7 @@ const TaskHeader = ({
       )}
       <Group align="flex-start">
         {card !== undefined && <TaskAction task={card} />}
+        {card !== undefined && <HoldTask client={client} task={card} />}
         <TaskActions task={task} client={client} />
       </Group>
       {card !== undefined && <TaskSpec task={card} />}
