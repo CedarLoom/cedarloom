@@ -1,5 +1,69 @@
 # Changelog
 
+## [0.54.0](https://github.com/CedarLoom/cedarloom/compare/v0.53.0...v0.54.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** a trigger names its flow in flow and the default flow is flow.default, trigger lists show each flow by name, and triggers and flows skills create them ([#2284](https://github.com/CedarLoom/cedarloom/issues/2284))
+* **triggers:** the trigger form builds itself from the event catalog, GitHub issue, pull request, CI, release and push events, and a dry-run preview of a draft trigger ([#2262](https://github.com/CedarLoom/cedarloom/issues/2262))
+* **watcher:** leftover bench and scoring runs need bench.auto and scoring.auto, off by default ([#2212](https://github.com/CedarLoom/cedarloom/issues/2212))
+* **triggers:** an event catalog declares each trigger event and its fields, and schedule triggers recur in a timezone ([#2247](https://github.com/CedarLoom/cedarloom/issues/2247))
+* **config:** default flow triggers ready and shape start label work, shape issues start flow runs, and the Triggers page marks them built-in ([#2239](https://github.com/CedarLoom/cedarloom/issues/2239))
+* **config:** providers.issueMap entries name the outside tracker's issue provider ([#2246](https://github.com/CedarLoom/cedarloom/issues/2246))
+* **away:** owner questions live in one store, and the per-clone local question queue goes ([#2228](https://github.com/CedarLoom/cedarloom/issues/2228))
+
+### Features
+
+* **app:** flows diagram on a React Flow canvas with dagre layout, grouped side outcomes, zoom, pan and minimap ([#2199](https://github.com/CedarLoom/cedarloom/issues/2199)) ([2862a7f](https://github.com/CedarLoom/cedarloom/commit/2862a7fabcb9f12a7955986d9dc20ba459f71c05))
+* **app:** flows diagram runs top to bottom and scrolls with the page, with an outline and Full screen ([#2271](https://github.com/CedarLoom/cedarloom/issues/2271)) ([a039768](https://github.com/CedarLoom/cedarloom/commit/a039768468519b08dd1de7f12672adfb921f2237))
+* **app:** flows panel edits parallel, fanOut and merge steps, undo keeps the address true, each draft keeps its own layout, and the canvas keeps the width at 1280px ([#2259](https://github.com/CedarLoom/cedarloom/issues/2259)) ([ce22ab1](https://github.com/CedarLoom/cedarloom/commit/ce22ab1de2205475347ab7f036addd26d1db4377))
+* **app:** flows step panel with Duplicate to edit, palette, undo and redo, shortcuts and a live check that marks the failing step ([#2241](https://github.com/CedarLoom/cedarloom/issues/2241)) ([88e9f75](https://github.com/CedarLoom/cedarloom/commit/88e9f75cbb43c56b70f200965841c408b5503818))
+* **app:** mark seen, dismiss, approve and restore in Home, the Inbox, the bell and Kaizen ([#2267](https://github.com/CedarLoom/cedarloom/issues/2267)) ([3d44a16](https://github.com/CedarLoom/cedarloom/commit/3d44a1622f61d5757529da01be218a0e616f3840))
+* **app:** run a long-running extension action as a run its confirmation follows, with its lines, reply and Stop ([#2131](https://github.com/CedarLoom/cedarloom/issues/2131)) ([619e49c](https://github.com/CedarLoom/cedarloom/commit/619e49c6161aec44e30420aacc1d59c8700f56cd))
+* **app:** the Accounts view shows a row per account and quota bucket, with whole-number meters and plain-word usage lines ([#2221](https://github.com/CedarLoom/cedarloom/issues/2221)) ([edfb34a](https://github.com/CedarLoom/cedarloom/commit/edfb34a0d7a9d7970ea17af248a5d95a50972cd6))
+* **away:** coming back asks every queued question in one message, and questions asked while away reach the queue ([#2214](https://github.com/CedarLoom/cedarloom/issues/2214)) ([8051068](https://github.com/CedarLoom/cedarloom/commit/80510688ac3ec05e916eab595674a261a33abd4c))
+* **away:** owner questions live in one store, and the per-clone local question queue goes ([#2228](https://github.com/CedarLoom/cedarloom/issues/2228)) ([9c3233f](https://github.com/CedarLoom/cedarloom/commit/9c3233f02d076cf62d2486753f49f374adb7d797))
+* **cli:** cedarloom queue names each start's issue reference ([#2261](https://github.com/CedarLoom/cedarloom/issues/2261)) ([b6d0c29](https://github.com/CedarLoom/cedarloom/commit/b6d0c29770dbd2714e51c4737ff629f6518de699))
+* **cli:** triggers remove deletes a trigger from one config layer, and the Triggers page deletes after a confirm step ([#2218](https://github.com/CedarLoom/cedarloom/issues/2218)) ([3a9dcc5](https://github.com/CedarLoom/cedarloom/commit/3a9dcc540fc6ec6a7f5cf8ad4a40cfa3776f4734))
+* **config:** a trigger names its flow in flow and the default flow is flow.default, trigger lists show each flow by name, and triggers and flows skills create them ([#2284](https://github.com/CedarLoom/cedarloom/issues/2284)) ([30106ca](https://github.com/CedarLoom/cedarloom/commit/30106ca0ce028739ab8867f8c48e6c9da0e86af1))
+* **config:** default flow triggers ready and shape start label work, shape issues start flow runs, and the Triggers page marks them built-in ([#2239](https://github.com/CedarLoom/cedarloom/issues/2239)) ([08a2d2b](https://github.com/CedarLoom/cedarloom/commit/08a2d2b3b3667974190b4ec4184cd2180767f9d7))
+* **config:** providers.issueMap entries name the outside tracker's issue provider ([#2246](https://github.com/CedarLoom/cedarloom/issues/2246)) ([c511a47](https://github.com/CedarLoom/cedarloom/commit/c511a477cba2dd20116ba56ee1aaa080a454d663))
+* **extensions:** a cards view kind with links, copy and action buttons, and commands that get the watched repositories ([#2219](https://github.com/CedarLoom/cedarloom/issues/2219)) ([f4136d1](https://github.com/CedarLoom/cedarloom/commit/f4136d1aa9fefd6344a0f7cd1ec9d6368016ea12))
+* **flows:** cedarloom flow delete and a Delete in /flows remove a template at its planHash, and a merge step names its model ([#2277](https://github.com/CedarLoom/cedarloom/issues/2277)) ([4da0add](https://github.com/CedarLoom/cedarloom/commit/4da0adda1bc4729c963fe8acc8496ee5595251be))
+* **flows:** the builtin/default template is named Default ([#2198](https://github.com/CedarLoom/cedarloom/issues/2198)) ([029c1d9](https://github.com/CedarLoom/cedarloom/commit/029c1d9b4e26f78c65b1e4faed1ae94ad3f2b1ab))
+* **models:** default build role to standard grade ([#2220](https://github.com/CedarLoom/cedarloom/issues/2220)) ([72f6f1b](https://github.com/CedarLoom/cedarloom/commit/72f6f1b305cbc182aa9d080cb5804b295d135af2))
+* one attention state for every entry that asks for the owner, kept behind the cedarloom command ([#2232](https://github.com/CedarLoom/cedarloom/issues/2232)) ([ea5ca86](https://github.com/CedarLoom/cedarloom/commit/ea5ca8629e83a72ff6098240ca8b88079582ca83))
+* **triggers:** an event catalog declares each trigger event and its fields, and schedule triggers recur in a timezone ([#2247](https://github.com/CedarLoom/cedarloom/issues/2247)) ([4e2f8ac](https://github.com/CedarLoom/cedarloom/commit/4e2f8ac636cffdd9a2f2cc7be2c3ba104ae6b11c))
+* **triggers:** Jira, Linear, Azure Boards, GitLab, Gitea and Forgejo issue events, issue.status-changed, and pull request, release and CI events on GitLab, Gitea, Forgejo and Azure DevOps ([#2280](https://github.com/CedarLoom/cedarloom/issues/2280)) ([1b3450e](https://github.com/CedarLoom/cedarloom/commit/1b3450e5ffd1e68db3b7ce649dd2d21666d34a15))
+* **triggers:** the trigger form builds itself from the event catalog, GitHub issue, pull request, CI, release and push events, and a dry-run preview of a draft trigger ([#2262](https://github.com/CedarLoom/cedarloom/issues/2262)) ([2205247](https://github.com/CedarLoom/cedarloom/commit/220524721ee2219986da03633978100c626ff0bc))
+* **watcher:** a flow run's pull request carries its build step's text, waits on a red check for the follow-ups, and records its closed event ([#2296](https://github.com/CedarLoom/cedarloom/issues/2296)) ([49999e6](https://github.com/CedarLoom/cedarloom/commit/49999e69c0a746fe3672a8b3fee39af7b6a737ec))
+* **watcher:** a flow run's step job writes its ended event with usage to tasks.jsonl ([#2244](https://github.com/CedarLoom/cedarloom/issues/2244)) ([fefa643](https://github.com/CedarLoom/cedarloom/commit/fefa6434aa00e252d0417799a6f56122605ed1fb))
+* **watcher:** a flow run's step worker asks, is capped, continues, is set aside and taken as a build worker is ([#2269](https://github.com/CedarLoom/cedarloom/issues/2269)) ([d138cfc](https://github.com/CedarLoom/cedarloom/commit/d138cfcb1d52fc9a46e961c7ef2b50566d594ec5))
+* **watcher:** a template's merge step waits on the merge, and a flow run holds its pull request's owner gate ([#2289](https://github.com/CedarLoom/cedarloom/issues/2289)) ([1a6a511](https://github.com/CedarLoom/cedarloom/commit/1a6a5115cf634b2eafb467ffcb46765f47d3118d))
+* **watcher:** flow runs run merge steps on a worker given their fanOut's targets, and a pick moves the run's head to the target it names ([#2213](https://github.com/CedarLoom/cedarloom/issues/2213)) ([259dfe1](https://github.com/CedarLoom/cedarloom/commit/259dfe182f3cf2b35357efb4eb72355a50776f20))
+* **watcher:** leftover bench and scoring runs need bench.auto and scoring.auto, off by default ([#2212](https://github.com/CedarLoom/cedarloom/issues/2212)) ([1f66240](https://github.com/CedarLoom/cedarloom/commit/1f66240cce7ed1ac314a58fd9d3d7fc7254d7a96))
+* **watcher:** outside tracker and queued issues start flow runs, and a flow run's build starts as a build worker does ([#2300](https://github.com/CedarLoom/cedarloom/issues/2300)) ([57efc2f](https://github.com/CedarLoom/cedarloom/commit/57efc2f4371bebd4d8c22e63bd4e36922414e9be))
+* **watcher:** queued and labelled ready issues take turns at worker slots ([#2216](https://github.com/CedarLoom/cedarloom/issues/2216)) ([e48d888](https://github.com/CedarLoom/cedarloom/commit/e48d888141231a86b158686f0eb5c2d1a29da7d6))
+* **watcher:** the local queue takes issues from any tracker providers.issueMap names ([#2248](https://github.com/CedarLoom/cedarloom/issues/2248)) ([525d935](https://github.com/CedarLoom/cedarloom/commit/525d9357a901a3042f9670a9ad478134597a82f8))
+
+
+### Bug fixes
+
+* **app:** Inbox fits 1280 px, Health tiles show a kept overview's age, JSON editor fallback, outside queue issues by reference ([#2311](https://github.com/CedarLoom/cedarloom/issues/2311)) ([d4afbaf](https://github.com/CedarLoom/cedarloom/commit/d4afbafe3a7eecb3741a6369089d65761bb50a91))
+* **ci:** check.mjs lets a step's output drain before it exits, so a failed job shows its failing test ([#2152](https://github.com/CedarLoom/cedarloom/issues/2152)) ([b8f2f3f](https://github.com/CedarLoom/cedarloom/commit/b8f2f3f9bb41f91c9f0176f2c0ed8dc906f79e60))
+* **cli:** doctor checks rulesets only where the watcher polls, and names the fix for a repository its host does not find ([#2279](https://github.com/CedarLoom/cedarloom/issues/2279)) ([f98337f](https://github.com/CedarLoom/cedarloom/commit/f98337fbd33d65c8a479e1c7ed84ddd92ec69901))
+* **cli:** update moves the plugins with the new command's steps, and moves a hand-added skills marketplace in any declared form ([#2157](https://github.com/CedarLoom/cedarloom/issues/2157)) ([7ebfd23](https://github.com/CedarLoom/cedarloom/commit/7ebfd23e815af1d444d52134de90ce263522c16b))
+* **colab:** keep the OpenCode key file present when down ([#2211](https://github.com/CedarLoom/cedarloom/issues/2211)) ([f94ba19](https://github.com/CedarLoom/cedarloom/commit/f94ba19d83abe25933ecdfc3e53096d98af3b950))
+* **config:** config show and config compare name each level a per-level model map sets ([#2170](https://github.com/CedarLoom/cedarloom/issues/2170)) ([1232b20](https://github.com/CedarLoom/cedarloom/commit/1232b20b22676a9adf3b5415d0baabf7e9d3d813))
+* **test:** the per-level model map test sets a build model other than the default ([#2233](https://github.com/CedarLoom/cedarloom/issues/2233)) ([34ca1c1](https://github.com/CedarLoom/cedarloom/commit/34ca1c1460ff87dec57661dbb14bae6198297e60))
+* **watcher:** a usage limit holds only the account a run hit it on ([#2242](https://github.com/CedarLoom/cedarloom/issues/2242)) ([1716aed](https://github.com/CedarLoom/cedarloom/commit/1716aed30e13dd7dea11a87167556e31fb553726))
+
+
+### Documentation
+
+* write down the CI deviations from the shared checklist ([#2243](https://github.com/CedarLoom/cedarloom/issues/2243)) ([c44fdd0](https://github.com/CedarLoom/cedarloom/commit/c44fdd0f7f9512a98ce3d847c07a2adeaf9ce34a))
+
 ## [0.53.0](https://github.com/CedarLoom/cedarloom/compare/v0.52.0...v0.53.0) (2026-12-18)
 
 
