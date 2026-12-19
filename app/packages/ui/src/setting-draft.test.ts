@@ -73,7 +73,7 @@ const read: SettingsRead = {
       sensitivePaths: ['infra'],
       models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     },
-    owner: {},
+    owner: { daysKept: 21 },
     local: { mode: 'away' },
     project: { merge: true },
   },
