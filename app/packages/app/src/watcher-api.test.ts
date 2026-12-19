@@ -561,7 +561,19 @@ describe('the runs of a task', () => {
 
   it('task runs route: answers the runs of the task the query names', async () => {
     const show = 'cedarloom run show r-71 --json';
-    const state = { runId: 'r-71', repo: null, outcome: null, endedAt: null, trigger: null, actor: null, headSha: null, startedAt: '2026-12-11T09:02:00.000Z', steps: [], verdicts: [], artifacts: [] };
+    const state = {
+      runId: 'r-71',
+      repo: null,
+      outcome: null,
+      endedAt: null,
+      trigger: null,
+      actor: null,
+      headSha: null,
+      startedAt: '2026-12-11T09:02:00.000Z',
+      steps: [],
+      verdicts: [],
+      artifacts: [],
+    };
     const { send, ran } = await served({
       [LIST_SINCE]: JSON.stringify({ runs: [runOf('r-71', 71), runOf('r-72', 72)], unreadable: [] }),
       [show]: JSON.stringify({ state, events: [] }),

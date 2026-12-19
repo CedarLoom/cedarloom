@@ -131,6 +131,47 @@ const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNod
   );
 };
 
+// The steps of the runs in the order they started, then their verdicts.
+const RunTables = ({ runs }: { runs: readonly Run[] }): ReactNode => (
+  <>
+    <Section title={text('ui.tasks.section', { section: 'steps' })}>
+      <Listing
+        columns={['step', 'started', 'duration', 'outcome']}
+        empty={text('ui.empty')}
+        rows={runs.flatMap(({ runId, steps }) =>
+          steps.map(({ step, status, startedAt, endedAt }, index): [string, ...ReactNode[]] => [
+            `${runId} ${String(index)}`,
+            step,
+            <When key="started" time={startedAt} />,
+            durationText(endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt)),
+            <StatusBadge key="outcome" kind="step" status={status}>
+              {text('ui.runs.step-status', { status })}
+            </StatusBadge>,
+          ]),
+        )}
+      />
+    </Section>
+    <Section title={text('ui.tasks.section', { section: 'verdicts' })}>
+      <Listing
+        columns={['reviewer', 'step', 'verdict', 'findings', 'freshness']}
+        empty={text('ui.empty')}
+        rows={runs.flatMap(({ runId, verdicts }) =>
+          verdicts.map(
+            ({ step, reviewer, verdict, treeSha, current, findings, raised }, index): [string, ...ReactNode[]] => [
+              `${runId} ${String(index)}`,
+              reviewer,
+              step,
+              text('ui.runs.verdict', { verdict }),
+              findingsText(findings, raised),
+              text('ui.runs.freshness', { current: String(current), tree: treeSha.slice(0, 7) }),
+            ],
+          ),
+        )}
+      />
+    </Section>
+  </>
+);
+
 /**
  * The steps of a task's runs in the order they started, each with its start, duration and outcome, then each verdict with its
  * findings and freshness; a task of no issue or pull request has no runs to name.
@@ -147,44 +188,7 @@ export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNo
             {runs.map((run) => (
               <RunSummary key={run.runId} run={run} runs={runs} />
             ))}
-            <Section title={text('ui.tasks.section', { section: 'steps' })}>
-              <Listing
-                columns={['step', 'started', 'duration', 'outcome']}
-                empty={text('ui.empty')}
-                rows={runs.flatMap(({ runId, steps }) =>
-                  steps.map(({ step, status, startedAt, endedAt }, index): [string, ...ReactNode[]] => [
-                    `${runId} ${String(index)}`,
-                    step,
-                    <When key="started" time={startedAt} />,
-                    durationText(endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt)),
-                    <StatusBadge key="outcome" kind="step" status={status}>
-                      {text('ui.runs.step-status', { status })}
-                    </StatusBadge>,
-                  ]),
-                )}
-              />
-            </Section>
-            <Section title={text('ui.tasks.section', { section: 'verdicts' })}>
-              <Listing
-                columns={['reviewer', 'step', 'verdict', 'findings', 'freshness']}
-                empty={text('ui.empty')}
-                rows={runs.flatMap(({ runId, verdicts }) =>
-                  verdicts.map(
-                    (
-                      { step, reviewer, verdict, treeSha, current, findings, raised },
-                      index,
-                    ): [string, ...ReactNode[]] => [
-                      `${runId} ${String(index)}`,
-                      reviewer,
-                      step,
-                      text('ui.runs.verdict', { verdict }),
-                      findingsText(findings, raised),
-                      text('ui.runs.freshness', { current: String(current), tree: treeSha.slice(0, 7) }),
-                    ],
-                  ),
-                )}
-              />
-            </Section>
+            <RunTables runs={runs} />
           </>
         )}
       </LoadRuns>

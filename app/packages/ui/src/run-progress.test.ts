@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
+import type { components } from './openapi.d.ts';
 import { elapsedText, progressOf } from './run-progress.ts';
+
+type Run = components['schemas']['TaskRuns']['runs'][number];
 
 const at = (time: string) => `2026-12-11T${time}.000Z`;
 const step = (name: string, from: string, to: string | null) => ({
@@ -8,7 +11,19 @@ const step = (name: string, from: string, to: string | null) => ({
   startedAt: at(from),
   endedAt: to === null ? null : at(to),
 });
-const runOf = (steps: ReturnType<typeof step>[]) => ({ steps }) as never;
+const runOf = (steps: Run['steps']): Run => ({
+  runId: 'r',
+  repo: null,
+  outcome: null,
+  startedAt: null,
+  endedAt: null,
+  trigger: null,
+  actor: null,
+  headSha: null,
+  steps,
+  verdicts: [],
+  artifacts: [],
+});
 
 it('measures a running step against the mean of the ended steps of its name, and not at all without one', () => {
   const ended = [runOf([step('build', '09:00:00', '09:10:00'), step('review', '09:10:00', '09:12:00')])];
