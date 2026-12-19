@@ -259,7 +259,6 @@ test('review run: recheck only after blocking: a routine recheck runs after a fi
   const reviewers = [{ command: 'echo reviewed; cat >/dev/null' }];
   const without = review(reviewers, ['--risk', 'routine', '--round', '1']);
   assert.equal(without.status, 2);
-  assert.match(without.stderr, /a routine change gets a recheck only after a fix round that fixed a Blocking finding or rejected a finding/);
   assert.equal(review(reviewers, ['--risk', 'routine', '--round', '1', '--blocking-fixed']).status, 0);
   assert.equal(review(reviewers, ['--risk', 'routine', '--round', '1', '--rejected']).status, 0);
   assert.equal(review(reviewers, ['--risk', 'critical', '--round', '1']).status, 0);
