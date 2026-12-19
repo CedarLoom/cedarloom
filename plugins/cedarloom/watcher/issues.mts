@@ -16,13 +16,14 @@ import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-r
 import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
-import { addLabel, ALERTS, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
+import { addLabel, ALERTS, askOf, branchKey, type Config, dropLabel, edited, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld } from './starts.mts';
 import { headOf, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, CANCELLED, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, CANCELLED, issueHome, openFlowRuns, pickTemplate, redOf, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { redRunEnded } from './red.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -60,7 +61,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   const listed = labelled ? trackerOf(repo).list(repo, { state: 'open', label: ready, limit: 100 }) : [];
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
   // An issue a build worker of jobs.json or an open flow run holds is not read again, also one whose claim was not labelled.
-  const taken = takenIn(home, poll);
+  const taken = takenIn(home);
   // An outside tracker's issue whose worker's pull request is open waits for it: no Closes line of the repository links the two.
   const building = (n: number) => !inside && prs.some((pr) => !pr.isCrossRepository && new RegExp(`^(?:feat|fix)/${branchStem(home, n)}-`).test(pr.headRefName));
   for (const q of queued.filter((q) => building(q.number))) noteHeld(poll, `queue ${ref(q.number)}`, `held: an open pull request of ${repo} builds it`);
@@ -308,7 +309,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
   const names = labelsOf(repo);
   const label = names.shape;
   createLabels(repo, [[label, 'Shaped by a CedarLoom flow run']], poll);
-  const taken = takenIn(repo, poll);
+  const taken = takenIn(repo);
   // shortcut: the newest 100 shape issues only; page through gh api once a repository keeps more.
   const issues = trackerOf(repo).list(repo, { state: 'open', label, limit: 100 })
     .filter((i) => !taken.has(i.number) && !i.labels.some((l) => [names.session, names.needsHuman].some((name) => sameLabel(l.name, name))));
@@ -357,9 +358,8 @@ export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>, repos: [s
     poll.runFiles.set(slot, runFilesOf(r));
   }
 }
-// The issues of repo, a repository or an outside tracker, a build worker of jobs.json or an open flow run holds, also one whose claim was
-// not labelled: not read again.
-const takenIn = (repo: string, poll: Poll) => new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && homeOf(j).toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue)]);
+// The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
+const takenIn = (repo: string) => new Set(openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue));
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
@@ -469,7 +469,10 @@ function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string
 export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
   if (repo === null) return;
-  if (issue === null) return alertRunEnded(state, again);
+  if (issue === null) {
+    const red = redOf(state);
+    return red ? redEnded(state, red, again) : alertRunEnded(state, again);
+  }
   const home = issueHome(state);
   try {
     // First, apart from its issue's tracker.
@@ -521,7 +524,7 @@ const unsettled = (runId: string, settled: boolean) => edited(UNSETTLED, () => {
   else all[runId] = new Date().toISOString();
   writeJson(UNSETTLED, all);
 });
-// The end of an alert fix's flow run (poll.mts pollAlerts), as a fix worker's (ends.mts endFix): its pull request stands for its alerts,
+// The end of an alert fix's flow run (poll.mts pollAlerts): its pull request stands for its alerts,
 // and goes to you as an issue run's does (leavePullRequest). Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
 // one owner issue that names all its alerts, recorded on each in alerts.json, so closing it retries them. The issue is found again by
 // its title, so a later poll's settle opens no second one.
@@ -551,14 +554,25 @@ function alertRunEnded(state: RunState, again: boolean) {
     if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${at}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
   }
 }
+// The end of a red fix's flow run (red.mts redRunEnded): one whose owner issue was not written is settled again on a later poll.
+function redEnded(state: RunState, red: { oid: string; issue: number }, again: boolean) {
+  const at = `${state.repo ?? ''} flow run ${state.runId}`;
+  try {
+    redRunEnded(state, red);
+    if (again) unsettled(state.runId, true);
+  } catch (e) {
+    log(`${at} ended, its red fix's owner issue not written, tried again next poll: ${message(e)}`, 'warn');
+    if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${at}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+  }
+}
 // Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
-// meanwhile. One whose run's journal is gone is dropped, and so is one whose issue a build worker or another flow run holds now, whose
+// meanwhile. One whose run's journal is gone is dropped, and so is one whose issue another flow run holds now, whose
 // labels are that one's. One that cannot be read keeps its entry and holds no other.
-export function settleFlowRuns(poll: Poll) {
+export function settleFlowRuns() {
   for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
     const state = events.length ? reduceRun(runId, events) : null;
-    if (state !== null && (state.issue === null || !takenIn(issueHome(state), poll).has(state.issue))) flowEnded(state, true);
+    if (state !== null && (state.issue === null || !takenIn(issueHome(state)).has(state.issue))) flowEnded(state, true);
     else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
 }

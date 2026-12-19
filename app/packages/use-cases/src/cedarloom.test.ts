@@ -1800,7 +1800,7 @@ it('run list: the task and running step of each open run, and a warning that cou
           gates: {},
         },
         {
-          runId: 'build-acme-app-12.gate',
+          runId: 'flow-acme-app-12',
           repo: 'acme/app',
           tracker: null,
           issue: 12,

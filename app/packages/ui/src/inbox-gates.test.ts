@@ -11,7 +11,7 @@ const HEAD = '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d';
 const OLDER = '9f8e7d6c5b4a39281706f5e4d3c2b1a098765432';
 
 const gateRun = (gates: Run['gates']): Run => ({
-  runId: 'build-acme-app-12.gate',
+  runId: 'flow-acme-app-12',
   repo: 'acme/app',
   tracker: null,
   issue: 12,

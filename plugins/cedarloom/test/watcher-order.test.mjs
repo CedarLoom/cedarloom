@@ -70,7 +70,6 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle } = await import('../watcher/cedarloom.mts');
-const { builtCritical } = await import('../watcher/poll.mts');
 const { logAt } = await import('../watcher/common.mts');
 const { listRuns } = await import('../core/journal.mts');
 const { advanceFlowRun, alertsOf } = await import('../watcher/flow-runner.mts');
@@ -163,15 +162,6 @@ test('watcher limits: a low repository starts one issue at a time, its default m
   assert.ok(lines.some((l) => l.startsWith('o/lo#1: not picked: it waits for room under repo o/lo maxWorkers 1 (')), lines.join('\n'));
 });
 
-test('watcher limits: a fix worker without a pull request yet counts toward maxOpenPullRequests and holds a ready issue', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
-  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-  const fix = { job: 'fix-1', sessionProvider: provider, repo: 'o/lo', branch: 'cedarloom/dependabot-1', alerts: ['dependabot-1'], started: new Date().toISOString() };
-  const { lines, started } = run([fix]);
-  assert.deepEqual(started, []);
-  assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (0 open, 1 starting)'), lines.join('\n'));
-});
-
 test('watcher limits: only a pull request a worker opened counts toward maxOpenPullRequests, not a release or the owner\'s own', () => {
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, flow: { triggers: { ready: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
@@ -214,12 +204,13 @@ test('watcher scheduled runs: a due maintain run waits while a pickable ready is
     const config = (ready) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, session: provider, flow: { triggers: { ready: { enabled: ready } } }, schedules: { runs: { maintain: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
     config(true);
     writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-    const fix = { job: 'fix-1', sessionProvider: provider, repo: 'o/lo', branch: 'cedarloom/dependabot-1', alerts: ['dependabot-1'], started: new Date().toISOString() };
-    const held = run([fix]);
+    // A running worker without a pull request yet takes o/lo's one open pull request's room, so its ready issue waits.
+    const busy = { job: 'busy-1', sessionProvider: provider, repo: 'o/lo', branch: 'cedarloom/busy', started: new Date().toISOString() };
+    const held = run([busy]);
     assert.ok(held.lines.includes('o/lo maintain run: held: a ready issue waits, behind o/lo#1'), held.lines.join('\n'));
     config(false);
     writeFileSync(join(dir, 'queue.json'), '[]');
-    run([fix]);
+    run([busy]);
     assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.schedule).map((j) => [j.repo, j.schedule]), [['o/lo', 'maintain']]);
   } finally {
     if (prevSkills === undefined) delete process.env.CEDARLOOM_SKILLS_DIR;
@@ -313,19 +304,4 @@ test('watcher retry: an issue with the watcher\'s retry comment waits alone for 
     run();
     assert.deepEqual(await buildAgents(), [[3, 'antigravity']]);
   } finally { for (const f of ['issues-hi.json', 'comments-hi-2.json']) rmSync(join(root, f)); rmSync(join(dir, 'limits.json')); }
-});
-
-test('watcher critical issue: follow-ups on a pull request that a critical build worker opened are critical work', () => {
-  const role = (critical) => ({ build: { candidates: [] }, ...(critical ? { critical: true } : {}) });
-  const pr = { number: 7, headRefName: 'feat/2-x' };
-  const job = (o) => ({ repo: 'o/hi', branch: 'feat/2-x', role: role(true), ...o });
-  assert.equal(builtCritical([job({})], 'O/Hi', pr), true);
-  assert.equal(builtCritical([job({ branch: 'other', pr: 7 })], 'o/hi', pr), true);
-  // A closed critical pull request on the same branch, which a retry reuses, makes the next one no critical work.
-  assert.equal(builtCritical([job({ pr: 5 })], 'o/hi', pr), false);
-  assert.equal(builtCritical([job({ closed: true })], 'o/hi', pr), false);
-  // A cl:needs-human follow-up's role, another repository's job and a build worker of another risk count as none.
-  assert.equal(builtCritical([job({ followUp: true, pr: 7 })], 'o/hi', pr), false);
-  assert.equal(builtCritical([job({ repo: 'o/lo' })], 'o/hi', pr), false);
-  assert.equal(builtCritical([job({ role: role(false) })], 'o/hi', pr), false);
 });

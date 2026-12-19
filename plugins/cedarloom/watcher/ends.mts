@@ -1,4 +1,4 @@
-// Ending workers: a job's end, retry or hand-off to the owner (settle, closeDone, endFix, retryOnce), a usage-limit end and its
+// Ending workers: a flow run's issue closed or retried (closeDone, retryOnce), a usage-limit end and its
 // continue (limitEnd, continueLimited), the owner's cap lifts (uncapped), and the stops of a job out of time or stalled.
 import { createHash } from 'node:crypto';
 import { type Dirent, lstatSync, readdirSync, readFileSync } from 'node:fs';
@@ -12,17 +12,16 @@ import { measure, readings as hostReadings, reserved } from './capacity.mts';
 import { authorLogin, trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { accountsMap } from '../core/config.mts';
-import { issueText, type Handled } from './alerts.mts';
 import { choiceOf, type Taken } from './choices.mts';
 import { type OwnerAsk } from './order.mts';
 import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { BYPASS, capStopped, type Text } from './watch.mts';
-import { addLabel, ALERTS, append, homeOf, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, type Status, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { addLabel, append, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
-import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, limitOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, SERVER_ERROR, workerArgs } from './starts.mts';
+import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
 
 // Whether job's task is taken now, as the poll marked it (markTaken).
 export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;
@@ -104,17 +103,6 @@ export function toOwner(repo: string, n: number, why: string | null, ready: stri
   if (why !== null) trackerOf(repo).comment(repo, n, agentPost(`${why}, so it waits for you. To retry, remove \`${labelsOf(repo).needsHuman}\`${retry}.${quoted}`));
   label(repo, n);
 }
-// The issue of a build worker, once the worker ends: the issue loses cl:session and the ready label where its claim left it. A pull
-// request of the worker, draft or ready, finishes it (why undefined); without one it goes to the owner when unfinished, with why, or
-// loses the labels alone after `stop`; self at ownerAsk bypass, where it stays open (toOwner), unless the owner's queue holds it: an
-// entry without needs-human or cl:session would start it again. Any other job has no such issue.
-export function settle(job: Job, why?: string, detail: Question | string | null = null, self?: string) {
-  if (job.ready === undefined || job.issue === undefined) return;
-  const home = homeOf(job);
-  dropLabel(home, job.issue, labelsOf(home).session);
-  dropLabel(home, job.issue, job.ready);
-  if (why !== undefined) toOwner(home, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
-}
 // An outside tracker's issue once its worker's or flow run's pull request (url) merged: no closing reference of the repository reaches
 // it, so the watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call
 // throws, so the next poll tries again.
@@ -132,8 +120,8 @@ export const withBot = (trusted: string[], bot: string | null | undefined) => (b
 // body's author trusted. The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
 // Undefined, nothing decided, where a bot wrote the body while the App bot login is unread: the next poll decides.
-export function closeDone(job: Job, sha: string, appBot: string | null | undefined): string | null | undefined {
-  if (job.issue === undefined || job.ready === undefined || job.queued) return null;
+export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready: string }, sha: string, appBot: string | null | undefined): string | null | undefined {
+  if (job.issue === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
   if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;
   const item = trackerOf(job.repo).read(job.repo, job.issue);
@@ -165,8 +153,8 @@ export const retryPost = (author: string | null | undefined, body: string | null
 // pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
 // (self) retry comment already, or is an outside tracker's, whose comments the watcher cannot tell as its own: the failure goes to the
 // owner. The labels go first and the comment last, so a failed call retries whole next poll.
-export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'ready' | 'tracker' | 'queued'>, why: string, ask: Exclude<OwnerAsk, 'strict'>, self: string): boolean {
-  if (job.tracker !== undefined || job.ready === undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
+export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker' | 'queued'> & { ready: string }, why: string, ask: Exclude<OwnerAsk, 'strict'>, self: string): boolean {
+  if (job.tracker !== undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
   const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
   dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
@@ -183,62 +171,6 @@ export function prOf(job: Job): boolean {
   const opened = prs.find((pr) => pr.headRefName === job.branch && !pr.isCrossRepository && Date.parse(pr.createdAt) >= Date.parse(job.started) - 10 * 60_000 && !(pr.closedAt && Date.parse(pr.closedAt) < Date.parse(job.started)));
   if (opened) job.pr = opened.number;
   return opened !== undefined;
-}
-// The pull request of a build worker without one, whose result's or status's reason names a GitHub 5xx (a failed
-// `gh pr create`): when its branch's head on origin is its own (committed after it started, less 10 minutes for this machine's clock,
-// as prOf), the watcher opens it as a ready pull request, titled as that commit, with the worker's summary and the `Closes` line of its
-// issue as body, and it stands for the worker from then on (job.pr). One try per job (prTried, set before the create): a failed create
-// links a pull request GitHub made anyway (prOf), also on a later poll that retries a failed end, else is logged and the worker ends
-// without one. Never after `stop`. True when the worker has a pull request.
-export function openAfter5xx(job: Job, s: Status): boolean {
-  if (job.stopped || job.prTried || ![s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t))) return false;
-  const sha = headOf(job);
-  if (sha === null) return false;
-  const commit = repositoryOf(job.repo).commit(job.repo, sha);
-  if (commit.date === null || Date.parse(commit.date) < Date.parse(job.started) - 10 * 60_000) return false;
-  // Kept in jobs.json, written after the loop also when this end fails part-way.
-  job.prTried = true;
-  try {
-    const title = commit.message.split(/\r?\n/)[0]!.trim();
-    // An outside tracker's issue is named, not closed: its merge closes it (closeOutside).
-    const named = job.tracker === undefined ? `Closes ${job.repo}#${job.issue}` : job.key ? `${job.tracker}-${job.issue}` : `${job.tracker}#${job.issue}`;
-    const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : named].filter(Boolean).join('\n\n');
-    const url = repositoryOf(job.repo).createPullRequest(job.repo, job.branch, title, agentPost(body)).trim();
-    const created = repositoryOf(job.repo).parseWebUrl(url);
-    if (created?.kind !== 'pullRequest') throw new Error(`gh pr create named no pull request: ${url}`);
-    const n = created.number;
-    job.pr = n;
-    log(`${job.repo}#${n}: worker ${job.job} pushed ${job.branch} without a pull request after a GitHub 5xx, pull request opened`);
-    return true;
-  } catch (e) {
-    log(`${job.repo} ${job.branch}: worker ${job.job}: pull request not opened after a GitHub 5xx: ${message(e)}`, 'error');
-    return prOf(job);
-  }
-}
-// The end of a fix worker that has no pull request yet: without one, the job gets one owner issue that names all its alerts and quotes
-// the worker's own question or reason (the provider's reason, which can name a local path, goes to the log only), and alerts.json records
-// the issue on each alert, so closing it retries them. A job `stop` ended frees its alerts instead, with no issue, unless its branch is
-// on origin, which a new fix job could not push to. A worker that waits for an answer with no pull request to ask on is stopped: nobody
-// would answer it.
-export function endFix(job: Job & { alerts: string[] }, s: Status): string {
-  const { status } = s;
-  if (prOf(job)) return `opened #${job.pr}`;
-  const pushed = headOf(job) !== null;
-  const handled = readJson<Handled>(ALERTS, {});
-  if (job.stopped && !pushed) {
-    // A stopped retry keeps its issue for the next one.
-    for (const k of job.alerts) if (handled[k]?.job === job.job) { if (job.issue === undefined) delete handled[k]; else handled[k] = { retry: job.issue }; }
-    writeJson(ALERTS, handled);
-    return `no pull request, ${job.cancelled ? 'cancelled by cedarloom cancel' : 'stopped by cedarloom stop'}: its alerts get a new fix job`;
-  }
-  if (status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
-  // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request. `stop` leaves no worker text.
-  const question = job.stopped ? null : s.result?.question ?? (status === 'needs-you' ? s.reason || null : null);
-  const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null;
-  const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', repositoryOf(job.repo), { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
-  for (const k of job.alerts) handled[k] = { job: job.job, issue };
-  writeJson(ALERTS, handled);
-  return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.cancelled ? ', cancelled by cedarloom cancel' : job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
 }
 export const waitsOn = (job: Pick<Job, 'waited'>, cause: WaitCause) => job.waited?.some((w) => w.cause === cause && w.to === undefined) ?? false;
 // Opens a wait of cause at at, unless one lasts.
@@ -437,11 +369,6 @@ export function continueLimited(poll: Poll) {
       // The new run is tracked: what follows logs its failure and leaves the job as it is.
       try {
         reserved(DIR, begun, out.job);
-        if (job.alerts) {
-          const handled = readJson<Handled>(ALERTS, {});
-          for (const k of job.alerts) if (handled[k]?.job === job.job) handled[k] = { ...handled[k], job: out.job };
-          writeJson(ALERTS, handled);
-        }
       } catch (e) { note(poll, at, `worker ${out.job}: after its continue: ${message(e)}`, 'warn'); }
     } catch (e) {
       // Exit 3: the candidate's agent refused the worker's mode, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it, and the worktree stayed with the job; it waits for the next candidate.

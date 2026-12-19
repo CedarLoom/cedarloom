@@ -135,12 +135,6 @@
               "schedule": {
                 "type": "string"
               },
-              "alerts": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
               "sessionProvider": {
                 "type": "string"
               },

@@ -10,7 +10,7 @@ import { startTime } from '../providers/session/plain.mts';
 import { type AccountProviderName } from '../providers/accounts/contract.mts';
 import { type Agent, type Lines } from '../providers/agent/contract.mts';
 import { type SessionLink } from '../providers/session/run.mts';
-import { type OwnedRepository } from '../providers/repository/contract.mts';
+import { type Check, type OwnedRepository } from '../providers/repository/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { type Flow, type Risk } from '../core/flow.mts';
 import { type Question } from '../core/question.mts';
@@ -18,7 +18,7 @@ import { hosted, REPO_NAME, type Hosted } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
 import { type Machine } from './capacity.mts';
-import { checkKey, ownChecks } from './merge.mjs';
+import { checkKey, ownChecks, superseded } from './merge.mjs';
 import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from './log.mts';
 import { agentPost } from './thread.mjs';
@@ -54,8 +54,7 @@ import { processCwds } from './resources.mts';
 // refused: its status read it as a start its agent refused; caps: its own usage cap per metric (metrics.mts capsOf), which the owner's
 // cap of its task replaces or multiplies (caps.mts); used: its usage per metric switched on, as the last poll that found it running
 // read it; capped: the watcher stopped it as one out of time once its usage of metric passed cap, its cap in force; overridden: the
-// owner's cap of its task applied to it, which its ended event marks; prTried:
-// openAfter5xx ran its one `gh pr create` for it; continued: the next run on its pull request took over its worktree and job folder
+// owner's cap of its task applied to it, which its ended event marks; continued: the next run on its pull request took over its worktree and job folder
 // (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names; requested: a follow-up
 // that answers trusted text or a reply to a question, or a run that continues such a capped follow-up (cappedRun), whose cap stop
 // never takes ownerAsk's default; version: the CedarLoom version of the watcher that started it, which its ended event names;
@@ -70,7 +69,7 @@ import { processCwds } from './resources.mts';
 // step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree, with the kind of its ended event (none in a job an earlier
 // watcher started: build), and handOff where its provider took no worktree: the origin branch and head it started at, in a worktree of
 // its provider's (flow-runner.mts handOff); it records no run of its own and its end opens no pull request.
-export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind?: 'build' | 'review' | 'follow-up'; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
+export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind?: 'build' | 'review' | 'follow-up'; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
@@ -396,6 +395,15 @@ function readRunHeads(): Map<number, RunHead> {
     const { repo, at } = e as Record<string, unknown>;
     return typeof repo === 'string' && (repo === '' || REPO_NAME.test(repo)) && typeof at === 'string' && Date.parse(at) > since ? [[Number(id), { repo, at }]] : [];
   }));
+}
+// The checks repo's own runs report (ownChecks): a fork pull request at the same commit neither turns it red nor green.
+export const own = (repo: string, checks: Check[]) => ownChecks(checks, repo, (id) => runHead(repo, id));
+// The checks of a pull request at head as the watcher judges them: its own (own), those of a run a newer run of its workflow follows as
+// pending (superseded). The head's runs are read only for a check of a run that did not pass.
+export function headChecks(repo: string, head: string, checks: Check[]): Check[] {
+  const mine = own(repo, checks);
+  const notPassed = (c: Check) => c.runId !== null && c.state === 'completed' && !['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion ?? '');
+  return mine.some(notPassed) ? superseded(mine, repositoryOf(repo).headRuns(repo, head), repo) : mine;
 }
 // The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
 export function runHead(repo: string, id: number): string | null {

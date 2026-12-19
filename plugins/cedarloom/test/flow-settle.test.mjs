@@ -59,11 +59,11 @@ test('flow run settle: a flow run end whose tracker call fails settles its issue
   assert.deepEqual([unsettled(), comments(), labelled()], [[runId], 1, []]);
 
   // The tracker still fails: the end stays unsettled, and its comment is not posted again.
-  settleFlowRuns({ jobs: [] });
+  settleFlowRuns();
   assert.deepEqual([unsettled(), comments(), labelled()], [[runId], 1, []]);
 
   rmSync(down);
-  settleFlowRuns({ jobs: [] });
+  settleFlowRuns();
   assert.deepEqual([unsettled(), comments(), labelled()], [[], 1, ['cl:needs-human']]);
 });
 
