@@ -484,6 +484,9 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
     try { listed = treeOf(tree, base); } catch (e) { return { outcome: 'fail', output: `the base commit was not read in the worktree, so the script did not run: ${message(e)}` }; }
     if (listed !== baseTree) return { outcome: 'fail', output: "the worktree's objects give the base commit another tree than the watcher's clone, so the script did not run" };
   }
+  // A script that reads the run's issue has none to read in a run without one, an alert fix's (alertTask): it goes on by its exit 0, as for
+  // an issue it holds nothing against.
+  if (desc.context === 'issue' && state.issue === null) return { outcome: desc.exits[0] ?? 'fail', output: 'the run has no issue to read' };
   const { args, tmp } = contextArgs(runId, state, desc.context);
   // In a sandboxed run's repository of its own, whose git folder its workers wrote, the script's git fetches over HTTPS alone
   // (GIT_ALLOW_PROTOCOL wins over any config): an origin set to a path or another transport, also after the check of the git folder,
@@ -973,7 +976,9 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
 }
 
 // Ends an open flow run as stopped, at the owner's cancel; a poll that advances it meanwhile fails to record its step and logs it.
-export const stopFlowRun = (runId: string, hooks: FlowHooks = {}) => endFlowRun(runId, 'stopped', 'cancelled by the owner', hooks);
+// The reason of a run the owner cancelled (cedarloom cancel), apart from a template's own stopped end.
+export const CANCELLED = 'cancelled by the owner';
+export const stopFlowRun = (runId: string, hooks: FlowHooks = {}) => endFlowRun(runId, 'stopped', CANCELLED, hooks);
 
 // The open flow runs, newest first, of runs (default: every run in the journal).
 export const openFlowRuns = (runs: RunState[] = listRuns({ only: isFlowRun }).runs): RunState[] => runs.filter((r) => isFlowRun(r.runId) && r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
@@ -1373,7 +1378,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       } catch (e) { return fail(message(e)); }
       try {
         recordStart(p);
-        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(alertsOf(state).alerts.length ? { alerts: alertsOf(state).alerts } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), worktree: tree, flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(asks ? { asks: true as const } : {}) } }, undefined, room, poll, asked ?? null);
+        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), worktree: tree, flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(asks ? { asks: true as const } : {}) } }, undefined, room, poll, asked ?? null);
         poll.running.add(live(job));
         // The asked worker ends with its continue: one set aside, in startWorker's swap.
         if (asked && !asked.waitedOut) {

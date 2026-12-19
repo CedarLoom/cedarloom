@@ -1364,7 +1364,7 @@ test('alert flow run: an open alert with a patched version starts a flow run who
     logged();
     assert.doesNotMatch(lines.join('\n'), /fix (flow run|worker) .*started/);
     const [build] = jobs().filter((j) => j.flow?.run === runId);
-    assert.deepEqual([build.flow.step, build.alerts], ['build', ['o/r dependabot-7-fix']]);
+    assert.equal(build.flow.step, 'build');
     assert.match(readFileSync(join(root, `brief-${build.job}`), 'utf8'), /^Task: [^\n]*\n\n# Security fix: `lodash` in `package.json`\n/m);
     // It ends; its checks gate opens its pull request, which closes no issue, and its owner gate opens in the run's journal.
     status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
@@ -1381,4 +1381,11 @@ test('alert flow run: an open alert with a patched version starts a flow run who
     writeFileSync(config, before);
     rmSync(alertsFile, { force: true });
   }
+});
+
+test('alert flow run stale: a run without an issue, as an alert fix\'s, goes on past builtin/default\'s stale check, which reads none', async () => {
+  const runId = startFlowRun(start('builtin/default', { issue: null, taskKeys: [], alerts: ['o/r dependabot-7-fix'], body: '# Security fix\n', risk: 'critical', step: 'stale' }));
+  const state = await advanceFlowRun(runId);
+  assert.deepEqual(state.steps[0] && [state.steps[0].step, state.steps[0].status, state.steps[0].transition], ['stale', 'ok', 'ok']);
+  stopFlowRun(runId);
 });

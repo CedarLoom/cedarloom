@@ -22,7 +22,7 @@ import { headOf, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner,
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, CANCELLED, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
 
 // Whether a start of template's flow run at risk goes ahead ({ plain: '' }), else why it takes a build worker instead: a run's steps
 // start in worktrees the watcher makes, which a session provider without the worktree capability cannot take. Any candidate a step may
@@ -390,12 +390,12 @@ const shapeBranch = (n: number) => `shape/${n}`;
 // Each open flow run of a ready issue without a pull request holds a slot for its whole build, as a build worker holds one until its pull
 // request opens: under its branch's key (live), which its step jobs run under, so it counts as a worker and toward maxOpenPullRequests
 // (starts.mts usage) between its steps too, with the files its issue names for area limits (runFiles). A step's start takes the slot
-// (flow-runner.mts queueFlowSteps). A shape run opens no pull request: each of its steps waits for room alone, as a run of no issue. A
+// (flow-runner.mts queueFlowSteps). A shape run opens no pull request: each of its steps waits for room alone. A
 // run of a repository no longer in repos, the watched ones, starts no step, so it holds none.
 export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>, repos: [string, string | undefined][]) {
   const watched = new Set(repos.map(([r]) => r.toLowerCase()));
   for (const r of openFlowRuns()) {
-    if (r.repo === null || !watched.has(r.repo.toLowerCase()) || r.issue === null || r.branch === null || r.pr !== null || r.branch === shapeBranch(r.issue)) continue;
+    if (r.repo === null || !watched.has(r.repo.toLowerCase()) || r.branch === null || r.pr !== null || (r.issue !== null && r.branch === shapeBranch(r.issue))) continue;
     const slot = branchKey(r.repo, r.branch);
     poll.running.add(slot);
     poll.runFiles.set(slot, runFilesOf(r));
@@ -569,7 +569,7 @@ function alertRunEnded(state: RunState, again: boolean) {
   try {
     const pushed = headOf({ repo, branch }) !== null;
     const handled = readJson<Handled>(ALERTS, {});
-    if (state.outcome === 'stopped' && !pushed) {
+    if (state.outcome === 'stopped' && state.reason === CANCELLED && !pushed) {
       for (const k of alerts) if (handled[k]?.job === state.runId) { if (retries === null) delete handled[k]; else handled[k] = { retry: retries }; }
     } else {
       const reason = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why.`;

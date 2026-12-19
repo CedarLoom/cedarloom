@@ -24,7 +24,7 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, gateRun, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
-import { isFlowRun, issueHome, openFlowRuns, pickTemplate, startFlowRun } from './flow-runner.mts';
+import { alertsOf, isFlowRun, issueHome, openFlowRuns, pickTemplate, startFlowRun } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -41,8 +41,9 @@ import { factsOf, flowEnded, pollIssues, pollShape, runOrBuild } from './issues.
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
-// The risk class of an alert fix's flow run: it changes a dependency (the workflow skill's risk classes).
-const ALERT_RISK: Risk = 'elevated';
+// The risk class of an alert fix's flow run: a security fix, critical, with its security review, as the review gate of a fix worker's
+// pull request holds it (prRisk).
+const ALERT_RISK: Risk = 'critical';
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
 // Whether a person's take holds pull request n of repo, whose head is branch: a job of it taken now, or a key of it claimed in an open run journal
@@ -443,7 +444,8 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   const again = retry(alerts, handled, closed);
   if (again.length) { writeJson(ALERTS, handled); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix job' : 'an owner issue, as alerts.fix is off'}`); }
   // A fix job that ended without a pull request, failed or stopped, holds no alert: alerts.json says whether it gets a new one.
-  const inJobs = new Set(poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).flatMap((j) => j.alerts ?? []));
+  // An open alert fix's flow run holds its alerts too, also where its start was not recorded in alerts.json.
+  const inJobs = new Set([...poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).flatMap((j) => j.alerts ?? []), ...openFlowRuns().filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).flatMap((r) => alertsOf(r).alerts)]);
   const { fixes, covered, reports } = todo(alerts, (k) => (Object.hasOwn(handled, k) && handled[k]?.retry === undefined) || inJobs.has(k), open, fix);
   for (const { group, pr } of covered) note(poll, `${repo} ${group[0]?.kind} alert #${group[0]?.number}`, `fix skipped: Dependabot's open pull request #${pr} bumps ${group[0]?.fix?.package}`);
   const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; writeJson(ALERTS, handled); };
@@ -470,8 +472,8 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
         const way = runOrBuild(cfg, ALERT_RISK, level, level, sessionOf(cfg.watch, repo, cfg.session), picked.template);
         if ('held' in way) return hold(`fix held: ${way.held}`);
         if (!way.plain) {
-          const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, alerts, ...(issue === undefined ? {} : { retries: issue }), body: alertTask(group), risk: ALERT_RISK, labels: [], taskKeys: [], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, { ended: flowEnded });
-          // A run whose start was not recorded ended at once, and its end gave its alerts an owner issue (flowEnded).
+          const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, alerts, ...(issue === undefined ? {} : { retries: issue }), body: alertTask(group), risk: ALERT_RISK, labels: [], taskKeys: issue === undefined ? [] : [key(repo, issue)], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, { ended: flowEnded });
+          // A run whose start was not recorded ended at once and holds no alert: the next alert read starts their fix again.
           const run = reduceRun(runId, readJournal(runId).events);
           if (run.status === 'ended') return hold(`fix not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
           const now = readJson<Handled>(ALERTS, {});
