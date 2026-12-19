@@ -105,8 +105,12 @@ jobs:
             git fetch --no-tags origin "$branch"
             status=0
             node .github/scripts/skills-pin.mjs check "$main" FETCH_HEAD > /dev/null || status=$?
+            # A commit that is not the pin's own (the owner's fix, pushed to the branch) is never reset away.
+            others=$(git log --format=%s "$main..FETCH_HEAD" | grep -vxF "$(jq -r .title "$RUNNER_TEMP/pin.json")" || true)
             if [ "$status" -eq 0 ]; then
               echo "The branch $branch holds the pin already."
+            elif [ -n "$others" ]; then
+              echo "::notice title=Skills pin::The branch $branch holds commits that are not the pin's: left to the owner."
             elif [ "$status" -eq 1 ]; then
               # Not the pin as it stands on main: start the branch again from main, which restarts its checks.
               gh api -X PATCH "repos/$GH_REPO/git/refs/heads/$branch" -f "sha=$main" -F force=true > /dev/null

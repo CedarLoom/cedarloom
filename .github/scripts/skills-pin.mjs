@@ -130,8 +130,7 @@ async function planCommand(args) {
   const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
   const pin = pinOf(readFileSync(join(root, PIN), 'utf8'));
   let target = version;
-  if (target !== null) above(pin, target);
-  else {
+  if (target === null) {
     const tags = git('ls-remote', '--tags', '--refs', `https://github.com/${pin.repo}.git`);
     target = latestRelease(tags);
     if (target === null) throw new Error(`${pin.repo} has no vX.Y.Z release tag`);
@@ -140,6 +139,7 @@ async function planCommand(args) {
       return 0;
     }
   }
+  above(pin, target);
   const release = await releaseOf(pin, target);
   if (release === null) {
     console.log(`${pin.package}@${target} is not on npm yet`);
