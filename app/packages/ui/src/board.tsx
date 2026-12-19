@@ -12,6 +12,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { itemOf } from './starts.tsx';
+import type { Task } from './task-measures.ts';
 import { useNow } from './when.tsx';
 
 type Schemas = components['schemas'];
@@ -78,31 +79,32 @@ const stepsSlot = (
   return failure === null ? null : <Failed message={failure} focus={false} again={again} />;
 };
 
-// The reads the board's tasks are built from. Home and Health read the overview, Queue the start order, Tasks the local
-// task records: the board and a task's page share their answers.
+// The reads the board's tasks are built from beside the task records. Home and Health read the overview, Queue the start
+// order: the board and a task's page share their answers.
 const useBoardReads = (client: Api) => ({
   overviewRead: useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS),
   queueRead: useAnswer(['queue'], () => client.GET('/api/queue'), REFRESH_MS),
-  tasksRead: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
   journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
 });
 
 /**
- * The board's data across every watched repository, refreshed with the watcher's poll; null until the overview and the
- * start order are read.
+ * The board's data across every watched repository with `tasks`, the task records the caller read, refreshed with the
+ * watcher's poll; null until the overview and the start order are read.
  */
-export const useBoardMatrix = (client: Api): BoardMatrixData | null => {
-  const { overviewRead, queueRead, tasksRead, journal } = useBoardReads(client);
+export const useBoardMatrix = (client: Api, tasks: readonly Task[]): BoardMatrixData | null => {
+  const { overviewRead, queueRead, journal } = useBoardReads(client);
   const now = useNow();
   const overview = dataOf(overviewRead.answered);
   const queue = dataOf(queueRead.answered);
   if (overview === null || queue === null) return null;
-  return boardMatrix(overview, { queue, tasks: dataOf(tasksRead.answered)?.tasks ?? null, journal, now });
+  return boardMatrix(overview, { queue, tasks, journal, now });
 };
 
 /** Repository-by-state task matrix across the watched repositories, with worker slots and a task detail side panel. */
 export const Board = ({ client }: { client: Api }): ReactNode => {
-  const { overviewRead, queueRead, tasksRead, journal } = useBoardReads(client);
+  const { overviewRead, queueRead, journal } = useBoardReads(client);
+  // Tasks reads the local task records: the board shares its answer.
+  const tasksRead = useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS);
   const todoRead = useAnswer(['todo'], () => client.GET('/api/todo'), REFRESH_MS);
   const now = useNow();
   const again = (): void => {

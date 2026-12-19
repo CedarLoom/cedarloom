@@ -457,7 +457,7 @@ msgstr "{key, select, red {Red branch fix} alert {Alert fix} follow_up {Follow-u
 
 #. js-lingui-explicit-id
 msgid "ui.job.status"
-msgstr "{key, select, queued {Queued} running {Running} needs_you {Waits for you} capped {Stopped at its cap} waited_out {Set aside} other {{status}}}"
+msgstr "{key, select, running {Running} needs_you {Waits for you} capped {Stopped at its cap} waited_out {Set aside} other {{status}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks"
@@ -517,7 +517,7 @@ msgstr "No queued items match the filters."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
-msgstr "{key, select, running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
+msgstr "{key, select, queued {Queued} running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"

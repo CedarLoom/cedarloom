@@ -321,16 +321,17 @@ const TaskHeader = ({
   );
 };
 
-// The board's data and its task for this one; null while the board loads, card undefined where it does not hold it or
-// holds a newer task of the same issue or pull request.
+// The board's data and its card of this task, by its issue or its pull request; null while the board loads, card
+// undefined where it holds none, or only one of a newer task of the same issue or pull request.
 type Board = { data: BoardMatrixData; card: MatrixTask | undefined } | null;
 
-const useBoardTask = (task: Task, client: Api): Board => {
-  const data = useBoardMatrix(client);
-  const number = task.issue ?? task.pr;
+const useBoardTask = (task: Task, tasks: readonly Task[], client: Api): Board => {
+  const data = useBoardMatrix(client, tasks);
   if (data === null) return null;
-  const card = number === null ? undefined : matrixTaskOf(data, task.repo, number);
-  return { data, card: card?.taskId === taskKey(task) ? card : undefined };
+  const card = [task.issue, task.pr]
+    .flatMap((number) => (number === null ? [] : [matrixTaskOf(data, task.repo, number)]))
+    .find((found) => found?.taskId === taskKey(task));
+  return { data, card };
 };
 
 // A task's score, time to merge, rounds and tokens, its score's parts, and its time per phase against `tasks`.
@@ -388,7 +389,7 @@ export const TaskDetail = ({
   defaultTab = 'timeline',
   rubricFailed = [],
 }: Detail): ReactNode => {
-  const board = useBoardTask(task, client);
+  const board = useBoardTask(task, tasks, client);
   return (
     <Stack align="flex-start">
       <TaskHeader task={task} board={board} back={back} client={client} />

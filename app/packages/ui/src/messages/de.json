@@ -1501,7 +1501,6 @@
         "key",
         "select",
         {
-          "queued": ["Wartet"],
           "running": ["Läuft"],
           "needs_you": ["Wartet auf Sie"],
           "capped": ["Am Limit gestoppt"],
@@ -2545,6 +2544,7 @@
         "key",
         "select",
         {
+          "queued": ["Wartet"],
           "running": ["Läuft"],
           "owner": ["Wartet auf Sie"],
           "merged": ["Gemergt"],

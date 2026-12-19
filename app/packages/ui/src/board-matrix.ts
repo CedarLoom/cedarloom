@@ -202,22 +202,22 @@ const readyDetails = (
   };
 };
 
-// Each held start's place in the start order, 1 first, by repo#number.
+// Each held start's place in the start order, 1 first, by repo#number; a held start without a number holds its place too.
 const indexPositions = (queue: Queued): Map<string, number> =>
   new Map(
     queue.starts
-      .filter(({ held, number }) => held !== null && number !== null)
-      .map(({ repo, number }, index) => [refKey(repo, number), index + 1] as const)
+      .filter(({ held }) => held !== null)
+      .flatMap(({ repo, number }, index) => (number === null ? [] : [[refKey(repo, number), index + 1] as const]))
       .toReversed(),
   );
 
-// Each open run by the issues and pull requests it works on.
+// Each open run by the issues and pull requests it works on; an outside tracker's issue is no number of the repository.
 const indexOpenRuns = (journal: Journal | null): Map<string, OpenRun> =>
   new Map(
-    (journal?.runs ?? []).flatMap(({ repo, issue, pr, template, step, risk }) =>
+    (journal?.runs ?? []).flatMap(({ repo, tracker, issue, pr, template, step, risk }) =>
       repo === null
         ? []
-        : [issue, pr].flatMap((number) =>
+        : [tracker === null ? issue : null, pr].flatMap((number) =>
             number === null ? [] : [[refKey(repo, number), { template: template ?? null, step, risk }] as const],
           ),
     ),

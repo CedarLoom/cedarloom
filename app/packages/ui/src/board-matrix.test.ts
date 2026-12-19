@@ -171,29 +171,58 @@ it('board matrix: the next start of an outside tracker names its own reference a
   expect(boardMatrix(overview, { queue: tracked, tasks: taskRecords, now: NOW }).next?.url).toBeNull();
 });
 
+// A review run of acme/app#20 and an outside tracker's run.
+const journal: Schemas['RunList'] = {
+  runs: [
+    {
+      runId: 'r1',
+      repo: 'acme/app',
+      tracker: null,
+      issue: null,
+      pr: 20,
+      template: 'review',
+      risk: 'elevated',
+      step: 'review',
+      gates: {},
+    },
+    // An outside tracker's issue 25 is not acme/app#25.
+    {
+      runId: 'r2',
+      repo: 'acme/app',
+      tracker: 'PROJ',
+      issue: 25,
+      pr: null,
+      template: 'build',
+      risk: 'routine',
+      step: 'build',
+      gates: {},
+    },
+  ],
+  findings: [],
+};
+// A held flow step without a number holds the first place.
+const step = {
+  class: 'flow',
+  source: 'flow',
+  repo: 'acme/app',
+  number: null,
+  issue: null,
+  title: 'step',
+  priority: 'normal',
+  held: 'not picked: worker cap',
+};
 it("board matrix task: a ready task carries its rank, size and place among the held starts, a pull request its checks and an open run's flow", () => {
-  const journal: Schemas['RunList'] = {
-    runs: [
-      {
-        runId: 'r1',
-        repo: 'acme/app',
-        tracker: null,
-        issue: null,
-        pr: 20,
-        template: 'review',
-        risk: 'elevated',
-        step: 'review',
-        gates: {},
-      },
-    ],
-    findings: [],
-  };
-  const data = boardMatrix(overview, { queue, tasks: taskRecords, journal, now: NOW });
+  const data = boardMatrix(overview, {
+    queue: { ...queue, starts: [step, ...queue.starts] },
+    tasks: taskRecords,
+    journal,
+    now: NOW,
+  });
   const ready = matrixTaskOf(data, 'ACME/cedarloom', 30);
   expect([ready?.priority, ready?.size, ready?.position, ready?.blockers.map(({ ref }) => ref)]).toEqual([
     'cl:p1',
     'S',
-    2,
+    3,
     ['#10'],
   ]);
   const pull = matrixTaskOf(data, 'acme/app', 20);
@@ -202,6 +231,7 @@ it("board matrix task: a ready task carries its rank, size and place among the h
     { template: 'review', step: 'review', risk: 'elevated' },
     null,
   ]);
+  expect(matrixTaskOf(data, 'acme/app', 25)?.run).toBeNull();
   expect(matrixTaskOf(data, 'acme/app', 99)).toBeUndefined();
 });
 

@@ -1436,7 +1436,6 @@
         "key",
         "select",
         {
-          "queued": ["Queued"],
           "running": ["Running"],
           "needs_you": ["Waits for you"],
           "capped": ["Stopped at its cap"],
@@ -2390,6 +2389,7 @@
         "key",
         "select",
         {
+          "queued": ["Queued"],
           "running": ["Running"],
           "owner": ["Waiting for you"],
           "merged": ["Merged"],

@@ -457,7 +457,7 @@ msgstr "{key, select, red {Fix des roten Branches} alert {Fix einer Warnung} fol
 
 #. js-lingui-explicit-id
 msgid "ui.job.status"
-msgstr "{key, select, queued {Wartet} running {Läuft} needs_you {Wartet auf Sie} capped {Am Limit gestoppt} waited_out {Zurückgestellt} other {{status}}}"
+msgstr "{key, select, running {Läuft} needs_you {Wartet auf Sie} capped {Am Limit gestoppt} waited_out {Zurückgestellt} other {{status}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks"
@@ -517,7 +517,7 @@ msgstr "Keine Einträge passen zu den Filtern."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
-msgstr "{key, select, running {Läuft} owner {Wartet auf Sie} merged {Gemergt} closed {Geschlossen} failed {Fehlgeschlagen} stopped {Gestoppt} timed_out {Zeit überschritten} other {{outcome}}}"
+msgstr "{key, select, queued {Wartet} running {Läuft} owner {Wartet auf Sie} merged {Gemergt} closed {Geschlossen} failed {Fehlgeschlagen} stopped {Gestoppt} timed_out {Zeit überschritten} other {{outcome}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
