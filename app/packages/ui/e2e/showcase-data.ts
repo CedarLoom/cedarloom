@@ -31,6 +31,7 @@ import {
   UsageResult,
   WatcherOverviewResult,
   WatcherRunsResult,
+  BenchPlan,
   BenchRuns,
   BenchSuites,
 } from '@cedarloom/core';
@@ -1444,6 +1445,13 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/bypass': OwnerAskBypass.parse({ bypass: false }),
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns, state: null, findings: [] }),
+  'POST /api/bench/plan': BenchPlan.parse({
+    suite: 'default',
+    tasks: ['acme/site#7', 'acme/site#9'],
+    configurations: ['claude:claude-sonnet-5-5:medium'],
+    k: 5,
+    runs: 10,
+  }),
   'GET /api/bench/suites': BenchSuites.parse({
     suites: [
       {

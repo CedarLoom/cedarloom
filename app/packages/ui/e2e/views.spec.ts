@@ -2580,6 +2580,25 @@ const featuresOf = (on: boolean, layer: string) => ({
   },
 });
 
+const benchRunSuites = {
+  suites: [
+    {
+      name: 'default',
+      scope: 'user',
+      tasks: ['acme/site#7', 'acme/site#9'],
+      configurations: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', variant: 'full' }],
+    },
+  ],
+  findings: [],
+};
+const benchRunPlan = {
+  suite: 'default',
+  tasks: ['acme/site#7', 'acme/site#9'],
+  configurations: ['claude:claude-sonnet-5-5:medium'],
+  k: 5,
+  runs: 10,
+};
+
 test('the bench view names its picks or says the top two are not separable, plots each configuration on the chosen axes and shows another suite', async ({
   page,
 }) => {
@@ -2587,20 +2606,8 @@ test('the bench view names its picks or says the top two are not separable, plot
     page,
     {
       'GET /api/bench': () => [200, { runs: benchRuns, state: null, findings: [] }],
-      'GET /api/bench/suites': () => [
-        200,
-        {
-          suites: [
-            {
-              name: 'default',
-              scope: 'user',
-              tasks: ['acme/site#7', 'acme/site#9'],
-              configurations: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', variant: 'full' }],
-            },
-          ],
-          findings: [],
-        },
-      ],
+      'GET /api/bench/suites': () => [200, benchRunSuites],
+      'POST /api/bench/plan': () => [200, benchRunPlan],
       'GET /api/features': () => [200, featuresOf(true, 'user')],
     },
     '/bench',
