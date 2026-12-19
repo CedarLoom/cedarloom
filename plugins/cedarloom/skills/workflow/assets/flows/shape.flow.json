@@ -6,7 +6,8 @@
   "entry": "plan",
   "steps": [
     {"id": "plan", "kind": "agent", "writeAccess": "read-only", "modelRole": "build", "skill": "research", "transitions": {"ok": "refine", "fail": "failed"}},
-    {"id": "refine", "kind": "agent", "writeAccess": "read-only", "modelRole": "build", "skill": "refine", "prompt": "Draft the refined ticket into a file and write nothing to the tracker: the owner approves the draft before it is filed.", "transitions": {"ok": "ready", "fail": "failed"}},
+    {"id": "refine", "kind": "agent", "writeAccess": "read-only", "modelRole": "build", "skill": "refine", "prompt": "Draft the refined ticket into a file and write nothing to the tracker: the owner approves the draft before it is filed.", "transitions": {"ok": "split", "fail": "failed"}},
+    {"id": "split", "kind": "agent", "writeAccess": "read-only", "modelRole": "build", "skill": "refine", "prompt": "Optional step: drop it and an L ticket stays ready, with the proposed split in the report. Run refine's split mode on the draft only when it is size L with independent deliverables: draft each part into its own file, a part may itself be L, and write nothing to the tracker, as the owner approves the parts before they are filed. Any other draft (S, M, or L without independent deliverables) passes unchanged: do nothing.", "transitions": {"ok": "ready", "fail": "failed"}},
     {"id": "ready", "kind": "script", "writeAccess": "read-only", "scriptId": "ready-check", "transitions": {"ok": "approve", "rejected": "unready", "fail": "failed"}},
     {"id": "approve", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "owner", "transitions": {"approved": "file", "rejected": "stopped"}},
     {"id": "file", "kind": "agent", "writeAccess": "read-only", "modelRole": "build", "skill": "refine", "prompt": "File the draft the owner approved, as it stands, and re-read the ticket to confirm the write.", "transitions": {"ok": "done", "fail": "failed"}},

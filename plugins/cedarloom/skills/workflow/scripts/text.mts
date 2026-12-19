@@ -24,7 +24,7 @@ import { hookFreeGit, program } from '../../../core/git.mts';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
 import { hosted, hostProgram, links, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { RepositoryLinks } from '../../../providers/repository/contract.mts';
-import { CHECK, KIND_CHECKS, KINDS, SIZES, type Field, type Values } from './text-kinds.mts';
+import { CHECK, KIND_CHECKS, KINDS, MAX_DONE, MAX_DONE_L, SIZES, type Field, type Values } from './text-kinds.mts';
 import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../watcher/grade.mts';
 import { ownImages } from '../../../core/images.mts';
 import { help } from '../../../core/help.mts';
@@ -222,15 +222,15 @@ export const startsAfter = (body: string) => {
   return { times, pulls, bad, empty };
 };
 
-// The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S or M,
-// at most the goal kind's words, 1 to 4 done items each with its check, no line left as an open question, no HTML comment left outside
+// The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S, M or L,
+// at most the goal kind's words, 1 to 6 done items (1 to 8 for size L) each with its check, no line left as an open question, no HTML comment left outside
 // code, and each Starts after line with items on it, each a UTC time or a pull request.
 export const ready = (body: string): string[] => {
   const problems: string[] = [];
   const text = body.replace(/\r\n?/g, '\n');
   const code = outsideCode(text);
   const given = size(text);
-  if (!(SIZES as readonly (string | null)[]).includes(given)) problems.push(`size: ${given === null ? 'no Size line' : shown(given)}, not ${SIZES.join(' or ')} (split larger work into several issues)`);
+  if (!(SIZES as readonly (string | null)[]).includes(given)) problems.push(`size: ${given === null ? 'no Size line' : shown(given)}, not ${SIZES.slice(0, -1).join(', ')} or ${SIZES.at(-1)}`);
   const after = startsAfter(text);
   for (const item of after.bad) problems.push(`starts after: ${shown(item)}, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12`);
   if (after.empty) problems.push('starts after: a line with no item (write its items on the line itself, separated by commas)');
@@ -238,7 +238,8 @@ export const ready = (body: string): string[] => {
   const most = KINDS['goal']?.words ?? 0;
   if (count > most) problems.push(`body: ${count} words, over ${most}`);
   const done = doneItems(text);
-  if (done.length < 1 || done.length > 4) problems.push(`done: ${done.length} items, not 1 to 4`);
+  const mostDone = given === 'L' ? MAX_DONE_L : MAX_DONE;
+  if (done.length < 1 || done.length > mostDone) problems.push(`done: ${done.length} items, not 1 to ${mostDone}`);
   done.forEach((item, i) => { if (!CHECK.test(item)) problems.push(`done[${i}]: no Check: with the command in a code span`); });
   for (const line of code.split('\n')) {
     if (/^\s*(\||#{1,6}(\s|$))/.test(line)) continue;
