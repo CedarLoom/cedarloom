@@ -64,6 +64,9 @@ writeFileSync(join(watcher, 'tasks.jsonl'), jsonl([
   claimed(3, ago(2)),
 ]));
 writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([{ job: 'b3', sessionProvider: 'plain', flow: { run: 'b3', step: 'build', occurrence: 1 }, repo: REPO, issue: 3, branch: 'feat/3-widget', started: ago(2), agent: 'claude', model: 'm', effort: 'high', worktree: join(home, 'widget-3') }]));
+// The user's default bench suite, one task of the clone's repository, which bench run --dry-run plans.
+mkdirSync(join(home, 'config', 'cedarloom', 'bench'), { recursive: true });
+writeFileSync(join(home, 'config', 'cedarloom', 'bench', 'default.json'), JSON.stringify({ name: 'default', configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }], tasks: [{ title: `${REPO}#2`, repo: REPO, prompt: 'Add a widget.', successCriteria: ['test -f done'], startingRepoRefs: ['main'], tags: ['split:dev'] }] }));
 // Run b3's build worker's output, with a token in its second line.
 mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3'), { recursive: true });
 writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', 'b3', 'output.jsonl'), '{"type":"thread.started"}\n{"text":"token ghp_0123456789abcdefghijkl"}\n');
@@ -151,6 +154,7 @@ const DOCUMENTS = [
   ['choices', () => ['choices', '--json', '--since', '7d']],
   ['bench-list', () => ['bench', 'list', '--json']],
   ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
+  ['bench-run-dry-run', () => ['bench', 'run', '--dry-run', '--json']],
   ['ext-list', () => ['ext', 'list', '--json']],
   ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
   ['run-list', () => ['run', 'list', '--json']],

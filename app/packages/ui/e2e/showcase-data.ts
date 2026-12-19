@@ -31,7 +31,9 @@ import {
   UsageResult,
   WatcherOverviewResult,
   WatcherRunsResult,
+  BenchPlan,
   BenchRuns,
+  BenchSuites,
 } from '@cedarloom/core';
 
 // The invented week of a small team that the showcase screenshots show: realistic, but no real person, task or account.
@@ -1444,7 +1446,26 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
   'GET /api/bypass': OwnerAskBypass.parse({ bypass: false }),
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
-  'GET /api/bench': BenchRuns.parse({ runs: benchRuns, findings: [] }),
+  'GET /api/bench': BenchRuns.parse({ runs: benchRuns, state: null, findings: [] }),
+  'POST /api/bench/plan': BenchPlan.parse({
+    suite: 'default',
+    tasks: ['acme/site#7', 'acme/site#9'],
+    configurations: ['claude:claude-sonnet-5-5:medium'],
+    k: 5,
+    runs: 10,
+    estimate: { tokens: 2_400_000, unestimated: [] },
+  }),
+  'GET /api/bench/suites': BenchSuites.parse({
+    suites: [
+      {
+        name: 'default',
+        scope: 'user',
+        tasks: ['acme/site#7', 'acme/site#9'],
+        configurations: [{ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', variant: 'full' }],
+      },
+    ],
+    findings: [],
+  }),
   'GET /api/features': FeatureStates.parse({
     user: '/home/sam/.config/cedarloom/cedarloom.json',
     repo: 'acme/app',

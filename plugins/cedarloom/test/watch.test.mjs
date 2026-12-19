@@ -11,7 +11,7 @@ import { installSessionProvider } from './ext-provider.mjs';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
 import { workerBrief } from '../watcher/ready.mts';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
@@ -1773,4 +1773,14 @@ test('watch: a stale issue claim goes after sessionHours with no worker, run, ta
   assert.equal(claimOf([post('a', '2026-12-01T08:00:00Z')], since), null);
   assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z', 'NONE')], since), { owner: 'a', at: '2026-12-01T09:10:00Z' });
   assert.equal(claimOf([{ body: 'CedarLoom claim by `a` at 2026-12-01T09:00:00Z.', at: '2026-12-01T09:10:00Z', association: 'OWNER' }], since), null);
+});
+
+test('watch: a release pull request is the owner\'s step while a check is red or it is 12 hours open, with the cause and its page', () => {
+  const now = Date.parse('2026-12-19T20:00:00Z');
+  const check = (name, conclusion) => ({ name, workflow: 'ci', state: 'completed', conclusion, runId: 1, startedAt: '2026-12-19T08:00:00Z', completedAt: '2026-12-19T08:10:00Z', url: '' });
+  const pr = { headRefName: 'release-please--branches--main', url: 'https://github.com/o/r/pull/7', createdAt: '2026-12-19T18:00:00Z', checks: [check('app-e2e', 'FAILURE'), check('lint', 'SUCCESS')] };
+  assert.equal(releaseCause(pr, now), 'release pull request https://github.com/o/r/pull/7, red: app-e2e');
+  assert.equal(releaseCause({ ...pr, createdAt: '2026-12-19T07:00:00Z', checks: [] }, now), 'release pull request https://github.com/o/r/pull/7, open 13 h');
+  assert.equal(releaseCause({ ...pr, checks: [check('lint', 'SUCCESS')] }, now), null);
+  assert.equal(releaseCause({ ...pr, headRefName: 'fix/x' }, now), null);
 });

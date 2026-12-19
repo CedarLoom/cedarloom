@@ -829,8 +829,24 @@ export const BenchRun = z.object({
   wallMs: z.int(),
 });
 export type BenchRun = z.infer<typeof BenchRun>;
-/** The bench's recorded runs, oldest first, as the app answers them; a warning for each cut-off run. */
-export const BenchRuns = z.object({ runs: z.array(BenchRun), findings: z.array(Finding) });
+/**
+ * The latest suite run from `bench-run.json` in CedarLoom's state folder: its suite and start, whether it still runs, and why it
+ * stopped early (null while it runs or when it ran each planned run).
+ */
+export const BenchState = z.strictObject({
+  suite: z.string(),
+  started: z.iso.datetime(),
+  running: z.boolean(),
+  stopped: z.string().nullable(),
+});
+export type BenchState = z.infer<typeof BenchState>;
+
+/** The bench's recorded runs, oldest first, as the app answers them, and the latest suite run's state; a warning for each cut-off run. */
+export const BenchRuns = z.object({
+  runs: z.array(BenchRun),
+  state: BenchState.nullable(),
+  findings: z.array(Finding),
+});
 export type BenchRuns = z.infer<typeof BenchRuns>;
 
 /** A bench suite's name, as `cedarloom bench add --suite` takes it; it starts with no dash, so no command takes it for a flag. */
@@ -840,13 +856,72 @@ export const BenchSuiteName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$
 export const BenchScope = z.enum(['user', 'project']);
 export type BenchScope = z.infer<typeof BenchScope>;
 
+/** A model grade of `grades`, as `cedarloom bench run --grade` takes it. */
+export const BenchGrade = z.enum(['fast', 'standard', 'frontier']);
+
+// A task title passed to the command as one argument: one line with no control character that starts with no dash or space,
+// so no command takes it for a flag. The controls are a range, which JSON Schema tools read.
+const Pick = z
+  .string()
+  // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+  .regex(/^[^-\s\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$/)
+  .max(200);
+
+/**
+ * What a bench run started from the app picks, as `cedarloom bench run` takes it in the clone of repo: the suite, the tasks
+ * (none: the suite's dev split), the configurations as agent:model[:effort] (none: the suite's, or the grade's), the efforts and k.
+ */
+export const BenchRunPicks = z.strictObject({
+  repo: RepoName,
+  suite: BenchSuiteName,
+  tasks: z.array(Pick).max(100),
+  configs: z
+    .array(
+      z
+        .string()
+        // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+        .regex(/^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/)
+        .max(200),
+    )
+    .max(20),
+  grade: BenchGrade.nullable(),
+  // EFFORT_LEVELS of agents.ts, which imports this file. Each configuration runs in each effort its agent takes (none: its own).
+  efforts: z.array(z.enum(['low', 'medium', 'high', 'xhigh', 'max'])).max(5),
+  k: z.int().min(1).max(99).nullable(),
+});
+export type BenchRunPicks = z.infer<typeof BenchRunPicks>;
+
+/**
+ * The runs `cedarloom bench run --dry-run --json` plans: the suite, its tasks and configurations, k and the run count, and the tokens
+ * they would spend by the earlier runs of each configuration, naming those with none.
+ */
+export const BenchPlan = z.object({
+  suite: z.string(),
+  tasks: z.array(z.string()),
+  configurations: z.array(z.string()),
+  k: z.int().positive(),
+  runs: z.int().nonnegative(),
+  estimate: z.object({ tokens: z.int().nonnegative(), unestimated: z.array(z.string()) }),
+});
+export type BenchPlan = z.infer<typeof BenchPlan>;
+
 /** Adds the task of an issue to a bench suite of a scope with `cedarloom bench add`. */
 export const BenchAdd = z.strictObject({ issue: IssueRef, suite: BenchSuiteName, scope: BenchScope });
 export type BenchAdd = z.infer<typeof BenchAdd>;
 
-/** The suites of the user and project suite folders, from `cedarloom bench list --json`; a warning when it refused a suite file. */
+/**
+ * The suites of the user and project suite folders, from `cedarloom bench list --json`, each with its task titles and
+ * configurations; a warning when it refused a suite file.
+ */
 export const BenchSuites = z.strictObject({
-  suites: z.array(z.strictObject({ name: BenchSuiteName, scope: BenchScope })),
+  suites: z.array(
+    z.strictObject({
+      name: BenchSuiteName,
+      scope: BenchScope,
+      tasks: z.array(z.string()),
+      configurations: z.array(BenchConfiguration),
+    }),
+  ),
   findings: z.array(Finding),
 });
 export type BenchSuites = z.infer<typeof BenchSuites>;

@@ -16,17 +16,18 @@ Each start checks its room under the worker cap and the [limits per scope](#limi
 
 ## Worker cap
 
-Before each start, in the [start order](#start-order), the watcher runs the host capacity check of its `capacity.mts` with its state folder as the host folder: machine-wide memory (`free`, `available` and macOS `compressor`), swap, load, disk and the usage room of each build candidate's agent, from that agent's own reader. `maxWorkers` replaces its "auto" ceiling. A `host.json` in the state folder sets `maxWorkers`, `memory`, `load` and `usage.enabled` ([settings reference](https://cedarloom.github.io/cedarloom/settings#hostjson)).
+Before each start, in the [start order](#start-order), the watcher runs the host capacity check of its `capacity.mts` with its state folder as the host folder: machine-wide memory (`free`, `available` and macOS `compressor`), swap, CPU use, disk and the usage room of each build candidate's agent, from that agent's own reader. `maxWorkers` replaces its "auto" ceiling. A `host.json` in the state folder sets `maxWorkers`, `memory`, `cpu`, `load`, `containers` and `usage.enabled` ([settings reference](https://cedarloom.github.io/cedarloom/settings#hostjson)).
 
 ### Machine-wide thresholds
 
-The capacity gate checks whole-machine memory and load, not only its own workers' estimates, so processes outside the watcher (other agents, builds, container VMs) count too. Every held log line names the machine-wide figures (`free`, `available`, `compressor` on macOS, `pressure`, `swap`, `load` and `disk`), and each poll writes the latest reading to `watcher.json` for `cedarloom status`.
+The capacity gate checks whole-machine memory and CPU use, not only its own workers' estimates, so processes outside the watcher (other agents, builds, container VMs) count too. Every held log line names the machine-wide figures (`free`, `available`, `compressor` on macOS, `pressure`, `swap`, `cpu`, `load` and `disk`), and each poll writes the latest reading to `watcher.json` for `cedarloom status`.
 
 | Reading | Holds every start (default) | Pauses running follow-ups (default) | `host.json` key |
 |---|---|---|---|
 | macOS VM compressor (`Pages occupied by compressor`) | at or above `25%` of total memory | at or above `35%` of total memory | `memory.compressorPct`, `memory.hardCompressorPct` |
-| Free memory (`Pages free` on macOS, `freemem` on Linux) | at or below `64 MiB` | at or below `16 MiB` | `memory.minFreeMiB`, `memory.hardMinFreeMiB` |
-| 1-minute load average | at or above `1x` cores | at or above `2x` cores | `load.holdPerCore`, `load.hardPerCore` |
+| Free memory (`Pages free` on macOS, `freemem` on Linux and Windows) | at or below `64 MiB` | at or below `16 MiB` | `memory.minFreeMiB`, `memory.hardMinFreeMiB` |
+| CPU use: the busy share of every core since the watcher's newest reading at least a minute old (at most 10 minutes; else over half a second measured then) | above `85%` | above `98%` | `cpu.holdPct`, `cpu.hardPct` |
+| 1-minute load average, only where CPU use cannot be read | at or above `1x` cores | at or above `2x` cores | `load.holdPerCore`, `load.hardPerCore` |
 | macOS VM memory pressure | `critical` (level 4; `warn` holds none) | `critical` (level 4) | none |
 | Swap growth and disk | swap growth past 4 GiB/min (or 8 GiB burst + 4 GiB/h drift); free disk at or below 20 GiB | none | none |
 

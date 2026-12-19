@@ -119,6 +119,17 @@
       "."
     ],
     "attention.watcher-stopped": ["Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."],
+    "bench.running": [
+      "Die Suite ",
+      ["suite"],
+      " läuft seit ",
+      ["started"],
+      ". Starten Sie einen weiteren Bench-Lauf, wenn sie endet."
+    ],
+    "bench.state-unreadable": [
+      ["path"],
+      " enthält keinen Bench-Laufzustand, den diese App lesen kann, daher fehlt der Fortschritt des letzten Suite-Laufs."
+    ],
     "bench.truncated": [
       "Zeile ",
       ["line"],

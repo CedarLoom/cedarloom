@@ -7,6 +7,10 @@ import {
   agentSetupOf,
   type BenchAdd,
   type BenchCandidate,
+  BenchPlan,
+  BenchRun,
+  type BenchRunPicks,
+  type BenchState,
   BenchScope,
   BenchSuiteName,
   type BenchSuites,
@@ -125,7 +129,7 @@ import {
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { type ArtifactType, artifactType } from './artifact-type.ts';
-import { type Exec, type ExecBytes, type Executed, stoppedEarly } from './command-runner.ts';
+import { type Exec, type ExecBytes, type Executed, type Start, stoppedEarly } from './command-runner.ts';
 import type { ConfigFileRead } from './config-file.ts';
 import type { ExtensionRuns } from './extension-run.ts';
 import type { Opened } from './store.ts';
@@ -1264,17 +1268,60 @@ export const benchAdd = (exec: Exec, add: BenchAdd): Promise<Opened<string>> =>
 // Each suite file of `cedarloom bench list --json` with its scope, or with why the command refused it. bench add --suite
 // <name> writes <name>.json, so a suite goes by its file's name, not the name inside it; a file no --suite names is left out.
 export const BenchList = z
-  .array(z.object({ scope: BenchScope, file: z.string(), error: z.string().optional() }))
+  .array(
+    z.object({
+      scope: BenchScope,
+      file: z.string(),
+      error: z.string().optional(),
+      tasks: z.array(z.object({ title: z.string() })).default([]),
+      configurations: z.array(BenchRun.shape.configuration).default([]),
+    }),
+  )
   .transform((listed) => ({
-    suites: listed.flatMap(({ scope, file, error }) => {
+    suites: listed.flatMap(({ scope, file, error, tasks, configurations }) => {
       const name = /([^/\\]+)\.json$/.exec(file)?.[1] ?? '';
-      return error === undefined && BenchSuiteName.safeParse(name).success ? [{ name, scope }] : [];
+      return error === undefined && BenchSuiteName.safeParse(name).success
+        ? [{ name, scope, tasks: tasks.map(({ title }) => title), configurations }]
+        : [];
     }),
   }));
 
 /** The suites of the user and project suite folders; a warning when the command refused a suite file, which it leaves out. */
 export const benchSuites = (exec: Exec): Promise<Opened<BenchSuites>> =>
   partial(exec, ['bench', 'list', '--json'], BenchList);
+
+// The arguments of `cedarloom bench run` for the picks; the clone it runs in is the repository's.
+const benchRunArgs = ({ suite, tasks, configs, grade, efforts, k }: BenchRunPicks): string[] => [
+  'bench',
+  'run',
+  suite,
+  ...tasks.flatMap((task) => ['--task', task]),
+  ...configs.flatMap((config) => ['--config', config]),
+  ...(grade === null ? [] : ['--grade', grade]),
+  ...(efforts.length === 0 ? [] : ['--effort', efforts.join(',')]),
+  ...(k === null ? [] : ['--k', String(k)]),
+];
+
+/** The runs a bench run of the picks would start, from `cedarloom bench run --dry-run --json`, which starts none. */
+export const benchPlan = (exec: Exec, picks: BenchRunPicks): Promise<Opened<BenchPlan>> =>
+  whole(exec, 'cedarloom', [...benchRunArgs(picks), '--dry-run', '--json'], BenchPlan);
+
+/**
+ * Starts `cedarloom bench run` with the picks on its own, past this app's exit; refused while the latest suite run still runs,
+ * and without cedarloom.
+ */
+export const benchStart = async (
+  start: Start,
+  state: BenchState | null,
+  picks: BenchRunPicks,
+): Promise<Opened<{ started: true }>> => {
+  if (state?.running === true)
+    return { ok: false, refusal: { code: 'bench.running', params: { suite: state.suite, started: state.started } } };
+  const args = benchRunArgs(picks);
+  const started = await start('cedarloom', args);
+  if (started === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
+  return started === 'started' ? { ok: true, value: { started: true } } : failed('cedarloom', args, started);
+};
 
 // What `cedarloom bench add --dry-run --json` prints: the suite file, the task, and why bench suggest ranks it.
 export const BenchDryRun = z.object({

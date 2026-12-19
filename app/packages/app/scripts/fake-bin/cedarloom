@@ -116,6 +116,15 @@ const logs = () => recorded('logs.json');
 // bench add <issue> --suite <name> --scope <scope>, and with --dry-run --json the recorded candidate, whatever the task.
 const benchAdd = () =>
   args.includes('--dry-run') ? recorded('bench-add.json') : `added ${args[2]} to the ${args[4]} suite\n`;
+// bench run <suite> ... --dry-run --json: the runs the picks plan, one per task and configuration for each of the k tries.
+const benchRun = () => {
+  const picked = (flag) => args.flatMap((arg, i) => (args[i - 1] === flag ? [arg] : []));
+  const tasks = picked('--task');
+  const configurations = picked('--config');
+  const k = Number(picked('--k')[0] ?? 5);
+  const runs = tasks.length * configurations.length * k;
+  return JSON.stringify({ suite: args[2], tasks, configurations, k, runs, estimate: { tokens: runs * 1000, unestimated: [] } });
+};
 // score <task>, and with --dry-run --json the recorded estimate for that task.
 const scoreTask = () => {
   if (!args.includes('--dry-run')) {
@@ -203,6 +212,7 @@ const answer =
     : undefined) ??
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
+  (args[0] === 'bench' && args[1] === 'run' && args.includes('--dry-run') && args.at(-1) === '--json' ? benchRun : undefined) ??
   (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
   (args[0] === 'model' && args[1] === 'choices' && args.length === 4 && args[3] === '--json' ? () => recorded('model-choices.json') : undefined) ??
   (args[0] === 'model' && (args[1] === 'set' || args[1] === 'clear') && args.at(-1) === '--json' ? answers['model --json'] : undefined) ??

@@ -1,8 +1,9 @@
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { envFor, execBytesIn, execIn, onPath, spawnIn, timeoutFor } from './command-runner.ts';
+import { spawnSync } from 'node:child_process';
+import { alive, envFor, execBytesIn, execIn, onPath, spawnIn, startIn, timeoutFor } from './command-runner.ts';
 
 describe('onPath', () => {
   it('skips relative PATH folders, where a project could plant the command', () => {
@@ -94,6 +95,29 @@ describe('spawnIn', () => {
       expect(spawnIn(bin)('cedarloom', [])).toBeNull();
     },
   );
+});
+
+describe('startIn', () => {
+  it.skipIf(process.platform === 'win32')(
+    'starts the command in cwd with its arguments, and null when it is not on PATH',
+    async () => {
+      const { bin, empty } = withCedarloom('#!/bin/sh\necho "$@" > started\n');
+      vi.stubEnv('PATH', bin);
+      expect(await startIn(bin)('cedarloom', ['bench', 'run', 'default'])).toBe('started');
+      await vi.waitFor(() => expect(readFileSync(join(bin, 'started'), 'utf8')).toBe('bench run default\n'), {
+        timeout: 5000,
+      });
+      vi.stubEnv('PATH', empty);
+      expect(await startIn(bin)('cedarloom', [])).toBeNull();
+    },
+  );
+});
+
+describe('alive', () => {
+  it('tells a running process from one that ended', () => {
+    const { pid } = spawnSync(process.execPath, ['-e', '']);
+    expect([alive(process.pid), alive(pid)]).toEqual([true, false]);
+  });
 });
 
 describe('execIn stdin', () => {

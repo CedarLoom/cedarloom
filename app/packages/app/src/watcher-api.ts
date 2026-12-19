@@ -7,6 +7,8 @@ import {
   type BenchScope,
   type AppRestart,
   BenchCandidate,
+  BenchPlan,
+  BenchRunPicks,
   BenchRuns,
   BenchSuites,
   CapChange,
@@ -124,8 +126,11 @@ import {
   attentionThresholds,
   inventory,
   benchAdd,
+  benchPlan,
+  benchStart,
   benchCandidate,
   benchRuns,
+  benchRunState,
   benchSuites,
   capTask,
   holdIssue,
@@ -150,6 +155,7 @@ import {
   extensionRunStart,
   extensionRuns,
   type Spawn,
+  type Start,
   featureStates,
   featureSwitch,
   settingSet,
@@ -235,6 +241,12 @@ export interface Machine {
   spawn: Spawn;
   /** The path of bench.jsonl, which may not exist. */
   bench: string;
+  /** The path of bench-run.json, the latest suite run's state, which may not exist. */
+  benchState: string;
+  /** Whether a process runs. */
+  alive: (pid: number) => boolean;
+  /** Starts a cedarloom command in a folder on its own, past this app's exit: a bench run. */
+  startIn: (cwd: string) => Start;
   /** The watcher's state folder, which holds its run journals and local proposals and may not exist. */
   watcher: string;
   /** A file's text. */
@@ -288,6 +300,9 @@ const BODIES = {
   mark: AttentionMark.meta({ id: 'AttentionMark' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
+  benchPicks: BenchRunPicks.meta({ id: 'BenchRunPicks' }),
+  benchPlan: BenchPlan.meta({ id: 'BenchPlan' }),
+  benchStarted: z.strictObject({ started: z.literal(true) }).meta({ id: 'BenchStarted' }),
   suites: BenchSuites.meta({ id: 'BenchSuites' }),
   candidate: BenchCandidate.meta({ id: 'BenchCandidate' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
@@ -470,12 +485,28 @@ const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<ty
 // GET /api/bench: the bench's recorded runs. GET /api/bench/suites: the suites of the user suite folder and of the
 // project's in the clone of the repository `repo`, without one the user's alone. GET /api/bench/candidate: what adding the
 // task of an issue to a suite of a scope would add. POST /api/bench/add: adds it. Both run where benchIn says.
+// POST /api/bench/plan: the runs a bench run of the picks would start. POST /api/bench/run: starts it. Both run in the clone of
+// the picks' repository, which bench run needs.
 const benchRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
   const { answer, output, refuse } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
+  const paths = { path: machine.bench, statePath: machine.benchState };
   routes.get('/api/bench', read(BODIES.bench), async (_req, reply) =>
-    answer(reply, await benchRuns(machine.bench, machine.read)),
+    answer(reply, await benchRuns(paths, machine.read, machine.alive)),
   );
+  // Only checked picks reach the command line.
+  const plan = { schema: { body: BODIES.benchPicks, response: { 200: BODIES.benchPlan, ...ERRORS } } };
+  routes.post('/api/bench/plan', plan, async ({ body }, reply) => {
+    const root = await cloneRoot(lists.read, body.repo);
+    return answer(reply, root.ok ? await benchPlan(machine.execIn(root.value), body) : root);
+  });
+  const start = { schema: { body: BODIES.benchPicks, response: { 200: BODIES.benchStarted, ...ERRORS } } };
+  routes.post('/api/bench/run', start, async ({ body }, reply) => {
+    const root = await cloneRoot(lists.write, body.repo);
+    if (!root.ok) return answer(reply, root);
+    const { state } = await benchRunState(machine.benchState, machine.read, machine.alive);
+    return answer(reply, await benchStart(machine.startIn(root.value), state, body));
+  });
   const suites = { schema: { querystring: BenchSuitesQuery, response: { 200: BODIES.suites, ...ERRORS } } };
   routes.get('/api/bench/suites', suites, async ({ query }, reply) => {
     const cloned = await benchClone(machine, lists.read, query.repo);
@@ -1295,7 +1326,8 @@ const configRoute = (
  * The config, todo, status, repos, overview, projects, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
- * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/score: grades one task's due
+ * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/bench/plan and
+ * /api/bench/run: plan and start a bench run of picked tasks and configurations. POST /api/score: grades one task's due
  * jobs with the rubric judge. POST /api/features/switch: turns a feature on or off in a config scope. POST /api/answer:
  * posts the owner's choice on the open question of a todo step with `cedarloom answer`.
  */

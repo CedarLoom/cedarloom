@@ -233,13 +233,14 @@
       ["recorded"],
       " von ",
       ["planned"],
-      " geplanten Läufen erfasst. ",
+      " geplanten Läufen aufgezeichnet. ",
       [
-        "stopped",
+        "status",
         "select",
         {
-          "true": ["Er hielt bei einem Fehler an: ", ["error"]],
-          "other": ["Seine übrigen Läufe laufen noch, oder er hielt vor ihnen an."]
+          "running": ["Er läuft noch."],
+          "stopped": ["Er wurde beendet: ", ["error"]],
+          "other": ["Ob er noch läuft, ist unbekannt: kein Zustand nennt ihn."]
         }
       ]
     ],
@@ -258,6 +259,78 @@
         }
       ]
     ],
+    "ui.bench.run.about": ["Führt cedarloom bench run im Klon des Repositorys aus, mit bench.auto an oder aus."],
+    "ui.bench.run.all-tasks": ["Jede Aufgabe des Dev-Splits"],
+    "ui.bench.run.configs": ["Auszuführende Konfigurationen"],
+    "ui.bench.run.configs-hint": ["agent:model oder agent:model:effort, jeweils mit Enter"],
+    "ui.bench.run.configs-rule": ["Geben Sie mindestens eine an, jede als agent:model oder agent:model:effort."],
+    "ui.bench.run.effort": ["Aufwand"],
+    "ui.bench.run.effort-kept": [
+      "Jeder angehakte Aufwand läuft auf jedem Agenten, der ihn nimmt; ohne Haken behält jede Konfiguration ihren eigenen."
+    ],
+    "ui.bench.run.estimate": [
+      "Etwa ",
+      ["tokens"],
+      " Tokens nach früheren Läufen",
+      [
+        "unestimated",
+        "plural",
+        {
+          "0": [],
+          "one": [", ", "#", " Konfiguration ohne einen"],
+          "other": [", ", "#", " Konfigurationen ohne einen"]
+        }
+      ],
+      "."
+    ],
+    "ui.bench.run.grade": ["Stufe"],
+    "ui.bench.run.grade-option": [
+      ["grade", "select", { "fast": ["Schnell"], "standard": ["Standard"], "other": ["Spitze"] }]
+    ],
+    "ui.bench.run.k": ["Läufe je Aufgabe und Konfiguration (k)"],
+    "ui.bench.run.k-default": ["Wie bench.k ihn setzt"],
+    "ui.bench.run.no-clone": [
+      "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
+    ],
+    "ui.bench.run.no-estimate": ["Noch keine Token-Schätzung: keine Konfiguration lief diese Suite zuvor."],
+    "ui.bench.run.no-suite": [
+      "Noch keine Suite. Fügen Sie eine Aufgabe auf der Seite einer Aufgabe hinzu, oder führen Sie cedarloom bench init im Klon aus."
+    ],
+    "ui.bench.run.plan": [
+      ["runs", "plural", { "one": ["#", " Lauf"], "other": ["#", " Läufe"] }],
+      ": ",
+      ["tasks", "plural", { "one": ["#", " Aufgabe"], "other": ["#", " Aufgaben"] }],
+      " × ",
+      ["configurations", "plural", { "one": ["#", " Konfiguration"], "other": ["#", " Konfigurationen"] }],
+      " × ",
+      ["k"],
+      ". Jeder Lauf verbraucht Nutzung."
+    ],
+    "ui.bench.run.planning": ["Die Läufe werden geplant…"],
+    "ui.bench.run.repo": ["Repository"],
+    "ui.bench.run.running": [
+      "Die Suite ",
+      ["suite"],
+      " läuft seit ",
+      ["started"],
+      ". Starten ist wieder möglich, sobald sie endet."
+    ],
+    "ui.bench.run.source": ["Konfigurationen"],
+    "ui.bench.run.source-option": [
+      ["source", "select", { "suite": ["Die der Suite"], "grade": ["Eine Stufe je Agent"], "other": ["Hier gewählt"] }]
+    ],
+    "ui.bench.run.start": ["Lauf starten"],
+    "ui.bench.run.started": ["Der Bench-Lauf wurde gestartet. Seine Läufe erscheinen unten, sobald jeder endet."],
+    "ui.bench.run.stopped": [
+      "Der letzte Lauf der Suite ",
+      ["suite"],
+      ", gestartet ",
+      ["started"],
+      ", endete vorzeitig: ",
+      ["error"]
+    ],
+    "ui.bench.run.suite-configs": ["Konfigurationen der Suite"],
+    "ui.bench.run.tasks": ["Aufgaben"],
     "ui.bench.scope": ["Suite-Ordner"],
     "ui.bench.scope-option": [
       [
@@ -274,6 +347,7 @@
         "section",
         "select",
         {
+          "run": ["Bench-Lauf starten"],
           "picks": ["Empfehlungen"],
           "chart": ["Kosten gegen Qualität"],
           "matrix": ["Aufgaben je Konfiguration"],

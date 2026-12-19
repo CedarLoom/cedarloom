@@ -1169,7 +1169,7 @@ msgstr "{axis, select, passAtK {pass@k} passHatK {pass^k} tokensPerSolved {Token
 
 #. js-lingui-explicit-id
 msgid "ui.bench.section"
-msgstr "{section, select, picks {Picks} chart {Cost against quality} matrix {Tasks by configuration} other {Totals per configuration}}"
+msgstr "{section, select, run {Start a bench run} picks {Picks} chart {Cost against quality} matrix {Tasks by configuration} other {Totals per configuration}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.card"
@@ -1193,7 +1193,7 @@ msgstr "{part, select, solved {{solved} of {k} solved} pass {pass@{k} {passAtK} 
 
 #. js-lingui-explicit-id
 msgid "ui.bench.progress"
-msgstr "The latest run of this suite, started {started}, recorded {recorded} of {planned} planned runs. {stopped, select, true {It stopped on an error: {error}} other {Its other runs are still running, or it stopped before them.}}"
+msgstr "The latest run of this suite, started {started}, recorded {recorded} of {planned} planned runs. {status, select, running {It is still running.} stopped {It stopped: {error}} other {Whether it still runs is unknown: no state names it.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.result"
@@ -1266,6 +1266,110 @@ msgstr "{low} to {high}"
 #. js-lingui-explicit-id
 msgid "ui.bench.unseparated"
 msgstr "{part, select, title {Not separable} few {{first} and {second} share fewer than two tasks, too few to separate them.} other {{first} differs from {second} by {difference} on the tasks both ran, and the 95% interval of that difference, {interval}, does not lie above 0.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.tasks"
+msgstr "Tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.all-tasks"
+msgstr "Every task of the dev split"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.source"
+msgstr "Configurations"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.suite-configs"
+msgstr "The suite's configurations"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.source-option"
+msgstr "{source, select, suite {The suite's} grade {One grade per agent} other {Picked here}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.grade"
+msgstr "Grade"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.grade-option"
+msgstr "{grade, select, fast {Fast} standard {Standard} other {Frontier}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.configs"
+msgstr "Configurations to run"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.configs-hint"
+msgstr "agent:model or agent:model:effort, Enter after each"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.configs-rule"
+msgstr "Give at least one, each as agent:model or agent:model:effort."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.effort"
+msgstr "Effort"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.effort-kept"
+msgstr "Each ticked effort runs on each agent that takes it; none ticked keeps each configuration's own."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.k"
+msgstr "Runs per task and configuration (k)"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.k-default"
+msgstr "As bench.k sets it"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.planning"
+msgstr "Planning the runs…"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.estimate"
+msgstr "About {tokens} tokens by earlier runs{unestimated, plural, =0 {} one {, # configuration without any} other {, # configurations without any}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.no-estimate"
+msgstr "No token estimate yet: no configuration ran this suite before."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.plan"
+msgstr "{runs, plural, one {# run} other {# runs}}: {tasks, plural, one {# task} other {# tasks}} × {configurations, plural, one {# configuration} other {# configurations}} × {k}. Each run spends usage."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.start"
+msgstr "Start run"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.started"
+msgstr "The bench run started. Its runs show below as each ends."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.running"
+msgstr "The suite {suite} has been running since {started}. Start is available again once it ends."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.stopped"
+msgstr "The latest run of the suite {suite}, started {started}, stopped early: {error}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.about"
+msgstr "Runs cedarloom bench run in the clone of the repository, with bench.auto on or off."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.repo"
+msgstr "Repository"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.no-clone"
+msgstr "No watched repository has a clone here. A bench run starts each task in a new clone of one."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.no-suite"
+msgstr "No suite yet. Add a task from a task's page, or run cedarloom bench init in the clone."
 
 #. js-lingui-explicit-id
 msgid "ui.filter"

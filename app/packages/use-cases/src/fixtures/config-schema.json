@@ -3688,9 +3688,9 @@
     },
     "ownerAsk": {
       "enum": ["bypass"],
-      "description": "bypass overrides every repository's ownerAsk level; a repository's level goes on its watch entry or in its project config.",
+      "description": "bypass overrides every repository's ownerAsk level and lets a session remove issues and their requirements without your consent; a repository's level goes on its watch entry or in its project config.",
       "x-scopes": ["user", "project"],
-      "x-effect": ["merging"],
+      "x-effect": ["security", "merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/ownerAsk"
       }
@@ -5912,13 +5912,6 @@
       "default": false,
       "description": "true puts worker worktrees beside the clone.",
       "x-scopes": ["user"]
-    },
-    "allowRemovals": {
-      "type": "boolean",
-      "default": false,
-      "description": "true lets a session remove issues and their requirements without your consent.",
-      "x-scopes": ["user"],
-      "x-effect": ["security"]
     },
     "scheduleHours": {
       "type": "integer",

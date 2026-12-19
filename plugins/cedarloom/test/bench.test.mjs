@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cellOf, clean, compared, findingsLeft, harness, keptLines, labelOf, matrix, ofRisk, ofSplit, readsAnswer, report, reportByRisk, rescore, riskOf, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { withLockAsync } from '../core/lock.mts';
+import { cellOf, clean, compared, estimateOf, findingsLeft, harness, keptLines, labelOf, matrix, ofRisk, ofSplit, withPicks, readsAnswer, report, reportByRisk, rescore, riskOf, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -33,6 +34,7 @@ let n = 0;
 try { n = Number(readFileSync(process.env.FAKE_COUNT, 'utf8')); } catch {}
 writeFileSync(process.env.FAKE_COUNT, String(++n));
 const plan = process.env.FAKE_PLAN.split(',')[n - 1];
+const SAYS = { error: 'boom', limit: "You've hit your limit · resets 3pm", signedout: 'Not logged in · Please run /login' };
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 };
 out({ type: 'system', subtype: 'init', session_id: 'bench-' + n });
@@ -44,7 +46,7 @@ if (plan === 'leak') out({ type: 'assistant', message: { id: 'leak' + n, content
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 if (plan === 'cap') { out({ type: 'assistant', message: { id: 'big', usage: { input_tokens: 5000 } } }); setTimeout(() => out({ type: 'result' }), 10000); }
-else out({ type: 'result', is_error: plan === 'error', ...(plan === 'error' ? { result: 'boom' } : {}), ...(plan === 'usage' ? { modelUsage: { opus: { inputTokens: 10, outputTokens: 400, cacheCreationInputTokens: 30, cacheReadInputTokens: 5000 }, haiku: { inputTokens: 1, outputTokens: 2, cacheCreationInputTokens: 3, cacheReadInputTokens: 4 } } } : {}) });
+else out({ type: 'result', is_error: plan in SAYS, ...(plan in SAYS ? { result: SAYS[plan] } : {}), ...(plan === 'usage' ? { modelUsage: { opus: { inputTokens: 10, outputTokens: 400, cacheCreationInputTokens: 30, cacheReadInputTokens: 5000 }, haiku: { inputTokens: 1, outputTokens: 2, cacheCreationInputTokens: 3, cacheReadInputTokens: 4 } } } : {}) });
 `;
 
 // A repository with one commit, a suite of one task at it checked by the file done, the fake claude running plan and an installed
@@ -775,6 +777,26 @@ test('bench agent error: a run whose agent ends with an error is recorded with i
   assert.equal(lines().length, 2);
 });
 
+test('bench lock: a suite run is refused while another holds the bench lock', async () => {
+  const { repo, suite } = machine('pass');
+  const lock = join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench-run.lock');
+  mkdirSync(dirname(lock), { recursive: true });
+  await withLockAsync(lock, () => assert.rejects(runSuite(suite, { repo, k: 1, log: () => {} }), /bench-run\.lock: held by PID/));
+  assert.equal(existsSync(join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench.jsonl')), false);
+});
+
+test('bench stop: a run at its usage limit or signed out stops the suite, which its state file says', async () => {
+  for (const [plan, said] of [['limit', "You've hit your limit · resets 3pm"], ['signedout', 'Not logged in · Please run /login']]) {
+    const { repo, suite, lines } = machine(`${plan},pass`);
+    const { runs, stopped } = await runSuite(suite, { repo, k: 2, log: () => {} });
+    assert.equal(stopped, `add done claude/opus/high/full run 1: claude ended with an error: ${said}`);
+    assert.equal(runs.length, 1);
+    assert.equal(lines().length, 1);
+    const state = JSON.parse(readFileSync(join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench-run.json'), 'utf8'));
+    assert.deepEqual([state.suite, state.pid, state.stopped], [suite.name, process.pid, stopped]);
+  }
+});
+
 test('bench risk of a task: its tag, else its suite\'s risk, else unknown', () => {
   const task = (title, tags) => ({ title, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags });
   const doc = { name: 'core', configurations: [CLAUDE], tasks: [task('a', ['risk:critical']), task('b', [])] };
@@ -876,4 +898,59 @@ test('bench rescore: grades again only a run whose scorer has no key or a change
   } finally {
     done();
   }
+});
+
+test('bench run picks', () => {
+  const task = (title) => ({ title, prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] });
+  const suite = { name: 's', configurations: [CLAUDE, { ...CLAUDE, model: 'sonnet', effort: 'medium' }], tasks: [task('Acme/Widget#5'), task('Fix the parser'), task('Acme/Widget#8')], tokenCap: 1000 };
+  const grades = { claude: { fast: { model: 'haiku', effort: 'medium' }, standard: { model: 'sonnet', effort: 'medium' }, frontier: { model: 'opus', effort: 'high' } } };
+  const one = withPicks(suite, { tasks: ['acme/widget#5', 'Fix the parser'] }, grades);
+  assert.deepEqual(one.tasks.map((t) => t.title), ['Acme/Widget#5', 'Fix the parser']);
+  assert.deepEqual(one.configurations, suite.configurations);
+  assert.deepEqual(withPicks(suite, { configs: ['claude:opus:max', 'claude:opus:max', 'claude:sonnet'] }, grades).configurations, [{ agent: 'claude', model: 'opus', effort: 'max', variant: 'full' }, { agent: 'claude', model: 'sonnet', variant: 'full' }]);
+  assert.deepEqual(withPicks(suite, { grade: 'fast' }, grades).configurations, [{ agent: 'claude', model: 'haiku', effort: 'medium', variant: 'full' }]);
+  // OpenCode's grade runs the first open model of its row a route takes, as its routed model; none routed refuses.
+  const open = { ...suite, configurations: [{ agent: 'opencode', model: 'colab/a/old', variant: 'full' }] };
+  const opencode = { opencode: { fast: [{ model: 'org/one' }, { model: 'org/two' }] } };
+  assert.deepEqual(withPicks(open, { grade: 'fast' }, opencode, () => ({ 'org/one': null, 'org/two': 'colab/org/two' })).configurations, [{ agent: 'opencode', model: 'colab/org/two', variant: 'full' }]);
+  assert.throws(() => withPicks(open, { grade: 'fast' }, opencode, () => ({ 'org/one': null, 'org/two': null })), /no fast model for opencode that a route takes/);
+  assert.deepEqual(withPicks(suite, { efforts: ['xhigh'] }, grades).configurations, [{ ...CLAUDE, effort: 'xhigh' }, { ...CLAUDE, model: 'sonnet', effort: 'xhigh' }]);
+  const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
+  assert.deepEqual(withPicks({ ...suite, configurations: [CLAUDE, gemini] }, { efforts: ['max'] }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
+  assert.deepEqual(withPicks(suite, { configs: ['claude:opus', 'antigravity:gemini-4-neon-high'], efforts: ['max'] }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
+});
+
+test('bench run refuses', () => {
+  const suite = { name: 's', configurations: [CLAUDE], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }], tokenCap: 1000 };
+  assert.throws(() => withPicks(suite, { tasks: ['fix'] }, {}), /fix/);
+  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], grade: 'fast' }, {}), /--config and --grade/);
+  assert.throws(() => withPicks(suite, { configs: ['claude'] }, {}), /--config/);
+  assert.throws(() => withPicks(suite, { grade: 'huge' }, {}), /--grade/);
+  assert.throws(() => withPicks(suite, { grade: 'fast' }, {}), /--grade fast/);
+  assert.throws(() => withPicks(suite, { efforts: ['low'] }, {}), /low/);
+});
+
+test('bench run matrix: two models in two efforts plan four configurations, and an effort no configuration takes refuses', () => {
+  const suite = { name: 's', configurations: [CLAUDE], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }], tokenCap: 1000 };
+  const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
+  const picked = withPicks(suite, { configs: ['claude:opus', 'claude:sonnet', 'antigravity:gemini-4-neon-high'], efforts: ['medium', 'high'] }, {});
+  assert.deepEqual(picked.configurations, [
+    { ...CLAUDE, effort: 'medium' }, { ...CLAUDE, effort: 'high' },
+    { ...CLAUDE, model: 'sonnet', effort: 'medium' }, { ...CLAUDE, model: 'sonnet', effort: 'high' },
+    gemini,
+  ]);
+  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], efforts: ['high', 'low'] }, {}), /low/);
+});
+
+test('bench run estimate: the median earlier tokens of each configuration times its planned runs; one without earlier runs is named', () => {
+  const tasks = ['A', 'B'].map((title) => ({ title, prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }));
+  const sonnet = { ...CLAUDE, model: 'sonnet' };
+  const suite = { name: 's', configurations: [CLAUDE, sonnet], tasks, tokenCap: 1000 };
+  const tokens = (n) => ({ input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
+  const run = (configuration, n, more = {}) => ({ suite: 's', repo: 'acme/widget', configuration, error: null, tokens: tokens(n), ...more });
+  // Opus: 100, 300 and 900 tokens; a failed, a contaminated, another suite's and another repository's run left out: median 300, times
+  // 2 tasks times k 3.
+  const left = [{ error: 'crashed' }, { contaminated: true }, { suite: 'other' }, { repo: 'acme/other' }].map((more) => run(CLAUDE, 50_000, more));
+  const runs = [run(CLAUDE, 100), run(CLAUDE, 900), run(CLAUDE, 300), ...left];
+  assert.deepEqual(estimateOf(suite, 3, runs, 'Acme/Widget'), { tokens: 1800, unestimated: ['claude/sonnet/high/full'] });
 });

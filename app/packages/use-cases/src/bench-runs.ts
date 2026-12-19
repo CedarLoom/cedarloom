@@ -1,4 +1,5 @@
-import { BenchRun, type BenchRuns, type Finding, IssueRef } from '@cedarloom/core';
+import { BenchRun, type BenchRuns, type BenchState, type Finding, IssueRef } from '@cedarloom/core';
+import { z } from 'zod';
 import { errorCode } from './project-files.ts';
 import type { Opened } from './store.ts';
 
@@ -25,21 +26,81 @@ const trailingRun = (line: string): BenchRun | undefined => {
   return undefined;
 };
 
+// bench-run.json as `cedarloom bench run` writes it: ended and stopped once the run ends.
+const StateFile = z.object({
+  suite: z.string(),
+  started: z.iso.datetime(),
+  pid: z.int().positive(),
+  ended: z.iso.datetime().optional(),
+  stopped: z.string().nullable().optional(),
+});
+
+// The state file's fields, null for text that holds none.
+const stateFileOf = (text: string): z.infer<typeof StateFile> | null => {
+  try {
+    return StateFile.safeParse(JSON.parse(text)).data ?? null;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return null;
+  }
+};
+
+/**
+ * The latest suite run from its state file at `path`, none without one, unreadable for one this app cannot read: running while
+ * it has not ended and its process lives, else stopped as it says, or as interrupted when its process ended without saying so.
+ */
+const benchState = async (
+  path: string,
+  read: (path: string) => Promise<string>,
+  alive: (pid: number) => boolean,
+): Promise<BenchState | null | 'unreadable'> => {
+  let text: string;
+  try {
+    text = await read(path);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return null;
+    throw error;
+  }
+  const state = stateFileOf(text);
+  if (state === null) return 'unreadable';
+  const { suite, started, pid, ended, stopped } = state;
+  if (ended !== undefined) return { suite, started, running: false, stopped: stopped ?? null };
+  return alive(pid)
+    ? { suite, started, running: true, stopped: null }
+    : { suite, started, running: false, stopped: 'interrupted' };
+};
+
+/** The latest suite run's state, none with a warning for a state file this app cannot read. */
+export const stateOf = async (
+  path: string,
+  read: (path: string) => Promise<string>,
+  alive: (pid: number) => boolean,
+): Promise<{ state: BenchState | null; findings: Finding[] }> => {
+  const state = await benchState(path, read, alive);
+  return state === 'unreadable'
+    ? { state: null, findings: [{ code: 'bench.state-unreadable', severity: 'warning', params: { path } }] }
+    : { state, findings: [] };
+};
+
 /**
  * The runs `cedarloom bench run` appended to bench.jsonl at `path`, none before its first run, each with the repository of its
  * line, else of its task. A blank line is skipped; a line cut off by a crash reports a warning finding and still reads a valid
  * run appended after it on the same line; a line of JSON that is no run refuses the read.
  */
-export const benchRuns = async (path: string, read: (path: string) => Promise<string>): Promise<Opened<BenchRuns>> => {
+export const benchRuns = async (
+  { path, statePath }: { path: string; statePath: string },
+  read: (path: string) => Promise<string>,
+  alive: (pid: number) => boolean,
+): Promise<Opened<BenchRuns>> => {
+  const { state, findings } = await stateOf(statePath, read, alive);
   let text: string;
   try {
     text = await read(path);
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') return { ok: true, value: { runs: [], findings: [] } };
+    if (errorCode(error) === 'ENOENT') return { ok: true, value: { runs: [], state, findings } };
     throw error;
   }
   const runs: BenchRun[] = [];
-  const findings: Finding[] = [];
   for (const [index, raw] of text.split('\n').entries()) {
     const line = raw.trim();
     if (line === '') continue;
@@ -58,5 +119,5 @@ export const benchRuns = async (path: string, read: (path: string) => Promise<st
       return { ok: false, refusal: { code: 'bench.unreadable', params: { path, line: index + 1 } } };
     runs.push(run);
   }
-  return { ok: true, value: { runs, findings } };
+  return { ok: true, value: { runs, state, findings } };
 };

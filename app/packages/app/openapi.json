@@ -69,6 +69,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -528,6 +530,8 @@
                             "attention.verdict",
                             "attention.watcher-restarted",
                             "attention.watcher-stopped",
+                            "bench.running",
+                            "bench.state-unreadable",
                             "bench.truncated",
                             "bench.unreadable",
                             "change.already-undone",
@@ -673,6 +677,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -810,6 +816,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -1007,6 +1015,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -1152,6 +1162,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -1292,6 +1304,8 @@
               "attention.verdict",
               "attention.watcher-restarted",
               "attention.watcher-stopped",
+              "bench.running",
+              "bench.state-unreadable",
               "bench.truncated",
               "bench.unreadable",
               "change.already-undone",
@@ -1426,6 +1440,8 @@
               "attention.verdict",
               "attention.watcher-restarted",
               "attention.watcher-stopped",
+              "bench.running",
+              "bench.state-unreadable",
               "bench.truncated",
               "bench.unreadable",
               "change.already-undone",
@@ -1798,6 +1814,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -1982,6 +2000,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -2172,6 +2192,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -2776,6 +2798,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -2954,6 +2978,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -4655,6 +4681,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -5050,6 +5078,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -5361,6 +5391,26 @@
               ]
             }
           },
+          "state": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "suite": { "type": "string" },
+                  "started": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "running": { "type": "boolean" },
+                  "stopped": { "type": ["string", "null"] }
+                },
+                "required": ["suite", "started", "running", "stopped"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -5394,6 +5444,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -5500,7 +5552,7 @@
             }
           }
         },
-        "required": ["runs", "findings"]
+        "required": ["runs", "state", "findings"]
       },
       "BenchAddInput": {
         "type": "object",
@@ -5515,6 +5567,68 @@
         "required": ["issue", "suite", "scope"],
         "additionalProperties": false
       },
+      "BenchRunPicksInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "suite": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+          "tasks": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[^-\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$"
+            }
+          },
+          "configs": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[a-z]+:[^:\\s\\u0000-\\u001f\\u007f-\\u009f]+(:[\\w.-]+)?$"
+            }
+          },
+          "grade": { "anyOf": [{ "type": "string", "enum": ["fast", "standard", "frontier"] }, { "type": "null" }] },
+          "efforts": {
+            "maxItems": 5,
+            "type": "array",
+            "items": { "type": "string", "enum": ["low", "medium", "high", "xhigh", "max"] }
+          },
+          "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] }
+        },
+        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k"],
+        "additionalProperties": false
+      },
+      "BenchPlanInput": {
+        "type": "object",
+        "properties": {
+          "suite": { "type": "string" },
+          "tasks": { "type": "array", "items": { "type": "string" } },
+          "configurations": { "type": "array", "items": { "type": "string" } },
+          "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "runs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "estimate": {
+            "type": "object",
+            "properties": {
+              "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "unestimated": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["tokens", "unestimated"]
+          }
+        },
+        "required": ["suite", "tasks", "configurations", "k", "runs", "estimate"]
+      },
+      "BenchStartedInput": {
+        "type": "object",
+        "properties": { "started": { "type": "boolean", "const": true } },
+        "required": ["started"],
+        "additionalProperties": false
+      },
       "BenchSuitesInput": {
         "type": "object",
         "properties": {
@@ -5524,9 +5638,24 @@
               "type": "object",
               "properties": {
                 "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
-                "scope": { "type": "string", "enum": ["user", "project"] }
+                "scope": { "type": "string", "enum": ["user", "project"] },
+                "tasks": { "type": "array", "items": { "type": "string" } },
+                "configurations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": { "type": "string" },
+                      "model": { "type": "string" },
+                      "effort": { "type": "string" },
+                      "variant": { "type": "string" },
+                      "version": { "type": "string" }
+                    },
+                    "required": ["agent", "model", "variant"]
+                  }
+                }
               },
-              "required": ["name", "scope"],
+              "required": ["name", "scope", "tasks", "configurations"],
               "additionalProperties": false
             }
           },
@@ -5563,6 +5692,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -5875,6 +6006,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -6529,6 +6662,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -7382,6 +7517,8 @@
                   "attention.verdict",
                   "attention.watcher-restarted",
                   "attention.watcher-stopped",
+                  "bench.running",
+                  "bench.state-unreadable",
                   "bench.truncated",
                   "bench.unreadable",
                   "change.already-undone",
@@ -8098,6 +8235,8 @@
                       "attention.verdict",
                       "attention.watcher-restarted",
                       "attention.watcher-stopped",
+                      "bench.running",
+                      "bench.state-unreadable",
                       "bench.truncated",
                       "bench.unreadable",
                       "change.already-undone",
@@ -8449,6 +8588,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -8908,6 +9049,8 @@
                             "attention.verdict",
                             "attention.watcher-restarted",
                             "attention.watcher-stopped",
+                            "bench.running",
+                            "bench.state-unreadable",
                             "bench.truncated",
                             "bench.unreadable",
                             "change.already-undone",
@@ -9053,6 +9196,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -9190,6 +9335,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -9387,6 +9534,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -9532,6 +9681,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -9672,6 +9823,8 @@
               "attention.verdict",
               "attention.watcher-restarted",
               "attention.watcher-stopped",
+              "bench.running",
+              "bench.state-unreadable",
               "bench.truncated",
               "bench.unreadable",
               "change.already-undone",
@@ -9806,6 +9959,8 @@
               "attention.verdict",
               "attention.watcher-restarted",
               "attention.watcher-stopped",
+              "bench.running",
+              "bench.state-unreadable",
               "bench.truncated",
               "bench.unreadable",
               "change.already-undone",
@@ -10187,6 +10342,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -10372,6 +10529,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -10562,6 +10721,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -11177,6 +11338,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -11357,6 +11520,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -13131,6 +13296,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -13542,6 +13709,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -13866,6 +14035,26 @@
               "additionalProperties": false
             }
           },
+          "state": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "suite": { "type": "string" },
+                  "started": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  "running": { "type": "boolean" },
+                  "stopped": { "type": ["string", "null"] }
+                },
+                "required": ["suite", "started", "running", "stopped"],
+                "additionalProperties": false
+              },
+              { "type": "null" }
+            ]
+          },
           "findings": {
             "type": "array",
             "items": {
@@ -13899,6 +14088,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -14005,7 +14196,7 @@
             }
           }
         },
-        "required": ["runs", "findings"],
+        "required": ["runs", "state", "findings"],
         "additionalProperties": false
       },
       "BenchAdd": {
@@ -14021,6 +14212,70 @@
         "required": ["issue", "suite", "scope"],
         "additionalProperties": false
       },
+      "BenchRunPicks": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "suite": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+          "tasks": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[^-\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$"
+            }
+          },
+          "configs": {
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[a-z]+:[^:\\s\\u0000-\\u001f\\u007f-\\u009f]+(:[\\w.-]+)?$"
+            }
+          },
+          "grade": { "anyOf": [{ "type": "string", "enum": ["fast", "standard", "frontier"] }, { "type": "null" }] },
+          "efforts": {
+            "maxItems": 5,
+            "type": "array",
+            "items": { "type": "string", "enum": ["low", "medium", "high", "xhigh", "max"] }
+          },
+          "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] }
+        },
+        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k"],
+        "additionalProperties": false
+      },
+      "BenchPlan": {
+        "type": "object",
+        "properties": {
+          "suite": { "type": "string" },
+          "tasks": { "type": "array", "items": { "type": "string" } },
+          "configurations": { "type": "array", "items": { "type": "string" } },
+          "k": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+          "runs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "estimate": {
+            "type": "object",
+            "properties": {
+              "tokens": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+              "unestimated": { "type": "array", "items": { "type": "string" } }
+            },
+            "required": ["tokens", "unestimated"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["suite", "tasks", "configurations", "k", "runs", "estimate"],
+        "additionalProperties": false
+      },
+      "BenchStarted": {
+        "type": "object",
+        "properties": { "started": { "type": "boolean", "const": true } },
+        "required": ["started"],
+        "additionalProperties": false
+      },
       "BenchSuites": {
         "type": "object",
         "properties": {
@@ -14030,9 +14285,25 @@
               "type": "object",
               "properties": {
                 "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
-                "scope": { "type": "string", "enum": ["user", "project"] }
+                "scope": { "type": "string", "enum": ["user", "project"] },
+                "tasks": { "type": "array", "items": { "type": "string" } },
+                "configurations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "agent": { "type": "string" },
+                      "model": { "type": "string" },
+                      "effort": { "type": "string" },
+                      "variant": { "type": "string" },
+                      "version": { "type": "string" }
+                    },
+                    "required": ["agent", "model", "variant"],
+                    "additionalProperties": false
+                  }
+                }
               },
-              "required": ["name", "scope"],
+              "required": ["name", "scope", "tasks", "configurations"],
               "additionalProperties": false
             }
           },
@@ -14069,6 +14340,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -14397,6 +14670,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -15071,6 +15346,8 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.running",
+                    "bench.state-unreadable",
                     "bench.truncated",
                     "bench.unreadable",
                     "change.already-undone",
@@ -15954,6 +16231,8 @@
                   "attention.verdict",
                   "attention.watcher-restarted",
                   "attention.watcher-stopped",
+                  "bench.running",
+                  "bench.state-unreadable",
                   "bench.truncated",
                   "bench.unreadable",
                   "change.already-undone",
@@ -16692,6 +16971,8 @@
                       "attention.verdict",
                       "attention.watcher-restarted",
                       "attention.watcher-stopped",
+                      "bench.running",
+                      "bench.state-unreadable",
                       "bench.truncated",
                       "bench.unreadable",
                       "change.already-undone",
@@ -19434,6 +19715,50 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchRuns" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/plan": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchRunPicksInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchPlan" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/run": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchRunPicksInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchStarted" } } }
           },
           "4XX": {
             "description": "Default Response",

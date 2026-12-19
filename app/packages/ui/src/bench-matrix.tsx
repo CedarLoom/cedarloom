@@ -212,14 +212,14 @@ const MatrixTable = ({
   );
 };
 
-// Why the latest suite run is incomplete: its start, its recorded and planned runs, and the error it stopped on.
+// Why the latest suite run is incomplete: its start, its recorded and planned runs, and whether it runs or why it stopped.
 const ProgressLine = ({ progress }: { progress: Progress }): ReactNode => (
   <Text size="sm">
     {text('ui.bench.progress', {
       started: timeText(progress.started),
       recorded: progress.recorded,
       planned: progress.planned,
-      stopped: String(progress.stopped !== null),
+      status: progress.status,
       error: progress.stopped ?? '',
     })}
   </Text>
