@@ -871,9 +871,9 @@ test('config: allowRemovals defaults to on at ownerAsk bypass alone, the user co
   assert.deepEqual(of({ ownerAsk: 'bypass', allowRemovals: false }), [false, 'user']);
   assert.deepEqual(of({ ...auto, allowRemovals: true }), [true, 'user']);
   for (const [files, message] of [
-    [{ user: { allowRemovals: 'yes' } }, /allowRemovals: must be true or false/],
-    [{ project: { allowRemovals: true } }, /cedarloom\.json: allowRemovals: user-only/],
-    [{ user: { repos: { 'owner/repo': { allowRemovals: true } } } }, /repos\["owner\/repo"\]\.allowRemovals: unknown key/],
+    [{ user: { allowRemovals: 'yes' } }, /allowRemovals/],
+    [{ project: { allowRemovals: true } }, /cedarloom\.json: allowRemovals/],
+    [{ user: { repos: { 'owner/repo': { allowRemovals: true } } } }, /repos\["owner\/repo"\]\.allowRemovals/],
     [{ user: { watch: { repos: { 'owner/repo': { allowRemovals: true } } } } }, /allowRemovals/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });

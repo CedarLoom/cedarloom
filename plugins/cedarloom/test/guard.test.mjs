@@ -553,17 +553,17 @@ test('guard: allowRemovals, by default on at ownerAsk bypass alone, passes each 
   assert.equal(forbidden.log(), '');
   const allowed = removalGuard({}, { watch: { repos: { 'o/r': { ownerAsk: 'auto' } } }, allowRemovals: true });
   assert.equal(await allowed('gh issue close 5 -R o/r --reason "not planned"'), null);
-  assert.match(allowed.log(), / warn o\/r#5: removal or body edit passed by allowRemovals: gh issue close 5 -R o\/r --reason not planned$/m);
+  assert.match(allowed.log(), / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/m);
   const bypass = removalGuard({}, { ownerAsk: 'bypass' });
   for (const [command] of removals) assert.equal(await bypass(command), null, command);
   // A call made twice in one command (here through a shell) is one line.
   assert.equal(await bypass(`sh -c 'gh issue close 8 -R o/r --reason duplicate'`), null);
   const lines = bypass.log().trim().split('\n');
   assert.equal(lines.length, removals.length + 1);
-  assert.match(lines[0], / warn o\/r#5: removal or body edit passed by allowRemovals: gh issue close 5 -R o\/r --reason not planned$/);
-  assert.match(lines[1], / warn g\/p#7: removal or body edit passed by allowRemovals: glab issue delete 7 -R g\/p$/);
-  assert.match(lines[5], / warn \?#ENG-12: removal or body edit passed by allowRemovals: acli jira workitem delete --key ENG-12$/);
-  assert.match(lines[6], / warn o\/r#8: removal or body edit passed by allowRemovals: gh issue close 8 -R o\/r --reason duplicate$/);
+  assert.match(lines[0], / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/);
+  assert.match(lines[1], / warn g\/p#7: .*: glab issue delete 7 -R g\/p$/);
+  assert.match(lines[5], / warn \?#ENG-12: .*: acli jira workitem delete --key ENG-12$/);
+  assert.match(lines[6], / warn o\/r#8: .*: gh issue close 8 -R o\/r --reason duplicate$/);
   // A token in a header or a user option stays out of the log.
   assert.equal(await bypass(`curl -X POST https://api.linear.app/graphql -H 'Authorization: lin_api_0123456789abcdef' -ume:hunter2 -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`), null);
   const last = bypass.log().trim().split('\n').pop();

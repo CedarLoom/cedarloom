@@ -25,9 +25,9 @@ import {
   type CliFix,
   ConfigCompare,
   ConfigFeatures,
-  ConfigFiles,
   type ConfigScope,
   ConfigShow,
+  SettingsFiles,
   ConfigThresholds,
   type AttentionThresholds,
   type CostReport,
@@ -373,7 +373,7 @@ const userScopes = ({ owners, repos, ...user }: SettingValues, repo: string | nu
 export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Opened<SettingsRead>> => {
   const schema = await whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode);
   if (!schema.ok) return schema;
-  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFiles);
+  const shown = await whole(exec, 'cedarloom', ['config', 'show', '--json'], SettingsFiles);
   if (!shown.ok) return shown;
   const { files, repo, sources, allowRemovals } = shown.value;
   const userFile = await settingsAt(config, files.user, true);

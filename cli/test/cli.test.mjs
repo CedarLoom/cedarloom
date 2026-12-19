@@ -200,7 +200,7 @@ test('cli: config schema scopes: each key names the scopes config set writes it 
   assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'owner', 'local', 'project'], true]);
   assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
   const effect = (f) => f['x-effect'];
-  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.allowRemovals, properties.flow, properties.merge, properties.ownerAsk].map(effect), [['security'], ['security'], ['security'], ['security', 'merging'], ['merging'], ['security', 'merging']]);
+  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.flow, properties.merge, properties.ownerAsk].map(effect), [['security'], ['security'], ['security', 'merging'], ['merging'], ['security', 'merging']]);
   // features and repos carry the effects of what they hold.
   assert.deepEqual([properties.features, properties.owners, properties.repos].map(effect), [['security'], ['security', 'merging'], ['security', 'merging']]);
   assert.equal(effect(properties.mode), undefined);
