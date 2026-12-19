@@ -49,7 +49,7 @@ export const KINDS: Record<string, Kind> = {
       summary: { about: 'the result wanted, in one to three sentences', words: 40 },
       why: { about: 'the problem or the reason now', optional: true, words: 60 },
       done: { about: 'what shows it is done, one per item, each with Check: and the command that checks it in a code span', items: [1, MAX_DONE_L], words: 40 },
-      size: { about: 'S, M or L (L splits into several cards)', oneOf: ['S', 'M', 'L'], plain: true },
+      size: { about: 'S, M or L (L: one coherent change that does not fit M)', oneOf: ['S', 'M', 'L'], plain: true },
       outOfScope: { about: 'what this does not cover', optional: true, items: [1, 5], words: 30 },
       links: { about: 'related issues, pull requests and documents with what each is', optional: true, items: [1, 8], words: 30 },
     },
@@ -237,7 +237,10 @@ export const CHECK = /\bCheck: `([^`\n]*[^`\s][^`\n]*)`/;
 
 // Kind-level checks beyond the field limits.
 export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {
-  goal: (v) => list(v, 'done').flatMap((item, i) => (CHECK.test(item) ? [] : [`done[${i}]: no Check: with the command in a code span`])),
+  goal: (v) => [
+    ...(list(v, 'done').length > MAX_DONE && v['size'] !== 'L' ? [`done: ${list(v, 'done').length} items, not 1 to ${MAX_DONE} (size L takes up to ${MAX_DONE_L})`] : []),
+    ...list(v, 'done').flatMap((item, i) => (CHECK.test(item) ? [] : [`done[${i}]: no Check: with the command in a code span`])),
+  ],
   pr: (v) => {
     // closes: [none] says the task has no issue; none next to a reference is no reference.
     const closes = list(v, 'closes');

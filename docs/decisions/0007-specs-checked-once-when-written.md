@@ -20,7 +20,7 @@ The critical flow checks a spec with a fresh verifier before each build ([The cr
 - Code checks a spec once, when it is written, not on each build that reads it.
 - An issue the gate refuses starts no worker. Its author fixes the text.
 - The critical flow drops its spec check step.
-- Work larger than size M splits into several issues before it is marked ready.
+- Work that fits no size up to L splits into several issues before it is marked ready.
 - The model check costs tokens only in the backlog skill, and only while its trial runs or after it passes.
 
 ## Rejected options

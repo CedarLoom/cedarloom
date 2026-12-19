@@ -164,12 +164,18 @@ export const check = (text: string, template = '', issue?: string, repoLinks: Pi
 const imageProblems = (text: string) => ownImages(text).found.map((embed) => `an image embed from an outside host: ${embed} (make it a link)`);
 
 // The body without fenced code and HTML comments, such as the agent marker of a filed issue: neither is read as spec text.
-const outsideCode = (body: string) => uncommented(body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' '));
+const outsideCode = (body: string) => uncommentedOutsideSpans(body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' '));
+// A code span holds no comment: `<!--` in one opens nothing.
+const uncommentedOutsideSpans = (text: string) => {
+  const spans: string[] = [];
+  const masked = text.replace(/`[^`\n]*`/g, (span) => `\u0000${spans.push(span) - 1}\u0000`);
+  return uncommented(masked).replace(/\u0000(\d+)\u0000/g, (_, i: string) => spans[Number(i)] ?? '');
+};
 
 // The items of a text's Done when part (a label or a heading), outside code and HTML comments: an issue's done items or a pull request's done rows.
 export const doneItems = (body: string): string[] => {
   // The Done when part runs to the first line at the margin that is neither blank nor a list item: a heading or the next label.
-  const part = /^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^(?![ \t]|[-*+][ \t]|\d+[.)][ \t]|$)|(?![\s\S]))/im.exec(uncommented(outsideCode(body)))?.[1] ?? '';
+  const part = /^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^(?![ \t]|[-*+][ \t]|\d+[.)][ \t]|$)|(?![\s\S]))/im.exec(outsideCode(body))?.[1] ?? '';
   const bullet = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/;
   const top = Math.min(...part.split('\n').map((line) => bullet.exec(line)?.[1]?.length ?? Infinity));
   // An item holds its wrapped lines and sub-items.
@@ -241,6 +247,8 @@ export const ready = (body: string): string[] => {
   const mostDone = given === 'L' ? MAX_DONE_L : MAX_DONE;
   if (done.length < 1 || done.length > mostDone) problems.push(`done: ${done.length} items, not 1 to ${mostDone}`);
   done.forEach((item, i) => { if (!CHECK.test(item)) problems.push(`done[${i}]: no Check: with the command in a code span`); });
+  // An unclosed comment hides the text after it on GitHub, where the worker still reads it.
+  if (code.replace(/`[^`\n]*`/g, ' ').includes('<!--')) problems.push('an unclosed HTML comment (<!--) hides the text after it: close it or delete it');
   for (const line of code.split('\n')) {
     if (/^\s*(\||#{1,6}(\s|$))/.test(line)) continue;
     if (/\?[\s*_]*$/.test(prose(line))) problems.push(`open question (decide it before ready): ${shown(brief(line.trim()))}`);
