@@ -541,10 +541,14 @@ The bench's first step, in a clone: runs the plugin's `bench.mts`, which writes 
 - It prints each task's checks, the runs `bench run` plans and, while `features.bench` is off, the command that turns it on; it never turns it on.
 - It refuses to replace your `default` suite ([Bench](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench)).
 
-### `cedarloom bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>]`
+### `cedarloom bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]]`
 
 Runs the plugin's `bench.mts` in the current repository: each task of the suite (a suite name, the repository's suite of that name, else yours; a suite file; the first of `bench.suites` without one) in the split, `dev` by default (the tasks without `split:heldout`; `heldout`: the held-out tasks; `all`: every task) and, with `--risk`, of that risk class (a task without a `risk:` tag is `routine`), in each of its configurations `k` times (`bench.k` by default), and with `--compare` also each Claude Code configuration pinned to that CedarLoom tag, branch, commit or `pull/<n>`, each run a Claude Code, Codex or Antigravity worker in a new clone at the task's commit, stopped unsolved at the suite's token cap and graded by the task's checks.
 
+- `--task` (repeatable) runs only the named tasks: a task's title, an `owner/repo#n` one in any case, whatever its split. It refuses a name the suite lacks.
+- `--config` (repeatable) runs these configurations in place of the suite's; `--grade` runs, for each agent of the suite's configurations, the model and effort `models.grades` names for that grade. Give one of them. `--effort` sets every configuration's effort. Each configuration is checked as a worker takes it.
+- `--dry-run` prints the planned runs and starts none; with `--json` it prints `{ "suite", "tasks", "configurations", "k", "runs" }`.
+- It runs by hand whether `bench.auto` is on or off.
 - Before the first run it refuses a suite with a task whose checks pass at its start or fail at its merge.
 - It appends each run to `bench.jsonl` and prints a matrix of tasks by configurations, then each cell's pass@k, pass^k, tokens per solved task by agent and account, and wall time ([Bench](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench)).
 - It starts no run once its runs have spent `bench.maxTokens`.

@@ -10,7 +10,8 @@
 // state what its reference tests check, and screen lists such tasks of a suite. report gives each configuration's solve
 // rate with its 95% interval, and paired differences, per risk class from bench.jsonl.
 // Usage: node bench.mts init
-//        node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>]
+//        node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier]
+//          [--effort <level>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json]
 //        node bench.mts add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
 //        node bench.mts remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list [--json]
@@ -36,7 +37,7 @@ import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
 import { riskClass } from '../watcher/watch.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
-import { configHome, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
+import { configHome, GRADES, type Grade, type Grades, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
 import { redact } from '../core/redact.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { stateFolder } from '../core/state.mts';
@@ -214,6 +215,44 @@ export function compared(suite: Suite, version: string): Suite {
   const twice = configurations.find((c, i) => configurations.findIndex((o) => sameConfiguration(o, c)) !== i);
   if (twice !== undefined) throw new Error(`--compare ${version}: ${labelOf(twice)} is named twice`);
   return { ...suite, configurations };
+}
+
+// What bench run picks over its suite: tasks by their title (an owner/repo#n one ignoring case), configurations as
+// agent:model[:effort] in place of the suite's, a grade whose model and effort each agent of the suite's configurations takes, and
+// one effort for every configuration.
+export type Picks = { tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; effort?: string | undefined };
+
+// The suite of a bench run with picks applied, each configuration checked as a suite file's is; throws naming what it refuses.
+export function withPicks(suite: Suite, { tasks, configs, grade, effort }: Picks, grades: Grades): Suite {
+  if (configs?.length && grade !== undefined) throw new Error('--config and --grade each name the configurations: give one of them');
+  // An owner/repo#n names its task ignoring case, as GitHub names do.
+  const names = (task: Task, t: string) => task.title === t || (ENTRY.test(t) && task.title.toLowerCase() === t.toLowerCase());
+  const unknown = (tasks ?? []).filter((t) => !suite.tasks.some((task) => names(task, t)));
+  if (unknown.length) throw new Error(`${suite.name}: no task ${unknown.map((t) => escaped(t)).join(', ')}`);
+  const chosen = tasks?.length ? suite.tasks.filter((task) => tasks.some((t) => names(task, t))) : suite.tasks;
+  // A full configuration of agent, model and effort, checked as the worker takes them.
+  const checked = (agent: string, model: string, eff: string | undefined, given: string): Configuration => {
+    try { workerOf({ agent, model, effort: eff }); } catch (e) { throw new Error(`${(e as Error).message.replace(/^usage: /, '')} (${escaped(given)})`); }
+    return { agent: agent as Agent, model, ...(eff === undefined ? {} : { effort: eff }), variant: 'full' };
+  };
+  let configurations: Configuration[];
+  if (configs?.length) {
+    configurations = configs.map((line) => {
+      const [agent = '', model = '', own, ...rest] = line.split(':');
+      if (!model || own === '' || rest.length) throw new Error(`--config takes agent:model[:effort], not ${escaped(line)}`);
+      return checked(agent, model, effort ?? own, line);
+    });
+  } else if (grade !== undefined) {
+    if (!(GRADES as readonly string[]).includes(grade)) throw new Error(`--grade takes ${GRADES.join(', ')}, not ${escaped(grade)}`);
+    const agents = [...new Set(suite.configurations.map((c) => c.agent))];
+    configurations = agents.flatMap((agent) => {
+      const rows = grades[agent]?.[grade as Grade];
+      if (rows === undefined) throw new Error(`--grade ${grade}: the config names no ${grade} model for ${agent}`);
+      return [rows].flat().map((row) => checked(agent, row.model, effort ?? row.effort, `--grade ${grade}`));
+    });
+  } else configurations = suite.configurations.map((c) => (effort === undefined ? c : { ...c, effort: checked(c.agent, c.model, effort, labelOf(c)).effort! }));
+  const once = configurations.filter((c, i) => configurations.findIndex((o) => sameConfiguration(o, c)) === i);
+  return { ...suite, tasks: chosen, configurations: once };
 }
 
 // The suite of a bench run for model: each configuration on model, each once.
@@ -1282,9 +1321,9 @@ function init(env: Env = process.env): string[] {
   ];
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], clean or report [<suite>] [--since <time>]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], clean or report [<suite>] [--since <time>]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk'], rescore: ['missing', 'scorer'], clean: [], screen: [], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'dry-run', 'json'], rescore: ['missing', 'scorer'], clean: [], screen: [], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
 
 // A kept trial folder older than this is removed by bench clean.
 const TRIAL_DAYS = 14;
@@ -1394,7 +1433,7 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, task: { type: 'string', multiple: true }, config: { type: 'string', multiple: true }, grade: { type: 'string' }, effort: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
   const [command = '', given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (!Object.hasOwn(TAKES, command) || extra.length || options.some((o) => !TAKES[command]!.includes(o))) throw new Error(USAGE);
@@ -1482,10 +1521,19 @@ async function main() {
   const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
   const risk = values.risk as Risk | undefined;
   if (risk !== undefined && !RISKS.includes(risk)) throw new Error(`--risk takes ${RISKS.join(', ')}, not ${escaped(risk)}`);
-  const whole = ofSplit(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), split);
+  // Picked tasks come from the whole suite, whatever their split.
+  const picks = { tasks: values.task, configs: values.config, grade: values.grade, effort: values.effort };
+  const all = withPicks(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), picks, config.grades);
+  const whole = values.task?.length ? all : ofSplit(all, split);
   const read = risk === undefined ? whole : ofRisk(whole, risk);
   if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split${risk === undefined ? '' : ` and the ${risk} risk class`}; bench run --split all runs every task, and a task takes its class from its risk: tag, else its suite's risk`);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
+  if (values['dry-run']) {
+    const planned = { suite: suite.name, tasks: suite.tasks.map((t) => t.title), configurations: suite.configurations.map(labelOf), k, runs: suite.tasks.length * suite.configurations.length * k };
+    console.log(values.json ? JSON.stringify(planned, null, 2) : plan(suite, k, config.bench.maxTokens));
+    return;
+  }
+  if (values.json) throw new Error('bench run --json prints the plan: give --dry-run with it');
   console.error(`${plan(suite, k, config.bench.maxTokens)}; split ${split}${risk === undefined ? '' : `, risk ${risk}`}`);
   const { runs, stopped, refused } = await runSuite(suite, { repo, k, maxTokens: config.bench.maxTokens });
   console.log([matrix(suite, split, runs, refused), '', ...details(suite, runs, refused)].join('\n'));

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cellOf, clean, compared, findingsLeft, harness, keptLines, labelOf, matrix, ofRisk, ofSplit, readsAnswer, report, reportByRisk, rescore, riskOf, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { cellOf, clean, compared, findingsLeft, harness, keptLines, labelOf, matrix, ofRisk, ofSplit, withPicks, readsAnswer, report, reportByRisk, rescore, riskOf, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -876,4 +876,25 @@ test('bench rescore: grades again only a run whose scorer has no key or a change
   } finally {
     done();
   }
+});
+
+test('bench run picks', () => {
+  const task = (title) => ({ title, prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] });
+  const suite = { name: 's', configurations: [CLAUDE, { ...CLAUDE, model: 'sonnet', effort: 'medium' }], tasks: [task('Acme/Widget#5'), task('Fix the parser'), task('Acme/Widget#8')], tokenCap: 1000 };
+  const grades = { claude: { fast: { model: 'haiku', effort: 'medium' }, standard: { model: 'sonnet', effort: 'medium' }, frontier: { model: 'opus', effort: 'high' } } };
+  const one = withPicks(suite, { tasks: ['acme/widget#5', 'Fix the parser'] }, grades);
+  assert.deepEqual(one.tasks.map((t) => t.title), ['Acme/Widget#5', 'Fix the parser']);
+  assert.deepEqual(one.configurations, suite.configurations);
+  assert.deepEqual(withPicks(suite, { configs: ['claude:opus:max', 'claude:opus:max', 'claude:sonnet'] }, grades).configurations, [{ agent: 'claude', model: 'opus', effort: 'max', variant: 'full' }, { agent: 'claude', model: 'sonnet', variant: 'full' }]);
+  assert.deepEqual(withPicks(suite, { grade: 'fast' }, grades).configurations, [{ agent: 'claude', model: 'haiku', effort: 'medium', variant: 'full' }]);
+  assert.deepEqual(withPicks(suite, { effort: 'xhigh' }, grades).configurations, [{ ...CLAUDE, effort: 'xhigh' }, { ...CLAUDE, model: 'sonnet', effort: 'xhigh' }]);
+});
+
+test('bench run refuses', () => {
+  const suite = { name: 's', configurations: [CLAUDE], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }], tokenCap: 1000 };
+  assert.throws(() => withPicks(suite, { tasks: ['fix'] }, {}), /s: no task fix/);
+  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], grade: 'fast' }, {}), /give one of them/);
+  assert.throws(() => withPicks(suite, { configs: ['claude'] }, {}), /--config takes agent:model\[:effort\]/);
+  assert.throws(() => withPicks(suite, { grade: 'huge' }, {}), /--grade takes fast, standard, frontier/);
+  assert.throws(() => withPicks(suite, { grade: 'fast' }, {}), /names no fast model for claude/);
 });
