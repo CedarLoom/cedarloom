@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.56.0](https://github.com/CedarLoom/cedarloom/compare/v0.55.0...v0.56.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **bench:** runs keep check output, an agent failure costs one run, and the report shows a task's true risk ([#2372](https://github.com/CedarLoom/cedarloom/issues/2372))
+
+### Features
+
+* **app:** a task's page shows its board card, the issue's Goal and Done when, and why a task has no run; a queued task reads Queued ([#2347](https://github.com/CedarLoom/cedarloom/issues/2347)) ([bffbb9e](https://github.com/CedarLoom/cedarloom/commit/bffbb9e868ca4974370c47c78e4750ac975c55f6))
+* **app:** a task's run steps show a status icon and their duration ([#2339](https://github.com/CedarLoom/cedarloom/issues/2339)) ([d6e45a8](https://github.com/CedarLoom/cedarloom/commit/d6e45a8172abdad405a8bc330f20735301aa8534))
+* **app:** an extension action the owner granted runs on a click without its confirmation ([#2356](https://github.com/CedarLoom/cedarloom/issues/2356)) ([f13da99](https://github.com/CedarLoom/cedarloom/commit/f13da990250528a196dc69376f25858e2d98f925))
+* **app:** Changes lists the watched clones in one table with each clone's newest change ([#2350](https://github.com/CedarLoom/cedarloom/issues/2350)) ([84444a9](https://github.com/CedarLoom/cedarloom/commit/84444a9d39e69e92e8398c7ee4de0c1114c968d7))
+* **app:** runs show a summary, step progress, per-template stats and a refresh selector; the repository filter keeps whole organizations beside repositories ([#2370](https://github.com/CedarLoom/cedarloom/issues/2370)) ([cd21670](https://github.com/CedarLoom/cedarloom/commit/cd216703f359fd3afa2c8e09b7fb373ae5a35a2f))
+* **app:** the Accounts page shows one compact row per account, its actions placed by role ([#2358](https://github.com/CedarLoom/cedarloom/issues/2358)) ([c7b6bb4](https://github.com/CedarLoom/cedarloom/commit/c7b6bb487ab9cf80ebb1c8c620fd04dad16f9787))
+* **app:** the repository filter opens a searchable panel from a button pinned under the brand ([#2354](https://github.com/CedarLoom/cedarloom/issues/2354)) ([38641a2](https://github.com/CedarLoom/cedarloom/commit/38641a2508deb8282cdf3047bedc75630bf8ad56))
+* **app:** the top bar names every watcher state in one chip style, with Start, crashed, stale and offline states ([#2349](https://github.com/CedarLoom/cedarloom/issues/2349)) ([47559b7](https://github.com/CedarLoom/cedarloom/commit/47559b7c75f79acf7c2215cbeaa20b4920dc16b2))
+* **bench:** opt-in retained trials and bench rescore ([#2341](https://github.com/CedarLoom/cedarloom/issues/2341)) ([584cc44](https://github.com/CedarLoom/cedarloom/commit/584cc44566f888921e6b4895fc3feb7021302f12))
+* **bench:** runs keep check output, an agent failure costs one run, and the report shows a task's true risk ([#2372](https://github.com/CedarLoom/cedarloom/issues/2372)) ([2be6d0c](https://github.com/CedarLoom/cedarloom/commit/2be6d0c89a25ef48aa7229aad6dc6139d129a938))
+* **ci:** a skills release outside the pin opens a pin pull request that merges itself when green ([#2336](https://github.com/CedarLoom/cedarloom/issues/2336)) ([fe33578](https://github.com/CedarLoom/cedarloom/commit/fe33578f2cfbc5b5813e52183a58a151eb7543b9))
+* **cli:** cedarloom run log tails a flow step's output ([#2374](https://github.com/CedarLoom/cedarloom/issues/2374)) ([3e69d33](https://github.com/CedarLoom/cedarloom/commit/3e69d33d9912b3776e692794d3fe965e73fd6efb))
+* **flow:** the shape flow has an optional split step, the ready check accepts size L and ignores HTML comments ([#2344](https://github.com/CedarLoom/cedarloom/issues/2344)) ([578f238](https://github.com/CedarLoom/cedarloom/commit/578f238f777ee0deaf7c2878274c43dc9a0e38ab))
+* **watcher:** a diff footprint over a measured threshold raises run risk one class ([#2359](https://github.com/CedarLoom/cedarloom/issues/2359)) ([3c6c3cb](https://github.com/CedarLoom/cedarloom/commit/3c6c3cbb6b3a31b532ff4eefa419916ec6141061))
+* **watcher:** a flow run re-reviews a head its follow-up moved, and the poll merges its pull request only at the head the run judged ([#2357](https://github.com/CedarLoom/cedarloom/issues/2357)) ([323e252](https://github.com/CedarLoom/cedarloom/commit/323e25223b9ba027c9e77eda9a09f5780537508d))
+* **watcher:** a second or later follow-up logs whether each review bot thread lies on the last push, and measures report the would-skip share ([#2366](https://github.com/CedarLoom/cedarloom/issues/2366)) ([4c07aa7](https://github.com/CedarLoom/cedarloom/commit/4c07aa76f01f2a75aff7fddc07d7164a9b5b97f9))
+* **watcher:** issue claims carry an owner and a heartbeat, a stale one is released, and claim release frees an owner's claims ([#2368](https://github.com/CedarLoom/cedarloom/issues/2368)) ([c2b8132](https://github.com/CedarLoom/cedarloom/commit/c2b813217d09f624aef68cc469cb89405ea499f6))
+* **watcher:** security alert fixes start flow runs ([#2371](https://github.com/CedarLoom/cedarloom/issues/2371)) ([730dafa](https://github.com/CedarLoom/cedarloom/commit/730dafa59108edb2d9c53346dfda3b834a83b4d0))
+
+
+### Bug fixes
+
+* **app:** bench cells show runs not recorded yet and errors, and open their runs ([#2351](https://github.com/CedarLoom/cedarloom/issues/2351)) ([0b2ed68](https://github.com/CedarLoom/cedarloom/commit/0b2ed68004d0c35f70c10df052fba5ef1979894a))
+* **app:** the command runner test waits for the child's stop trap before it stops the group ([#2364](https://github.com/CedarLoom/cedarloom/issues/2364)) ([91f236b](https://github.com/CedarLoom/cedarloom/commit/91f236bead2f4519302b62bbed996a33d6d1313f))
+* **bench:** add and screen check a task prompt against its reference tests, and the record keeps titles, k, planned cells and the session's tokens ([#2369](https://github.com/CedarLoom/cedarloom/issues/2369)) ([4aa277c](https://github.com/CedarLoom/cedarloom/commit/4aa277c472af44711be443fc0eba5e05bb1e4e7c))
+* **bench:** bench runs get no forge access, and a run that reads its answer is marked contaminated ([#2335](https://github.com/CedarLoom/cedarloom/issues/2335)) ([267d136](https://github.com/CedarLoom/cedarloom/commit/267d136dfbdbea9c4f28cff80f507c699d471709))
+* **watcher:** a flow run end whose tracker call failed settles its issue on a later poll ([#2343](https://github.com/CedarLoom/cedarloom/issues/2343)) ([f152474](https://github.com/CedarLoom/cedarloom/commit/f15247401c19d6273639bef8d3f27f0248e00de5))
+* **watcher:** queue holds pass the head, unlisted jobs end, a held account is picked around, ext run ends its action on SIGKILL, accounts print their kind ([#2352](https://github.com/CedarLoom/cedarloom/issues/2352)) ([952b507](https://github.com/CedarLoom/cedarloom/commit/952b507c37dc91240065bdb73562e53c05ec14e3))
+
 ## [0.55.0](https://github.com/CedarLoom/cedarloom/compare/v0.54.0...v0.55.0) (2026-12-19)
 
 
