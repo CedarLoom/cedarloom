@@ -3075,6 +3075,27 @@ test('cli: gate refusals: gate refuses, exit 2, a task with no open gate, a gate
   refused(cli('gate', 'reject', 'o/r#5'), /no open owner gate/);
 });
 
+test('cli: gate approve active run: approve resolves the owner gate the poll opened in the flow run that holds the pull request, refused while a worker since the run started ran without a sandbox', () => {
+  const { dir, a, cli, refused } = ownerGate();
+  const run = join(dir, 'runs', 'flow-5');
+  mkdirSync(run, { recursive: true, mode: 0o700 });
+  const at = '2026-12-16T10:00:00.000Z';
+  writeFileSync(join(run, 'journal.jsonl'), [
+    { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'] },
+    { event: 'pr.pushed', pr: 9, headSha: a },
+    { event: 'gate.opened', gateId: `owner-${a}`, kind: 'owner', headSha: a },
+  ].map((e, i) => `${JSON.stringify({ seq: i + 1, at, ...e })}\n`).join(''), { mode: 0o600 });
+  const events = () => readFileSync(join(run, 'journal.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const jobs = (sandbox) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 's1', sessionProvider: 'plain', repo: 'o/r', branch: 'feat/5-x', issue: 5, started: '2026-12-16T11:00:00Z', handled: true, flow: { run: 'flow-5', step: 'build', occurrence: 1 }, ...(sandbox ? { sandbox } : {}) }]));
+  jobs(undefined);
+  refused(cli('gate', 'approve', 'o/r#9'), /worker s1 ran without a sandbox/);
+  jobs('srt');
+  const approved = cli('gate', 'approve', 'o/r#9', '--json');
+  assert.equal(approved.status, 0, approved.stderr);
+  assert.deepEqual(JSON.parse(approved.stdout), { task: 'o/r#9', pr: 9, run: 'flow-5', gate: `owner-${a}`, head: a, decision: 'approved' });
+  assert.deepEqual(events().slice(3).map((e) => [e.event, e.decision, e.headSha, e.authenticated]), [['gate.resolved', 'approved', a, true]]);
+});
+
 test('cli: gate refuses after a cleaned unsandboxed job: a worker without a sandbox that left jobs.json after the build job started refuses approve, exit 2, and one that left before it does not', () => {
   const { dir, a, gates, cli, refused } = ownerGate();
   const record = join(dir, 'unsandboxed.json');

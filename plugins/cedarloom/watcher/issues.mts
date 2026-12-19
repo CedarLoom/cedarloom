@@ -268,9 +268,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // ahead; a held one runs them again at the next read.
       const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, ...(inside ? {} : { tracker: home }), issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
       if (stepHeld) return hold(`not started: ${stepHeld}`);
-      // The template flow.select picks for the issue's risk, labels and repository, else flow.default (pickTemplate). Where it is
-      // not builtin/default, the issue starts a flow run (flow-runner.mts) instead of a build worker; its agent steps' workers start on
-      // later polls. Where its branch is on origin, the run continues it from its head, as a build worker continues it: only a login with
+      // The template flow.select picks for the issue's risk, labels and repository, else flow.default (pickTemplate): the issue starts a
+      // flow run of it (flow-runner.mts), whose agent steps' workers start on later polls. Where its branch is on origin, the run continues it from its head, as a build worker continues it: only a login with
       // write access to the repository, or the watcher, pushes a branch there.
       const labels = item.labels.map((l) => l.name);
       let picked: Selected;
@@ -281,22 +280,20 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const { template } = picked;
       // A run's steps start in worktrees the watcher makes, which a session provider without the worktree capability cannot take: there
       // the issue gets a build worker, whose start's log line says why.
-      let plain = '';
-      if (template !== 'builtin/default') {
-        // Any candidate a step may start on (none of Colab's) needs it; one whose agent the provider refuses starts no step, as a step's
-        // start tries the next candidate. A size whose candidates all are Colab's takes the class's, as a step does (flow-runner.mts
-        // candidatesOf); build candidates all of Colab's, on which no step runs, get a build worker too.
-        const hostedOf = (cs: readonly AnyCandidate[]) => cs.filter((c) => !isColabCandidate(c));
-        const hosted = hostedOf(freshOwn.candidates).length ? hostedOf(freshOwn.candidates) : hostedOf(freshLevelBuild.candidates);
-        const read = hosted.flatMap((c) => { try { return [[c.agent, capabilitiesOf(repoSession, c.agent).worktree] as const]; } catch { return []; } });
-        if (hosted.length && !read.length) return hold(`not started: ${repoSession} gives the capabilities of none of the build candidates' agents`);
-        const agent = read.find(([, worktree]) => !worktree)?.[0];
-        if (!hosted.length) plain = `; flow template ${template} runs no step on Colab, its only build candidates`;
-        else if (agent !== undefined) plain = `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}`;
-      }
+      // Any candidate a step may start on (none of Colab's) needs it; one whose agent the provider refuses starts no step, as a step's
+      // start tries the next candidate. A size whose candidates all are Colab's takes the class's, as a step does (flow-runner.mts
+      // candidatesOf); build candidates all of Colab's, on which no step runs, get a build worker too.
+      const hostedOf = (cs: readonly AnyCandidate[]) => cs.filter((c) => !isColabCandidate(c));
+      const hosted = hostedOf(freshOwn.candidates).length ? hostedOf(freshOwn.candidates) : hostedOf(freshLevelBuild.candidates);
+      const refused: string[] = [];
+      const read = hosted.flatMap((c) => { try { return [[c.agent, capabilitiesOf(repoSession, c.agent).worktree] as const]; } catch (e) { refused.push(message(e)); return []; } });
+      if (hosted.length && !read.length) return hold(`not started: ${refused.join('; ')}`);
+      const agent = read.find(([, worktree]) => !worktree)?.[0];
+      const plain = !hosted.length ? `; flow template ${template} runs no step on Colab, its only build candidates`
+        : agent !== undefined ? `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}` : '';
       // An outside tracker's issue and a queued one start a run as a build starts for them: the run records the tracker, which it reads,
       // comments on and labels the issue in, and the queue, whose entry cl:session holds.
-      if (template !== 'builtin/default' && !plain) {
+      if (!plain) {
         const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
         let runId: string;
         try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded }); } catch (e) {
