@@ -548,6 +548,8 @@ export const MESSAGE_IDS = [
   'ui.queue.state',
   'ui.queue.unreached',
   'ui.reading',
+  'ui.refresh',
+  'ui.refresh.every',
   'ui.repo.github',
   'ui.resources.component',
   'ui.resources.compressed',
@@ -573,8 +575,11 @@ export const MESSAGE_IDS = [
   'ui.resources.used',
   'ui.resources.vm',
   'ui.resources.watcher',
+  'ui.runs.field',
   'ui.runs.findings',
   'ui.runs.freshness',
+  'ui.runs.progress',
+  'ui.runs.running',
   'ui.runs.step-status',
   'ui.runs.verdict',
   'ui.score.cancel',
@@ -1369,6 +1374,8 @@ export interface MessagePlaceholders {
   'ui.queue.state': 'state';
   'ui.queue.unreached': never;
   'ui.reading': 'reads';
+  'ui.refresh': never;
+  'ui.refresh.every': 'every';
   'ui.repo.github': 'repo';
   'ui.resources.component': 'id';
   'ui.resources.compressed': 'amount';
@@ -1394,8 +1401,11 @@ export interface MessagePlaceholders {
   'ui.resources.used': never;
   'ui.resources.vm': 'amount';
   'ui.resources.watcher': 'children' | 'run' | 'supervisor';
+  'ui.runs.field': 'field';
   'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';
+  'ui.runs.progress': 'step';
+  'ui.runs.running': 'step';
   'ui.runs.step-status': 'status';
   'ui.runs.verdict': 'verdict';
   'ui.score.cancel': never;

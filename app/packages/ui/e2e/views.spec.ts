@@ -160,6 +160,7 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes?clone=
     'GET /api/proposals': () => [200, { proposals: [] }],
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
+    'GET /api/runs': () => [200, { runs: [], findings: [] }],
     ...answers,
   };
   await page.route('**/api/**', async (route) => {
@@ -2103,10 +2104,64 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
   await expect(panel).toContainText('5555');
 });
 
+// Ended runs of two templates, one failed of the first.
+const templateRuns = [
+  {
+    runId: 'r-1',
+    repo: 'acme/app',
+    tracker: null,
+    issue: 1,
+    pr: null,
+    template: 'default',
+    risk: 'routine',
+    step: null,
+    outcome: 'done',
+    startedAt: '2026-12-09T10:00:00.000Z',
+    endedAt: '2026-12-09T10:30:00.000Z',
+    gates: {},
+  },
+  {
+    runId: 'r-2',
+    repo: 'acme/app',
+    tracker: null,
+    issue: 2,
+    pr: null,
+    template: 'default',
+    risk: 'routine',
+    step: null,
+    outcome: 'failed',
+    startedAt: '2026-12-09T11:00:00.000Z',
+    endedAt: '2026-12-09T11:10:00.000Z',
+    gates: {},
+  },
+  {
+    runId: 'r-3',
+    repo: 'acme/app',
+    tracker: null,
+    issue: 3,
+    pr: null,
+    template: 'quick',
+    risk: 'routine',
+    step: null,
+    outcome: 'done',
+    startedAt: '2026-12-09T12:00:00.000Z',
+    endedAt: '2026-12-09T12:05:00.000Z',
+    gates: {},
+  },
+];
+
 // The Tasks view the day after the last task: its relative times and running task stay the same between runs.
 const tasksView = async (page: Page, answers: Answers = {}) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await changesWith(page, { 'GET /api/tasks': () => [200, { tasks }], ...answers }, '/tasks');
+  await changesWith(
+    page,
+    {
+      'GET /api/tasks': () => [200, { tasks }],
+      'GET /api/runs': () => [200, { runs: templateRuns, findings: [] }],
+      ...answers,
+    },
+    '/tasks',
+  );
   return page.getByRole('main');
 };
 
@@ -2118,6 +2173,11 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
     '2026-11-30450%3.9M',
     '2026-12-0799100%1M',
   ]);
+  // Each template's ended runs: its failure rate, mean run time and run count.
+  await expect(panel.getByRole('row', { name: /^default/ })).toContainText('50%20 min2');
+  await expect(panel.getByRole('row', { name: /^quick/ })).toContainText('0%5 min1');
+  await panel.getByRole('button', { name: 'Failure rate' }).click();
+  await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
   await inBothSchemes(page, 'tasks');
   // The list of tasks; with no finished task shown, the trends hold no table.
   const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
