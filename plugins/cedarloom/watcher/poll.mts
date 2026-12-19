@@ -30,7 +30,7 @@ import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
-import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseCause, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, isRelease, PAUSED, releaseCause, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
 import { ALERTS, branchKey, edited, homeOf, UNSETTLED, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
@@ -836,12 +836,14 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const mergedNumbers = new Set<number>();
   // A release pull request that is red or old is the owner's step, with its cause; one gone green, young or away is no more.
   const releaseAt = (n: number) => `${repo}#${n} release`;
-  for (const n of notes.values()) if (n.hold === 'owner' && n.key.startsWith(`${repo}#`) && n.key.endsWith(' release') && !prs.some((pr) => releaseAt(pr.number) === n.key)) note(poll, n.key, 'closed');
+  // A list cut at 200 may leave an open one out, so only a whole list clears it.
+  if (prs.length < 200) for (const n of notes.values()) if (n.hold === 'owner' && n.key.startsWith(`${repo}#`) && n.key.endsWith(' release') && !prs.some((pr) => releaseAt(pr.number) === n.key)) note(poll, n.key, 'closed');
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (budget.paused()) throw new Error(`GitHub calls paused ${budget.why()}, the rest of this repository waits for the next poll`);
     const at = `${repo}#${pr.number}`;
-    const release = releaseCause(pr, Date.now());
+    // The list holds the first 100 checks only: a release pull request with as many reads all of them.
+    const release = releaseCause(isRelease(pr) && pr.checks.length >= 100 ? { ...pr, checks: repositoryOf(repo).commitChecks(repo, pr.headRefOid) } : pr, Date.now());
     if (release) note(poll, releaseAt(pr.number), release, 'warn', 'owner');
     else if (notes.get(releaseAt(pr.number).toLowerCase())?.hold === 'owner') note(poll, releaseAt(pr.number), 'green and recent');
     try {

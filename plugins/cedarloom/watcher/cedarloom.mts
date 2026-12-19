@@ -1103,8 +1103,8 @@ export function cycle(memory: Memory) {
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.
   const newlyFailed: string[] = [];
-  // The config files whose error failed a repository's poll.
-  const failedFiles = new Set<string>();
+  // The errors of each config file that failed a repository's poll.
+  const failedFiles = new Map<string, Set<string>>();
   for (const [repo, path] of listedRepos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
@@ -1117,11 +1117,13 @@ export function cycle(memory: Memory) {
       if (poll.seen.get(repo) !== message(e)) newlyFailed.push(repo.toLowerCase());
       // A config file's error is the same for each repository that reads it: one owner step by that file, with its key.
       const file = configFileOf(message(e));
-      if (file) { poll.seen.set(repo, message(e)); failedFiles.add(file); note(poll, file, message(e).slice(file.length + 2), 'error', 'owner'); }
+      if (file) { poll.seen.set(repo, message(e)); failedFiles.set(file, (failedFiles.get(file) ?? new Set()).add(message(e).slice(file.length + 2))); }
       else note(poll, repo, message(e), 'error');
     }
   }
-  for (const n of notes.values()) if (n.hold === 'owner' && n.key.startsWith('/') && n.key.endsWith('.json') && !failedFiles.has(n.key)) note(poll, n.key, 'read without errors');
+  // One stable note per file, its errors sorted; a file note clears only once a repository's config read passed this poll.
+  for (const [file, errors] of failedFiles) note(poll, file, [...errors].sort().join('; '), 'error', 'owner');
+  if (poll.configs.size) for (const n of notes.values()) if (n.hold === 'owner' && n.key.startsWith('/') && n.key.endsWith('.json') && !failedFiles.has(n.key)) note(poll, n.key, 'read without errors');
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   endUnlisted(jobs, new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase())));
   // A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.
@@ -1604,7 +1606,12 @@ async function run(level: LogLevel) {
       // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.
       try { await refreshViews(process.env, Date.now(), (line) => log(line, 'warn'), Date.now() + 60_000); } catch (e) { log(`extension views not refreshed: ${message(e)}`, 'warn'); }
       log(`poll done: ${repos.length} repositories`, 'debug');
-    } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
+    } catch (e) {
+      // A refused config file fails the whole poll: one owner note by that file, as a repository's poll gives it.
+      const file = configFileOf(message(e));
+      if (file) note(memory, file, message(e).slice(file.length + 2), 'error', 'owner');
+      else log(`poll failed: ${message(e)}`, 'error');
+    }
     if (!pollDone) pollEnded();
     keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so

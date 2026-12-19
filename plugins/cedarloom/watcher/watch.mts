@@ -313,8 +313,9 @@ export function skipReason(pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepositor
 
 // Why a release-please pull request needs its owner now: a red check, or open RELEASE_HOURS or longer, with its page; else null.
 const RELEASE_HOURS = 12;
+export const isRelease = (pr: Pick<Pr, 'headRefName'>) => pr.headRefName.startsWith(RELEASE_BRANCH);
 export function releaseCause(pr: Pick<Pr, 'headRefName' | 'checks' | 'createdAt' | 'url'>, now: number): string | null {
-  if (!pr.headRefName.startsWith(RELEASE_BRANCH)) return null;
+  if (!isRelease(pr)) return null;
   const red = checkStates(pr.checks).filter((c) => c.state === 'red').map((c) => c.name).sort();
   const hours = Math.floor((now - Date.parse(pr.createdAt)) / 3_600_000);
   const causes = [...(red.length ? [`red: ${red.join(', ')}`] : []), ...(hours >= RELEASE_HOURS ? [`open ${hours} h`] : [])];
