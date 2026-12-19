@@ -901,7 +901,7 @@ function removeWorktree(tree: string) {
 // its other branches and targets, then removes its worktrees: one a worker made unremovable throws, after the others are removed. ending
 // runs before the end is recorded, so a settlement a stop between the two would lose is recorded first.
 export function endFlowRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
-  appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }) });
+  hooks.ending?.(reduceRun(runId, readJournal(runId).events));
   appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }), ...fingerprintOf(reduceRun(runId, readJournal(runId).events).repo ?? null) });
   hooks.ended?.(reduceRun(runId, readJournal(runId).events));
   foldRunToIndexes(runId);
