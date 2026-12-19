@@ -91,7 +91,7 @@ function ghRequest(args: string[]): ApiRequest {
 
 // The category of a request to GitHub's API, or null. graphql is judged on the mutations of command, the whole tool command, so a
 // query in a here-document counts too, and on the request's own text. An unread query is refused unless the command shows a merge or
-// admin mutation. Unless allow (allowRemovals) holds, a removal mutation and a write of an issue's state_reason other than completed
+// admin mutation. Unless allow (ownerAsk bypass) holds, a removal mutation and a write of an issue's state_reason other than completed
 // or reopened, of its body or from input are refused too; and a write of labels that names an owner's label (ownerLabel) or sends
 // them from input.
 export function apiCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
@@ -118,7 +118,7 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
     if (!allow && issue && (input || sent.some((f) => f.key === 'body'))) return BODY;
     // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's, and a plan
     // filed already accepted is not run (plan.mts acceptPlan).
-    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || ownerLabel(sent.map((f) => f.value), allow))) return LABEL;
+    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || ownerLabel(sent.map((f) => f.value)))) return LABEL;
   }
   if (parts[0] === 'user') return ADMIN;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
@@ -167,23 +167,23 @@ export function optionValues(args: string[], short: string, long: string, bools 
 // none, so every label a call names counts as one.
 let owners: OwnerLabels | null = null;
 export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
-// The owner's label names a session may not set: planAccepted, uncapped, and removalOk unless allow (allowRemovals) holds; and every
-// label of the model and effort prefixes (overrideLabel).
-const refused = (o: OwnerLabels, allow: boolean) => [...o.planAccepted, ...o.uncapped, ...(allow ? [] : o.removalOk)];
+// The owner's label names a session may not set at any ownerAsk level: removalOk, planAccepted and uncapped; and every label of the
+// model and effort prefixes (overrideLabel).
+const refused = (o: OwnerLabels) => [...o.removalOk, ...o.planAccepted, ...o.uncapped];
 // Whether label values (each a comma-separated list) name an owner's label.
-export const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
+export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
   const n = name.trim();
-  return owners === null ? n !== '' : refused(owners, allow).includes(n) || overrideLabel(owners, n);
+  return owners === null ? n !== '' : refused(owners).includes(n) || overrideLabel(owners, n);
 }));
 // Whether a text holds an owner's label name anywhere, ignoring case; any text does while no config was loaded.
-export const holdsOwnerLabel = (text: string, allow: boolean) => owners === null || [...refused(owners, allow), ...[...owners.model, ...owners.effort].map((p) => `${p}:`)].some((name) => text.toLowerCase().includes(name));
+export const holdsOwnerLabel = (text: string) => owners === null || [...refused(owners), ...[...owners.model, ...owners.effort].map((p) => `${p}:`)].some((name) => text.toLowerCase().includes(name));
 // Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
-const addsOwnerLabel = (sub: string | undefined, rest: string[], allow: boolean) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'), allow)) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label'), allow));
+const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
 
-// The category of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (allowRemovals) holds, also a close with
+// The category of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (ownerAsk bypass) holds, also a close with
 // a reason other than completed or as a duplicate, a delete and a body edit.
 function issueCategory(sub: string | undefined, rest: string[], allow: boolean) {
-  if (addsOwnerLabel(sub, rest, allow)) return LABEL;
+  if (addsOwnerLabel(sub, rest)) return LABEL;
   if (allow) return null;
   if (sub === 'close' && (optionValues(rest, 'r', 'reason').some((r) => r.toLowerCase().replace(/[_-]/g, ' ') !== 'completed') || optionValues(rest, '', 'duplicate-of').length)) return REMOVAL;
   if (sub === 'delete') return REMOVAL;
@@ -199,7 +199,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (group === 'api') return apiCategory(ghRequest(rest), command, allow);
   if (group === 'issue') return issueCategory(sub, rest, allow);
   if (group === 'pr' && sub === 'merge') return MERGE;
-  if (group === 'pr' && addsOwnerLabel(sub, rest, allow)) return LABEL;
+  if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return ADMIN;

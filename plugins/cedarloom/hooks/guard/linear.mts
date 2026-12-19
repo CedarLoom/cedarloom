@@ -1,7 +1,7 @@
 // The guard's judge of Linear (http.mts): its GraphQL API at api.linear.app, which curl, wget and HTTPie reach, as Linear has no CLI of
 // its own. Mutations are read by name in the request's text, its variables included, as the guard cannot resolve ids: a state or label
 // id may name a canceled state or an owner's label, so either is refused. Linear has no consent label, so a removal or description
-// edit needs allowRemovals.
+// edit needs ownerAsk bypass.
 import { LABEL, LN_ADMIN, LN_BODY, LN_REMOVAL, UNREAD } from './categories.mts';
 import { holdsOwnerLabel, type ApiRequest } from './github.mts';
 import { unescape } from './gitlab.mts';
@@ -30,7 +30,7 @@ export function linearApiCategory({ method, endpoint, fields, unread, own, query
   if (!/\bmutation\b/.test(text)) return null;
   // Label ids the guard cannot resolve to names, and a label renamed to an owner's label.
   if (/\b(issueAddLabel|labelIds|addedLabelIds)\b/.test(text)) return LABEL;
-  if (/\bissueLabelUpdate\b/.test(text) && holdsOwnerLabel(`${unescape(own)} ${text}`, allow)) return LABEL;
+  if (/\bissueLabelUpdate\b/.test(text) && holdsOwnerLabel(`${unescape(own)} ${text}`)) return LABEL;
   if (ADMIN.test(text)) return LN_ADMIN;
   if (allow) return null;
   if (/\b(issueDelete|issueArchive)\b/.test(text) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(unescape(own)))) return LN_REMOVAL;

@@ -1,11 +1,13 @@
 export { apply, StepFailed } from './apply.ts';
-export { benchRuns } from './bench-runs.ts';
+export { benchRuns, stateOf as benchRunState } from './bench-runs.ts';
 export {
   agentRoleSet,
   agentSetup,
   attentionThresholds,
   benchAdd,
   benchCandidate,
+  benchPlan,
+  benchStart,
   benchSuites,
   capTask,
   holdIssue,
@@ -81,6 +83,9 @@ export {
   execIn,
   type Spawn,
   spawnIn,
+  type Start,
+  startIn,
+  alive,
 } from './command-runner.ts';
 export { extensionRuns } from './extension-run.ts';
 export { readConfigFile } from './config-file.ts';

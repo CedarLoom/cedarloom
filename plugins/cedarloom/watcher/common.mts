@@ -324,6 +324,9 @@ export function record(event: Event, at: string) {
   try { task(event); } catch (e) { log(`${at}: task event ${event.event} not written: ${message(e)}`, 'error'); }
 }
 export const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
+// The config file a loader error names first (`<absolute path>.json: <key>: <rule>`), else null. A path with a colon gives null: the
+// log's key ends at the first colon, so that error keeps its repository's line.
+export const configFileOf = (error: string) => /^(\/[^:\n]+\.json): /.exec(error)?.[1] ?? null;
 // The loader's JSON.
 export const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
 export const comment = (repo: string, n: number, body: string) => trackerOf(repo).commentPullRequest(repo, n, agentPost(body));

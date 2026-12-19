@@ -8,7 +8,17 @@ import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { printable } from '@cedarloom/core';
-import { cedarloomState, execBytesIn, execIn, readConfigFile, spawnIn, stateDir, storeDir } from '@cedarloom/use-cases';
+import {
+  alive,
+  cedarloomState,
+  execBytesIn,
+  execIn,
+  readConfigFile,
+  spawnIn,
+  startIn,
+  stateDir,
+  storeDir,
+} from '@cedarloom/use-cases';
 import { z } from 'zod';
 import { opener } from './opener.ts';
 import type { StartedAs } from './restart.ts';
@@ -145,8 +155,11 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     exec: execIn,
     execBytes: execBytesIn,
     spawn: spawnIn,
+    startIn,
+    alive,
     home,
     bench: join(cedarloom, 'bench.jsonl'),
+    benchState: join(cedarloom, 'bench-run.json'),
     watcher: join(cedarloom, 'watcher'),
     read: (path) => readFile(path, 'utf8'),
     config: readConfigFile,

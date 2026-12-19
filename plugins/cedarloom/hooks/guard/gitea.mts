@@ -8,9 +8,9 @@ import { decode } from './gitlab.mts';
 // Whether label values set an owner's label or one the guard cannot read: a value the shell fills in ($ or a backtick), a label by
 // id, which the guard cannot resolve to a name, or a name of ownerLabel's. gt reads a label list as one CSV record and drops a repo:
 // or org: prefix; a JSON list ([3, "bug"]) reads as its items.
-function labelsRefused(values: string[], allow: boolean) {
+function labelsRefused(values: string[]) {
   const names = values.flatMap((v) => v.replace(/["[\]]/g, '').split(',')).map((n) => n.trim().replace(/^(repo|org):/i, ''));
-  return values.some((v) => /[$`]/.test(v) || v.includes(FILLED)) || names.some((n) => /^\d+$/.test(n)) || ownerLabel(names, allow);
+  return values.some((v) => /[$`]/.test(v) || v.includes(FILLED)) || names.some((n) => /^\d+$/.test(n)) || ownerLabel(names);
 }
 
 // Path parts of a repository, below repos/<owner>/<repo>, and of an organization, below orgs/<org>, whose writes change settings,
@@ -21,7 +21,7 @@ const ORG_ADMIN = new Set(['actions', 'hooks', 'members', 'public_members', 'tea
 const ACCOUNT = new Set(['user', 'admin', 'teams', 'packages']);
 
 // The category of a request to Gitea's or Forgejo's API, or null. endpoint: a path below /api/v1 with its query string, a URL, or
-// another /api/ root (/api/packages). Fields come from the body and the query string. Unless allow (allowRemovals), an issue delete
+// another /api/ root (/api/packages). Fields come from the body and the query string. Unless allow (ownerAsk bypass), an issue delete
 // and an issue body edit, also from input, are refused; labels set on an issue or pull request write are refused where they name an
 // owner's label, an id or a value the guard cannot read, or come from input on an existing one (a new issue's labels from input pass,
 // as for gh).
@@ -49,7 +49,7 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   const project = parts[0] === 'repos' ? 3 : parts[0] === 'orgs' ? 2 : parts[0] === 'user' ? 1 : -1;
   if (project > 0 && parts[project] === 'projects' && parts[project + 2] === 'workflows') return LABEL;
   if (parts[0] === 'orgs') {
-    if (parts[2] === 'labels' && method === 'PATCH' && (input || labelsRefused(named('name'), allow))) return LABEL;
+    if (parts[2] === 'labels' && method === 'PATCH' && (input || labelsRefused(named('name')))) return LABEL;
     return parts.length === 2 || ORG_ADMIN.has(parts[2] ?? '') || (parts[2] === 'repos' && method === 'DELETE') ? GT_ADMIN : null;
   }
   if (ACCOUNT.has(parts[0] ?? '')) return GT_ADMIN;
@@ -63,10 +63,10 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
     const itself = number && parts.length === 5;
     if (!allow && first === 'issues' && itself && method === 'DELETE') return GT_REMOVAL;
     if (!allow && first === 'issues' && itself && (input || named('body').length)) return GT_BODY;
-    if ((parts.length === 4 || itself || (number && third === 'labels')) && ((input && parts.length > 4) || labelsRefused(named('labels'), allow))) return LABEL;
+    if ((parts.length === 4 || itself || (number && third === 'labels')) && ((input && parts.length > 4) || labelsRefused(named('labels')))) return LABEL;
   }
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
-  if (first === 'labels' && method === 'PATCH' && (input || labelsRefused(named('name'), allow))) return LABEL;
+  if (first === 'labels' && method === 'PATCH' && (input || labelsRefused(named('name')))) return LABEL;
   return REPO_ADMIN.has(first) || (first === 'actions' && ['secrets', 'variables', 'runners'].includes(second ?? '')) ? GT_ADMIN : null;
 }
 
@@ -153,8 +153,8 @@ function gtJudge({ words, help, rest }: ReturnType<typeof positionals>, command:
   if ((group === 'release' && (sub === 'asset' ? ['upload', 'edit', 'delete'].includes(third) : !['', 'list', 'ls', 'view', 'download'].includes(sub))) || (group === 'tag' && ['create', 'delete'].includes(sub)) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if ((group === 'auth' && !['', 'status'].includes(sub)) || (group === 'runner' && sub === 'token')) return GT_TOKEN;
   if (!allow && ['issue', 'pr'].includes(group) && sub === 'delete') return GT_REMOVAL;
-  if (['issue', 'pr'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'l', 'label', GT_BOOLS), allow)) || (sub === 'edit' && labelsRefused([...optionValues(rest, '', 'add-label'), ...optionValues(rest, '', 'set-labels')], allow)))) return LABEL;
-  if ((group === 'label' && sub === 'edit' && labelsRefused(optionValues(rest, 'n', 'name', GT_BOOLS), allow)) || (group === 'project' && sub === 'workflow' && labelsRefused(optionValues(rest, '', 'add-label'), allow))) return LABEL;
+  if (['issue', 'pr'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'l', 'label', GT_BOOLS))) || (sub === 'edit' && labelsRefused([...optionValues(rest, '', 'add-label'), ...optionValues(rest, '', 'set-labels')])))) return LABEL;
+  if ((group === 'label' && sub === 'edit' && labelsRefused(optionValues(rest, 'n', 'name', GT_BOOLS))) || (group === 'project' && sub === 'workflow' && labelsRefused(optionValues(rest, '', 'add-label')))) return LABEL;
   const editor = rest.some((a) => /^--editor(=(true|t|1))?$/i.test(a) || new RegExp(`^-[${GT_BOOLS}]*e[${GT_BOOLS}]*$`).test(a));
   if (!allow && group === 'issue' && sub === 'edit' && (editor || optionValues(rest, 'b', 'body', GT_BOOLS).length || optionValues(rest, 'F', 'body-file', GT_BOOLS).length)) return GT_BODY;
   const admin =
@@ -185,9 +185,9 @@ function fjJudge({ words, help, rest }: ReturnType<typeof positionals>, _command
   if (group === 'pr' && sub === 'merge') return MERGE;
   if ((group === 'release' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'asset' && later('create', 'delete')))) || (group === 'tag' && ['create', 'delete'].includes(sub)) || (group === 'actions' && sub === 'dispatch')) return RELEASE;
   if (group === 'auth' && !['', 'list'].includes(sub)) return GT_TOKEN;
-  if (['issue', 'pr'].includes(group) && sub === 'edit' && later('labels') && labelsRefused(optionValues(rest, 'a', 'add'), allow)) return LABEL;
-  if (group === 'repo' && ['labels', 'label'].includes(sub) && later('edit') && labelsRefused(optionValues(rest, 'n', 'name'), allow)) return LABEL;
-  if (group === 'org' && sub === 'label' && later('edit') && labelsRefused(optionValues(rest, 'n', 'new-name', 'e'), allow)) return LABEL;
+  if (['issue', 'pr'].includes(group) && sub === 'edit' && later('labels') && labelsRefused(optionValues(rest, 'a', 'add'))) return LABEL;
+  if (group === 'repo' && ['labels', 'label'].includes(sub) && later('edit') && labelsRefused(optionValues(rest, 'n', 'name'))) return LABEL;
+  if (group === 'org' && sub === 'label' && later('edit') && labelsRefused(optionValues(rest, 'n', 'new-name', 'e'))) return LABEL;
   if (!allow && group === 'issue' && sub === 'edit' && later('body')) return GT_BODY;
   const admin =
     (group === 'repo' && ['delete', 'edit', 'units', 'unit'].includes(sub)) ||
@@ -220,8 +220,8 @@ function teaJudge({ words, help, rest }: ReturnType<typeof positionals>, command
   if (group === 'pulls' && sub === 'merge') return MERGE;
   if ((group === 'releases' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'assets' && ['create', 'delete'].includes(third)))) || (group === 'actions' && sub === 'workflows' && third === 'dispatch')) return RELEASE;
   if ((group === 'logins' && ['create', 'edit', 'delete', 'default', 'oauth-refresh', 'helper'].includes(sub)) || group === 'logout') return GT_TOKEN;
-  if (['issues', 'pulls'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'L', 'labels'), allow)) || (sub === 'edit' && labelsRefused(optionValues(rest, 'L', 'add-labels'), allow)))) return LABEL;
-  if (group === 'labels' && sub === 'edit' && labelsRefused(optionValues(rest, '', 'name'), allow)) return LABEL;
+  if (['issues', 'pulls'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'L', 'labels'))) || (sub === 'edit' && labelsRefused(optionValues(rest, 'L', 'add-labels'))))) return LABEL;
+  if (group === 'labels' && sub === 'edit' && labelsRefused(optionValues(rest, '', 'name'))) return LABEL;
   // An edit without options opens an editor for the description.
   if (!allow && group === 'issues' && sub === 'edit' && (!rest.some((a) => a.startsWith('-')) || optionValues(rest, 'd', 'description').length || optionValues(rest, '', 'description-file').length)) return GT_BODY;
   const admin =
