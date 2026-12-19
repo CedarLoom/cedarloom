@@ -19,7 +19,7 @@ import { BRANCH, keep, RATE_LIMIT } from './policy.mjs';
 import { authorLogin, writers } from './precheck.mjs';
 import { agentPost } from './thread.mjs';
 import { type LabelRole } from '../core/config.mts';
-import { alertBrief, alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
+import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
@@ -31,13 +31,13 @@ import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } fro
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, type BotThread, type Event } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { ALERTS, branchKey, homeOf, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
+import { ALERTS, branchKey, homeOf, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, settle, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, headChecks, holdsRed, markRed, newestRuns, own, pollWorkflows, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, flowEnded, pollIssues, pollShape, runOrBuild } from './issues.mts';
+import { factsOf, flowEnded, pollIssues, pollShape } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
@@ -418,7 +418,7 @@ export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefNa
 }
 // The open Dependabot, code scanning and secret scanning alerts of repo: a fix per group of fixable ones, within the cap, while
 // alerts.fix is on, and an owner issue for each other one. A fix is a flow run of the template flow.select picks at ALERT_RISK, on the
-// group's task (alertTask), where the session provider takes one (runOrBuild), else a build worker (alertBrief). An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes
+// group's task (alertTask). An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes
 // the issue of its failed fix job (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
 function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], cfg: Config, poll: Poll, paused: boolean) {
   const { fix } = cfg.alerts, build = cfg.models.build;
@@ -468,28 +468,16 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
           if (e instanceof FlowValidationError) return hold(`fix held: ${e.message}`);
           throw e;
         }
-        const level = cfg.models.levels?.build[ALERT_RISK] ?? build;
-        const way = runOrBuild(cfg, ALERT_RISK, level, level, sessionOf(cfg.watch, repo, cfg.session), picked.template);
-        if ('held' in way) return hold(`fix held: ${way.held}`);
-        if (!way.plain) {
-          const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, alerts, ...(issue === undefined ? {} : { retries: issue }), body: alertTask(group), risk: ALERT_RISK, labels: [], taskKeys: issue === undefined ? [] : [key(repo, issue)], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, { ended: flowEnded });
-          // A run whose start was not recorded ended at once and holds no alert: the next alert read starts their fix again.
-          const run = reduceRun(runId, readJournal(runId).events);
-          if (run.status === 'ended') return hold(`fix not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
-          const now = readJson<Handled>(ALERTS, {});
-          for (const a of group) now[a.key] = { job: runId };
-          writeJson(ALERTS, now);
-          // The run holds its build's slot from its start (holdRunSlots), as a fix worker does: later starts of this poll count it.
-          poll.running.add(branchKey(repo, branch));
-          return note(poll, at, `fix flow run ${runId} of ${picked.template} started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
-        }
-        const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, room, poll);
-        // Read again: other repositories' starts wrote alerts.json since this repository's read.
+        const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, alerts, ...(issue === undefined ? {} : { retries: issue }), body: alertTask(group), risk: ALERT_RISK, labels: [], taskKeys: issue === undefined ? [] : [key(repo, issue)], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, { ended: flowEnded });
+        // A run whose start was not recorded ended at once and holds no alert: the next alert read starts their fix again.
+        const run = reduceRun(runId, readJournal(runId).events);
+        if (run.status === 'ended') return hold(`fix not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
         const now = readJson<Handled>(ALERTS, {});
-        for (const a of group) now[a.key] = { job: job.job };
+        for (const a of group) now[a.key] = { job: runId };
         writeJson(ALERTS, now);
-        poll.running.add(live(job));
-        note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}${way.plain}`);
+        // The run holds its build's slot from its start (holdRunSlots), as a worker does: later starts of this poll count it.
+        poll.running.add(branchKey(repo, branch));
+        return note(poll, at, `fix flow run ${runId} of ${picked.template} started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
       } catch (e) { hold(`fix not started: ${message(e)}`, null); }
     });
   }

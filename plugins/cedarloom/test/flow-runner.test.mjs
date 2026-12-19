@@ -1365,11 +1365,10 @@ test('flow run outside tracker: a queued issue of an outside tracker starts a fl
 // A build step on the build role, whose candidates the run's class, its issue's size and a retry pick.
 template('sized', 'build', [{ id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', prompt: 'Build it.', transitions: { ok: 'built', fail: 'failed' } }, end('built', 'escalated'), end('failed', 'failed')]);
 
-test('flow run build start: a build step of a small issue starts on the model a build worker of the issue gets, critical work and a retry on the class\'s candidates; a repository whose session provider has no worktree capability gets a build worker; a run whose worker failed outside its work without a pull request is retried once', async () => {
+test('flow run build start: a build step of a small issue starts on the model a build worker of the issue gets, critical work and a retry on the class\'s candidates; a run whose worker failed outside its work without a pull request is retried once', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const small = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Size:** S\n';
   const models = { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'default suite, 2026-12-01' }] };
-  const queueFile = join(watcher, 'queue.json');
   try {
     writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models }));
     gh({});
@@ -1401,23 +1400,8 @@ test('flow run build start: a build step of a small issue starts on the model a 
     assert.match(calls, /^issue comment 1 -R o\/r --body-file -$/m);
     assert.doesNotMatch(calls, /labels\[\]=cl:needs-human/);
     drop(failed.runId);
-    // A provider without the worktree capability takes no flow run: the issue gets a build worker.
-    const flat = installSessionProvider(`const args = process.argv.slice(2);
-console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: false }
-  : args[0] === 'start' ? { job: 'flat-1' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
-`, { id: 'flat-session' });
-    const { dir, answers, done } = queuedTracker();
-    try {
-      writeFileSync(config, JSON.stringify({ ...JSON.parse(before), session: flat, models, trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'sized' }] } }));
-      writeFileSync(queueFile, JSON.stringify(['o/tracker#5']));
-      gh({ answers });
-      cycle(memory());
-      assert.deepEqual(jobs().filter((j) => j.ready).map((j) => [j.job, j.repo, j.tracker, j.issue, j.flow]), [['flat-1', 'o/r', 'o/tracker', 5, undefined]]);
-    } finally { done(); }
   } finally {
     writeFileSync(config, before);
-    rmSync(queueFile, { force: true });
-    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => !j.ready)));
   }
 });
 
@@ -1479,4 +1463,113 @@ test('alert flow run stale: a run without an issue, as an alert fix\'s, goes on 
   const state = await advanceFlowRun(runId);
   assert.deepEqual(state.steps[0] && [state.steps[0].step, state.steps[0].status, state.steps[0].transition], ['stale', 'ok', 'ok']);
   stopFlowRun(runId);
+});
+
+// A build on the build role's candidates, its review, the checks gate that opens its pull request, then the owner's gate, without the
+// security review a shipping end needs at critical.
+template('handed', 'build', [
+  { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', prompt: 'Build it.', transitions: { ok: 'review', fail: 'failed' } },
+  { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', prompt: 'Review.', transitions: { approved: 'checks', findings: 'failed', fail: 'failed' } },
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'approve', rejected: 'failed' } },
+  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'failed' } },
+  end('done', 'escalated'), end('failed', 'failed'),
+]);
+
+test('flow run without worktrees: a session provider without the worktree capability hands each step the run\'s head on a branch of its own, whose pushed work the run takes, and a build on Colab-only candidates runs in the run\'s worktree; each run builds, reviews and opens its pull request, its owner gate in its journal', async () => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A provider that takes no --worktree: its start clones the branch it is given from the origin the file hand-origin names.
+  const flat = installSessionProvider(`import { appendFileSync, copyFileSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+const args = process.argv.slice(2), file = (name) => ${JSON.stringify(root)} + '/' + name, at = (name) => args[args.indexOf(name) + 1];
+if (args[0] === 'start') {
+  appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+  const job = 'hand-' + readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').filter(Boolean).length, dir = file(job + '-tree');
+  execFileSync(${JSON.stringify(gitProgram())}, ['clone', '-q', '--branch', at('--branch'), readFileSync(file('hand-origin'), 'utf8'), dir]);
+  copyFileSync(at('--brief-file'), file('brief-' + job));
+  console.log(JSON.stringify({ job, worktree: dir }));
+} else {
+  let s = { status: 'running', result: null };
+  try { s = JSON.parse(readFileSync(file('status-' + args[1] + '.json'), 'utf8')); } catch {}
+  console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: false }
+    : args[0] === 'status' ? { job: args[1], ...s } : { job: args[1], removed: true, stopped: true }));
+}
+`, { id: 'flat-session' });
+  const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n';
+  const fields = { summary: 'Builds it.', before: ['It did not build.'], after: ['It builds.'], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], proof: ['N/A: no view changed; the test passes.'], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'] };
+  // Each step's worker works where work names it and pushes where it was handed a branch; gives the run's state once its owner gate opened.
+  const through = async (runId, origin, work) => {
+    const tree = flowWorktree(runId), step = (id) => jobs().find((j) => j.flow?.run === runId && j.flow.step === id);
+    const build = step('build'), dir = work(build);
+    writeFileSync(join(dir, 'b.js'), 'x\n');
+    git(dir, 'add', 'b.js');
+    git(dir, 'commit', '-q', '-m', 'feat: build it');
+    mkdirSync(join(dir, '.cedarloom'), { recursive: true });
+    writeFileSync(join(dir, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build it as asked', fields }));
+    if (build.flow.handOff) git(dir, 'push', '-q', 'origin', `HEAD:refs/heads/${build.flow.handOff.branch}`);
+    const built = git(dir, 'rev-parse', 'HEAD');
+    status(build.job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    await advanceFlowRun(runId);
+    assert.equal(git(tree, 'rev-parse', 'HEAD'), built);
+    poll();
+    const review = step('review'), looked = work(review);
+    const at = { headSha: built, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine) };
+    // A provider's start in the run's worktree keeps the verdicts file out of its changes, as plain.mts EXCLUDED does.
+    if (looked === tree) appendFileSync(git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude'), `/${VERDICTS}\n`);
+    mkdirSync(join(looked, '.cedarloom'), { recursive: true });
+    writeFileSync(join(looked, VERDICTS), ['a', 'b'].map((reviewer) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 } })).join('\n') + '\n');
+    status(review.job, { status: 'done', result: { summary: 'reviewed', reason: null } });
+    poll();
+    let state = stateOf(runId);
+    for (let i = 0; i < 4 && !Object.keys(state.gates).length; i++) state = await advanceFlowRun(runId, { ended: flowEnded });
+    assert.deepEqual([state.verdicts.map((v) => [v.step, v.reviewer, v.verdict]), state.pr, Object.values(state.gates).map((g) => [g.kind, g.status])], [[['review', 'a', 'pass'], ['review', 'b', 'pass']], 7, [['owner', 'open']]]);
+    assert.equal(git(origin, 'rev-parse', `refs/heads/${state.branch}`), built);
+    return state;
+  };
+  try {
+    // A provider without the worktree capability: each step starts on the run's hand-off branch, which holds the run's head, and the
+    // branch goes once the step's end took its work.
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), session: flat }));
+    const s = start('handed', { body }), origin = join(root, `origin-${n}`);
+    writeFileSync(join(root, 'hand-origin'), origin);
+    gh({ origin, branch: s.branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
+    const runId = startFlowRun(s);
+    await advanceFlowRun(runId);
+    poll();
+    const handOff = `cedarloom/hand-off/${runId}`;
+    const handed = (job) => {
+      assert.deepEqual([job.flow.handOff, starts().at(-1).includes(`--branch ${handOff} `), starts().at(-1).includes('--worktree')], [{ branch: handOff, head: git(flowWorktree(runId), 'rev-parse', 'HEAD') }, true, false]);
+      return job.worktree;
+    };
+    assert.match(readFileSync(join(root, `brief-${jobs().find((j) => j.flow?.run === runId).job}`), 'utf8'), new RegExp(`git push origin HEAD:refs/heads/${handOff}\``));
+    await through(runId, origin, handed);
+    assert.equal(execFileSync(gitProgram(), ['-C', origin, 'branch', '--list', 'cedarloom/hand-off/*'], { encoding: 'utf8' }), '');
+    drop(runId);
+  } finally { writeFileSync(config, before); }
+  // Build candidates all of Colab's: the build step takes the model server, which answers, in the run's worktree.
+  const colab = join(root, 'state', 'cedarloom', 'model', 'colab');
+  const server = (await import('node:child_process')).spawn(process.execPath, ['-e', "require('node:http').createServer((q, r) => r.end('ok')).listen(18000, '127.0.0.1', () => console.log('up'))"], { stdio: ['ignore', 'pipe', 'inherit'] });
+  try {
+    await new Promise((resolve, reject) => { server.stdout.once('data', resolve); server.once('exit', reject); });
+    const { startTime } = await import('../core/lock.mts');
+    mkdirSync(colab, { recursive: true });
+    writeFileSync(join(colab, 'server.json'), JSON.stringify({ session: 'cedarloom-colab-model', gpu: 'L4', model: 'Qwen/Qwen3.8-27B-FP8', tunnel: { pid: server.pid, started: startTime(server.pid) } }));
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models: { build: { routine: [{ agent: 'opencode', model: 'colab/Qwen/Qwen3.8-27B-FP8' }] } } }));
+    const s = start('handed', { body }), origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
+    const runId = startFlowRun(s);
+    await advanceFlowRun(runId);
+    poll();
+    const build = jobs().find((j) => j.flow?.run === runId);
+    assert.deepEqual([build.colabSession, build.model, starts().at(-1).includes(`--worktree ${flowWorktree(runId)} `)], ['cedarloom-colab-model', 'colab/Qwen/Qwen3.8-27B-FP8', true]);
+    // The server goes before the next poll, which would stop it once idle.
+    rmSync(join(colab, 'server.json'));
+    await through(runId, origin, () => flowWorktree(runId));
+    drop(runId);
+  } finally {
+    server.kill();
+    rmSync(colab, { recursive: true, force: true });
+    writeFileSync(config, before);
+  }
 });
