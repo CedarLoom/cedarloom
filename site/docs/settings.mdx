@@ -141,7 +141,7 @@ The memory the capacity check keeps free beside the workers.
 
 **Type** object · **Default** per field
 
-The share of every core's time spent busy, over the last minute at most, above which starts hold and running follow-ups pause.
+The share of every core's time spent busy, over the last minute or more, above which starts hold and running follow-ups pause.
 
 ```json
 {
@@ -220,7 +220,7 @@ When the containers of a worker that waits stop.
     <dt id="host-containers-idleMinutes"><code>containers.idleMinutes</code></dt>
     <dd>
       <p><strong>Type</strong> integer · <strong>Allowed</strong> 1 to 10080 · <strong>Default</strong> <code>60</code></p>
-      <p>The minutes a job's worker has not run, as while it waits for an answer or its usage limit, after which the watcher stops the running containers in its worktree. Its continue starts them again.</p>
+      <p>The minutes a job waits, for an answer or its usage limit, or is set aside, after which the watcher stops the running containers in its worktree. The worker's dev container tools start one again when it works on.</p>
     </dd>
   </div>
 </dl>

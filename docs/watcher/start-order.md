@@ -25,8 +25,8 @@ The capacity gate checks whole-machine memory and CPU use, not only its own work
 | Reading | Holds every start (default) | Pauses running follow-ups (default) | `host.json` key |
 |---|---|---|---|
 | macOS VM compressor (`Pages occupied by compressor`) | at or above `25%` of total memory | at or above `35%` of total memory | `memory.compressorPct`, `memory.hardCompressorPct` |
-| Free memory (`Pages free` on macOS; on Linux and Windows the memory available to the watcher, within a cgroup's limit) | at or below `64 MiB` | at or below `16 MiB` | `memory.minFreeMiB`, `memory.hardMinFreeMiB` |
-| CPU use: the busy share of every core since the watcher's previous reading (up to a minute; else over half a second) | above `85%` | above `98%` | `cpu.holdPct`, `cpu.hardPct` |
+| Free memory (`Pages free` on macOS, `freemem` on Linux and Windows) | at or below `64 MiB` | at or below `16 MiB` | `memory.minFreeMiB`, `memory.hardMinFreeMiB` |
+| CPU use: the busy share of every core since the watcher's newest reading at least a minute old (at most 10 minutes; else over half a second measured then) | above `85%` | above `98%` | `cpu.holdPct`, `cpu.hardPct` |
 | 1-minute load average, only where CPU use cannot be read | at or above `1x` cores | at or above `2x` cores | `load.holdPerCore`, `load.hardPerCore` |
 | macOS VM memory pressure | `critical` (level 4; `warn` holds none) | `critical` (level 4) | none |
 | Swap growth and disk | swap growth past 4 GiB/min (or 8 GiB burst + 4 GiB/h drift); free disk at or below 20 GiB | none | none |

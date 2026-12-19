@@ -1,8 +1,8 @@
-// How many workers this machine takes now (the watcher's worker cap, docs/watcher/start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, compressor, swap, CPU use (the load average where CPU use cannot be read) and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. Past a hard machine-wide threshold, followUpThrottle() pauses running follow-ups until the readings recover. At a job's end, and once its worker has not run for containers.idleMinutes (idleJobs), it stops the containers the job started (endContainers), so they take no memory from the next workers.
+// How many workers this machine takes now (the watcher's worker cap, docs/watcher/start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, compressor, swap, CPU use (the load average where CPU use cannot be read) and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. Past a hard machine-wide threshold, followUpThrottle() pauses running follow-ups until the readings recover. At a job's end, and once it has waited containers.idleMinutes (idleJobs), it stops the containers the job started (endContainers), so they take no memory from the next workers.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
-import { availableParallelism, cpus, homedir, loadavg, totalmem } from 'node:os';
+import { availableParallelism, cpus, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { jobContainers, stopContainers } from '../providers/session/plain.mts';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from './account-usage.mts';
@@ -31,8 +31,8 @@ export const PRESSURE: Record<number, string> = { 1: 'normal', 2: 'warn', 4: 'cr
 const AGENTS = ['claude', 'codex', 'agy', 'opencode'];
 
 // cores: every core, for the "auto" ceiling and the load.
-// cpu: the share of every core's time spent busy over the last CPU_WINDOW_MS at most, 0 to 1; null when unreadable, so the load average decides.
-// free: free memory pages alone (macOS vm_stat Pages free; Linux and Windows the memory available to this process, within a cgroup's limit); available adds macOS inactive and purgeable pages.
+// cpu: the share of every core's time spent busy over the window readCpu takes, 0 to 1; null when unreadable, so the load average decides.
+// free: free memory pages alone (macOS vm_stat Pages free, Linux and Windows freemem); available adds macOS inactive and purgeable pages.
 // compressor: RAM occupied by the macOS VM compressor (Pages occupied by compressor); null on Linux.
 // swapped: bytes swapped out less bytes swapped in since the machine started, which rises as swap fills; the swap-out counter alone also counts the pages a busy machine cycles through swap.
 export type Machine = { available: number; free: number; compressor: number | null; total: number; pressure: number | null; swapped: number; cpu: number | null; load: number; cores: number; diskFree: number };
@@ -262,11 +262,13 @@ const run = (path: string, args: string[]) =>
 const SYSTEM = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
 export const system = (name: string, args: string[]) => { const path = program(name, SYSTEM); if (!path) throw new Error(`no ${name}`); return run(path, args); };
 
-// The CPU use window: a reading reuses this process's previous one up to CPU_WINDOW_MS old, else measures CPU_SAMPLE_MS now.
-export const CPU_WINDOW_MS = 60_000;
+// The CPU use window: from this process's newest counter reading at least CPU_MIN_MS old, else its oldest up to CPU_WINDOW_MS old, so a
+// watcher's readings minutes apart each span a minute or more and a short burst decides no pause; without one, CPU_SAMPLE_MS measured now.
+const CPU_MIN_MS = 60_000;
+const CPU_WINDOW_MS = 10 * 60_000;
 const CPU_SAMPLE_MS = 500;
 type CpuTimes = { at: number; idle: number; total: number };
-let lastCpu: CpuTimes | null = null;
+let cpuSeen: CpuTimes[] = [];
 // os.cpus() reads every OS's per-core counters (Linux /proc/stat, where I/O wait counts in no field, macOS host_processor_info, Windows NtQuerySystemInformation).
 const cpuTimes = (): CpuTimes => cpus().reduce((sum, { times: t }) => ({ at: sum.at, idle: sum.idle + t.idle, total: sum.total + t.user + t.nice + t.sys + t.idle + t.irq }), { at: Date.now(), idle: 0, total: 0 });
 // The busy share of every core between two counter readings; null when no time passed or the counters went back.
@@ -276,23 +278,25 @@ export function cpuBusy(from: CpuTimes, to: CpuTimes): number | null {
 }
 const readCpu = (): number | null => {
   try {
-    let from = lastCpu;
-    if (!from || Date.now() - from.at > CPU_WINDOW_MS || Date.now() - from.at < CPU_SAMPLE_MS) {
-      from = cpuTimes();
+    let to = cpuTimes();
+    const seen = cpuSeen.filter((c) => to.at - c.at <= CPU_WINDOW_MS);
+    let from = seen.toReversed().find((c) => to.at - c.at >= CPU_MIN_MS) ?? seen[0];
+    if (!from || to.at - from.at < CPU_SAMPLE_MS) {
+      from = to;
       // The readers run synchronously, so the sample blocks this thread for its window.
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, CPU_SAMPLE_MS);
+      to = cpuTimes();
     }
-    lastCpu = cpuTimes();
-    return cpuBusy(from, lastCpu);
+    const base = from;
+    cpuSeen = [...seen.filter((c) => c.at >= base.at), to];
+    return cpuBusy(from, to);
   } catch { return null; }
 };
 
 // The raw readings of this machine: one ps call, on macOS one vm_stat and one sysctl call, and the usage readers of the given agents.
-// total and free on Linux and Windows: within a cgroup's memory limit, which os.totalmem() and os.freemem() leave out.
 export type Readings = { platform: string; ps: () => string; vmStat: () => string; sysctl: () => string; procVmstat: () => string; usage: (agents: Agent[]) => AgentUsage[]; total: number; free: number; cpu: number | null; load: number; parallelism: number; diskFree: number };
 export const readings = (accounts?: AccountsConfig): Readings => {
   const disk = statfsSync(homedir());
-  const limit = process.constrainedMemory();
   return {
     platform: process.platform,
     ps: () => system('ps', ['-A', '-o', 'pid=,ppid=,rss=,comm=']),
@@ -300,8 +304,8 @@ export const readings = (accounts?: AccountsConfig): Readings => {
     sysctl: () => system('sysctl', ['-n', 'kern.memorystatus_vm_pressure_level']),
     procVmstat: () => readFileSync('/proc/vmstat', 'utf8'),
     usage: (agents) => readAccounts(agents, accounts),
-    total: limit > 0 && limit < totalmem() ? limit : totalmem(),
-    free: process.availableMemory(),
+    total: totalmem(),
+    free: freemem(),
     cpu: readCpu(),
     load: loadavg()[0] ?? NaN,
     parallelism: availableParallelism(),
@@ -324,7 +328,9 @@ export function machineOf(r: Readings): Machine {
     return { ...base, available: free, free, compressor: null, pressure: null, swapped: (count(vm, /^pswpout (\d+)$/m, '/proc/vmstat pswpout') - count(vm, /^pswpin (\d+)$/m, '/proc/vmstat pswpin')) * 4096, cpu, cores };
   }
   // shortcut: Windows reads no swap, so swap growth holds no start there; read the page file's use once workers run on Windows hosts.
+  // Windows reports no load average, so without CPU use nothing would hold a start: the machine counts as unreadable.
   if (r.platform === 'win32') {
+    if (cpu === null) throw new Error('cpu use unreadable');
     const free = sane(r.free, 'free memory');
     return { ...base, available: free, free, compressor: null, pressure: null, swapped: 0, cpu, cores };
   }
@@ -488,16 +494,17 @@ export function reserved(folder: string, at: number, job: string): void {
 }
 
 // At a job's end, stops the running containers its worktree's tools started (jobContainers): only those whose folder label is in the
-// worktree CedarLoom made for the job, on the user config's containerEngine, else on Podman and Docker where on PATH. A finished
-// worker's app containers would hold memory no worker uses until the job's cleanup removes them. Returns those it stopped and a line
-// for each it did not.
+// worktree CedarLoom made for the job, on the user config's containerEngine, else on Podman and Docker where on PATH, where an engine
+// that does not answer (such as Docker Desktop not running) is no failure. A finished worker's app containers would hold memory no
+// worker uses until the job's cleanup removes them. Returns those it stopped and a line for each it did not.
 export function endContainers(worktree: string, containerEngine: string | null): { stopped: string[]; kept: string[] } {
-  return stopContainers(jobContainers([worktree], containerEngine === null ? undefined : [containerEngine]));
+  if (containerEngine !== null) return stopContainers(jobContainers([worktree], [containerEngine]));
+  return stopContainers({ ...jobContainers([worktree]), kept: [] });
 }
 
-// The jobs whose worker has not run for idleMinutes, each once until its worker runs again: their running containers stop
-// (endContainers) and its continue starts them again. idle: each job's first poll without its worker, Infinity once returned; a job
-// that runs or is gone leaves it.
+// The jobs that have waited idleMinutes (for an answer, their usage limit or set aside), each once until it works again: their running
+// containers stop (endContainers), and the worker's dev container tools start them again when it works on. idle: each job's first
+// poll waiting, Infinity once returned; a job that works or is gone leaves it.
 export function idleJobs(jobs: { job: string; runs: boolean }[], idle: Map<string, number>, now: number, idleMinutes: number): string[] {
   const due: string[] = [];
   for (const { job, runs } of jobs) {

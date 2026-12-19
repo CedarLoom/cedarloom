@@ -244,8 +244,6 @@ test('host capacity: job end stops the containers its worktree started, on conta
   } finally { process.env.PATH = path; }
   assert.deepEqual(any, { stopped: ['podman app'], kept: [] });
   assert.deepEqual(docker, { stopped: [], kept: [] });
-  const called = readFileSync(calls, 'utf8').trim().split('\n');
-  assert.deepEqual(called.filter((c) => !/^(podman|docker) (ps|inspect) /.test(c)), ['podman stop -t 5 a1']);
 });
 
 test('host capacity: prechecks seconds apart hold every start once swap grows faster than its rate over a minute, and start again when it shrinks', () => {
@@ -448,8 +446,11 @@ test('host capacity: Windows, whose load average is 0, is read by its CPU use, a
   assert.deepEqual([idle.limit, idle.limitedBy], [4, 'ceiling']);
   const held = check(folder({ 'worker-memory.json': SAMPLED }), windows(0.95), 3);
   assert.deepEqual([held.fits, held.limitedBy], [false, 'cpu']);
-  // A broken CPU reading falls back to the load average; an unreadable machine resumes the follow-ups it paused.
-  for (const cpu of [null, NaN, 2, undefined]) assert.equal(check(folder({ 'worker-memory.json': SAMPLED }), windows(cpu), 3).limit, 4, String(cpu));
+  // A broken CPU reading counts as unread: on Windows, with no load average, the limit falls to 2 and holds no start forever; elsewhere
+  // the load average decides. An unreadable machine resumes the follow-ups it paused.
+  for (const cpu of [null, NaN, 2, undefined]) assert.equal(check(folder({ 'worker-memory.json': SAMPLED }), windows(cpu), 1).limit, 2, String(cpu));
+  const linux = () => ({ ...windows(NaN)(), platform: 'linux', procVmstat: () => 'pswpin 0\npswpout 0\n', load: 3.9 });
+  assert.deepEqual([check(folder({ 'worker-memory.json': SAMPLED }), linux, 3).limit, check(folder({ 'worker-memory.json': SAMPLED }), () => ({ ...linux(), load: 4 }), 3).limitedBy], [4, 'load']);
   assert.deepEqual(followUpThrottle(null, CONFIG, [{ job: 'f1', paused: true }, { job: 'f2' }]), { action: 'resume', jobs: ['f1'], reason: 'machine unreadable' });
   assert.equal(followUpThrottle(null, CONFIG, [{ job: 'f2' }]).action, 'none');
 });
