@@ -20,7 +20,7 @@ export const OPERATIONS = {
   },
   issues: {
     reads: ['view', 'read', 'list', 'comments', 'labelNames', 'blocking', 'questionRead'],
-    writes: ['addLabel', 'create', 'comment', 'commentPullRequest'],
+    writes: ['addLabel', 'removeLabel', 'create', 'comment', 'commentPullRequest'],
   },
 } as const satisfies Record<Hosted, { reads: readonly string[]; writes: readonly string[] }>;
 
