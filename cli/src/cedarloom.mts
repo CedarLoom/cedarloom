@@ -232,7 +232,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
     steps.push(`skills plugin (Antigravity): ${agySkillsInstall(`v${skillsPin.version}`, skillsPin.repo)}`);
   }
   if (onPath('copilot') && !copilotSkillsInstalled(skillsPin)) {
-    steps.push(`skills plugin (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
+    steps.push(`skills plugin (Copilot CLI): copilot plugin marketplace add ${skillsPin.repo}#v${skillsPin.version} && copilot plugin install ${skillsPin.bundle}@${skillsPin.marketplace}`);
   }
 
   if (cfg.extensions?.length) {
@@ -868,7 +868,7 @@ async function update() {
   if (copilotBin) {
     const activePin = readSkillsPin(installOf(active)?.folder);
     if (copilotSkillsInstalled(activePin)) {
-      for (const args of [['plugin', 'marketplace', 'add', activePin.repo], ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`]]) {
+      for (const args of [['plugin', 'marketplace', 'add', `${activePin.repo}#v${activePin.version}`], ['plugin', 'install', `${activePin.bundle}@${activePin.marketplace}`]]) {
         const out = run(copilotBin, args, { stdio: 'inherit', ...NPM_LIMITS });
         if (out.status !== 0) throw new Error(`copilot ${args.join(' ')} failed`);
       }
