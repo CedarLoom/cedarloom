@@ -11,7 +11,7 @@ import { branchKey, COMMIT, type Config, key, labelsOf, log, type Memory, messag
 import { type RunState, readJournal, reduceRun } from '../core/journal.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { type Selected } from '../core/flow-select.mts';
-import { type FlowHooks, isFlowRun, pickTemplate, redOf, RERUN_ASKED, startFlowRun } from './flow-runner.mts';
+import { type FlowHooks, pickTemplate, RERUN_ASKED, startFlowRun } from './flow-runner.mts';
 import { nonColabCandidates } from './colab-routing.mts';
 import { admitted, queue, scopeHeld } from './starts.mts';
 import { ownerIssue } from './ends.mts';
@@ -71,7 +71,7 @@ function redText(repo: string, oid: string, state: RedState) {
     what = `The CedarLoom fix flow run on the branch \`${state.branch}\` found no cause in the code and ended without a pull request, and no other starts for this commit. ${rerun}\n\nThe cause its build worker gave:\n\n${quote(cause)}`;
   } else if (state.end) what = `The CedarLoom fix flow run on the branch \`${state.branch}\` ended without a pull request, and no other starts for this commit. While it stays red, fix it yourself.\n\n${state.end.reason}`;
   else if (state.pr !== undefined) what = `The CedarLoom fix flow run opened #${state.pr}, which ${rules}.`;
-  else what = `A CedarLoom fix flow run starts on the branch \`${state.branch}\` as soon as it has room. Its pull request ${rules}.`;
+  else what = `A CedarLoom fix flow run works on the branch \`${state.branch}\` once it has room. Its pull request ${rules}.`;
   return {
     title: `${MAIN_RED} ${oid.slice(0, 7)}`,
     body: `The newest commit of the default branch, ${repositoryOf(repo).webUrl(repo, { kind: 'commit', sha: oid })}, has a failed check: ${repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid })}\n\nWhile it is red, the CedarLoom watcher merges no other pull request into it. ${what}`,
@@ -122,9 +122,9 @@ export function holdsRed(repo: string, oid: string, pr: Pr, poll: Poll): boolean
 // pull request whose head could not be compared with oid defers the fix to the next poll and keeps the adopted one for it; when
 // no build candidate can run a worker, the owner issue is all. Else one fix flow run on cedarloom/red-<sha> from base, of the template
 // flow.select picks at class critical, on the red task (redTask), once the fix of an earlier red commit has ended and its pull request
-// is closed, queued first in the start order (startAll); a fix without room holds every start after it (admitted). flowRuns: the flow runs
-// as the poll read them. Returns the number of the pull request adopted as the fix in this poll, which alone passes the red hold, or null.
-export function fixRed(repo: string, base: string, oid: string, clone: () => string, cfg: Config, paused: boolean, prs: Pr[], owners: string[], flowRuns: RunState[], poll: Poll, hooks: FlowHooks): number | null {
+// is closed, queued first in the start order (startAll); a fix without room holds every start after it (admitted). fixes: the
+// repository's red fix runs, oldest first, each with the commit it fixes. Returns the number of the pull request adopted as the fix in this poll, which alone passes the red hold, or null.
+export function fixRed(repo: string, base: string, oid: string, clone: () => string, cfg: Config, paused: boolean, prs: Pr[], owners: string[], fixes: RedFix[], poll: Poll, hooks: FlowHooks): number | null {
   const build = cfg.models.build;
   const at = `${repo} ${base}`;
   const red = `red at ${oid.slice(0, 7)}, merges held`;
@@ -181,9 +181,9 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
     noteHeld(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`, 'merges');
     return null;
   }
-  const before = redRuns(flowRuns, repo).find((r) => redOf(r)?.oid !== oid && (r.status === 'open' || (r.pr !== null && prs.some((pr) => pr.number === r.pr))));
+  const before = fixes.find(({ run, red: fixed }) => fixed.oid !== oid && (run.status === 'open' || (run.pr !== null && prs.some((pr) => pr.number === run.pr))));
   if (before) {
-    noteHeld(poll, at, `${red}, the fix waits for the fix of ${redOf(before)?.oid.slice(0, 7)}${before.pr === null ? `, flow run ${before.runId}` : `, #${before.pr}`}`, 'merges');
+    noteHeld(poll, at, `${red}, the fix waits for the fix of ${before.red.oid.slice(0, 7)}${before.run.pr === null ? `, flow run ${before.run.runId}` : `, #${before.run.pr}`}`, 'merges');
     return null;
   }
   const branch = `cedarloom/red-${oid.slice(0, 7)}`;
@@ -217,8 +217,8 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
   });
   return null;
 }
-// The red fix flow runs of repo among runs, oldest first.
-export const redRuns = (runs: RunState[], repo: string) => runs.filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && redOf(r) !== null).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
+// A red fix's flow run and the commit it fixes with its owner issue (flow-runner.mts redOf).
+export type RedFix = { run: RunState; red: { oid: string; issue: number } };
 // The newest commit of repo's default branch, or null for a repository with no commits.
 const newestOid = (repo: string) => repositoryOf(repo).defaultBranchHead(repo);
 // The end of a red fix's flow run (fixRed), red its start's commit and owner issue (flow-runner.mts redOf): the owner issue links its

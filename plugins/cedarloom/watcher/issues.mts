@@ -499,7 +499,13 @@ export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
   if (repo === null) return;
   if (issue === null) {
-    const red = redOf(state);
+    let red: ReturnType<typeof redOf>;
+    try { red = redOf(state); } catch (e) {
+      // Settled on a later poll, as an end whose owner issue was not written is: it may be a red fix's or an alert fix's.
+      log(`${repo} flow run ${state.runId} ended, its start not read, tried again next poll: ${message(e)}`, 'warn');
+      if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+      return;
+    }
     return red ? redEnded(state, red, again) : alertRunEnded(state, again);
   }
   const home = issueHome(state);
@@ -555,7 +561,7 @@ function flowEnding(state: RunState) {
 }
 // The hooks of every flow run the watcher ends.
 export const flowHooks = { ending: flowEnding, ended: (state: RunState) => flowEnded(state) };
-// The number of a pull request of repo's branch that the run that started at startedAt opened, as prOf takes a fix worker's; null for none.
+// The number of a pull request of repo's branch that the run that started at startedAt opened, as prOf takes a job's; null for none.
 function openedOn(repo: string, branch: string, startedAt: string): number | null {
   const at = Date.parse(startedAt);
   if (!branch || Number.isNaN(at)) return null;

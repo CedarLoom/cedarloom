@@ -55,11 +55,11 @@ export function issueState(repo: string, n: number): string | null {
     throw e;
   }
 }
-// The commit of the job's branch on origin, or null when origin has no such branch: a new fix job on it could not push without force.
+// The commit of the job's branch on origin, or null when origin has no such branch: a new fix on it could not push without force.
 export const headOf = (job: Pick<Job, 'repo' | 'branch'>) => repositoryOf(job.repo).branchHead(job.repo, job.branch);
-// The owner issue of title: the issue a failed fix job retries (known) while it exists, else the one found by its exact title among
+// The owner issue of title: the issue a failed fix run retries (known) while it exists, else the one found by its exact title among
 // the watcher's own issues, else a new one, labelled needs-human. An open one gets the current text and the label again. One the owner
-// closed stays closed, but reopen (a failed fix job, or true for that issue's number) reopens it: closing it asked for the fix again.
+// closed stays closed, but reopen (a failed fix run, or true for that issue's number) reopens it: closing it asked for the fix again.
 // Returns its number.
 export function ownerIssue(repo: string, { title, body }: { title: string; body: string }, reopen: boolean | ((n: number) => boolean) = false, known?: number, step: OwnerStep = 'needs-human'): number {
   // Search drops punctuation, so the exact title is picked out here.
@@ -163,7 +163,7 @@ export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker'
   defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
   return true;
 }
-// The pull request of a fix job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
+// The pull request of a job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
 // which could name any pull request, nor an earlier attempt's on a reused branch: one opened before the job started (10 minutes allowed
 // for this machine's clock) or closed before it. True when there is one.
 export function prOf(job: Job): boolean {

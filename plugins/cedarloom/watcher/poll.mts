@@ -36,13 +36,12 @@ import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts } from './ends.mts';
-import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, redRuns, rerunAll, rerunLogs, withLogs } from './red.mts';
+import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, flowHooks, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { pollAnalyze, pollSchedules } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
-// The risk class of an alert fix's flow run: a security fix, critical, with its security review, as the review gate of a fix worker's
-// pull request holds it (prRisk).
+// The risk class of an alert fix's flow run: a security fix, critical, with its security review.
 const ALERT_RISK: Risk = 'critical';
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
@@ -214,6 +213,8 @@ const revertOf = (agent: string) => {
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
 // Whether job is a build job of pr of repo (no follow-up, regenerate or schedule), by its pull request, else its branch.
 const buildOf = (repo: string, pr: Pr) => (j: Job) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
+// Whether run is a red fix's (flow-runner.mts redOf), false where its start cannot be read.
+const redFix = (run: RunState) => { try { return redOf(run) !== null; } catch { return false; } };
 function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
@@ -230,8 +231,8 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof f
       }
     }),
     // A red fix's run takes the critical flow, yet grades no higher for it: its pull request merges past the red hold without the owner
-    // (cedarloom#1815).
-    critical: runs.some((r) => r.risk === 'critical' && redOf(r) === null),
+    // (cedarloom#1815). A run whose start cannot be read counts as critical.
+    critical: runs.some((r) => r.risk === 'critical' && !redFix(r)),
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }
@@ -262,12 +263,13 @@ function ownSince(git: ReturnType<typeof hookFreeGit>, repo: string, branch: str
   });
 }
 // The run journals, read once per poll.
-const runsRead = new WeakMap<Poll, RunState[]>();
-// The runs of the journal as this poll first read them.
-const runsOf = (poll: Poll): RunState[] => {
-  if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
-  return runsRead.get(poll) ?? [];
+const runsRead = new WeakMap<Poll, ReturnType<typeof listRuns>>();
+// The runs of the journal as this poll first read them, and those it could not read.
+const listedOf = (poll: Poll): ReturnType<typeof listRuns> => {
+  if (!runsRead.has(poll)) runsRead.set(poll, listRuns());
+  return runsRead.get(poll) ?? { runs: [], unreadable: [] };
 };
+const runsOf = (poll: Poll): RunState[] => listedOf(poll).runs;
 // The flow runs of repo whose pull request is pr, as this poll read the journals, and an open one on its branch that recorded no pull
 // request yet (one it opened before the record), never for a fork's pull request; oldest first. critical: one ran at class critical.
 const flowRunsOf = (poll: Poll, repo: string, pr: { number: number; headRefName: string; isCrossRepository?: boolean }): RunState[] & { critical: boolean } => {
@@ -433,8 +435,8 @@ export function mergeBase(clone: string, pr: Pick<Pr, 'baseRefName' | 'headRefNa
 }
 // The open Dependabot, code scanning and secret scanning alerts of repo: a fix per group of fixable ones, within the cap, while
 // alerts.fix is on, and an owner issue for each other one. A fix is a flow run of the template flow.select picks at ALERT_RISK, on the
-// group's task (alertTask). An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes
-// the issue of its failed fix job (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
+// group's task (alertTask). An alert key in alerts.json or in an open fix run is handled and gets nothing again, until the owner closes
+// the issue of its failed fix run (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
 function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], cfg: Config, poll: Poll, paused: boolean) {
   const { fix } = cfg.alerts, build = cfg.models.build;
   const read: Partial<Record<AlertKind, SecurityAlert[]>> = {};
@@ -471,14 +473,19 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     return false;
   };
   const again = retry(alerts, handled, closed);
-  if (again.length) { save(); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix job' : 'an owner issue, as alerts.fix is off'}`); }
+  if (again.length) { save(); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix' : 'an owner issue, as alerts.fix is off'}`); }
   // An open alert fix's flow run holds its alerts, also where its start was not recorded in alerts.json; one whose start cannot be read
-  // may hold any, so no fix starts this read.
-  let unread: string | undefined;
+  // may hold any, and so may a flow run journal that cannot be read, so then no fix starts this read.
+  const unreadJournal = listedOf(poll).unreadable.find((u) => isFlowRun(u.runId));
+  let unread = unreadJournal ? `flow run ${unreadJournal.runId}'s journal not read: ${unreadJournal.error}` : undefined;
   const inRuns = new Set(openFlowRuns(runsOf(poll)).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).flatMap((r) => {
     try { return alertsOf(r).alerts; } catch (e) { unread ??= `flow run ${r.runId}'s start not read: ${message(e)}`; return []; }
   }));
-  const { fixes, covered, reports } = todo(alerts, (k) => (Object.hasOwn(handled, k) && handled[k]?.retry === undefined) || inRuns.has(k), open, fix);
+  // An alert's entry holds it while it names an owner issue, or a holder still there: a flow run of the journal, or a job of jobs.json
+  // that runs or has a pull request. One whose holder is gone without either (a worker that ended without a pull request, say) holds none.
+  const holders = new Set([...runsOf(poll).map((r) => r.runId), ...poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).map((j) => j.job)]);
+  const holds = (e: Handled[string] | undefined) => e !== undefined && e.retry === undefined && (e.issue !== undefined || e.job === undefined || holders.has(e.job));
+  const { fixes, covered, reports } = todo(alerts, (k) => holds(handled[k]) || inRuns.has(k), open, fix);
   for (const { group, pr } of covered) note(poll, `${repo} ${group[0]?.kind} alert #${group[0]?.number}`, `fix skipped: Dependabot's open pull request #${pr} bumps ${group[0]?.fix?.package}`);
   const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; save(); };
   for (const group of fixes) {
@@ -727,11 +734,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const appUnread = (pr: Pr) => cfg.providers.repository === 'github' && poll.appBot === undefined && authorLogin(pr.author?.login).endsWith('[bot]');
   const mergers = [poll.self ?? '', ...(repoBot ? [repoBot] : []), ...cfg.trustedAuthors, ...owners];
   const paused = isPaused(cfg, repo);
-  // A red default branch holds every merge but its fixes' (decide), and gets one fix worker per red commit (fixRed), first in the start
-  // order. A fix job of the commit in jobs.json, or its entry in red, keeps it to one, also across a restart.
+  // A red default branch holds every merge but its fixes' (decide), and gets one fix flow run per red commit (fixRed), first in the start
+  // order. A red fix's run of the commit, or its entry in red, keeps it to one, also across a restart.
   const red = defaultHead && isRed(defaultHead) ? defaultHead.oid : null;
   if (configRead) markRed(poll.red, repo, defaultHead);
-  // A failed push-only run on the newest commit holds no merge and gets no fix worker: it is one owner step (cedarloom todo), said
+  // A failed push-only run on the newest commit holds no merge and starts no fix: it is one owner step (cedarloom todo), said
   // until a read of the newest commit finds none; a read that failed (pushOnly null) changes nothing.
   const pushAt = `${repo} ${base} push-only`;
   const checksPage = defaultHead && repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: defaultHead.oid });
@@ -751,15 +758,22 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (configRead && red === null && defaultHead && notes.get(`${repo} ${base}`.toLowerCase())?.hold === 'merges') note(poll, `${repo} ${base}`, `not red at ${defaultHead.oid.slice(0, 7)}, merges go on`);
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
   let adoptedRed: number | null = null;
-  // No second fix starts for a commit a red fix's run took, also after a restart.
-  const redFixRuns = redRuns(runsOf(poll), repo);
-  if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !redFixRuns.some((r) => redOf(r)?.oid === red)) {
-    try { adoptedRed = fixRed(repo, base, red, clone, cfg, paused, prs, owners, runsOf(poll), poll, flowHooks); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
+  // The repository's red fix runs, oldest first, each with the commit it fixes. No second fix starts for a commit a red fix's run took,
+  // also after a restart: a flow run of repo without an issue whose start cannot be read may be a red fix's, as may a flow run journal
+  // that cannot be read, so then none starts this poll.
+  const unreadJournal = listedOf(poll).unreadable.find((u) => isFlowRun(u.runId));
+  let redUnread = unreadJournal ? `flow run ${unreadJournal.runId}'s journal not read: ${unreadJournal.error}` : undefined;
+  const redFixRuns: RedFix[] = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.issue === null && r.repo?.toLowerCase() === repo.toLowerCase()).flatMap((run) => {
+    try { const fixed = redOf(run); return fixed ? [{ run, red: fixed }] : []; } catch (e) { redUnread ??= `flow run ${run.runId}'s start not read: ${message(e)}`; return []; }
+  }).sort((a, b) => (a.run.startedAt ?? '').localeCompare(b.run.startedAt ?? ''));
+  if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !redFixRuns.some((f) => f.red.oid === red)) {
+    if (redUnread !== undefined) noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${redUnread}`, 'merges', 'error');
+    else try { adoptedRed = fixRed(repo, base, red, clone, cfg, paused, prs, owners, redFixRuns, poll, flowHooks); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
   }
   // The repository's red fix runs, whose branches merge past a red default branch (decide) only while it is red, and the heads of the
   // watcher's own on a branch, which alone pass the owner's hold: those a run judged (mergeHead), and head where it descends from one of
   // them and changes no sensitive path since (the watcher's merge of the base, say), as its sensitive files are then that head's.
-  const redOpen = red === null ? [] : redFixRuns;
+  const redOpen = red === null ? [] : redFixRuns.map((f) => f.run);
   const redFixes = redOpen.flatMap((r) => (r.branch === null ? [] : [r.branch]));
   const redHeads = (branch: string, head: string) => {
     const left = redOpen.filter((r) => r.branch === branch).flatMap((r) => mergeHead(r) ?? []);
@@ -1161,7 +1175,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               // The watcher's own red fix past sensitive paths says so once, after the merge.
               if (hold.passed !== null) {
                 line += `; the fix of red ${base} merged past ${hold.passed}`;
-                try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix job, ${reviewAfterOf('critical', cfg) ? 'reviewed as critical work and ' : ''}green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
+                try { comment(repo, pr.number, `This fix of red \`${base}\` merged past ${hold.passed}: the watcher's own fix flow run's, ${reviewAfterOf('critical', cfg) ? 'reviewed as critical work and ' : ''}green at ${pr.headRefOid} with every check that fails on \`${base}\`. Review it yourself.`); } catch (e) { note(poll, `${at} red fix comment`, `not posted: ${message(e)}`, 'warn'); }
               }
             }
           }

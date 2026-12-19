@@ -120,7 +120,7 @@ function tasks(file: string, since: string | null, hash: boolean, reads: Reads):
       day: t.end.slice(0, 10), before: since !== null && t.end < since, outcome: t.outcome, repo: repo || null, score: score(t, kinds, scores)!, hours: hoursToMerge(t),
       lead: labelled === null ? null : (Date.parse(t.end) - Date.parse(labelled)) / 3_600_000, rounds: rounds(t), shares: shares(t, now),
       model: most(spent, (r) => r.model), agent, tokens: tokensKnown(t) ? spentOf(spent) : null,
-      // A red branch's or an alert's fix worker can carry its owner issue: its fix decides.
+      // A fix job's records (kind fix) can carry its owner issue: its fix decides.
       work: t.jobs.some((j) => j.kind === 'fix') ? 'fix' : t.issue !== null ? 'issue' : 'follow-up', issue: t.issue, pr: t.pr,
     }];
   }).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));

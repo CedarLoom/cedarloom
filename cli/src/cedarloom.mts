@@ -523,7 +523,7 @@ const usage = (j: Job) => {
 };
 // A job's task, session provider, status and id.
 const task = (j: Job) => {
-  const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : `${j.repo} issue #${j.issue}`;
+  const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : j.issue !== undefined ? `${j.repo} issue #${j.issue}` : `${j.repo} ${j.branch}`;
   return [what, j.sessionProvider, j.status, j.job];
 };
 const row = (j: Job) => [...task(j), usage(j)].join('\t');

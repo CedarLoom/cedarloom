@@ -328,7 +328,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
     updatedAt: '2026-12-09T00:01:00Z',
   });
   try {
-    // A green pull request whose head does not contain RED is not adopted: it waits on the red hold and the fix worker queues.
+    // A green pull request whose head does not contain RED is not adopted: it waits on the red hold and the fix flow run queues.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD)]));
     const stale = run(new Map());
@@ -336,7 +336,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
     assert.ok(stale.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), stale.lines.join('\n'));
     assert.ok(stale.lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), stale.lines.join('\n'));
 
-    // A green pull request whose head contains RED is adopted: no fix worker starts or holds other repositories, the owner issue and log name it, and it passes the red hold.
+    // A green pull request whose head contains RED is adopted: no fix flow run starts or holds other repositories, the owner issue and log name it, and it passes the red hold.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD)]));
     const adopted = run(new Map());
@@ -348,20 +348,20 @@ test('watcher red default branch: adopts a green fix pull request containing the
     assert.ok(adopted.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), adopted.lines.join('\n'));
     assert.ok(!adopted.lines.some((l) => l.includes('the fix of red')), adopted.lines.join('\n'));
 
-    // A new head of the adopted pull request that could not be compared with RED neither passes the red hold nor starts a fix worker.
+    // A new head of the adopted pull request that could not be compared with RED neither passes the red hold nor starts a fix flow run.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, UNCOMPARED_HEAD)]));
     const uncompared = run(new Map(), adopted.mem);
     assert.ok(uncompared.lines.includes("o/r main: red at bbbbbbb, merges held, the fix waits: a pull request's head was not compared with bbbbbbb"), uncompared.lines.join('\n'));
     assert.ok(uncompared.lines.includes('o/r#3: wait: main is red at bbbbbbb, only its fix merges'), uncompared.lines.join('\n'));
     assert.doesNotMatch(uncompared.gh, /cedarloom\/red-bbbbbbb/);
 
-    // If the adopted pull request fails a check, adoption drops and the fix worker queues as today.
+    // If the adopted pull request fails a check, adoption drops and the fix flow run queues as today.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD, 'FAILURE')]));
     const failed = run(new Map(), adopted.mem);
     assert.ok(failed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), failed.lines.join('\n'));
     assert.match(failed.gh, /^issue edit 5 -R o\/r .*cedarloom\/red-bbbbbbb/m);
 
-    // If an adopted pull request closes, the fix worker queues as today too.
+    // If an adopted pull request closes, the fix flow run queues as today too.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(3, FIX_HEAD)]));
     const again = run(new Map());

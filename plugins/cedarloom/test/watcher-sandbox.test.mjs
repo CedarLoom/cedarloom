@@ -86,7 +86,7 @@ writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), 
 
 const { cycle } = await import(WATCHER);
 const { listRuns } = await import(join(plugin, 'core', 'journal.mts'));
-const { advanceFlowRun } = await import(join(plugin, 'watcher', 'flow-runner.mts'));
+const { advanceFlowRun, redOf } = await import(join(plugin, 'watcher', 'flow-runner.mts'));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // One poll over jobs, then rounds times the flow runs advanced and a poll, the first of which starts a new run's build step; the plain
 // provider's start and continue command lines in them.
@@ -115,6 +115,8 @@ test('watcher sandbox: the plain provider gets the configured --sandbox on a sta
   const [started, ...more] = await poll([], 1);
   assert.match(started, new RegExp(`^start --repo .* --sandbox ${SANDBOX}$`));
   assert.deepEqual(more, []);
+  // The run's start names the red commit and its owner issue #9, which make it a red fix's.
+  assert.deepEqual(listRuns().runs.map(redOf), [{ oid: RED, issue: 9 }]);
   rmSync(red);
   rmSync(join(dir, 'runs'), { recursive: true, force: true });
 
