@@ -398,9 +398,13 @@
     "ui.changes.empty": [
       "Noch keine Änderungen. Eine Änderung ist eine aufgezeichnete Bearbeitung, die CedarLoom an Dateien unter .claude/ oder .cedarloom/workflows/ dieses Projekts vorgenommen hat und die Sie hier rückgängig machen können; die Arbeit des Watchers an Issues und Pull Requests ist keine. CedarLoom zeichnet eine auf, wenn es einen Workflow hinzufügt, bearbeitet, erzeugt, aus- oder einschaltet oder seinen Bot installiert, sichert oder wiederherstellt."
     ],
-    "ui.changes.no-clones": [
-      "Kein beobachtetes Repository hat einen Klon, in dem der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. cedarloom watch list nennt jeden Klon."
+    "ui.changes.intro": [
+      "Jeder beobachtete Klon mit der neuesten Änderung, die CedarLoom darin aufgezeichnet hat, die neueste zuerst. Öffnen Sie ein Repository für alle seine Änderungen und deren Rückgängigmachen."
     ],
+    "ui.changes.no-clones": [
+      "Noch kein beobachtetes Repository hat einen Klon. Beobachten Sie eines mit cedarloom watch add owner/repo, gefolgt vom Pfad seines Klons, dem obersten Ordner eines Git-Arbeitsverzeichnisses; cedarloom watch list nennt jeden Klon."
+    ],
+    "ui.changes.refresh": ["Aktualisieren"],
     "ui.chart.week": ["Woche ab ", ["week"]],
     "ui.checks": [
       [
@@ -590,6 +594,8 @@
           "bot": ["Review-Bot"],
           "threads": ["Threads"],
           "addressed": ["Umgesetzt"],
+          "latest": ["Letzte Änderung"],
+          "changes": ["Änderungen"],
           "pick": ["Auswahl"],
           "other": [["column"]]
         }
