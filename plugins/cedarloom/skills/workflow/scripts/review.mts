@@ -1,10 +1,10 @@
-// Usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]
-//        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...
+// Usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]
+//        node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...
 //        node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] | --void)
 //        node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]
 // Run in the repository's checkout. --round 0 (the default) is the review of the branch, --round n the recheck of fix round n's diff,
 // which the config's flow.gates allow per risk class: any round where review is 0, a round past fixRounds, or a recheck the recheck rule
-// leaves out (at blocking, one after a round that fixed no Blocking finding, which --blocking-fixed says it did), is refused with exit 2
+// leaves out (at blocking, one after a round that fixed no Blocking finding and rejected none, which --blocking-fixed and --rejected say), is refused with exit 2
 // before anything runs. before, which the session runs first, checks the same gates, then runs each flow.points.review.before step
 // (core/point-step.mts) in the checkout with { point, risk, round, base, head, files } (the merge base, HEAD and the changed files): a step
 // that does not pass prints a warning, and at critical stops the call with exit 2. It prints `brief: <file>`, the brief every reviewer gets:
@@ -50,7 +50,7 @@ import { openRoutes } from '../../../providers/model/run.mts';
 import { help } from '../../../core/help.mts';
 import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from '../../../core/verdict.mts';
 
-const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
+const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
 
@@ -123,12 +123,12 @@ function findings(base: string, file: string, risk: Risk, round: number): number
 // The before command: checks the gates as run does, runs the review.before steps and prints the brief every reviewer gets: brief with
 // the text of each step that passed under `## Context from review.before`, in a new folder below the temp folder, or brief itself
 // without such text. A step that does not pass stops a critical change's review.
-function before(base: string, brief: string, risk: Risk, round: number, blockingFixed: boolean) {
+function before(base: string, brief: string, risk: Risk, round: number, blockingFixed: boolean, rejected: boolean) {
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
   const top = gitOut(git, ['rev-parse', '--show-toplevel']);
   const config = resolveConfig({ project: top });
-  const refused = refusal(risk, config.flow.gates[risk], round, blockingFixed);
+  const refused = refusal(risk, config.flow.gates[risk], round, blockingFixed || rejected);
   if (refused) throw new Refused(refused);
   let text: string;
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
@@ -151,13 +151,14 @@ function before(base: string, brief: string, risk: Risk, round: number, blocking
   console.log(`brief: ${out}`);
 }
 
-// Why gate, the flow.gates of risk, refuses the review run of round (0: the review; n: the recheck of fix round n), or null.
-function refusal(risk: Risk, gate: Gate, round: number, blockingFixed: boolean): string | null {
+// Why gate, the flow.gates of risk, refuses the review run of round (0: the review; n: the recheck of fix round n), or null. owed: the
+// round fixed a Blocking finding or rejected a finding or review bot comment, which a recheck at blocking checks.
+function refusal(risk: Risk, gate: Gate, round: number, owed: boolean): string | null {
   const key = `flow.gates.${risk}`;
   if (gate.review === 0) return `a ${risk} change gets no review (${key}.review is 0)`;
   if (round > gate.fixRounds) return `fix round ${round} is past the ${gate.fixRounds} a ${risk} change allows (${key}.fixRounds): the findings left go to the owner`;
   if (round > 0 && gate.recheck === 'never') return `a ${risk} change gets no recheck (${key}.recheck is never)`;
-  if (round > 0 && gate.recheck === 'blocking' && !blockingFixed) return `a ${risk} change gets a recheck only after a fix round that fixed a Blocking finding (${key}.recheck is blocking); --blocking-fixed says it did`;
+  if (round > 0 && gate.recheck === 'blocking' && !owed) return `a ${risk} change gets a recheck only after a fix round that fixed a Blocking finding or rejected a finding (${key}.recheck is blocking); --blocking-fixed or --rejected says it did`;
   return null;
 }
 
@@ -214,7 +215,7 @@ function start(run: Run, folder: string): Promise<Ran> {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, raised: { type: 'string' }, void: { type: 'boolean', default: false } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' }, risk: { type: 'string' }, round: { type: 'string', default: '0' }, 'blocking-fixed': { type: 'boolean', default: false }, rejected: { type: 'boolean', default: false }, skip: { type: 'string', multiple: true, default: [] }, reviewer: { type: 'string' }, findings: { type: 'string' }, raised: { type: 'string' }, void: { type: 'boolean', default: false } } });
   const [command, base = '', brief = ''] = positionals;
   if (command === 'findings') {
     if (positionals.length !== 3 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
@@ -222,7 +223,7 @@ async function main(): Promise<number> {
   }
   if (command === 'before') {
     if (positionals.length !== 3 || !base || base.startsWith('-') || !RISKS.includes(values.risk as Risk) || !/^\d{1,2}$/.test(values.round)) throw new Refused(USAGE);
-    before(base, brief, values.risk as Risk, Number(values.round), values['blocking-fixed']);
+    before(base, brief, values.risk as Risk, Number(values.round), values['blocking-fixed'], values.rejected);
     return 0;
   }
   if (command === 'verdict') {
@@ -245,7 +246,7 @@ async function main(): Promise<number> {
   // Without the check of each model against its agent's list: a review candidate whose model the list leaves out is skipped below, as
   // one the agent refuses when it runs, and the reviewer goes on with its next candidate.
   const config = resolveConfig({ project: '.' });
-  const refused = refusal(risk, config.flow.gates[risk], Number(values.round), values['blocking-fixed']);
+  const refused = refusal(risk, config.flow.gates[risk], Number(values.round), values['blocking-fixed'] || values.rejected);
   if (refused) throw new Refused(refused);
   let text: string;
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }

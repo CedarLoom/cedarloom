@@ -8,7 +8,7 @@ The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/w
 
 | Flow | Review | Fix | Review of the fix |
 |---|---|---|---|
-| default (routine, elevated) | once, each reviewer | 1 round | each reviewer that raised a finding, only after the round fixed a Blocking finding |
+| default (routine, elevated) | once, each reviewer | 1 round | each reviewer that raised a finding, only after the round fixed a Blocking finding or rejected a finding |
 | critical | once, each reviewer, deeper and with a security pass | up to 2 rounds | one scoped recheck per round, always |
 | routine that `behavior-free.mts` passes (plain prose nothing follows, runs or reads), without a security review | skipped | skipped | skipped |
 
@@ -84,7 +84,7 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 ## Fix rounds
 
 - A round fixes the real Blocking and Important findings of all reviewers in one fix.
-- In the default flow, each reviewer that raised one of them then reviews the fix diff. Per finding it says fixed or not fixed, with evidence at its file and line. It reads the rules and the review checklist as the first review's base has them, and a new finding counts only on a line the fix changed. The default flow runs one round, rechecked only when it fixed a Blocking finding (the table above).
+- In the default flow, each reviewer that raised one of them then reviews the fix diff. Per finding it says fixed or not fixed, with evidence at its file and line. It reads the rules and the review checklist as the first review's base has them, and a new finding counts only on a line the fix changed. The default flow runs one round, rechecked only when it fixed a Blocking finding or rejected a finding (the table above).
 - In the critical flow, a fresh recheck subagent reads only the fix range and the code it calls or that calls it. Per earlier finding it says fixed, not fixed, or dropped, and it drops one only with evidence at the cited line or in command output.
 - A new finding of the recheck counts only on a line the fix changed and with a failure scenario. A defect on an unchanged line is a follow-up, unless it is Blocking.
 - The recheck reads the rules and the review checklist as the start of the reviewed range has them, not the fix range's start.

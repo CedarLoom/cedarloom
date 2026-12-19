@@ -303,7 +303,7 @@ type Resolved = {
   issueMap: Record<string, TrackerEntry>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
-  // Whether the watcher reads the repository's security alerts, and whether it starts a fix worker for a fixable one (else the
+  // Whether the watcher reads the repository's security alerts, and whether it starts a fix flow run for a fixable one (else the
   // alert gets an owner issue as the others do).
   alerts: { enabled: boolean; fix: boolean };
   daysKept: number;
@@ -2493,7 +2493,7 @@ export function configSchema(): Schema {
       gates: fields(Object.fromEntries(RISKS.map((r) => [r, fields({
         review: whole(RANGE.review, `The reviews of ${r === 'elevated' ? 'an' : 'a'} ${r} change: 0 skips the review and its fix rounds.`, d.flow.gates[r].review),
         fixRounds: whole(RANGE.fixRounds, `The fix rounds after the review of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`, d.flow.gates[r].fixRounds),
-        recheck: { enum: [...RECHECKS], default: d.flow.gates[r].recheck, description: 'When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always.' },
+        recheck: { enum: [...RECHECKS], default: d.flow.gates[r].recheck, description: 'When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always.' },
         spec: bool('true: a spec with an acceptance table comes first.', d.flow.gates[r].spec),
         securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
       }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
@@ -2517,7 +2517,7 @@ export function configSchema(): Schema {
     }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.'),
     alerts: fields({
       enabled: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled),
-      fix: bool('true lets the watcher start a fix worker by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
+      fix: bool('true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
     }, 'The watcher\'s security alerts.'),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
