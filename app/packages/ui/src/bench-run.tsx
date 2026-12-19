@@ -85,7 +85,8 @@ const SuiteFields = ({ suites, form, change }: Part): ReactNode => (
     <MultiSelect
       label={text('ui.bench.run.tasks')}
       placeholder={form.tasks.length === 0 ? text('ui.bench.run.all-tasks') : undefined}
-      data={suites.find(({ name }) => name === form.suite)?.tasks ?? []}
+      // A title the command would take for a flag, one starting with a dash or space, is not offered: it cannot be picked by name.
+      data={(suites.find(({ name }) => name === form.suite)?.tasks ?? []).filter((title) => /^[^-\s]/.test(title))}
       value={form.tasks}
       onChange={(tasks) => change({ tasks })}
       searchable

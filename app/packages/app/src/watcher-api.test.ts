@@ -1388,7 +1388,7 @@ describe('the bench routes', () => {
 
 describe('the bench run routes', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
-    const args = 'bench run default --task=Fix the parser --config claude:opus:high --k 2';
+    const args = 'bench run default --task Fix the parser --config claude:opus:high --k 2';
     const plan = { suite: 'default', tasks: ['acme/app#7'], configurations: ['claude/opus/high/full'], k: 2, runs: 2 };
     const { send, ran, folders } = await served({
       [`cedarloom ${args} --dry-run --json`]: JSON.stringify(plan),
@@ -1405,7 +1405,7 @@ describe('the bench run routes', () => {
     };
     expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);
     expect(await send('POST', '/api/bench/run', picks)).toEqual([200, { started: true }]);
-    expect(await send('POST', '/api/bench/run', { ...picks, tasks: ['  '] })).toEqual(refused('tasks.0'));
+    expect(await send('POST', '/api/bench/run', { ...picks, tasks: ['--help'] })).toEqual(refused('tasks.0'));
     expect(await send('POST', '/api/bench/run', { ...picks, tasks: ['Fix\u0000'] })).toEqual(refused('tasks.0'));
     expect(await send('POST', '/api/bench/run', { ...picks, configs: ['claude:op\u0000us'] })).toEqual(
       refused('configs.0'),

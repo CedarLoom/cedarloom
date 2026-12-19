@@ -1279,8 +1279,7 @@ const benchRunArgs = ({ suite, tasks, configs, grade, effort, k }: BenchRunPicks
   'bench',
   'run',
   suite,
-  // --task=<title> keeps a title that starts with a dash from being read as a flag.
-  ...tasks.map((task) => `--task=${task}`),
+  ...tasks.flatMap((task) => ['--task', task]),
   ...configs.flatMap((config) => ['--config', config]),
   ...(grade === null ? [] : ['--grade', grade]),
   ...(effort === null ? [] : ['--effort', effort]),
