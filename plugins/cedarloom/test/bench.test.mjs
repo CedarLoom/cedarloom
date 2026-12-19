@@ -678,7 +678,7 @@ function retaining(trials) {
   return () => { delete process.env.XDG_CONFIG_HOME; };
 }
 
-test('bench retain trials: the newest retainTrials runs of a suite keep a redacted diff and transcript, and the oldest goes', async () => {
+test('bench retain trials: the newest retainTrials runs of a suite keep their diff and a redacted transcript, and the oldest goes', async () => {
   const { repo, suite, lines } = machine('pass,pass,leak');
   const done = retaining(2);
   try {

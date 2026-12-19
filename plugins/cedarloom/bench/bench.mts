@@ -1233,7 +1233,11 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
           git(clone, 'apply', '--binary', join(temp, 'trial.patch'));
           writeReference(clone, reference);
           const checkEnv = checkEnvOf({ ...env, TMPDIR: temp });
-          for (const command of task.successCriteria) statuses.push(await check(command, clone, checkEnv, (k) => { stop = k; }));
+          for (const command of task.successCriteria) {
+            if (interrupted) break;
+            statuses.push(await check(command, clone, checkEnv, (k) => { stop = k; }));
+            stop = null;
+          }
         });
         if (interrupted) { lines.push(line); continue; }
         next.checks = statuses;
@@ -1244,6 +1248,7 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
         const found = findingsLeft(task.prompt, diff, reviewer, judge);
         if (found !== null) { next.findings = found; next.scored!.findings = scoreKey('findings', task, reviewer, judge); }
       }
+      if (!Object.keys(next.scored!).length) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: its review gave no findings count`); lines.push(line); continue; }
     } catch (e) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: not graded again: ${said(e)}`); lines.push(line); continue; }
     lines.push(JSON.stringify(next));
     changed++;
