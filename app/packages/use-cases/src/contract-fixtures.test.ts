@@ -38,6 +38,7 @@ const documents: [string, string, () => unknown][] = [
     'report',
     'resources',
     'run-list',
+    'run-log',
     'run-show',
     'scores',
     'status',
