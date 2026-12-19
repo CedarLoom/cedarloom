@@ -237,7 +237,7 @@ export interface Machine {
   /** The path of bench-run.json, the latest suite run's state, which may not exist. */
   benchState: string;
   /** Whether a process runs. */
-  alive: (pid: number) => boolean;
+  alive: (pid: number, started: string) => boolean;
   /** Starts a cedarloom command in a folder on its own, past this app's exit: a bench run. */
   startIn: (cwd: string) => Start;
   /** The watcher's state folder, which holds its run journals and local proposals and may not exist. */
