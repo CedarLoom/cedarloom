@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs';
 import { FlowValidationError, RISKS, type Risk } from '../core/flow.mts';
 import type { Selected } from '../core/flow-select.mts';
 import { runs } from '../providers/agent/contract.mts';
-import type { Editor, Post } from '../providers/issues/contract.mts';
+import type { Editor, LabelHistory, Post } from '../providers/issues/contract.mts';
 import { type Usage } from './account-usage.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { buildFor, configFacts, type Facts } from '../core/config.mts';
+import { buildFor, configFacts, overrideLabel, type Facts } from '../core/config.mts';
+import { labelSources, resolveRunModels, type RunModels } from '../core/model-override.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
@@ -268,11 +269,13 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, size(item.body));
       // The review follow-up reviews the pull request at the issue's class once green, so the worker skips its own review there.
       const reviewAfter = reviewAfterOf(freshRisk, cfg);
-      const effectiveRole: Role = { build: freshOwn, risk: freshRisk, session: repoSession, ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
-      const candidateRoom = freshRisk === risk ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
+      // The task's model override from its labels (runModels): its build starts on the override's candidates alone.
+      const models = runModels(home, n, item.labels.map((l) => l.name), freshRisk, cfg, writes, poll);
+      const effectiveRole: Role = { build: models.build ? { candidates: models.build.candidates } : freshOwn, risk: freshRisk, session: repoSession, ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}), ...(models.build ? { override: true as const } : {}) };
+      const candidateRoom = freshRisk === risk && !models.build ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
       if (!candidateRoom.fits) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-        return hold(`not picked: it waits for room under the worker cap`);
+        return hold(`not picked: ${models.build ? candidateRoom.line : 'it waits for room under the worker cap'}`);
       }
       const comments = trackerOf(home).comments(home, n, false);
       // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
@@ -310,7 +313,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       if (!plain) {
         const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
         let runId: string;
-        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
+        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, models, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, flowHooks); } catch (e) {
           if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
           throw e;
         }
@@ -437,6 +440,30 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
 // not labelled: not read again.
 const takenIn = (repo: string, poll: Poll) => new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && homeOf(j).toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue)]);
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
+// The model override of issue n of home (model-override.mts) from its labels: each label of the model or effort prefix counts where a
+// login with write access (writes) added it last; the rest are ignored, each logged once. Its steps' class candidates are the floor
+// and base of the override. The label history is read only for an issue with such a label.
+function runModels(home: string, n: number, labels: string[], risk: Risk, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll): RunModels {
+  const names = labelsOf(home);
+  if (!labels.some((l) => overrideLabel({ removalOk: [], planAccepted: [], uncapped: [], model: [names.model.toLowerCase()], effort: [names.effort.toLowerCase()] }, l))) return {};
+  const at = `${home}#${n} model override`;
+  let added: LabelHistory['added'];
+  try { added = trackerOf(home).labelled([{ repo: home, number: n }])[0]?.added ?? []; } catch (e) {
+    note(poll, at, `not read, the task runs on its class's models: ${message(e)}`, 'warn');
+    return {};
+  }
+  const { sources, ignored } = labelSources(labels, names, added, (login) => writes(login));
+  const levels = cfg.models.levels;
+  const bases = {
+    build: levels?.build[risk].candidates ?? cfg.models.build.candidates,
+    review: (levels?.review[risk] ?? cfg.models.review).flatMap((r) => ('command' in r ? [] : r.candidates)),
+    verify: levels?.verify[risk].candidates ?? [],
+  };
+  const models = resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades });
+  const all = [...ignored, ...(models.ignored ?? [])];
+  if (all.length) note(poll, at, `ignored: ${all.map((i) => `${i.what}: ${i.why}`).join('; ')}`, 'warn');
+  return all.length ? { ...models, ignored: all } : models;
+}
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
   const known = poll.labelers.get(at);

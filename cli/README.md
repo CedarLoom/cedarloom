@@ -202,7 +202,7 @@ Reads an issue, its comments and its blockers through the configured `IssueProvi
 
 Edits an issue through the configured `IssueProvider` via the plugin's `issue.mts`: `--title <text>`, `--body <text>` or `--body-file <file>`, repeatable `--add-label <name>` and `--remove-label <name>`, and `--milestone <name>` or `--clear-milestone`, with optional `--json`.
 
-- Refuses owner-only labels (`cl:removal-ok`, `cl:plan-accepted`, `cl:uncapped`) with exit 2 and enforces the guard's body-edit and GitLab quick-action rules while `features.guard` is on.
+- Refuses owner-only labels (`cl:removal-ok`, `cl:plan-accepted`, `cl:uncapped`, and any `cl:model:` or `cl:effort:` label) with exit 2 and enforces the guard's body-edit and GitLab quick-action rules while `features.guard` is on.
 
 ### `cedarloom issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]`
 
