@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
@@ -7,6 +8,7 @@ import { findingsSum } from './score-parts.ts';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
+import { durationText } from './task-format.ts';
 import { type Task, taskKey } from './task-measures.ts';
 import { When } from './when.tsx';
 
@@ -57,7 +59,7 @@ const findingsText = (findings: Counts | undefined, raised: Counts | undefined):
       });
 
 /**
- * The steps of a task's runs in the order they started, each with its start, end and outcome, then each verdict with its
+ * The steps of a task's runs in the order they started, each with its start, duration and outcome, then each verdict with its
  * findings and freshness; a task of no issue or pull request has no runs to name.
  */
 export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNode =>
@@ -69,15 +71,17 @@ export const TaskRuns = ({ task, client }: { task: Task; client: Api }): ReactNo
         <>
           <Section title={text('ui.tasks.section', { section: 'steps' })}>
             <Listing
-              columns={['step', 'started', 'ended', 'outcome']}
+              columns={['step', 'started', 'duration', 'outcome']}
               empty={text('ui.empty')}
               rows={runs.flatMap(({ runId, steps }) =>
                 steps.map(({ step, status, startedAt, endedAt }, index): [string, ...ReactNode[]] => [
                   `${runId} ${String(index)}`,
                   step,
                   <When key="started" time={startedAt} />,
-                  endedAt === null ? text('ui.tasks.none') : <When key="ended" time={endedAt} />,
-                  text('ui.runs.step-status', { status }),
+                  durationText(endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt)),
+                  <StatusBadge key="outcome" kind="step" status={status}>
+                    {text('ui.runs.step-status', { status })}
+                  </StatusBadge>,
                 ]),
               )}
             />

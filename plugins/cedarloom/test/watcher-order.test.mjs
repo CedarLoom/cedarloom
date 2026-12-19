@@ -217,21 +217,21 @@ test('watcher ready comment: an issue whose body fails the ready check waits wit
   writeFileSync(join(dir, 'queue.json'), '[]');
   const body = (text) => writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', text)}]`);
   const comments = join(root, 'comments');
-  body('**Size:** L\n');
+  body('**Size:** XL\n');
   try {
     // Each run starts with an empty memory, as a restarted watcher does.
     const { lines, started } = run();
     assert.deepEqual(started, []);
-    assert.ok(lines.includes('o/hi#2: not picked: its body fails the ready check: size: L, not S or M (split larger work into several issues); done: 0 items, not 1 to 4'), lines.join('\n'));
+    assert.ok(lines.includes('o/hi#2: not picked: its body fails the ready check: size: XL, not S, M or L; done: 0 items, not 1 to 6'), lines.join('\n'));
     run();
     const posts = () => readFileSync(comments, 'utf8').split('issue comment 2 -R o/hi --body-file -\n').slice(1);
     assert.equal(posts().length, 1);
-    assert.ok(posts()[0].includes('```text\nsize: L, not S or M (split larger work into several issues)\ndone: 0 items, not 1 to 4\n```'), posts()[0]);
+    assert.ok(posts()[0].includes('```text\nsize: XL, not S, M or L\ndone: 0 items, not 1 to 6\n```'), posts()[0]);
     body('**Size:** M\n');
     run();
     run();
     assert.equal(posts().length, 2);
-    assert.ok(posts()[1].includes('```text\ndone: 0 items, not 1 to 4\n```'), posts()[1]);
+    assert.ok(posts()[1].includes('```text\ndone: 0 items, not 1 to 6\n```'), posts()[1]);
   } finally { rmSync(join(root, 'issues-hi.json')); rmSync(comments, { force: true }); }
 });
 

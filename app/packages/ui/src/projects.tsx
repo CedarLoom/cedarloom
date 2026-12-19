@@ -8,7 +8,7 @@ import { WithFindings } from './findings.tsx';
 import { dataOf, Failed, failureOf, Pending, type Renewed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
+import { OwnerSections } from './owner-list.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { pullFix } from './row-actions.ts';
 import { tokensText } from './task-format.ts';
@@ -159,24 +159,6 @@ const rowOf = (project: Watched, { overview, states, cost }: Reads): readonly [s
   ];
 };
 
-// The projects of each organization under its header, which folds them away.
-const Owners = ({ projects, reads }: { projects: readonly Watched[]; reads: Reads }): ReactNode => {
-  const { closed, toggle } = useClosedOwners();
-  const owners = [...new Set(projects.map(({ repo }) => repo.slice(0, repo.indexOf('/'))))].toSorted();
-  return owners.map((owner) => {
-    const own = projects
-      .filter(({ repo }) => repo.startsWith(`${owner}/`))
-      .toSorted((a, b) => a.repo.localeCompare(b.repo));
-    const open = !closed.has(owner);
-    return (
-      <section key={owner} aria-label={owner}>
-        <OwnerHeader owner={owner} count={own.length} open={open} onToggle={() => toggle(owner)} />
-        {open && <Listing columns={COLUMNS} numbers={NUMBERS} rows={own.map((one) => rowOf(one, reads))} />}
-      </section>
-    );
-  });
-};
-
 /**
  * Every watched repository under its organization: its clone, running workers, open pull requests (those for the owner
  * and those ready to merge), open and ready issues, main's checks, last release and the tokens of the last 7 days, with
@@ -199,7 +181,17 @@ export const Projects = ({ client, watched }: { client: Api; watched: WatchedRep
           ) : (
             <WithFindings findings={[...(reads.overview?.findings ?? []), ...(reads.states?.findings ?? [])]}>
               <Scoped refs={repos.map(({ repo }) => repo)}>
-                {(keep) => <Owners projects={repos.filter(({ repo }) => keep(repo))} reads={reads} />}
+                {(keep) => (
+                  <OwnerSections repos={repos.filter(({ repo }) => keep(repo))}>
+                    {(own) => (
+                      <Listing
+                        columns={COLUMNS}
+                        numbers={NUMBERS}
+                        rows={own.toSorted((a, b) => a.repo.localeCompare(b.repo)).map((one) => rowOf(one, reads))}
+                      />
+                    )}
+                  </OwnerSections>
+                )}
               </Scoped>
             </WithFindings>
           )

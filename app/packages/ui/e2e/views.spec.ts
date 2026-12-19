@@ -175,6 +175,8 @@ test('the Changes view previews the undo of a change, applies it and shows its f
   await expect(page.locator(':focus')).toContainText('u1');
   await expect(page.getByRole('main').getByRole('listitem')).toContainText('.claude/other.md');
   expect(sent).toEqual({ planHash: HASH });
+  // Return to the top so the sticky top bar does not straddle the view's links during the axe target-size check.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await accessible(page);
 });
 
@@ -2377,9 +2379,14 @@ test('the bench view names its picks or says the top two are not separable, plot
   await expect(
     panel.getByRole('img', { name: 'pass@k against Tokens per solved task per configuration' }),
   ).toBeVisible();
-  await expect(panel.getByRole('table').first().locator('tbody tr').first()).toHaveText(
-    'acme/site#73 of 3 solvedpass@3 1, pass^3 1300K per solved task20 min per run3 of 3 solvedpass@3 1, pass^3 1100K per solved task10 min per run3 of 3 solvedpass@3 1, pass^3 1200K per solved task12 min per run2 of 3 solvedpass@3 1, pass^3 0525K per solved task22 min per run',
-  );
+  // A cell opens its runs in a drawer, from the keyboard too, and Escape closes it.
+  const cell = panel.getByRole('button', { name: /Runs of acme\/site#7 in claude\/claude-sonnet-5-5\/medium\/full/ });
+  await cell.focus();
+  await page.keyboard.press('Enter');
+  const runs = page.getByRole('dialog', { name: 'Runs of acme/site#7 in claude/claude-sonnet-5-5/medium/full' });
+  await expect(runs.locator('tbody tr')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(runs).toBeHidden();
   await expect(panel.getByRole('table').last().locator('tbody tr').last()).toHaveText(
     'claudeclaude-opus-5-5highfullv0.30.067%–none100%0%525K350K22 min3',
   );
@@ -5208,7 +5215,6 @@ test('bypass banner: every view shows a compact ownerAsk badge in the top bar li
   await changesWith(page, { 'GET /api/bypass': () => [200, { bypass }] });
   const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'ownerAsk: bypass' });
   await expect(badge).toBeVisible();
-  await expect(badge).toHaveAttribute('title', /the watcher asks you nothing/);
   await accessibleInBoth(page);
   await badge.click();
   await expect(page).toHaveURL(new URL('/kaizen?tab=choices', url).href);
@@ -5285,6 +5291,8 @@ test('cli restart: an update to another version restarts the app, keeps the bann
   await expect(banner.getByRole('status')).toHaveText(
     'Restarting CedarLoom at 0.13.0. This page reconnects by itself.',
   );
+  // The harness answers no watcher read, as an app that restarts: the bar says so before the screenshot.
+  await expect(page.getByRole('region', { name: 'Status' }).getByRole('link', { name: /^App offline/ })).toBeVisible();
   await inBothSchemes(page, 'cli-restarting');
   expect(exchanged).toEqual([]);
   restarted = true;

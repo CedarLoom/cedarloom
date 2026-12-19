@@ -188,7 +188,7 @@ Runs the plugin's `text.mts ready` on the issue body file and forwards its outpu
 
 Files one issue in the repository from the file: its first line, without a heading's `#`, is the title, and the lines after it are the body.
 
-- The body must pass the plugin's ready check of a spec (`text.mts ready`: a Size of S or M, 1 to 4 Done when items each with its `Check:` command, within the word cap, no open question or HTML comment); else the command prints the failures, exits 1 and files nothing.
+- The body must pass the plugin's ready check of a spec (`text.mts ready`: a Size of S, M or L, 1 to 6 Done when items (1 to 8 at size L) each with its `Check:` command, within the word cap, no open question; an HTML comment such as the agent marker counts as no text); else the command prints the failures, exits 1 and files nothing.
 - It prints the new issue's link, as the issue provider gives it, and adds no label: `cedarloom ready` adds the ready label.
 
 ### `cedarloom issue view <ref> [--json]`
@@ -557,6 +557,14 @@ Takes the issue's task out of the suite; it refuses the suite's last task.
 Prints the suites of your suite folder and the current repository's, each with its tasks, their repository (`unknown` without one) and their tags.
 
 - `bench list --json` prints an array of each suite with its `scope` (`user` or `project`), `file`, `name`, `configurations`, `tasks` and `tokenCap`, or for a suite file the bench refuses its `scope`, `file` and `error`; either way a refused file exits 1.
+
+### `cedarloom bench rescore [<suite>] [--missing] [--scorer checks|findings]`
+
+Runs the plugin's `bench.mts`, which grades the suite's retained runs again with no worker run: `checks` runs each task's checks on a clone at its start with the run's retained diff applied, `findings` has the review and judge read the diff again ([Retained trials](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#retained-trials)).
+
+- A run is graded again by a scorer where its line has no grade of it, and without `--missing` also where the task's checks, or the review, changed since the grade. A second call with nothing new changes no line of `bench.jsonl`.
+- `--scorer` grades one scorer only; both without it. It prints how many runs it graded again.
+- It needs `features.bench`.
 
 ### `cedarloom bench report [<suite>] [--since <t>]`
 

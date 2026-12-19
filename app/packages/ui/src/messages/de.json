@@ -156,9 +156,23 @@
         "select",
         {
           "solved": [["solved"], " von ", ["k"], " gelöst"],
-          "pass": ["pass@", ["k"], " ", ["passAtK"], ", pass^", ["k"], " ", ["passHatK"]],
-          "tokens": [["tokens"], " je gelöster Aufgabe"],
-          "other": [["time"], " je Lauf"]
+          "pass": ["pass@", ["k"], " ", ["passAtK"], " · pass^", ["k"], " ", ["passHatK"]],
+          "checks": [["passed"], " von ", ["count"], " Prüfungen bestanden"],
+          "errors": [["count", "plural", { "one": ["#", " Fehler"], "other": ["#", " Fehler"] }]],
+          "missing": [
+            ["count", "plural", { "one": ["#", " Lauf nicht erfasst"], "other": ["#", " Läufe nicht erfasst"] }]
+          ],
+          "incomplete": ["Unvollständig"],
+          "legend": [
+            "Jede Zelle: ein Punkt je Lauf, grün gefüllt gelöst, hohl nicht gelöst, gelb Grenze erreicht, rot Fehler, gestrichelt nicht erfasst. Öffne eine Zelle für ihre Läufe."
+          ],
+          "close": ["Läufe schließen"],
+          "none": ["Kein Lauf in dieser Konfiguration"],
+          "open": ["Läufe von ", ["task"], " in ", ["configuration"]],
+          "help": [
+            "pass@k ist 1, wenn mindestens einer der k Läufe die Aufgabe gelöst hat, pass^k ist 1, wenn jeder Lauf sie gelöst hat. Ein Lauf, der mit einem Fehler endete, zählt in keinem von beiden."
+          ],
+          "other": [["time"], " · ", ["tokens"], " Tokens je Lauf"]
         }
       ]
     ],
@@ -188,7 +202,38 @@
     ],
     "ui.bench.new-name": ["Name der neuen Suite"],
     "ui.bench.new-suite": ["Neue Suite"],
+    "ui.bench.progress": [
+      "Der letzte Lauf dieser Suite, gestartet ",
+      ["started"],
+      ", hat ",
+      ["recorded"],
+      " von ",
+      ["planned"],
+      " geplanten Läufen erfasst. ",
+      [
+        "stopped",
+        "select",
+        {
+          "true": ["Er hielt bei einem Fehler an: ", ["error"]],
+          "other": ["Seine übrigen Läufe laufen noch, oder er hielt vor ihnen an."]
+        }
+      ]
+    ],
     "ui.bench.reason": ["Warum sie in Frage kommt: ", ["reason"], "."],
+    "ui.bench.result": [
+      [
+        "result",
+        "select",
+        {
+          "solved": ["Gelöst"],
+          "unsolved": ["Nicht gelöst"],
+          "capped": ["Token-Grenze erreicht"],
+          "timed_out": ["Zeitgrenze erreicht"],
+          "error": ["Fehler"],
+          "other": ["Nicht erfasst"]
+        }
+      ]
+    ],
     "ui.bench.scope": ["Suite-Ordner"],
     "ui.bench.scope-option": [
       [
@@ -360,7 +405,7 @@
     ],
     "ui.bypass": ["ownerAsk: bypass"],
     "ui.bypass.detail": [
-      "ownerAsk ist bypass: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe. Die für Sie getroffenen Entscheidungen ansehen."
+      "ownerAsk ist bypass: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Ändern Sie es mit cedarloom config set ownerAsk strict, balanced oder auto oder unter Befehle. Öffnet die für Sie getroffenen Entscheidungen."
     ],
     "ui.cap.choice": [["choice", "select", { "double": ["Verdoppeln"], "lift": ["Aufheben"], "other": ["Setzen"] }]],
     "ui.cap.lift-ask": [
@@ -398,9 +443,13 @@
     "ui.changes.empty": [
       "Noch keine Änderungen. Eine Änderung ist eine aufgezeichnete Bearbeitung, die CedarLoom an Dateien unter .claude/ oder .cedarloom/workflows/ dieses Projekts vorgenommen hat und die Sie hier rückgängig machen können; die Arbeit des Watchers an Issues und Pull Requests ist keine. CedarLoom zeichnet eine auf, wenn es einen Workflow hinzufügt, bearbeitet, erzeugt, aus- oder einschaltet oder seinen Bot installiert, sichert oder wiederherstellt."
     ],
-    "ui.changes.no-clones": [
-      "Kein beobachtetes Repository hat einen Klon, in dem der Watcher arbeitet, im obersten Ordner eines Git-Arbeitsverzeichnisses. cedarloom watch list nennt jeden Klon."
+    "ui.changes.intro": [
+      "Jeder beobachtete Klon mit der neuesten Änderung, die CedarLoom darin aufgezeichnet hat, die neueste zuerst. Öffnen Sie ein Repository für alle seine Änderungen und deren Rückgängigmachen."
     ],
+    "ui.changes.no-clones": [
+      "Noch kein beobachtetes Repository hat einen Klon. Beobachten Sie eines mit cedarloom watch add owner/repo, gefolgt vom Pfad seines Klons, dem obersten Ordner eines Git-Arbeitsverzeichnisses; cedarloom watch list nennt jeden Klon."
+    ],
+    "ui.changes.refresh": ["Aktualisieren"],
     "ui.chart.week": ["Woche ab ", ["week"]],
     "ui.checks": [
       [
@@ -580,7 +629,7 @@
           "tokens_7d": ["Tokens, 7 Tage"],
           "links": ["Öffnen"],
           "step": ["Schritt"],
-          "ended": ["Beendet"],
+          "duration": ["Dauer"],
           "reviewer": ["Prüfer"],
           "verdict": ["Urteil"],
           "freshness": ["Aktualität"],
@@ -590,6 +639,8 @@
           "bot": ["Review-Bot"],
           "threads": ["Threads"],
           "addressed": ["Umgesetzt"],
+          "latest": ["Letzte Änderung"],
+          "changes": ["Änderungen"],
           "pick": ["Auswahl"],
           "other": [["column"]]
         }
@@ -2651,12 +2702,24 @@
         { "no": ["OK"], "near": ["nahe Grenze"], "limited": ["begrenzt"], "other": ["begrenzt bis ", ["until"]] }
       ]
     ],
+    "ui.top.start": ["Starten"],
     "ui.top.usage": [["name"], " 5 h ", ["five"], " % · 7 T ", ["week"], " %"],
     "ui.top.watcher": [
       [
         "light",
         "select",
-        { "running": ["Läuft"], "paused": ["Pausiert"], "failing": ["Prüfungen scheitern"], "other": ["Gestoppt"] }
+        {
+          "running": ["Läuft"],
+          "starting": ["Startet"],
+          "paused": ["Pausiert"],
+          "failing": ["Prüfungen scheitern"],
+          "stale": ["Abfrage überfällig"],
+          "crashed": ["Abgestürzt"],
+          "missing": ["Nicht installiert"],
+          "unread": ["Status unbekannt"],
+          "offline": ["App offline"],
+          "other": ["Gestoppt"]
+        }
       ]
     ],
     "ui.triggers.action.add": ["Auslöser hinzufügen"],

@@ -147,8 +147,9 @@ test('terminal provider: capabilities reports plugins and needsYou for claude on
 
 // A sandboxed terminal start's world: a clone of a bare origin; on PATH a fake srt that logs its call and runs the command after its --,
 // fakes of bubblewrap's tools, a gh, and a claude that writes its token's variable and its arguments, then the result file; and the
-// user config's credentials in files only this user reads, with a key for signing.
-function sandboxedWorld(work = `printf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "$*" > "$WORKER"\nmkdir -p .cedarloom\nprintf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json\n`) {
+// user config's credentials in files only this user reads, with a key for signing. The claude renames its file into place, so the
+// test, which reads it once it exists, never reads it half written.
+function sandboxedWorld(work = `printf '%s\\n%s\\n' "$CLAUDE_CODE_OAUTH_TOKEN" "$*" > "$WORKER.tmp"\nmv "$WORKER.tmp" "$WORKER"\nmkdir -p .cedarloom\nprintf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json\n`) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-srt-')));
   const clone = clonedRepo(root);
   const bin = join(root, 'bin');

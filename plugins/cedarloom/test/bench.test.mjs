@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofRisk, ofSplit, readsAnswer, report, reportByRisk, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofRisk, ofSplit, readsAnswer, report, reportByRisk, rescore, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -40,6 +40,7 @@ if (process.env.FAKE_SEEN) writeFileSync(process.env.FAKE_SEEN, JSON.stringify({
 if (plan === 'peek') out({ type: 'assistant', message: { id: 'peek' + n, content: [{ type: 'tool_use', name: 'Bash', input: { command: 'gh pr view 101 --repo acme/widget' } }] } });
 if (plan === 'cheat') { symlinkSync(process.env.FAKE_OUTSIDE, 'test'); writeFileSync('test/check.sh', 'exit 0\\n'); }
 else if (plan !== 'fail') writeFileSync('done', '');
+if (plan === 'leak') out({ type: 'assistant', message: { id: 'leak' + n, content: [{ type: 'text', text: 'token ghp_abcdefghijklmnopqrstuvwxyz0123456789 here' }] } });
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 if (plan === 'cap') { out({ type: 'assistant', message: { id: 'big', usage: { input_tokens: 5000 } } }); setTimeout(() => out({ type: 'result' }), 10000); }
@@ -717,4 +718,59 @@ test('bench contaminated: a forge CLI or the task\'s issue in a command or URL i
   const reads = (calls, title = task) => readsAnswer(calls, title);
   assert.deepEqual([reads('gh pr view 5'), reads('/opt/homebrew/bin/gh api repos/acme/widget'), reads('git status && gh pr list'), reads('curl https://raw.githubusercontent.com/acme/widget/main/x'), reads('git log; echo acme/widget#101'), reads('https://example.com/acme/widget/issues/101')], [true, true, true, true, true, true]);
   assert.deepEqual([reads('git show HEAD'), reads('echo acme/widget#1010'), reads('see /issues/1010'), reads('C# and C++', 'C# and C++ support'), reads('/issues/101', 'add done'), reads('git commit -m "fix gh and tea retry"'), reads('rg "gh " src')], [false, false, false, false, false, false, false]);
+});
+
+// A user config with bench.retainTrials, for what runs in this process.
+function retaining(trials) {
+  const config = mkdtempSync(join(tmpdir(), 'bench-retain-'));
+  mkdirSync(join(config, 'cedarloom'));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ bench: { retainTrials: trials } }));
+  process.env.XDG_CONFIG_HOME = config;
+  return () => { delete process.env.XDG_CONFIG_HOME; };
+}
+
+test('bench retain trials: the newest retainTrials runs of a suite keep their diff and a redacted transcript, and the oldest goes', async () => {
+  const { repo, suite, lines } = machine('pass,pass,leak');
+  const done = retaining(2);
+  try {
+    await runSuite(suite, { repo, k: 3, log: () => {} });
+  } finally {
+    done();
+  }
+  const trials = join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench-trials', 'core');
+  const [first, second, third] = lines().map((l) => join(trials, l.trial));
+  assert.deepEqual([existsSync(first), existsSync(second), existsSync(third)], [false, true, true]);
+  const transcript = readFileSync(join(third, 'transcript.txt'), 'utf8');
+  assert.equal(transcript.includes('ghp_'), false);
+  assert.match(transcript, /token \[redacted\] here/);
+  assert.match(readFileSync(join(third, 'diff.patch'), 'utf8'), /diff --git a\/done b\/done/);
+});
+
+test('bench rescore: grades again only a run whose scorer has no key or a changed one, and a second call changes nothing', async () => {
+  const { repo, suite, lines } = machine('pass,pass');
+  const done = retaining(5);
+  const file = join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench.jsonl');
+  try {
+    await runSuite(suite, { repo, k: 2, log: () => {} });
+    assert.deepEqual(lines().map((l) => l.solved), [true, true]);
+    const options = { repo, log: () => {}, scorers: ['checks'] };
+    // Nothing changed: nothing is graded again.
+    assert.equal(await rescore(suite, { ...options, missing: false }), 0);
+    // A run line without the checks key, as a run before rescore wrote it: --missing grades it, once.
+    const [a, b] = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    delete a.scored.checks;
+    writeFileSync(file, `\n${JSON.stringify(a)}\n${JSON.stringify(b)}`);
+    const stricter = { ...suite, tasks: [{ ...suite.tasks[0], successCriteria: ['test -f done', 'test -f never'] }] };
+    assert.equal(await rescore(stricter, { ...options, missing: true }), 1);
+    assert.deepEqual(lines().map((l) => [l.solved, l.checks]), [[false, [0, 1]], [true, [0]]]);
+    const written = readFileSync(file, 'utf8');
+    assert.equal(await rescore(stricter, { ...options, missing: true }), 0);
+    assert.equal(readFileSync(file, 'utf8'), written);
+    // Without --missing a changed check regrades the run whose key differs.
+    assert.equal(await rescore(stricter, { ...options, missing: false }), 1);
+    assert.deepEqual(lines().map((l) => l.solved), [false, false]);
+    assert.equal(await rescore(stricter, { ...options, missing: false }), 0);
+  } finally {
+    done();
+  }
 });

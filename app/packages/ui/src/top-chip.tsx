@@ -1,0 +1,52 @@
+import { type FloatingPosition, Tooltip } from '@mantine/core';
+import { Link, type LinkProps } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+
+/** The tone a chip repeats its status in. */
+export type Tone = 'ok' | 'warn' | 'bad' | 'neutral';
+
+// Tooltips show on keyboard focus as on hover.
+const FOCUS_TOO = { hover: true, focus: true, touch: false };
+
+/**
+ * A status chip of the top bar, one height, padding, radius and gap for each: its mark and label carry the status, its
+ * tone repeats it, its tooltip explains it; `children` add what screen readers hear beyond the label.
+ */
+export const TopChip = ({
+  tone,
+  mark,
+  label,
+  tip,
+  link,
+  tipWidth = 320,
+  position = 'bottom-start',
+  tipClass,
+  className = '',
+  children,
+}: {
+  tone: Tone;
+  mark?: ReactNode;
+  label: ReactNode;
+  tip: ReactNode;
+  link: LinkProps;
+  tipWidth?: number;
+  position?: FloatingPosition;
+  tipClass?: string;
+  className?: string;
+  children?: ReactNode;
+}): ReactNode => (
+  <Tooltip
+    label={tip}
+    multiline
+    w={tipWidth}
+    position={position}
+    events={FOCUS_TOO}
+    {...(tipClass !== undefined && { classNames: { tooltip: tipClass } })}
+  >
+    <Link {...link} className={`top-chip ${className}`.trim()} data-tone={tone}>
+      {mark}
+      <span className="top-label">{label}</span>
+      {children}
+    </Link>
+  </Tooltip>
+);

@@ -15,8 +15,6 @@
   white-space: nowrap;
 }
 
-.top-watcher,
-.top-usage,
 .top-palette,
 .top-bell {
   display: inline-flex;
@@ -29,12 +27,66 @@
   text-decoration: none;
 }
 
-.top-watcher {
-  width: 9.5rem;
+/* A status chip: one height, padding, radius and gap; its mark and label say the status, the tone repeats it. */
+.top-chip,
+.top-start {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  height: 1.75rem;
+  padding: 0 var(--cl-space-sm);
+  font: inherit;
   font-weight: 600;
+  line-height: 1;
+  color: var(--cl-ink);
+  background: var(--cl-surface);
+  border: 1px solid var(--cl-line);
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.top-chip svg,
+.top-start svg {
+  flex: none;
+}
+
+.top-chip[data-tone="neutral"] {
+  color: var(--cl-ink-2);
+}
+
+.top-chip[data-tone="ok"] {
+  border-color: color-mix(in oklab, var(--cl-success) 45%, transparent);
+  background: color-mix(in oklab, var(--cl-success) 10%, var(--cl-page));
+}
+
+.top-chip[data-tone="warn"] {
+  border-color: var(--cl-warn-line);
+  background: var(--cl-warn-fill);
+  color: var(--cl-warn-text);
+}
+
+.top-chip[data-tone="bad"] {
+  border-color: var(--cl-danger);
+  background: var(--cl-danger-fill);
+  color: var(--cl-danger-text);
+}
+
+/* The watcher's slot keeps one width in every state, its Start button included, so nothing after it moves. */
+.top-watcher {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cl-space-2xs);
+  width: 12.5rem;
+}
+
+.top-start {
+  cursor: pointer;
 }
 
 .top-dot {
+  flex: none;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
@@ -64,30 +116,10 @@
   scrollbar-width: thin;
 }
 
+/* The usage chip, or its empty place while no use shows, keeps one width. */
 .top-usage {
   width: 13rem;
   overflow: hidden;
-  padding: 0 var(--cl-space-xs);
-  border: 1px solid var(--cl-line);
-  color: var(--cl-ink-2);
-}
-
-/* The chip's place while no usage shows: its width without its outline. */
-.top-usage:empty {
-  border-color: transparent;
-  pointer-events: none;
-}
-
-.top-usage[data-tone="warn"] {
-  border-color: var(--cl-warn-line);
-  background: var(--cl-warn-fill);
-  color: var(--cl-warn-text);
-}
-
-.top-usage[data-tone="bad"] {
-  border-color: var(--cl-danger);
-  background: var(--cl-danger-fill);
-  color: var(--cl-danger-text);
 }
 
 .top-palette {
@@ -126,29 +158,38 @@
   left: 1.5rem;
 }
 
-.top-watcher:hover,
-.top-usage:hover,
+.top-chip:hover,
+.top-start:hover {
+  border-color: currentcolor;
+}
+
 .top-palette:hover,
 .top-bell:hover {
   background: var(--cl-raised);
 }
 
 .top-bar a:focus-visible,
+.top-start:focus-visible,
 .top-palette:focus-visible,
 .top-bell:focus-visible {
   outline: 2px solid var(--cl-focus);
   outline-offset: 2px;
 }
 
-/* On a phone the watcher, bypass badge and palette button keep their mark and drop their text from view. */
+/* On a phone the watcher, bypass chip, Start and palette buttons keep their mark and drop their text from view. */
 @media (max-width: 30em) {
   .top-bar {
     gap: var(--cl-space-xs);
   }
 
-  .top-watcher,
-  .top-palette,
-  .top-bar .bypass-badge {
+  .top-watcher {
+    width: auto;
+  }
+
+  .top-watcher > .top-chip,
+  .top-bar > .top-chip,
+  .top-start,
+  .top-palette {
     flex: none;
     justify-content: center;
     width: auto;
@@ -159,7 +200,9 @@
     display: none;
   }
 
-  .top-bar .top-label {
+  .top-watcher .top-label,
+  .top-bar > .top-chip .top-label,
+  .top-palette .top-label {
     position: absolute;
     width: 1px;
     height: 1px;

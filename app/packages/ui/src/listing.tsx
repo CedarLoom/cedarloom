@@ -139,12 +139,14 @@ type Column =
   | 'tokens_7d'
   | 'links'
   | 'step'
-  | 'ended'
+  | 'duration'
   | 'reviewer'
   | 'verdict'
   | 'findings'
   | 'freshness'
-  | 'size';
+  | 'size'
+  | 'latest'
+  | 'changes';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon, then `below`, such as a link. */
 export const Empty = ({ children, below }: { children: ReactNode; below?: ReactNode }): ReactNode => (
@@ -176,14 +178,17 @@ const Row = ({
   cells,
   columns,
   align,
+  labels,
 }: {
   cells: readonly ReactNode[];
   columns: readonly Column[];
   align: (column: Column | undefined) => { ta?: 'right' };
+  labels: readonly string[] | undefined;
 }): ReactNode => (
   <Table.Tr>
     {cells.map((cell, index) => (
-      <Table.Td key={columns[index]} {...align(columns[index])}>
+      // The label heads the cell where a narrow screen stacks a row as a card.
+      <Table.Td key={columns[index]} data-label={labels?.[index]} {...align(columns[index])}>
         {blank(cell) ? <None /> : cell}
       </Table.Td>
     ))}
@@ -241,12 +246,13 @@ interface ListingProps<C extends Column> {
   sortable?: readonly C[];
   sort?: { column: C; direction: 'asc' | 'desc' } | null | undefined;
   onSort?: ((column: C) => void) | undefined;
+  cards?: boolean;
 }
 
 /**
  * A table: a header of the named columns (optionally sortable), then a row per entry (its key, then its cells), and
  * under the row of `open`'s key, if given, its detail across every column; the `numbers` columns align right; `empty`,
- * if given, for none.
+ * if given, for none; with `cards`, a narrow screen shows each row as a card of labeled cells.
  */
 export const Listing = <C extends Column>({
   columns,
@@ -257,15 +263,17 @@ export const Listing = <C extends Column>({
   sortable = [],
   sort,
   onSort,
+  cards = false,
 }: ListingProps<C>): ReactNode => {
   const numeric = new Set<Column>(numbers);
   const align = (column: Column | undefined): { ta?: 'right' } =>
     column !== undefined && numeric.has(column) ? { ta: 'right' as const } : {};
+  const labels = cards ? columns.map((column) => text('ui.column', { column })) : undefined;
   return rows.length === 0 && empty !== undefined ? (
     <Empty>{empty}</Empty>
   ) : (
-    <Table.ScrollContainer minWidth={480}>
-      <Table style={{ fontVariantNumeric: 'tabular-nums' }}>
+    <Table.ScrollContainer minWidth={cards ? 0 : 480}>
+      <Table className={cards ? 'listing-cards' : undefined} style={{ fontVariantNumeric: 'tabular-nums' }}>
         <Table.Thead>
           <Table.Tr>
             {columns.map((column) => (
@@ -283,7 +291,7 @@ export const Listing = <C extends Column>({
         <Table.Tbody>
           {rows.map(([key, ...cells]) => (
             <Fragment key={key}>
-              <Row cells={cells} columns={columns} align={align} />
+              <Row cells={cells} columns={columns} align={align} labels={labels} />
               {open?.key === key && (
                 <Table.Tr>
                   <Table.Td colSpan={columns.length}>{open.detail}</Table.Td>
