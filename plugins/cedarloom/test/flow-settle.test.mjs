@@ -13,17 +13,18 @@ Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(ro
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/a': {} } } }));
 
-// gh for issue #7 of o/a, open, its labels in labels.json: it keeps each comment posted in comments.jsonl and lists them, and fails each
+// gh for issue #7 of o/a, open, its labels in labels.json, and its pull request #8, whose added labels it keeps in pr-labels: it keeps each comment posted in comments.jsonl and lists them, and fails each
 // call that adds a label with HTTP 502 while the file down exists.
 const bin = join(root, 'bin');
 mkdirSync(bin);
-const labels = join(root, 'labels.json'), posted = join(root, 'comments.jsonl'), down = join(root, 'down');
+const labels = join(root, 'labels.json'), posted = join(root, 'comments.jsonl'), down = join(root, 'down'), prLabels = join(root, 'pr-labels');
 writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
 writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
 const args = process.argv.slice(2), line = args.join(' '), path = args.find((a) => a.startsWith('repos/')) ?? '';
 const has = JSON.parse(readFileSync(${JSON.stringify(labels)}, 'utf8'));
 if (line === 'api user --jq .login') { console.log('me'); process.exit(0); }
+if (args.includes('POST') && /issues\\/8\\/labels$/.test(path)) { appendFileSync(${JSON.stringify(prLabels)}, args.at(-1) + '\\n'); process.exit(0); }
 if (args.includes('POST') && /issues\\/7\\/labels$/.test(path)) {
   if (existsSync(${JSON.stringify(down)})) { process.stderr.write('gh: Server Error (HTTP 502)'); process.exit(1); }
   writeFileSync(${JSON.stringify(labels)}, JSON.stringify([...new Set([...has, args.at(-1).replace('labels[]=', '')])]));
@@ -64,4 +65,14 @@ test('flow run settle: a flow run end whose tracker call fails settles its issue
   rmSync(down);
   settleFlowRuns({ jobs: [] });
   assert.deepEqual([unsettled(), comments(), labelled()], [[], 1, ['cl:needs-human']]);
+});
+
+test('flow run pull request to owner: a run that ended escalated after its pull request opened leaves the pull request to its owner', () => {
+  const runId = 'flow-escalated-7';
+  writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-y', taskKeys: ['o/a#7'] });
+  appendEvent(runId, { event: 'pr.pushed', pr: 8, headSha: 'a'.repeat(40) });
+  appendEvent(runId, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
+  flowEnded(reduceRun(runId, readJournal(runId).events));
+  assert.deepEqual(readFileSync(prLabels, 'utf8').trim().split('\n'), ['labels[]=cl:needs-human']);
 });

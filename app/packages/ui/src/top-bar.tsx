@@ -1,9 +1,11 @@
 import './top-bar.css';
-import type { SetupChecks, WatcherRuns } from '@cedarloom/core';
-import { Anchor, Drawer, Group, Loader, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
+import type { AttentionThresholds, SetupChecks, UsageReport, WatcherRuns } from '@cedarloom/core';
+import { Anchor, Drawer, Group, Loader, Stack, Text, VisuallyHidden } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from '@tanstack/react-router';
-import { Bell, Search } from 'lucide-react';
+import { Bell, Play, Search } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCount } from './attention.tsx';
 import { BypassBanner } from './bypass-banner.tsx';
@@ -11,16 +13,18 @@ import { CountBadge } from './count-badge.tsx';
 import { detectOs } from './github-page.ts';
 import { type CheckList, checkList } from './health-measures.ts';
 import { inboxRows, ownerRepoGroups } from './inbox-rows.ts';
-import { dataOf, useAnswer } from './load.tsx';
+import { dataOf, failureOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { OwnerRepoList } from './owner-list.tsx';
 import { clockText } from './task-format.ts';
+import { TopChip } from './top-chip.tsx';
 import { type ShownVendor, USAGE_TONE, UsageCard } from './usage-card.tsx';
 import { useUsage } from './usage-lines.tsx';
 import { type VendorUsage, vendorUsage } from './vendor-usage.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 import { endOf } from './watcher-end.ts';
+import { type LightReads, TONE, type WatcherLight, watcherLightOf } from './watcher-light.ts';
 import { LastPoll, watcherText } from './watcher-state.tsx';
 import { useNow, When } from './when.tsx';
 
@@ -29,14 +33,6 @@ const REFRESH_MS = 60_000;
 
 // The agents whose best account shows its use in numbers; the others show whether they may run.
 const IN_NUMBERS = new Set(['claude']);
-
-// Tooltips show on keyboard focus as on hover.
-const FOCUS_TOO = { hover: true, focus: true, touch: false };
-
-/** Current watcher state label for the top bar and bug reports without any private details. */
-type WatcherLight = 'running' | 'paused' | 'failing' | 'stopped';
-
-const TONE: Record<WatcherLight, string> = { running: 'ok', paused: 'warn', failing: 'warn', stopped: 'bad' };
 
 // One line of a tooltip: what it names and its value.
 const Line = ({ item, children }: { item: string; children: ReactNode }): ReactNode => (
@@ -48,21 +44,31 @@ const Line = ({ item, children }: { item: string; children: ReactNode }): ReactN
 type Watched = components['schemas']['WatcherOverview'];
 type Health = Watched['health'];
 
-/** Stopped, paused while every watched repository is, failing while a check fails or warns, else running. */
-const watcherLightOf = (running: boolean, repos: readonly { paused: boolean }[], failing: number): WatcherLight => {
-  if (!running) return 'stopped';
-  if (repos.length > 0 && repos.every(({ paused }) => paused)) return 'paused';
-  return failing > 0 ? 'failing' : 'running';
+// The setup checks a view read, without a request of its own.
+const useChecks = (): CheckList<SetupChecks['checks'][number]> | null => {
+  const setup = dataOf(useAnswer<SetupChecks>(['setup'], null).answered);
+  return setup === null ? null : checkList(setup.checks);
 };
 
-/** Reads the cached watcher state for sidebar and command-palette bug reports without issuing extra requests. */
+// The overview's health a view read, with when it was read.
+const useHealth = (): { health: Health | null; read: number } => ({
+  health: dataOf(useAnswer<Watched>(['overview'], null).answered)?.health ?? null,
+  read: useQueryClient().getQueryState(['overview'])?.dataUpdatedAt ?? 0,
+});
+
+// The reads views left beside the runs, without requests of their own.
+const useLightReads = (watched: WatchedRepos, checks: CheckList<unknown> | null, now: number): LightReads => {
+  const { health, read } = useHealth();
+  const staleMinutes = dataOf(useAnswer<AttentionThresholds>(['thresholds'], null).answered)?.stalePollMinutes ?? null;
+  const failing = checks?.problems.length ?? 0;
+  return { repos: dataOf(watched.answered)?.repos ?? [], failing, health, read, staleMinutes, now };
+};
+
+/** The watcher's light from the cached reads, for bug reports, without issuing extra requests; unknown before its first read. */
 export const useWatcherState = (watched: WatchedRepos): WatcherLight | 'unknown' => {
-  const runs = dataOf(useAnswer<WatcherRuns>(['runs'], null).answered);
-  const setup = dataOf(useAnswer<SetupChecks>(['setup'], null).answered);
-  if (runs === null) return 'unknown';
-  const repos = dataOf(watched.answered)?.repos ?? [];
-  const failing = setup === null ? 0 : checkList(setup.checks).problems.length;
-  return watcherLightOf(runs.running, repos, failing);
+  const answered = useAnswer<WatcherRuns>(['runs'], null).answered;
+  const reads = useLightReads(watched, useChecks(), Date.now());
+  return watcherLightOf(answered, reads) ?? 'unknown';
 };
 
 // The last end as its time and reason in the tooltip's own color, which the card's red would lose contrast against.
@@ -119,24 +125,77 @@ const WatcherDetails = ({
   </Stack>
 );
 
-/** The watcher's state from its local status; the overview and the doctor's checks show as a view's read left them. */
+// The tooltip of a watcher the command could read: why a start failed, then its details.
+const WatcherTip = ({
+  runs,
+  health,
+  checks,
+  failed,
+}: {
+  runs: WatcherRuns | null;
+  health: Health | null;
+  checks: CheckList<SetupChecks['checks'][number]> | null;
+  failed: string | null;
+}): ReactNode => (
+  <Stack gap={2}>
+    {failed !== null && <Text size="xs">{failed}</Text>}
+    {runs !== null && <WatcherDetails runs={runs} health={health} checks={checks} />}
+  </Stack>
+);
+
+// Starts the watcher and reads its runs again; the refusal of a start that failed.
+const useStart = (client: Api): { sending: boolean; failed: string | null; start: () => void } => {
+  const queries = useQueryClient();
+  const { sent, send } = useSent();
+  const start = (): void =>
+    void send(
+      async () => {
+        const done = await client.POST('/api/fix', { body: { kind: 'watcher-start' } });
+        await queries.invalidateQueries({ queryKey: ['runs'] });
+        return done;
+      },
+      ({ output }) => output,
+    );
+  const failed = sent !== null && sent !== 'sending' && 'failed' in sent ? sent.failed : null;
+  return { sending: sent === 'sending', failed, start };
+};
+
+/**
+ * The watcher's light as a chip, with a Start button while it is stopped or crashed, in a slot of fixed width so no state
+ * moves what follows; a crashed watcher links to its logs. A live line says each new state, politely.
+ */
 const WatcherHint = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
-  const runs = dataOf(useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS).answered);
-  const overview = dataOf(useAnswer<Watched>(['overview'], null).answered);
-  const setup = dataOf(useAnswer<SetupChecks>(['setup'], null).answered);
-  const repos = dataOf(watched.answered)?.repos ?? [];
-  if (runs === null) return <span className="top-watcher" />;
-  const checks = setup === null ? null : checkList(setup.checks);
-  const details = <WatcherDetails runs={runs} health={overview?.health ?? null} checks={checks} />;
-  const light = watcherLightOf(runs.running, repos, checks?.problems.length ?? 0);
+  const { answered } = useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS);
+  const runs = dataOf(answered);
+  const checks = useChecks();
+  const reads = useLightReads(watched, checks, useNow());
+  const { sending, failed, start } = useStart(client);
+  const light = sending ? 'starting' : watcherLightOf(answered, reads);
+  const said = light === null ? '' : text('ui.top.watcher', { light });
+  const tip = failureOf(answered) ?? <WatcherTip runs={runs} health={reads.health} checks={checks} failed={failed} />;
   return (
-    <Tooltip label={details} multiline w={320} position="bottom-start" events={FOCUS_TOO}>
-      <Link to="/" hash="overview-watcher" className="top-watcher" data-tone={TONE[light]}>
-        <span className="top-dot" aria-hidden />
-        <span className="top-label">{text('ui.top.watcher', { light })}</span>
-        <VisuallyHidden>{details}</VisuallyHidden>
-      </Link>
-    </Tooltip>
+    <div className="top-watcher">
+      {light !== null && (
+        <TopChip
+          tone={TONE[light]}
+          mark={<span className="top-dot" aria-hidden />}
+          label={said}
+          tip={tip}
+          link={
+            light === 'crashed' ? { to: '/health', search: { tab: 'logs' } } : { to: '/', hash: 'overview-watcher' }
+          }
+        >
+          <VisuallyHidden>{tip}</VisuallyHidden>
+        </TopChip>
+      )}
+      {(light === 'stopped' || light === 'crashed') && (
+        <button type="button" className="top-start" aria-label={text('ui.fix.cli', { label: 'start' })} onClick={start}>
+          <Play size={12} aria-hidden />
+          <span className="top-label">{text('ui.top.start')}</span>
+        </button>
+      )}
+      <VisuallyHidden aria-live="polite">{failed === null ? said : `${said}. ${failed}`}</VisuallyHidden>
+    </div>
   );
 };
 
@@ -153,6 +212,17 @@ const untilOf = (tone: VendorUsage['tone'], until: string | null, now: number): 
 // Agents by their tone, the most constrained first.
 const RANK: Record<VendorUsage['tone'], number> = { limited: 0, near: 1, ok: 2 };
 
+// The agents with any use in a window, each with its free state; a reading past every reset holds none, so it shows nothing.
+const shownVendors = (usage: UsageReport, nearPoints: number, now: number): ShownVendor[] =>
+  vendorUsage(usage, nearPoints, now)
+    .filter(({ accounts }) => accounts.some(({ fiveHour, sevenDay }) => fiveHour.pct > 0 || sevenDay.pct > 0))
+    .map((vendor) =>
+      Object.assign(vendor, {
+        state: text('ui.top.free', { name: nameOf(vendor.agent), until: untilOf(vendor.tone, vendor.until, now) }),
+        numbers: IN_NUMBERS.has(vendor.agent),
+      }),
+    );
+
 /**
  * One usage chip of a fixed width for every agent: the most constrained agent, the first on a tie; its tooltip holds a
  * section per agent, and screen readers hear each agent's state and its accounts' use.
@@ -161,15 +231,7 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
   const now = useNow();
   const usage = dataOf(useUsage(client).answered);
   const thresholds = dataOf(useAnswer(['thresholds'], () => client.GET('/api/thresholds')).answered);
-  const vendors: ShownVendor[] =
-    usage === null || thresholds === null
-      ? []
-      : vendorUsage(usage, thresholds.usageNearPoints, now).map((vendor) =>
-          Object.assign(vendor, {
-            state: text('ui.top.free', { name: nameOf(vendor.agent), until: untilOf(vendor.tone, vendor.until, now) }),
-            numbers: IN_NUMBERS.has(vendor.agent),
-          }),
-        );
+  const vendors = usage === null || thresholds === null ? [] : shownVendors(usage, thresholds.usageNearPoints, now);
   const shown = vendors.toSorted((a, b) => RANK[a.tone] - RANK[b.tone])[0];
   if (shown === undefined) return <span className="top-usage" aria-hidden />;
   const { agent, best, tone, state, numbers } = shown;
@@ -183,25 +245,26 @@ const UsageGauge = ({ client }: { client: Api }): ReactNode => {
     ),
   ]);
   return (
-    <Tooltip
-      label={<UsageCard vendors={vendors} />}
-      multiline
-      w={480}
-      position="bottom-end"
-      events={FOCUS_TOO}
-      classNames={{ tooltip: 'usage-card' }}
-    >
-      <Link to="/cost" search={{ tab: 'usage' }} className="top-usage" data-tone={USAGE_TONE[tone]}>
-        {numbers
+    <TopChip
+      tone={USAGE_TONE[tone]}
+      label={
+        numbers
           ? text('ui.top.usage', { name: nameOf(agent), five: best.fiveHour.pct, week: best.sevenDay.pct })
-          : state}
-        <VisuallyHidden>
-          {lines.map((line) => (
-            <span key={line}>{`${line}. `}</span>
-          ))}
-        </VisuallyHidden>
-      </Link>
-    </Tooltip>
+          : state
+      }
+      tip={<UsageCard vendors={vendors} />}
+      tipWidth={480}
+      position="bottom-end"
+      tipClass="usage-card"
+      link={{ to: '/cost', search: { tab: 'usage' } }}
+      className="top-usage"
+    >
+      <VisuallyHidden>
+        {lines.map((line) => (
+          <span key={line}>{`${line}. `}</span>
+        ))}
+      </VisuallyHidden>
+    </TopChip>
   );
 };
 

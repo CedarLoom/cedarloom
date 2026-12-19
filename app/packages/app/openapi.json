@@ -5008,6 +5008,12 @@
                   ]
                 },
                 "suite": { "type": "string" },
+                "started": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "planned": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                 "task": { "type": "string" },
                 "configuration": {
                   "type": "object",
@@ -5025,6 +5031,16 @@
                 "capped": { "type": "boolean" },
                 "timedOut": { "type": "boolean" },
                 "error": { "type": ["string", "null"] },
+                "checks": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      { "type": "null" }
+                    ]
+                  }
+                },
                 "tokens": {
                   "type": "object",
                   "properties": {
@@ -6703,6 +6719,10 @@
                     }
                   },
                   "row": { "type": "string" },
+                  "role": {
+                    "type": "string",
+                    "enum": ["use", "turn-on", "turn-off", "set-limit", "reset-limit", "sign-in", "remove"]
+                  },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] },
                   "timeout": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                   "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValueInput" }] }
@@ -13119,6 +13139,12 @@
                   ]
                 },
                 "suite": { "type": "string" },
+                "started": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "planned": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
                 "task": { "type": "string" },
                 "configuration": {
                   "type": "object",
@@ -13137,6 +13163,16 @@
                 "capped": { "type": "boolean" },
                 "timedOut": { "type": "boolean" },
                 "error": { "type": ["string", "null"] },
+                "checks": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                      { "type": "null" }
+                    ]
+                  }
+                },
                 "tokens": {
                   "type": "object",
                   "properties": {
@@ -13174,6 +13210,7 @@
                 "capped",
                 "timedOut",
                 "error",
+                "checks",
                 "tokens",
                 "wallMs"
               ],
@@ -14874,6 +14911,10 @@
                     }
                   },
                   "row": { "type": "string" },
+                  "role": {
+                    "type": "string",
+                    "enum": ["use", "turn-on", "turn-off", "set-limit", "reset-limit", "sign-in", "remove"]
+                  },
                   "input": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
                   "timeout": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
                   "reply": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] }

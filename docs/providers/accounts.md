@@ -51,6 +51,6 @@ In the CedarLoom app, the built-in Accounts page shows every local account and u
 
 - `accounts.header`: toolbar actions, `stat` summary views, and global settings (such as `cswap`'s `apply-limits`, `five-hour-limit`, and `weekly-limit`).
 - `accounts.section`: extra `table`, `list`, `stat`, `chart`, or `cards` views, actions, and settings sections below the accounts table.
-- `accounts.row`: row-level actions requiring `"row": "id"`, keyed by the account's opaque `id` (`--row <json>` in `cedarloom ext run`) and scoped with optional `when` (`provider`, `agent`, `vendor`), such as `cswap`'s `use`, `set-limit`, `reset-limit`, and `login` with `"when": { "provider": "cswap" }`.
+- `accounts.row`: row-level actions requiring `"row": "id"`, keyed by the account's opaque `id` (`--row <json>` in `cedarloom ext run`) scoped with optional `when` (`provider`, `agent`, `vendor`) and placed in the row by optional `role` ([Account row roles](../../site/docs/extensions.mdx#account-row-roles)), such as `cswap`'s `use`, `set-limit`, `reset-limit`, and `login` with `"when": { "provider": "cswap" }`.
 
 Every accounts provider must emit an opaque, non-PII `id` (never an email address or secret) so row-slot actions never expose account emails to extension code: `cswap` uses numeric slot strings (`"1"`, `"2"`), `codex` uses opaque `account_key` or `"signed-in"`, `claude` and `antigravity` use `"signed-in"`, and `opencode` uses `"api-keys"`.

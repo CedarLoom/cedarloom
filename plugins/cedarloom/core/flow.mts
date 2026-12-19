@@ -871,6 +871,8 @@ function hasFixPreDominanceBypass(
 
     for (const [outcome, nextId] of stepEdges(step)) {
       if (!byId.has(nextId)) continue;
+      // A run reaches the re-review edge only after a review it recorded, so only past a passing one here.
+      if (token !== 'ok' && isReReviewEdge(step, outcome, byId.get(nextId))) continue;
       let nextToken = token;
 
       if (step.kind === 'parallel') {
@@ -1268,10 +1270,17 @@ export function verifyTightenOnly(
   }
 }
 
+// The re-review edges of a checks or merged gate (--findings--> recheck, --retry--> review): a run takes one only once it recorded
+// verdicts, for a head a follow-up moved past them, once per head (flow-runner.mts restand).
+const isReReviewEdge = (step: FlowStep, outcome: string, next: FlowStep | undefined): boolean =>
+  step.kind === 'gate' && (step.gateKind === 'checks' || step.gateKind === 'merged') &&
+  ((outcome === 'findings' && next?.role === 'recheck') || (outcome === 'retry' && next?.role === 'review'));
+
 function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string, prefix: string): void {
   // 0 = unvisited, 1 = visiting (on stack), 2 = done.
   // Allow only the bounded fix-recheck retry edge (read-only recheck --findings--> workspace fix), bounded by flow.gates.<risk>.fixRounds,
-  // which executeFlow counts. Every step is a start, so a cycle behind that edge is found too.
+  // which executeFlow counts, and the re-review edges of a checks or merged gate (isReReviewEdge), which a run takes once per head it
+  // did not judge yet. Every step is a start, so a cycle behind those edges is found too.
   const color = new Map<string, number>();
   const dfs = (id: string): void => {
     color.set(id, 1);
@@ -1282,6 +1291,7 @@ function assertAcyclic(byId: ReadonlyMap<string, FlowStep>, entry: string, prefi
         if (step.writeAccess === 'read-only' && step.role === 'recheck' && outcome === 'findings' && next?.role === 'fix' && isWorkspaceWriter(next)) {
           continue;
         }
+        if (isReReviewEdge(step, outcome, next)) continue;
         const c = color.get(nextId) ?? 0;
         if (c === 1) throw new FlowValidationError(`${prefix}step ${id}: cycle detected via ${nextId}`);
         if (c === 0) dfs(nextId);
