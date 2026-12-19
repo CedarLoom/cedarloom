@@ -25,7 +25,7 @@ class BadInput extends Error {}
 
 // A terminal escape, as the terminal reads it (ESC, or the C1 CSI) or as a JSON string holds it (\u001b, \x1b): CSI, OSC up to BEL or ST,
 // and any other ESC alone, which leaves the character after it, as a token may start there.
-const ESC = String.raw`(?:\x1b|\\u001b|\\x1b)`;
+const ESC = String.raw`(?:\x1b|\\u001[bB]|\\x1[bB])`;
 const ANSI = new RegExp(
   [
     String.raw`(?:${ESC}\[|\u009b)[0-?]*[ -/]*[@-~]`,

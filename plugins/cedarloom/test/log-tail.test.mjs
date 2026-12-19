@@ -18,8 +18,8 @@ test('log tail: gives the lines after an offset, ANSI-stripped and redacted, wit
 });
 
 test('log tail: redacts a token after a JSON escape or an ESC, and keeps its first letter', () => {
-  const path = file('{"t":"x\\nghp_0123456789abcdefghijkl \\u001bAKIA0123456789ABCDEFGH \u001bsk-proj-abcdefghijklmnop1234"}\n');
-  assert.deepEqual(tail(path, 0), { text: '{"t":"x\\n[redacted] [redacted] [redacted]"}\n', next: 97 });
+  const path = file('{"t":"x\\u000aghp_0123456789abcdefghijkl \\u001BAKIA0123456789ABCDEFGH \u001bsk-proj-abcdefghijklmnop1234"}\n');
+  assert.deepEqual(tail(path, 0), { text: '{"t":"x\\u000a[redacted] [redacted] [redacted]"}\n', next: 101 });
 });
 
 test('log tail: holds a last line that has no newline yet', () => {
