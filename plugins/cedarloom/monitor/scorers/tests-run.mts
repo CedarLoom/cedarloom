@@ -8,17 +8,26 @@ export const passingScore = 1;
 export const samplingRate = 100;
 
 const EDITS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
-// A shell command that runs a test suite: a package manager's test script, a test runner, or the repository's own check script.
-const TESTS = /(?:^|[\s;&|(])(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:\S+:)?test\b|(?:\S*\/)?(?:pytest|vitest|jest|mocha|rspec|phpunit|ctest)\b|go\s+test\b|cargo\s+(?:nextest|test)\b|mvn\s+(?:\S+\s+)*test\b|gradlew?\s+(?:\S+\s+)*test\b|dotnet\s+test\b|deno\s+test\b|node\s+(?:\S+\s+)*--test\b|node\s+\S*check\.mjs\b)/;
+// A command that runs a test suite, at the start of a shell command (after `;`, `&&`, `|` or env assignments): a package manager's test script, a test runner, or the repository's own check script.
+const RUN = String.raw`(?:(?:npx|bunx|uv\s+run|poetry\s+run|pnpm\s+(?:exec|dlx)|python3?\s+-m)\s+)?`;
+const TESTS = new RegExp(
+  String.raw`(?:^|[;&|(]\s*)(?:\w+=\S*\s+)*(?:(?:npm|pnpm|yarn|bun)\s+(?:\S+\s+)*?(?:run\s+)?(?:\S+:)?(?:test|t)(?::\S*)?(?=\s|$)|make\s+(?:\S+\s+)*test\S*(?=\s|$)|${RUN}(?:\S*/)?(?:pytest|vitest|jest|mocha|rspec|phpunit|ctest|unittest)(?=\s|$)|go\s+test(?=\s|$)|cargo\s+(?:nextest|test)(?=\s|$)|(?:\S*/)?(?:mvnw?|gradlew?)\s+(?:\S+\s+)*test(?=\s|$)|dotnet\s+test(?=\s|$)|deno\s+test(?=\s|$)|node\s+(?:\S+\s+)*--test(?=\s|$)|node\s+\S*check\.mjs(?=\s|$))`,
+);
 
-// The tool calls of a transcript in order, each as its tool name and Bash command (empty for another tool).
+// The tool calls of a transcript in order, each as its tool name and Bash command (empty for another tool). An edit counts only inside the session's working folder: a report or scratch file is no code change.
 function calls(transcript: string): { name: string; command: string }[] {
   return transcript.split('\n').flatMap((line) => {
-    let event: { type?: unknown; message?: { content?: unknown } } | null;
+    let event: { type?: unknown; cwd?: unknown; message?: { content?: unknown } } | null;
     try { event = JSON.parse(line) as typeof event; } catch { return []; }
     const content = event?.type === 'assistant' ? event.message?.content : undefined;
     if (!Array.isArray(content)) return [];
-    return content.flatMap((b: { type?: unknown; name?: unknown; input?: { command?: unknown } }) => (b?.type === 'tool_use' && typeof b.name === 'string' ? [{ name: b.name, command: typeof b.input?.command === 'string' ? b.input.command : '' }] : []));
+    const cwd = typeof event?.cwd === 'string' ? event.cwd : '';
+    return content.flatMap((b: { type?: unknown; name?: unknown; input?: { command?: unknown; file_path?: unknown; notebook_path?: unknown } }) => {
+      if (b?.type !== 'tool_use' || typeof b.name !== 'string') return [];
+      const file = b.input?.file_path ?? b.input?.notebook_path;
+      if (EDITS.has(b.name) && typeof file === 'string' && cwd && !file.startsWith(`${cwd}/`)) return [];
+      return [{ name: b.name, command: typeof b.input?.command === 'string' ? b.input.command : '' }];
+    });
   });
 }
 
