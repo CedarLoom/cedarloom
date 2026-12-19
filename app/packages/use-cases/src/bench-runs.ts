@@ -49,7 +49,7 @@ const stateFileOf = (text: string): z.infer<typeof StateFile> | null => {
  * The latest suite run from its state file at `path`, none without one, unreadable for one this app cannot read: running while
  * it has not ended and its process lives, else stopped as it says, or as interrupted when its process ended without saying so.
  */
-export const benchState = async (
+const benchState = async (
   path: string,
   read: (path: string) => Promise<string>,
   alive: (pid: number) => boolean,
