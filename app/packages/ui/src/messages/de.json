@@ -580,7 +580,7 @@
           "tokens_7d": ["Tokens, 7 Tage"],
           "links": ["Öffnen"],
           "step": ["Schritt"],
-          "ended": ["Beendet"],
+          "duration": ["Dauer"],
           "reviewer": ["Prüfer"],
           "verdict": ["Urteil"],
           "freshness": ["Aktualität"],
