@@ -9,6 +9,7 @@ import { pageOf } from './github-page.ts';
 import { Empty } from './listing.tsx';
 import { Failed, Load, refusalText } from './load.tsx';
 import { text } from './message.ts';
+import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import type { components } from './openapi.d.ts';
 import { When } from './when.tsx';
@@ -290,7 +291,7 @@ const Proposals = ({
 /**
  * The watcher's local proposals from `cedarloom proposals list`, each open one with File, which opens an issue in its
  * repository, and Dismiss, which keeps it from being proposed again; each asks in a dialog first and shows its answer
- * there. Filed and dismissed ones show where asked, a dismissed one with Restore.
+ * there. Filed and dismissed ones show where asked, a dismissed one with Restore. Only the filter's repositories show.
  */
 export const ProposalsView = ({ client }: { client: Api }): ReactNode => {
   const [acting, setActing] = useState<{ proposal: Proposal; act: Act } | null>(null);
@@ -302,16 +303,20 @@ export const ProposalsView = ({ client }: { client: Api }): ReactNode => {
           <Section title={text('ui.kaizen.section', { section: 'proposals' })}>
             <WithMarks client={client}>
               {(marked) => (
-                <Proposals
-                  client={client}
-                  proposals={proposals}
-                  marked={marked}
-                  kept={kept}
-                  act={(proposal, act) => {
-                    setKept(new Set([...kept, proposal.id]));
-                    setActing({ proposal, act });
-                  }}
-                />
+                <Scoped refs={proposals.map(({ repo }) => repo)}>
+                  {(keep) => (
+                    <Proposals
+                      client={client}
+                      proposals={proposals.filter(({ repo }) => keep(repo))}
+                      marked={marked}
+                      kept={kept}
+                      act={(proposal, act) => {
+                        setKept(new Set([...kept, proposal.id]));
+                        setActing({ proposal, act });
+                      }}
+                    />
+                  )}
+                </Scoped>
               )}
             </WithMarks>
           </Section>
