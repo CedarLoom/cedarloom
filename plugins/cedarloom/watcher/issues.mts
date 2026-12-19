@@ -283,11 +283,12 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // the issue gets a build worker, whose start's log line says why.
       let plain = '';
       if (template !== 'builtin/default') {
-        try {
-          // Any candidate may start a step, so each one's agent needs it.
-          const agent = freshOwn.candidates.map((c) => c.agent).find((a) => !capabilitiesOf(repoSession, a).worktree);
-          if (agent !== undefined) plain = `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}`;
-        } catch (e) { return hold(`not started: ${message(e)}`); }
+        // Any candidate a step may start on (none of Colab's) needs it; one whose agent the provider refuses starts no step, as a step's
+        // start tries the next candidate.
+        const read = freshOwn.candidates.filter((c) => !isColabCandidate(c)).flatMap((c) => { try { return [[c.agent, capabilitiesOf(repoSession, c.agent).worktree] as const]; } catch { return []; } });
+        if (!read.length) return hold(`not started: ${repoSession} gives the capabilities of none of the build candidates' agents`);
+        const agent = read.find(([, worktree]) => !worktree)?.[0];
+        if (agent !== undefined) plain = `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}`;
       }
       // An outside tracker's issue and a queued one start a run as a build starts for them: the run records the tracker, which it reads,
       // comments on and labels the issue in, and the queue, whose entry cl:session holds.

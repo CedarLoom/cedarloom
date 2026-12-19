@@ -1305,8 +1305,14 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
   const held = new Set(poll.jobs.filter(ofRepo).flatMap((j) => (j.pr === undefined ? [] : [j.pr])));
   const seen = (n: number) => `${repo}#${n}`.toLowerCase();
   const event = (r: RunState) => !held.has(r.pr!) && !closedSeen.has(seen(r.pr!));
-  const settled = new Set(readJson<string[]>(OUTSIDE_CLOSED, []));
-  const outside = (r: RunState) => r.tracker !== null && r.issue !== null && !settled.has(r.runId);
+  // An unreadable list closes no outside issue, as one it lost could be closed again.
+  let settled: Set<string> | null = null;
+  try {
+    const list = readJson<unknown>(OUTSIDE_CLOSED, []);
+    if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) throw new Error('not a list of run IDs');
+    settled = new Set(list);
+  } catch (e) { note(poll, `${repo} flow run outside issues`, `none closed: ${OUTSIDE_CLOSED} not read: ${message(e)}`, 'warn'); }
+  const outside = (r: RunState) => settled !== null && r.tracker !== null && r.issue !== null && !settled.has(r.runId);
   const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && !open.has(r.pr) && (event(r) || outside(r)));
   if (!due.length) return;
   if (due.some(event)) {
@@ -1322,10 +1328,10 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       if (state === 'OPEN') continue;
       if (outside(r)) {
         if (state === 'MERGED') closeOutside({ tracker: r.tracker!, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
-        settled.add(r.runId);
+        settled!.add(r.runId);
         // Only the runs still kept stay listed.
         const kept = new Set(runsOf(poll).map((x) => x.runId));
-        writeJson(OUTSIDE_CLOSED, [...settled].filter((id) => kept.has(id)));
+        writeJson(OUTSIDE_CLOSED, [...settled!].filter((id) => kept.has(id)));
       }
       if (!event(r)) continue;
       const at = Date.parse(mergedAt ?? closedAt ?? '');
