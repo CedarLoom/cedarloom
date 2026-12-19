@@ -833,7 +833,7 @@ function escalate(runId: string): string | null {
   const picked = pickTemplate(flow, { risk: toRisk, repo, paths: files, labels: runStart(state).labels });
   const next = picked.layer !== 'default' && picked.template !== template && !looserThan(picked.template, template, flow) ? picked.template : template;
   if (toRisk === risk && next === template) return null;
-  const reason = toRisk !== risk ? (sensitive.length ? `it changed ${sensitive.slice(0, 5).map((f) => escaped(f)).join(', ')}${sensitive.length > 5 ? ' and more' : ''}, which are sensitive` : `${FOOTPRINT_REASON} ${lines} changed lines, over the ${threshold} above which merged changes needed a later fix twice as often`) : `flow.select picks ${next} for the files it changed`;
+  const reason = toRisk !== risk ? (sensitive.length ? `it changed ${sensitive.slice(0, 5).map((f) => escaped(f)).join(', ')}${sensitive.length > 5 ? ' and more' : ''}, which are sensitive` : `${FOOTPRINT_REASON} ${lines === Infinity ? 'unreadable' : `${lines} changed lines`}, over the ${threshold} above which merged changes needed a later fix twice as often`) : `flow.select picks ${next} for the files it changed`;
   appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk, reason, changedPaths: files, ...(next === template ? {} : { template: next, planHash: ownerTemplate(next).planHash }) });
   return reason;
 }

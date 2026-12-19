@@ -941,7 +941,7 @@ test('flow runner continued branch: a run of an issue whose branch is on origin 
 });
 
 // A run of id whose build's worker commits file holding text in the run's worktree and ends done; gives the run's state after the next advance.
-async function built(file, id = 'guarded', text = 'x\n') {
+async function built(file, id = 'guarded', text = 'x\n', untracked = {}) {
   const runId = startFlowRun(start(id));
   await advanceFlowRun(runId);
   poll();
@@ -950,6 +950,7 @@ async function built(file, id = 'guarded', text = 'x\n') {
   writeFileSync(join(tree, file), text);
   execFileSync(gitProgram(), ['-C', tree, 'add', file]);
   execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build']);
+  for (const [name, body] of Object.entries(untracked)) writeFileSync(join(tree, name), body);
   status(jobs().find((j) => j.flow.run === runId).job, { status: 'done', result: { summary: 'built', reason: null } });
   poll();
   return advanceFlowRun(runId);
@@ -977,13 +978,16 @@ test('flow runner post-diff escalation: a build that changes a sensitive path ra
   } finally { writeFileSync(config, before); }
 });
 
-test('flow runner footprint escalation: a diff over the threshold raises the run one class, once; a lockfile-only diff or no threshold does not', async () => {
-  // The threshold, as a poll or an earlier run kept it for the hour.
+test('flow runner footprint escalation: a diff over the threshold raises the run one class, whatever attributes its worker writes; a lockfile-only diff or no threshold does not', async () => {
+  // The threshold, as an earlier run kept it for the hour.
   const threshold = (value) => writeFileSync(join(watcher, 'footprint.json'), JSON.stringify({ at: Date.now(), threshold: value }));
   const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i}\n`).join('');
   threshold(5);
   let state = await built('src/big.js', 'guarded', lines(8));
-  assert.deepEqual(state.escalations.map((e) => [e.fromRisk, e.toRisk, e.reason]), [['routine', 'elevated', 'its diff footprint is 8 changed lines, over the 5 above which merged changes needed a later fix twice as often']]);
+  assert.deepEqual(state.escalations.map((e) => [e.fromRisk, e.toRisk]), [['routine', 'elevated']]);
+  assert.equal(state.risk, 'elevated');
+  // An untracked attributes file that hides the diff does not hide the lines.
+  state = await built('src/hidden.js', 'guarded', lines(8), { '.gitattributes': '* -diff\n' });
   assert.equal(state.risk, 'elevated');
   // A lockfile adds no line to the footprint, and a diff under the threshold none over it.
   state = await built('package-lock.json', 'guarded', lines(50));

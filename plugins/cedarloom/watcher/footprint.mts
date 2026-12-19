@@ -1,38 +1,48 @@
 // A change's diff footprint: the lines it changes in files that carry its logic, and the threshold above which the watcher's own
 // record of merged tasks says a change was fixed again twice as often (kaizen.mts measures, flow-runner.mts escalate).
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { hookFreeGit } from '../core/git.mts';
 import { cloneOf, DIR, watchedClones, writeJson } from './common.mts';
 import { fold, read, tasksFile, type Event, type Task } from './tasks.mts';
 
 const DAY = 86_400_000;
+const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 // The merged tasks the threshold reads: those merged in the last WINDOW_DAYS days, at least MIN_TASKS of them, and at least MIN_ABOVE above
 // a percentile for it to count.
 const WINDOW_DAYS = 90, MIN_TASKS = 40, MIN_ABOVE = 10;
 const PERCENTILES = [50, 75, 90];
 // A file the footprint leaves out: a lockfile, a test, a snapshot or a generated file.
-const LEFT_OUT = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|npm-shrinkwrap\.json|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Gemfile\.lock|composer\.lock|Pipfile\.lock|bun\.lockb?)$|\.lock$|(?:^|\/)(?:tests?|__tests__|specs?|__snapshots__|__generated__|generated|dist|build|vendor|node_modules)\/|(?:^|\/)test_[^/]*$|[._-](?:test|spec)\.[^/]+$|\.snap$|\.min\.(?:js|css)$|\.(?:map|pb\.go)$|\.generated\./i;
+const LEFT_OUT = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|npm-shrinkwrap\.json|Cargo\.lock|go\.sum|poetry\.lock|uv\.lock|Gemfile\.lock|composer\.lock|Pipfile\.lock|bun\.lockb?)$|(?:^|\/)(?:tests?|__tests__|__snapshots__|__generated__|generated|dist|node_modules)\/|(?:^|\/)test_[^/]*$|[._-](?:test|spec)\.[^/]+$|\.snap$|\.min\.(?:js|css)$|\.(?:map|pb\.go)$|\.generated\./i;
 // What run.escalated's reason starts with when the diff's footprint raised the run.
 export const FOOTPRINT_REASON = 'its diff footprint is';
 const counted = (path: string) => !LEFT_OUT.test(path);
 
 // The lines (added and deleted) in the counted files of a numstat -z listing ("<added>\t<deleted>\t<path>\0" per file; a binary file's
 // counts are -, which add none).
-export function footprintOf(numstat: string): number {
+function footprintOf(numstat: string): number {
   return numstat.split('\0').filter(Boolean).reduce((sum, row) => {
     const [added = '', deleted = '', ...path] = row.split('\t');
     return counted(path.join('\t')) ? sum + (Number(added) || 0) + (Number(deleted) || 0) : sum;
   }, 0);
 }
 
-// The footprint of the diff from base to head in tree.
-export const footprintBetween = (tree: string, base: string, head: string) => footprintOf(hookFreeGit(tree)('diff', '--numstat', '-z', '--no-renames', base, head));
+// The footprint of the diff from base to head in tree, read with no attributes from the empty tree or a user file, and no size limit
+// that makes a file binary: a worktree's worker can write the repository's own attributes (info/attributes, which git still reads: a
+// non-empty one gives Infinity) and config. An untracked .gitattributes is not read from the empty tree.
+export function footprintBetween(tree: string, base: string, head: string): number {
+  const git = hookFreeGit(tree);
+  const attributes = git('rev-parse', '--path-format=absolute', '--git-path', 'info/attributes').trim();
+  if (existsSync(attributes) && statSync(attributes).size > 0) return Infinity;
+  const plain = [`--attr-source=${git('hash-object', '-t', 'tree', devNull).trim()}`, '-c', `core.attributesFile=${devNull}`, '-c', 'core.bigFileThreshold=1g'];
+  return footprintOf(git(...plain, 'diff', '--numstat', '-z', '--no-renames', base, head));
+}
 
 // The lowest of the 50th, 75th and 90th percentiles of the rows' footprints above which the share of rows with a later fix is above
 // 0 and at least twice the share at or below it, with at least MIN_ABOVE rows above; null with fewer than MIN_TASKS rows, or with none
 // that holds. A percentile is the nearest rank.
-export function thresholdOf(rows: { footprint: number; fixed: boolean }[]): number | null {
+function thresholdOf(rows: { footprint: number; fixed: boolean }[]): number | null {
   if (rows.length < MIN_TASKS) return null;
   const sorted = rows.map((r) => r.footprint).toSorted((a, b) => a - b);
   const rate = (part: typeof rows) => (part.length ? part.filter((r) => r.fixed).length / part.length : 0);
@@ -48,27 +58,29 @@ export function thresholdOf(rows: { footprint: number; fixed: boolean }[]): numb
 // out.
 export function footprintThreshold(events: Event[], now = Date.now()): number | null {
   const since = new Date(now - WINDOW_DAYS * DAY).toISOString();
-  const merges = new Map(events.flatMap((e) => (e.event === 'closed' && e.state === 'merged' && typeof e.mergeCommit === 'string' ? [[`${e.repo.toLowerCase()}#${e.pr}`, e.mergeCommit] as const] : [])));
+  const merges = new Map(events.flatMap((e) => (e.event === 'closed' && e.state === 'merged' && typeof e.mergeCommit === 'string' && SHA.test(e.mergeCommit) ? [[`${e.repo.toLowerCase()}#${e.pr}`, e.mergeCommit] as const] : [])));
   const clones = new Map(watchedClones().map((c) => [c.repo.toLowerCase(), c.clone]));
   const rows = fold(events).filter((t: Task) => t.outcome === 'merged' && t.end !== null && t.end >= since).flatMap((t) => {
     const merge = merges.get(`${t.repo.toLowerCase()}#${t.pr}`);
     try {
       const clone = clones.get(t.repo.toLowerCase()) ?? cloneOf(t.repo, undefined, false);
-      return merge === undefined || clone === undefined ? [] : [{ footprint: footprintBetween(clone, `${merge}^1`, merge), fixed: t.fixedAfter !== null }];
+      return merge === undefined || clone === undefined ? [] : [{ footprint: footprintBetween(clone, `${merge}^1`, merge), fixed: t.fixedAfter !== null || t.reverted !== null }];
     } catch { return []; }
   });
   return thresholdOf(rows);
 }
 
-// The threshold the watcher uses for a run, from a file in the state folder that holds it for an hour: a poll or a run that finds it older
-// reads the task log and the clones again and writes it.
+// The threshold the watcher uses for a run, from a file in the state folder that holds it for an hour: a run that finds it older reads the task log and
+// the clones again and writes it; one that cannot gives null.
 const CACHE = join(DIR, 'footprint.json');
 export function cachedThreshold(now = Date.now()): number | null {
   try {
     const kept = JSON.parse(readFileSync(CACHE, 'utf8')) as { at?: unknown; threshold?: unknown };
     if (typeof kept.at === 'number' && now - kept.at < 3_600_000 && (kept.threshold === null || typeof kept.threshold === 'number')) return kept.threshold;
   } catch { /* none, or unreadable: read the log again */ }
-  const threshold = footprintThreshold(read(tasksFile()), now);
-  writeJson(CACHE, { at: now, threshold });
-  return threshold;
+  try {
+    const threshold = footprintThreshold(read(tasksFile()), now);
+    writeJson(CACHE, { at: now, threshold });
+    return threshold;
+  } catch { return null; }
 }
