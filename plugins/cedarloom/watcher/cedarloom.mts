@@ -479,6 +479,9 @@ function endUnlisted(jobs: Job[], dropped: Set<string>) {
   if (unlisted.length) writeJobs(jobs);
 }
 
+// The repositories (lower case) that failed on each config file, until the file reads without errors; a file refused before any repository polls has none.
+const refusedBy = new Map<string, Set<string>>();
+
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
@@ -1103,8 +1106,9 @@ export function cycle(memory: Memory) {
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.
   const newlyFailed: string[] = [];
-  // The errors of each config file that failed a repository's poll.
-  const failedFiles = new Map<string, Set<string>>();
+  // The config files whose errors failed a repository's poll, with their repositories and errors; the repositories whose config this poll read.
+  const failedFiles = new Map<string, { repos: Set<string>; errors: Set<string> }>();
+  const readRepos = new Set<string>();
   for (const [repo, path] of listedRepos) {
     try {
       // The watcher's login, read once; without it no repository is polled, while the workers above are still handled.
@@ -1112,18 +1116,29 @@ export function cycle(memory: Memory) {
       if (!memory.self) throw new Error('gh names no login');
       pollRepo(repo, path, { ...poll, self: memory.self });
       poll.seen.delete(repo);
+      if (poll.configs.has(repo.toLowerCase())) readRepos.add(repo.toLowerCase());
     } catch (e) {
       unread.push(repo.toLowerCase());
       if (poll.seen.get(repo) !== message(e)) newlyFailed.push(repo.toLowerCase());
       // A config file's error is the same for each repository that reads it: one owner step by that file, with its key.
       const file = configFileOf(message(e));
-      if (file) { poll.seen.set(repo, message(e)); failedFiles.set(file, (failedFiles.get(file) ?? new Set()).add(message(e).slice(file.length + 2))); }
-      else note(poll, repo, message(e), 'error');
+      if (file) {
+        poll.seen.set(repo, message(e));
+        const failed = failedFiles.get(file) ?? { repos: new Set<string>(), errors: new Set<string>() };
+        failed.repos.add(repo.toLowerCase());
+        failed.errors.add(message(e).slice(file.length + 2));
+        failedFiles.set(file, failed);
+      } else note(poll, repo, message(e), 'error');
     }
   }
-  // One stable note per file, its errors sorted; a file note clears only once a repository's config read passed this poll.
-  for (const [file, errors] of failedFiles) note(poll, file, [...errors].sort().join('; '), 'error', 'owner');
-  if (poll.configs.size) for (const n of notes.values()) if (n.hold === 'owner' && n.key.startsWith('/') && n.key.endsWith('.json') && !failedFiles.has(n.key)) note(poll, n.key, 'read without errors');
+  // One stable note per file: all its errors of this poll, in order.
+  for (const [file, { repos, errors }] of failedFiles) { refusedBy.set(file, new Set([...(refusedBy.get(file) ?? []), ...repos])); note(poll, file, [...errors].sort().join('; '), 'error', 'owner'); }
+  // A file's step ends once each repository that failed on it, still listed, read its config without error.
+  const listedLower = new Set(listedRepos.map(([repo]) => repo.toLowerCase()));
+  for (const n of notes.values()) {
+    if (n.hold !== 'owner' || !n.key.startsWith('/') || !n.key.endsWith('.json') || failedFiles.has(n.key)) continue;
+    if ([...(refusedBy.get(n.key) ?? [])].every((repo) => readRepos.has(repo) || !listedLower.has(repo))) { refusedBy.delete(n.key); note(poll, n.key, 'read without errors'); }
+  }
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
   endUnlisted(jobs, new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase())));
   // A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.
@@ -1607,10 +1622,9 @@ async function run(level: LogLevel) {
       try { await refreshViews(process.env, Date.now(), (line) => log(line, 'warn'), Date.now() + 60_000); } catch (e) { log(`extension views not refreshed: ${message(e)}`, 'warn'); }
       log(`poll done: ${repos.length} repositories`, 'debug');
     } catch (e) {
-      // A refused config file fails the whole poll: one owner note by that file, as a repository's poll gives it.
+      // A user config the cycle cannot read at its start: one owner step by that file, as for a repository's config file.
       const file = configFileOf(message(e));
-      if (file) note(memory, file, message(e).slice(file.length + 2), 'error', 'owner');
-      else log(`poll failed: ${message(e)}`, 'error');
+      if (file) { if (!refusedBy.has(file)) refusedBy.set(file, new Set()); note(memory, file, message(e).slice(file.length + 2), 'error', 'owner'); } else log(`poll failed: ${message(e)}`, 'error');
     }
     if (!pollDone) pollEnded();
     keepPoll(RESOURCES, () => resources([]), (line) => log(line, 'warn'));

@@ -834,18 +834,29 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Whether a merge of this repository ran this poll, which moved the base; mergedNumbers leaves merged pull requests out of pulls.json.
   let merged = false;
   const mergedNumbers = new Set<number>();
-  // A release pull request that is red or old is the owner's step, with its cause; one gone green, young or away is no more.
+  // A release pull request that is red or old is the owner's step, with its cause; one gone green and young, or closed, is no more.
   const releaseAt = (n: number) => `${repo}#${n} release`;
-  // A list cut at 200 may leave an open one out, so only a whole list clears it.
-  if (prs.length < 200) for (const n of notes.values()) if (n.hold === 'owner' && n.key.startsWith(`${repo}#`) && n.key.endsWith(' release') && !prs.some((pr) => releaseAt(pr.number) === n.key)) note(poll, n.key, 'closed');
+  // A noted release the open list (the newest 200) leaves out is cleared only once its state reads closed; a failed read keeps the note.
+  for (const n of notes.values()) {
+    if (n.hold !== 'owner' || !n.key.toLowerCase().startsWith(`${repo}#`.toLowerCase()) || !n.key.endsWith(' release')) continue;
+    const number = Number(n.key.slice(repo.length + 1, -' release'.length));
+    if (prs.some((pr) => pr.number === number)) continue;
+    try { if (repositoryOf(repo).pullRequest(repo, number).state !== 'OPEN') note(poll, n.key, 'closed'); } catch (e) { note(poll, `${repo}#${number} release state`, `not read, its note stays: ${message(e)}`, 'warn'); }
+  }
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (budget.paused()) throw new Error(`GitHub calls paused ${budget.why()}, the rest of this repository waits for the next poll`);
     const at = `${repo}#${pr.number}`;
-    // The list holds the first 100 checks only: a release pull request with as many reads all of them.
-    const release = releaseCause(isRelease(pr) && pr.checks.length >= 100 ? { ...pr, checks: repositoryOf(repo).commitChecks(repo, pr.headRefOid) } : pr, Date.now());
-    if (release) note(poll, releaseAt(pr.number), release, 'warn', 'owner');
-    else if (notes.get(releaseAt(pr.number).toLowerCase())?.hold === 'owner') note(poll, releaseAt(pr.number), 'green and recent');
+    if (isRelease(pr)) {
+      try {
+        // The list holds the first 100 checks only; a release is judged on all of them, and a failed read leaves its note as it is.
+        const checks = pr.checks.length < 100 ? pr.checks : headChecks(repo, pr.headRefOid, repositoryOf(repo).commitChecks(repo, pr.headRefOid));
+        const release = releaseCause({ ...pr, checks }, Date.now());
+        if (release) note(poll, releaseAt(pr.number), release, 'warn', 'owner');
+        // Only a confirmed green result clears it: a pending or missing check, such as a rerun of a failed one, keeps the step.
+        else if (notes.get(releaseAt(pr.number).toLowerCase())?.hold === 'owner' && checkStates(checks).every((c) => c.state === 'green')) note(poll, releaseAt(pr.number), 'green and recent');
+      } catch (e) { note(poll, `${releaseAt(pr.number)} checks`, `not read, its note stays: ${message(e)}`, 'warn'); }
+    }
     try {
       // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
       // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.

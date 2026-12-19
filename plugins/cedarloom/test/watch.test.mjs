@@ -1790,8 +1790,8 @@ test('watch: a release pull request is the owner\'s step while a check is red or
   const now = Date.parse('2026-12-19T20:00:00Z');
   const check = (name, conclusion) => ({ name, workflow: 'ci', state: 'completed', conclusion, runId: 1, startedAt: '2026-12-19T08:00:00Z', completedAt: '2026-12-19T08:10:00Z', url: '' });
   const pr = { headRefName: 'release-please--branches--main', url: 'https://github.com/o/r/pull/7', createdAt: '2026-12-19T18:00:00Z', checks: [check('app-e2e', 'FAILURE'), check('lint', 'SUCCESS')] };
-  assert.equal(releaseCause(pr, now), 'release pull request red: app-e2e: https://github.com/o/r/pull/7');
-  assert.equal(releaseCause({ ...pr, createdAt: '2026-12-19T07:00:00Z', checks: [] }, now), 'release pull request open 13 h: https://github.com/o/r/pull/7');
+  assert.equal(releaseCause(pr, now), 'release pull request https://github.com/o/r/pull/7, red: app-e2e');
+  assert.equal(releaseCause({ ...pr, createdAt: '2026-12-19T07:00:00Z', checks: [] }, now), 'release pull request https://github.com/o/r/pull/7, open 13 h');
   assert.equal(releaseCause({ ...pr, checks: [check('lint', 'SUCCESS')] }, now), null);
   assert.equal(releaseCause({ ...pr, headRefName: 'fix/x' }, now), null);
 });

@@ -311,7 +311,8 @@ export function skipReason(pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepositor
   return running ? 'its follow-up worker runs' : null;
 }
 
-// Why a release-please pull request needs its owner now: a red check, or open RELEASE_HOURS or longer, with its page; else null.
+// Why a release-please pull request needs its owner now: its page first, then a red check, or open RELEASE_HOURS or longer; else null.
+// The page comes before the check names, which a provider supplies: the owner's page is the first link of the line (cedarloom todo).
 const RELEASE_HOURS = 12;
 export const isRelease = (pr: Pick<Pr, 'headRefName'>) => pr.headRefName.startsWith(RELEASE_BRANCH);
 export function releaseCause(pr: Pick<Pr, 'headRefName' | 'checks' | 'createdAt' | 'url'>, now: number): string | null {
@@ -319,7 +320,7 @@ export function releaseCause(pr: Pick<Pr, 'headRefName' | 'checks' | 'createdAt'
   const red = checkStates(pr.checks).filter((c) => c.state === 'red').map((c) => c.name).sort();
   const hours = Math.floor((now - Date.parse(pr.createdAt)) / 3_600_000);
   const causes = [...(red.length ? [`red: ${red.join(', ')}`] : []), ...(hours >= RELEASE_HOURS ? [`open ${hours} h`] : [])];
-  return causes.length ? `release pull request ${causes.join(', ')}: ${pr.url}` : null;
+  return causes.length ? `release pull request ${pr.url}, ${causes.join(', ')}` : null;
 }
 
 // The watcher's poll interval.
