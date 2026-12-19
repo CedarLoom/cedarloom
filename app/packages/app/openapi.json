@@ -5490,11 +5490,7 @@
           "configs": {
             "maxItems": 20,
             "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 200,
-              "allOf": [{ "pattern": "^[^-\\s][^\\s]*$" }, { "pattern": "^[a-z]+:[^:]+(:[a-z]+)?$" }]
-            }
+            "items": { "type": "string", "maxLength": 200, "pattern": "^[a-z]+:[^:\\s]+(:[a-z]+)?$" }
           },
           "grade": { "anyOf": [{ "type": "string", "enum": ["fast", "standard", "frontier"] }, { "type": "null" }] },
           "effort": {
@@ -13955,11 +13951,7 @@
           "configs": {
             "maxItems": 20,
             "type": "array",
-            "items": {
-              "type": "string",
-              "maxLength": 200,
-              "allOf": [{ "pattern": "^[^-\\s][^\\s]*$" }, { "pattern": "^[a-z]+:[^:]+(:[a-z]+)?$" }]
-            }
+            "items": { "type": "string", "maxLength": 200, "pattern": "^[a-z]+:[^:\\s]+(:[a-z]+)?$" }
           },
           "grade": { "anyOf": [{ "type": "string", "enum": ["fast", "standard", "frontier"] }, { "type": "null" }] },
           "effort": {

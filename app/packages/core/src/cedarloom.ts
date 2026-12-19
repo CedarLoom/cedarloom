@@ -838,7 +838,14 @@ export const BenchRunPicks = z.strictObject({
   repo: RepoName,
   suite: BenchSuiteName,
   tasks: z.array(Pick).max(100),
-  configs: z.array(Pick.regex(/^[a-z]+:[^:]+(:[a-z]+)?$/)).max(20),
+  configs: z
+    .array(
+      z
+        .string()
+        .regex(/^[a-z]+:[^:\s]+(:[a-z]+)?$/)
+        .max(200),
+    )
+    .max(20),
   grade: BenchGrade.nullable(),
   // EFFORT_LEVELS of agents.ts, which imports this file.
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).nullable(),

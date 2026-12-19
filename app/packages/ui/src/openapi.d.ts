@@ -8874,7 +8874,7 @@ export interface components {
       repo: string;
       suite: string;
       tasks: string[];
-      configs: (string & (unknown & unknown))[];
+      configs: string[];
       grade: ('fast' | 'standard' | 'frontier') | null;
       effort: ('low' | 'medium' | 'high' | 'xhigh' | 'max') | null;
       k: number | null;
@@ -13560,7 +13560,7 @@ export interface components {
       repo: string;
       suite: string;
       tasks: string[];
-      configs: (string & (unknown & unknown))[];
+      configs: string[];
       grade: ('fast' | 'standard' | 'frontier') | null;
       effort: ('low' | 'medium' | 'high' | 'xhigh' | 'max') | null;
       k: number | null;

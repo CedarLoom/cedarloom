@@ -35,6 +35,16 @@ const StateFile = z.object({
   stopped: z.string().nullable().optional(),
 });
 
+// The state file's fields, null for text that holds none.
+const stateFileOf = (text: string): z.infer<typeof StateFile> | null => {
+  try {
+    return StateFile.safeParse(JSON.parse(text)).data ?? null;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    return null;
+  }
+};
+
 /**
  * The latest suite run from its state file at `path`, none without one, unreadable for one this app cannot read: running while
  * it has not ended and its process lives, else stopped as it says, or as interrupted when its process ended without saying so.
@@ -51,20 +61,25 @@ export const benchState = async (
     if (errorCode(error) === 'ENOENT') return null;
     throw error;
   }
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
-    return 'unreadable';
-  }
-  const state = StateFile.safeParse(json);
-  if (!state.success) return 'unreadable';
-  const { suite, started, pid, ended, stopped } = state.data;
+  const state = stateFileOf(text);
+  if (state === null) return 'unreadable';
+  const { suite, started, pid, ended, stopped } = state;
   if (ended !== undefined) return { suite, started, running: false, stopped: stopped ?? null };
   return alive(pid)
     ? { suite, started, running: true, stopped: null }
     : { suite, started, running: false, stopped: 'interrupted' };
+};
+
+// The latest suite run's state, none with a warning for a state file this app cannot read.
+const stateOf = async (
+  path: string,
+  read: (path: string) => Promise<string>,
+  alive: (pid: number) => boolean,
+): Promise<{ state: BenchState | null; findings: Finding[] }> => {
+  const state = await benchState(path, read, alive);
+  return state === 'unreadable'
+    ? { state: null, findings: [{ code: 'bench.state-unreadable', severity: 'warning', params: { path } }] }
+    : { state, findings: [] };
 };
 
 /**
@@ -77,12 +92,7 @@ export const benchRuns = async (
   read: (path: string) => Promise<string>,
   alive: (pid: number) => boolean,
 ): Promise<Opened<BenchRuns>> => {
-  const stateRead = await benchState(statePath, read, alive);
-  const state = stateRead === 'unreadable' ? null : stateRead;
-  const findings: Finding[] =
-    stateRead === 'unreadable'
-      ? [{ code: 'bench.state-unreadable', severity: 'warning', params: { path: statePath } }]
-      : [];
+  const { state, findings } = await stateOf(statePath, read, alive);
   let text: string;
   try {
     text = await read(path);

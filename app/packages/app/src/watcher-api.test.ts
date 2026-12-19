@@ -56,6 +56,16 @@ const recorder = () => {
 
 // A server whose cedarloom answers each command line from `answers` (a text: its stdout, with exit code 1 when empty; null: not
 // installed; a promise: once it settles; a list: its texts in turn) and whose files hold `files`. `ran` records the command lines run, `folders` the folders a config route ran them in, `logged` what the server logs; `later` moves its clock on.
+// A command started on its own in a folder, noted with a trailing &.
+const starter =
+  (folders: string[], note: (line: string, input: string | undefined) => void) =>
+  (folder: string) =>
+  (command: 'cedarloom', args: readonly string[]) => {
+    folders.push(folder);
+    note(`${[command, ...args].join(' ')} &`, undefined);
+    return true;
+  };
+
 const served = async (
   answers: Record<string, string | string[] | Promise<string> | Executed | null>,
   files: Record<string, string> = {},
@@ -85,25 +95,10 @@ const served = async (
     folders.push(folder);
     return exec;
   };
-  // A command started on its own is noted with a trailing &.
-  const startIn = (folder: string) => (command: 'cedarloom', args: readonly string[]) => {
-    folders.push(folder);
-    note(`${[command, ...args].join(' ')} &`, undefined);
-    return true;
-  };
-  const machine = {
-    exec,
-    execIn,
-    execBytes: bytesOf(exec),
-    startIn,
-    ...FIXED,
-    read,
-    config,
-    now: () => time,
-    version: '0.9.0',
-  };
+  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FIXED, read, config, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
-  const { app, headers } = await withSession({ ...machine, restart }, (text) => void logged.push(text));
+  const started = { startIn: starter(folders, note), restart };
+  const { app, headers } = await withSession({ ...machine, ...started }, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
@@ -1389,7 +1384,9 @@ describe('the bench routes', () => {
       { runs: [{ ...run, repo: 'acme/site' }], state: null, findings: [] },
     ]);
   });
+});
 
+describe('the bench run routes', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
     const args = 'bench run default --task acme/app#7 --config claude:opus:high --k 2';
     const plan = { suite: 'default', tasks: ['acme/app#7'], configurations: ['claude/opus/high/full'], k: 2, runs: 2 };
@@ -1419,7 +1416,9 @@ describe('the bench routes', () => {
     ]);
     expect(running.ran).toEqual([LIST]);
   });
+});
 
+describe('the bench add routes', () => {
   it('adds the task of an issue to a suite of a scope with cedarloom bench add in the clone of its repository, and runs nothing for an issue or suite a command could take for a flag', async () => {
     const add = 'cedarloom bench add acme/app#7 --suite smoke --scope project';
     const { send, ran, folders } = await served({ [add]: 'added acme/app#7\n', ...IN_APP });

@@ -102,6 +102,16 @@ export type Progress = {
   missing: (task: string, key: string) => number;
 };
 
+// The latest suite run's status, and why it stopped, as its state says when the state names that run.
+const statusOf = (
+  state: BenchState | null,
+  suite: string | undefined,
+  started: string,
+): Pick<Progress, 'status' | 'stopped'> => {
+  if (state === null || state.suite !== suite || state.started !== started) return { status: 'unknown', stopped: null };
+  return state.running ? { status: 'running', stopped: null } : { status: 'stopped', stopped: state.stopped };
+};
+
 export const progressOf = (runs: readonly BenchRun[], state: BenchState | null): Progress | null => {
   const started = runs.reduce<string | undefined>(
     (latest, run) =>
@@ -114,13 +124,11 @@ export const progressOf = (runs: readonly BenchRun[], state: BenchState | null):
   if (started === undefined || planned === undefined || k === undefined || cells === undefined || own.length >= planned)
     return null;
   const planning = new Set(cells.map((cell) => JSON.stringify([cell.task, keyOf(cell.configuration)])));
-  const known = state !== null && state.suite === own[0]?.suite && state.started === started;
   return {
     started,
     planned,
     recorded: own.length,
-    status: known ? (state.running ? 'running' : 'stopped') : 'unknown',
-    stopped: known ? state.stopped : null,
+    ...statusOf(state, own[0]?.suite, started),
     cells,
     missing: (task, key) =>
       planning.has(JSON.stringify([task, key]))

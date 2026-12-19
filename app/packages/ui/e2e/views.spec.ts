@@ -2662,10 +2662,8 @@ test('Add to bench picks a suite and scope, shows why the task is a candidate, a
   await expect(suite).toBeHidden();
 });
 
-test('the bench Run panel plans the picked tasks and configurations in a clone, starts the run, and waits while a suite runs', async ({
-  page,
-}) => {
-  const bodies: { path: string; body: unknown }[] = [];
+// The answers of the Bench view with one watched clone and its default suite, whose run sets the latest suite run running.
+const benchRunAnswers = () => {
   const suites = [
     {
       name: 'default',
@@ -2674,28 +2672,35 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
       configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }],
     },
   ];
+  const plan = {
+    suite: 'default',
+    tasks: ['acme/site#7'],
+    configurations: ['claude/sonnet/medium/full'],
+    k: 2,
+    runs: 2,
+  };
   let state: object | null = null;
-  await changesWith(
-    page,
-    {
-      'GET /api/bench': () => [200, { runs: [], state, findings: [] }],
-      'GET /api/features': () => [200, featuresOf(true, 'user')],
-      'GET /api/watcher/repos': () => [
-        200,
-        { repos: [{ repo: 'acme/site', paused: false, clone: '/home/me/src/site' }], findings: [] },
-      ],
-      'GET /api/bench/suites': () => [200, { suites, findings: [] }],
-      'POST /api/bench/plan': () => [
-        200,
-        { suite: 'default', tasks: ['acme/site#7'], configurations: ['claude/sonnet/medium/full'], k: 2, runs: 2 },
-      ],
-      'POST /api/bench/run': () => {
-        state = { suite: 'default', started: '2026-12-19T07:00:00.000Z', running: true, stopped: null };
-        return [200, { started: true }];
-      },
+  return {
+    'GET /api/bench': () => [200, { runs: [], state, findings: [] }],
+    'GET /api/features': () => [200, featuresOf(true, 'user')],
+    'GET /api/watcher/repos': () => [
+      200,
+      { repos: [{ repo: 'acme/site', paused: false, clone: '/home/me/src/site' }], findings: [] },
+    ],
+    'GET /api/bench/suites': () => [200, { suites, findings: [] }],
+    'POST /api/bench/plan': () => [200, plan],
+    'POST /api/bench/run': () => {
+      state = { suite: 'default', started: '2026-12-19T07:00:00.000Z', running: true, stopped: null };
+      return [200, { started: true }];
     },
-    '/bench',
-  );
+  } satisfies Answers;
+};
+
+test('the bench Run panel plans the picked tasks and configurations in a clone, starts the run, and waits while a suite runs', async ({
+  page,
+}) => {
+  const bodies: { path: string; body: unknown }[] = [];
+  await changesWith(page, benchRunAnswers(), '/bench');
   page.on('request', (request) => {
     if (request.method() === 'POST')
       bodies.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() });
