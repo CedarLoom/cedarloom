@@ -23,7 +23,7 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, gateRun, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
-import { openFlowRuns } from './flow-runner.mts';
+import { isFlowRun, openFlowRuns } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -208,16 +208,18 @@ const revertOf = (agent: string) => {
   }
 };
 // The merge grade of pull request pr of repo (grade.mts), read once it would merge: its body's merge risk lines where self, the
-// watcher's login, opened it; the Risk mentions of its closing issues and of its build job's issue, high where one cannot be read (a rate limit
-// still stops the poll); whether that job ran as critical work (builtCritical); and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
+// watcher's login, opened it; the Risk mentions of its closing issues and of the issues of its build job and of the flow runs of it
+// (flowRunsOf), high where one cannot be read (a rate limit still stops the poll); whether that job or one of those runs ran as critical
+// work (builtCritical, a run's class), as its body's closing line is its worker's text; and the revert rate of its agent in tasks.jsonl, high where that cannot be read. Its build job: the newest job
 // of pr with an agent that is no follow-up, regenerate or schedule, as a build continued past its usage cap may run on another agent.
 // shortcut: read again on every poll a medium grade waits outside mergeHours; keep it per head in memory once those reads add up.
 // Whether job is a build job of pr of repo (no follow-up, regenerate or schedule), by its pull request, else its branch.
 const buildOf = (repo: string, pr: Pr) => (j: Job) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
-function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: string | null): Graded {
+function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${homeOf(built)}#${built.issue}`.toLowerCase(), { repo: homeOf(built), number: built.issue });
+  for (const r of runs) if (r.issue !== null) refs.set(`${repo}#${r.issue}`.toLowerCase(), { repo, number: r.issue });
   return grade({
     body: isOwnAuthor(pr.author?.login, self, appBot) ? repositoryOf(repo).pullRequest(repo, pr.number).body : null,
     issues: [...refs.values()].map((i) => {
@@ -229,7 +231,7 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], self: string, appBot?: st
       }
     }),
     // A red fix's build ran on any candidate: only a build that ran as critical work grades high for it.
-    critical: builtCritical(jobs.filter((j) => j.red === undefined), repo, pr),
+    critical: builtCritical(jobs.filter((j) => j.red === undefined), repo, pr) || runs.critical,
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }
@@ -264,6 +266,12 @@ const runsRead = new WeakMap<Poll, RunState[]>();
 const runsOf = (poll: Poll): RunState[] => {
   if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
   return runsRead.get(poll) ?? [];
+};
+// The flow runs of repo whose pull request is pr, as this poll read the journals, and an open one on its branch that recorded no pull
+// request yet (one it opened before the record), never for a fork's pull request; oldest first. critical: one ran at class critical.
+const flowRunsOf = (poll: Poll, repo: string, pr: { number: number; headRefName: string; isCrossRepository?: boolean }): RunState[] & { critical: boolean } => {
+  const runs = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === pr.number || (r.pr === null && r.status === 'open' && !pr.isCrossRepository && r.branch === pr.headRefName))).sort((a, b) => (a.startedAt ?? '').localeCompare(b.startedAt ?? ''));
+  return Object.assign(runs, { critical: runs.some((r) => r.risk === 'critical') });
 };
 // The review gate of pr at risk (decide's review), null where risk is routine or its gates review nothing: the standing of its head by
 // the verdicts the runs of its pull request recorded (a run without one: of its branch) under the gates of risk or a higher class
@@ -752,6 +760,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
       // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
       const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
+      // The flow runs of it, which take its build job's role there, and the newest one's issue.
+      const flowRuns = flowRunsOf(poll, repo, pr), flowIssue = flowRuns.findLast((r) => r.issue !== null)?.issue ?? null;
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
@@ -849,7 +859,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
         // gets a full review whatever its verdicts say.
         const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
-        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr), () => (built?.issue === undefined ? null : trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, builtCritical(poll.jobs, repo, pr) || flowRuns.critical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue !== null ? trackerOf(repo).issue(repo, flowIssue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
         // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
         if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
           const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
@@ -908,7 +918,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
             // A follow-up on a pull request a critical build worker or a red fix worker opened is critical work too, and one on a red fix
             // branch is part of that fix, which goes first (hostRoom).
-            const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || builtCritical(poll.jobs, repo, pr);
+            const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || builtCritical(poll.jobs, repo, pr) || flowRuns.critical;
             const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
             const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
             const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
@@ -1034,7 +1044,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
           // so does a red fix branch's, which may be the App's own fix.
           if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
-          const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, poll.self ?? '', repoBot) : null;
+          const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, flowRuns, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           fence();
           // The owner approved the owner gate of this head: it merges past its high grade.
@@ -1263,7 +1273,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
         // An outside tracker's issue is no issue of the repository: its task is the pull request's alone.
-        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined && j.tracker === undefined)?.issue ?? null));
+        task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined && j.tracker === undefined)?.issue ?? flowRunsOf(poll, repo, { number: job.pr, headRefName: job.branch }).findLast((r) => r.issue !== null)?.issue ?? null));
         for (const j of same) j.closed = true;
       }
       // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll. A handled
@@ -1287,7 +1297,32 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       }
     }
   }
+  // A flow run's pull request that no job holds gets its closed event once it merged or closed, as a job's does above: tasks.jsonl,
+  // read only while one is due that this process has not seen recorded (closedSeen), says which got it. One closed before
+  // watch.logDays gets none: retention (cleanup.mts retain) dropped its task's events, and would drop a new one again.
+  const held = new Set(poll.jobs.filter(ofRepo).flatMap((j) => (j.pr === undefined ? [] : [j.pr])));
+  const seen = (n: number) => `${repo}#${n}`.toLowerCase();
+  const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && r.repo?.toLowerCase() === repo.toLowerCase() && r.pr !== null && !open.has(r.pr) && !held.has(r.pr) && !closedSeen.has(seen(r.pr)));
+  if (!due.length) return;
+  try {
+    for (const e of readTasks(TASKS)) if (e.event === 'closed' && e.repo.toLowerCase() === repo.toLowerCase() && e.pr !== null) closedSeen.add(seen(e.pr));
+  } catch (e) { return note(poll, `${repo} flow run pull requests`, `closed events not read: ${message(e)}`, 'warn'); }
+  for (const r of due) {
+    const n = r.pr!;
+    if (closedSeen.has(seen(n))) continue;
+    try {
+      const { state, closedAt, mergedAt } = repositoryOf(repo).pullRequest(repo, n);
+      if (state === 'OPEN') continue;
+      const at = Date.parse(mergedAt ?? closedAt ?? '');
+      if (at < Date.now() - poll.cfg.watch.logDays * 24 * HOUR) { closedSeen.add(seen(n)); continue; }
+      task(closeTask(repo, n, r.issue));
+      closedSeen.add(seen(n));
+      note(poll, `${repo}#${n} flow run ${r.runId}`, 'closed event recorded');
+    } catch (e) { note(poll, `${repo}#${n} flow run ${r.runId}`, `closed event not recorded: ${message(e)}`, 'warn'); }
+  }
 }
+// The pull requests, `owner/repo#n` in lower case, whose closed event this process read in tasks.jsonl or recorded.
+const closedSeen = new Set<string>();
 // The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self) or
 // its configured GitHub App's bot (appBot), gets `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to
 // that issue. Another author's text stays as it is. The log line, or null when nothing changed.
