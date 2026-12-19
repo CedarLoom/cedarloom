@@ -236,6 +236,8 @@ export const WatcherOverview = z.object({
       ...PullRequest,
       checks: z.string(),
       mergeState: z.string(),
+      // approved, changes_requested or review_required; null where no review is required.
+      review: z.string().nullable(),
       watcher: z.string().nullable(),
       // null when the pull request has more comments than the command reads.
       followUps: z.int().nullable(),
@@ -246,7 +248,9 @@ export const WatcherOverview = z.object({
   ),
   merged: z.array(z.object({ ...PullRequest, mergedAt: z.string() })),
   held: z.array(z.object({ at: z.string(), time: z.string(), reason: z.string() })),
-  // Per repository, its last ready read: each issue's cl:p label, Size line, open blockers (null where not read) and how many open issues it blocks (null while GitHub was not read).
+  // Per repository, its last ready read: each issue's cl:p label, Size line, labels, risk class, Goal line and Done when items (each
+  // null where that read did not record it), open blockers (null where not read), and the open issues it blocks, as a count and as
+  // blockers are written (null while GitHub was not read).
   ready: z.array(
     z.object({
       repo: RepoName,
@@ -256,8 +260,13 @@ export const WatcherOverview = z.object({
           title: z.string(),
           priority: z.string().nullable(),
           size: z.string().nullable(),
+          labels: z.array(z.string()).nullable(),
+          risk: ChoiceRisk.nullable(),
+          goal: z.string().nullable(),
+          done: z.array(z.string()).nullable(),
           blockers: z.array(Blocker).nullable(),
           blocks: z.int().nullable(),
+          blocking: z.array(Blocker).nullable(),
         }),
       ),
     }),

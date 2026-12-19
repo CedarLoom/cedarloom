@@ -51,12 +51,18 @@ export const PERIOD_NAMES = ['week', 'month', 'quarter', 'all'] as const;
 export type Period = (typeof PERIOD_NAMES)[number];
 const PERIODS: Record<Period, number | null> = { week: 7, month: 30, quarter: 90, all: null };
 
-export const STATUS_NAMES = ['running', 'owner', 'merged', 'failed', 'stopped'] as const;
+export const STATUS_NAMES = ['queued', 'running', 'owner', 'merged', 'failed', 'stopped'] as const;
 export type Status = (typeof STATUS_NAMES)[number];
 
-/** A task's outcome; while it has none, owner when its last needs-owner wait is open, else running. */
-export const statusOf = (task: Task): string =>
-  task.outcome ?? (task.phases.owner.at(-1)?.end === null ? 'owner' : 'running');
+/**
+ * A task's outcome; while it has none, owner when its last needs-owner wait is open, queued while no worker claimed it
+ * (the start order holding an issue writes its record), else running.
+ */
+export const statusOf = (task: Task): string => {
+  if (task.outcome !== null) return task.outcome;
+  if (task.phases.owner.at(-1)?.end === null) return 'owner';
+  return task.phases.claimed === null && task.phases.build === null && task.jobs.length === 0 ? 'queued' : 'running';
+};
 
 /** The tasks of a model and a status ('' for all) that ended within the period before `now`, or still run. */
 export const filtered = (

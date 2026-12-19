@@ -66,17 +66,34 @@ describe('task status filter', () => {
     { ...task, repo: 'acme/closed', outcome: 'closed' },
     running,
     { ...running, repo: 'acme/owner', phases: { ...task.phases, owner: [span(1, 2), { start: at(3), end: null }] } },
+    // The start order held the issue, and no worker claimed it yet.
+    {
+      ...running,
+      repo: 'acme/queued',
+      phases: {
+        ...task.phases,
+        queued: { start: at(0), end: null },
+        build: null,
+        push: null,
+        ci: [],
+        review: [],
+        fix: [],
+        owner: [],
+        merge: null,
+      },
+    },
   ];
   const listed = (status: Parameters<typeof filtered>[1]['status']): string[] =>
     filtered(tasks, { model: '', status, period: 'all' }, 0).map(({ repo }) => repo);
 
   it('lists the tasks of each status, and all of them without one', () => {
+    expect(listed('queued')).toEqual(['acme/queued']);
     expect(listed('running')).toEqual(['acme/running']);
     expect(listed('owner')).toEqual(['acme/owner']);
     expect(listed('merged')).toEqual(['acme/app']);
     expect(listed('failed')).toEqual(['acme/failed']);
     expect(listed('stopped')).toEqual(['acme/stopped']);
-    expect(listed('')).toHaveLength(6);
+    expect(listed('')).toHaveLength(7);
   });
 });
 

@@ -57,6 +57,7 @@ const overview: Schemas['WatcherOverview'] = {
       url: 'https://github.com/acme/field-notes/pull/31',
       checks: 'pending',
       mergeState: 'blocked',
+      review: null,
       watcher: 'waiting for checks',
       followUps: 0,
       needsOwner: null,
@@ -69,6 +70,7 @@ const overview: Schemas['WatcherOverview'] = {
       url: 'https://github.com/acme/app/pull/25',
       checks: 'success',
       mergeState: 'blocked',
+      review: null,
       watcher: null,
       followUps: 1,
       needsOwner: 'question: pick default',
@@ -95,7 +97,21 @@ const overview: Schemas['WatcherOverview'] = {
   ready: [
     {
       repo: 'acme/field-notes',
-      issues: [{ number: 40, title: 'Offline cache', priority: 'cl:p1', size: 'M', blockers: [], blocks: 0 }],
+      issues: [
+        {
+          number: 40,
+          title: 'Offline cache',
+          priority: 'cl:p1',
+          size: 'M',
+          blockers: [],
+          blocks: 0,
+          blocking: [],
+          labels: null,
+          risk: null,
+          goal: null,
+          done: null,
+        },
+      ],
     },
   ],
   next: [],

@@ -68,6 +68,7 @@ const LOOKS = {
   },
   job: { running: ['accent', CircleDot], 'needs-you': ['warn', Hand], 'waited out': ['warn', CirclePause] },
   outcome: {
+    queued: ['neutral', Clock],
     running: ['accent', CircleDot],
     owner: ['warn', Hand],
     merged: ['ok', GitMerge],
@@ -100,6 +101,19 @@ const LOOKS = {
     'choices-made': ['neutral', Info],
   },
   start: { held: ['warn', Lock], started: ['accent', Play] },
+  review: {
+    approved: ['ok', Check],
+    changes_requested: ['bad', X],
+    review_required: ['warn', Clock],
+  },
+  live: {
+    queued: ['neutral', Clock],
+    blocked: ['warn', Lock],
+    working: ['accent', CircleDot],
+    review: ['accent', CircleDot],
+    needs: ['warn', Hand],
+    shipped: ['ok', GitMerge],
+  },
   queue: {
     started: ['accent', Play],
     waiting: ['neutral', Clock],
