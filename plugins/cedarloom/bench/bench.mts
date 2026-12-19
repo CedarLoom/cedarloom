@@ -102,10 +102,11 @@ const UNLINKED = new Set(['cedarloom', 'gh', 'glab-cli', 'tea', 'forgejo-cli']);
 const NO_GIT_CREDENTIALS = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
 // Whether calls, the commands and URLs of a run's tool calls (toolText), reach a forge (a forge CLI, a forge host) or name task's issue,
 // owner/repo#n or its issues/n or pull/n path: the merged answer to the task is there. A forge CLI counts at the start of a line or
-// after ; & | or (, so a commit message that names gh does not. A task titled otherwise names no issue.
+// after ; & | ( or a backtick, so a commit message that names gh does not. shortcut: sudo, env and the like before the CLI are not read,
+// the missing login makes such a call fail; add them if a run shows one. A task titled otherwise names no issue.
 export const readsAnswer = (calls: string, task: string): boolean => {
   const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(task) ?? [];
-  return /(?:^|[;&|(]|\$\()\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || /(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com/i.test(calls)
+  return /(?:^|[;&|(`])\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || /(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com/i.test(calls)
     || (repo !== undefined && new RegExp(`${repo.replace(/\./g, '\\.')}#${n}(?!\\d)|/(?:issues|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
 };
 // The text a tool call of a Claude Code worker puts out of the run: a Bash command, a fetched URL or a search.
