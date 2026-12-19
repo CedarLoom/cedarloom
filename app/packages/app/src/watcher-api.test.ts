@@ -10,8 +10,15 @@ import type { Machine } from './watcher-api.ts';
 
 const HOST = '127.0.0.1:0';
 const BENCH = '/state/cedarloom/bench.jsonl';
-// The machine's files, and no long-running extension action to start.
-const FIXED = { bench: BENCH, watcher: '/state/cedarloom/watcher', spawn: () => null };
+const BENCH_STATE = '/state/cedarloom/bench-run.json';
+// The machine's files, no long-running extension action to start, and a process 42 that runs.
+const FIXED = {
+  bench: BENCH,
+  benchState: BENCH_STATE,
+  watcher: '/state/cedarloom/watcher',
+  spawn: () => null,
+  alive: (pid: number) => pid === 42,
+};
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
 const withSession = async (machine: Machine, log: (text: string) => void) => {
@@ -78,7 +85,23 @@ const served = async (
     folders.push(folder);
     return exec;
   };
-  const machine = { exec, execIn, execBytes: bytesOf(exec), ...FIXED, read, config, now: () => time, version: '0.9.0' };
+  // A command started on its own is noted with a trailing &.
+  const startIn = (folder: string) => (command: 'cedarloom', args: readonly string[]) => {
+    folders.push(folder);
+    note(`${[command, ...args].join(' ')} &`, undefined);
+    return true;
+  };
+  const machine = {
+    exec,
+    execIn,
+    execBytes: bytesOf(exec),
+    startIn,
+    ...FIXED,
+    read,
+    config,
+    now: () => time,
+    version: '0.9.0',
+  };
   const logged: string[] = [];
   const { app, headers } = await withSession({ ...machine, restart }, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => {
@@ -1361,7 +1384,40 @@ describe('the bench routes', () => {
       wallMs: 60_000,
     };
     const { send } = await served({}, { [BENCH]: `\n${JSON.stringify(run)}` });
-    expect(await send('GET', '/api/bench')).toEqual([200, { runs: [{ ...run, repo: 'acme/site' }], findings: [] }]);
+    expect(await send('GET', '/api/bench')).toEqual([
+      200,
+      { runs: [{ ...run, repo: 'acme/site' }], state: null, findings: [] },
+    ]);
+  });
+
+  it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
+    const args = 'bench run default --task acme/app#7 --config claude:opus:high --k 2';
+    const plan = { suite: 'default', tasks: ['acme/app#7'], configurations: ['claude/opus/high/full'], k: 2, runs: 2 };
+    const { send, ran, folders } = await served({
+      [`cedarloom ${args} --dry-run --json`]: JSON.stringify(plan),
+      ...IN_APP,
+    });
+    const picks = {
+      repo: 'acme/app',
+      suite: 'default',
+      tasks: ['acme/app#7'],
+      configs: ['claude:opus:high'],
+      grade: null,
+      effort: null,
+      k: 2,
+    };
+    expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);
+    expect(await send('POST', '/api/bench/run', picks)).toEqual([200, { started: true }]);
+    expect(await send('POST', '/api/bench/run', { ...picks, tasks: ['--help'] })).toEqual(refused('tasks.0'));
+    expect(ran).toEqual([LIST, `cedarloom ${args} --dry-run --json`, LIST, `cedarloom ${args} &`]);
+    expect(folders).toEqual([APP_CLONE, APP_CLONE]);
+    const started = '2026-12-12T09:00:00.000Z';
+    const running = await served(IN_APP, { [BENCH_STATE]: JSON.stringify({ suite: 'nightly', started, pid: 42 }) });
+    expect(await running.send('POST', '/api/bench/run', picks)).toEqual([
+      409,
+      { code: 'bench.running', params: { suite: 'nightly', started } },
+    ]);
+    expect(running.ran).toEqual([LIST]);
   });
 
   it('adds the task of an issue to a suite of a scope with cedarloom bench add in the clone of its repository, and runs nothing for an issue or suite a command could take for a flag', async () => {
@@ -1397,15 +1453,15 @@ describe('the bench form reads', () => {
       200,
       {
         suites: [
-          { name: 'default', scope: 'user' },
-          { name: 'ui', scope: 'project' },
+          { name: 'default', scope: 'user', tasks: [], configurations: [] },
+          { name: 'ui', scope: 'project', tasks: [], configurations: [] },
         ],
         findings: [],
       },
     ]);
     expect(await send('GET', '/api/bench/suites?repo=acme/site')).toEqual([
       200,
-      { suites: [{ name: 'default', scope: 'user' }], findings: [] },
+      { suites: [{ name: 'default', scope: 'user', tasks: [], configurations: [] }], findings: [] },
     ]);
   });
 

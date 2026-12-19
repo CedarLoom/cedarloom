@@ -1,4 +1,4 @@
-import type { BenchRun } from '@cedarloom/core';
+import type { BenchRun, BenchState } from '@cedarloom/core';
 
 export type { BenchRun };
 type Configuration = BenchRun['configuration'];
@@ -88,20 +88,21 @@ const cellOf = (all: readonly BenchRun[]): Cell => {
 };
 
 /**
- * The latest suite run when it has recorded fewer runs than it planned: its start, its planned and recorded runs, the error it
- * stopped on (bench run stops at a failed run), its planned cells (a task and a configuration each) and the runs each cell lacks,
- * by task and configuration key: its k less the cell's recorded runs.
+ * The latest suite run when it has recorded fewer runs than it planned: its start, its planned and recorded runs, whether it still
+ * runs, stopped (with why, as its state says) or is unknown (its state names another run), its planned cells (a task and a
+ * configuration each) and the runs each cell lacks, by task and configuration key: its k less the cell's recorded runs.
  */
 export type Progress = {
   started: string;
   planned: number;
   recorded: number;
+  status: 'running' | 'stopped' | 'unknown';
   stopped: string | null;
   cells: readonly { task: string; configuration: Configuration }[];
   missing: (task: string, key: string) => number;
 };
 
-export const progressOf = (runs: readonly BenchRun[]): Progress | null => {
+export const progressOf = (runs: readonly BenchRun[], state: BenchState | null): Progress | null => {
   const started = runs.reduce<string | undefined>(
     (latest, run) =>
       run.started !== undefined && (latest === undefined || run.started > latest) ? run.started : latest,
@@ -113,11 +114,13 @@ export const progressOf = (runs: readonly BenchRun[]): Progress | null => {
   if (started === undefined || planned === undefined || k === undefined || cells === undefined || own.length >= planned)
     return null;
   const planning = new Set(cells.map((cell) => JSON.stringify([cell.task, keyOf(cell.configuration)])));
+  const known = state !== null && state.suite === own[0]?.suite && state.started === started;
   return {
     started,
     planned,
     recorded: own.length,
-    stopped: own.at(-1)?.error ?? null,
+    status: known ? (state.running ? 'running' : 'stopped') : 'unknown',
+    stopped: known ? state.stopped : null,
     cells,
     missing: (task, key) =>
       planning.has(JSON.stringify([task, key]))

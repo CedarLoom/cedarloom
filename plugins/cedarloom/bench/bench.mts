@@ -74,7 +74,8 @@ type Tokens = { input_tokens: number; output_tokens: number; cache_creation_inpu
 // plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
 // claudeCode: the version claude --version prints, null when unread and on another agent. checks: each check's exit status in order,
 // null for one stopped at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error
-// result, no result, its usage limit or its exit); the suite goes on. account: the hash of the signed-in Claude account, as the
+// result, no result, its usage limit or its exit). The suite stops after a run that ended at its agent's usage limit or signed out
+// (halt), and goes on after any other error. account: the hash of the signed-in Claude account, as the
 // usage scan names it; null when unread and on another agent. plugin.version is null on another agent too.
 // findings: the valid findings left in its final diff (findingsLeft), null where the review did not run; a line before it has none.
 // contaminated: its worker's tool calls reached a forge or named its task's issue (readsAnswer); bench report leaves it out and counts it.
@@ -664,6 +665,9 @@ const usageOf = (u: Doc): Tokens => ({ input_tokens: Number(u['input_tokens']) |
 
 const sumOf = (s: Tokens, t: Tokens): Tokens => ({ input_tokens: s.input_tokens + t.input_tokens, output_tokens: s.output_tokens + t.output_tokens, cache_creation_input_tokens: s.cache_creation_input_tokens + t.cache_creation_input_tokens, cache_read_input_tokens: s.cache_read_input_tokens + t.cache_read_input_tokens });
 
+// The error result of a Claude Code worker that is not signed in, or whose sign-in expired.
+const SIGNED_OUT = /\b(?:Not logged in|Invalid API key|OAuth token has expired|Please run \/login)\b/i;
+
 // Runs claude in clone and counts its tokens as its output streams them for the cap, and by the result's usage once it ends: its assistant messages, each once by its id, subagents' too.
 // Past cap, after timeoutMs, or when stop is called, its process group is killed. error: the text of an error result, or why there
 // was no result.
@@ -689,11 +693,13 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
   }
   const end = await closed;
   clearTimeout(timer);
-  const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(String(result['result'] ?? '').split('\n')[0] ?? '')}` : null;
+  const said = result !== null && result['is_error'] === true ? String(result['result'] ?? '') : '';
+  const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(said.split('\n')[0] ?? '')}` : null;
+  const halt = error === null || stopped ? false : agent('claude').limitOf(JSON.stringify(result), Date.now()) !== null || SIGNED_OUT.test(said);
   // The stream's usage is partial (the output of a message at its start), so a run that ended counts the result's own: modelUsage, which
   // holds every model of the session, its subagents' too.
   const total = result !== null && isObject(result['modelUsage']) ? Object.values(result['modelUsage']).filter(isObject).map((m) => usageOf({ input_tokens: m['inputTokens'], output_tokens: m['outputTokens'], cache_creation_input_tokens: m['cacheCreationInputTokens'], cache_read_input_tokens: m['cacheReadInputTokens'] })) : null;
-  return { tokens: total === null ? tokens() : total.reduce(sumOf, usageOf({})), account: accountOf(env, session), capped, timedOut, error, calls, transcript };
+  return { tokens: total === null ? tokens() : total.reduce(sumOf, usageOf({})), account: accountOf(env, session), capped, timedOut, error, halt, calls, transcript };
 }
 
 const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
@@ -749,7 +755,8 @@ async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: n
   const error = stopped ? 'interrupted' : limited ? `${w.agent} hit its usage limit` : capped || timedOut ? null : end !== 'exit 0' ? `${agent(w.agent).program} ended: ${end}` : typeof read === 'string' ? `its tokens are unread: ${read}` : null;
   // The scan names no account of a Codex or Antigravity session.
   // shortcut: no tool calls of a Codex or Antigravity run are read, as their output format is not parsed here; add them when it is.
-  return { tokens, account: null, capped, timedOut, error, calls: '', transcript: output };
+  // shortcut: a signed-out Codex, Antigravity or OpenCode worker is not told apart and fails its run alone; add it once its output is known.
+  return { tokens, account: null, capped, timedOut, error, halt: !stopped && limited, calls: '', transcript: output };
 }
 
 // A check run with /bin/sh in clone under its own process group, killed after CHECK_MS or when stop is called, and when it ends, so what it
@@ -904,6 +911,10 @@ async function screen(suite: Suite, repo: string, refs: { start: string; merge?:
   return { wrong, references };
 }
 
+// The latest bench run's state in the state folder: { suite, started, pid } while it runs, then also ended and stopped (why it stopped
+// early, null when it ran each planned run). The app reads it to tell a running suite from a stopped one.
+const BENCH_RUN = 'bench-run.json';
+
 // Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. Before the first run it runs each
 // task's checks at its start and its merge, its reference files written over the clone, and refuses the suite, naming each task they
 // pass at its start or fail at its merge. A pinned configuration's workers load
@@ -913,8 +924,28 @@ async function screen(suite: Suite, repo: string, refs: { start: string; merge?:
 // over its clone and is solved when each check exits 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM, which
 // kill the running worker or check and record nothing of that run; stopped names why. Once its runs have spent maxTokens, it starts
 // no more.
-export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+export async function runSuite(suite: Suite, options: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+  const now = options.now ?? (() => new Date());
   const started = now().toISOString();
+  const file = join(stateFolder(workerEnv()), BENCH_RUN);
+  const state = (more: Record<string, unknown>) => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.tmp`, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }));
+    renameSync(`${file}.tmp`, file);
+  };
+  state({});
+  try {
+    const ran = await suiteRuns(suite, { ...options, now }, started);
+    state({ ended: now().toISOString(), stopped: ran.stopped });
+    return ran;
+  } catch (e) {
+    state({ ended: now().toISOString(), stopped: (e as Error).message });
+    throw e;
+  }
+}
+
+// The suite run of runSuite, started at started.
+async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options, started: string): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
@@ -1020,8 +1051,15 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
+          if (ran.halt) return { runs, stopped: `${task.title} ${labelOf(c)} run ${i}: ${run.error}`, refused };
         } catch (e) {
-          return { runs, stopped: interrupted ? 'interrupted' : `${task.title} ${labelOf(c)} run ${i}: ${escaped((e as Error).message)}`, refused };
+          if (interrupted) return { runs, stopped: 'interrupted', refused };
+          // A run that could not run fails alone, as a worker's error does.
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: usageOf({}), wallMs: 0, findings: null };
+          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
+          appendFileSync(file, `\n${JSON.stringify(run)}`);
+          runs.push(run);
+          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error}`);
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }

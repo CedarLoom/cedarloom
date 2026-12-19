@@ -22,6 +22,7 @@ import {
   type Exec,
   type ExecBytes,
   type Spawn,
+  type Start,
   type StoreClock,
 } from '@cedarloom/use-cases';
 import type { MessagePlaceholders } from './messages/catalog.ts';
@@ -57,10 +58,15 @@ export interface AppIo extends SessionSource {
   execBytes: (cwd: string) => ExecBytes;
   /** Starts a cedarloom command the page follows while it runs, in a folder. */
   spawn: (cwd: string) => Spawn;
+  /** Starts a cedarloom command on its own in a folder, past this app's exit. */
+  startIn: (cwd: string) => Start;
+  /** Whether a process runs. */
+  alive: (pid: number) => boolean;
   /** The user's home folder, where the cedarloom and gh commands run but in a watched clone. */
   home: string;
-  /** The path of CedarLoom's bench runs, and a file's text. */
+  /** The paths of CedarLoom's bench runs and of its latest suite run's state, and a file's text. */
   bench: string;
+  benchState: string;
   /** The watcher's state folder. */
   watcher: string;
   read: (path: string) => Promise<string>;
@@ -218,6 +224,9 @@ const machineOf = (io: AppIo, restart: Machine['restart']): Machine => ({
   execBytes: io.execBytes(io.home),
   spawn: io.spawn(io.home),
   bench: io.bench,
+  benchState: io.benchState,
+  alive: io.alive,
+  startIn: io.startIn,
   watcher: io.watcher,
   read: io.read,
   config: io.config,

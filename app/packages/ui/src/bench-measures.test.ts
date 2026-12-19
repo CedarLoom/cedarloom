@@ -111,8 +111,14 @@ it('bench matrix: a suite run that recorded fewer runs than it planned marks the
     ...runsOf('b', { t1: 'xx' }),
     ...runsOf('b', { t2: 'x' }).map((run) => Object.assign({}, run, { error: 'antigravity ended: exit 1' })),
   ].map((run, index) => Object.assign({}, run, { started, planned: 12, k: 2, cells, run: (index % 2) + 1 }));
-  const progress = progressOf(bench);
-  expect(progress).toMatchObject({ started, planned: 12, recorded: 7, stopped: 'antigravity ended: exit 1' });
+  const suite = bench[0]?.suite ?? '';
+  // A failed run fails alone: the suite still runs.
+  const progress = progressOf(bench, { suite, started, running: true, stopped: null });
+  expect(progress).toMatchObject({ started, planned: 12, recorded: 7, status: 'running', stopped: null });
+  const stopped = { suite, started, running: false, stopped: 'claude hit its usage limit' };
+  expect(progressOf(bench, stopped)).toMatchObject({ status: 'stopped', stopped: 'claude hit its usage limit' });
+  const later = { ...stopped, started: '2026-12-19T09:00:00.000Z' };
+  expect(progressOf(bench, later)).toMatchObject({ status: 'unknown', stopped: null });
   expect(
     [...matrixOf(bench, progress)].map(([task, row]) => [
       task,
@@ -142,8 +148,13 @@ it('bench matrix: a suite run that recorded fewer runs than it planned marks the
     ['claude/c/full', 0],
   ]);
   // A suite run that recorded every planned run, or a line without k and the cells, is complete.
-  expect(progressOf(bench.slice(0, 4).map((run) => Object.assign({}, run, { planned: 4 })))).toBeNull();
-  expect(progressOf(runsOf('a', { t1: 'x' }))).toBeNull();
+  expect(
+    progressOf(
+      bench.slice(0, 4).map((run) => Object.assign({}, run, { planned: 4 })),
+      null,
+    ),
+  ).toBeNull();
+  expect(progressOf(runsOf('a', { t1: 'x' }), null)).toBeNull();
 });
 
 it('bench matrix: the title of a task is the one its runs record', () => {

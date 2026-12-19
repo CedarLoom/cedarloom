@@ -229,11 +229,12 @@
       ["planned"],
       " planned runs. ",
       [
-        "stopped",
+        "status",
         "select",
         {
-          "true": ["It stopped on an error: ", ["error"]],
-          "other": ["Its other runs are still running, or it stopped before them."]
+          "running": ["It is still running."],
+          "stopped": ["It stopped: ", ["error"]],
+          "other": ["Its state names another run, so whether it still runs is unknown."]
         }
       ]
     ],
@@ -252,6 +253,50 @@
         }
       ]
     ],
+    "ui.bench.run.about": ["Runs cedarloom bench run in the clone of the repository, with bench.auto on or off."],
+    "ui.bench.run.all-tasks": ["Every task of the dev split"],
+    "ui.bench.run.configs": ["Configurations to run"],
+    "ui.bench.run.configs-hint": ["agent:model or agent:model:effort, Enter after each"],
+    "ui.bench.run.configs-rule": ["Give at least one, each as agent:model or agent:model:effort."],
+    "ui.bench.run.effort": ["Effort"],
+    "ui.bench.run.effort-kept": ["As each configuration sets it"],
+    "ui.bench.run.grade": ["Grade"],
+    "ui.bench.run.grade-option": [
+      ["grade", "select", { "fast": ["Fast"], "standard": ["Standard"], "other": ["Frontier"] }]
+    ],
+    "ui.bench.run.k": ["Runs per task and configuration (k)"],
+    "ui.bench.run.k-default": ["bench.k"],
+    "ui.bench.run.no-clone": [
+      "No watched repository has a clone here. A bench run starts each task in a new clone of one."
+    ],
+    "ui.bench.run.no-suite": ["No suite yet. Add a task from a task's page, or run cedarloom bench init in the clone."],
+    "ui.bench.run.plan": [
+      ["runs", "plural", { "one": ["#", " run"], "other": ["#", " runs"] }],
+      ": ",
+      ["tasks", "plural", { "one": ["#", " task"], "other": ["#", " tasks"] }],
+      " × ",
+      ["configurations", "plural", { "one": ["#", " configuration"], "other": ["#", " configurations"] }],
+      " × ",
+      ["k"],
+      ". Each run spends usage."
+    ],
+    "ui.bench.run.planning": ["Planning the runs…"],
+    "ui.bench.run.repo": ["Repository"],
+    "ui.bench.run.running": [
+      "The suite ",
+      ["suite"],
+      " has been running since ",
+      ["started"],
+      ". Start is available again once it ends."
+    ],
+    "ui.bench.run.source": ["Configurations"],
+    "ui.bench.run.source-option": [
+      ["source", "select", { "suite": ["The suite's"], "grade": ["One grade per agent"], "other": ["Picked here"] }]
+    ],
+    "ui.bench.run.start": ["Start run"],
+    "ui.bench.run.started": ["The bench run started. Its runs show below as each ends."],
+    "ui.bench.run.suite-configs": ["The suite's configurations"],
+    "ui.bench.run.tasks": ["Tasks"],
     "ui.bench.scope": ["Suite folder"],
     "ui.bench.scope-option": [
       [
@@ -268,6 +313,7 @@
         "section",
         "select",
         {
+          "run": ["Start a bench run"],
           "picks": ["Picks"],
           "chart": ["Cost against quality"],
           "matrix": ["Tasks by configuration"],

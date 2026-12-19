@@ -356,6 +356,14 @@ msgid "bench.unreadable"
 msgstr "Line {line} of {path} is no bench run this app can read. Update cedarloom-app, then load this page again."
 
 #. js-lingui-explicit-id
+msgid "bench.state-unreadable"
+msgstr "{path} holds no bench run state this app can read, so the latest suite run's progress is not shown."
+
+#. js-lingui-explicit-id
+msgid "bench.running"
+msgstr "The suite {suite} has been running since {started}. Start another bench run once it ends."
+
+#. js-lingui-explicit-id
 msgid "attention.watcher-stopped"
 msgstr "The watcher is not running. Start it with cedarloom start."
 

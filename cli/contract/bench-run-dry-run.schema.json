@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/bench-run-dry-run.schema.json",
+  "title": "cedarloom bench run --dry-run --json",
+  "type": "object",
+  "properties": {
+    "suite": {
+      "type": "string"
+    },
+    "tasks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "configurations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "k": {
+      "type": "integer",
+      "exclusiveMinimum": 0,
+      "maximum": 9007199254740991
+    },
+    "runs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    }
+  },
+  "required": [
+    "suite",
+    "tasks",
+    "configurations",
+    "k",
+    "runs"
+  ]
+}

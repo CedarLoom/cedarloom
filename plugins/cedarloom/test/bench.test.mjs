@@ -33,6 +33,7 @@ let n = 0;
 try { n = Number(readFileSync(process.env.FAKE_COUNT, 'utf8')); } catch {}
 writeFileSync(process.env.FAKE_COUNT, String(++n));
 const plan = process.env.FAKE_PLAN.split(',')[n - 1];
+const SAYS = { error: 'boom', limit: "You've hit your limit · resets 3pm", signedout: 'Not logged in · Please run /login' };
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 };
 out({ type: 'system', subtype: 'init', session_id: 'bench-' + n });
@@ -44,7 +45,7 @@ if (plan === 'leak') out({ type: 'assistant', message: { id: 'leak' + n, content
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 if (plan === 'cap') { out({ type: 'assistant', message: { id: 'big', usage: { input_tokens: 5000 } } }); setTimeout(() => out({ type: 'result' }), 10000); }
-else out({ type: 'result', is_error: plan === 'error', ...(plan === 'error' ? { result: 'boom' } : {}), ...(plan === 'usage' ? { modelUsage: { opus: { inputTokens: 10, outputTokens: 400, cacheCreationInputTokens: 30, cacheReadInputTokens: 5000 }, haiku: { inputTokens: 1, outputTokens: 2, cacheCreationInputTokens: 3, cacheReadInputTokens: 4 } } } : {}) });
+else out({ type: 'result', is_error: plan in SAYS, ...(plan in SAYS ? { result: SAYS[plan] } : {}), ...(plan === 'usage' ? { modelUsage: { opus: { inputTokens: 10, outputTokens: 400, cacheCreationInputTokens: 30, cacheReadInputTokens: 5000 }, haiku: { inputTokens: 1, outputTokens: 2, cacheCreationInputTokens: 3, cacheReadInputTokens: 4 } } } : {}) });
 `;
 
 // A repository with one commit, a suite of one task at it checked by the file done, the fake claude running plan and an installed
@@ -773,6 +774,18 @@ test('bench agent error: a run whose agent ends with an error is recorded with i
   assert.equal(stopped, null);
   assert.deepEqual(runs.map((r) => [r.error, r.solved]), [['claude ended with an error: boom', false], [null, true]]);
   assert.equal(lines().length, 2);
+});
+
+test('bench stop: a run at its usage limit or signed out stops the suite, which its state file says', async () => {
+  for (const [plan, said] of [['limit', "You've hit your limit · resets 3pm"], ['signedout', 'Not logged in · Please run /login']]) {
+    const { repo, suite, lines } = machine(`${plan},pass`);
+    const { runs, stopped } = await runSuite(suite, { repo, k: 2, log: () => {} });
+    assert.equal(stopped, `add done claude/opus/high/full run 1: claude ended with an error: ${said}`);
+    assert.equal(runs.length, 1);
+    assert.equal(lines().length, 1);
+    const state = JSON.parse(readFileSync(join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench-run.json'), 'utf8'));
+    assert.deepEqual([state.suite, state.pid, state.stopped], [suite.name, process.pid, stopped]);
+  }
 });
 
 test('bench risk of a task: its tag, else its suite\'s risk, else unknown', () => {

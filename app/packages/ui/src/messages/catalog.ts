@@ -72,6 +72,29 @@ export const MESSAGE_IDS = [
   'ui.bench.progress',
   'ui.bench.reason',
   'ui.bench.result',
+  'ui.bench.run.about',
+  'ui.bench.run.all-tasks',
+  'ui.bench.run.configs',
+  'ui.bench.run.configs-hint',
+  'ui.bench.run.configs-rule',
+  'ui.bench.run.effort',
+  'ui.bench.run.effort-kept',
+  'ui.bench.run.grade',
+  'ui.bench.run.grade-option',
+  'ui.bench.run.k',
+  'ui.bench.run.k-default',
+  'ui.bench.run.no-clone',
+  'ui.bench.run.no-suite',
+  'ui.bench.run.plan',
+  'ui.bench.run.planning',
+  'ui.bench.run.repo',
+  'ui.bench.run.running',
+  'ui.bench.run.source',
+  'ui.bench.run.source-option',
+  'ui.bench.run.start',
+  'ui.bench.run.started',
+  'ui.bench.run.suite-configs',
+  'ui.bench.run.tasks',
   'ui.bench.scope',
   'ui.bench.scope-option',
   'ui.bench.section',
@@ -902,9 +925,32 @@ export interface MessagePlaceholders {
   'ui.bench.name-rule': never;
   'ui.bench.new-name': never;
   'ui.bench.new-suite': never;
-  'ui.bench.progress': 'error' | 'planned' | 'recorded' | 'started' | 'stopped';
+  'ui.bench.progress': 'error' | 'planned' | 'recorded' | 'started' | 'status';
   'ui.bench.reason': 'reason';
   'ui.bench.result': 'result';
+  'ui.bench.run.about': never;
+  'ui.bench.run.all-tasks': never;
+  'ui.bench.run.configs': never;
+  'ui.bench.run.configs-hint': never;
+  'ui.bench.run.configs-rule': never;
+  'ui.bench.run.effort': never;
+  'ui.bench.run.effort-kept': never;
+  'ui.bench.run.grade': never;
+  'ui.bench.run.grade-option': 'grade';
+  'ui.bench.run.k': never;
+  'ui.bench.run.k-default': never;
+  'ui.bench.run.no-clone': never;
+  'ui.bench.run.no-suite': never;
+  'ui.bench.run.plan': 'configurations' | 'k' | 'runs' | 'tasks';
+  'ui.bench.run.planning': never;
+  'ui.bench.run.repo': never;
+  'ui.bench.run.running': 'started' | 'suite';
+  'ui.bench.run.source': never;
+  'ui.bench.run.source-option': 'source';
+  'ui.bench.run.start': never;
+  'ui.bench.run.started': never;
+  'ui.bench.run.suite-configs': never;
+  'ui.bench.run.tasks': never;
   'ui.bench.scope': never;
   'ui.bench.scope-option': 'scope';
   'ui.bench.section': 'section';

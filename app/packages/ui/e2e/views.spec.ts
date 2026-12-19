@@ -1687,7 +1687,7 @@ test('each of Changes, Queue and Bench explains an empty view and what fills it'
     ...dashboards,
     'GET /api/changes': () => [200, { changes: [], repo: 'acme/app' }],
     'GET /api/queue': () => [200, { ...queue, starts: [] }],
-    'GET /api/bench': () => [200, { runs: [], findings: [] }],
+    'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
   });
   const panel = page.getByRole('main');
   await expect(panel.getByRole('link', { name: /Web UI/ })).toHaveAttribute(
@@ -2578,7 +2578,7 @@ test('the bench view names its picks or says the top two are not separable, plot
   await changesWith(
     page,
     {
-      'GET /api/bench': () => [200, { runs: benchRuns, findings: [] }],
+      'GET /api/bench': () => [200, { runs: benchRuns, state: null, findings: [] }],
       'GET /api/features': () => [200, featuresOf(true, 'user')],
     },
     '/bench',
@@ -2660,6 +2660,71 @@ test('Add to bench picks a suite and scope, shows why the task is a candidate, a
   await expect(panel.getByText('added acme/site#7 to the ui suite')).toBeVisible();
   expect(sent).toEqual({ issue: 'acme/site#7', suite: 'ui', scope: 'project' });
   await expect(suite).toBeHidden();
+});
+
+test('the bench Run panel plans the picked tasks and configurations in a clone, starts the run, and waits while a suite runs', async ({
+  page,
+}) => {
+  const bodies: { path: string; body: unknown }[] = [];
+  const suites = [
+    {
+      name: 'default',
+      scope: 'user',
+      tasks: ['acme/site#7', 'acme/site#9'],
+      configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }],
+    },
+  ];
+  let state: object | null = null;
+  await changesWith(
+    page,
+    {
+      'GET /api/bench': () => [200, { runs: [], state, findings: [] }],
+      'GET /api/features': () => [200, featuresOf(true, 'user')],
+      'GET /api/watcher/repos': () => [
+        200,
+        { repos: [{ repo: 'acme/site', paused: false, clone: '/home/me/src/site' }], findings: [] },
+      ],
+      'GET /api/bench/suites': () => [200, { suites, findings: [] }],
+      'POST /api/bench/plan': () => [
+        200,
+        { suite: 'default', tasks: ['acme/site#7'], configurations: ['claude/sonnet/medium/full'], k: 2, runs: 2 },
+      ],
+      'POST /api/bench/run': () => {
+        state = { suite: 'default', started: '2026-12-19T07:00:00.000Z', running: true, stopped: null };
+        return [200, { started: true }];
+      },
+    },
+    '/bench',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST')
+      bodies.push({ path: new URL(request.url()).pathname, body: request.postDataJSON() });
+  });
+  const panel = page.getByRole('main');
+  await panel.getByLabel('Tasks').click();
+  await page.getByRole('option', { name: 'acme/site#7' }).click();
+  await page.keyboard.press('Escape');
+  await panel.getByLabel('Configurations', { exact: true }).selectOption({ label: 'One grade per agent' });
+  await panel.getByLabel('Grade').selectOption({ label: 'Fast' });
+  await panel.getByLabel('Runs per task and configuration (k)').fill('2');
+  await expect(panel.getByText('2 runs: 1 task × 1 configuration × 2.', { exact: false })).toBeVisible();
+  await accessible(page);
+  await panel.getByRole('button', { name: 'Start run' }).click();
+  await expect(panel.getByText('The bench run started.', { exact: false })).toBeVisible();
+  await expect(panel.getByText('The suite default has been running since', { exact: false })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Start run' })).toBeDisabled();
+  expect(bodies.at(-1)).toEqual({
+    path: '/api/bench/run',
+    body: {
+      repo: 'acme/site',
+      suite: 'default',
+      tasks: ['acme/site#7'],
+      configs: [],
+      grade: 'fast',
+      effort: null,
+      k: 2,
+    },
+  });
 });
 
 test('Add to bench takes a new suite once its name is valid', async ({ page }) => {
@@ -2765,7 +2830,7 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
   await changesWith(
     page,
     {
-      'GET /api/bench': () => [200, { runs: [], findings: [] }],
+      'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
       'GET /api/features': () => [200, on ? featuresOf(true, 'user') : featuresOf(false, 'default')],
       'POST /api/features/switch': () => {
         on = true;
@@ -2820,7 +2885,7 @@ test('the command palette suggests turning on the feature of its view, asks firs
   await changesWith(
     page,
     {
-      'GET /api/bench': () => [200, { runs: [], findings: [] }],
+      'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
       'GET /api/features': () => [200, featuresOf(false, 'default')],
       'POST /api/features/switch': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
       'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }],
@@ -2929,7 +2994,7 @@ test('a feature is off notice shows the reason of a refused change, and disables
   await changesWith(
     page,
     {
-      'GET /api/bench': () => [200, { runs: [], findings: [] }],
+      'GET /api/bench': () => [200, { runs: [], state: null, findings: [] }],
       'GET /api/features': () => [200, features],
       'POST /api/features/switch': () => [409, { code: 'config.refused', params: { key: 'features.bench', reason } }],
     },

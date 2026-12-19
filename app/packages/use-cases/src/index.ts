@@ -6,6 +6,8 @@ export {
   attentionThresholds,
   benchAdd,
   benchCandidate,
+  benchPlan,
+  benchStart,
   benchSuites,
   capTask,
   choicesMade,
@@ -80,6 +82,9 @@ export {
   execIn,
   type Spawn,
   spawnIn,
+  type Start,
+  startIn,
+  alive,
 } from './command-runner.ts';
 export { extensionRuns } from './extension-run.ts';
 export { readConfigFile } from './config-file.ts';
