@@ -51,6 +51,7 @@ const PARALLEL_STEPS: FlowStep[] = [
 const runAt = (step: string): FlowRun => ({
   runId: `run-${step}`,
   repo: 'acme/app',
+  tracker: null,
   issue: 1,
   pr: null,
   template: 'custom',

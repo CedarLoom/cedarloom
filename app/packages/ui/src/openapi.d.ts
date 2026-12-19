@@ -8023,6 +8023,7 @@ export interface components {
       runs: {
         runId: string;
         repo: string | null;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
         template?: string | null;
@@ -12534,6 +12535,7 @@ export interface components {
       runs: {
         runId: string;
         repo: string | null;
+        tracker: string | null;
         issue: number | null;
         pr: number | null;
         template?: string | null;

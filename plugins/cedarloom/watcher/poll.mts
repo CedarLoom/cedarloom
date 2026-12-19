@@ -1304,7 +1304,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
   // read only while one is due that this process has not seen recorded (closedSeen), saying which got it, unless it closed before
   // watch.logDays: retention (cleanup.mts retain) dropped its task's events, and would drop a new one again. A merged one closes the
   // run's outside tracker's issue (closeOutside), once per run (OUTSIDE_CLOSED, so a restart closes no reopened issue again), also
-  // where a follow-up job holds it.
+  // where a follow-up job holds it; one closed unmerged is read again, as it may be reopened and merged.
   const held = new Set(poll.jobs.filter(ofRepo).flatMap((j) => (j.pr === undefined ? [] : [j.pr])));
   const seen = (n: number) => `${repo}#${n}`.toLowerCase();
   const event = (r: RunState) => !held.has(r.pr!) && !closedSeen.has(seen(r.pr!));
@@ -1329,8 +1329,8 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
     try {
       const { state, closedAt, mergedAt } = repositoryOf(repo).pullRequest(repo, n);
       if (state === 'OPEN') continue;
-      if (outside(r)) {
-        if (state === 'MERGED') closeOutside({ tracker: r.tracker!, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
+      if (outside(r) && state === 'MERGED') {
+        closeOutside({ tracker: r.tracker!, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
         settled!.add(r.runId);
         // Only the runs still kept stay listed.
         const kept = new Set(runsOf(poll).map((x) => x.runId));

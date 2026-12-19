@@ -4432,7 +4432,18 @@ test('slot: approved extensions mount their slot parts on Home, the Board toolba
     'GET /api/journal': () => [
       200,
       {
-        runs: [{ runId: 'run-7', repo: 'acme/site', issue: 7, pr: null, risk: 'elevated', step: 'build', gates: {} }],
+        runs: [
+          {
+            runId: 'run-7',
+            repo: 'acme/site',
+            tracker: null,
+            issue: 7,
+            pr: null,
+            risk: 'elevated',
+            step: 'build',
+            gates: {},
+          },
+        ],
         findings: [],
       },
     ],
