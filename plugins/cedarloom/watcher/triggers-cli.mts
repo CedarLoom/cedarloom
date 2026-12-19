@@ -19,7 +19,7 @@ import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerLayer, type 
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from './policy.mjs';
 import { readyHold } from './start-points.mts';
-import { startTriggered, triggerCursor } from './trigger-state.mts';
+import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mts';
 import { cloneOf, watchEntries } from './common.mts';
 import { newFlowRunId, startFlowRun } from './flow-runner.mts';
 import { flowHooks } from './issues.mts';
@@ -259,13 +259,20 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   // A flow run of no issue, on a branch of its own from the default branch, in the watched clone, which the watcher's poll advances.
   const clone = cloneOf(repo, watchEntries(cfg.watch).get(repo.toLowerCase())?.[1]);
   const base = hosted({ issues: cfg.providers.issues, repository: cfg.providers.repository }, standalone()).repository.repository(repo).defaultBranch;
-  const started = startTriggered(
-    { repo, trigger: name, dedupKey, cursor, runId },
-    (id) => {
-      startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'routine', labels: [], taskKeys: [], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
-    },
-    { env, at },
-  );
+  let started: { started: boolean; runId: string };
+  try {
+    started = startTriggered(
+      { repo, trigger: name, dedupKey, cursor, runId },
+      (id) => {
+        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'routine', labels: [], taskKeys: [], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
+      },
+      { env, at },
+    );
+  } catch (e) {
+    // Its key never comes back as an event: dropped, so it holds back none of the trigger's events.
+    dropUnstarted(repo, name, dedupKey, { env });
+    throw e;
+  }
   const payload = {
     name,
     repo,

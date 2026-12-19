@@ -7,13 +7,14 @@ import type { PullRequest } from '../providers/repository/contract.mts';
 import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type FlowStart } from './flow-runner.mts';
 import { listRuns } from '../core/journal.mts';
-import { type Config, key, message, note, type Poll, repositoryOf, trackerOf } from './common.mts';
+import { type Config, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
+import { FlowValidationError } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
 import { flowHooks } from './issues.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { issueRisk } from './ready.mts';
 import { readyHold } from './start-points.mts';
-import { advanceCursor, startTriggered, triggerCursor } from './trigger-state.mts';
+import { advanceCursor, dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './watch.mts';
 
 // The subject kind of each event category the poll fires on; the others have no issue or pull request.
@@ -42,10 +43,10 @@ const IO: TriggerIo = {
 // trigger is held, logged once per reason: one whose event its provider does not report, outside its activeHours, at its
 // maxRunsPerWindow or under a ready.before hold, the last two leaving its cursor at the event they held. A trigger seen the first time
 // fires on no event before it, unless its event is a state, which it fires on as it holds now. A run of an issue's event starts on
-// cedarloom/<trigger>-<n> from the default branch; one of an open pull request's continues the pull request's head branch, never a
-// fork's. An issue or pull request whose text no trusted author wrote (precheck.mjs trusts, the watcher and its App's bot for a pull
-// request), or that an open flow run holds, starts nothing, and the cursor moves past its event. writes: whether a login can write
-// to repo.
+// cedarloom/<trigger>-<n> from the default branch; one of a pull request's event continues its head branch, only for an open pull
+// request the watcher opened into base. An issue whose text no trusted author wrote (precheck.mjs trusts), one with cl:session or
+// cl:needs-human, a subject an open flow run holds, and a start the flow refuses start nothing, and the cursor moves past their event;
+// another failed start leaves it to the next poll. writes: whether a login can write to repo.
 export function fireTriggers(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'seen' | 'appBot' | 'self' | 'cfg'>, now = new Date(), io: TriggerIo = IO) {
   let runs: ReturnType<typeof listRuns>['runs'] | undefined;
   const startsOf = (name: string) => (runs ??= listRuns({ only: isFlowRun }).runs)
@@ -53,7 +54,8 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
   for (const [name, spec] of Object.entries(cfg.flow.triggers).sort(([a], [b]) => a.localeCompare(b))) {
     if ((DEFAULT_TRIGGERS as readonly string[]).includes(name) || !spec.enabled) continue;
     const at = `${repo} trigger ${name}`;
-    try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), io); } catch (e) { note(poll, at, `not fired: ${message(e)}`, 'warn'); }
+    // Logged each poll: the trigger fires again only once it no longer fails.
+    try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), io); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); }
   }
 }
 
@@ -70,7 +72,10 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     advanceCursor(repo, name, now.toISOString());
     return note(poll, at, `fires on its events from ${now.toISOString()}`);
   }
-  const matches = io.events(capability, repo, spec.trigger as TriggerEvent, spec.filter ?? {}, cursor ?? new Date(0).toISOString())
+  // From a second before the cursor: an event of the cursor's own second it has not passed yet (one held after another started at that
+  // time) is read again, and one that started finds its key started.
+  const since = cursor === null || Number.isNaN(Date.parse(cursor)) ? cursor ?? new Date(0).toISOString() : new Date(Date.parse(cursor) - 1000).toISOString();
+  const matches = io.events(capability, repo, spec.trigger as TriggerEvent, spec.filter ?? {}, since)
     .filter((m) => m.subject.kind === subject && m.subject.number !== null).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const recent = startsOf();
   let last = cursor;
@@ -81,7 +86,7 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
       break;
     }
     const n = m.subject.number!;
-    const found = subject === 'issue' ? issueStart(io.issue(repo, n), repo, n, spec, cfg, writes, poll) : pullStart(io.pull(repo, n), repo, n, name, cfg, writes, poll);
+    const found = subject === 'issue' ? issueStart(io.issue(repo, n), repo, n, spec, cfg, writes, poll) : pullStart(io.pull(repo, n), repo, n, base, poll);
     if ('hold' in found) { note(poll, at, `held: ${found.hold}`); break; }
     if ('skip' in found) { note(poll, `${repo}#${n} trigger ${name}`, `no run: ${found.skip}`); later(m.at); continue; }
     const branch = found.branch ?? triggerBranch(name, n);
@@ -92,9 +97,19 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
       taskKeys: [key(repo, n)], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,
       continues: io.head(repo, branch) !== null,
     };
-    const run = startTriggered({ repo, trigger: name, dedupKey: m.key, cursor: m.at, runId: newFlowRunId() }, (runId) => {
-      io.start({ ...start, runId, trigger: { name, dedupKey: m.key } });
-    });
+    let run: { started: boolean; runId: string };
+    try {
+      run = startTriggered({ repo, trigger: name, dedupKey: m.key, cursor: m.at, runId: newFlowRunId() }, (runId) => {
+        io.start({ ...start, runId, trigger: { name, dedupKey: m.key } });
+      });
+    } catch (e) {
+      // A start the flow refuses (its template, branch or worktree) passes its event; any other failure leaves it to the next poll.
+      if (!(e instanceof FlowValidationError)) throw e;
+      dropUnstarted(repo, name, m.key);
+      note(poll, `${repo}#${n} trigger ${name}`, `no run: ${message(e)}`, 'warn');
+      later(m.at);
+      continue;
+    }
     later(m.at);
     if (run.started) {
       recent.push(now);
@@ -112,7 +127,10 @@ type Found = { body: string; title: string; labels: string[]; branch?: string } 
 function issueStart(item: Item, repo: string, n: number, spec: TriggerSpec, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'appBot'>): Found {
   if (item.pullRequest || item.number !== n || item.repo.toLowerCase() !== repo.toLowerCase()) return { skip: `#${n} is no issue of ${repo}` };
   if (item.state !== 'OPEN' && spec.trigger !== 'issue.closed') return { skip: `#${n} is closed` };
-  if (held(repo, n)) return { skip: 'an open flow run holds it' };
+  if (held(repo, n, null)) return { skip: 'an open flow run holds it' };
+  const { session, needsHuman } = labelsOf(repo);
+  const claimed = item.labels.find((l) => [session, needsHuman].some((name) => sameLabel(l.name, name)));
+  if (claimed) return { skip: `it has ${claimed.name}` };
   const trusted = trusts({ trustedAuthors: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
   if (!trusted(item)) {
     // A bot's body while the App bot login is unread may be the App's: it waits for the next poll.
@@ -122,20 +140,24 @@ function issueStart(item: Item, repo: string, n: number, spec: TriggerSpec, cfg:
   return { body: item.body, title: item.title, labels: item.labels.map((l) => l.name) };
 }
 
-// Pull request n of repo, pr as read again as the run starts: an open one's run continues its head branch.
-function pullStart(pr: PullRequest, repo: string, n: number, name: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'appBot' | 'self'>): Found {
+// Pull request n of repo, pr as read again as the run starts. Only an open one the watcher opened (its login or its App's bot) into the
+// default branch base: its run continues the pull request's head branch, which the run's pushes go to, as they go only to a pull
+// request the watcher opened into its base (flow-runner.mts pushPullRequest).
+function pullStart(pr: PullRequest, repo: string, n: number, base: string, poll: Pick<Poll, 'appBot' | 'self'>): Found {
   if (pr.number !== n) return { skip: `#${n} is no pull request of ${repo}` };
+  if (pr.state !== 'OPEN') return { skip: `#${n} is not open` };
   if (pr.isCrossRepository) return { skip: 'a fork\'s pull request, whose branch the watcher does not push' };
-  if (held(repo, n)) return { skip: 'an open flow run holds it' };
   const login = pr.author?.login ?? undefined;
-  const trusted = isOwnAuthor(login, poll.self ?? '', poll.appBot) || cfg.trustedAuthors.some((a) => a.toLowerCase() === (login ?? '').toLowerCase()) || writes(login);
-  if (!trusted) {
-    if (poll.appBot === undefined && (login ?? '').endsWith('[bot]')) return { hold: 'the GitHub App bot login was not read this poll' };
-    return { skip: `its author ${login ?? 'unknown'} is not trusted` };
+  if (!isOwnAuthor(login, poll.self ?? '', poll.appBot)) {
+    // An app's pull request while the App bot login is unread may be the App's: it waits for the next poll.
+    if (poll.appBot === undefined && /^app\/|\[bot\]$/.test(login ?? '')) return { hold: 'the GitHub App bot login was not read this poll' };
+    return { skip: `${login ?? 'an unknown account'} opened it, not the watcher, whose pull requests alone a run continues` };
   }
-  return { body: pr.body, title: `pull request #${n}`, labels: pr.labels.map((l) => l.name), branch: pr.state === 'OPEN' ? pr.headRefName : triggerBranch(name, n) };
+  if (pr.baseRefName !== base || pr.headRefName === base) return { skip: `it goes from ${pr.headRefName} into ${pr.baseRefName}, not into ${base} from a branch of its own` };
+  if (held(repo, n, pr.headRefName)) return { skip: 'an open flow run holds it' };
+  return { body: pr.body, title: `pull request #${n}`, labels: pr.labels.map((l) => l.name), branch: pr.headRefName };
 }
 
-// Whether an open flow run of repo holds issue or pull request n.
-const held = (repo: string, n: number) => openFlowRuns().some((r) => issueHome(r).toLowerCase() === repo.toLowerCase() && (r.issue === n || r.pr === n));
+// Whether an open flow run of repo holds issue or pull request n, or the branch of pull request n.
+const held = (repo: string, n: number, branch: string | null) => openFlowRuns().some((r) => issueHome(r).toLowerCase() === repo.toLowerCase() && (r.issue === n || r.pr === n || (branch !== null && r.branch === branch)));
 

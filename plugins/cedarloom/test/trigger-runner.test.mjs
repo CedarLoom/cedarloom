@@ -24,18 +24,19 @@ const BASE = Date.now() - 31 * 60_000;
 const T = (minutes) => new Date(BASE + minutes * 60_000);
 const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(minutes).toISOString(), subject: { kind: 'issue', number: n, title: null, url: `https://github.com/o/r/issues/${n}` } });
 const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });
-// The I/O of the triggers: the provider gives events whatever the cursor, as a replay would; the issues and pull requests read as
+// The I/O of the triggers: the provider gives events whatever the cursor, as a replay would, or with strict those after it, as GitHub's do; the issues and pull requests read as
 // given; start records the run's run.started as startFlowRun does, and each start.
-const io = (events, { issue = {}, pull = {}, head = null } = {}) => {
+const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false } = {}) => {
   const starts = [];
   return {
     starts,
     io: {
-      events: () => events,
+      events: (capability, repo, event, filter, since) => (strict ? events.filter((e) => Date.parse(e.at) > Date.parse(since)) : events),
       issue: (repo, n) => ({ number: n, repo, state: 'OPEN', pullRequest: false, author: 'writer', association: 'MEMBER', body: 'Fix the thing.\n', title: `Issue ${n}`, labels: [{ name: 'bug' }], ...issue }),
-      pull: (repo, n) => ({ number: n, state: 'OPEN', author: { login: 'writer' }, body: 'A change.\n', headRefName: `feat/${n}-x`, isCrossRepository: false, labels: [], ...pull }),
+      pull: (repo, n) => ({ number: n, state: 'OPEN', author: { login: 'watcher' }, body: 'A change.\n', headRefName: `feat/${n}-x`, baseRefName: 'main', isCrossRepository: false, labels: [], ...pull }),
       head: () => head,
       start: (s) => {
+        if (start) start(s);
         starts.push(s);
         appendEvent(s.runId, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger.name, dedupKey: s.trigger.dedupKey });
       },
@@ -103,15 +104,61 @@ test('trigger runner holds: outside activeHours, at maxRunsPerWindow, under a re
   assert.equal(said.length, 1);
 });
 
-test('trigger runner pull request: a pull request event\'s run continues its head branch; a fork\'s starts nothing', () => {
+test('trigger runner pull request: a pull request event\'s run continues its head branch, only for an open one the watcher opened into the default branch; a fork\'s, another author\'s or one into another branch starts nothing', () => {
   const cfg = configure({ reviewing: { enabled: true, trigger: 'pr.ready', flow: 'builtin/default' } });
   const p = poll();
   let { starts, io: given } = io([pullEvent(9, 5)], { head: 'a'.repeat(40) });
   fire(cfg, p, T(0), given);
   fire(cfg, p, T(10), given);
   assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.continues, s.taskKeys]), [[null, 'feat/9-x', true, ['o/r#9']]]);
-  ({ starts, io: given } = io([pullEvent(10, 15)], { pull: { isCrossRepository: true } }));
-  fire(cfg, p, T(20), given);
-  assert.equal(starts.length, 0);
-  assert.equal(triggerCursor('o/r', 'reviewing'), T(15).toISOString());
+  for (const [minutes, pull] of [[15, { isCrossRepository: true }], [16, { author: { login: 'writer' } }], [17, { baseRefName: 'release' }], [18, { headRefName: 'main' }]]) {
+    ({ starts, io: given } = io([pullEvent(10, minutes)], { pull }));
+    fire(cfg, p, T(20), given);
+    assert.equal(starts.length, 0, JSON.stringify(pull));
+    assert.equal(triggerCursor('o/r', 'reviewing'), T(minutes).toISOString());
+  }
+});
+
+test('trigger runner same second: an event held after another of the same second started fires once the hold lifts', () => {
+  const cfg = configure({ tied: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  // #12's body is a bot's while the App bot login is unread: it waits, though #11 of its second started.
+  const events = [issueEvent(11, 5), issueEvent(12, 5)];
+  const unread = io(events, { issue: { author: 'helper[bot]', association: 'NONE' }, strict: true });
+  const read = io(events, { strict: true });
+  fire(cfg, { ...p, appBot: undefined }, T(10), { ...unread.io, issue: (repo, n) => (n === 11 ? read.io.issue(repo, n) : unread.io.issue(repo, n)) });
+  assert.deepEqual(unread.starts.map((s) => s.issue), [11]);
+  fire(cfg, p, T(20), read.io);
+  assert.deepEqual(read.starts.map((s) => s.issue), [12]);
+});
+
+test('trigger runner failed start: a start the flow refuses passes its event, another failure retries it next poll, and neither holds back a later event', async () => {
+  const { FlowValidationError } = await import('../core/flow.mts');
+  const cfg = configure({ flaky: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  const refused = io([issueEvent(13, 5), issueEvent(14, 6)], { start: (s) => { if (s.issue === 13) throw new FlowValidationError('its branch shares no commit with main'); } });
+  fire(cfg, p, T(10), refused.io);
+  assert.deepEqual(refused.starts.map((s) => s.issue), [14]);
+  let fail = true;
+  const flaky = io([issueEvent(15, 7), issueEvent(16, 8)], { start: (s) => { if (s.issue === 15 && fail) throw new Error('fetch failed'); } });
+  const lines = fire(cfg, p, T(20), flaky.io);
+  assert.deepEqual(flaky.starts.map((s) => s.issue), []);
+  assert.ok(lines.some((l) => /trigger flaky: not fired: fetch failed/.test(l)), lines.join('\n'));
+  fail = false;
+  fire(cfg, p, T(30), flaky.io);
+  assert.deepEqual(flaky.starts.map((s) => s.issue), [15, 16]);
+});
+
+test('trigger runner skips: an issue with cl:session or cl:needs-human, or one an untrusted author wrote, starts nothing, and the cursor moves past it', () => {
+  const cfg = configure({ skipping: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  for (const [minutes, issue] of [[5, { labels: [{ name: 'cl:session' }] }], [6, { labels: [{ name: 'cl:needs-human' }] }], [7, { author: 'stranger', association: 'NONE' }]]) {
+    const { starts, io: given } = io([issueEvent(20 + minutes, minutes)], { issue });
+    fire(cfg, p, T(10), given);
+    assert.equal(starts.length, 0, JSON.stringify(issue));
+    assert.equal(triggerCursor('o/r', 'skipping'), T(minutes).toISOString());
+  }
 });
