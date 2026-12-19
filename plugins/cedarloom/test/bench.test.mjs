@@ -672,7 +672,7 @@ test('bench risk tag: add tags a task with the class of its issue\'s Risk line',
   const { bench } = widgetHome({ issues: { 7: widget('feat: widget seven', 'M', '\n\n**Risk:** critical (stores credentials)') }, events: [] });
   const out = bench('add', 'acme/widget#7', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout).task.tags, ['kind:feat', 'size:M', 'risk:critical', 'split:' + splitOf('acme/widget#7')]);
+  assert.deepEqual(JSON.parse(out.stdout).task.tags, ['kind:feat', 'size:M', 'risk:critical', 'split:heldout']);
 });
 
 test('bench per risk class: run keeps one class\'s tasks and report gives each class its own rows', () => {

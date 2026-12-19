@@ -7,9 +7,9 @@
 // spend. init writes the user's default suite from the tasks suggest picks for the clone's repository. add, remove and list manage
 // the suites of the user and project suite folders; suggest lists merged tasks of one repository in the watcher's task log that add
 // would take and no suite holds, ranked, or picks a representative set, and writes nothing. report gives each configuration's solve
-// rate with its 95% interval, and paired differences, from bench.jsonl.
+// rate with its 95% interval, and paired differences, per risk class from bench.jsonl.
 // Usage: node bench.mts init
-//        node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--compare <version>]
+//        node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>]
 //        node bench.mts add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
 //        node bench.mts remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list [--json]
@@ -961,7 +961,7 @@ function taskOf(ref: string, issue: SolvedIssue): Task {
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
   const sized = size(body);
-  const risk = riskClass(body) ?? 'routine';
+  const risk = riskClass(body)?.toLowerCase() ?? 'routine';
   return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!, referencePaths: pr.files.filter((f) => !f.deleted && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), `risk:${risk}`, `split:${splitOf(ref)}`] };
 }
 
@@ -1171,7 +1171,7 @@ function init(env: Env = process.env): string[] {
   ];
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--compare <version>] [--risk routine|elevated|critical], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
 // The options each command takes.
 const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
 
@@ -1236,9 +1236,9 @@ async function main() {
   if (risk !== undefined && !RISKS.includes(risk)) throw new Error(`--risk takes ${RISKS.join(', ')}, not ${escaped(risk)}`);
   const whole = ofSplit(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), split);
   const read = risk === undefined ? whole : ofRisk(whole, risk);
-  if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split${risk === undefined ? '' : ` and the ${risk} risk class`}; bench run --split all runs every task`);
+  if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split${risk === undefined ? '' : ` and the ${risk} risk class`}; bench run --split all runs every task, and a task without a risk tag is routine`);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
-  console.error(`${plan(suite, k, config.bench.maxTokens)}; split ${split}`);
+  console.error(`${plan(suite, k, config.bench.maxTokens)}; split ${split}${risk === undefined ? '' : `, risk ${risk}`}`);
   const { runs, stopped, refused } = await runSuite(suite, { repo, k, maxTokens: config.bench.maxTokens });
   console.log([matrix(suite, split, runs, refused), '', ...details(suite, runs, refused)].join('\n'));
   if (stopped !== null) throw new Error(`the bench stopped: ${stopped}`);
