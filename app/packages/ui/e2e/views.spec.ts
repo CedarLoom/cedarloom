@@ -4638,7 +4638,10 @@ test('extension cards: each card with its figures, linked items and buttons; a c
   await expect(dialog).toContainText('cedarloom ext run tidy open-board --json');
   // Do not ask again sends the grant with the confirmation; nothing is granted before that Run.
   await dialog.getByRole('checkbox', { name: 'Do not ask again for this action' }).check();
+  // The list read after the grant marks the action granted; the dialog and its answer stay.
+  const reread = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/extensions');
   await dialog.getByRole('button', { name: 'Run' }).click();
+  await reread;
   await expect(dialog).toContainText('"opened": true');
   expect(sent).toEqual([['/api/extensions/tidy/actions/open-board', { confirm: true, remember: true }]]);
 });

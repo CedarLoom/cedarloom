@@ -2108,7 +2108,15 @@ describe('the extension routes', () => {
 describe('extension runs', () => {
   it('start a long-running action only as a run, and answer a run they do not know with its refusal', async () => {
     const actions = [
-      { name: 'login', description: 'Sign in.', view: 'accounts', timeout: 600, reply: { type: 'string' } },
+      // Granted, as a hand-edited grants.json could mark it: a run still needs the confirmation.
+      {
+        name: 'login',
+        description: 'Sign in.',
+        view: 'accounts',
+        timeout: 600,
+        reply: { type: 'string' },
+        granted: true,
+      },
       { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' },
     ];
     const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
