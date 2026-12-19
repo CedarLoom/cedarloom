@@ -536,6 +536,9 @@ export function flowEnded(state: RunState, again = false) {
       const said = again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
       toOwner(home, issue, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null);
     }
+    // A run that ended escalated or failed after its pull request opened, as after a review of a head a follow-up moved found what its fix
+    // rounds did not fix, leaves the pull request to you too: the poll merges nothing its verdicts failed.
+    if (state.pr !== null && ['escalated', 'failed'].includes(state.outcome ?? '')) addLabel(repo, state.pr, labelsOf(repo).needsHuman);
     if (again) edited(UNSETTLED, () => {
       const all = readJson<Record<string, string>>(UNSETTLED, {});
       delete all[state.runId];

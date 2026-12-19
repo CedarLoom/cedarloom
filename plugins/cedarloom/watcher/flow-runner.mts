@@ -728,14 +728,16 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
 // (freshness), else by its retry transition to a review, each a step of the run's plan, once per head. A run that recorded no verdicts or
 // no review config (one that took no review, as by the behavior-free pass) or whose plan has no such step goes on, and so does one at a
 // head that merged base branch commits past the run's base, which no verdict of the run can name (reviewStanding onBase): the poll's
-// review gate judges the head, on its newer base, at the run's merged gate (poll.mts). A head whose read fails is judged on the next poll.
+// review gate judges the head, on its newer base, at the run's merged gate (poll.mts). A head whose standing is not judged fails the step,
+// as at a review step (transitionOf), so the run ends and the poll's review gate takes its pull request: no hold outlasts it.
 // A head judged so is recorded (HEAD_JUDGED), once: the poll merges the run's pull request at that head alone (mergeHead).
 function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' | 'retry' } | null {
   if (mergeHead(state) === head) return null;
   const { base, baseBranch, review } = runStart(state);
-  const onRunBase = () => baseBranch !== null && read(`the merge base of ${head}`, () => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
+  const judged = <T,>(f: () => T): T => { try { return f(); } catch (e) { throw new Error(`its verdicts were not judged at ${head}: ${message(e)}`); } };
+  const onRunBase = () => baseBranch !== null && judged(() => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
   if (state.verdicts.length && review !== null && !state.verdicts.some((v) => v.headSha === head) && onRunBase()) {
-    const { found } = read(`the standing of ${head}`, () => reviewStanding(state, flowWorktree(state.runId), head, []));
+    const { found } = judged(() => reviewStanding(state, flowWorktree(state.runId), head, []));
     const plan = runPlan(state), to = (outcome: 'findings' | 'retry') => plan.steps.find((s) => s.id === step.transitions[outcome])?.role;
     if (!found.valid && found.recheck !== null && to('findings') === 'recheck') return { outcome: 'findings' };
     if (!found.valid && to('retry') === 'review') return { outcome: 'retry' };
