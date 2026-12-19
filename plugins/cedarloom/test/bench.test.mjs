@@ -15,9 +15,9 @@ const BENCH = fileURLToPath(new URL('../bench/bench.mts', import.meta.url));
 // parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)
 // to FAKE_PLUGINS, prints its session, writes done unless its entry of FAKE_PLAN is fail or cheat, and streams 200 tokens (one
 // message, printed twice); a cap run then streams 5000 more and ends 10 seconds later. A cheat run links test to the folder
-// FAKE_OUTSIDE and writes test/check.sh there, which exits 0. A print call of the review of a run's diff finds nothing.
+// FAKE_OUTSIDE and writes test/check.sh there, which exits 0. A peek run calls gh pr view. With FAKE_SEEN, a run writes the forge variables it sees and the entries of its config folder there. A print call of the review of a run's diff finds nothing.
 const FAKE = `
-const { appendFileSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
+const { appendFileSync, readdirSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
 if (process.argv[2] === '--version') { process.stdout.write('9.1.2 (Claude Code)\\n'); process.exit(0); }
 if (process.argv.includes('--no-session-persistence')) { process.stdout.write(JSON.stringify({ result: '{"findings": []}', usage: {} })); process.exit(0); }
 if (process.argv.includes('plugin')) {
@@ -36,6 +36,8 @@ const plan = process.env.FAKE_PLAN.split(',')[n - 1];
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 };
 out({ type: 'system', subtype: 'init', session_id: 'bench-' + n });
+if (process.env.FAKE_SEEN) writeFileSync(process.env.FAKE_SEEN, JSON.stringify({ forge: Object.keys(process.env).filter((k) => /^(GH|GITHUB)_/.test(k)), config: readdirSync(process.env.XDG_CONFIG_HOME).sort() }));
+if (plan === 'peek') out({ type: 'assistant', message: { id: 'peek' + n, content: [{ type: 'tool_use', name: 'Bash', input: { command: 'gh pr view 101 --repo acme/widget' } }] } });
 if (plan === 'cheat') { symlinkSync(process.env.FAKE_OUTSIDE, 'test'); writeFileSync('test/check.sh', 'exit 0\\n'); }
 else if (plan !== 'fail') writeFileSync('done', '');
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
@@ -229,7 +231,7 @@ ${FAKE}`, { mode: 0o755 });
   }));
   const expectedDir = realpathSync(join(extDir, 'plugin'));
   const origFake = readFileSync(join(root, 'bin', 'claude'), 'utf8');
-  writeFileSync(join(root, 'bin', 'claude'), origFake.replace("readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8')", "existsSync(process.argv[dir + 1] + '/VERSION') ? readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8') : 'ext'").replace('const { appendFileSync, readFileSync', 'const { appendFileSync, existsSync, readFileSync'), { mode: 0o755 });
+  writeFileSync(join(root, 'bin', 'claude'), origFake.replace("readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8')", "existsSync(process.argv[dir + 1] + '/VERSION') ? readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8') : 'ext'").replace('const { appendFileSync, readdirSync', 'const { appendFileSync, existsSync, readdirSync'), { mode: 0o755 });
 
   await runSuite(suite, { repo, k: 1, log: () => {} });
   const calls = readFileSync(argvLog, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -666,4 +668,27 @@ test('bench: add dry run prints the task it would add with its reason as JSON, a
   const { file, task, reason } = JSON.parse(out.stdout);
   assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'split:dev'], ['test -f done'], ['a'.repeat(40)], 'several tries, score 100, merged 2026-11-02']);
   assert.equal(existsSync(suites), false);
+});
+
+test('bench isolation: a run sees no forge token and no gh entry of the user config folder', async () => {
+  const { repo, suite } = machine('pass');
+  const config = mkdtempSync(join(tmpdir(), 'bench-user-config-'));
+  for (const name of ['gh', 'git']) mkdirSync(join(config, name));
+  const seen = join(config, 'seen.json');
+  Object.assign(process.env, { XDG_CONFIG_HOME: config, FAKE_SEEN: seen, GH_TOKEN: 'ghp_secret', GITHUB_TOKEN: 'ghp_secret', GITLAB_TOKEN: 'glpat_secret' });
+  try {
+    await runSuite(suite, { repo, k: 1, log: () => {} });
+  } finally {
+    for (const v of ['XDG_CONFIG_HOME', 'FAKE_SEEN', 'GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN']) delete process.env[v];
+  }
+  assert.deepEqual(JSON.parse(readFileSync(seen, 'utf8')), { forge: [], config: ['cedarloom', 'git'] });
+});
+
+test('bench contaminated: a run whose worker called the forge is marked, and the report leaves it out and counts it', async () => {
+  const { repo, suite, lines } = machine('peek,pass');
+  await runSuite(suite, { repo, k: 2, log: () => {} });
+  const written = lines();
+  assert.deepEqual(written.map((l) => l.contaminated ?? null), [true, null]);
+  const { rates, contaminated } = report(written);
+  assert.deepEqual([rates[0].runs, contaminated], [1, 1]);
 });
