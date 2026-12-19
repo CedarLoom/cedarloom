@@ -607,6 +607,8 @@ export const Measures = z.object({
   fixedAfterRate: z.number(),
   // Per review bot login, its threads on the merged changes and how many a later commit of the pull request addressed.
   addressedRate: z.record(z.string(), z.object({ threads: z.int(), addressed: z.int(), rate: z.number() })),
+  // The review bot threads of the second or later follow-ups that ended in the window, and the share the round gate would skip.
+  roundGate: z.object({ threads: z.int(), wouldSkip: z.int(), wouldSkipShare: z.number() }),
   // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.
   runs: z.object({ withOwner: z.int() }),
   // The changed lines above which a merged change of the last 90 days was fixed again twice as often (a diff over it raises a run's risk one class); null without one.
@@ -677,6 +679,8 @@ export const Flow = z.strictObject({
   heldByReason: z.record(z.string(), z.int()),
   // Each review bot with threads on the merged changes: how many, and the share a later commit addressed.
   bots: z.array(z.strictObject({ bot: z.string(), threads: z.int(), rate: z.number() })),
+  // The review bot threads of the second or later follow-ups that ended in the window, and the share the round gate would skip.
+  roundGate: z.strictObject({ threads: z.int(), wouldSkipShare: z.number() }),
   days: z.array(
     z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), reverted: z.int(), jobs: JobCounts }),
   ),

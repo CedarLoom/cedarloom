@@ -1449,6 +1449,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
           author,
           path: (th.threadContext?.filePath ?? '').replace(/^\/+/, ''),
           line: th.threadContext?.rightFileEnd?.line ?? th.threadContext?.rightFileStart?.line ?? th.threadContext?.leftFileStart?.line ?? null,
+          ...(th.threadContext?.rightFileEnd == null && th.threadContext?.rightFileStart == null && th.threadContext?.leftFileStart != null ? { left: true as const } : {}),
           outdated: Boolean(th.threadContext && th.pullRequestThreadContext?.changeTrackingId === 0),
           url: `${t.repoWeb}/pullrequest/${id}?_a=overview&discussionId=${th.id}`,
           body: first.content ?? '',

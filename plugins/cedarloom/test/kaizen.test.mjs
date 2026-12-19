@@ -77,6 +77,7 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     revertsByAgent: {},
     revertsByModel: {},
     addressedRate: {},
+    roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
     footprintThreshold: null,
     flowPoints: {},
@@ -126,6 +127,15 @@ test('kaizen: addressed rate: a bot thread on a line a later commit changed with
   const [claim2, end2, merge2] = build(2, 'claude', 'opus');
   const out = measures([claim1, end1, { ...merge1, bots: botThreads(comments, 'h', compared) }, claim2, end2, { ...merge2, bots: [{ bot: 'qodo[bot]', addressed: false }] }]);
   assert.deepEqual(out.addressedRate, { 'qodo[bot]': { threads: 2, addressed: 1, rate: 0.5 }, 'rabbit[bot]': { threads: 2, addressed: 1, rate: 0.5 } });
+});
+
+test('kaizen: wouldSkipShare: the round gate shadow counts of the follow-ups that ended in the window, over their review bot threads', () => {
+  const followUp = (job, exitAt, roundGate) => ({ ...ended(1, job, 'follow-up', new Date(Date.parse(exitAt) - 600_000).toISOString(), exitAt, null, []), ...(roundGate ? { roundGate } : {}) });
+  const out = measures([...build(1, 'claude', 'opus'),
+    followUp('f1', '2026-11-01T10:30:00.000Z', { wouldStart: 1, wouldSkip: 2 }), followUp('f2', '2026-11-01T11:00:00.000Z', { wouldStart: 2, wouldSkip: 3 }),
+    // A first follow-up records none; one that ended before the window does not count.
+    followUp('f0', '2026-11-01T10:20:00.000Z'), followUp('fx', '2026-10-31T10:00:00.000Z', { wouldStart: 0, wouldSkip: 4 })]);
+  assert.deepEqual(out.roundGate, { threads: 8, wouldSkip: 5, wouldSkipShare: 0.625 });
 });
 
 test('kaizen: reverted task is no first try, though one worker built it with no round', () => {
@@ -193,6 +203,7 @@ test('kaizen: an empty window prints zeros, no null', () => {
     revertsByAgent: {},
     revertsByModel: {},
     addressedRate: {},
+    roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     flowPoints: {},
     footprintThreshold: null,

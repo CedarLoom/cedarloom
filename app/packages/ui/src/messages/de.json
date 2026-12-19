@@ -1203,6 +1203,13 @@
       ]
     ],
     "ui.flow.from": ["Ab ", ["day"], ", dem ersten Tag des Zeitraums mit Aktivität."],
+    "ui.flow.round-gate": [
+      "Probelauf der Rundenregel: Von ",
+      ["threads", "plural", { "one": ["#", " Review-Bot-Thread"], "other": ["#", " Review-Bot-Threads"] }],
+      " der zweiten und späteren Nacharbeiten liegen ",
+      ["share"],
+      " abseits des letzten Pushs."
+    ],
     "ui.flow.section": [
       [
         "section",

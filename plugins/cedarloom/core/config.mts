@@ -166,7 +166,7 @@ const LOG_DAYS = 90;
 const LOG_LEVEL: LogLevel = 'info';
 // The hours a scheduled run of the watcher runs before the watcher stops it.
 const SCHEDULE_HOURS = 8;
-// The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
+// The hours a pull request with cl:session and no worker on it stays unchanged, or an issue claim goes without a heartbeat, before the watcher removes the label.
 const SESSION_HOURS = 2;
 // When the app's Home marks the watcher's last poll red (older than these minutes), a task that gave up red (within these hours)
 // and an account amber (within these points of its usage line).
@@ -298,7 +298,7 @@ type Resolved = {
   issueMap: Record<string, TrackerEntry>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
-  // Whether the watcher reads the repository's security alerts, and whether it starts a fix worker for a fixable one (else the
+  // Whether the watcher reads the repository's security alerts, and whether it starts a fix flow run for a fixable one (else the
   // alert gets an owner issue as the others do).
   alerts: { enabled: boolean; fix: boolean };
   daysKept: number;
@@ -2487,7 +2487,7 @@ export function configSchema(): Schema {
     }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.'),
     alerts: fields({
       enabled: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled),
-      fix: bool('true lets the watcher start a fix worker by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
+      fix: bool('true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
     }, 'The watcher\'s security alerts.'),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
@@ -2553,7 +2553,7 @@ export function configSchema(): Schema {
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
     allowRemovals: bool('true lets a session remove issues and their requirements without your consent.', d.allowRemovals),
     scheduleHours: whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
-    sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker keeps the label.', d.sessionHours),
+    sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours),
     watch: fields({
       owners: keyed(LOGIN, fields({ ...entry, repos: keyed(REPOSITORY, repoEntry, 'Its repositories with settings of their own.') }, 'A watched owner.'), 'The owners whose repositories the watcher polls, by login.'),
       repos: keyed(REPOSITORY, repoEntry, 'The repositories the watcher polls, by owner/repo.'),

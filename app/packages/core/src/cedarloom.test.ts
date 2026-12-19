@@ -48,6 +48,7 @@ const measures = {
   fixedAfterRate: 0.5,
   footprintThreshold: null,
   addressedRate: {},
+  roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
   runs: { withOwner: 2 },
   window: { since: '2026-11-26T12:00:00.000Z', until: '2026-12-03T12:00:00.000Z' },
 };
