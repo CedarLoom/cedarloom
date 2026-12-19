@@ -548,6 +548,13 @@ export function defaultBranch(ref: { name: string } | null | undefined): string 
 // plugin version (`cedarloom update` restarts it).
 const ignoredLogged = new Set<string>();
 export const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
+// repo's ownerAsk by the config its default branch holds; strict when that config cannot be read.
+export function askOf(repo: string): OwnerAsk {
+  try { return repoConfig(repo)?.cfg.ownerAsk ?? 'strict'; } catch (e) {
+    log(`${repo}: ownerAsk not read, strict: ${message(e)}`, 'warn');
+    return 'strict';
+  }
+}
 // The default branch, its newest commit (defaultHead), its newest commits (history, newest first; bot: an app's), its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
 // or a clone's; null for a repository with no commits. No clone is needed. Keys that cedarloom.json holds and this version does not
 // know are ignored and logged.

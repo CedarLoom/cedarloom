@@ -16,9 +16,9 @@ import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-r
 import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
-import { addLabel, type Config, dropLabel, homeOf, key, labelsOf, live, log, message, note, noteHeld, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
-import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
-import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
+import { addLabel, askOf, type Config, dropLabel, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
+import { admitted, areaScopes, capabilitiesOf, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
+import { headOf, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { readyHold } from './start-points.mts';
 import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
 import { issueHome, openFlowRuns, pickTemplate, startFlowRun } from './flow-runner.mts';
@@ -279,12 +279,21 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         throw e;
       }
       const { template } = picked;
+      // A run's steps start in worktrees the watcher makes, which a session provider without the worktree capability cannot take: there
+      // the issue gets a build worker, whose start's log line says why.
+      let plain = '';
+      if (template !== 'builtin/default') {
+        const agent = freshOwn.candidates[0]?.agent;
+        try {
+          if (agent !== undefined && !capabilitiesOf(repoSession, agent).worktree) plain = `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}`;
+        } catch (e) { return hold(`not started: ${message(e)}`); }
+      }
       // An outside tracker's issue and a queued one start a run as a build starts for them: the run records the tracker, which it reads,
       // comments on and labels the issue in, and the queue, whose entry cl:session holds.
-      if (template !== 'builtin/default') {
+      if (template !== 'builtin/default' && !plain) {
         const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
         let runId: string;
-        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded }); } catch (e) {
+        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded }); } catch (e) {
           if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
           throw e;
         }
@@ -316,7 +325,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       try { addLabel(home, n, names.session); if (inside) dropLabel(home, n, ready); } catch (e) { claim = `; claim not labelled, jobs.json holds it: ${message(e)}`; }
       started.push(n);
       board(blockersRead, started);
-      note(poll, ref(n), `build worker ${job.job} started on ${brief.branch}${claim}`);
+      note(poll, ref(n), `build worker ${job.job} started on ${brief.branch}${claim}${plain}`);
     });
   }
 }
@@ -478,6 +487,16 @@ export function flowEnded(state: RunState) {
   try {
     // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
     // queue entry (pollTracker building) until the merge closes it (closeOutside).
+    // A run that failed outside its work, by the worker of the step whose end ended it (step.ended failure), without a pull request gets
+    // the one retry a build worker gets (retryOnce): its issue gets its ready label back, unless queued, and the retry continues the
+    // branch where the run pushed it. The retry's labels are its own.
+    const last = state.steps.filter((x) => x.transition !== undefined && x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!)).at(-1);
+    const failure = state.outcome === 'failed' && state.pr === null && label === ready ? last?.failure : undefined;
+    const ask = failure ? askOf(repo) : 'strict';
+    if (failure && ask !== 'strict' && retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login())) {
+      log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by ownerAsk ${ask}`);
+      return;
+    }
     dropLabel(home, issue, labelsOf(home).session);
     if (state.tracker === null) dropLabel(home, issue, label);
     if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) toOwner(home, issue, `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null);

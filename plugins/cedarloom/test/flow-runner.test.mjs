@@ -1189,10 +1189,9 @@ test('flow runner merge: a merge gets the targets that ended well in its worktre
   assert.match(stateOf(borrowed.runId).reason, /^side worktree \S+\.w\/fan\.1\.t1 could reach another repository: its \.git holds a link, objects\/pack$/);
 });
 
-test('flow run outside tracker: a queued issue of an outside tracker starts a flow run that reads, labels and comments on it there and names it in its pull request, whose merge closes it, and its run keeps its queue entry', async () => {
-  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
-  const queueFile = join(watcher, 'queue.json');
-  // o/r, watched in a clone whose origin, an SSH alias that names o/r, reaches its local repository through a fake ssh.
+// o/r, watched in a clone whose origin, an SSH alias that names o/r, reaches its local repository through a fake ssh, which the
+// environment keeps until the caller's done(); gh's answers for a poll of o/r and of issue 5 of o/tracker, a ready issue of size S by me.
+const queuedTracker = () => {
   const dir = clone(), origin = join(root, `origin-${n}`), ssh = join(ghBin, 'fake-ssh');
   writeFileSync(ssh, `#!/bin/sh\ncase "$*" in *receive-pack*) exec '${gitProgram()}' receive-pack '${origin}' ;; *) exec '${gitProgram()}' upload-pack '${origin}' ;; esac\n`, { mode: 0o755 });
   execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', 'ghalias:o/r.git']);
@@ -1207,6 +1206,17 @@ test('flow run outside tracker: a queued issue of an outside tracker starts a fl
     ['closedByPullRequestsReferences', { data: { repository: { issue } } }],
     ['api repos/o/tracker/issues/5 --jq', { author: 'me', association: 'OWNER', body: issue.body, at: '2026-12-08T00:00:00Z', url: 'https://github.com/o/tracker/issues/5', number: 5, title: 'Issue 5', state: 'OPEN', labels: [], repo: 'o/tracker', pullRequest: false }],
   ];
+  const done = () => {
+    delete process.env.GIT_SSH_COMMAND;
+    delete process.env.GIT_SSH_VARIANT;
+  };
+  return { dir, origin, issue, answers, done };
+};
+
+test('flow run outside tracker: a queued issue of an outside tracker starts a flow run that reads, labels and comments on it there and names it in its pull request, whose merge closes it, and its run keeps its queue entry', async () => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const queueFile = join(watcher, 'queue.json');
+  const { dir, origin, issue, answers, done } = queuedTracker();
   try {
     writeFileSync(config, JSON.stringify({ ...JSON.parse(before), trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'checks' }] } }));
     writeFileSync(queueFile, JSON.stringify(['o/tracker#5']));
@@ -1239,8 +1249,70 @@ test('flow run outside tracker: a queued issue of an outside tracker starts a fl
     assert.equal(openFlowRuns().filter((r) => r.tracker === 'o/tracker').length, 0);
   } finally {
     writeFileSync(config, before);
-    delete process.env.GIT_SSH_COMMAND;
-    delete process.env.GIT_SSH_VARIANT;
+    done();
     rmSync(queueFile, { force: true });
+  }
+});
+
+// A build step on the build role, whose candidates the run's class, its issue's size and a retry pick.
+template('sized', 'build', [{ id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', prompt: 'Build it.', transitions: { ok: 'built', fail: 'failed' } }, end('built', 'escalated'), end('failed', 'failed')]);
+
+test('flow run build start: a build step of a small issue starts on the model a build worker of the issue gets, critical work and a retry on the class\'s candidates; a repository whose session provider has no worktree capability gets a build worker; a run whose worker failed outside its work without a pull request is retried once', async () => {
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const small = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n\n**Size:** S\n';
+  const models = { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'default suite, 2026-12-01' }] };
+  const queueFile = join(watcher, 'queue.json');
+  try {
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models }));
+    gh({});
+    const modelOf = async (extra) => {
+      const runId = startFlowRun(start('sized', { body: small, ...extra }));
+      await advanceFlowRun(runId);
+      poll();
+      const line = starts().at(-1);
+      drop(runId);
+      return line.match(/--model (\S+)/)?.[1];
+    };
+    assert.deepEqual([await modelOf({}), await modelOf({ retry: true }), await modelOf({ risk: 'critical' })], ['sonnet', 'opus', 'opus']);
+    // A worker that ends failed without a result file fails its run, which has no pull request: by ownerAsk balanced, its issue gets its ready
+    // label again and the retry comment, once.
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models, watch: { repos: { 'o/r': { ...JSON.parse(before).watch.repos['o/r'], ownerAsk: 'balanced' } } } }));
+    gh({ ownerAsk: 'balanced', answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body: small, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
+    const failing = async () => {
+      const runId = startFlowRun(start('sized', { body: small }));
+      await advanceFlowRun(runId);
+      poll();
+      status(jobs().find((j) => j.flow?.run === runId).job, { status: 'failed', result: null });
+      poll();
+      return advanceFlowRun(runId, { ended: flowEnded });
+    };
+    const failed = await failing();
+    assert.deepEqual([failed.outcome, failed.steps.at(-1).failure], ['failed', 'ended without a result file']);
+    const calls = readFileSync(join(root, 'gh.log'), 'utf8');
+    assert.match(calls, /^api -X POST repos\/o\/r\/issues\/1\/labels -f labels\[\]=cl:ready-for-agent$/m);
+    assert.match(calls, /^issue comment 1 -R o\/r --body-file -$/m);
+    assert.doesNotMatch(calls, /labels\[\]=cl:needs-human/);
+    drop(failed.runId);
+    // A provider without the worktree capability takes no flow run: the issue gets a build worker, and the start's log line says why.
+    const flat = installSessionProvider(`const args = process.argv.slice(2);
+console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: false }
+  : args[0] === 'start' ? { job: 'flat-1' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
+`, { id: 'flat-session' });
+    const { dir, answers, done } = queuedTracker();
+    try {
+      writeFileSync(config, JSON.stringify({ ...JSON.parse(before), session: flat, models, trustedAuthors: ['me'], sandbox: 'none', providers: { issueMap: { 'o/tracker': { issues: 'github', repo: 'o/r' } } }, watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'sized' }] } }));
+      writeFileSync(queueFile, JSON.stringify(['o/tracker#5']));
+      gh({ answers });
+      const lines = [];
+      const log = console.log;
+      console.log = (l) => lines.push(String(l));
+      try { cycle(memory()); } finally { console.log = log; }
+      assert.ok(lines.some((l) => /o\/tracker#5: build worker flat-1 started on feat\/o-tracker-5-issue-5; flow template sized needs a session provider with the worktree capability, which flat-session\/fake lacks for claude$/.test(l)), lines.join('\n'));
+      assert.deepEqual(jobs().filter((j) => j.ready).map((j) => [j.repo, j.tracker, j.issue, j.flow]), [['o/r', 'o/tracker', 5, undefined]]);
+    } finally { done(); }
+  } finally {
+    writeFileSync(config, before);
+    rmSync(queueFile, { force: true });
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => !j.ready)));
   }
 });

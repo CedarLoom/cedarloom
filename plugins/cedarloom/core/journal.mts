@@ -96,6 +96,8 @@ export type JournalEventPayload =
       key?: true | undefined;
       // The issue came from the owner's queue (`cedarloom queue`), not by its ready label.
       queued?: true | undefined;
+      // The issue's start is the watcher's one retry of it (its retry comment), which builds on the first candidate.
+      retry?: true | undefined;
       jobId?: string | undefined;
       agent?: string | undefined;
       model?: string | undefined;
@@ -130,6 +132,8 @@ export type JournalEventPayload =
       transition?: TransitionOutcome | undefined;
       // A pick merge's chosen fanOut target, which its replay takes again.
       selectedIndex?: number | undefined;
+      // How a failed step's worker failed outside its work, which earns its run's issue one retry, as a build worker's.
+      failure?: WorkerFailure | undefined;
       reason?: string | undefined;
       durationMs?: number | undefined;
     } & StepPlace)
@@ -310,6 +314,7 @@ export type StepState = StepPlace & {
   durationMs?: number | undefined;
   transition?: TransitionOutcome | undefined;
   selectedIndex?: number | undefined;
+  failure?: WorkerFailure | undefined;
   agent?: string | undefined;
   model?: string | undefined;
   effort?: string | undefined;
@@ -437,6 +442,9 @@ export type EscalationState = {
   planHash?: string | undefined;
 };
 
+// How a worker failed outside its work: it ended without a result file, stalled, or met a GitHub 5xx.
+export const WORKER_FAILURES = ['ended without a result file', 'stalled', 'met a GitHub 5xx'] as const;
+export type WorkerFailure = (typeof WORKER_FAILURES)[number];
 export type RunState = {
   runId: string;
   status: 'open' | 'ended';
@@ -459,6 +467,8 @@ export type RunState = {
   key: boolean;
   // The issue came from the owner's queue.
   queued: boolean;
+  // The run is the watcher's one retry of its issue.
+  retry: boolean;
   jobId: string | null;
   agent: string | null;
   model: string | null;
@@ -861,6 +871,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['tracker'] !== undefined && (typeof raw['tracker'] !== 'string' || !TRACKER_KEY.test(raw['tracker']) || raw['issue'] === undefined || raw['issue'] === null)) throw new Error('run.started.tracker must be a tracker key, with an issue');
       if (raw['key'] !== undefined && (raw['key'] !== true || raw['tracker'] === undefined)) throw new Error('run.started.key must be true, with a tracker');
       if (raw['queued'] !== undefined && (raw['queued'] !== true || raw['issue'] === undefined || raw['issue'] === null)) throw new Error('run.started.queued must be true, with an issue');
+      if (raw['retry'] !== undefined && (raw['retry'] !== true || raw['issue'] === undefined || raw['issue'] === null)) throw new Error('run.started.retry must be true, with an issue');
       if (raw['trigger'] !== undefined && (typeof raw['trigger'] !== 'string' || !TRIGGER_NAME.test(raw['trigger']))) throw new Error('run.started.trigger must be a trigger name');
       if (raw['dedupKey'] !== undefined && (typeof raw['dedupKey'] !== 'string' || !DEDUP_KEY.test(raw['dedupKey']))) throw new Error('run.started.dedupKey must be 1 to 256 printable ASCII characters without a space');
       if ((raw['trigger'] === undefined) !== (raw['dedupKey'] === undefined)) throw new Error('run.started.trigger and run.started.dedupKey go together');
@@ -894,6 +905,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
         throw new Error('step.ended.durationMs must be a non-negative finite number');
       }
       if (raw['selectedIndex'] !== undefined && (!isNonNegInt(raw['selectedIndex']) || raw['transition'] === undefined)) throw new Error('step.ended.selectedIndex must be a non-negative safe integer, with a transition');
+      if (raw['failure'] !== undefined && (!(WORKER_FAILURES as readonly unknown[]).includes(raw['failure']) || raw['transition'] !== 'fail')) throw new Error(`step.ended.failure must be one of ${WORKER_FAILURES.join(', ')}, with transition fail`);
       checkPlace(raw, 'step.ended');
       return raw as JournalEvent;
     }
@@ -1094,6 +1106,7 @@ export function initialRunState(runId: string): RunState {
     tracker: null,
     key: false,
     queued: false,
+    retry: false,
     jobId: null,
     agent: null,
     model: null,
@@ -1146,6 +1159,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       tracker: event.tracker ?? null,
       key: event.key === true,
       queued: event.queued === true,
+      retry: event.retry === true,
       jobId: event.jobId ?? null,
       agent: event.agent ?? null,
       model: event.model ?? null,
@@ -1197,6 +1211,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
         ...(event.transition !== undefined ? { transition: event.transition } : {}),
         ...(event.selectedIndex !== undefined ? { selectedIndex: event.selectedIndex } : {}),
+        ...(event.failure !== undefined ? { failure: event.failure } : {}),
       };
       const steps = [...state.steps.slice(0, idx), updated, ...state.steps.slice(idx + 1)];
       return { ...state, lastSeq: event.seq, steps };

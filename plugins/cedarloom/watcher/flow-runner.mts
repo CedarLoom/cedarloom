@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { configFacts, gitEnv, Refused, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, gitEnv, Refused, resolveConfig } from '../core/config.mts';
 import { PR_FIELDS, sandboxOrigin } from '../providers/session/plain.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
@@ -28,7 +28,7 @@ import { type AgentFlowStep, effectiveGateFor, type FanOutFlowStep, type Flow, F
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
+import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
@@ -40,13 +40,14 @@ import { replies, type Text } from './watch.mts';
 import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import { refOf } from './queue.mts';
+import { size } from '../skills/workflow/scripts/text.mts';
 import { checkStates } from './merge.mjs';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from './policy.mjs';
 import { headChecks } from './red.mts';
 import { sensitiveFiles } from './watch.mts';
 import { agentPost } from './thread.mjs';
-import { admitted, endWaits, provider, queue, scopeHeld, startWorker } from './starts.mts';
+import { admitted, endWaits, provider, queue, scopeHeld, startWorker, workerFailure } from './starts.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
 
 // The plugin's folder, which a static script's path is relative to.
@@ -111,6 +112,11 @@ const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => 
 // run's worktree, whose head the pull request carries, of a run whose plan reads a pull request, which opens it.
 const authors = (state: RunState, step: FlowStep, tree: string) => step.kind === 'agent' && step.writeAccess === 'workspace' && (step.role === 'build' || step.role === 'fix') && tree === flowWorktree(state.runId) && runPlan(state).steps.some(readsPr);
 const runSandbox = (state: RunState) => runStart(state).sandbox;
+// The size the run's issue body names (text.mts size), null where it names none or the run recorded no body.
+const issueSize = (state: RunState) => {
+  const art = state.artifacts.find((a) => a.kind === ISSUE_BODY);
+  return art ? size(readArtifact(state.runId, art.id).toString('utf8')) : null;
+};
 // Where the run's issue lives: its outside tracker, else the run's repository.
 export const issueHome = (state: Pick<RunState, 'repo' | 'tracker'>) => state.tracker ?? state.repo ?? '';
 // The line of the run's pull request that names its issue: the repository provider's closing line, or for an outside tracker's issue,
@@ -278,10 +284,11 @@ export type FlowStart = {
   branch: string;
   issue: number;
   // The outside tracker (providers.issueMap) whose issue this is, where it is no issue of repo; key: that tracker names its issues by
-  // key, as Jira's PROJ-12. queued: the issue came from the owner's queue.
+  // key, as Jira's PROJ-12. queued: the issue came from the owner's queue. retry: the start is the watcher's one retry of the issue.
   tracker?: string | undefined;
   key?: boolean | undefined;
   queued?: boolean | undefined;
+  retry?: boolean | undefined;
   body: string;
   risk: Risk;
   // The issue's labels, which the template's pick after the run's diff reads again (escalate).
@@ -391,7 +398,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     removeWorktree(tree);
     throw e;
   }
-  appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }) });
+  appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }) });
   try {
     const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
     try {
@@ -1011,8 +1018,9 @@ export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pic
 // The candidates a step runs on: a fanOut target's agent, model and effort; an agent or merge step's own, else those of its modelRole,
 // else for an agent step those of the build role, for a merge's those of the review role for a review, recheck or security review, else
 // of the build role; at the run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
-// that runs a command is no worker's candidate.
-function candidatesOf({ step, place }: AgentStep, clone: string, risk: Risk): Candidate[] {
+// that runs a command is no worker's candidate. A build step on the build role starts as a build worker of the run's issue does
+// (issues.mts): on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's.
+function candidatesOf({ state, step, place }: AgentStep, clone: string, risk: Risk): Candidate[] {
   if (step.kind === 'fanOut') {
     const t = step.targets[place.target ?? -1]!;
     return [{ agent: t.agent, model: t.model, ...(t.effort === undefined ? {} : { effort: t.effort }) }];
@@ -1020,7 +1028,8 @@ function candidatesOf({ step, place }: AgentStep, clone: string, risk: Risk): Ca
   if (step.agent !== undefined && step.model !== undefined) return [{ agent: step.agent, model: step.model, ...(step.effort === undefined ? {} : { effort: step.effort }) }];
   const { models } = resolveConfig({ project: clone });
   const role = step.modelRole ?? (step.kind === 'merge' && REVIEWS.has(step.role ?? '') ? 'review' : 'build');
-  const found = role === 'build' || role === 'verify' ? models.levels[role][risk].candidates : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : r.candidates)) : models[role].candidates;
+  const sized = role === 'build' && step.role === 'build' && risk !== 'critical' && !state.retry ? issueSize(state) : null;
+  const found = role === 'build' || role === 'verify' ? (sized === null ? models.levels[role][risk] : buildFor(models.levels[role][risk], sized)).candidates : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : r.candidates)) : models[role].candidates;
   if (!found.length) throw new Error(`model role ${role} names no candidate that runs a worker`);
   return found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) }));
 }
@@ -1293,7 +1302,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       if ('fail' in read) return fail(read.fail);
       // The asked worker's own slot is the one its continue takes.
       if (asked) poll.running.delete(live(asked));
-      const room = admitted(poll, { build: { candidates }, risk, disallowColab: true, ...(risk === 'critical' ? { critical: true } : {}) });
+      const room = admitted(poll, { build: { candidates }, risk, disallowColab: true, ...(risk === 'critical' ? { critical: true } : {}), ...(state.retry ? { retry: true } : {}) });
       if (!room.fits) return hold(`held: ${room.line}`);
       const limit = scopeHeld(poll, repo, false);
       if (limit) return hold(`held: ${limit}`);
@@ -1443,7 +1452,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   if (starts.length !== occurrence || starts.at(-1)?.status !== 'running') return `step ${id} of flow run ${runId} ended already`;
   const step = agentStepsOf(state).find((p) => samePlace(job, p));
   if (!step) return `step ${id} of flow run ${runId} is left to the run's advance, which ends the run`;
-  const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string; selectedIndex?: number }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...placeFields(at) });
+  const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string; selectedIndex?: number; failure?: WorkerFailure }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...placeFields(at) });
   const judged = transitionOf(state, step, s), { broken } = judged;
   // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.
   for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}) });
@@ -1482,7 +1491,9 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
       return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
     }
   }
-  ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }) });
+  // A worker that failed outside its work, as a build worker can, earns the run's issue its one retry (issues.mts flowEnded).
+  const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;
+  ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });
   if (authors(state, step.step, step.tree)) dropFields(step.tree);
   if (broken) {
     endFlowRun(runId, 'failed', `step ${id}: ${reason}`, hooks);
