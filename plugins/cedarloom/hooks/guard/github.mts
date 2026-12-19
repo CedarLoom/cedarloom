@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { removalOkFor, type OwnerLabels } from '../../core/config.mts';
+import { overrideLabel, removalOkFor, type OwnerLabels } from '../../core/config.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
 import { ADMIN, BODY, FILLED, LABEL, MERGE, RELEASE, REMOVAL, TOKEN, UNREAD } from './categories.mts';
 
@@ -167,15 +167,16 @@ export function optionValues(args: string[], short: string, long: string, bools 
 // none, so every label a call names counts as one.
 let owners: OwnerLabels | null = null;
 export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
-// The owner's label names a session may not set: planAccepted, uncapped, and removalOk unless allow (allowRemovals) holds.
+// The owner's label names a session may not set: planAccepted, uncapped, and removalOk unless allow (allowRemovals) holds; and every
+// label of the model and effort prefixes (overrideLabel).
 const refused = (o: OwnerLabels, allow: boolean) => [...o.planAccepted, ...o.uncapped, ...(allow ? [] : o.removalOk)];
 // Whether label values (each a comma-separated list) name an owner's label.
 export const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
   const n = name.trim();
-  return owners === null ? n !== '' : refused(owners, allow).includes(n);
+  return owners === null ? n !== '' : refused(owners, allow).includes(n) || overrideLabel(owners, n);
 }));
 // Whether a text holds an owner's label name anywhere, ignoring case; any text does while no config was loaded.
-export const holdsOwnerLabel = (text: string, allow: boolean) => owners === null || refused(owners, allow).some((name) => text.toLowerCase().includes(name));
+export const holdsOwnerLabel = (text: string, allow: boolean) => owners === null || [...refused(owners, allow), ...[...owners.model, ...owners.effort].map((p) => `${p}:`)].some((name) => text.toLowerCase().includes(name));
 // Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
 const addsOwnerLabel = (sub: string | undefined, rest: string[], allow: boolean) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'), allow)) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label'), allow));
 

@@ -144,12 +144,14 @@ export function judgeOf(role: { candidates: Candidate[] }, builder: string | nul
   return runnable.find((c) => c.agent !== builder) ?? runnable[0];
 }
 
-// The judge of the watcher's jobs on each judge agent score() uses, each agent once: of the user config and of each of its repos
-// sections, where features.judge is on. Their builder is Claude Code, the only one score() grades.
+// The judge of the watcher's jobs on each judge agent score() uses, each agent once: of the user config and of each of its owners and
+// repos sections, where features.judge is on. Their builder is Claude Code, the only one score() grades.
 export function judges(env: Env = process.env): Candidate[] {
   const user = resolveConfig({ project: null, env });
-  const doc = (user.files.user === undefined ? {} : JSON.parse(readFileSync(user.files.user, 'utf8'))) as { repos?: Record<string, unknown> };
-  const repos = Object.keys(doc.repos ?? {}).filter((k) => !k.startsWith('//')).map((repo) => resolveConfig({ project: null, repo, env }));
+  const doc = (user.files.user === undefined ? {} : JSON.parse(readFileSync(user.files.user, 'utf8'))) as { owners?: Record<string, unknown>; repos?: Record<string, unknown> };
+  const named = (section: Record<string, unknown> | undefined) => Object.keys(section ?? {}).filter((k) => !k.startsWith('//'));
+  // A repository name no repos section holds resolves its owner's section alone.
+  const repos = [...named(doc.owners).map((login) => `${login}/${login}-owner-section`), ...named(doc.repos)].map((repo) => resolveConfig({ project: null, repo, env }));
   const found = [user, ...repos].flatMap((c) => (c.features.judge ? [judgeOf(c.models.judge, 'claude')] : []));
   return found.filter((c, i): c is Candidate => c !== undefined && found.findIndex((d) => d?.agent === c.agent) === i);
 }

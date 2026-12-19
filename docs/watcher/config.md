@@ -4,7 +4,7 @@ This page states every key the [watcher](index.md) reads, which repositories it 
 
 ## Keys
 
-The keys live in the config the plugin's loader resolves ([Model map](../plugins/index.md#model-map)): the user config `~/.config/cedarloom/cedarloom.json`, its `repos["<owner/repo>"]` section and the repository's `cedarloom.json`. `cedarloom config show` prints the config for the current folder and the layer that set each value; `cedarloom config set` changes the user config, its local entry or the project config (`--scope`), and `watch`, `pause`, `resume` and `merge` the user config, each checked by the loader first ([the `cedarloom` command](../../cli/README.md)). The watcher reads the user config on each poll.
+The keys live in the config the plugin's loader resolves ([Model map](../plugins/index.md#model-map)): the user config `~/.config/cedarloom/cedarloom.json`, its `owners["<login>"]` section (the owner config), its `repos["<owner/repo>"]` section (the local config) and the repository's `cedarloom.json`, each over the ones before it. The owner config takes the keys of a `repos` section but `rules` and holds for each repository of that owner, ignoring case, with the local config's rules: where this page names the local config, the owner config holds too. `cedarloom config show` prints the config for the current folder and the layer that set each value; `cedarloom config set` changes the user config, its owner or local entry or the project config (`--scope`), and `watch`, `pause`, `resume` and `merge` the user config, each checked by the loader first ([the `cedarloom` command](../../cli/README.md)). The watcher reads the user config on each poll.
 
 | Key | Layers | Default | Rule |
 |---|---|---|---|
@@ -141,11 +141,13 @@ Each layer's rules come before the rules of the layers before it, so the first m
 | `ready` | the template `flow.select` picks, else `flow.default` | an issue with the ready label, `labels.ready` of [`labels`](#labels) ([Ready issues](start-order.md#ready-issues)) |
 | `shape` | `builtin/shape` | an issue with the shape label, `labels.shape` of [`labels`](#labels) |
 
-The watcher's read of labelled issues starts both ([Flow runs](index.md#flow-runs)), paced by the worker cap and [limits](start-order.md#limits-per-scope), so a layer sets only their `enabled` and `activeHours`; their event, label and flow come from `labels` and `flow.default`. Their switch merges as every trigger's: off once any layer switches it off, else on once the user or local config switches it on. A project config may only switch one off or narrow its `activeHours`. Switch `ready` on for every repository, or for one in its `repos["<owner/repo>"]` section:
+The watcher's read of labelled issues starts both ([Flow runs](index.md#flow-runs)), paced by the worker cap and [limits](start-order.md#limits-per-scope), so a layer sets only their `enabled` and `activeHours`; their event, label and flow come from `labels` and `flow.default`. Their switch merges as every trigger's: the user, owner and local configs each switch it on or off over the ones before them, so the most specific wins; a project config may only switch one off or narrow its `activeHours`. Switch `ready` on for each repository of one organization in its `owners["<login>"]` section, and off again for one repository in its `repos["<owner/repo>"]` section:
 
 ```json
-{ "flow": { "triggers": { "ready": { "enabled": true } } }, "repos": { "acme/site": { "flow": { "triggers": { "ready": { "enabled": false } } } } } }
+{ "owners": { "acme": { "flow": { "triggers": { "ready": { "enabled": true } } } } }, "repos": { "acme/site": { "flow": { "triggers": { "ready": { "enabled": false } } } } } }
 ```
+
+`cedarloom triggers enable ready --scope owner` writes the first in a clone of an `acme` repository.
 
 Your own triggers start runs through `cedarloom triggers run` ([The cedarloom command](../../cli/README.md#cedarloom-triggers-run-name---json)).
 
@@ -168,6 +170,7 @@ Your own triggers start runs through `cedarloom triggers run` ([The cedarloom co
 | `removalOk` | `cl:removal-ok` | The owner's consent to close an issue as not planned or a duplicate, or to drop Done when items. |
 | `fromBacklog`, `fromMaintain`, `fromImprove` | `cl:from-backlog`, `cl:from-maintain`, `cl:from-improve` | A plan issue of a backlog, maintain or improve run. |
 | `uncapped` | `cl:uncapped` | A task whose usage caps a writer lifted. |
+| `model`, `effort` | `cl:model`, `cl:effort` | Prefixes: a label `<prefix>:<value>` overrides a task's models ([Model override](start-order.md#model-override)). |
 
 Each name is 1 to 50 characters, without a comma, a control character, a leading `-` or a space at either end. No two roles share a name, ignoring case. A renamed role takes effect at once: rename the label on the host too, or set the old name here.
 

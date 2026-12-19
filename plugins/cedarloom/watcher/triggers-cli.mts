@@ -53,7 +53,7 @@ const shownFlow = (r: TriggerRow) => (r.flowName === null ? r.flow : `${r.flowNa
 
 function layerOf(sources: Record<string, string>, name: string): TriggerRow['layer'] {
   const found = sources[`flow.triggers.${name}`];
-  return found === 'local' || found === 'project' || found === 'default' ? found : 'user';
+  return found === 'owner' || found === 'local' || found === 'project' || found === 'default' ? found : 'user';
 }
 
 function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {

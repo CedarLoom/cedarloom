@@ -508,9 +508,13 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
     'gh issue create -t x -b y -l cl:plan-accepted',
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:plan-accepted'",
     'gh api repos/o/r/issues/6/labels --input labels.json',
+    // A model override label of either prefix, whatever its value.
+    'gh issue edit 6 --add-label CL:Model:frontier',
+    "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:effort:review:max'",
   ]) for (const g of [guard, allowed]) assert.match(await g(command) ?? '', /refused a change that sets an owner's label/, command);
   assert.equal(await allowed('gh issue edit 6 --add-label cl:removal-ok'), null);
   assert.equal(await guard('gh pr edit 6 --add-label bug'), null);
+  assert.equal(await guard('gh issue edit 6 --add-label cl:modeling'), null);
   for (const command of ['gh issue close 6 --reason "not planned"', 'gh issue delete 6 --yes', 'gh issue edit 6 --body x', `gh api graphql -f query='mutation { deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`]) assert.equal(await allowed(command), null, command);
   assert.match(await allowed('gh pr merge 1') ?? '', /refused a merge/);
   // A user config refused for another key turns nothing on.

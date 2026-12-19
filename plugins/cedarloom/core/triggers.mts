@@ -3,8 +3,8 @@
 // core/schedule-time.mts), as the watcher's clock tells it in timezone, else in its machine's local time. activeHours, in the same
 // zone, and maxRunsPerWindow hold a start back.
 //
-// The layers merge in order (user, local, project) by mergeTriggers: a trigger an earlier layer switched off stays off, and the project
-// config, which comes with the repository, only narrows. validateTrigger checks a merged trigger against the providers that report
+// The layers merge in order (user, owner, local, project) by mergeTriggers: the owner's own layers (user, owner, local) each switch a
+// trigger on or off over the ones before them, and the project config, which comes with the repository, only narrows and switches off. validateTrigger checks a merged trigger against the providers that report
 // its event.
 import { STEP_ID, TEMPLATE_ID } from './flow.mts';
 import { TRIGGER_NAME } from './journal.mts';
@@ -26,7 +26,7 @@ export type TriggerSpec = {
   timezone?: string;
   maxRunsPerWindow?: RunWindow;
 };
-export type TriggerLayer = 'user' | 'local' | 'project';
+export type TriggerLayer = 'user' | 'owner' | 'local' | 'project';
 // The provider of each capability, whose supportedEvents (core/registry.mts) say which events it reports.
 export type EventProviders = { issues: string; repository: string };
 
@@ -166,8 +166,9 @@ function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string)
 
 // The triggers of base with layer's flow.triggers (override) merged in, and the errors of override at path; a trigger with an error
 // keeps its value from base, switched off where the entry switches it off. A later layer changes a trigger field by field and its filter
-// list by list; one that changes its kind drops the fields the new kind does not take. A trigger switched off stays off. A new trigger,
-// from the user or local config only, names enabled, trigger and flow.
+// list by list; one that changes its kind drops the fields the new kind does not take. The user, owner and local configs switch a
+// trigger on or off, the more specific winning; the project config only switches one off. A new trigger,
+// from the user, owner or local config only, names enabled, trigger and flow.
 export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, override: unknown, layer: TriggerLayer, path = 'flow.triggers'): { triggers: Record<string, TriggerSpec>; errors: string[] } {
   // TRIGGER_NAME admits no __proto__; a name such as constructor is looked up as an own key only.
   const triggers: Record<string, TriggerSpec> = { ...base };
@@ -181,12 +182,12 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     const bad = fieldErrors(entry, at);
     errors.push(...bad);
     const prior = Object.hasOwn(triggers, name) ? triggers[name] : undefined;
-    // Off wins on every path: an entry refused for another field still switches its trigger off.
+    // An entry refused for another field still switches its trigger off.
     const off = () => { if (prior && entry['enabled'] === false) triggers[name] = { ...prior, enabled: false }; };
     if (bad.length) { off(); continue; }
     const given = entry as Partial<TriggerSpec>;
     if (!prior) {
-      if (layer === 'project') { errors.push(`${at}: a project config may not add a trigger; add it in the user or local config`); continue; }
+      if (layer === 'project') { errors.push(`${at}: a project config may not add a trigger; add it in the user, owner or local config`); continue; }
       const missing = REQUIRED.filter((key) => given[key] === undefined);
       if (missing.length) { errors.push(...missing.map((key) => `${at}.${key}: required for a new trigger`)); continue; }
       triggers[name] = structuredClone(given) as TriggerSpec;
@@ -197,7 +198,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
       if (wider.length) { errors.push(...wider); off(); continue; }
     }
     const filter = prior.filter || given.filter ? { ...prior.filter, ...given.filter } : undefined;
-    const merged: TriggerSpec = structuredClone({ ...prior, ...given, ...(filter ? { filter } : {}), enabled: prior.enabled && (given.enabled ?? true) });
+    const merged: TriggerSpec = structuredClone({ ...prior, ...given, ...(filter ? { filter } : {}), enabled: layer === 'project' ? prior.enabled && (given.enabled ?? true) : given.enabled ?? prior.enabled });
     if (given.trigger !== undefined && given.trigger !== prior.trigger) {
       const event = TRIGGER_EVENTS[merged.trigger];
       if (event.capability !== 'clock' && given.at === undefined) delete merged.at;
@@ -265,7 +266,7 @@ export const TRIGGERS_SCHEMA = {
       additionalProperties: false,
       patternProperties: { '^//': {} },
       properties: {
-        enabled: { type: 'boolean', description: 'true switches the trigger on; off in an earlier layer wins.' },
+        enabled: { type: 'boolean', description: 'true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off.' },
         trigger: { enum: [...TRIGGER_KINDS], description: 'The event kind that fires this trigger.' },
         at: { type: 'string', pattern: SCHEDULE_AT.source, description: `Schedule time (${SCHEDULE_AT_RULE}), in timezone.` },
         filter: {
@@ -295,5 +296,5 @@ export const TRIGGERS_SCHEMA = {
       },
     },
   },
-  description: 'Named declarative flow triggers merged across user, local and project layers (off wins; project config only narrows).',
+  description: 'Named declarative flow triggers merged across the user, owner, local and project layers: the most specific of user, owner and local sets the switch, and the project config only narrows and switches off.',
 } as const;

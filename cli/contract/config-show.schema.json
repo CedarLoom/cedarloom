@@ -118,6 +118,7 @@
                   "enum": [
                     "default",
                     "user",
+                    "owner",
                     "local",
                     "project"
                   ]
@@ -157,6 +158,7 @@
                   "enum": [
                     "default",
                     "user",
+                    "owner",
                     "local",
                     "project"
                   ]
@@ -200,6 +202,7 @@
                         "enum": [
                           "default",
                           "user",
+                          "owner",
                           "local",
                           "project"
                         ]
@@ -221,6 +224,7 @@
                         "enum": [
                           "default",
                           "user",
+                          "owner",
                           "local",
                           "project"
                         ]
@@ -263,6 +267,7 @@
                   "enum": [
                     "default",
                     "user",
+                    "owner",
                     "local",
                     "project"
                   ]
@@ -302,6 +307,7 @@
                   "enum": [
                     "default",
                     "user",
+                    "owner",
                     "local",
                     "project"
                   ]
@@ -341,6 +347,7 @@
                   "enum": [
                     "default",
                     "user",
+                    "owner",
                     "local",
                     "project"
                   ]
@@ -423,6 +430,7 @@
                 "enum": [
                   "default",
                   "user",
+                  "owner",
                   "local",
                   "project"
                 ]
@@ -450,6 +458,7 @@
                       "enum": [
                         "default",
                         "user",
+                        "owner",
                         "local",
                         "project"
                       ]
@@ -516,6 +525,7 @@
             "enum": [
               "default",
               "user",
+              "owner",
               "local",
               "project"
             ]

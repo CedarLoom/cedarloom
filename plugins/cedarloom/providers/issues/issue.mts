@@ -12,7 +12,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync }
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { claimComment, claimOf, OWNER, releaseComment } from '../../core/claim.mts';
-import { hookSettings, originRepo, removalOkFor, resolveConfig, type OwnerLabels } from '../../core/config.mts';
+import { hookSettings, originRepo, overrideLabel, removalOkFor, resolveConfig, type OwnerLabels } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
 import { hosted, REPO_NAME, runner } from '../../core/registry.mts';
 import { ownerLabels } from '../../hooks/guard/github.mts';
@@ -106,7 +106,7 @@ export function numberFromUrl(url: string, repo: string): number | null {
 }
 
 // Whether a label name in lower case is one only the owner sets: each while the owner's labels are unknown.
-const ownerOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped].includes(name);
+const ownerOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped].includes(name) || overrideLabel(owners, name);
 
 function checkLabels(labels: string[], isOwners: ((name: string) => boolean) | null): string[] {
   return labels.map((label) => {
