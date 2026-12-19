@@ -415,6 +415,11 @@ function blockCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
 }
 
 const sameLabel = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+// The owner and heartbeat of n's claim since its session label was last added; null with none, or where the label's time is unread.
+function claimed(issues: IssueProvider, repo: string, n: number, session: string): { owner: string; at: string } | null {
+  const labelled = issues.events(repo, n, false).filter((e) => e.event === 'labeled' && e.label !== null && sameLabel(e.label, session)).at(-1)?.at;
+  return labelled === undefined ? null : claimOf(issues.comments(repo, n, false), labelled);
+}
 
 // claim <ref> --owner <name>: sets the session label and posts the owner's claim comment; again, it is the heartbeat. An issue another
 // owner or the watcher holds is refused. Not atomic: two claims in the same moment may both pass.
@@ -429,6 +434,7 @@ function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
     throw new BadInput(`${firstLine(error)}; ${usage}`);
   }
   const { owner, repo: named, json } = parsed.values as { owner?: string; repo?: string; json?: boolean };
+  if (named !== undefined) parseRef(`${named}#1`);
   if (owner === undefined || !OWNER.test(owner)) throw new BadInput(`--owner needs a name of letters, digits, . _ - (at most 64); ${usage}`);
   if (parsed.positionals.length !== (release ? 0 : 1)) throw new BadInput(usage);
   if (release) {
@@ -436,8 +442,9 @@ function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
     if (!repo) throw new BadInput('no repository here: pass --repo');
     const { name, issues, session } = getProvider(repo);
     const released: string[] = [];
+    // shortcut: the newest 100 claimed issues only; run it again once a repository keeps more.
     for (const { number } of issues.list(repo, { state: 'open', label: session, limit: 100 })) {
-      if (claimOf(issues.comments(repo, number, false))?.owner !== owner) continue;
+      if (claimed(issues, repo, number, session)?.owner !== owner) continue;
       issues.removeLabel(repo, number, session);
       issues.comment(repo, number, releaseComment(owner));
       released.push(formatRef(repo, number, !repo.includes('/')));
@@ -452,7 +459,7 @@ function claimCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   const issue = issues.view(target.repo, target.number);
   if (issue.state !== 'OPEN') throw new BadInput(`${ref} is not open`);
   const held = issue.labels.some((l) => sameLabel(l.name, session));
-  const last = claimOf(issues.comments(target.repo, target.number, false));
+  const last = held ? claimed(issues, target.repo, target.number, session) : null;
   if (held && last?.owner !== owner) throw new BadInput(`${ref} is claimed by ${last ? safeLine(last.owner) : 'the watcher or a session without an owner'}`);
   if (!held) issues.addLabel(target.repo, target.number, session);
   const at = now();

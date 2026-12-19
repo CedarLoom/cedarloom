@@ -9,10 +9,14 @@ export const claimComment = (owner: string, at: Date) => agentPost(`CedarLoom cl
 export const releaseComment = (owner: string) => agentPost(`CedarLoom released the claim of \`${owner}\`.`);
 export const staleComment = (hours: number, session: string, ref: string) => agentPost(`CedarLoom released this issue: it had \`${session}\` with no CedarLoom worker or flow run on it and no heartbeat for ${hours} hours, so the worker that set the label is taken as gone. To hold it again, run \`cedarloom claim ${ref} --owner <name>\` at least every ${hours} hours.`);
 
-// The owner and the heartbeat of the newest claim comment of posts (oldest first), whose time is the comment's own, never the one it names.
-export function claimOf(posts: { body: string; at: string }[]): { owner: string; at: string } | null {
+// Comments of an author tied to the repository (a post's association) count; anyone else may type the agent line.
+const TRUSTED = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+// The owner and the heartbeat of the newest claim comment of posts (oldest first) written since the session label was last added
+// (labelled): an earlier claim ended with its label. The heartbeat is the comment's own time, never the one it names.
+export function claimOf(posts: { body: string; at: string; association: string }[], labelled: string): { owner: string; at: string } | null {
   for (const p of posts.toReversed()) {
-    const owner = byAgent(p.body) ? CLAIM.exec(p.body)?.[1] : undefined;
+    if (Date.parse(p.at) < Date.parse(labelled)) return null;
+    const owner = TRUSTED.includes(p.association) && byAgent(p.body) ? CLAIM.exec(p.body)?.[1] : undefined;
     if (owner !== undefined) return { owner, at: p.at };
   }
   return null;
