@@ -168,6 +168,13 @@ const judged = (runId, head) => {
   writeFileSync(file, head);
   recordArtifact(runId, { sourcePath: file, name: `head-judged-${head}`, kind: 'head-judged' });
 };
+// runId, an open flow run of no issue whose pull request #10 is at head, which its gates judged: it holds #10's owner gate.
+const prRun = (runId, head) => {
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: null, pr: null, branch: 'feat/7-x', taskKeys: [] });
+  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
+  judged(runId, head);
+  return runId;
+};
 const { FLOW } = await import('../core/flow.mts');
 const { ruleHashOf } = await import('../core/verdict.mts');
 // The result of merging #7 at head abc while GitHub reads the head as current (with queue, enqueuing it at current), and the gh calls it made.
@@ -423,25 +430,26 @@ test('watcher merge: merge grade high holds: a one-way door or a body without th
   assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge grade high (merge risk lines high)')), taken.lines.join('\n'));
 });
 
-test('watcher merge: owner gate opened: a merge held at grade high opens one owner gate on its head in the run journal, and the next poll on that head opens none', () => {
+test('watcher merge: owner gate opened: a merge held at grade high opens one owner gate on its head in its flow run\'s journal, and the next poll on that head opens none', () => {
   holdsMain();
-  const head = tip('feat/7-x');
+  const head = tip('feat/7-x'), runId = prRun('flow-gate-10', head);
   try {
     gate([10], { files: A_TXT, grade: { body: risk(...ONE_WAY) } });
     gate([10], { files: A_TXT, grade: { body: risk(...ONE_WAY) } });
-    const { events } = readJournal('routine-10.gate');
+    const { events } = readJournal(runId);
     assert.deepEqual(events.filter((e) => e.event === 'gate.opened').map((e) => [e.kind, e.headSha]), [['owner', head]]);
-    const state = reduceRun('routine-10.gate', events);
-    assert.deepEqual([state.repo, state.pr, Object.values(state.gates).map((g) => [g.status, g.headSha])], ['o/a', 10, [['open', head]]]);
-  } finally { rmSync(runDir('routine-10.gate'), { recursive: true, force: true }); }
+    assert.deepEqual(Object.values(reduceRun(runId, events).gates).map((g) => [g.status, g.headSha]), [['open', head]]);
+  } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
 });
 
 test('watcher merge: gate approve head: approve on the open owner gate appends gate.resolved, the next poll merges that head, and a moved head does not merge', () => {
   holdsMain();
   const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) } };
-  // Every listed worker, #10's build worker too, ran in the srt sandbox, so none could write the run journal.
-  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' })), { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } }]));
+  // built: false, as the flow run gives the pull request its class.
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, built: false };
+  // Every listed worker ran in the srt sandbox, so none could write the run journal.
+  writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' }))));
+  const runId = prRun('flow-gate-10', head);
   try {
     gate([10], held);
     // Labelled since: one memory keeps the skip of the poll before the approval, which GitHub does not show.
@@ -449,31 +457,34 @@ test('watcher merge: gate approve head: approve on the open owner gate appends g
     m.green.set('o/a#10', { head, since: 0 });
     assert.ok(gate([10], { ...held, labels, m }).lines.some((l) => l.startsWith('o/a#10: skip: ')));
     writeFileSync(headFile, `${head}\n`);
-    assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, head, decision: 'approved' });
-    assert.deepEqual(readJournal('boxed-10.gate').events.filter((e) => e.event === 'gate.resolved').map((e) => [e.decision, e.headSha, e.authenticated]), [['approved', head, true]]);
+    assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, run: runId, gate: `owner-${head}`, head, decision: 'approved' });
+    assert.deepEqual(readJournal(runId).events.filter((e) => e.event === 'gate.resolved').map((e) => [e.decision, e.headSha, e.authenticated]), [['approved', head, true]]);
     const merged = gate([10], { ...held, labels, m });
     assert.ok(merged.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith(`; the owner approved its gate at ${head} past merge grade high (merge risk lines high)`)), merged.lines.join('\n'));
-    // A new head is graded again: the approval of the old one does not carry.
-    git(origin, 'update-ref', 'refs/heads/feat/7-x', git(origin, 'commit-tree', `${head}^{tree}`, '-p', head, '-m', 'moved'));
+    // A new head waits for its flow run to judge it: the approval of the old one does not carry.
+    const next = git(origin, 'commit-tree', `${head}^{tree}`, '-p', head, '-m', 'moved');
+    git(origin, 'update-ref', 'refs/heads/feat/7-x', next);
     const moved = gate([10], held);
-    assert.ok(moved.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines high)'), moved.lines.join('\n'));
+    assert.ok(moved.lines.includes(`o/a#10: skip: its flow run ${runId} judges ${next}`), moved.lines.join('\n'));
+    assert.deepEqual(moved.gh.filter((c) => c.startsWith('pr merge')), []);
   } finally {
     git(origin, 'update-ref', 'refs/heads/feat/7-x', head);
     writeFileSync(jobsFile, before);
-    rmSync(runDir('boxed-10.gate'), { recursive: true, force: true });
+    rmSync(runDir(runId), { recursive: true, force: true });
   }
 });
 
-test('watcher merge: gate flow run pull request: a pull request a flow run holds gets its owner gate in the run\'s journal at merge grade high, not its build job\'s gate run, once the run waits at no gate of its own step, which gate approve resolves by the pull request, and the next poll merges that head', () => {
+test('watcher merge: gate flow run pull request: a pull request a flow run holds gets its owner gate in the run\'s journal at merge grade high once the run waits at no gate of its own step, which gate approve resolves by the pull request, and the next poll merges that head', () => {
   holdsMain();
   const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) } };
+  // built: false, as the flow run gives the pull request its class.
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, built: false };
   const runId = 'flow-pr-10';
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
   appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
   judged(runId, head);
-  // Every listed worker, a build worker of #10 too, ran in the srt sandbox, so none could write the run journal.
-  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' })), { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } }]));
+  // Every listed worker ran in the srt sandbox, so none could write the run journal.
+  writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' }))));
   // The run waits at an owner gate of its own step, on a head the pull request no longer holds.
   const older = 'b'.repeat(40);
   appendEvent(runId, { event: 'gate.opened', gateId: 'merge.1', kind: 'owner', headSha: older, step: 'merge' });
@@ -483,7 +494,6 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
     assert.deepEqual(gates(), [['merge.1', 'owner', 'open']]);
     assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, run: runId, gate: 'merge.1', head: older, decision: 'approved' });
     gate([10], held);
-    assert.deepEqual(readJournal('boxed-10.gate').events, []);
     assert.deepEqual(gates(), [['merge.1', 'owner', 'resolved'], [`owner-${head}`, 'owner', 'open']]);
     const m = memory(), labels = [{ name: 'cl:needs-human' }];
     m.green.set('o/a#10', { head, since: 0 });
@@ -518,6 +528,22 @@ test('watcher merge: flow run merge grade: a pull request a critical flow run ho
     const { lines } = gate([10], { files: A_TXT, grade: { body: risk(...LOW) } });
     // Its issue counts too, which this gh cannot read.
     assert.ok(lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (o/a#7 cannot be read; its build ran as critical work)'), lines.join('\n'));
+  } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
+});
+
+test('watcher merge: red fix grade: the pull request of a red fix\'s critical flow run, once the default branch is green again, merges by its merge risk lines, not graded high by its run\'s class', () => {
+  holdsMain();
+  const runId = 'flow-redgrade-10', head = tip('feat/7-x');
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'critical', issue: null, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#5'] });
+  const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
+  writeFileSync(start, JSON.stringify({ red: { oid: MAIN, issue: 5 } }));
+  recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
+  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
+  judged(runId, head);
+  appendEvent(runId, { event: 'verdict.recorded', step: 'review', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
+  try {
+    const { lines } = gate([10], { files: A_TXT, grade: { body: risk(...LOW) } });
+    assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
   } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
 });
 
@@ -562,7 +588,7 @@ test('watcher merge: gate flow run: a task whose flow run waits on a gate gets t
     assert.throws(() => gateCommand(['approve', 'o/a#77']), /names the flow run flow-gate-mr-77 .+ pass --head/);
     rmSync(runDir(other), { recursive: true, force: true });
     assert.equal(reduceRun(runId, readJournal(runId).events).gates['approve.1'].decision, 'rejected');
-    assert.throws(() => gateCommand(['approve', 'o/a#77']), /no open owner gate/);
+    assert.throws(() => gateCommand(['approve', 'o/a#77']), /no open gate/);
   } finally {
     writeFileSync(jobsFile, before);
     for (const r of [runId, other]) rmSync(runDir(r), { recursive: true, force: true });
@@ -572,9 +598,10 @@ test('watcher merge: gate flow run: a task whose flow run waits on a gate gets t
 test('watcher merge: approved head merges once its threads are resolved', () => {
   holdsMain();
   const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, config: { flow: { followUps: 0 } } };
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, config: { flow: { followUps: 0 } }, built: false };
   const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'coderabbitai[bot]', path: 'a.txt', line: 1, outdated: false, url: 'https://github.com/o/a/pull/10#discussion_r41', body: 'handle null', answeredBy: null };
-  writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' })), { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } }]));
+  writeFileSync(jobsFile, JSON.stringify(JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' }))));
+  const runId = prRun('flow-gate-10', head);
   try {
     gate([10], held);
     const m = memory(), labels = [{ name: 'cl:needs-human' }];
@@ -587,7 +614,7 @@ test('watcher merge: approved head merges once its threads are resolved', () => 
     assert.deepEqual(cached.gh.filter((c) => c.startsWith('pr merge')), [], cached.gh.join('\n'));
     // Approve the owner gate at head while one review thread stays unresolved.
     writeFileSync(headFile, `${head}\n`);
-    assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, head, decision: 'approved' });
+    assert.deepEqual(gateCommand(['approve', 'o/a#10']), { task: 'o/a#10', pr: 10, run: runId, gate: `owner-${head}`, head, decision: 'approved' });
     const open = gate([10], { ...held, labels, threads: [thread], m });
     assert.ok(open.lines.includes(`o/a#10: skip: it waits for the owner (cl:needs-human): 0 follow-ups ran and still 1 unresolved review thread(s) at ${head}`), open.lines.join('\n'));
     assert.deepEqual(open.gh.filter((c) => c.startsWith('pr merge')), []);
@@ -597,19 +624,19 @@ test('watcher merge: approved head merges once its threads are resolved', () => 
     assert.deepEqual(resolved.gh.filter((c) => c.startsWith('pr merge')), [`pr merge 10 -R o/a --squash --match-head-commit ${head}`]);
   } finally {
     writeFileSync(jobsFile, before);
-    rmSync(runDir('boxed-10.gate'), { recursive: true, force: true });
+    rmSync(runDir(runId), { recursive: true, force: true });
   }
 });
 
-test('watcher merge: gate approval after an unsandboxed job is cleaned: a worker without a sandbox that left jobs.json after the build job started voids an approval, one that left before it does not', () => {
+test('watcher merge: gate approval after an unsandboxed job is cleaned: a worker without a sandbox that left jobs.json after the flow run started voids an approval, one that left before it does not', () => {
   holdsMain();
   const head = tip('feat/7-x'), jobsFile = join(dir, 'jobs.json'), record = join(dir, 'unsandboxed.json'), before = readFileSync(jobsFile, 'utf8');
-  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) } }, labels = [{ name: 'cl:needs-human' }];
+  const held = { files: A_TXT, grade: { body: risk(...ONE_WAY) }, built: false }, labels = [{ name: 'cl:needs-human' }];
   const listed = JSON.parse(before).map((j) => ({ ...j, sandbox: 'srt' }));
-  const boxed = { job: 'boxed-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'srt', role: { build: { candidates: [] }, risk: 'routine' } };
-  // A worker of another task ran without a sandbox after #10's build job started, listed until the cleanup drops its record.
-  const loose = { ...boxed, job: 'loose-11', pr: 11, branch: 'feat/8-x', sandbox: 'none' };
-  writeFileSync(jobsFile, JSON.stringify([...listed, boxed, loose]));
+  // A worker of another task ran without a sandbox after #10's flow run started, listed until the cleanup drops its record.
+  const loose = { job: 'loose-11', sessionProvider: providerScript, repo: 'o/a', pr: 11, branch: 'feat/8-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, sandbox: 'none', role: { build: { candidates: [] }, risk: 'routine' } };
+  writeFileSync(jobsFile, JSON.stringify([...listed, loose]));
+  const runId = prRun('flow-gate-10', head);
   const poll = () => {
     const m = memory();
     m.green.set('o/a#10', { head, since: 0 });
@@ -617,9 +644,9 @@ test('watcher merge: gate approval after an unsandboxed job is cleaned: a worker
   };
   try {
     gate([10], held);
-    writeJobs([...listed, boxed]);
-    // The approval it could have written into the gate run, as `cedarloom gate approve` writes it.
-    appendEvent('boxed-10.gate', { event: 'gate.resolved', gateId: `owner-${head}`, decision: 'approved', actor: 'owner', authenticated: true, headSha: head });
+    writeJobs(listed);
+    // The approval it could have written into the run's journal, as `cedarloom gate approve` writes it.
+    appendEvent(runId, { event: 'gate.resolved', gateId: `owner-${head}`, decision: 'approved', actor: 'owner', authenticated: true, headSha: head });
     assert.deepEqual(JSON.parse(readFileSync(record, 'utf8')).job, 'loose-11');
     const voided = poll();
     assert.ok(voided.some((l) => l.startsWith('o/a#10: skip: ')) && !voided.some((l) => l.startsWith('o/a#10: merged ')), voided.join('\n'));
@@ -629,18 +656,18 @@ test('watcher merge: gate approval after an unsandboxed job is cleaned: a worker
     const removes = installSessionProvider(`const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null } : cmd === 'cleanup' ? { job: id, removed: true } : { job: id, stopped: true }));
 `);
-    writeFileSync(jobsFile, JSON.stringify([...listed, boxed, { ...loose, sessionProvider: removes, pr: 21, branch: 'feat/21-x', closed: true }]));
+    writeFileSync(jobsFile, JSON.stringify([...listed, { ...loose, sessionProvider: removes, pr: 21, branch: 'feat/21-x', closed: true }]));
     const retired = poll();
     assert.ok(!retired.some((l) => l.startsWith('o/a#10: merged ')), retired.join('\n'));
     assert.equal(JSON.parse(readFileSync(record, 'utf8')).job, 'loose-11');
-    // One that left jobs.json before the build job started could not have written its gate run.
+    // One that left jobs.json before the flow run started could not have written its journal.
     writeFileSync(record, JSON.stringify({ job: 'loose-11', until: '2026-12-08T09:00:00.000Z' }));
     const merged = poll();
     assert.ok(merged.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith(`; the owner approved its gate at ${head} past merge grade high (merge risk lines high)`)), merged.join('\n'));
   } finally {
     writeFileSync(jobsFile, before);
     rmSync(record, { force: true });
-    rmSync(runDir('boxed-10.gate'), { recursive: true, force: true });
+    rmSync(runDir(runId), { recursive: true, force: true });
   }
 });
 
@@ -677,7 +704,7 @@ test('watcher merge: merge grade takes the highest: low merge risk lines with a 
   assert.ok(reverted.lines.includes('o/a#10: not merged, labelled cl:needs-human: merge grade high (revert rate of codex 2 of 5 merged)'), reverted.lines.join('\n'));
 });
 
-test('watcher merge: on a red main a pull request that passes its failed check merges first, another author\'s on a sensitive path is labelled as the fix of red main, and the watcher\'s own fix job at the head it left merges past it once its critical review passed', () => {
+test('watcher merge: on a red main a pull request that passes its failed check merges first, another author\'s on a sensitive path is labelled as the fix of red main, and the pull request of a red fix run at a head the run judged merges past it once its critical review passed', () => {
   // main is red at MAIN: ci's checks failed in run 31, which the pull requests' checks hold too.
   const red = { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'FAILURE' } } };
   writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: red, f0: null, f1: null, f2: null, f3: null } } })}\n`);
@@ -685,32 +712,46 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   holdsMain();
   const head = tip('feat/7-x');
   const owners = '[{"path":".github/CODEOWNERS","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
-  const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  // The ended fix job of MAIN on #10's branch, with its owner issue #5, and the heads its own work left there. Its pull request is
-  // critical work, even where the issue names a lower class.
-  const fixJob = (left) => writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: MAIN, pr: 10, branch: 'feat/7-x', issue: 5, left, started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, fix: true } }]));
+  // An ended red fix run of MAIN on branch, with its owner issue #5, and the heads its gates judged there (flow-runner.mts mergeHead).
+  // Its pull request is critical work, even where the issue names a lower class.
+  const fixRun = (runId, branch, left) => {
+    rmSync(runDir(runId), { recursive: true, force: true });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'critical', issue: null, pr: null, branch, taskKeys: ['o/a#5'] });
+    const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
+    writeFileSync(start, JSON.stringify({ red: { oid: MAIN, issue: 5 } }));
+    recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
+    if (left.length) appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: left[0] });
+    for (const h of left) judged(runId, h);
+    appendEvent(runId, { event: 'run.ended', outcome: 'succeeded' });
+  };
+  // The fix run of MAIN is on another branch for the first polls, so none starts.
+  fixRun('flow-red-other', 'cedarloom/red-953c306', []);
   const routine = { files: owners, grade: { issue: 'Risk: routine' } };
   let plain, held, unreviewed, passed, descended, foreign, pushed;
   try {
     // Not a red fix job's branch: it merges by the usual rules, its merge grade too.
     plain = gate([10], { files: A_TXT });
     held = gate([10], { config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
-    fixJob([head]);
+    fixRun('flow-red-10', 'feat/7-x', [head]);
     unreviewed = gate([10], routine);
     appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'critical', pr: 10, branch: 'feat/7-x' });
     appendEvent('vfix', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
     passed = gate([10], routine);
-    // A head that descends from one the fix job left passes too where it changes no sensitive path since (with main merged in it
+    // A head that descends from one the fix run judged passes too where it changes no sensitive path since (with main merged in it
     // changes only a.txt against MAIN), not where it does (against SEVEN it changes b.txt, a sensitive path here).
     const sensitive = { ...routine, config: { sensitivePaths: ['b.txt'] } };
-    fixJob([MAIN]);
+    fixRun('flow-red-10', 'feat/7-x', [MAIN]);
     descended = gate([10], sensitive);
-    fixJob([SEVEN]);
+    fixRun('flow-red-10', 'feat/7-x', [SEVEN]);
     foreign = gate([10], sensitive);
     // A head another push left on the fix branch passes no sensitive path.
-    fixJob(['e'.repeat(40)]);
+    fixRun('flow-red-10', 'feat/7-x', ['e'.repeat(40)]);
     pushed = gate([10], routine);
-  } finally { repoAnswer(null); writeFileSync(mainChecks, GREEN_MAIN); writeFileSync(jobsFile, before); rmSync(runDir('vfix'), { recursive: true, force: true }); }
+  } finally {
+    repoAnswer(null);
+    writeFileSync(mainChecks, GREEN_MAIN);
+    for (const runId of ['vfix', 'flow-red-10', 'flow-red-other']) rmSync(runDir(runId), { recursive: true, force: true });
+  }
   assert.ok(plain.lines.some((l) => l.startsWith('o/a#10: merged ')), plain.lines.join('\n'));
   // Without valid verdicts the fix waits for its review follow-up, unlabelled.
   assert.ok(unreviewed.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review, review follow-up `)), unreviewed.lines.join('\n'));
