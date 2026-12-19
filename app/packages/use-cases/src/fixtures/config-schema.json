@@ -15,8 +15,8 @@
     },
     "antigravity": {
       "models": [
-        "gemini-4-hydrogen-medium",
-        "gemini-4-hydrogen-high",
+        "gemini-helium-medium",
+        "gemini-helium-high",
         "claude-sonnet-5-5-high",
         "gemini-4-neon-high",
         "claude-opus-5-5-high"

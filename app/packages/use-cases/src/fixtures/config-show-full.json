@@ -89,10 +89,10 @@
         "model": "gemini-4-neon-high"
       },
       "standard": {
-        "model": "gemini-4-hydrogen-high"
+        "model": "gemini-helium-high"
       },
       "fast": {
-        "model": "gemini-4-hydrogen-medium"
+        "model": "gemini-helium-medium"
       }
     },
     "opencode": {

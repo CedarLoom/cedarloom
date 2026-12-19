@@ -24,7 +24,7 @@ test('override floor: review and verify never go below the class, every step of 
   // Another agent's model goes by its grade: Codex's standard is below the review's frontier.
   assert.deepEqual(models(['cl:model:review:codex/gpt-6.1-terra'], 'routine').ignored, [{ what: 'review: cl:model:review:codex/gpt-6.1-terra', why: 'codex gpt-6.1-terra medium ranks below claude opus high, the floor of review at routine' }]);
   // Antigravity's frontier models carry their effort in their names: frontier is the review's grade, whatever Claude's effort.
-  const withAgy = { agents: ['claude', 'antigravity'], grades: { ...grades, antigravity: { frontier: [{ model: 'gemini-4-neon-high' }], standard: [{ model: 'gemini-4-hydrogen-high' }] } } };
+  const withAgy = { agents: ['claude', 'antigravity'], grades: { ...grades, antigravity: { frontier: [{ model: 'gemini-4-neon-high' }], standard: [{ model: 'gemini-helium-high' }] } } };
   assert.deepEqual(models(['cl:model:review:antigravity/gemini-4-neon-high'], 'critical', { agents: withAgy }).review.candidates, [{ agent: 'antigravity', model: 'gemini-4-neon-high' }]);
 });
 
