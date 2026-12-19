@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { linkGit } from './ext-provider.mjs';
+import { installSessionProvider, linkGit } from './ext-provider.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-unlisted-'));
@@ -12,7 +12,15 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // acme/entry has a watch entry; acme/gone and acme/kept come from acme's listing.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { owners: { acme: { repos: { 'acme/entry': {} } } } } }));
+// A session provider that records each stop.
+const stops = join(root, 'stops.log');
+const providerScript = installSessionProvider(`import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
+if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');
+console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : { job: args[1], stopped: true, removed: true, kept: [] }));
+`);
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, watch: { owners: { acme: { repos: { 'acme/entry': {} } } } } }));
 
 // gh: acme's listing now holds acme/kept alone; every other call fails, so each repository's poll fails.
 const bin = join(root, 'bin');
@@ -34,7 +42,13 @@ test('watcher poll: a listed repository whose poll fails and that its owner no l
   const listed = (name) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
   const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(),
     discovered: new Map([['acme', { at: Date.now() - 60_000, listed: [listed('acme/gone'), listed('acme/kept')] }]]) };
+  const job = (id, repo, over = {}) => ({ job: id, sessionProvider: providerScript, repo, branch: `feat/${id}`, started: polled, agent: 'claude', ...over });
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('g1', 'acme/gone', { issue: 1 }), job('g2', 'acme/gone', { issue: 2, handled: true }), job('k1', 'acme/kept', { issue: 3 }), job('e1', 'acme/entry', { issue: 4 })]));
+  writeFileSync(stops, '');
   const { repos, unread } = cycle(memory);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.job, j.handled === true]), [['g1', true], ['g2', true], ['k1', false], ['e1', false]]);
+  assert.ok(readFileSync(stops, 'utf8').split('\n').includes('g1'));
+  assert.ok(!readFileSync(stops, 'utf8').split('\n').some((id) => ['g2', 'k1', 'e1'].includes(id)));
   assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/entry', 'acme/kept']);
   assert.deepEqual(unread.sort(), ['acme/entry', 'acme/kept']);
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(dir, 'pulls.json'), 'utf8')).repos).sort(), ['acme/entry', 'acme/kept']);

@@ -189,7 +189,7 @@ The app asks before each run of an action. Its confirmation offers **Do not ask 
 
 - It gets a scrubbed environment allowlist (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ` and `GIT_TERMINAL_PROMPT=0`), with no GitHub, agent or provider token.
 - It receives the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}`) as JSON on standard input.
-- It ends at its timeout (30 seconds, or a long-running action's own `timeout`), and output past the cap (1 MiB) ends it too; the whole process group is killed at exit, timeout or cap, and when `ext run` is stopped by `SIGINT`, `SIGTERM` or `SIGHUP`.
+- It ends at its timeout (30 seconds, or a long-running action's own `timeout`), and output past the cap (1 MiB) ends it too; the whole process group is killed at exit, timeout or cap, and when `ext run` is stopped by `SIGINT`, `SIGTERM` or `SIGHUP`. When `ext run` of a long-running action is killed with `SIGKILL`, which no handler sees, a watcher process ends the group within about 2 seconds.
 - Its standard output must be JSON that passes the entry's schema; anything else is a failed call, and nothing of it reaches a view or a check.
 - It has no CedarLoom call that merges, releases, changes the guard or edits `cedarloom.json`.
 - A check only adds a hold, a finding or context at its flow point. It never skips, approves or merges.

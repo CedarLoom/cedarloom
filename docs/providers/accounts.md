@@ -9,6 +9,8 @@ An accounts provider reads account usage windows and login health for a worker a
 | `cswap` | `claude` | `cswap list --json` and `cswap config list --json` | per account from `cswap` (`threshold`, `autoswitch.threshold`, `autoswitch.weeklyThreshold`); unreadable lines hold Claude starts (`hold: true`) |
 | `signed-in` | `claude`, `codex`, `antigravity`, `opencode` | each agent's own signed-in usage reader (`plugins/cedarloom/providers/agent/`) | from `usage.lines.<agent>` in the user config (default `90/95%`) |
 
+Each account carries a `"kind"`: `"api-key"` for one that pays per use and has no usage windows (cswap's `api_key` status, OpenCode's keys), else `"subscription"`. `cedarloom accounts --json` prints it for every account.
+
 ## Configuration
 
 The user config's `accounts` key selects the accounts provider per worker agent (`accounts.<agent>`). Project and local configs cannot set it.

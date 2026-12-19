@@ -807,6 +807,7 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
       fixedAfterRate: merged(fixedAfterRate),
       heldByReason,
       bots: Object.entries(total.value.addressedRate).map(([bot, { threads, rate }]) => ({ bot, threads, rate })),
+      roundGate: { threads: total.value.roundGate.threads, wouldSkipShare: total.value.roundGate.wouldSkipShare },
       days,
       ...(waits === undefined ? {} : { waits }),
       repos,

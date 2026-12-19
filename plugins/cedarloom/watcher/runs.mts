@@ -300,7 +300,7 @@ export function pollLeftover(poll: Poll, repos: [string, string | undefined][]) 
   const ran = next.kind === 'bench' ? suites.get(next.suite) : undefined;
   const judge = next.kind === 'judge' ? judges.find((j) => j.agent === next.agent) : undefined;
   const benched = next.kind === 'bench' && ran ? onAgent(ran.suite, next.agent) : undefined;
-  const role: Role = next.kind === 'bench' || !judge ? { build: { candidates: [{ agent: next.agent, model: benched?.configurations[0]?.model ?? '' }] }, ...(next.agent === 'claude' ? { claude: true } : {}) } : { build: { candidates: [judge as Candidate] }, judge: true };
+  const role: Role = next.kind === 'bench' || !judge ? { build: { candidates: [{ agent: next.agent, model: benched?.configurations[0]?.model ?? '' }] }, ...(next.agent === 'claude' ? { claude: true } : {}), leftover: true } : { build: { candidates: [judge as Candidate] }, judge: true };
   const room = admitted(poll, role);
   if (!room.fits) return noteHeld(poll, at, `held: ${room.line}`);
   let args: string[], cwd: string;

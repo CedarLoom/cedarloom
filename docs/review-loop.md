@@ -109,6 +109,7 @@ Each finding and each comment gets one answer, or one fix per round.
 
 - A real finding gets a fix. One that is not real, or that the head already fixes, gets a one-line answer with the evidence and no change.
 - A push that draws new comments from a review bot starts no new round.
+- Nothing waits for a review bot, whether it has not reviewed, is rate limited or still pending: a pull request is ready without its review, and the findings it posts later are fixed as follow-ups.
 - The session neither makes nor resolves a fix that needs the user's decision: scope, taste, priorities, accepting a risk, anything public beyond the change. The session asks it ([Questions and away](questions.md)) and takes the safer, reversible reading meanwhile.
 
 ## Left after the last round

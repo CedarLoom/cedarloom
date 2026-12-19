@@ -73,6 +73,8 @@ const REVIEW_TRIES = 2;
 export const reviewLine = (d: Pick<Extract<Decision, { action: 'review' }>, 'head' | 'recheck'>) => `${REVIEW} ${d.head}: ${d.recheck ? `a recheck of ${d.recheck.files.length} file(s) changed since the reviewed commit ${d.recheck.since}` : 'a full review'}. ${WORKER}`;
 // A counted follow-up's comment when a worker started: the head it started on and its reasons.
 const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
+// A worker follow-up's count comment, a review fix's too: the head it started on, a commit id (FollowUp pushed).
+const PUSHED = new RegExp(`^(?:CedarLoom follow-up|${REVIEW_FIX}) \\d+ of \\d+ at ([0-9a-f]{40}): [^]*\\. ${WORKER.replace('.', '\\.')}`);
 // The comment the watcher posts for a follow-up, which COUNT or, for a conflict follow-up at "<default branch> <head>", CONFLICT counts.
 // reran: the runs the watcher reruns in place of a worker; merged: the merge commit it pushed in place of a conflict follow-up's worker.
 // merged: the merge commit the watcher pushed, or the generated files a regenerate job took from the base and regenerated.
@@ -135,8 +137,9 @@ export type Trust = { writes: (login: string | undefined) => boolean; trustedAut
 // n: a counted follow-up's number, of: its repository's cap (flow.followUps), head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers;
 // choice: the option the newest reply to resume that starts with an option letter chooses; overrules: the watcher's default post that
 // a person's text among texts answers.
-// review: a fix follow-up for a review follow-up's findings, n of the risk class's fixRounds.
-export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; choice?: Choice & { reply: Text }; overrules?: Text; threads?: Thread[] } & ({ n: number; of: number; head: string; review?: true } | { conflict: string });
+// review: a fix follow-up for a review follow-up's findings, n of the risk class's fixRounds. pushed: on a second or later follow-up with
+// review bot threads, the head the last counted worker follow-up started on, from which the poll reads its push (round gate shadow).
+export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; choice?: Choice & { reply: Text }; overrules?: Text; threads?: Thread[] } & ({ n: number; of: number; head: string; review?: true; pushed?: string } | { conflict: string });
 // comment: posted on the pull request before the label.
 export type Decision =
   | { action: 'skip' | 'wait' | 'lift'; reason: string }
@@ -612,6 +615,23 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const threads = asked.some((t) => t.kind === 'review comment' && listed(t.author)) ? c.threads().filter((t) => t.bot && listed(t.author)) : [];
     return threads.length ? { reasons: [...why, `${threads.length} unresolved review thread(s) at ${pr.headRefOid}`], threads } : { reasons: why };
   };
+  // The watcher's own comments that start with prefix, oldest first; tried: less those of workers that ended quickly (noTries).
+  const ownPosts = (prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const tried = (prefix: string) => {
+    const left = ownPosts(prefix);
+    for (const line of (c.noTries ?? []).filter((l) => l.startsWith(`${prefix} `)).slice(0, MAX_NO_TRIES)) {
+      const i = left.findIndex((t) => t.body.startsWith(`${line}\n`));
+      if (i >= 0) left.splice(i, 1);
+    }
+    return left;
+  };
+  // The head the newest worker follow-up or review fix started on, for a second or later follow-up with review bot threads (FollowUp
+  // pushed); a worker that ended quickly (a no-try record) pushed nothing.
+  const pushedFrom = (n: number, threads: Thread[] | undefined) => {
+    if (n < 2 || !threads?.length) return {};
+    const head = [...kept, ...tried(REVIEW_FIX)].filter((t) => PUSHED.test(t.body)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1)?.body.match(PUSHED)?.[1];
+    return head ? { pushed: head } : {};
+  };
   const checks = checkStates(pr.checks);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
   // Sorted, so a count comment names the same checks in the same order on every head.
@@ -674,10 +694,11 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const streak = halt(counts) === null ? counts : fresh(counts);
     const why = halt(streak);
     const n = streak.length + 1;
-    if (!why) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
+    const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...pushedFrom(n, w.threads) }; };
+    if (!why) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
       // At bypass one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
-      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withThreads([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
       return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
     }
   }
@@ -742,7 +763,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
       : counted.length >= c.followUps ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     if (left) return owner ? hold(`${waits}: ${left}`) : bypass ? open(left) : { action: 'needs-human', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
-    return { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };
+    return { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads, ...pushedFrom(counted.length + 1, threads) };
   }
   if (lifts) {
     const open = allThreads().length;
@@ -776,16 +797,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const gate = review?.standing;
   if (review && gate && !gate.valid) {
     const head = pr.headRefOid;
-    const own = (prefix: string) => c.texts.filter((t) => t.kind === 'comment' && isOwnAuthor(t.author, c.self, c.appBot) && t.body.startsWith(`${prefix} `)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-    const tried = (prefix: string) => {
-      const left = own(prefix);
-      for (const line of (c.noTries ?? []).filter((l) => l.startsWith(`${prefix} `)).slice(0, MAX_NO_TRIES)) {
-        const i = left.findIndex((t) => t.body.startsWith(`${line}\n`));
-        if (i >= 0) left.splice(i, 1);
-      }
-      return left;
-    };
-    const findingsAt = (at: string) => own(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`)).slice(-1);
+    const findingsAt = (at: string) => ownPosts(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`)).slice(-1);
     const findings = findingsAt(head);
     const stop = (why: string): Decision => bypass ? open(why) : { action: 'needs-human', reason: why, comment: `CedarLoom stops its review follow-ups here: ${why}. Push a fix and remove \`${needsHuman}\`: the next green head gets a review follow-up again. Or merge or close it yourself.` };
     if (gate.failed) {

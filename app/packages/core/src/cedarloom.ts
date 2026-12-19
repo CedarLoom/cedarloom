@@ -236,6 +236,8 @@ export const WatcherOverview = z.object({
       ...PullRequest,
       checks: z.string(),
       mergeState: z.string(),
+      // approved, changes_requested or review_required; null where no review is required.
+      review: z.string().nullable(),
       watcher: z.string().nullable(),
       // null when the pull request has more comments than the command reads.
       followUps: z.int().nullable(),
@@ -246,7 +248,9 @@ export const WatcherOverview = z.object({
   ),
   merged: z.array(z.object({ ...PullRequest, mergedAt: z.string() })),
   held: z.array(z.object({ at: z.string(), time: z.string(), reason: z.string() })),
-  // Per repository, its last ready read: each issue's cl:p label, Size line, open blockers (null where not read) and how many open issues it blocks (null while GitHub was not read).
+  // Per repository, its last ready read: each issue's cl:p label, Size line, labels, risk class, Goal line and Done when items (each
+  // null where that read did not record it), open blockers (null where not read), and the open issues it blocks, as a count and as
+  // blockers are written (null while GitHub was not read).
   ready: z.array(
     z.object({
       repo: RepoName,
@@ -256,8 +260,13 @@ export const WatcherOverview = z.object({
           title: z.string(),
           priority: z.string().nullable(),
           size: z.string().nullable(),
+          labels: z.array(z.string()).nullable(),
+          risk: ChoiceRisk.nullable(),
+          goal: z.string().nullable(),
+          done: z.array(z.string()).nullable(),
           blockers: z.array(Blocker).nullable(),
           blocks: z.int().nullable(),
+          blocking: z.array(Blocker).nullable(),
         }),
       ),
     }),
@@ -328,6 +337,7 @@ export const AccountsReport = z.object({
           name: z.string().nullable(),
           active: z.boolean(),
           disabled: z.boolean(),
+          kind: z.enum(['subscription', 'api-key']),
           status: z.string(),
           readAt: z.iso.datetime().nullable(),
           fiveHour: AccountWindow,
@@ -598,8 +608,12 @@ export const Measures = z.object({
   fixedAfterRate: z.number(),
   // Per review bot login, its threads on the merged changes and how many a later commit of the pull request addressed.
   addressedRate: z.record(z.string(), z.object({ threads: z.int(), addressed: z.int(), rate: z.number() })),
+  // The review bot threads of the second or later follow-ups that ended in the window, and the share the round gate would skip.
+  roundGate: z.object({ threads: z.int(), wouldSkip: z.int(), wouldSkipShare: z.number() }),
   // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.
   runs: z.object({ withOwner: z.int() }),
+  // The changed lines above which a merged change of the last 90 days was fixed again twice as often (a diff over it raises a run's risk one class); null without one.
+  footprintThreshold: z.number().nullable(),
   window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),
 });
 export type Measures = z.infer<typeof Measures>;
@@ -666,6 +680,8 @@ export const Flow = z.strictObject({
   heldByReason: z.record(z.string(), z.int()),
   // Each review bot with threads on the merged changes: how many, and the share a later commit addressed.
   bots: z.array(z.strictObject({ bot: z.string(), threads: z.int(), rate: z.number() })),
+  // The review bot threads of the second or later follow-ups that ended in the window, and the share the round gate would skip.
+  roundGate: z.strictObject({ threads: z.int(), wouldSkipShare: z.number() }),
   days: z.array(
     z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), reverted: z.int(), jobs: JobCounts }),
   ),
