@@ -143,8 +143,8 @@ const ActionAsk = ({
 const runsAtOnce = (action: Action): boolean =>
   action.granted === true && action.input === undefined && action.timeout === undefined;
 
-// A granted action's answer, above the page so a toolbar or card keeps its height: `Ran <action>` and its output, or its
-// refusal, until closed.
+// A granted action's answer, above the page so a toolbar or card keeps its height: `Ran <action>` and its output, or only
+// its refusal, until closed.
 const RanToast = ({ action, sent, onClose }: { action: string; sent: Sent; onClose: () => void }): ReactNode =>
   sent !== null &&
   sent !== 'sending' && (
@@ -152,8 +152,7 @@ const RanToast = ({ action, sent, onClose }: { action: string; sent: Sent; onClo
       <div className="extension-ran">
         <Notification
           role="status"
-          title={text('ui.extension.ran', { action })}
-          {...('failed' in sent ? { color: 'red' } : {})}
+          {...('failed' in sent ? { color: 'red' } : { title: text('ui.extension.ran', { action }) })}
           closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
           onClose={onClose}
         >
