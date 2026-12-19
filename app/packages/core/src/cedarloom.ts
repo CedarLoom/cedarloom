@@ -601,6 +601,8 @@ export const Measures = z.object({
   addressedRate: z.record(z.string(), z.object({ threads: z.int(), addressed: z.int(), rate: z.number() })),
   // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.
   runs: z.object({ withOwner: z.int() }),
+  // The changed lines above which a merged change of the last 90 days was fixed again twice as often (a diff over it raises a run's risk one class); null without one.
+  footprintThreshold: z.number().nullable(),
   window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),
 });
 export type Measures = z.infer<typeof Measures>;

@@ -109,6 +109,12 @@
         "withOwner"
       ]
     },
+    "footprintThreshold": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
     "window": {
       "type": "object",
       "properties": {
@@ -141,6 +147,7 @@
     "fixedAfterRate",
     "addressedRate",
     "runs",
+    "footprintThreshold",
     "window"
   ]
 }
