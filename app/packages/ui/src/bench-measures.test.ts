@@ -15,7 +15,7 @@ import recorded from './fixtures/bench.jsonl?raw';
 
 // The runs of a bench.jsonl, each after a line break.
 const lines = recorded.split('\n').slice(1);
-const { runs } = BenchRuns.parse({ runs: lines.map((line): unknown => JSON.parse(line)), findings: [] });
+const { runs } = BenchRuns.parse({ runs: lines.map((line): unknown => JSON.parse(line)), state: null, findings: [] });
 const suite = runs.filter((run) => run.suite === 'default');
 const totals = totalsOf(suite);
 
@@ -111,8 +111,8 @@ it('bench matrix: a suite run that recorded fewer runs than it planned marks the
     ...runsOf('b', { t1: 'xx' }),
     ...runsOf('b', { t2: 'x' }).map((run) => Object.assign({}, run, { error: 'antigravity ended: exit 1' })),
   ].map((run, index) => Object.assign({}, run, { started, planned: 12, k: 2, cells, run: (index % 2) + 1 }));
-  const progress = progressOf(bench);
-  expect(progress).toMatchObject({ started, planned: 12, recorded: 7, stopped: 'antigravity ended: exit 1' });
+  const progress = progressOf(bench, { suite: bench[0]?.suite ?? '', started, running: true, stopped: null });
+  expect(progress).toMatchObject({ started, planned: 12, recorded: 7 });
   expect(
     [...matrixOf(bench, progress)].map(([task, row]) => [
       task,
@@ -142,8 +142,13 @@ it('bench matrix: a suite run that recorded fewer runs than it planned marks the
     ['claude/c/full', 0],
   ]);
   // A suite run that recorded every planned run, or a line without k and the cells, is complete.
-  expect(progressOf(bench.slice(0, 4).map((run) => Object.assign({}, run, { planned: 4 })))).toBeNull();
-  expect(progressOf(runsOf('a', { t1: 'x' }))).toBeNull();
+  expect(
+    progressOf(
+      bench.slice(0, 4).map((run) => Object.assign({}, run, { planned: 4 })),
+      null,
+    ),
+  ).toBeNull();
+  expect(progressOf(runsOf('a', { t1: 'x' }), null)).toBeNull();
 });
 
 it('bench matrix: the title of a task is the one its runs record', () => {
@@ -170,4 +175,23 @@ it('chart: tied bench points sit side by side around their position, a lone poin
       { x: 3, y: 0.5 },
     ]),
   ).toEqual([-0.5, 0.5]);
+});
+
+it('bench progress: a failed run fails alone while the suite runs, and the suite run stops as its state says', () => {
+  const started = '2026-12-19T07:12:48.000Z';
+  const cells = [{ task: 't1', configuration: { agent: 'claude', model: 'a', variant: 'full' } }];
+  const bench = runsOf('a', { t1: 'x' }).map((run) =>
+    Object.assign({}, run, { started, planned: 2, k: 2, cells, error: 'claude ended with an error: boom' }),
+  );
+  const name = bench[0]?.suite ?? '';
+  expect(progressOf(bench, { suite: name, started, running: true, stopped: null })).toMatchObject({
+    status: 'running',
+    stopped: null,
+  });
+  const stopped = { suite: name, started, running: false, stopped: 'claude hit its usage limit' };
+  expect(progressOf(bench, stopped)).toMatchObject({ status: 'stopped', stopped: 'claude hit its usage limit' });
+  expect(progressOf(bench, { ...stopped, started: '2026-12-19T09:00:00.000Z' })).toMatchObject({
+    status: 'unknown',
+    stopped: null,
+  });
 });

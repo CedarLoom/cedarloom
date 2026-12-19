@@ -252,7 +252,7 @@ type Row = { model: string; effort?: string };
 // route it finds (rowsOn).
 export type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' | 'antigravity' ? Row[] : Row> };
 // The OpenCode model of each open model, null where no route takes it now (providers/model/run.mts).
-type Routes = (models: string[]) => Record<string, string | null>;
+export type Routes = (models: string[]) => Record<string, string | null>;
 type Layer = 'default' | 'user' | 'owner' | 'local' | 'project';
 // A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. sized: build's candidates for one
 // issue size each, kept out of candidates (buildFor).

@@ -25,6 +25,7 @@ const STATUS: Partial<Record<Code, number>> = {
   'extension.run-unknown': 404,
   'extension.run-not-asking': 409,
   'extension.runs-busy': 409,
+  'bench.running': 409,
   'extension.setting-unknown': 404,
   'extension.not-installed': 404,
   'extension.catalog-unknown': 404,

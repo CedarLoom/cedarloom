@@ -1,3 +1,4 @@
+import type { BenchState } from '@cedarloom/core';
 import { Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
@@ -18,6 +19,7 @@ import {
   type Unseparated,
 } from './bench-measures.ts';
 import { Matrix } from './bench-matrix.tsx';
+import { BenchRunPanel } from './bench-run.tsx';
 import { agentColor } from './chart-color.ts';
 import { ChartFrame, type Ticks } from './chart-frame.tsx';
 import { ticks } from './chart-ticks.ts';
@@ -26,13 +28,14 @@ import { CopyLine } from './copy-line.tsx';
 import { FeatureGate } from './feature-notice.tsx';
 import { WithFindings } from './findings.tsx';
 import { Empty, Listing } from './listing.tsx';
-import { Load } from './load.tsx';
+import { dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { ScopeSearch } from './repo-filter.ts';
 import { Scoped } from './repo-scope.tsx';
 import type { BenchSearch } from './view-search.ts';
 import { Section } from './section.tsx';
 import { durationText, percentText, tokensText } from './task-format.ts';
+import type { WatchedRepos } from './watched-repos.ts';
 
 // A value on an axis: the pass rates as shares, tokens compact, wall time in minutes or hours.
 const axisText = (axis: Axis, value: number | null): string => {
@@ -307,8 +310,8 @@ const Totals = ({ totals }: { totals: readonly Total[] }): ReactNode => (
 );
 
 // One suite's runs: what they cost, the picks, the chart, the matrix and the totals.
-const Suite = ({ runs }: { runs: readonly BenchRun[] }): ReactNode => {
-  const progress = progressOf(runs);
+const Suite = ({ runs, state }: { runs: readonly BenchRun[]; state: BenchState | null }): ReactNode => {
+  const progress = progressOf(runs, state);
   const totals = totalsOf(runs, progress);
   const { tokens, runs: done } = summaryOf(runs);
   return (
@@ -323,7 +326,15 @@ const Suite = ({ runs }: { runs: readonly BenchRun[] }): ReactNode => {
 };
 
 // The suites of the runs, the latest run's shown first, and again when the filter leaves the chosen one no run.
-const Suites = ({ runs, latest }: { runs: readonly BenchRun[]; latest: string }): ReactNode => {
+const Suites = ({
+  runs,
+  latest,
+  state,
+}: {
+  runs: readonly BenchRun[];
+  latest: string;
+  state: BenchState | null;
+}): ReactNode => {
   const { suite: chosen = latest } = useSearch({ from: '/bench' });
   const choose = useChoose();
   const suite = suitesOf(runs).includes(chosen) ? chosen : latest;
@@ -338,37 +349,52 @@ const Suites = ({ runs, latest }: { runs: readonly BenchRun[]; latest: string })
           choose={(name) => choose({ suite: name })}
         />
       </Group>
-      <Suite key={suite} runs={runs.filter((run) => run.suite === suite)} />
+      <Suite key={suite} runs={runs.filter((run) => run.suite === suite)} state={state} />
+    </Stack>
+  );
+};
+
+// How often the page reads the runs again, so a running suite's runs show as they end.
+const EVERY_MS = 15_000;
+
+// The Run panel, then the runs of one read, which the panel reads the latest suite run's state from.
+const BenchPage = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {
+  const read = useAnswer(['bench'], () => client.GET('/api/bench'), EVERY_MS);
+  const state = dataOf(read.answered)?.state ?? null;
+  return (
+    <Stack gap="xl">
+      <BenchRunPanel client={client} watched={watched} state={state} />
+      <Shown {...read}>
+        {({ runs, findings }) =>
+          runs.length === 0 ? (
+            <WithFindings findings={findings}>
+              <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
+            </WithFindings>
+          ) : (
+            <Scoped refs={runs.map(({ repo }) => repo)}>
+              {(keep) => {
+                const kept = runs.filter(({ repo }) => keep(repo));
+                const latest = kept.at(-1);
+                return (
+                  <WithFindings findings={findings}>
+                    {latest !== undefined && <Suites runs={kept} latest={latest.suite} state={state} />}
+                  </WithFindings>
+                );
+              }}
+            </Scoped>
+          )
+        }
+      </Shown>
     </Stack>
   );
 };
 
 /**
- * The runs `cedarloom bench run` recorded in bench.jsonl, one suite at a time, from one read, under the filter by each run's
- * repository; only a notice while the feature is off.
+ * The Run panel that starts a bench run, and the runs `cedarloom bench run` recorded in bench.jsonl, one suite at a time,
+ * under the filter by each run's repository, read again while the page shows; only a notice while the feature is off.
  */
-export const Bench = ({ client }: { client: Api }): ReactNode => (
+export const Bench = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <FeatureGate client={client} feature="bench">
-    <Load queryKey={['bench']} request={() => client.GET('/api/bench')}>
-      {({ runs, findings }) =>
-        runs.length === 0 ? (
-          <WithFindings findings={findings}>
-            <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
-          </WithFindings>
-        ) : (
-          <Scoped refs={runs.map(({ repo }) => repo)}>
-            {(keep) => {
-              const kept = runs.filter(({ repo }) => keep(repo));
-              const latest = kept.at(-1);
-              return (
-                <WithFindings findings={findings}>
-                  {latest !== undefined && <Suites runs={kept} latest={latest.suite} />}
-                </WithFindings>
-              );
-            }}
-          </Scoped>
-        )
-      }
-    </Load>
+    <BenchPage client={client} watched={watched} />
   </FeatureGate>
 );

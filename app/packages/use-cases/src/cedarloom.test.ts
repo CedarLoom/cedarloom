@@ -687,6 +687,29 @@ describe('the cap command', () => {
   });
 });
 
+// The suites of bench-list.json and a renamed suite file, by file name, each with its task titles and configurations.
+const LISTED_SUITES = [
+  { name: 'nightly', scope: 'user', tasks: [], configurations: [] },
+  {
+    name: 'default',
+    scope: 'user',
+    tasks: ['acme/site#3'],
+    configurations: [{ agent: 'claude', model: 'opus', effort: 'high', variant: 'full' }],
+  },
+  {
+    name: 'smoke',
+    scope: 'user',
+    tasks: ['acme/site#5'],
+    configurations: [{ agent: 'claude', model: 'sonnet', variant: 'full' }],
+  },
+  {
+    name: 'ui',
+    scope: 'project',
+    tasks: ['acme/site#4'],
+    configurations: [{ agent: 'claude', model: 'opus', variant: 'no-review' }],
+  },
+];
+
 describe('the bench commands', () => {
   const ADD = 'cedarloom bench add acme/site#7 --suite smoke --scope project';
 
@@ -722,12 +745,7 @@ describe('the bench commands', () => {
     expect(await benchSuites(exec)).toEqual({
       ok: true,
       value: {
-        suites: [
-          { name: 'nightly', scope: 'user' },
-          { name: 'default', scope: 'user' },
-          { name: 'smoke', scope: 'user' },
-          { name: 'ui', scope: 'project' },
-        ],
+        suites: LISTED_SUITES,
         findings: [
           {
             code: 'command.partial',

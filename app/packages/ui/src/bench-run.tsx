@@ -1,0 +1,351 @@
+import { BenchGrade, type BenchState } from '@cedarloom/core';
+import {
+  Box,
+  Button,
+  Checkbox,
+  Group,
+  MultiSelect,
+  NumberInput,
+  Paper,
+  SimpleGrid,
+  Stack,
+  TagsInput,
+  Text,
+} from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useState } from 'react';
+import { type Sent, SentAnswer, useSent } from './action.tsx';
+import type { Api } from './api.ts';
+import { Choice } from './choice.tsx';
+import { WithFindings } from './findings.tsx';
+import { dataOf, Shown, useAnswer } from './load.tsx';
+import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { Section } from './section.tsx';
+import { timeText, tokensText } from './task-format.ts';
+import type { WatchedRepos } from './watched-repos.ts';
+
+type Picks = components['schemas']['BenchRunPicks'];
+type Suites = components['schemas']['BenchSuites']['suites'];
+
+// Where the configurations of a run come from: the suite file, a grade of grades, or the ones picked here.
+const SOURCES = ['suite', 'grade', 'pick'] as const;
+// The efforts bench run takes; none ticked keeps each configuration's.
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+// A configuration as bench run --config takes it.
+// oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
+const CONFIG = /^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/;
+
+/** What the form holds: the suite, its picked tasks, where the configurations come from and their picks, the efforts and k. */
+type Form = {
+  suite: string;
+  tasks: string[];
+  source: (typeof SOURCES)[number];
+  grade: NonNullable<Picks['grade']>;
+  configs: string[];
+  efforts: Picks['efforts'];
+  k: number | null;
+};
+type Change = (patch: Partial<Form>) => void;
+
+// The picks a form sends: the configurations or the grade only where its source names them.
+const picksOf = (repo: string, form: Form): Picks => ({
+  repo,
+  suite: form.suite,
+  tasks: form.tasks,
+  configs: form.source === 'pick' ? form.configs : [],
+  grade: form.source === 'grade' ? form.grade : null,
+  efforts: form.efforts,
+  k: form.k,
+});
+
+// Whether picked configurations are given and each reads as agent:model[:effort].
+const completeOf = ({ source, configs }: Form): boolean =>
+  source !== 'pick' || (configs.length > 0 && configs.every((config) => CONFIG.test(config)));
+
+// A suite's configurations as --config takes them, each once: variants of one model read the same.
+const configsOf = (suites: Suites, name: string): string[] => [
+  ...new Set(
+    (suites.find((suite) => suite.name === name)?.configurations ?? []).map(({ agent, model, effort }) =>
+      [agent, model, ...(effort === undefined ? [] : [effort])].join(':'),
+    ),
+  ),
+];
+
+// The suites bench run runs by name: a project suite before the user's of the same name.
+const runnable = (suites: Suites): Suites =>
+  suites.filter(
+    ({ name, scope }) =>
+      scope === 'project' || !suites.some((other) => other.name === name && other.scope === 'project'),
+  );
+
+// How long Start waits after a start for the run's state to show, as a refused start writes none.
+const LAUNCH_MS = 60_000;
+
+type Part = { suites: Suites; form: Form; change: Change };
+
+// The suite and its tasks; a new suite drops the tasks picked of the last one.
+const SuiteFields = ({ suites, form, change }: Part): ReactNode => (
+  <>
+    <Choice
+      name={text('ui.bench.suite')}
+      value={form.suite}
+      values={suites.map(({ name }) => name)}
+      label={(name) => name}
+      choose={(suite) => change({ suite, tasks: [] })}
+    />
+    <MultiSelect
+      label={text('ui.bench.run.tasks')}
+      placeholder={form.tasks.length === 0 ? text('ui.bench.run.all-tasks') : undefined}
+      data={suites.find(({ name }) => name === form.suite)?.tasks ?? []}
+      value={form.tasks}
+      onChange={(tasks) => change({ tasks })}
+      searchable
+      clearable
+    />
+  </>
+);
+
+// The detail of the configurations' source, in one slot whatever the source, so switching it moves no other field.
+const SourceDetail = ({ suites, form, change }: Part): ReactNode => {
+  if (form.source === 'grade')
+    return (
+      <Choice
+        name={text('ui.bench.run.grade')}
+        value={form.grade}
+        values={BenchGrade.options}
+        label={(grade) => text('ui.bench.run.grade-option', { grade })}
+        choose={(grade) => change({ grade })}
+      />
+    );
+  if (form.source === 'pick')
+    return (
+      <TagsInput
+        label={text('ui.bench.run.configs')}
+        description={text('ui.bench.run.configs-hint')}
+        data={configsOf(suites, form.suite)}
+        value={form.configs}
+        onChange={(configs) => change({ configs })}
+        error={completeOf(form) ? undefined : text('ui.bench.run.configs-rule')}
+      />
+    );
+  return (
+    <Stack gap={4}>
+      <Text size="sm" fw={500}>
+        {text('ui.bench.run.suite-configs')}
+      </Text>
+      <Text size="sm">{configsOf(suites, form.suite).join(', ') || text('ui.tasks.none')}</Text>
+    </Stack>
+  );
+};
+
+// Where the configurations come from, its detail, the efforts and k.
+const ConfigFields = ({ suites, form, change }: Part): ReactNode => (
+  <>
+    <Choice
+      name={text('ui.bench.run.source')}
+      value={form.source}
+      values={SOURCES}
+      label={(source) => text('ui.bench.run.source-option', { source })}
+      choose={(source) => change({ source })}
+    />
+    {/* The detail keeps the height of its tallest form, so switching the source moves nothing below. */}
+    <Box mih="6.5rem">
+      <SourceDetail suites={suites} form={form} change={change} />
+    </Box>
+    <Checkbox.Group
+      label={text('ui.bench.run.effort')}
+      description={text('ui.bench.run.effort-kept')}
+      value={form.efforts}
+      onChange={(efforts) => change({ efforts: EFFORTS.filter((effort) => efforts.includes(effort)) })}
+    >
+      <Group gap="sm" mt={6}>
+        {EFFORTS.map((effort) => (
+          <Checkbox key={effort} value={effort} label={effort} />
+        ))}
+      </Group>
+    </Checkbox.Group>
+    <NumberInput
+      label={text('ui.bench.run.k')}
+      placeholder={text('ui.bench.run.k-default')}
+      min={1}
+      max={99}
+      allowDecimal={false}
+      value={form.k ?? ''}
+      onChange={(value) => change({ k: typeof value === 'number' && value >= 1 && value <= 99 ? value : null })}
+    />
+  </>
+);
+
+// The tokens a plan would spend by earlier runs; none where no configuration ran the suite before.
+const estimateText = ({ configurations, estimate }: components['schemas']['BenchPlan']): string =>
+  estimate.unestimated.length === configurations.length
+    ? text('ui.bench.run.no-estimate')
+    : text('ui.bench.run.estimate', {
+        tokens: tokensText(estimate.tokens),
+        unestimated: estimate.unestimated.length,
+      });
+
+type Plan = { client: Api; picks: Picks; complete: boolean; waits: boolean; sent: Sent; start: () => void };
+
+// The runs the picks plan, in a line that keeps its height while the plan loads so Start does not move, and Start.
+const PlanLine = ({ client, picks, complete, waits, sent, start }: Plan): ReactNode => {
+  const plan = useAnswer(
+    ['bench-plan', picks],
+    complete ? () => client.POST('/api/bench/plan', { body: picks }) : null,
+  );
+  // An incomplete form keeps the last complete plan cached: it starts nothing.
+  const runs = complete ? (dataOf(plan.answered)?.runs ?? 0) : 0;
+  return (
+    <Group justify="space-between" align="center" mih="2.5rem" wrap="nowrap">
+      <Box>
+        {complete && (
+          <Shown {...plan} pending={<Text c="dimmed">{text('ui.bench.run.planning')}</Text>}>
+            {(planned) => (
+              <Text>
+                {text('ui.bench.run.plan', {
+                  runs: planned.runs,
+                  tasks: planned.tasks.length,
+                  configurations: planned.configurations.length,
+                  k: planned.k,
+                })}{' '}
+                {estimateText(planned)}
+              </Text>
+            )}
+          </Shown>
+        )}
+      </Box>
+      <Button loading={sent === 'sending'} disabled={waits || runs === 0} onClick={start}>
+        {text('ui.bench.run.start')}
+      </Button>
+    </Group>
+  );
+};
+
+type Fields = { client: Api; repo: string; suites: Suites; state: BenchState | null };
+
+// The picks of a run, the runs they plan, and Start, which reads the runs again once the run started.
+const RunForm = ({ client, repo, suites, state }: Fields): ReactNode => {
+  const queries = useQueryClient();
+  const [form, setForm] = useState<Form>({
+    suite: suites[0]?.name ?? 'default',
+    tasks: [],
+    source: 'suite',
+    grade: 'standard',
+    configs: [],
+    efforts: [],
+    k: null,
+  });
+  const change: Change = (patch) => setForm((prev) => ({ ...prev, ...patch }));
+  const { sent, send } = useSent();
+  // When this form last started a run: Start waits until that run's state shows, at most LAUNCH_MS.
+  const [launched, setLaunched] = useState<number | null>(null);
+  const picks = picksOf(repo, form);
+  const start = async (): Promise<void> => {
+    const at = Date.now();
+    if (
+      await send(
+        () => client.POST('/api/bench/run', { body: picks }),
+        () => text('ui.bench.run.started'),
+      )
+    )
+      setLaunched(at);
+    await queries.invalidateQueries({ queryKey: ['bench'], exact: true });
+  };
+  const launching =
+    launched !== null &&
+    Date.now() - launched < LAUNCH_MS &&
+    (state === null || Date.parse(state.started) < launched - 1000);
+  return (
+    <Stack gap="md">
+      <SimpleGrid cols={{ base: 1, md: 3 }}>
+        <SuiteFields suites={suites} form={form} change={change} />
+        <ConfigFields suites={suites} form={form} change={change} />
+      </SimpleGrid>
+      <PlanLine
+        client={client}
+        picks={picks}
+        complete={completeOf(form)}
+        waits={state?.running === true || launching}
+        sent={sent}
+        start={() => void start()}
+      />
+      <SentAnswer sent={sent} />
+    </Stack>
+  );
+};
+
+// The repository to run in, and the form over its suites once they are read.
+const InRepo = ({ client, clones, state }: { client: Api; clones: string[]; state: BenchState | null }): ReactNode => {
+  const [picked, setPicked] = useState<string | null>(null);
+  const repo = picked ?? clones[0] ?? '';
+  const suites = useAnswer(['bench-suites', repo], () =>
+    client.GET('/api/bench/suites', { params: { query: { repo } } }),
+  );
+  return (
+    <>
+      <Box maw={360}>
+        <Choice
+          name={text('ui.bench.run.repo')}
+          value={repo}
+          values={clones}
+          label={(name) => name}
+          choose={setPicked}
+        />
+      </Box>
+      <Shown {...suites}>
+        {(listed) => (
+          <WithFindings findings={listed.findings}>
+            {listed.suites.length === 0 ? (
+              <Text>{text('ui.bench.run.no-suite')}</Text>
+            ) : (
+              <RunForm key={repo} client={client} repo={repo} suites={runnable(listed.suites)} state={state} />
+            )}
+          </WithFindings>
+        )}
+      </Shown>
+    </>
+  );
+};
+
+// The latest suite run as the panel names it: running, stopped early with why, or what Start does.
+const stateText = (state: BenchState | null): string => {
+  if (state?.running === true)
+    return text('ui.bench.run.running', { suite: state.suite, started: timeText(state.started) });
+  if (state?.stopped != null)
+    return text('ui.bench.run.stopped', { suite: state.suite, started: timeText(state.started), error: state.stopped });
+  return text('ui.bench.run.about');
+};
+
+/**
+ * Starts a bench run: the repository whose clone it runs in, a suite of it or of the user, the tasks (none for the suite's dev
+ * split), the configurations (the suite's, a grade's or picked), the efforts and k, and the runs they plan, from `cedarloom bench
+ * run --dry-run --json`. Start runs `cedarloom bench run` on its own; while the latest suite run runs, it says so and waits.
+ */
+export const BenchRunPanel = ({
+  client,
+  watched,
+  state,
+}: {
+  client: Api;
+  watched: WatchedRepos;
+  state: BenchState | null;
+}): ReactNode => {
+  const clones = (dataOf(watched.answered)?.repos ?? []).filter(({ clone }) => clone !== null).map(({ repo }) => repo);
+  return (
+    <Section title={text('ui.bench.section', { section: 'run' })}>
+      <Paper withBorder radius="md" p="md">
+        <Stack gap="md">
+          <Text size="sm" c="dimmed" mih="1.5rem">
+            {stateText(state)}
+          </Text>
+          {clones.length === 0 ? (
+            <Text>{text('ui.bench.run.no-clone')}</Text>
+          ) : (
+            <InRepo client={client} clones={clones} state={state} />
+          )}
+        </Stack>
+      </Paper>
+    </Section>
+  );
+};

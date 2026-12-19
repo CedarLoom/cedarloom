@@ -10,7 +10,8 @@
 // state what its reference tests check, and screen lists such tasks of a suite. report gives each configuration's solve
 // rate with its 95% interval, and paired differences, per risk class from bench.jsonl.
 // Usage: node bench.mts init
-//        node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>]
+//        node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier]
+//          [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json]
 //        node bench.mts add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
 //        node bench.mts remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list [--json]
@@ -35,11 +36,13 @@ import type { SolvedIssue } from '../providers/issues/contract.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
 import { riskClass } from '../watcher/watch.mts';
-import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
-import { configHome, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, resolveConfig, SUITE_NAME, userFolder } from '../core/config.mts';
+import { firstTry, fold, median, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
+import { configHome, GRADES, type Grade, type Grades, hookSettings, modelOnAgent, originRepo, plainFile, projectFolder, resolveConfig, rowsOn, type Routes, SUITE_NAME, userFolder } from '../core/config.mts';
+import { openRoutes } from '../providers/model/run.mts';
 import { redact } from '../core/redact.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { stateFolder } from '../core/state.mts';
+import { withLockAsync } from '../core/lock.mts';
 import { doneItems, size } from '../skills/workflow/scripts/text.mts';
 import { CHECK } from '../skills/workflow/scripts/text-kinds.mts';
 
@@ -73,7 +76,8 @@ type Tokens = { input_tokens: number; output_tokens: number; cache_creation_inpu
 // plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
 // claudeCode: the version claude --version prints, null when unread and on another agent. checks: each check's exit status in order,
 // null for one stopped at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error
-// result, no result, its usage limit or its exit); the suite goes on. account: the hash of the signed-in Claude account, as the
+// result, no result, its usage limit or its exit). The suite stops after a run that ended at its agent's usage limit or signed out
+// (halt), and goes on after any other error. account: the hash of the signed-in Claude account, as the
 // usage scan names it; null when unread and on another agent. plugin.version is null on another agent too.
 // findings: the valid findings left in its final diff (findingsLeft), null where the review did not run; a line before it has none.
 // contaminated: its worker's tool calls reached a forge or named its task's issue (readsAnswer); bench report leaves it out and counts it.
@@ -214,6 +218,69 @@ export function compared(suite: Suite, version: string): Suite {
   const twice = configurations.find((c, i) => configurations.findIndex((o) => sameConfiguration(o, c)) !== i);
   if (twice !== undefined) throw new Error(`--compare ${version}: ${labelOf(twice)} is named twice`);
   return { ...suite, configurations };
+}
+
+// What bench run picks over its suite: tasks by their title (an owner/repo#n one ignoring case), configurations as
+// agent:model[:effort] in place of the suite's, a grade whose model and effort each agent of the suite's configurations takes, and
+// efforts, each configuration in each one its agent takes.
+export type Picks = { tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; efforts?: string[] | undefined };
+
+// The suite of a bench run with picks applied, each configuration checked as a suite file's is; throws naming what it refuses.
+// A grade on OpenCode runs the first open model of its row a route takes now (routes), as the watcher picks it.
+export function withPicks(suite: Suite, { tasks, configs, grade, efforts }: Picks, grades: Grades, routes: Routes = (models) => openRoutes(models)): Suite {
+  if (configs?.length && grade !== undefined) throw new Error('--config and --grade each name the configurations: give one of them');
+  // An owner/repo#n names its task ignoring case, as GitHub names do.
+  const names = (task: Task, t: string) => task.title === t || (ENTRY.test(t) && task.title.toLowerCase() === t.toLowerCase());
+  const unknown = (tasks ?? []).filter((t) => !suite.tasks.some((task) => names(task, t)));
+  if (unknown.length) throw new Error(`${suite.name}: no task ${unknown.map((t) => escaped(t)).join(', ')}`);
+  const chosen = tasks?.length ? suite.tasks.filter((task) => tasks.some((t) => names(task, t))) : suite.tasks;
+  // A full configuration of agent, model and effort, checked as the worker takes them.
+  const checked = (agent: string, model: string, eff: string | undefined, given: string): Configuration => {
+    try { workerOf({ agent, model, effort: eff }); } catch (e) { throw new Error(`${(e as Error).message.replace(/^usage: /, '')} (${escaped(given)})`); }
+    return { agent: agent as Agent, model, ...(eff === undefined ? {} : { effort: eff }), variant: 'full' };
+  };
+  let configurations: Configuration[];
+  if (configs?.length) {
+    configurations = configs.map((line) => {
+      const [agent = '', model = '', own, ...rest] = line.split(':');
+      if (!model || own === '' || rest.length) throw new Error(`--config takes agent:model[:effort], not ${escaped(line)}`);
+      return checked(agent, model, own, line);
+    });
+  } else if (grade !== undefined) {
+    if (!(GRADES as readonly string[]).includes(grade)) throw new Error(`--grade takes ${GRADES.join(', ')}, not ${escaped(grade)}`);
+    const agents = [...new Set(suite.configurations.map((c) => c.agent))];
+    configurations = agents.flatMap((agent) => {
+      const rows = rowsOn(grades, agent, grade as Grade, routes);
+      if (!rows.length) throw new Error(`--grade ${grade}: the config names no ${grade} model for ${agent}${agent === 'opencode' ? ' that a route takes' : ''}`);
+      return rows.map((row) => checked(agent, row.model, row.effort, `--grade ${grade}`));
+    });
+  } else configurations = suite.configurations;
+  // --effort runs each configuration in each listed effort its agent takes (Antigravity's model name holds its own); an effort no
+  // configuration takes refuses.
+  if (efforts?.length) {
+    const takes = (c: Configuration, effort: string) => { try { workerOf({ agent: c.agent, model: c.model, effort }); return true; } catch { return false; } };
+    for (const effort of efforts) if (!configurations.some((c) => takes(c, effort))) checked(configurations[0]!.agent, configurations[0]!.model, effort, `--effort ${effort}`);
+    configurations = configurations.flatMap((c) => {
+      const own = efforts.filter((effort) => takes(c, effort));
+      return own.length ? own.map((effort) => ({ ...c, effort })) : [c];
+    });
+  }
+  const once = configurations.filter((c, i) => configurations.findIndex((o) => sameConfiguration(o, c)) === i);
+  return { ...suite, tasks: chosen, configurations: once };
+}
+
+// The tokens the k runs of each task of suite would spend, as report counts them: per configuration, the median of its earlier
+// error-free, uncontaminated runs of the suite in repo (the origin's owner/repo, null for none) times its planned runs. A configuration
+// with no such run is unestimated and adds nothing.
+export function estimateOf(suite: Suite, k: number, runs: Run[], repo: string | null): { tokens: number; unestimated: string[] } {
+  let tokens = 0;
+  const unestimated: string[] = [];
+  for (const c of suite.configurations) {
+    const earlier = runs.filter((r) => r.error === null && r.contaminated !== true && r.suite === suite.name && r.repo?.toLowerCase() === repo?.toLowerCase() && labelOf(r.configuration) === labelOf(c)).map((r) => spent(r.tokens));
+    if (earlier.length) tokens += Math.round(median(earlier) * suite.tasks.length * k);
+    else unestimated.push(labelOf(c));
+  }
+  return { tokens, unestimated };
 }
 
 // The suite of a bench run for model: each configuration on model, each once.
@@ -619,6 +686,9 @@ const usageOf = (u: Doc): Tokens => ({ input_tokens: Number(u['input_tokens']) |
 
 const sumOf = (s: Tokens, t: Tokens): Tokens => ({ input_tokens: s.input_tokens + t.input_tokens, output_tokens: s.output_tokens + t.output_tokens, cache_creation_input_tokens: s.cache_creation_input_tokens + t.cache_creation_input_tokens, cache_read_input_tokens: s.cache_read_input_tokens + t.cache_read_input_tokens });
 
+// The error result of a Claude Code worker that is not signed in, or whose sign-in expired.
+const SIGNED_OUT = /\b(?:Not logged in|Invalid API key|OAuth token has expired|Please run \/login)\b/i;
+
 // Runs claude in clone and counts its tokens as its output streams them for the cap, and by the result's usage once it ends: its assistant messages, each once by its id, subagents' too.
 // Past cap, after timeoutMs, or when stop is called, its process group is killed. error: the text of an error result, or why there
 // was no result.
@@ -644,11 +714,13 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
   }
   const end = await closed;
   clearTimeout(timer);
-  const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(String(result['result'] ?? '').split('\n')[0] ?? '')}` : null;
+  const said = result !== null && result['is_error'] === true ? String(result['result'] ?? '') : '';
+  const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(said.split('\n')[0] ?? '')}` : null;
+  const halt = error === null || stopped ? false : agent('claude').limitOf(JSON.stringify(result), Date.now()) !== null || SIGNED_OUT.test(said);
   // The stream's usage is partial (the output of a message at its start), so a run that ended counts the result's own: modelUsage, which
   // holds every model of the session, its subagents' too.
   const total = result !== null && isObject(result['modelUsage']) ? Object.values(result['modelUsage']).filter(isObject).map((m) => usageOf({ input_tokens: m['inputTokens'], output_tokens: m['outputTokens'], cache_creation_input_tokens: m['cacheCreationInputTokens'], cache_read_input_tokens: m['cacheReadInputTokens'] })) : null;
-  return { tokens: total === null ? tokens() : total.reduce(sumOf, usageOf({})), account: accountOf(env, session), capped, timedOut, error, calls, transcript };
+  return { tokens: total === null ? tokens() : total.reduce(sumOf, usageOf({})), account: accountOf(env, session), capped, timedOut, error, halt, calls, transcript };
 }
 
 const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
@@ -704,7 +776,8 @@ async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: n
   const error = stopped ? 'interrupted' : limited ? `${w.agent} hit its usage limit` : capped || timedOut ? null : end !== 'exit 0' ? `${agent(w.agent).program} ended: ${end}` : typeof read === 'string' ? `its tokens are unread: ${read}` : null;
   // The scan names no account of a Codex or Antigravity session.
   // shortcut: no tool calls of a Codex or Antigravity run are read, as their output format is not parsed here; add them when it is.
-  return { tokens, account: null, capped, timedOut, error, calls: '', transcript: output };
+  // shortcut: a signed-out Codex, Antigravity or OpenCode worker is not told apart and fails its run alone; add it once its output is known.
+  return { tokens, account: null, capped, timedOut, error, halt: !stopped && limited, calls: '', transcript: output };
 }
 
 // A check run with /bin/sh in clone under its own process group, killed after CHECK_MS or when stop is called, and when it ends, so what it
@@ -859,17 +932,45 @@ async function screen(suite: Suite, repo: string, refs: { start: string; merge?:
   return { wrong, references };
 }
 
+// The latest bench run's state in the state folder: { suite, started, pid } while it runs, then also ended and stopped (why it stopped
+// early, null when it ran each planned run). The app reads it to tell a running suite from a stopped one.
+const BENCH_RUN = 'bench-run.json';
+
 // Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. Before the first run it runs each
 // task's checks at its start and its merge, its reference files written over the clone, and refuses the suite, naming each task they
 // pass at its start or fail at its merge. A pinned configuration's workers load
 // its version's plugin folder with --plugin-dir, with INLINE turned on in their settings; one whose version does not resolve, that
 // Claude Code would not load, or whose config loader would not run it on the variant's user config, is refused, with why, and runs
 // nothing. A run that passes its token cap or its time limit is unsolved and runs no check; any other gets its task's reference files
-// over its clone and is solved when each check exits 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM, which
-// kill the running worker or check and record nothing of that run; stopped names why. Once its runs have spent maxTokens, it starts
-// no more.
-export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+// over its clone and is solved when each check exits 0. A run at its agent's usage limit or signed out stops the suite, and so do
+// SIGINT and SIGTERM, which kill the running worker or check and record nothing of that run; any other failed run fails alone. stopped
+// names why. Once its runs have spent maxTokens, it starts no more. One suite runs at a time on the machine: a second one is refused
+// while the first holds bench-run.lock.
+export async function runSuite(suite: Suite, options: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+  const now = options.now ?? (() => new Date());
   const started = now().toISOString();
+  const folder = stateFolder(workerEnv());
+  const file = join(folder, BENCH_RUN);
+  const state = (more: Record<string, unknown>) => {
+    writeFileSync(`${file}.tmp`, JSON.stringify({ suite: suite.name, started, pid: process.pid, ...more }), { mode: 0o600 });
+    renameSync(`${file}.tmp`, file);
+  };
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  return withLockAsync(join(folder, 'bench-run.lock'), async () => {
+    state({});
+    try {
+      const ran = await suiteRuns(suite, { ...options, now }, started);
+      state({ ended: now().toISOString(), stopped: ran.stopped });
+      return ran;
+    } catch (e) {
+      state({ ended: now().toISOString(), stopped: (e as Error).message });
+      throw e;
+    }
+  });
+}
+
+// The suite run of runSuite, started at started.
+async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options, started: string): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
@@ -927,6 +1028,8 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
         const used = runs.reduce((n, r) => n + spent(r.tokens), reviewed);
         if (maxTokens !== null && used >= maxTokens) return { runs, stopped: `bench.maxTokens is spent: ${used} tokens, at most ${maxTokens}`, refused };
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+        // The worker's tokens, which a run that fails after it still counts toward maxTokens.
+        let workerTokens = usageOf({});
         try {
           const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
@@ -945,6 +1048,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
             ran = await workOn(w, h.prompt, realpathSync(clone), runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           }
           stop = null;
+          workerTokens = ran.tokens;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
           const checkEnv = checkEnvOf(runEnv);
@@ -975,8 +1079,15 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
+          if (ran.halt) return { runs, stopped: `${task.title} ${labelOf(c)} run ${i}: ${run.error}`, refused };
         } catch (e) {
-          return { runs, stopped: interrupted ? 'interrupted' : `${task.title} ${labelOf(c)} run ${i}: ${escaped((e as Error).message)}`, refused };
+          if (interrupted) return { runs, stopped: 'interrupted', refused };
+          // A run that could not run fails alone, as a worker's error does.
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, k, cells, task: task.title, ...(task.heading === undefined ? {} : { heading: task.heading }), configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: false, capped: false, timedOut: false, error: escaped((e as Error).message), checks: [], account: null, tokens: workerTokens, wallMs: 0, findings: null };
+          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
+          appendFileSync(file, `\n${JSON.stringify(run)}`);
+          runs.push(run);
+          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error}`);
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }
@@ -1282,9 +1393,9 @@ function init(env: Env = process.env): string[] {
   ];
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], clean or report [<suite>] [--since <time>]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], clean or report [<suite>] [--since <time>]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk'], rescore: ['missing', 'scorer'], clean: [], screen: [], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'dry-run', 'json'], rescore: ['missing', 'scorer'], clean: [], screen: [], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
 
 // A kept trial folder older than this is removed by bench clean.
 const TRIAL_DAYS = 14;
@@ -1394,7 +1505,7 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, task: { type: 'string', multiple: true }, config: { type: 'string', multiple: true }, grade: { type: 'string' }, effort: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
   const [command = '', given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (!Object.hasOwn(TAKES, command) || extra.length || options.some((o) => !TAKES[command]!.includes(o))) throw new Error(USAGE);
@@ -1470,7 +1581,9 @@ async function main() {
     return;
   }
   if (values.k !== undefined && !/^[1-9]\d?$/.test(values.k)) throw new Error(USAGE);
-  const split = (values.split ?? 'dev') as Split;
+  // Picked tasks come from the whole suite, whatever their split.
+  if (values.task?.length && values.split !== undefined) throw new Error('--task picks tasks of any split: give no --split with it');
+  const split = (values.split ?? (values.task?.length ? 'all' : 'dev')) as Split;
   if (!SPLITS.includes(split)) throw new Error(`--split takes ${SPLITS.join(', ')}, not ${escaped(split)}`);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   const config = resolveConfig({ project: repo });
@@ -1482,10 +1595,20 @@ async function main() {
   const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
   const risk = values.risk as Risk | undefined;
   if (risk !== undefined && !RISKS.includes(risk)) throw new Error(`--risk takes ${RISKS.join(', ')}, not ${escaped(risk)}`);
-  const whole = ofSplit(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), split);
-  const read = risk === undefined ? whole : ofRisk(whole, risk);
+  const picks = { tasks: values.task, configs: values.config, grade: values.grade, efforts: values.effort?.split(',') };
+  const all = withPicks(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), picks, config.grades);
+  const read = risk === undefined ? ofSplit(all, split) : ofRisk(ofSplit(all, split), risk);
   if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split${risk === undefined ? '' : ` and the ${risk} risk class`}; bench run --split all runs every task, and a task takes its class from its risk: tag, else its suite's risk`);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
+  if (values['dry-run']) {
+    const estimate = estimateOf(suite, k, benchLines(process.env), originRepo(repo) ?? null);
+    const planned = { suite: suite.name, tasks: suite.tasks.map((t) => t.title), configurations: suite.configurations.map(labelOf), k, runs: suite.tasks.length * suite.configurations.length * k, estimate };
+    const none = estimate.unestimated.length;
+    const guess = none === suite.configurations.length ? 'no token estimate: no configuration ran this suite here before' : `about ${estimate.tokens} tokens${none ? `, ${none} configuration${none === 1 ? '' : 's'} with no earlier run left out` : ''}`;
+    console.log(values.json ? JSON.stringify(planned, null, 2) : `${plan(suite, k, config.bench.maxTokens)}; ${guess}`);
+    return;
+  }
+  if (values.json) throw new Error('bench run --json prints the plan: give --dry-run with it');
   console.error(`${plan(suite, k, config.bench.maxTokens)}; split ${split}${risk === undefined ? '' : `, risk ${risk}`}`);
   const { runs, stopped, refused } = await runSuite(suite, { repo, k, maxTokens: config.bench.maxTokens });
   console.log([matrix(suite, split, runs, refused), '', ...details(suite, runs, refused)].join('\n'));
