@@ -3085,10 +3085,11 @@ const settingsRead = {
   sources: { merge: 'user' },
   values: {
     user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
+    owner: {},
     local: { mode: 'away' },
     project: { merge: true },
   },
-  hidden: { user: ['notify.ntfy'], local: [], project: [] },
+  hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
 };
 
 test('settings: All settings shows the settings of a scope, with the config that decides each and its secrets hidden', async ({

@@ -346,11 +346,11 @@ Compares each agent's CedarLoom setup (Claude Code, Codex, Antigravity, OpenCode
 - The suggestions are the loader's defaults, the actual config is the one the loader resolves for the current folder.
 - It writes nothing and exits 1 only when the loader refuses the config.
 
-### `cedarloom config set [--scope user|project|local] <key> <value>`
+### `cedarloom config set [--scope user|owner|local|project] <key> <value>`
 
-Sets a key of the config file of the scope: `user` (the default) the user config; `project` the `cedarloom.json` of the repository whose top folder is the current folder; `local` the user config's `repos["<owner/repo>"]` entry of the repository whose origin the current folder has, an existing entry found ignoring case.
+Sets a key of the config file of the scope: `user` (the default) the user config; `project` the `cedarloom.json` of the repository whose top folder is the current folder; `owner` the user config's `owners["<login>"]` entry of that origin's owner, and `local` its `repos["<owner/repo>"]` entry of the repository whose origin the current folder has, an existing entry found ignoring case.
 
-- A key the scope may not hold is refused with the loader's rule, and with `project` or `local` so is a value the other layers of the current folder refuse (a `user` write is checked alone, as it applies in every folder); a project `cedarloom.json` that is a link or no regular file is refused, and a project write follows no link; a project key this plugin version does not know is written and named in a warning, as a newer version may read it.
+- A key the scope may not hold is refused with the loader's rule, and with `project`, `owner` or `local` so is a value the other layers of the current folder refuse (a `user` write is checked alone, as it applies in every folder); a project `cedarloom.json` that is a link or no regular file is refused, and a project write follows no link; a project key this plugin version does not know is written and named in a warning, as a newer version may read it.
 - The key is a dotted path (`watch.cleanupTime`); an `owner/repo` name keeps its dots, under `repos` up to the next key of a repository's section (`repos.acme/site.github.io.flow.triggers.ready.enabled`), under `watch.repos` and `watch.owners.<login>.repos` up to a key of its entry as the last segment (`watch.owners.acme.repos.acme/site.github.io.priority`).
 - The value is JSON (`2`, `true`, `["a"]`) or else text; `null` removes the key.
 - Before it replaces an existing file, it keeps that file as `<file>.bak` beside it (beside a link's target), replacing an older backup, and prints its path; the backup and the new file keep the replaced file's mode; a user config written for the first time is readable by its owner alone (0600), in a folder created for its owner alone (0700), and gets no backup, and a refused change writes none.
@@ -808,11 +808,11 @@ Prints the trigger event catalog: each event a flow trigger can fire on, with it
 
 Dry-runs a draft trigger, a JSON object as one `flow.triggers` entry holds it, from a file or stdin for `-`, and writes nothing. It checks the draft as the config loader does and exits 2 with the errors when it fails. For a state event it prints what matches now, for another event what happened in the last 7 days, each match with its dedup `key`, time and subject (an issue, pull request, release, CI run or branch, with its number, title and link), through the provider that reports the event; for a schedule it prints the next time instead. `--json` prints `{"repo", "trigger", "state", "since", "matches", "nextDue"}`: `since` is null for a state event and a schedule, `nextDue` null for any other event. Outside a git repository clone, or when the provider's read fails, it exits 1.
 
-### `cedarloom triggers enable|disable <name> [--scope user|local|project] [--json]`
+### `cedarloom triggers enable|disable <name> [--scope user|owner|local|project] [--json]`
 
-Writes `flow.triggers.<name>.enabled` in the selected config scope (`user` by default) through the same validated `config set` path (refusing `enable` in `project` scope and honoring off-wins when an earlier layer keeps the trigger off). `--json` prints `{"name", "scope", "enabled", "effective"}`.
+Writes `flow.triggers.<name>.enabled` in the selected config scope (`user` by default) through the same validated `config set` path (refusing `enable` in `project` scope; `effective` is the switch after every layer, where the most specific of the user, owner and local configs wins and a project off holds). `--json` prints `{"name", "scope", "enabled", "effective"}`.
 
-### `cedarloom triggers remove <name> [--scope user|local|project] [--json]`
+### `cedarloom triggers remove <name> [--scope user|owner|local|project] [--json]`
 
 Deletes `flow.triggers.<name>` from the selected config scope (`user` by default) through the same validated `config set` path, keeping the replaced file as `<file>.bak`. It refuses a name that scope's file does not set, such as a trigger another layer defines, and writes nothing then. With `--scope user` it also refuses while a repository's local section in the user config, or the project config of the current folder, still changes that trigger, since the loader would refuse that entry once the definition is gone; it cannot see the project configs of other clones. `--json` prints `{"name", "scope", "removed": true}`.
 

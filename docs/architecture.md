@@ -133,7 +133,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 
 | State | Where | Written by |
 |---|---|---|
-| User config | `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, with a `repos["<owner/repo>"]` section per repository | you, `setup` and `cedarloom config` |
+| User config | `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, with an `owners["<login>"]` section per owner and a `repos["<owner/repo>"]` section per repository | you, `setup` and `cedarloom config` |
 | Project config | `cedarloom.json` in the repository root, in git; it can only tighten the user config ([Features](plugins/index.md#features), [Config](watcher/config.md#keys)) | the repository's maintainers |
 | Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `outside-closed.json`, `attention.json`, `order.json`, `limits.json`, `leftover.json`, `tasks.jsonl`, `choices.jsonl`, `watcher.json` and `watcher.log` | the watcher |
 | Watcher clones | `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` | the watcher |

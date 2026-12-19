@@ -344,19 +344,26 @@ export const settingsAt = async (
   return read.ok ? { ok: true, value: read.value ?? {} } : read;
 };
 
-// The user config without repos, and its entry of the repository, its name matched ignoring case as cedarloom does.
-const userScopes = ({ repos, ...user }: SettingValues, repo: string | null) => {
-  const entry =
-    isEntry(repos) && repo !== null
-      ? Object.entries(repos).find(([name]) => name.toLowerCase() === repo.toLowerCase())
+// The entry of a section keyed by name, matched ignoring case as cedarloom does; none without one.
+const entryOf = (section: JsonValue | undefined, name: string | undefined): SettingValues => {
+  const found =
+    isEntry(section) && name !== undefined
+      ? Object.entries(section).find(([key]) => key.toLowerCase() === name.toLowerCase())
       : undefined;
-  return { user, local: isEntry(entry?.[1]) ? entry[1] : {} };
+  return isEntry(found?.[1]) ? found[1] : {};
 };
+
+// The user config without owners and repos, and its entries of the repository's owner and of the repository.
+const userScopes = ({ owners, repos, ...user }: SettingValues, repo: string | null) => ({
+  user,
+  owner: entryOf(owners, repo?.split('/')[0]),
+  local: entryOf(repos, repo ?? undefined),
+});
 
 /**
  * The Settings view's read: cedarloom's config schema, and each scope's settings from the files `cedarloom config show` names,
- * read only, with their secrets left out. The user scope is the user config without repos, the local scope its entry of the
- * repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never through a link.
+ * read only, with their secrets left out. The user scope is the user config without owners and repos, the owner and local
+ * scopes its entries of the owner and of the repository whose folder `exec` runs in, the project scope that folder's cedarloom.json, never through a link.
  */
 export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Opened<SettingsRead>> => {
   const schema = await whole(exec, 'cedarloom', ['config', 'schema', '--json'], SchemaNode);
@@ -368,9 +375,10 @@ export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Open
   if (!userFile.ok) return userFile;
   const projectFile = await settingsAt(config, files.project, false);
   if (!projectFile.ok) return projectFile;
-  const { user, local } = userScopes(userFile.value, repo);
-  const [shownUser, shownLocal, shownProject] = [
+  const { user, owner, local } = userScopes(userFile.value, repo);
+  const [shownUser, shownOwner, shownLocal, shownProject] = [
     withoutSecrets(user),
+    withoutSecrets(owner),
     withoutSecrets(local),
     withoutSecrets(projectFile.value),
   ];
@@ -378,8 +386,8 @@ export const settingsRead = async (exec: Exec, config: ConfigRead): Promise<Open
     ok: true,
     value: {
       schema: schema.value,
-      values: { user: shownUser.values, local: shownLocal.values, project: shownProject.values },
-      hidden: { user: shownUser.hidden, local: shownLocal.hidden, project: shownProject.hidden },
+      values: { user: shownUser.values, owner: shownOwner.values, local: shownLocal.values, project: shownProject.values },
+      hidden: { user: shownUser.hidden, owner: shownOwner.hidden, local: shownLocal.hidden, project: shownProject.hidden },
       sources,
       repo,
     },

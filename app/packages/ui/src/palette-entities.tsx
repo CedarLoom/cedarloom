@@ -76,7 +76,7 @@ const jobEntries = (jobs: Jobs): PaletteCommand[] =>
 const keyEntries = (read: SettingsRead | null, open: (key: string) => void): PaletteCommand[] => {
   if (read === null) return [];
   const keys = new Set(
-    (['user', 'local', 'project'] as const).flatMap((scope) =>
+    (['user', 'owner', 'local', 'project'] as const).flatMap((scope) =>
       settingFields(read, scope).map(({ path }) => path.join('.')),
     ),
   );

@@ -523,7 +523,7 @@ test('config: bench.auto and scoring.auto, which the watcher reads from the user
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: default triggers: ready and shape come from the default layer, off until the user or local config switches one on, off in any layer wins', () => {
+test('config: default triggers: ready and shape come from the default layer, off until the user, owner or local config switches one on, the more specific of them winning and a project off winning', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
   const ready = (enabled) => ({ flow: { triggers: { ready: { enabled } } } });
@@ -541,7 +541,7 @@ test('config: default triggers: ready and shape come from the default layer, off
     [ready(true), undefined, true],
     [local(ready(true)), undefined, true],
     [{ ...ready(true), ...local(ready(false)) }, undefined, false],
-    [{ ...ready(false), ...local(ready(true)) }, undefined, false],
+    [{ ...ready(false), ...local(ready(true)) }, undefined, true],
     [ready(true), ready(false), false],
   ]) assert.equal(resolved(user, project).flow.triggers.ready.enabled, enabled, JSON.stringify({ user, project }));
   const on = resolved(ready(true));
@@ -551,6 +551,7 @@ test('config: default triggers: ready and shape come from the default layer, off
   assert.deepEqual(Object.keys(commented), ['ready', 'shape']);
   assert.deepEqual(commented.ready, { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/default' });
   assert.throws(() => resolved(undefined, ready(true)), /cedarloom\.json: flow\.triggers\.ready\.enabled: a project config may only switch a trigger off/);
+  assert.equal(resolved(local(ready(true)), ready(false)).flow.triggers.ready.enabled, false);
   // Their label and flow follow labels and flow.default; a layer sets only their switch and activeHours.
   const renamed = resolved({ labels: { ready: 'go', shape: 'plan it' }, flow: { default: 'builtin/deliver', triggers: { ready: { activeHours: '22:00-06:00' } } } }).flow.triggers;
   assert.deepEqual([renamed.ready.filter, renamed.ready.flow, renamed.ready.activeHours, renamed.ready.enabled, renamed.shape.filter], [{ labels: ['go'] }, 'builtin/deliver', '22:00-06:00', false, { labels: ['plan it'] }]);
@@ -564,6 +565,34 @@ test('config: readyIssues refused in every layer, its message naming the switch 
     [{ user: { repos: { 'owner/repo': { readyIssues: { enabled: false } } } } }, /repos\["owner\/repo"\]\.readyIssues: not a setting; .* switched with repos\["owner\/repo"\]\.flow\.triggers\.ready\.enabled/],
     [{ project: { readyIssues: { enabled: false } } }, /cedarloom\.json: readyIssues: not a setting/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: owner layer: an owners section reaches each repository of its owner, ignoring case, between the user and the local config', () => {
+  const ready = (enabled) => ({ flow: { triggers: { ready: { enabled } } } });
+  const user = { ...ready(false), features: { judge: false }, owners: { Owner: { ...ready(true), features: { judge: true }, models: { light: pair('opus', 'high') } } }, repos: { 'owner/off': ready(false) } };
+  const at = setup({ user });
+  const of = (repo) => resolveConfig({ ...at, repo });
+  const repo = of('owner/repo');
+  assert.deepEqual([repo.flow.triggers.ready.enabled, repo.features.judge, repo.models.light.layer], [true, true, 'owner']);
+  assert.deepEqual([repo.sources['flow.triggers.ready'], repo.sources['features.judge']], ['owner', 'owner']);
+  assert.match(repo.files.owner, /cedarloom\.json owners\["Owner"\]$/);
+  assert.equal(of('owner/off').flow.triggers.ready.enabled, false);
+  const other = of('other/repo');
+  assert.deepEqual([other.flow.triggers.ready.enabled, other.features.judge, other.files.owner], [false, false, undefined]);
+  // The owner layer may not lower a role below the user config's, as a local section may not.
+  const lowered = setup({ user: { models: { light: pair('opus', 'high') }, owners: { owner: { models: { light: pair('haiku', 'medium') } } } } });
+  assert.throws(() => resolveConfig({ ...lowered, repo: 'owner/repo' }), /owners\["owner"\]\.models\.light.*cannot lower a role/s);
+});
+
+test('config: owner section refused: a key no repos section takes, a key that is no login, and one owner twice', () => {
+  for (const [owners, rule] of [
+    [{ owner: { maxWorkers: 2 } }, /owners\["owner"\]\.maxWorkers: unknown key/],
+    [{ owner: { rules: { extra: '/r.md' } } }, /owners\["owner"\]\.rules: unknown key/],
+    [{ 'owner/repo': {} }, /owners\["owner\/repo"\]: must name a GitHub user or organization login/],
+    [{ Owner: {}, owner: {} }, /owners\["owner"\]: names the same owner as owners\["Owner"\]/],
+    [{ owner: { features: { kaizen: true } } }, /owners\["owner"\]\.features\.kaizen: only the user config may set it/],
+    [[], /owners: must be an object/],
+  ]) assert.throws(() => resolveConfig({ ...setup({ user: { owners } }), repo: 'owner/repo' }), rule, JSON.stringify(owners));
 });
 
 test('config: schedules switch on only in the user or local config, off in any layer wins, values come from the last layer', () => {

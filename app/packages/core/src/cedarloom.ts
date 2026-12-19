@@ -6,10 +6,10 @@ import { Finding, type Refusal } from './finding.ts';
 // The JSON of the cedarloom command as its README documents it; z.object drops keys a newer command adds.
 
 /** The config layers, each over the ones before it: CedarLoom's defaults, then the scopes. */
-export const ConfigLayer = z.enum(['default', 'user', 'local', 'project']);
+export const ConfigLayer = z.enum(['default', 'user', 'owner', 'local', 'project']);
 export type ConfigLayer = z.infer<typeof ConfigLayer>;
 
-/** The scopes `cedarloom config set --scope` writes: the user config, its entry of the repository here, the repository's cedarloom.json. */
+/** The scopes `cedarloom config set --scope` writes: the user config, its entries of the owner and of the repository here, the repository's cedarloom.json. */
 export const ConfigScope = ConfigLayer.exclude(['default']);
 export type ConfigScope = z.infer<typeof ConfigScope>;
 

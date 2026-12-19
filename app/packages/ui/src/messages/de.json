@@ -1056,6 +1056,7 @@
         "select",
         {
           "user": ["in Ihrer Benutzerkonfiguration ", ["file"]],
+          "owner": ["im Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration ", ["file"]],
           "local": ["im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration ", ["file"]],
           "other": ["in der cedarloom.json des Repositorys"]
         }
@@ -1099,6 +1100,9 @@
         "select",
         {
           "user": ["Benutzer: Ihre Benutzerkonfiguration, für jedes Repository auf diesem Rechner"],
+          "owner": [
+            "Organisation: der Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration, für jedes seiner Repositorys auf diesem Rechner"
+          ],
           "local": [
             "Lokal: der Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration, für dieses Repository auf diesem Rechner"
           ],
@@ -1940,7 +1944,12 @@
             [
               "scope",
               "select",
-              { "user": ["des Benutzers"], "local": ["des lokalen Eintrags"], "other": ["des Projekts"] }
+              {
+                "user": ["des Benutzers"],
+                "owner": ["der Organisation"],
+                "local": ["des lokalen Eintrags"],
+                "other": ["des Projekts"]
+              }
             ],
             " entfernen"
           ],
@@ -1950,7 +1959,12 @@
             [
               "scope",
               "select",
-              { "user": ["des Benutzers"], "local": ["des lokalen Eintrags"], "other": ["des Projekts"] }
+              {
+                "user": ["des Benutzers"],
+                "owner": ["der Organisation"],
+                "local": ["des lokalen Eintrags"],
+                "other": ["des Projekts"]
+              }
             ],
             " auf ",
             ["value"],
@@ -2384,6 +2398,7 @@
         "select",
         {
           "user": ["Ihrer Benutzerkonfiguration."],
+          "owner": ["dem Eintrag des Repository-Besitzers in Ihrer Benutzerkonfiguration."],
           "local": ["dem Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration."],
           "other": ["der cedarloom.json des Repositorys."]
         }
@@ -2411,6 +2426,7 @@
         "select",
         {
           "user": ["Ihrer Benutzerkonfiguration"],
+          "owner": ["Ihrer Organisationskonfiguration"],
           "local": ["Ihrer lokalen Konfiguration"],
           "other": ["der Projektkonfiguration"]
         }
@@ -2511,13 +2527,14 @@
         "select",
         {
           "user": ["Schreibt in ", ["file"], "."],
+          "owner": ["Schreibt in den Eintrag für den Besitzer von ", ["repo"], " in ", ["file"], "."],
           "local": ["Schreibt in den Eintrag für ", ["repo"], " in ", ["file"], "."],
           "other": ["Schreibt in die cedarloom.json des Repositorys (nur einschalten)."]
         }
       ]
     ],
     "ui.settings.scope-short": [
-      ["scope", "select", { "user": ["Benutzer"], "local": ["Lokal"], "other": ["Projekt"] }]
+      ["scope", "select", { "user": ["Benutzer"], "owner": ["Organisation"], "local": ["Lokal"], "other": ["Projekt"] }]
     ],
     "ui.settings.scopes": ["Die Konfiguration, die angezeigt und geändert wird"],
     "ui.settings.search": ["Einstellungen suchen"],
@@ -2532,6 +2549,7 @@
         "select",
         {
           "user": ["In Benutzerkonfiguration gesetzt"],
+          "owner": ["In Organisationskonfiguration gesetzt"],
           "local": ["In lokaler Konfiguration gesetzt"],
           "other": ["In Projektkonfiguration gesetzt"]
         }
@@ -2877,7 +2895,13 @@
       [
         "layer",
         "select",
-        { "user": ["Benutzer-"], "local": ["lokalen "], "project": ["Projekt-"], "other": [["layer"], "-"] }
+        {
+          "user": ["Benutzer-"],
+          "owner": ["Organisations-"],
+          "local": ["lokalen "],
+          "project": ["Projekt-"],
+          "other": [["layer"], "-"]
+        }
       ],
       "Konfiguration löschen? Andere Ebenen behalten ihre Einträge dafür."
     ],
@@ -2887,7 +2911,13 @@
       [
         "layer",
         "select",
-        { "user": ["Benutzer-"], "local": ["lokalen "], "project": ["Projekt-"], "other": [["layer"], "-"] }
+        {
+          "user": ["Benutzer-"],
+          "owner": ["Organisations-"],
+          "local": ["lokalen "],
+          "project": ["Projekt-"],
+          "other": [["layer"], "-"]
+        }
       ],
       "Konfiguration gelöscht."
     ],
@@ -2974,7 +3004,13 @@
       [
         "scope",
         "select",
-        { "user": ["Benutzer-"], "local": ["lokalen "], "project": ["Projekt-"], "other": [["scope"], "-"] }
+        {
+          "user": ["Benutzer-"],
+          "owner": ["Organisations-"],
+          "local": ["lokalen "],
+          "project": ["Projekt-"],
+          "other": [["scope"], "-"]
+        }
       ],
       "Konfiguration gespeichert (wirksam: ",
       ["state", "select", { "on": ["an"], "other": ["aus"] }],

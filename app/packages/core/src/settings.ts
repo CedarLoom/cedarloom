@@ -81,7 +81,7 @@ export const ConfigFiles = z.object({
 export const SettingValues = JsonValue.pipe(z.record(z.string(), z.json()));
 export type SettingValues = z.infer<typeof SettingValues>;
 
-const PerScope = <T extends z.ZodType>(value: T) => z.strictObject({ user: value, local: value, project: value });
+const PerScope = <T extends z.ZodType>(value: T) => z.strictObject({ user: value, owner: value, local: value, project: value });
 
 /**
  * The Settings view's read: the schema, each scope's settings with the secrets left out, the dotted keys of the secrets each

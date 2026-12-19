@@ -193,14 +193,14 @@ test('cli: config schema scopes: each key names the scopes config set writes it 
   const { properties } = JSON.parse(out.stdout);
   const features = properties.features.properties;
   assert.deepEqual(properties.workerPermissionMode['x-scopes'], ['user']);
-  assert.deepEqual(properties.merge['x-scopes'], ['user', 'local', 'project']);
+  assert.deepEqual(properties.merge['x-scopes'], ['user', 'owner', 'local', 'project']);
   assert.deepEqual(properties.priority['x-scopes'], ['project']);
-  assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'local', 'project'], true]);
+  assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'owner', 'local', 'project'], true]);
   assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
   const effect = (f) => f['x-effect'];
   assert.deepEqual([features.guard, properties.workerPermissionMode, properties.allowRemovals, properties.flow, properties.merge, properties.ownerAsk].map(effect), [['security'], ['security'], ['security'], ['security', 'merging'], ['merging'], ['merging']]);
   // features and repos carry the effects of what they hold.
-  assert.deepEqual([properties.features, properties.repos].map(effect), [['security'], ['security', 'merging']]);
+  assert.deepEqual([properties.features, properties.owners, properties.repos].map(effect), [['security'], ['security', 'merging'], ['security', 'merging']]);
   assert.equal(effect(properties.mode), undefined);
 });
 
@@ -216,7 +216,7 @@ test('cli: config schema matches config set: each key and feature takes a value 
     // An object holds its required properties, each of its own form.
     return { object: Object.fromEntries((form.required ?? []).map((k) => [k, sample(form.properties[k])])), array: Array.from({ length: form.minItems ?? 0 }, () => sample(form.items)), string: 'x', boolean: false, integer: form.minimum }[form.type];
   };
-  const SCOPES = ['user', 'local', 'project'];
+  const SCOPES = ['user', 'owner', 'local', 'project'];
   // sandboxDomains holds only a worker under sandbox srt, and sandboxNetwork one under a container sandbox: each user case runs with that
   // sandbox set. The local and project cases run with no user config, refused as user-only.
   const NEEDS = { sandboxDomains: { value: ['example.com'], user: '{"sandbox":"srt"}\n' }, sandboxNetwork: { value: 'none', user: '{"sandbox":"podman"}\n' } };
@@ -259,6 +259,17 @@ test('cli: config set scope project writes the repository\'s cedarloom.json, and
   const toLocal = set('--scope', 'local', 'features.scores', 'true');
   assert.equal(toLocal.status, 0, toLocal.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'acme/site': { merge: true, features: { scores: true } } } });
+});
+
+test('cli: config set owner scope writes the user config\'s section of the origin\'s owner, case aside, which each of its repositories takes', () => {
+  const { file, env } = setup('{\n  "owners": {\n    "ACME": {\n      "merge": true\n    }\n  }\n}\n');
+  const { set } = inRepository(env);
+  const toOwner = set('--scope', 'owner', 'flow.triggers.ready.enabled', 'true');
+  assert.equal(toOwner.status, 0, toOwner.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: { ACME: { merge: true, flow: { triggers: { ready: { enabled: true } } } } } });
+  const refused = set('--scope', 'owner', 'maxWorkers', '2');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /owners\["ACME"\]\.maxWorkers: unknown key/);
 });
 
 test('cli: config set --scope refuses a key the scope may not hold with the scope\'s rule, and writes nothing', () => {

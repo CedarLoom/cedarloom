@@ -8,7 +8,7 @@ const TriggerName = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const TriggerKind = z.string().regex(/^[a-z]+(?:\.[a-z]+(?:-[a-z]+)*)?$/);
 
 // Config layers that may define or narrow a trigger.
-const TriggerLayer = z.enum(['user', 'local', 'project']);
+const TriggerLayer = z.enum(['user', 'owner', 'local', 'project']);
 
 const FlowId = z.string().regex(/^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
 const StepId = z.string().regex(/^[a-z][a-z0-9-]{0,62}[a-z0-9]$/);
@@ -197,10 +197,10 @@ export type TriggerPreviewBody = z.infer<typeof TriggerPreviewBody>;
 
 /** Request body for `PUT /api/triggers/:name`: full definition in user/local scope, narrowing override in project scope. */
 export const TriggerPutBody = z.union([
-  TriggerDefinition.extend({ scope: z.enum(['user', 'local']) }),
+  TriggerDefinition.extend({ scope: z.enum(['user', 'owner', 'local']) }),
   // A default trigger's override at user or local scope: its switch and hours alone (plugins/cedarloom/core/triggers.mts).
   z.strictObject({
-    scope: z.enum(['user', 'local']),
+    scope: z.enum(['user', 'owner', 'local']),
     enabled: z.boolean(),
     activeHours: ActiveHours.optional(),
   }),

@@ -47,7 +47,7 @@ function makeEnv(userConfig, projectConfig) {
   return { home, repo, env, cli, json };
 }
 
-test('triggers cli: parses all five subcommands, prints valid JSON, and enforces off-wins on enable/disable', () => {
+test('triggers cli: parses all five subcommands, prints valid JSON, and the more specific config wins on enable/disable', () => {
   assert.deepEqual(parse(['triggers', 'list', '--json']), { name: 'triggers', sub: 'list', json: true });
   assert.deepEqual(parse(['triggers', 'enable', 'nightly', '--scope', 'local', '--json']), { name: 'triggers toggle', enable: true, trigger: 'nightly', scope: 'local', json: true });
   assert.deepEqual(parse(['triggers', 'disable', 'nightly', '--scope', 'project']), { name: 'triggers toggle', enable: false, trigger: 'nightly', scope: 'project', json: false });
@@ -79,13 +79,13 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and enforces
   const disabledProject = json('disable', 'nightly', '--scope', 'project');
   assert.deepEqual(disabledProject, { name: 'nightly', scope: 'project', enabled: false, effective: false });
 
-  // Off wins: disabling in user keeps effective=false even if local sets enabled=true.
+  // The more specific of the user, owner and local configs wins: off for the user config, on for the owner, off for the repository.
   const disabledUser = json('disable', 'ready', '--scope', 'user');
   assert.deepEqual(disabledUser, { name: 'ready', scope: 'user', enabled: false, effective: false });
-  const enabledLocal = json('enable', 'ready', '--scope', 'local');
-  assert.deepEqual(enabledLocal, { name: 'ready', scope: 'local', enabled: true, effective: false });
-  const enabledUser = json('enable', 'ready', '--scope', 'user');
-  assert.deepEqual(enabledUser, { name: 'ready', scope: 'user', enabled: true, effective: true });
+  const enabledOwner = json('enable', 'ready', '--scope', 'owner');
+  assert.deepEqual(enabledOwner, { name: 'ready', scope: 'owner', enabled: true, effective: true });
+  const disabledLocal = json('disable', 'ready', '--scope', 'local');
+  assert.deepEqual(disabledLocal, { name: 'ready', scope: 'local', enabled: false, effective: false });
 
   // Only the watcher starts a default trigger.
   assert.match(cli('run', 'ready').stderr, /trigger ready: a default trigger/);
