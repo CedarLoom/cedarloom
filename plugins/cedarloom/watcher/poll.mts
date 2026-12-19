@@ -235,15 +235,14 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof f
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }
-// The risk class of pr, a pull request of the watcher: critical where a critical build worker opened it, else its build job's level, else
-// the highest class of its flow runs (flowRunsOf), else the Risk line of its build job's issue, else critical. Never the pull request's
-// body, which its worker writes.
+// The risk class of pr, a pull request of the watcher: critical where a critical build worker opened it, else the highest of its build
+// job's level and the classes of its flow runs (flowRunsOf), a run escalated after its last step job included, else the Risk line of its
+// build job's issue, else critical. Never the pull request's body, which its worker writes.
 function prRisk(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>): Risk {
   if (builtCritical(jobs, repo, pr)) return 'critical';
   const built = jobs.findLast(buildOf(repo, pr));
-  if (built?.role?.risk) return built.role.risk;
-  const ran = runs.flatMap((r) => (r.risk === null ? [] : [RISKS.indexOf(r.risk)]));
-  if (ran.length) return RISKS[Math.max(...ran)]!;
+  const known = [built?.role?.risk, ...runs.map((r) => r.risk)].flatMap((r) => (r ? [RISKS.indexOf(r)] : []));
+  if (known.length) return RISKS[Math.max(...known)]!;
   const named = built?.issue === undefined ? undefined : riskClass(trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null);
   return (named?.toLowerCase() ?? 'critical') as Risk;
 }

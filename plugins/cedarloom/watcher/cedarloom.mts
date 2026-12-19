@@ -1070,7 +1070,14 @@ export function cycle(memory: Memory) {
     memory.issuesRead.delete(QUEUE_READ);
   }
   const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, configs: new Map(), runFiles: new Map(), jobs, caps, takes, appBot, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), unguarded: new Map(), queued: queueDue ? readQueue(listedRepos, memory) : new Map(), started: {}, handled: [], pulls: new Map(), colabPool: memory.colabPool };
-  try { holdRunSlots(poll); } catch (e) { note(poll, 'flow runs', `their slots not read, so no start waits for them this poll: ${message(e)}`, 'error'); }
+  // Unread run slots would let ready issues start past the limits, so no ready or queued issue is read until the next read period.
+  try { holdRunSlots(poll, listedRepos); } catch (e) {
+    poll.asked = false;
+    poll.queued.clear();
+    for (const [repo] of listedRepos) poll.issuesRead.set(repo.toLowerCase(), Date.now());
+    poll.issuesRead.set(QUEUE_READ, Date.now());
+    note(poll, 'flow runs', `their slots not read, so no ready issue starts this poll: ${message(e)}`, 'error');
+  }
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.

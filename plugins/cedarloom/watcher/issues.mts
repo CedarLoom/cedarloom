@@ -382,10 +382,12 @@ const shapeBranch = (n: number) => `shape/${n}`;
 // Each open flow run of a ready issue without a pull request holds a slot for its whole build, as a build worker holds one until its pull
 // request opens: under its branch's key (live), which its step jobs run under, so it counts as a worker and toward maxOpenPullRequests
 // (starts.mts usage) between its steps too, with the files its issue names for area limits (runFiles). A step's start takes the slot
-// (flow-runner.mts queueFlowSteps). A shape run opens no pull request: each of its steps waits for room alone, as a run of no issue.
-export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>) {
+// (flow-runner.mts queueFlowSteps). A shape run opens no pull request: each of its steps waits for room alone, as a run of no issue. A
+// run of a repository no longer in repos, the watched ones, starts no step, so it holds none.
+export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>, repos: [string, string | undefined][]) {
+  const watched = new Set(repos.map(([r]) => r.toLowerCase()));
   for (const r of openFlowRuns()) {
-    if (r.repo === null || r.issue === null || r.branch === null || r.pr !== null || r.branch === shapeBranch(r.issue)) continue;
+    if (r.repo === null || !watched.has(r.repo.toLowerCase()) || r.issue === null || r.branch === null || r.pr !== null || r.branch === shapeBranch(r.issue)) continue;
     const slot = branchKey(r.repo, r.branch);
     poll.running.add(slot);
     poll.runFiles.set(slot, runFilesOf(r));

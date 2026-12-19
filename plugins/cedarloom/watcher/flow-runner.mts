@@ -15,7 +15,7 @@
 // repository sets them.
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,7 @@ import { selectTemplate, type Selected, type SelectInput } from '../core/flow-se
 import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
-import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
+import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
 import { branchKey, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
@@ -1055,11 +1055,11 @@ function candidatesOf({ state, step, place }: AgentStep, cfg: Resolved, risk: Ri
 }
 
 // The brief of an agent step's worker: the config facts, the issue's trusted thread (threadOf), the step's skill and prompt, its write
-// access, the result file its end reads, and the rules of every worker (ready.mts workerRules). The skill resolves from the repository's
-// clone, as a worker of the run can write the worktree's; a skill of the repository's own comes with its text, which a worker in a
-// sandbox could not read in the clone.
-function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: string, thread: string | null, facts: string, questions: boolean): string {
-  const skill = resolveStepSkill(step.skill, { projectRoot: clone });
+// access, the result file its end reads, and the rules of every worker (ready.mts workerRules). The skill resolves as the repository's
+// default branch holds it (stepSkill), as a worker of the run can write the worktree's; a skill of the repository's own comes with its
+// text, which a worker in a sandbox could not read in the clone.
+function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: string | null, facts: string, questions: boolean): string {
+  const skill = stepSkill(step.skill, runStart(state));
   const where = step.kind === 'fanOut' ? `as target ${place.target} of ${step.targets.length}, each in a worktree of its own at the run's head` : place.branchPath.length ? `in parallel branch ${place.branchPath.at(-1)}, beside the step's other branches` : "in the run's worktree";
   // A step outside parallel branches and fanOut targets on an issue decides by ownerAsk, asks its owner as a build worker does, and reports
   // its issue done while its run built nothing: a reply continues it where questions holds, else its question ends the run. Any other
@@ -1102,6 +1102,24 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: str
 }
 
 // Whether p is a step outside parallel branches and fanOut targets, in a run with an issue: one that decides by ownerAsk.
+// The skill name of a step, resolved with the repository's own layer as the run's base branch, fetched in the clone it started from,
+// holds it: a regular file `.cedarloom/skills/<name>/SKILL.md` there, copied into a folder of its own for the resolver; never the clone's
+// working tree, which a watch entry's path makes the owner's checkout. A run that recorded no base branch or clone has no repository layer.
+function stepSkill(name: string | undefined, { clone, baseBranch: base }: { clone: string | null; baseBranch: string | null }) {
+  const skill = validateSkillName(name ?? DEFAULT_STEP_SKILL);
+  const folder = mkdtempSync(join(tmpdir(), 'cedarloom-skill-'));
+  try {
+    if (clone !== null && base !== null) {
+      const git = hookFreeGit(clone), at = `refs/remotes/origin/${base}`, path = `.cedarloom/skills/${skill}/SKILL.md`;
+      const [mode, type, object] = git('ls-tree', at, '--', path).trim().split(/\s+/);
+      if (type === 'blob' && (mode === '100644' || mode === '100755') && object) {
+        mkdirSync(join(folder, '.cedarloom', 'skills', skill), { recursive: true });
+        writeFileSync(join(folder, path), git('cat-file', 'blob', object));
+      }
+    }
+    return resolveStepSkill(skill, { projectRoot: folder });
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+}
 const topLevel = ({ state, step, place }: Pick<AgentStep, 'state' | 'step' | 'place'>) => state.issue !== null && step.kind !== 'fanOut' && !place.branchPath.length;
 
 type Resolved = ReturnType<typeof resolveConfig>;
@@ -1319,7 +1337,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         failStep(p, `its worker did not start: ${why}`);
         hold(`${what} failed: its worker did not start: ${why}`, null);
       };
-      // The repository's config as its default branch sets it: a watch entry's clone is the owner's checkout, whose files no run reads.
+      // The repository's config as its default branch sets it: a watch entry's clone is the owner's checkout, whose config no run reads.
       let cfg: Resolved;
       try { cfg = defaultConfig(poll, repo); } catch (e) { return hold(`${what} waits for its worker: ${repo}'s config was not read: ${message(e)}`); }
       let candidates: Candidate[];
@@ -1340,7 +1358,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       let text: string, asks: boolean;
       try {
         asks = topLevel(p) && cfg.resumeOnReply && state.tracker === null;
-        text = briefOf(p, from, read.thread, room.candidate && 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks);
+        text = briefOf(p, read.thread, room.candidate && 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks);
       } catch (e) { return fail(message(e)); }
       try {
         recordStart(p);

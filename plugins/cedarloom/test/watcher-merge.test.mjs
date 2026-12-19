@@ -491,11 +491,18 @@ test('watcher merge: gate flow run pull request: a pull request a flow run holds
   }
 });
 
-test('watcher merge: flow run merge grade: a pull request a critical flow run holds grades high whatever its body\'s merge risk lines say', () => {
+test('watcher merge: flow run merge grade: a pull request a critical flow run holds takes its critical review and grades high whatever its body\'s merge risk lines say', () => {
   holdsMain();
   const runId = 'flow-grade-10';
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'critical', issue: 7, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#7'] });
-  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: tip('feat/7-x') });
+  const head = tip('feat/7-x');
+  appendEvent(runId, { event: 'pr.pushed', pr: 10, headSha: head });
+  try {
+    // The run's class holds the pull request's review gate too, over its build job's lower one: it waits for a critical review.
+    const unreviewed = gate([10], { files: A_TXT, grade: { body: risk(...LOW) } });
+    assert.ok(unreviewed.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}: a full review`)), unreviewed.lines.join('\n'));
+  } catch (e) { rmSync(runDir(runId), { recursive: true, force: true }); throw e; }
+  appendEvent(runId, { event: 'verdict.recorded', step: 'review', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
   try {
     const { lines } = gate([10], { files: A_TXT, grade: { body: risk(...LOW) } });
     // Its issue counts too, which this gh cannot read.
