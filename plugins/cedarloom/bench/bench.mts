@@ -107,7 +107,7 @@ const NO_GIT_CREDENTIALS = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM
 export const readsAnswer = (calls: string, task: string): boolean => {
   const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(task) ?? [];
   return /(?:^|[;&|(`])\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || /(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com/i.test(calls)
-    || (repo !== undefined && new RegExp(`${repo.replace(/\./g, '\\.')}#${n}(?!\\d)|/(?:issues|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
+    || (repo !== undefined && new RegExp(`${repo.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}#${n}(?!\\d)|/(?:issues|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
 };
 // The text a tool call of a Claude Code worker puts out of the run: a Bash command, a fetched URL or a search.
 const toolText = (name: unknown, input: unknown): string => (isObject(input) ? [name === 'Bash' ? input['command'] : name === 'WebFetch' ? input['url'] : name === 'WebSearch' ? input['query'] : undefined].filter((v) => typeof v === 'string').join('') : '');
