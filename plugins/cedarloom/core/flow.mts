@@ -94,7 +94,7 @@ export type ModelRole = (typeof MODEL_ROLES)[number];
 // The Claude model each role the owner set ranks at least, for a project template's steps (core/config.mts modelFloors).
 export type ModelFloor = Partial<Record<ModelRole, { model: string; effort?: string | undefined }>>;
 
-export const GATE_KINDS = ['owner', 'checks', 'review', 'spec'] as const;
+export const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
 
 // refine: the issue goes back to shaping.

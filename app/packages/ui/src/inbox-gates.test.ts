@@ -86,6 +86,15 @@ describe('the owner gates of the Inbox', () => {
     ]);
     expect(rebuilt).toContain('0c1d2e3');
     expect(rebuilt).not.toContain('9f8e7d6');
+    const ended = await shown([{ ...gateRun(gate(HEAD, 'open', '2026-12-17T08:19:00.000Z')), status: 'failed' }]);
+    expect(ended).not.toContain('acme/app#14');
+    const stepped = await shown([
+      gateRun({
+        ...gate(HEAD, 'open', '2026-12-17T07:00:00.000Z'),
+        'merge.1': { kind: 'owner', status: 'resolved', headSha: HEAD, openedAt: '2026-12-17T08:19:00.000Z' },
+      }),
+    ]);
+    expect(stepped).toContain('0c1d2e3');
   });
 });
 

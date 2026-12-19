@@ -162,7 +162,7 @@
         "role": { "const": "gate" },
         "gateKind": {
           "type": "string",
-          "enum": ["owner", "checks", "review", "spec"]
+          "enum": ["owner", "checks", "review", "spec", "merged"]
         },
         "transitions": { "$ref": "#/$defs/transitions" }
       }

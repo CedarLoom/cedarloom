@@ -17,7 +17,7 @@
     {"id": "recheck", "kind": "agent", "writeAccess": "read-only", "role": "recheck", "transitions": {"approved": "stale-again", "findings": "fix", "escalated": "stale-again", "fail": "escalated"}},
     {"id": "stale-again", "kind": "script", "writeAccess": "read-only", "scriptId": "stale-check", "transitions": {"ok": "gate", "rejected": "already-done", "fail": "failed"}},
     {"id": "gate", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "checks", "transitions": {"approved": "merge", "rejected": "failed"}},
-    {"id": "merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "owner", "transitions": {"approved": "merged", "rejected": "stopped"}},
+    {"id": "merge", "kind": "gate", "writeAccess": "read-only", "role": "gate", "gateKind": "merged", "transitions": {"approved": "merged", "rejected": "stopped"}},
     {"id": "merged", "kind": "terminal", "writeAccess": "read-only", "outcome": "merged"},
     {"id": "stopped", "kind": "terminal", "writeAccess": "read-only", "outcome": "stopped"},
     {"id": "failed", "kind": "terminal", "writeAccess": "read-only", "outcome": "failed"},

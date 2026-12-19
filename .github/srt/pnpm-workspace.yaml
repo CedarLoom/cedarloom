@@ -1,4 +1,4 @@
-# The flat layout: the srt-linux job of checks.yml links node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js as srt.
+# The flat layout: the srt-linux job of ci.yml links node_modules/@anthropic-ai/sandbox-runtime/dist/cli.js as srt.
 nodeLinker: hoisted
 # srt 0.0.83 asks for zod ^3.25.0, which GHSA-mrhx-c7xc-m3w5 affects. It imports zod/v3 only, which zod 4 still ships.
 overrides:

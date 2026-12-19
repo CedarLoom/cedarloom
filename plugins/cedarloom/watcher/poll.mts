@@ -22,7 +22,8 @@ import { alertBrief, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, tr
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
-import { claimRun, gateDecision, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
+import { claimRun, gateDecision, type GateHolder, gateRun, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
+import { openFlowRuns } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -259,6 +260,11 @@ function ownSince(git: ReturnType<typeof hookFreeGit>, repo: string, branch: str
 }
 // The run journals, read once per poll.
 const runsRead = new WeakMap<Poll, RunState[]>();
+// The runs of the journal as this poll first read them.
+const runsOf = (poll: Poll): RunState[] => {
+  if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
+  return runsRead.get(poll) ?? [];
+};
 // The review gate of pr at risk (decide's review), null where risk is routine or its gates review nothing: the standing of its head by
 // the verdicts the runs of its pull request recorded (a run without one: of its branch) under the gates of risk or a higher class
 // (core/verdict.mts), judged in the clone against the tip of its base. A head that moved since the list was read throws, and the pull
@@ -267,9 +273,8 @@ const runsRead = new WeakMap<Poll, RunState[]>();
 function reviewGate(repo: string, clone: () => string, pr: Pr, cfg: Config, poll: Poll, risk: Risk): { standing: Standing; fixRounds: number } | null {
   const gate = cfg.flow.gates[risk];
   if (!reviewAfterOf(risk, cfg)) return null;
-  if (!runsRead.has(poll)) runsRead.set(poll, listRuns().runs);
   const rules = new Set(RISKS.slice(RISKS.indexOf(risk)).map((r) => ruleHashOf(r, cfg.flow.gates[r])));
-  const verdicts = (runsRead.get(poll) ?? []).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
+  const verdicts = runsOf(poll).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && (r.pr === null ? r.branch === pr.headRefName : r.pr === pr.number)).flatMap((r) => r.verdicts).filter((v) => rules.has(v.ruleHash));
   if (!verdicts.length) return { standing: { valid: false, failed: false, recheck: null }, fixRounds: gate.fixRounds };
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   const git = hookFreeGit(clone());
@@ -750,13 +755,21 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
       const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
-      // Whether the owner approved the owner gate of head (`cedarloom gate approve`), in the gate run of its build job; only where no
-      // worker that ran without a sandbox since that job started could have written the approval (unsandboxed). An unreadable run approves
+      // The run that holds the pull request's owner gate (GateHolder): its open flow run as this poll read it, else the gate run of its
+      // build job. waits: the run waits at a gate of its own step, the owner's decision there.
+      const holder = (): (GateHolder & { waits?: boolean }) | null => {
+        const run = openFlowRuns(runsOf(poll)).find((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.pr === pr.number);
+        if (run) return { runId: run.runId, since: run.startedAt ?? '', waits: Object.values(run.gates).some((g) => g.status === 'open' && g.step !== undefined) };
+        const built = poll.jobs.findLast(buildOf(repo, pr));
+        return built ? { runId: gateRun(built.job), since: built.started, job: built } : null;
+      };
+      // Whether the owner approved the owner gate of head (`cedarloom gate approve`) in the run that holds it; only where no worker that
+      // ran without a sandbox since that run or job started could have written the approval (unsandboxed). An unreadable run approves
       // nothing.
       const approved = (head: string) => {
-        const built = poll.jobs.findLast(buildOf(repo, pr));
-        if (!built || unsandboxed(poll.jobs, built.started) !== null) return false;
-        try { return gateDecision(built.job, head) === 'approved'; } catch (e) { note(poll, `${at} owner gate`, `not read: ${message(e)}`, 'warn'); return false; }
+        const held = holder();
+        if (!held || unsandboxed(poll.jobs, held.since) !== null) return false;
+        try { return gateDecision(held.runId, head) === 'approved'; } catch (e) { note(poll, `${at} owner gate`, `not read: ${message(e)}`, 'warn'); return false; }
       };
       // The watcher's own pull request, which its review gate holds (reviewGate).
       const ours = isOwnAuthor(pr.author?.login, poll.self ?? '', repoBot);
@@ -1035,9 +1048,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
             fence();
             line = `not merged, labelled ${names.needsHuman}: ${why}`;
-            // The owner gate of the head, beside the run of its build job, where it has one.
-            const built = poll.jobs.findLast(buildOf(repo, pr));
-            if (built) ownerGate(built, pr.number, pr.headRefOid, why, poll.jobs);
+            // The owner gate of the head, in the run that holds it, where one does and waits at no gate of its own: one decision at a time.
+            const held = holder();
+            if (held && !held.waits) ownerGate(held, repo, pr.number, pr.headRefOid, why, poll.jobs);
             ownerTakes(pr, line, 'owner merge');
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;

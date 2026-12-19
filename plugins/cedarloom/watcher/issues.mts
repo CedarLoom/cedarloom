@@ -270,7 +270,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       if (stepHeld) return hold(`not started: ${stepHeld}`);
       // The template flow.select picks for the issue's risk, labels and repository, else flow.default (pickTemplate). Where it is
       // not builtin/default, the issue starts a flow run (flow-runner.mts) instead of a build worker; its agent steps' workers start on
-      // later polls. Its branch must not be on origin, which the run pushes only where it holds none.
+      // later polls. Where its branch is on origin, the run continues it from its head, as a build worker continues it: only a login with
+      // write access to the repository, or the watcher, pushes a branch there.
       const labels = item.labels.map((l) => l.name);
       let picked: Selected;
       try { picked = pickTemplate(cfg.flow, { risk: freshRisk, repo, paths: [], labels }); } catch (e) {
@@ -281,8 +282,12 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // shortcut: a flow run names its issue by repository and number; an outside tracker's issue starts on the default template only, until runs carry a tracker.
       if (template !== 'builtin/default' && !inside) return hold(`not started: flow.select picks ${template}, and a flow run takes issues of a watched repository only`);
       if (template !== 'builtin/default') {
-        if (headOf({ repo, branch: trustedBrief.branch }) !== null) return hold(`not started: its branch ${trustedBrief.branch} is on origin, and a flow run pushes a branch of its own; delete it to start one`);
-        const runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, labels, taskKeys: [key(repo, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded });
+        const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
+        let runId: string;
+        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(repo, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded }); } catch (e) {
+          if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
+          throw e;
+        }
         // A run whose start was not recorded ended at once, and its end gave the issue to the owner (flowEnded).
         const run = reduceRun(runId, readJournal(runId).events);
         if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
@@ -291,7 +296,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         try { addLabel(repo, n, names.session); dropLabel(repo, n, ready); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
         started.push(n);
         board(blockersRead, started);
-        return note(poll, `${repo}#${n}`, `flow run ${runId} of ${template} started on ${trustedBrief.branch}${claim}`);
+        return note(poll, `${repo}#${n}`, `flow run ${runId} of ${template} ${continues ? 'continues' : 'started on'} ${trustedBrief.branch}${claim}`);
       }
       const resolvedNow = resolveRoomBeforeStart(poll, candidateRoom, effectiveRole);
       if (!resolvedNow.fits) {
