@@ -14,6 +14,7 @@ export const REMOVAL = "a removal of an issue without the owner's consent (a clo
 export const BODY = 'an issue body edit that may drop Done when items';
 export const LABEL = "a change that sets an owner's label";
 export const CLI_MERGE = "cedarloom merge, the owner's merge of the pull requests they confirm";
+export const CLI_MODEL = "cedarloom model, the owner's model override of a task, which may raise its spend";
 // A write of the cedarloom command's host call script (providers/call.mts), whose merge, labels and texts come on stdin.
 export const CALL_WRITE = "a write through the cedarloom command's providers/call.mts, which merges, labels or files what the guard cannot read";
 export const CLI_EXT_APPROVE = "cedarloom ext approve or ext grant, the owner's approval of outside extension code or of running one of its actions from the app without asking";
@@ -51,6 +52,7 @@ export const NEXT: Record<string, string> = {
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's consent label (removalOk).`,
   [LABEL]: 'Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config, and the labels of its model and effort prefixes.',
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
+  [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set`: tell them which task needs which model and why.',
   [CALL_WRITE]: "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
   [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>` or `cedarloom ext grant <id> <action>` themselves after reviewing the extension.',
   [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or set allowRemovals in the user config.',

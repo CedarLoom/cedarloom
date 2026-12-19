@@ -138,14 +138,16 @@ export const accountName = (accounts: Account[], id: string) => {
 // is held, until its reset; a start that picks its account (picks, of its agent) passes over the held signed-in one as another account
 // (held), so only starts that cannot pick wait for it. The agent also pauses, until the earliest held reset, once no reachable account is left, and until the latest
 // while its reading is not read. held names the accounts it waits on. A key of a whole agent, written when the account was
-// unknown, pauses it while its reading is not read; a read reading decides alone. Any other key (agent:model) passes as it is.
-export function heldBy(usage: Usage, limits: Record<string, number>, now: number, picks: (agent: Agent) => boolean): { usage: Usage; paused: Record<string, number>; held: Partial<Record<Agent, string[]>> } {
+// unknown, pauses it while its reading is not read; a read reading decides alone and settles that key, for the caller to drop, so a
+// later failed reading does not hold the agent again. Any other key (agent:model) passes as it is.
+export function heldBy(usage: Usage, limits: Record<string, number>, now: number, picks: (agent: Agent) => boolean): { usage: Usage; paused: Record<string, number>; held: Partial<Record<Agent, string[]>>; settled: string[] } {
   const read = new Map(usage.state === 'on' ? usage.agents.flatMap((h) => (h.state === 'read' ? [[h.agent as string, h.accounts] as const] : [])) : []);
   const paused: Record<string, number> = {};
+  const settled: string[] = [];
   const holds = new Map<Agent, Map<string, number>>();
   for (const [k, t] of Object.entries(limits)) {
     const at = k.indexOf('@');
-    if (at < 0) { if (!read.has(k)) paused[k] = Math.max(paused[k] ?? 0, t); continue; }
+    if (at < 0) { if (!read.has(k)) paused[k] = Math.max(paused[k] ?? 0, t); else settled.push(k); continue; }
     const agent = k.slice(0, at) as Agent;
     if (t > now) holds.set(agent, (holds.get(agent) ?? new Map()).set(k.slice(at + 1), t));
   }
@@ -166,8 +168,8 @@ export function heldBy(usage: Usage, limits: Record<string, number>, now: number
     if (signedIn && !lift) pause(agent, ids.get(signedIn.id) as number, [signedIn.id], accounts);
     else if (out.length && !reachable(next).length) pause(agent, Math.min(...out.map((a) => ids.get(a.id) as number)), out.map((a) => a.id), accounts);
   }
-  if (usage.state === 'off') return { usage, paused, held };
-  return { usage: { state: 'on', agents: usage.agents.map((h) => (h.state === 'read' && marked.has(h.agent) ? { ...h, accounts: marked.get(h.agent) as Account[] } : h)) }, paused, held };
+  if (usage.state === 'off') return { usage, paused, held, settled };
+  return { usage: { state: 'on', agents: usage.agents.map((h) => (h.state === 'read' && marked.has(h.agent) ? { ...h, accounts: marked.get(h.agent) as Account[] } : h)) }, paused, held, settled };
 }
 
 // When agent has room again after a run stopped at its usage limit (ms): the reset its run output named (said), also one already past,

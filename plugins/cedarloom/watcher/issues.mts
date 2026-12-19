@@ -12,7 +12,8 @@ import { agentPost, byAgent } from './thread.mjs';
 import { buildFor, configFacts, overrideLabel, type Facts } from '../core/config.mts';
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
-import { classModels, labelSources, resolveRunModels, type RunModels } from '../core/model-override.mts';
+import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type RunModels, type Source } from '../core/model-override.mts';
+import { readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
@@ -231,8 +232,9 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const first = risky || retry;
       const issueRole: Role = { build: own, risk, session: repoSession, ...(risky ? { critical: true } : {}), ...(retry ? { retry: true } : {}) };
       const now = (first ? hostRoom : admitted)(poll, issueRole);
-      // An issue with an override label waits on its override's room, checked once its labels are read (runModels).
-      const overridden = issue.labels.some((l) => isOverrideLabel(home, l.name));
+      // An issue with an override label or a stored override waits on its override's room, checked once its labels are read (runModels);
+      // an unreadable overrides.json counts as one, and its read holds the start there.
+      const overridden = issue.labels.some((l) => isOverrideLabel(home, l.name)) || (() => { try { return storedOf(readOverrides(), ref(n)) !== undefined; } catch { return true; } })();
       const limit = now.fits || overridden ? scopeHeld(poll, repo, true, candidate.files) : null;
       if ((!now.fits && !overridden) || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
@@ -258,10 +260,10 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // The review follow-up reviews the pull request at the issue's class once green, so the worker skips its own review there.
       const reviewAfter = reviewAfterOf(freshRisk, cfg);
       // The task's model override from its labels (runModels): its build starts on the override's candidates alone.
-      const models = runModels(home, n, item.labels.map((l) => l.name), freshRisk, cfg, (login) => writes(login) || trustedAuthors.some((a) => a.toLowerCase() === login.toLowerCase()), poll);
+      const models = runModels(home, n, ref(n), item.labels.map((l) => l.name), freshRisk, cfg, (login) => writes(login) || trustedAuthors.some((a) => a.toLowerCase() === login.toLowerCase()), poll);
       if (models === null) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-        return hold('not started: its model override labels were not read, tried again next poll');
+        return hold('not started: its model override (overrides.json or its labels) was not read, tried again next poll');
       }
       const effectiveRole: Role = { build: models.build ? { candidates: models.build.candidates } : freshOwn, risk: freshRisk, session: repoSession, ...(freshRisky ? { critical: true } : {}), ...(retry ? { retry: true } : {}), ...(models.build ? { override: true as const } : {}) };
       const candidateRoom = freshRisk === risk && !models.build && now.fits ? now : (freshRisky || retry ? hostRoom : admitted)(poll, effectiveRole);
@@ -414,40 +416,62 @@ const isOverrideLabel = (home: string, name: string) => {
   const { model, effort } = labelsOf(home);
   return overrideLabel({ removalOk: [], planAccepted: [], uncapped: [], model: [model.toLowerCase()], effort: [effort.toLowerCase()] }, name);
 };
-// The model override of issue n of home (model-override.mts) from its labels: each label of the model or effort prefix counts where a
+// The model override of issue n of home, task as the queue writes it (model-override.mts): the owner's stored one (overrides.json),
+// which replaces its labels, else its labels. Each label of the model or effort prefix counts where a
 // login trusted accepts (write access, or trustedAuthors) added it last, while no job of the task ran (its ended jobs in tasks.jsonl,
-// its jobs not handled); the rest are ignored, each logged. The class's candidates of each step role are its floor and the base of an
-// agent or effort alone: review's are its reviewers' that run a worker, else build's (command reviewers only); verify's also count
-// review's, as a recheck merge step runs on them. The label history is read only for an issue with such a label; null where that read
-// failed, so the start waits for the next poll rather than lose the override.
-function runModels(home: string, n: number, labels: string[], risk: Risk, cfg: Config, trusted: (login: string) => boolean, poll: Poll): RunModels | null {
-  if (!labels.some((l) => isOverrideLabel(home, l))) return {};
-  const at = `${home}#${n} model override`;
-  let added: LabelHistory['added'];
-  try {
-    const item = trackerOf(home).labelled([{ repo: home, number: n }])[0];
-    // An item a partial answer lacks is no empty history: the start waits for the next poll.
-    if (!item) { note(poll, at, 'not read: the label history has no entry for it', 'warn'); return null; }
-    added = item.added;
-  } catch (e) {
+// its jobs not handled); the rest are ignored, each logged. The label history is read only for an issue with such a label; null where
+// it or overrides.json cannot be read, so the start waits for the next poll rather than lose the override.
+function runModels(home: string, n: number, task: string, labels: string[], risk: Risk, cfg: Config, trusted: (login: string) => boolean, poll: Poll): RunModels | null {
+  const at = `${task} model override`;
+  // The owner's override on this machine (overrides.json): above any label. A file that cannot be read holds the start.
+  let stored: Stored | undefined;
+  try { stored = storedOf(readOverrides(), task); } catch (e) {
     note(poll, at, `not read: ${message(e)}`, 'warn');
     return null;
   }
-  // The task's jobs: the issue's, and those of its pull requests (caps.mts keysOf), as the uncapped label's window takes them.
-  const task = `${home.toLowerCase()}#${n}`;
-  const ends = readTasks(TASKS).flatMap((e) => (e.event === 'ended' ? [e] : []));
-  const ofIssue = (e: { repo: string; tracker?: string | undefined; issue?: number | null | undefined }) => (e.tracker ?? e.repo).toLowerCase() === home.toLowerCase() && e.issue === n;
-  const prs = new Set([...ends.filter((e) => ofIssue(e) && e.pr !== null), ...poll.jobs.filter((j) => j.pr !== undefined && keysOf(j, poll.jobs).includes(task))].map((e) => `${e.repo.toLowerCase()}#${e.pr}`));
-  const ran = [
-    ...ends.filter((e) => ofIssue(e) || (e.pr !== null && prs.has(`${e.repo.toLowerCase()}#${e.pr}`))).map((e) => [Date.parse(e.start), Date.parse(e.at)]),
-    ...poll.jobs.filter((j) => !j.handled && keysOf(j, poll.jobs).includes(task)).map((j) => [Date.parse(j.started), Infinity]),
-  ];
-  const { sources, ignored } = labelSources(labels, labelsOf(home), added, trusted, (time) => ran.some(([from = 0, to = 0]) => Date.parse(time) >= from && Date.parse(time) <= to));
-  const { bases, floors } = classModels(cfg.models, risk);
-  const models = resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors);
+  const marked = labels.filter((l) => isOverrideLabel(home, l));
+  let sources: Source[] = [];
+  let ignored: { what: string; why: string }[] = [];
+  if (stored) {
+    // The stored override replaces the labels whole, so no label's step pick outranks it.
+    const own = storedSources(stored.texts);
+    if ('problems' in own) ignored = own.problems.map((p) => shownIgnored({ what: `cli: ${p.what}`, why: p.why }));
+    else sources = own;
+    ignored = [...ignored, ...marked.map((l) => shownIgnored({ what: l, why: 'the override set with cedarloom model replaces the labels' }))];
+  } else if (marked.length) {
+    let added: LabelHistory['added'];
+    try {
+      const item = trackerOf(home).labelled([{ repo: home, number: n }])[0];
+      // An item a partial answer lacks is no empty history: the start waits for the next poll.
+      if (!item) { note(poll, at, 'not read: the label history has no entry for it', 'warn'); return null; }
+      added = item.added;
+    } catch (e) {
+      note(poll, at, `not read: ${message(e)}`, 'warn');
+      return null;
+    }
+    // The task's jobs: the issue's, and those of its pull requests (caps.mts keysOf), as the uncapped label's window takes them.
+    const key = `${home.toLowerCase()}#${n}`;
+    const ends = readTasks(TASKS).flatMap((e) => (e.event === 'ended' ? [e] : []));
+    const ofIssue = (e: { repo: string; tracker?: string | undefined; issue?: number | null | undefined }) => (e.tracker ?? e.repo).toLowerCase() === home.toLowerCase() && e.issue === n;
+    const prs = new Set([...ends.filter((e) => ofIssue(e) && e.pr !== null), ...poll.jobs.filter((j) => j.pr !== undefined && keysOf(j, poll.jobs).includes(key))].map((e) => `${e.repo.toLowerCase()}#${e.pr}`));
+    const ran = [
+      ...ends.filter((e) => ofIssue(e) || (e.pr !== null && prs.has(`${e.repo.toLowerCase()}#${e.pr}`))).map((e) => [Date.parse(e.start), Date.parse(e.at)]),
+      ...poll.jobs.filter((j) => !j.handled && keysOf(j, poll.jobs).includes(key)).map((j) => [Date.parse(j.started), Infinity]),
+    ];
+    ({ sources, ignored } = labelSources(labels, labelsOf(home), added, trusted, (time) => ran.some(([from = 0, to = 0]) => Date.parse(time) >= from && Date.parse(time) <= to)));
+  }
+  if (!sources.length && !ignored.length) return {};
+  const models = resolveClass(sources, cfg, risk);
   const all = [...ignored, ...(models.ignored ?? [])];
   if (all.length) note(poll, at, `ignored: ${all.map((i) => `${i.what}: ${i.why}`).join('; ')}`, 'warn');
   return all.length ? { ...models, ignored: all } : models;
+}
+// The models sources set at risk under cfg: the class's candidates of each step role are their base and floor. Review's are its
+// reviewers' that run a worker, else build's (command reviewers only); verify's floor also counts review's, as a recheck merge step
+// runs on them.
+export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'agents' | 'grades'>, risk: Risk): RunModels {
+  const { bases, floors } = classModels(cfg.models, risk);
+  return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors);
 }
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
