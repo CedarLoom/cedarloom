@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { pickReviewer } from '../core/config.mts';
-import { routes } from '../providers/model/contract.mts';
+import { readFileSync } from 'node:fs';
+import { MODEL_PROVIDERS, routes } from '../providers/model/contract.mts';
 import { hosted } from '../providers/model/hosted.mts';
 import { openaiCompatible } from '../providers/model/openai-compatible.mts';
 
@@ -84,4 +85,15 @@ test('a route sends credentials only over https or loopback http, rejects non-ht
   } finally {
     await new Promise((done) => redirect.close(done));
   }
+});
+
+test('the default grade table names each model at one grade per agent, and every model provider maps only models it lists', () => {
+  const { grades } = JSON.parse(readFileSync(new URL('../core/models.json', import.meta.url), 'utf8'));
+  const modelsOf = (row) => (Array.isArray(row) ? row : [row]).map((r) => r.model);
+  for (const [agent, rows] of Object.entries(grades)) {
+    const all = Object.values(rows).flatMap(modelsOf);
+    assert.deepEqual(all, [...new Set(all)], `${agent}: a model sits at two grades`);
+  }
+  const listed = new Set(Object.values(grades.opencode).flatMap(modelsOf));
+  for (const p of MODEL_PROVIDERS) if (p.ids !== 'any') for (const model of Object.keys(p.ids)) assert.ok(listed.has(model), `${p.name} maps ${model}, which no grade lists`);
 });

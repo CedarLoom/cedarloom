@@ -10,7 +10,7 @@ import { startTime } from '../providers/session/plain.mts';
 import { type AccountProviderName } from '../providers/accounts/contract.mts';
 import { type Agent, type Lines } from '../providers/agent/contract.mts';
 import { type SessionLink } from '../providers/session/run.mts';
-import { type OwnedRepository } from '../providers/repository/contract.mts';
+import { type Check, type OwnedRepository } from '../providers/repository/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { type Flow, type Risk } from '../core/flow.mts';
 import { type Question } from '../core/question.mts';
@@ -18,7 +18,7 @@ import { hosted, REPO_NAME, type Hosted } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
 import { type Machine } from './capacity.mts';
-import { checkKey, ownChecks } from './merge.mjs';
+import { checkKey, ownChecks, superseded } from './merge.mjs';
 import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from './log.mts';
 import { agentPost } from './thread.mjs';
@@ -35,17 +35,14 @@ import { type Run, type Schedules } from './schedules.mts';
 import { type DefaultHead, type Green, headState, isRed, type Pr, type PushOnly, type Restart, RESTART_SLACK, watchable } from './watch.mts';
 import { processCwds } from './resources.mts';
 
-// pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
-// commit a fix worker fixes; left: the heads of a red fix worker's branch that the watcher's own work left, its worktree's at its end
-// and each merge of the base the watcher pushed onto one of them; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
-// ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
+// pr: its pull request; left: the head a follow-up's worktree held at a clean end, which its pull request's flow run takes
+// (flow-runner.mts followUpOf); issue: the ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
 // closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
 // reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted; counted: once posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waited: its waits (Wait), which its active time leaves out; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
-// sessionProvider: the session provider it started in, which status, stop and cleanup use; ready: a build worker's ready label (labels.ready), which marks a
-// job as one; outOfTime: the watcher stopped it at its time limit (late), or as stalled (stalled); followUp: a follow-up
+// sessionProvider: the session provider it started in, which status, stop and cleanup use; outOfTime: the watcher stopped it at its time limit (late), or as stalled (stalled); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; begun: a continued run's own start, its continue (ISO);
 // schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; tracker: the outside tracker
 // that holds that issue (providers.issueMap), where it is read, claimed, commented on and closed, and key: its reference is KEY-number; role: what admitted() started it on, which its continuation takes again;
@@ -54,8 +51,7 @@ import { processCwds } from './resources.mts';
 // refused: its status read it as a start its agent refused; caps: its own usage cap per metric (metrics.mts capsOf), which the owner's
 // cap of its task replaces or multiplies (caps.mts); used: its usage per metric switched on, as the last poll that found it running
 // read it; capped: the watcher stopped it as one out of time once its usage of metric passed cap, its cap in force; overridden: the
-// owner's cap of its task applied to it, which its ended event marks; prTried:
-// openAfter5xx ran its one `gh pr create` for it; continued: the next run on its pull request took over its worktree and job folder
+// owner's cap of its task applied to it, which its ended event marks; continued: the next run on its pull request took over its worktree and job folder
 // (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names; requested: a follow-up
 // that answers trusted text or a reply to a question, or a run that continues such a capped follow-up (cappedRun), whose cap stop
 // never takes ownerAsk's default; version: the CedarLoom version of the watcher that started it, which its ended event names;
@@ -69,8 +65,9 @@ import { processCwds } from './resources.mts';
 // a review follow-up's pull request moved to, which stopped it (stopped set too). roundGate: a second or later follow-up's round gate
 // shadow counts, which its ended event names (tasks.mts roundGate). flow: the flow run, agent step and occurrence of that
 // step the job runs (flow-runner.mts queueFlowSteps), in the run's worktree, with the kind of its ended event (none in a job an earlier
-// watcher started: build); it records no run of its own and its end opens no pull request.
-export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; alerts?: string[]; red?: string; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind?: 'build' | 'review' | 'follow-up'; asks?: true }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
+// watcher started: build), and handOff where its provider took no worktree: the origin branch and head it started at, in a worktree of
+// its provider's (flow-runner.mts handOff); it records no run of its own and its end opens no pull request.
+export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind?: 'build' | 'review' | 'follow-up'; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
@@ -401,6 +398,15 @@ function readRunHeads(): Map<number, RunHead> {
     return typeof repo === 'string' && (repo === '' || REPO_NAME.test(repo)) && typeof at === 'string' && Date.parse(at) > since ? [[Number(id), { repo, at }]] : [];
   }));
 }
+// The checks repo's own runs report (ownChecks): a fork pull request at the same commit neither turns it red nor green.
+export const own = (repo: string, checks: Check[]) => ownChecks(checks, repo, (id) => runHead(repo, id));
+// The checks of a pull request at head as the watcher judges them: its own (own), those of a run a newer run of its workflow follows as
+// pending (superseded). The head's runs are read only for a check of a run that did not pass.
+export function headChecks(repo: string, head: string, checks: Check[]): Check[] {
+  const mine = own(repo, checks);
+  const notPassed = (c: Check) => c.runId !== null && c.state === 'completed' && !['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion ?? '');
+  return mine.some(notPassed) ? superseded(mine, repositoryOf(repo).headRuns(repo, head), repo) : mine;
+}
 // The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
 export function runHead(repo: string, id: number): string | null {
   const known = runHeads.get(id);
@@ -453,7 +459,7 @@ export function ownState(repo: string, oid: string, state: string | null): { sta
 // state, review decision and checks, the default branch's head, resumeOnReply, trustedAuthors, the follow-up cap and whether its worker runs or waits) and why it waits, so one nothing changed costs no more calls; readyLabelled: each repository and ready label the watcher made sure of;
 // labelers: who last added each issue's ready label, by issue and label, and the updatedAt it was read at; retried: whether each issue has the watcher's retry comment, by issue, and the updatedAt it was read at; red: each repository whose
 // default branch was red at its last read, with that commit, checked: its rerun was decided, its owner issue and the body last written
-// to it, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix worker started or ended; empty: the repositories logged as having no commits;
+// to it, adopted: the open pull request adopted as its fix, contains: which pull request heads contain oid, and fixed: its fix flow run started; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); enqueued: the head the watcher last
 // enqueued of each pull request whose base requires a merge queue, by <repo>#<n>; prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at; trees: the files of each repository with areas, by its name in lower case,
@@ -546,7 +552,7 @@ export function noTried(repo: string, n: number, job: string, count: string) {
     writeJson(NO_TRIES, Object.fromEntries(Object.entries(all).filter(([, list]) => list.some((r) => r.at >= since))));
   });
 }
-// A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
+// A job or flow run without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
 export const branchKey = (repo: string, branch: string) => `${repo.toLowerCase()}@${branch}`;
 export const live = (job: Job) => (job.pr === undefined ? branchKey(job.repo, job.branch) : key(job.repo, job.pr));
 // The default branch's name, null for a repository with no commits, which GitHub gives no default branch ref.

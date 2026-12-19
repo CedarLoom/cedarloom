@@ -59,9 +59,9 @@ test('model pick: Antigravity\'s grades list its Claude models beside Gemini, ea
     const levels = { critical: onAgy('improve'), elevated: onAgy('light'), routine: onAgy('judge') };
     const bucket = (window, remaining_fraction, reset_time) => ({ window, remaining_fraction, reset_time });
     const group = (name, listed, weekly, five) => ({ name, description: `Models within this group: ${listed}`, buckets: [bucket('weekly', ...weekly), bucket('5h', ...five)] });
-    const modelsText = ['gemini-4-neon-high\tGemini 4 Neon (High)', 'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)', 'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)', 'claude-opus-5-5-high\tClaude Opus 5.5 (High)', 'claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)'].join('\n');
+    const modelsText = ['gemini-4-neon-high\tGemini 4 Neon (High)', 'gemini-helium-high\tGemini Helium (High)', 'gemini-helium-medium\tGemini Helium (Medium)', 'claude-opus-5-5-high\tClaude Opus 5.5 (High)', 'claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)'].join('\n');
     const usage = (gemini, claude) => {
-      const groups = [group('Gemini Models', 'Gemini 4 Neon, Gemini 4 Hydrogen', ...gemini), group('Claude and GPT models', 'Claude Opus 5.5, Claude Sonnet 5.5', ...claude)];
+      const groups = [group('Gemini Models', 'Gemini 4 Neon, Gemini Helium', ...gemini), group('Claude and GPT models', 'Claude Opus 5.5, Claude Sonnet 5.5', ...claude)];
       return { state: 'on', agents: [{ agent: 'antigravity', reader: 'agy usage', state: 'read', accounts: [parseAgyUsage(JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data: { groups } } }), modelsText)] }] };
     };
     const picked = (risk, u) => pickModel({ risk, levels, usage: u, lines: LINES, now: NOW }).picked?.candidate.model;
@@ -74,7 +74,7 @@ test('model pick: Antigravity\'s grades list its Claude models beside Gemini, ea
     assert.equal(picked('critical', usage(low, high)), 'claude-opus-5-5-high');
     assert.equal(picked('elevated', usage(low, high)), 'claude-sonnet-5-5-high');
     assert.equal(picked('critical', usage(high, low)), 'gemini-4-neon-high');
-    assert.equal(picked('elevated', usage(high, low)), 'gemini-4-hydrogen-high');
+    assert.equal(picked('elevated', usage(high, low)), 'gemini-helium-high');
     // A spent 5-hour window skips its group, however much weekly room it has left.
     assert.equal(picked('critical', usage(spent(high), low)), 'claude-opus-5-5-high');
     assert.equal(picked('critical', usage(low, spent(high))), 'gemini-4-neon-high');

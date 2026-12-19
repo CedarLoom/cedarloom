@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider } from './ext-provider.mjs';
+import { buildFirst, sshOrigin } from './flow-start.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 
@@ -15,10 +16,13 @@ mkdirSync(dir, { recursive: true });
 // A home that does not exist: the host check cannot read the machine and allows 2.
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
 
-// o/mono, a clone whose origin names it, with the areas web and cli (cli at most 1 worker) under a repository limit of 2.
+// o/mono, a clone whose origin names it, served from a local copy (sshOrigin), with the areas web and cli (cli at most 1 worker) under
+// a repository limit of 2.
 const clone = join(root, 'mono');
 mkdirSync(clone);
-initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/mono.git');
+initRepo(clone);
+Object.assign(process.env, sshOrigin(root, clone, 'o/mono'));
+buildFirst(process.env.XDG_CONFIG_HOME);
 const provider = installSessionProvider(`const args = process.argv.slice(2);
 if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
@@ -55,14 +59,18 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle } = await import('../watcher/cedarloom.mts');
 const { logAt } = await import('../watcher/common.mts');
+const { listRuns } = await import('../core/journal.mts');
+const { advanceFlowRun } = await import('../watcher/flow-runner.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // Ready issues from number first on, each naming one file, the prose words e.g and and/or and a link, the oldest first.
 const issues = (named, first = 1) => writeFileSync(join(root, 'issues.json'), JSON.stringify(named.map((entry, i) => {
   const [file, extra = ''] = Array.isArray(entry) ? entry : [entry];
   return { number: first + i, title: `Issue ${first + i}`, labels: [], createdAt: `2026-11-0${first + i}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: `${SPEC}\nChanges ${file}, e.g. its exports and/or types, for https://github.com/o/mono/issues/7.\n${extra}` };
 })));
-// The log lines of one cycle from the running jobs given, and the issues it has build workers for.
-const run = (jobs = []) => {
+// The log lines of one cycle from the running jobs given, and the issues it has flow runs for, without the runs of the cycle before
+// unless it keeps them.
+const run = (jobs = [], keep = false) => {
+  if (!keep) rmSync(join(dir, 'runs'), { recursive: true, force: true });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   const lines = [];
   const log = console.log;
@@ -71,7 +79,12 @@ const run = (jobs = []) => {
   logAt('info');
   try { cycle(memory()); } finally { console.log = log; }
   const all = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
-  return { lines, jobs: all, started: all.filter((j) => j.ready).map((j) => j.issue) };
+  return { lines, jobs: all, started: listRuns().runs.sort((a, b) => a.runId.localeCompare(b.runId)).map((r) => r.issue) };
+};
+// The agents of the build steps the next cycle starts for the open runs, as [issue, agent].
+const buildAgents = async () => {
+  for (const r of listRuns().runs) await advanceFlowRun(r.runId);
+  return run(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), true).jobs.filter((j) => j.flow?.step === 'build').map((j) => [j.issue, j.agent]);
 };
 
 test('watcher areas apart: two ready issues in different areas both start under a repository limit of 2, prose words and a link in both bodies naming no file', () => {
@@ -93,20 +106,21 @@ test('watcher area limit: an area\'s maxWorkers of 1 holds its second issue belo
   assert.deepEqual(first.started, [1, 3], first.lines.join('\n'));
   assert.ok(first.lines.includes('o/mono#2: not picked: it waits for room under area cli maxWorkers 1 (0 running), with #1 picked, behind o/mono#1'), first.lines.join('\n'));
 
-  // #1's worker runs without a pull request yet and counts in area cli by the files its issue names.
+  // #1's run, without a pull request yet, counts in area cli by the files its issue names.
+  rmSync(join(dir, 'runs', listRuns().runs.find((r) => r.issue === 3).runId), { recursive: true });
   issues(['cli-x/index.ts'], 2);
-  const { lines, started } = run(first.jobs.filter((j) => j.issue === 1));
+  const { lines, started } = run([], true);
   assert.deepEqual(started, [1], lines.join('\n'));
   assert.ok(lines.includes('o/mono#2: not picked: it waits for room under area cli maxWorkers 1 (1 running)'), lines.join('\n'));
 });
 
-test('watcher area limit: when waiting issues share an area of maxWorkers 1, both wait for the first build candidate and an ordinary issue of another area starts', () => {
+test('watcher area limit: when waiting issues share an area of maxWorkers 1, both wait for the first build candidate and an ordinary issue of another area starts', async () => {
   const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
   const saved = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({
     maxWorkers: 1, session: provider, workerPermissionMode: 'auto',
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] },
-    flow: { triggers: { ready: { enabled: true } } },
+    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { ready: { enabled: true } } },
     watch: { repos: { 'o/mono': { path: clone, maxWorkers: 2, maxOpenPullRequests: 2, areas: { web: ['apps/web/**'], cli: { paths: ['apps/cli/**', 'packages/cli-*/**'], maxWorkers: 1 } } } } },
   }));
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
@@ -114,7 +128,7 @@ test('watcher area limit: when waiting issues share an area of maxWorkers 1, bot
     issues([['apps/cli/main.ts', 'Risk: critical\n'], ['cli-x/index.ts', 'Risk: critical\n'], 'apps/web/page.ts']);
     const critical = run();
     assert.deepEqual(critical.started, [3], critical.lines.join('\n'));
-    assert.deepEqual(critical.jobs.filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[3, 'antigravity']], critical.lines.join('\n'));
+    assert.deepEqual(await buildAgents(), [[3, 'antigravity']], critical.lines.join('\n'));
     assert.ok(critical.lines.some((l) => l.startsWith('o/mono#1: not picked: critical work waits for ')), critical.lines.join('\n'));
     assert.ok(critical.lines.some((l) => l.startsWith('o/mono#2: not picked: critical work waits for ')), critical.lines.join('\n'));
 
@@ -122,7 +136,7 @@ test('watcher area limit: when waiting issues share an area of maxWorkers 1, bot
     issues(['apps/cli/main.ts', 'cli-x/index.ts', 'apps/web/page.ts']);
     const retried = run();
     assert.deepEqual(retried.started, [3], retried.lines.join('\n'));
-    assert.deepEqual(retried.jobs.filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[3, 'antigravity']], retried.lines.join('\n'));
+    assert.deepEqual(await buildAgents(), [[3, 'antigravity']], retried.lines.join('\n'));
     assert.ok(retried.lines.some((l) => l.startsWith('o/mono#1: not picked: a retry waits for ')), retried.lines.join('\n'));
     assert.ok(retried.lines.some((l) => l.startsWith('o/mono#2: not picked: a retry waits for ')), retried.lines.join('\n'));
   } finally {

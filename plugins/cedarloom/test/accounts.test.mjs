@@ -14,12 +14,12 @@ import { readings } from '../watcher/capacity.mts';
 import { codexHome } from './codex-home.mjs';
 import { installSessionProvider } from './ext-provider.mjs';
 import { clonedRepo, initRepo } from './git-repo.mjs';
+import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
 import { SPEC } from './spec.mjs';
 
 const RUN = fileURLToPath(new URL('../providers/accounts/run.mts', import.meta.url));
 const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const TERMINAL = fileURLToPath(new URL('../providers/session/terminal.mts', import.meta.url));
-const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 const PLUGIN_ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 function makeBin(root) {
@@ -410,7 +410,9 @@ esac
     mkdirSync(join(wRoot, 'home'), { recursive: true });
     mkdirSync(wBin, { recursive: true });
     mkdirSync(wRepo, { recursive: true });
-    initRepo(wRepo)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+    initRepo(wRepo);
+    const ssh = sshOrigin(wRoot, wRepo, 'o/r');
+    buildFirst(wCfg);
     const listFile = join(wRoot, 'cswap-list.json');
     writeFileSync(listFile, JSON.stringify({ schemaVersion: 1, accounts: listAccounts }));
     writeFileSync(join(wBin, 'cswap'), fakeCswap.replaceAll('"$FAKE_CSWAP_LIST"', JSON.stringify(listFile)), { mode: 0o755 });
@@ -443,7 +445,7 @@ esac
     const prov = installSessionProvider(`import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(provCalls)}, JSON.stringify(args) + '\\n');
-if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true })); process.exit(0); }
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true, worktree: true })); process.exit(0); }
 if (args[0] === 'start') { console.log(JSON.stringify({ job: 'job-' + args[args.indexOf('--branch') + 1], worktree: '/w/' + args[args.indexOf('--branch') + 1], branch: args[args.indexOf('--branch') + 1] })); process.exit(0); }
 if (args[0] === 'continue') { console.log(JSON.stringify({ job: 'cont-1', worktree: '/w/cont-1', branch: 'feat/7-x' })); process.exit(0); }
 console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
@@ -463,17 +465,14 @@ console.log(JSON.stringify({ job: args[1], status: 'running', result: null }));
       maxWorkers: 4,
       session: prov,
       workerPermissionMode: 'bypassPermissions',
-      flow: { triggers: { ready: { enabled: true } } },
+      flow: { select: [{ when: {}, template: 'build-first' }], triggers: { ready: { enabled: true } } },
       models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
       watch: { repos: { 'o/r': { path: wRepo } } },
       ...extraCfg,
     }));
-    const run = spawnSync(process.execPath, ['-e', `
-      const { cycle } = await import(${JSON.stringify(WATCHER)});
-      const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
-      cycle(memory);
-    `], {
-      env: { ...process.env, HOME: join(wRoot, 'home'), XDG_CONFIG_HOME: wCfg, XDG_STATE_HOME: wState, XDG_DATA_HOME: join(wRoot, 'data'), PATH: `${wBin}${delimiter}${process.env.PATH}` },
+    // Ready issues start flow runs, whose build steps start a cycle later.
+    const run = spawnSync(process.execPath, ['-e', cycles(issues.length ? 1 : 0)], {
+      env: { ...process.env, ...ssh, HOME: join(wRoot, 'home'), XDG_CONFIG_HOME: wCfg, XDG_STATE_HOME: wState, XDG_DATA_HOME: join(wRoot, 'data'), PATH: `${wBin}${delimiter}${process.env.PATH}` },
       encoding: 'utf8',
       timeout: 30_000,
     });

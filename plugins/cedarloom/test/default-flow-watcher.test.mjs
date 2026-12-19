@@ -57,7 +57,7 @@ const { openFlowRuns, stopFlowRun } = await import('../watcher/flow-runner.mts')
 const { gitProgram } = await import('../core/git.mts');
 const { readArtifact } = await import('../core/journal.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
-// The log lines of one cycle with no job running, and the issues it started a build worker for.
+// The log lines of one cycle with no job running, and the issues it started a flow run for.
 const run = () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const lines = [];
@@ -65,7 +65,7 @@ const run = () => {
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   logAt('info');
   try { cycle(memory()); } finally { console.log = log; }
-  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => j.issue) };
+  return { lines, started: lines.flatMap((l) => /^o\/a#(\d+): flow run \S+ of \S+ (?:started on|continues) /.exec(l)?.[1] ?? []).map(Number) };
 };
 
 // Runs fn while the clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
@@ -89,10 +89,10 @@ const configure = (limits) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'c
 const runIssues = () => openFlowRuns().map((r) => r.issue).sort();
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
 
-test('default flow cutover: a ready issue that flow.select leaves to builtin/default starts a flow run of it, no build worker, which records the review config of the repository\'s default branch', () => withOrigin(() => {
+test('default flow cutover: a ready issue that flow.select leaves to builtin/default starts a flow run of it, which records the review config of the repository\'s default branch', () => withOrigin(() => {
   configure({ host: { maxWorkers: 1 }, repo: {} });
   writeFileSync(calls, '');
-  assert.deepEqual(run().started, []);
+  assert.deepEqual(run().started, [2]);
   const runs = openFlowRuns().filter((r) => r.issue === 2);
   assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.risk, r.branch, r.taskKeys]), [['o/a', 2, 'builtin/default', 'elevated', 'feat/2-issue-2', ['o/a#2']]]);
   assert.ok(readFileSync(calls, 'utf8').split('\n').includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session'));

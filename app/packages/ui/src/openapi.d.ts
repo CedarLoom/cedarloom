@@ -7452,7 +7452,6 @@ export interface components {
         numbers: number[];
         titles: string[];
         schedule?: string;
-        alerts?: string[];
         sessionProvider: string;
         started: string;
         status: string;
@@ -12069,7 +12068,6 @@ export interface components {
         numbers: number[];
         titles: string[];
         schedule?: string;
-        alerts?: string[];
         sessionProvider: string;
         started: string;
         status: string;

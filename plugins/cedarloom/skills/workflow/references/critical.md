@@ -5,7 +5,7 @@ The default flow of [SKILL.md](../SKILL.md) with these steps in place of its ste
 **Gates**, for every risk class: its line under `CedarLoom gates:`, in Config facts of a worker's brief, else at session start, else from `node <this skill's folder>/../../core/config.mts . --get flow.gates`.
 
 - `review` 0 skips steps 3 and 4 of SKILL.md; `fixRounds` is the number of fix rounds.
-- `recheck`: `never`, no recheck; `blocking`, only after a round that fixed a Blocking finding; `always`, after each round.
+- `recheck`: `never`, no recheck; `blocking`, only after a round that fixed a Blocking finding or rejected a finding or review bot comment, of any severity; `always`, after each round.
 - `spec` adds step 1 below, and `securityReview` the security review command of step 3, also to the default flow.
 
 1. **Acceptance table**, where the class's `spec` is on (Gates, above). A ready issue's Done when is the acceptance table: list every place the change must reach and build against its rows. Without a ready issue, or with an unclear request, settle goal, scope and risks (`settle.md`) and write a spec outside the repository: the steps, every place the change must reach, and an acceptance table. Per requirement the table names the instrument (test, command, screenshot), the wrong implementation it rejects, and where the result is observed. A spec the task brings (the `spec` command, a bot, the user) counts when it has that table.
