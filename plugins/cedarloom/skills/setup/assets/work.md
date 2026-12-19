@@ -12,7 +12,7 @@ labels: cl:needs-triage
 
 ## Done when
 
-<!-- One to four lines, each with Check: and a command in backticks that passes when done. For research: where the report goes and what it holds. -->
+<!-- One to six lines (eight at size L), each with Check: and a command in backticks that passes when done. For research: where the report goes and what it holds. -->
 
 ## Out of scope
 

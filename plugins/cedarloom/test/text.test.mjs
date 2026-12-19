@@ -47,13 +47,13 @@ test('fill refuses missing, unknown and too many fields', () => {
   assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['Check: `true`'], size: 'XL' }), ['size: one of S, M, L']);
 });
 
-test('goal fields: no approach, a Goal of at most 40 words, 1 to 4 done items with a command check, at most 200 words', () => {
+test('goal fields: no approach, a Goal of at most 40 words, 1 to 8 done items with a command check, at most 200 words', () => {
   const done = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mjs`';
   const goal = { summary: `${'word '.repeat(39)}\`a long command span\`.`, done: [done], size: 'S' };
   assert.deepEqual(problems('goal', goal), []);
   assert.deepEqual(problems('goal', { ...goal, approach: ['Edit the file.'] }), ['approach: unknown field']);
   assert.deepEqual(problems('goal', { ...goal, summary: `${'word '.repeat(41).trim()}.` }), ['summary: 41 words, over 40']);
-  assert.deepEqual(problems('goal', { ...goal, done: [1, 2, 3, 4, 5].map((n) => `Step ${n} works. Check: \`test ${n}\``) }), ['done: 5 items, not 1 to 4']);
+  assert.deepEqual(problems('goal', { ...goal, done: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `Step ${n} works. Check: \`test ${n}\``) }), ['done: 9 items, not 1 to 8']);
   assert.deepEqual(problems('goal', { ...goal, done: ['The tests pass.', done] }), ['done[0]: no Check: with the command in a code span']);
   const long = { ...goal, why: `${'why '.repeat(59)}now.`, done: [1, 2, 3, 4].map((n) => `${'item '.repeat(35)}${n}. Check: \`test ${n}\``) };
   assert.deepEqual(problems('goal', long), ['body: 258 words, over 200']);
@@ -275,16 +275,23 @@ const item = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.te
 const spec = (done = [item], size = 'M', extra = '') => `**Goal:** The ready check passes this body.\n\n**Why:** A spec within every rule starts a worker.\n\n**Done when:**\n${done.map((d) => `- ${d}`).join('\n')}\n\n**Size:** ${size}\n\n**Not in scope:**\n\n- Running the checks.\n${extra}`;
 const span = '`node a b c d e f g h i j k l m n o p`';
 
-test('ready size: Size L, 201 words and five done items exit 1; 200 words with long code spans exit 0', () => {
-  assert.equal(readyExit(spec([item], 'L')), 1);
+test('ready size: Size XL, 201 words and seven done items (nine for L) exit 1; Size L, six done items and 200 words with long code spans exit 0', () => {
+  assert.equal(readyExit(spec([item], 'XL')), 1);
+  assert.equal(readyExit(spec([item], 'L')), 0);
+  assert.equal(readyExit(spec(Array(6).fill(item))), 0);
+  assert.equal(readyExit(spec(Array(7).fill(item), 'S')), 1);
+  assert.equal(readyExit(spec(Array(7).fill(item), 'M')), 1);
+  assert.equal(readyExit(spec(Array(8).fill(item), 'L')), 0);
+  assert.equal(readyExit(spec(Array(9).fill(item), 'L')), 1);
   assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(169)}\n`)), 1);
-  assert.equal(readyExit(spec([item, item, item, item, item])), 1);
   assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(168)}\n`)), 0);
 });
 
-test('ready refuses an item without a check, a left-over HTML comment and an open question', () => {
+test('ready refuses an item without a check and an open question, and reads an HTML comment, such as the agent marker, as no text', () => {
   assert.equal(readyExit(spec(['The tests pass.'])), 1);
-  assert.equal(readyExit(spec([item], 'M', '\n<!-- Name what is out of scope. -->\n')), 1);
+  assert.equal(readyExit(spec([item], 'M', '\n<!-- cedarloom: agent -->\n')), 0);
+  assert.equal(readyExit(spec([item], 'M', `\n<!-- ${'word '.repeat(300)}Is it done? -->\n`)), 0);
+  assert.equal(readyExit(spec(['The tests pass.'], 'M', '\n<!-- Done: Check: `true` -->\n')), 1);
   assert.equal(readyExit(spec([item, 'Should the check also lint the title? Check: `true`?'])), 1);
   assert.equal(readyExit(spec([item, 'The check runs. Check: `true`'], 'M', '\nThe comment `<!--` inside code passes.\n')), 0);
 });
