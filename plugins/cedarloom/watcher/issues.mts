@@ -8,7 +8,7 @@ import { runs } from '../providers/agent/contract.mts';
 import type { Editor, Post } from '../providers/issues/contract.mts';
 import { type Usage } from './account-usage.mts';
 import { authorLogin, trusts } from './precheck.mjs';
-import { agentPost } from './thread.mjs';
+import { agentPost, byAgent } from './thread.mjs';
 import { buildFor, configFacts, type Facts } from '../core/config.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
@@ -16,7 +16,7 @@ import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-r
 import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
-import { addLabel, askOf, branchKey, type Config, dropLabel, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
+import { addLabel, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, capabilitiesOf, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { readyHold } from './start-points.mts';
@@ -500,27 +500,29 @@ function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string
 // started the run, the shape label for a shape run (its branch shape/<n>, whatever its template) and else the ready label, and goes to the
 // owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says why: a reason can hold
 // this machine's paths.
-export function flowEnded(state: RunState) {
+// again: a later poll's settlement of an end whose tracker call failed (settleFlowRuns). It takes no retry, as the first try settled that,
+// and posts no second owner comment where the first try posted it before its label failed.
+export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
   if (repo === null || issue === null) return;
   const home = issueHome(state);
-  const { ready, shape } = labelsOf(repo);
-  const label = state.branch === shapeBranch(issue) ? shape : ready;
   try {
+    const { ready, shape } = labelsOf(repo);
+    const label = state.branch === shapeBranch(issue) ? shape : ready;
     // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
     // queue entry (pollTracker building) until the merge closes it (closeOutside).
     // A run that failed outside its work, by the worker of its newest failed step (step.ended failure), after which only steps of
     // parallel branches or fanOut targets ended, its siblings, with no other step failed on its work, and without a pull request gets
     // the one retry a build worker gets (retryOnce): its issue gets its ready label back, unless queued, and the retry continues the
     // branch where the run pushed it. A run that went on past that step failed for another reason. The retry's labels are its own. A
-    // retry that fails part-way leaves the issue to its owner below, as this end runs once.
+    // retry that fails part-way leaves the issue to its owner below, as the end settles again without a retry.
     const ended = state.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!));
     const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
     const ask = failure ? askOf(repo) : 'strict';
     let retried = false;
-    if (failure && ask !== 'strict') {
+    if (failure && ask !== 'strict' && !again) {
       try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
     }
     if (retried) {
@@ -529,6 +531,35 @@ export function flowEnded(state: RunState) {
     }
     dropLabel(home, issue, labelsOf(home).session);
     if (state.tracker === null) dropLabel(home, issue, label);
-    if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) toOwner(home, issue, `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null);
-  } catch (e) { log(`${home}#${issue}: flow run ${state.runId} ended, its labels not settled: ${message(e)}`, 'warn'); }
+    const why = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
+    if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
+      const said = again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
+      toOwner(home, issue, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null);
+    }
+    if (again) edited(UNSETTLED, () => {
+      const all = readJson<Record<string, string>>(UNSETTLED, {});
+      delete all[state.runId];
+      writeJson(UNSETTLED, all);
+    });
+  } catch (e) {
+    log(`${home}#${issue}: flow run ${state.runId} ended, its labels not settled, tried again next poll: ${message(e)}`, 'warn');
+    if (!again) try {
+      edited(UNSETTLED, () => writeJson(UNSETTLED, { ...readJson<Record<string, string>>(UNSETTLED, {}), [state.runId]: new Date().toISOString() }));
+    } catch (f) { log(`${home}#${issue}: flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+  }
+}
+// Settles each flow run end that unsettled.json holds again (flowEnded), before the poll reads any issue, so no read starts the issue
+// meanwhile. One whose run's journal is gone is dropped, and so is one whose issue a build worker or another flow run holds now, whose
+// labels are that one's. One that cannot be read keeps its entry and holds no other.
+export function settleFlowRuns(poll: Poll) {
+  for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
+    const { events } = readJournal(runId);
+    const state = events.length ? reduceRun(runId, events) : null;
+    if (state?.issue != null && !takenIn(issueHome(state), poll).has(state.issue)) flowEnded(state, true);
+    else edited(UNSETTLED, () => {
+      const all = readJson<Record<string, string>>(UNSETTLED, {});
+      delete all[runId];
+      writeJson(UNSETTLED, all);
+    });
+  } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
 }

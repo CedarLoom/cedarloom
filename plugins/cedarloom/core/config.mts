@@ -154,7 +154,7 @@ const SOURCE_KEYS = [
   ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
   'flow.followUps', 'flow.recheckShare', 'flow.default', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
-  'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'scoring.auto', 'alerts.enabled', 'alerts.fix', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
+  'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto', 'alerts.enabled', 'alerts.fix', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
@@ -185,7 +185,7 @@ const MAX_OPEN = 1000;
 // The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
-const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], retainTrials: [0, 1000], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
@@ -345,7 +345,7 @@ type Resolved = {
   scoring: { sample: number; scorers: string[] | null; auto: boolean };
   // What a bench run takes: its suites, its runs per task and configuration, the tokens one bench run may spend (null: no budget),
   // and whether the watcher starts leftover and new-model bench runs (with features.bench on).
-  bench: { suites: string[]; k: number; maxTokens: number | null; auto: boolean };
+  bench: { suites: string[]; k: number; maxTokens: number | null; auto: boolean; retainTrials: number };
   watch: Watch;
 };
 type Env = Record<string, string | undefined>;
@@ -886,7 +886,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   }
   const bench = section['bench'];
   if (bench !== undefined && !inProject) {
-    const bad = unknownKeys(bench, `${prefix}bench`, ['suites', 'k', 'maxTokens', 'auto']);
+    const bad = unknownKeys(bench, `${prefix}bench`, ['suites', 'k', 'maxTokens', 'auto', 'retainTrials']);
     if (bad.length || !isObject(bench)) found.push(...bad);
     else {
       const suites = bench['suites'];
@@ -895,6 +895,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       if (bench['maxTokens'] !== undefined && !isWhole(bench['maxTokens'], RANGE.maxTokens)) found.push(`${prefix}bench.maxTokens: must be a whole number of tokens above 0`);
       if (bench['auto'] !== undefined && layer !== 'user') found.push(`${prefix}bench.auto: only the user config sets it: the watcher reads it there`);
       else if (bench['auto'] !== undefined && typeof bench['auto'] !== 'boolean') found.push(`${prefix}bench.auto: must be true or false`);
+      if (bench['retainTrials'] !== undefined && layer !== 'user') found.push(`${prefix}bench.retainTrials: only the user config sets it: the bench stores worker transcripts there`);
+      else if (bench['retainTrials'] !== undefined && !isWhole(bench['retainTrials'], RANGE.retainTrials)) found.push(`${prefix}bench.retainTrials: ${wholeRule(RANGE.retainTrials)}`);
     }
   }
   if (days !== undefined && !isWhole(days, RANGE.daysKept)) found.push(`${prefix}daysKept: ${wholeRule(RANGE.daysKept)}`);
@@ -1828,7 +1830,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   if (refused.length && repoFile) throw new Refused(refused.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null), auto: lastOf(found, ['scoring', 'auto'], false) };
-  const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null), auto: lastOf(found, ['bench', 'auto'], false) };
+  const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null), auto: lastOf(found, ['bench', 'auto'], false), retainTrials: lastOf(found, ['bench', 'retainTrials'], 0) };
   const features = featureDefaults();
   for (const key of Object.keys(FEATURES) as (keyof Features)[]) {
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
@@ -2333,7 +2335,7 @@ function main() {
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}, spacing ${result.schedules.spacing}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}, auto ${on(result.scoring.auto)}`);
-  console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, auto ${on(result.bench.auto)}`);
+  console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, auto ${on(result.bench.auto)}, retainTrials ${result.bench.retainTrials}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
@@ -2516,6 +2518,7 @@ export function configSchema(): Schema {
       k: whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k),
       maxTokens: whole(RANGE.maxTokens, 'The tokens one bench run may spend; no budget when unset.'),
       auto: bool('true lets the watcher start leftover bench runs and a run for each new Claude model by itself, with features.bench on; cedarloom bench run runs either way. Only the user config sets it.', d.bench.auto),
+      retainTrials: whole(RANGE.retainTrials, 'The newest runs per suite whose diff and secret-redacted transcript the bench keeps for cedarloom bench rescore; 0 keeps none. Only the user config sets it.', d.bench.retainTrials),
     }, 'What a bench run takes.'),
     agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
     grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, agent === 'opencode'

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.55.0](https://github.com/CedarLoom/cedarloom/compare/v0.54.0...v0.55.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **plugin:** require cedarloom-skills ~0.7.0 ([#2333](https://github.com/CedarLoom/cedarloom/issues/2333))
+
+### Features
+
+* **watcher:** a ready issue left to builtin/default starts a flow run of the default template ([#2325](https://github.com/CedarLoom/cedarloom/issues/2325)) ([0d23e30](https://github.com/CedarLoom/cedarloom/commit/0d23e30886d8f884b59d52bf32eb701903796d1a))
+
+
+### Bug fixes
+
+* **plugin:** require cedarloom-skills ~0.7.0 ([#2333](https://github.com/CedarLoom/cedarloom/issues/2333)) ([9533b6e](https://github.com/CedarLoom/cedarloom/commit/9533b6e5833ba61473bbe691cb8add15fe703776))
+* **plugin:** require cedarloom-skills ~0.7.0, the latest skills release ([#2334](https://github.com/CedarLoom/cedarloom/issues/2334)) ([98cbe0f](https://github.com/CedarLoom/cedarloom/commit/98cbe0f4f956ef0138abfadf33cebf72c0d7b4c4))
+
 ## [0.54.0](https://github.com/CedarLoom/cedarloom/compare/v0.53.0...v0.54.0) (2026-12-19)
 
 
