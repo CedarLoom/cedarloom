@@ -159,6 +159,14 @@ test('trigger runner failed start: a start the flow refuses passes its event, an
   fail = false;
   fire(stalled, p, T(41), again.io);
   assert.deepEqual(again.starts.map((s) => s.issue), [17, 18]);
+  // An event whose start failed, then closed before the next poll, is given up and holds back no later event.
+  const closing = configure({ closing: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  fire(closing, p, T(0), io([]).io);
+  const failing = io([issueEvent(19, 12)], { start: () => { throw new Error('fetch failed'); } });
+  fire(closing, p, T(42), failing.io);
+  const after = io([issueEvent(19, 12), issueEvent(20, 13)], { issue: { state: 'CLOSED' } });
+  fire(closing, p, T(43), { ...after.io, issue: (repo, n) => (n === 19 ? after.io.issue(repo, n) : io([]).io.issue(repo, n)) });
+  assert.deepEqual(after.starts.map((s) => s.issue), [20]);
 });
 
 test('trigger runner skips: an issue with cl:session or cl:needs-human, or one an untrusted author wrote, starts nothing, and the cursor moves past it', () => {

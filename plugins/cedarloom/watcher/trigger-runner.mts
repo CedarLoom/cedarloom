@@ -7,14 +7,14 @@ import type { PullRequest } from '../providers/repository/contract.mts';
 import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type FlowStart } from './flow-runner.mts';
 import { listRuns } from '../core/journal.mts';
-import { type Config, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
+import { type Config, homeOf, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
 import { flowHooks } from './issues.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { issueRisk } from './ready.mts';
 import { readyHold } from './start-points.mts';
-import { advanceCursor, dropUnstarted, startTriggered, triggerCursor, triggerStarted } from './trigger-state.mts';
+import { advanceCursor, dropUnstarted, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './watch.mts';
 
 // The subject kind of each event category the poll fires on; the others have no issue or pull request.
@@ -77,13 +77,14 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   // time) is read again, and one that started finds its key started.
   const since = cursor === null || Number.isNaN(Date.parse(cursor)) ? cursor ?? new Date(0).toISOString() : new Date(Date.parse(cursor) - 1000).toISOString();
   const matches = io.events(capability, repo, spec.trigger as TriggerEvent, spec.filter ?? {}, since)
-    .filter((m) => m.subject.kind === subject && m.subject.number !== null).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    .filter((m) => m.subject.kind === subject && m.subject.number !== null).sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const started = startedKeys(repo, name);
   const recent = startsOf();
   let last = cursor;
   const later = (t: string) => { if (last === null || Date.parse(t) > Date.parse(last)) last = t; };
   for (const m of matches) {
     // An event that started its run already, read again from the cursor's second or replayed, passes before any hold or check.
-    if (triggerStarted(repo, name, m.key)) { later(m.at); continue; }
+    if (started.has(m.key)) { later(m.at); continue; }
     if (!withinRunWindow(spec, recent, now)) {
       note(poll, at, `held: ${spec.maxRunsPerWindow?.runs} runs in ${spec.maxRunsPerWindow?.minutes} minutes (maxRunsPerWindow)`);
       break;
@@ -91,7 +92,13 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     const n = m.subject.number!;
     const found = subject === 'issue' ? issueStart(io.issue(repo, n), repo, n, spec, cfg, writes, poll) : pullStart(io.pull(repo, n), repo, n, base, poll);
     if ('hold' in found) { note(poll, at, `held: ${found.hold}`); break; }
-    if ('skip' in found) { note(poll, `${repo}#${n} trigger ${name}`, `no run: ${found.skip}`); later(m.at); continue; }
+    if ('skip' in found) {
+      // A start of it that failed before is given up with it, so it holds back no other event.
+      dropUnstarted(repo, name, m.key);
+      note(poll, `${repo}#${n} trigger ${name}`, `no run: ${found.skip}`);
+      later(m.at);
+      continue;
+    }
     const branch = found.branch ?? triggerBranch(name, n);
     const hold = readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: found.title, labels: found.labels, risk: issueRisk(found.body), branch });
     if (hold !== null) { note(poll, at, `held: ${hold}`); break; }
@@ -165,5 +172,5 @@ function pullStart(pr: PullRequest, repo: string, n: number, base: string, poll:
 const same = (a: string | null | undefined, b: string) => (a ?? '').toLowerCase() === b.toLowerCase();
 const held = (repo: string, n: number, branch: string | null, poll: Pick<Poll, 'jobs'>) =>
   openFlowRuns().some((r) => (same(issueHome(r), repo) && r.issue === n) || (same(r.repo, repo) && (r.pr === n || (branch !== null && r.branch === branch))))
-  || poll.jobs.some((j) => !j.handled && same(j.repo, repo) && (j.issue === n || j.pr === n || (branch !== null && j.branch === branch)));
+  || poll.jobs.some((j) => !j.handled && ((same(homeOf(j), repo) && j.issue === n) || (same(j.repo, repo) && (j.pr === n || (branch !== null && j.branch === branch)))));
 

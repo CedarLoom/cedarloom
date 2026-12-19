@@ -136,12 +136,12 @@ export function advanceCursor(repo: string, trigger: string, cursor: string, opt
   });
 }
 
-// Whether key of a repository's trigger started its run: marked started, or left starting with its run's run.started written.
-export function triggerStarted(repo: string, trigger: string, key: string, opts: Options = {}): boolean {
+// The keys of a repository's trigger whose run started: marked started, or left starting with their run's run.started written.
+export function startedKeys(repo: string, trigger: string, opts: Options = {}): Set<string> {
   check(repo, trigger);
   const env = opts.env ?? process.env;
-  const seen = read(triggerStateFile(env)).repos[repoKey(repo)]?.[trigger]?.seen[key];
-  return seen !== undefined && (seen.state === 'started' || startedFor(seen.runId, repo, trigger, key, env));
+  const seen = read(triggerStateFile(env)).repos[repoKey(repo)]?.[trigger]?.seen ?? {};
+  return new Set(Object.entries(seen).filter(([key, s]) => s.state === 'started' || startedFor(s.runId, repo, trigger, key, env)).map(([key]) => key));
 }
 
 // Drops key of a repository's trigger where its start left it starting without its run's run.started, as a start that threw does, so
