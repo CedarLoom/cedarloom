@@ -154,7 +154,6 @@ export {
   ModelChoices,
   ModelChoicesQuery,
   ModelOverrides,
-  RunModels,
   RepoName,
   GitHubRepo,
   Report,

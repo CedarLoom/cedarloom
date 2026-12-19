@@ -138,7 +138,7 @@ const storedOf = (override: Override | undefined | null, kind: 'model' | 'effort
  * A grade and an effort for issue, each of the task or one step, from the choices its risk class allows (`cedarloom model
  * choices`, read when a list first opens), set as the app's override, which replaces the stored one, or cleared.
  */
-export const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: OverridesRead }): ReactNode => {
+const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: OverridesRead }): ReactNode => {
   const override = overrideOf(read, issue);
   const [wanted, setWanted] = useState(false);
   const [model, setModel] = useState<string | null>(storedOf(override, 'model'));

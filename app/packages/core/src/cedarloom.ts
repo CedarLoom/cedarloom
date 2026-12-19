@@ -1314,13 +1314,12 @@ const StepModels = z.object({
   asked: z.array(z.string()),
 });
 /** A run's model override per step role, and each override text it ignored with why; null where it ran on its class's models. */
-export const RunModels = z.object({
+const RunModels = z.object({
   build: StepModels.optional(),
   review: StepModels.optional(),
   verify: StepModels.optional(),
   ignored: z.array(z.object({ what: z.string(), why: z.string() })).optional(),
 });
-export type RunModels = z.infer<typeof RunModels>;
 
 export const RunShow = z.object({
   state: z.object({
