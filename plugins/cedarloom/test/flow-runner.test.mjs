@@ -1140,16 +1140,16 @@ test('flow runner review standing: a review step ends by the standing of the run
   assert.equal(state.outcome, 'stopped');
 });
 
-test('flow runner forged blob: a review step whose worktree gives a blob of the build other content than its ID fails, naming the blob, though its verdict passes', async () => {
+test('flow runner forged blob: a review step whose worktree gives a blob of the build other content than its ID fails, naming the blob, though its verdict passes, also where the base holds that blob', async () => {
   const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
-  // A run of reviewed whose build commits b.js and whose review's worker records a passing verdict on the head; forged: the worktree's
-  // loose object of b.js then holds other content under its ID, which the reviewer reads. Gives the run's state.
-  const reviewed = async (forged) => {
+  // A run of reviewed whose build commits b.js with text and whose review's worker records a passing verdict on the head; forged: the
+  // worktree's loose object of b.js then holds as much other text under its ID, which the reviewer reads. Gives the run's state and the blob.
+  const reviewed = async (text, forged) => {
     const runId = startFlowRun(start('reviewed'));
     await advanceFlowRun(runId);
     poll();
     const tree = flowWorktree(runId);
-    writeFileSync(join(tree, 'b.js'), 'built by the run\n');
+    writeFileSync(join(tree, 'b.js'), text);
     git(tree, 'add', 'b.js');
     git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
     status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
@@ -1159,8 +1159,9 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
     const blob = git(tree, 'rev-parse', 'HEAD:b.js');
     if (forged) {
       const file = join(git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'objects', blob.slice(0, 2), blob.slice(2));
-      unlinkSync(file);
-      writeFileSync(file, deflateSync(Buffer.from('blob 17\0forged by worker\n')));
+      rmSync(file, { force: true });
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(file, deflateSync(Buffer.from(`blob ${text.length}\0${'z'.repeat(text.length - 1)}\n`)));
     }
     const config = resolveConfig({ project: tree, repo: 'o/r' });
     const at = { headSha: git(tree, 'rev-parse', 'HEAD'), treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', config.flow.gates.routine) };
@@ -1173,10 +1174,13 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
     poll();
     return { state: await advanceFlowRun(runId), blob };
   };
-  assert.equal((await reviewed(false)).state.outcome, 'escalated');
-  const { state, blob } = await reviewed(true);
-  assert.equal(state.outcome, 'failed');
-  assert.match(state.steps.at(-1).reason, new RegExp(`blob ${blob} of b\\.js`));
+  assert.equal((await reviewed('built by the run\n', false)).state.outcome, 'escalated');
+  // A new blob, and one the base holds already as src/a.js, which origin would keep whatever the worktree shows.
+  for (const text of ['built by the run\n', 'x\n']) {
+    const { state, blob } = await reviewed(text, true);
+    assert.equal(state.outcome, 'failed', text);
+    assert.match(state.steps.at(-1).reason, new RegExp(`blob ${blob} of b\\.js reads otherwise than its ID`), text);
+  }
 });
 
 test('flow runner template pick: a project rule is held to the owner\'s pick by the user template of its id, which the run follows, never by the repository\'s own', () => {

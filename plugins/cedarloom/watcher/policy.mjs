@@ -52,8 +52,8 @@ export const keep = (map, key, value) => {
   return value;
 };
 // 64 MB: a thousand pull requests with their bodies do not fit Node's default of 1 MB. Two minutes by default: a stalled transfer or a prompt ssh waits at ends; SIGKILL, since a child that ignores SIGTERM would outlive the timeout. env adds to the child's environment.
-// encoding 'buffer' gives the output as bytes.
-export const sh = (cwd, cmd, args, timeout = 120_000, env = {}, encoding = 'utf8') => execFileSync(cmd, args, { cwd, env: { ...childEnv(), ...env }, encoding, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout, killSignal: 'SIGKILL' });
+// encoding 'buffer' gives the output as bytes, up to 128 MiB, past the 100 MiB GitHub takes in a file; input: the program's stdin.
+export const sh = (cwd, cmd, args, timeout = 120_000, env = {}, encoding = 'utf8', input = undefined) => execFileSync(cmd, args, { cwd, env: { ...childEnv(), ...env }, encoding, ...(input === undefined ? { stdio: ['ignore', 'pipe', 'pipe'] } : { input: Buffer.from(input), stdio: ['pipe', 'pipe', 'pipe'] }), maxBuffer: encoding === 'buffer' ? 128 << 20 : 64 << 20, timeout, killSignal: 'SIGKILL' });
 
 // -z prints the scope, then the key, a line break and the value of each setting: [scope, key, value] each.
 export const settings = (output) => output.split('\0').flatMap((entry, i, all) => (i % 2 ? [[all[i - 1], ...entry.split(/\n(.*)/s)]] : []));

@@ -11,9 +11,9 @@ export const PROVIDER_ENV: Record<string, import('../core/registry.mts').Provide
 export function childEnv(): NodeJS.ProcessEnv;
 export function watcherEnv(): NodeJS.ProcessEnv;
 export function keep<K, V>(map: Map<K, V>, key: K, value: V): V;
-export function sh(cwd: string, cmd: string, args: string[], timeout?: number, env?: Record<string, string>, encoding?: 'utf8'): string;
-export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'buffer'): Buffer;
-export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'utf8' | 'buffer'): string | Buffer;
+export function sh(cwd: string, cmd: string, args: string[], timeout?: number, env?: Record<string, string>, encoding?: 'utf8', input?: string): string;
+export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'buffer', input?: string): Buffer;
+export function sh(cwd: string, cmd: string, args: string[], timeout: number | undefined, env: Record<string, string> | undefined, encoding: 'utf8' | 'buffer', input?: string): string | Buffer;
 export function settings(output: string): [scope: string, key: string, value?: string][];
 export const OWN: string[];
 export function redacted(key: string): string;
