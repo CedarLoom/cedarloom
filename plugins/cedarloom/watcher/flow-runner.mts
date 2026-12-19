@@ -61,6 +61,8 @@ const ISSUE_BODY = 'issue-body';
 const PR_TEXT = 'pull-request';
 // The kind of the record that the run's pull request carries a PR_TEXT: it holds that artifact's ID.
 const PR_POSTED = 'pull-request-posted';
+// The kind of the record of a head the run's gates judged to stand by its verdicts (restand), named after that head.
+const HEAD_JUDGED = 'head-judged';
 // The most bytes of the fields file text.mts fills a template from, whose check takes time by the square of its sentences, and the most
 // characters of the body it fills, below the 65536 GitHub takes, as the closing line and the agent marker come on top.
 const FIELDS_MAX = 64 * 1024;
@@ -712,7 +714,7 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
     return pr.labels.some((l) => sameLabel(l.name, labelsOf(repo).needsHuman)) ? { outcome: 'rejected' } : STEP_PENDING;
   }
   // A head the checks gate judged keeps its standing until a follow-up moves it, which no verdict of the run names yet.
-  if (step.gateKind === 'merged') return (state.verdicts.some((v) => v.headSha === push.headSha) ? null : restand(state, step, push.headSha)) ?? STEP_PENDING;
+  if (step.gateKind === 'merged') return restand(state, step, push.headSha) ?? STEP_PENDING;
   const decided = read(`the reviews of #${push.pr}`, () => {
     const on = new Set(provider.reviewersAt(repo, push.pr, push.headSha));
     return provider.reviews(repo, push.pr, true).filter((r) => r.author !== null && on.has(r.author) && Date.parse(r.at) > Date.parse(push.at) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
@@ -721,17 +723,33 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   return decided ? { outcome: decided.state === 'APPROVED' ? 'approved' : 'rejected' } : STEP_PENDING;
 }
 
-// Whether the run's pull request at head stands by the run's verdicts (reviewStanding), in a run that reviewed: one that took no review
-// (the behavior-free pass, review 0) records none, and the poll's merge gates hold its pull request as before. A head that does not stand
-// goes back to the run's recheck by the step's findings transition where no verdict of the run names it yet, as after a follow-up moved
-// it; any other fails the step, as the poll starts no review of a pull request an open run holds (poll.mts), and the poll's review
-// follow-ups take the pull request once the run ended.
-function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' } | null {
-  if (!state.verdicts.length || reviewStanding(state, flowWorktree(state.runId), head, []).found.valid) return null;
-  const to = runPlan(state).steps.find((s) => s.id === step.transitions.findings);
-  if (to?.role === 'recheck' && !state.verdicts.some((v) => v.headSha === head)) return { outcome: 'findings' };
-  throw new Error(`its head ${head} does not stand by the run's verdicts, and ${to?.role === 'recheck' ? 'the run judged it already' : 'the run has no recheck to judge it'}`);
+// Where the run's pull request at head no longer stands by the run's verdicts (reviewStanding), as after a follow-up changed what they read,
+// the run's own review judges it again: by the step's findings transition to a recheck where a recheck of its changed files suffices
+// (freshness), else by its retry transition to a review, each a step of the run's plan, once per head. A run that recorded no verdicts or
+// no review config (one that took no review, as by the behavior-free pass) or whose plan has no such step goes on, and so does one at a
+// head that merged base branch commits past the run's base, which no verdict of the run can name (reviewStanding onBase): the poll's
+// review gate judges the head, on its newer base, at the run's merged gate (poll.mts). A head whose read fails is judged on the next poll.
+// A head judged so is recorded (HEAD_JUDGED), once: the poll merges the run's pull request at that head alone (mergeHead).
+function restand(state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>, head: string): { outcome: 'findings' | 'retry' } | null {
+  if (mergeHead(state) === head) return null;
+  const { base, baseBranch, review } = runStart(state);
+  const onRunBase = () => baseBranch !== null && read(`the merge base of ${head}`, () => hookFreeGit(flowWorktree(state.runId))('merge-base', `refs/remotes/origin/${baseBranch}`, head).trim()) === base;
+  if (state.verdicts.length && review !== null && !state.verdicts.some((v) => v.headSha === head) && onRunBase()) {
+    const { found } = read(`the standing of ${head}`, () => reviewStanding(state, flowWorktree(state.runId), head, []));
+    const plan = runPlan(state), to = (outcome: 'findings' | 'retry') => plan.steps.find((s) => s.id === step.transitions[outcome])?.role;
+    if (!found.valid && found.recheck !== null && to('findings') === 'recheck') return { outcome: 'findings' };
+    if (!found.valid && to('retry') === 'review') return { outcome: 'retry' };
+  }
+  const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-judged-'));
+  try {
+    writeFileSync(join(tmp, 'head'), head);
+    recordArtifact(state.runId, { sourcePath: join(tmp, 'head'), name: `${HEAD_JUDGED}-${head}`, kind: HEAD_JUDGED });
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+  return null;
 }
+// The head the run's gates last judged to stand (restand), which the poll merges the run's pull request at; null before one did. A head
+// the run's pull request holds in its place, as a follow-up left it, the poll leaves to the run, which judges it or reviews it again.
+export const mergeHead = (state: Pick<RunState, 'artifacts'>): string | null => state.artifacts.findLast((a) => a.kind === HEAD_JUDGED)?.name.slice(HEAD_JUDGED.length + 1) ?? null;
 
 // The follow-up jobs of the watcher (cedarloom.mts, the pull request follow-ups) on the run's pull request at the head the run last
 // pushed: running while one has not ended, else the heads those that ended clean left in their worktrees (Job left), which their

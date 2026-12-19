@@ -23,7 +23,7 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, gateRun, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
-import { isFlowRun, issueHome, openFlowRuns } from './flow-runner.mts';
+import { isFlowRun, issueHome, mergeHead, openFlowRuns } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -828,6 +828,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
       const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
+      // A skip for the run that holds the pull request, which lasts only as long as the run: never kept for a later poll.
+      let runHeld = false;
       let all: Text[] = [];
       if (skipped) {
         d = { action: 'skip', reason: skipped };
@@ -868,10 +870,12 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
           d = { action: 'needs-human', reason: why, comment: `CedarLoom leaves this pull request to you: it was ${why}, and \`--stage merge\` starts none. Push a fix or remove \`${names.needsHuman}\`, and its follow-ups go on by the usual rules.` };
         }
-        // A pull request an open flow run holds takes its reviews and their fixes from the run (flow-runner.mts restand), never from a
-        // follow-up of the poll; its review gate still holds the merge.
+        // A pull request an open flow run holds merges, and takes a review or review fix follow-up, only at the head the run's gates judged
+        // to stand by its verdicts (flow-runner.mts mergeHead): another head is the run's to judge or review again. Its review gate holds
+        // the merge as for any pull request, and a head it still fails gets the poll's review follow-ups, which end with you.
         const holder = flowRuns.find((r) => r.status === 'open');
-        if (holder && (d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review))) d = { action: 'skip', reason: `its flow run ${holder.runId} reviews ${pr.headRefOid}` };
+        runHeld = holder !== undefined && mergeHead(holder) !== pr.headRefOid && (d.action === 'merge' || d.action === 'review' || (d.action === 'follow-up' && 'review' in d && d.review));
+        if (runHeld) d = { action: 'skip', reason: `its flow run ${holder!.runId} judges ${pr.headRefOid}` };
         // A take that landed while decide read GitHub holds the pull request from here: no push, comment, label or start.
         if (d.action !== 'skip' && takeMoved(poll.takes, prKeys(poll, repo, pr.number, pr.headRefName))) d = { action: 'skip', reason: 'taken' };
       }
@@ -1116,7 +1120,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       keep(poll.green, at, wait.green);
       if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push({ repo, number: pr.number });
       // A fenced take's skip is no answer to wait for: the next poll reads the take itself.
-      if (d.action === 'skip' && d.reason !== 'taken' && hasLabel(pr, names.needsHuman)) poll.unanswered.set(at, { state, reason: d.reason });
+      if (d.action === 'skip' && d.reason !== 'taken' && !runHeld && hasLabel(pr, names.needsHuman)) poll.unanswered.set(at, { state, reason: d.reason });
       else poll.unanswered.delete(at);
       if (line !== null) note(poll, at, line);
     } catch (e) {

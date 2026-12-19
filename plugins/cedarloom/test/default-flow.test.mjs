@@ -30,14 +30,15 @@ const SPINE = {
   fix: { ok: 'recheck', approved: 'stale-again', fail: 'failed' },
   recheck: { approved: 'stale-again', findings: 'fix', escalated: 'stale-again', fail: 'escalated' },
   'stale-again': { ok: 'gate', ...STALE },
-  gate: { approved: 'merge', rejected: 'failed' },
-  merge: { approved: 'merged', rejected: 'stopped' },
+  gate: { approved: 'merge', findings: 'recheck', retry: 'review', rejected: 'failed' },
+  merge: { approved: 'merged', findings: 'recheck', retry: 'review', rejected: 'stopped' },
   ...ends,
 };
 // A routine change the behavior-free script passes (approved) goes from the stale check to the gate without its review.
 const ROUTINE = { ...SPINE, stale: { ok: 'behavior', ...STALE }, behavior: { approved: 'gate', ok: 'review', fail: 'review' } };
 // Review 0 runs no review, security review, fix or recheck, so nothing escalates.
-const { review: _r, fix: _f, recheck: _c, escalated: _e, ...NO_REVIEW } = { ...SPINE, stale: { ok: 'stale-again', ...STALE } };
+// The gates' re-review edges land on the stale check, as the review and recheck they lead to drop.
+const { review: _r, fix: _f, recheck: _c, escalated: _e, ...NO_REVIEW } = { ...SPINE, stale: { ok: 'stale-again', ...STALE }, gate: { ...SPINE.gate, findings: 'stale-again', retry: 'stale-again' }, merge: { ...SPINE.merge, findings: 'stale-again', retry: 'stale-again' } };
 
 test('default flow: builtin/default compiles under the default gates into the spine of each risk class', () => {
   for (const [risk, spine] of [['routine', ROUTINE], ['elevated', SPINE]]) {
@@ -68,10 +69,10 @@ test('default flow: flow.gates, flow.followUps and flow.points shape the plan', 
   assert.deepEqual([bare.gate.securityReview, bare.gate.fixRounds, bare.gate.recheck], [false, 0, 'never']);
   // No recheck: a fix round goes on to the gate.
   const { recheck: _n, ...noRecheck } = SPINE;
-  assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ elevated: { recheck: 'never' } }), 'elevated')), { ...noRecheck, fix: { ok: 'stale-again', approved: 'stale-again', fail: 'failed' } });
+  assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ elevated: { recheck: 'never' } }), 'elevated')), { ...noRecheck, fix: { ok: 'stale-again', approved: 'stale-again', fail: 'failed' }, gate: { ...SPINE.gate, findings: 'stale-again' }, merge: { ...SPINE.merge, findings: 'stale-again' } });
   // No fix rounds: findings go on to the gate, for the owner.
   const { fix: _x, recheck: _y, ...noFix } = ROUTINE;
-  assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ routine: { fixRounds: 0 } }), 'routine')), { ...noFix, review: { approved: 'stale-again', findings: 'stale-again', fail: 'escalated' } });
+  assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ routine: { fixRounds: 0 } }), 'routine')), { ...noFix, review: { approved: 'stale-again', findings: 'stale-again', fail: 'escalated' }, gate: { ...ROUTINE.gate, findings: 'stale-again' }, merge: { ...ROUTINE.merge, findings: 'stale-again' } });
   // Critical without spec and security review, as a user config may set it.
   assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ critical: { spec: false, securityReview: false } }), 'critical')), { ...SPINE, fix: { ok: 'recheck', approved: 'recheck', fail: 'failed' } });
   // A spec and a security review at routine, as a project config may tighten it: no review skip then.
