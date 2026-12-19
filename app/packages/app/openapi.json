@@ -5388,8 +5388,13 @@
         "type": "object",
         "properties": {
           "issue": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+              },
+              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+            ]
           },
           "to": { "type": "string", "enum": ["top", "bottom"] }
         },
@@ -7958,6 +7963,7 @@
                 "propertyNames": { "type": "string" },
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema0" }
               },
+              "required": { "type": "array", "items": { "type": "string" } },
               "items": { "$ref": "#/components/schemas/__shared/$defs/schema0" },
               "default": { "allOf": [{}, { "$ref": "#/components/schemas/JsonValue" }] },
               "description": { "type": "string" },
@@ -13496,8 +13502,13 @@
         "type": "object",
         "properties": {
           "issue": {
-            "type": "string",
-            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+              },
+              { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+            ]
           },
           "to": { "type": "string", "enum": ["top", "bottom"] }
         },

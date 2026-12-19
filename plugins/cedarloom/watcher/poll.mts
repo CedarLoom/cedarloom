@@ -235,12 +235,14 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof f
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }
-// The risk class of pr, a pull request of the watcher: critical where a critical build worker opened it, else its build job's level,
-// else the Risk line of that job's issue, else critical. Never the pull request's body, which its worker writes.
-function prRisk(repo: string, pr: Pr, jobs: Job[]): Risk {
+// The risk class of pr, a pull request of the watcher: critical where a critical build worker opened it, else the highest of its build
+// job's level and the classes of its flow runs (flowRunsOf), a run escalated after its last step job included, else the Risk line of its
+// build job's issue, else critical. Never the pull request's body, which its worker writes.
+function prRisk(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>): Risk {
   if (builtCritical(jobs, repo, pr)) return 'critical';
   const built = jobs.findLast(buildOf(repo, pr));
-  if (built?.role?.risk) return built.role.risk;
+  const known = [built?.role?.risk, ...runs.map((r) => r.risk)].flatMap((r) => (r ? [RISKS.indexOf(r)] : []));
+  if (known.length) return RISKS[Math.max(...known)]!;
   const named = built?.issue === undefined ? undefined : riskClass(trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null);
   return (named?.toLowerCase() ?? 'critical') as Risk;
 }
@@ -642,6 +644,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     return;
   }
   const { base, defaultHead, pushOnly, history, codeowners, cfg } = read;
+  if (configRead) poll.configs.set(repo.toLowerCase(), cfg);
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   // Only a config this poll read names the local layer's providers; without one, continueLimited reads them itself.
   if (configRead) poll.unguarded.set(repo.toLowerCase(), unguarded(cfg.providers));
@@ -764,7 +767,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const flowRuns = flowRunsOf(poll, repo, pr), flowIssue = flowRuns.findLast((r) => r.issue !== null);
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
-      const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs));
+      const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs, flowRuns));
       // The run that holds the pull request's owner gate (GateHolder): its open flow run as this poll read it, else the gate run of its
       // build job. waits: the run waits at a gate of its own step, the owner's decision there.
       const holder = (): (GateHolder & { waits?: boolean }) | null => {

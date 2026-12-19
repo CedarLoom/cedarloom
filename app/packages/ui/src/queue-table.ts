@@ -44,6 +44,7 @@ export interface QueueRow {
   position: number;
   repo: string;
   number: number | null;
+  issue: string | null;
   title: string;
   source: string;
   priority: string;
@@ -135,6 +136,7 @@ export const queueRows = (starts: readonly QueueStart[], context: QueueContext, 
       position,
       repo: start.repo,
       number: start.number,
+      issue: start.issue,
       title: start.title,
       source: start.source,
       priority: start.priority,

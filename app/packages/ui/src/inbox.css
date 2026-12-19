@@ -1,7 +1,7 @@
 /* The Inbox: the groups as filters on the left, the rows on the right; one column on a phone. */
 .inbox {
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-columns: 10rem minmax(0, 1fr);
   align-items: start;
   gap: var(--cl-space-lg);
 }
@@ -62,11 +62,11 @@
 }
 
 .inbox-table thead th:nth-child(3) {
-  width: 10rem;
+  width: 7rem;
 }
 
 .inbox-table thead th:nth-child(4) {
-  width: 7.5rem;
+  width: 6rem;
 }
 
 .inbox-table thead th:nth-child(5) {
@@ -74,7 +74,7 @@
 }
 
 .inbox-table thead th:nth-child(6) {
-  width: 14rem;
+  width: 14.5rem;
 }
 
 .inbox-owner th,
@@ -92,9 +92,8 @@
   gap: var(--cl-space-sm);
 }
 
-/* Only the item and action output wrap; the reference, age and state keep one line. */
+/* The age wraps in its column; the reference and state keep one line. */
 .inbox-table td:nth-child(3),
-.inbox-table td:nth-child(4),
 .inbox-table td:nth-child(5) {
   overflow: hidden;
   text-overflow: ellipsis;

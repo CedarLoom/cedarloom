@@ -19,6 +19,10 @@ export const jobStatusText = (status: string): string =>
 export const itemOf = ({ repo, number }: { repo: string; number: number | null }): string =>
   number === null ? repo : `${repo}#${String(number)}`;
 
+/** Whether a start is an outside tracker's: its issue reference is not the repository and number it works in. */
+export const isOutside = (start: { repo: string; number: number | null; issue: string | null }): boolean =>
+  start.issue !== null && start.issue.toLowerCase() !== itemOf(start).toLowerCase();
+
 /** A reference `owner/repo#12` or a repository as a link to its page on GitHub, its text `children` or itself; other text as itself. */
 export const ItemLink = ({ item, children = item }: { item: string; children?: ReactNode }): ReactNode => {
   const page = referencePage(item);

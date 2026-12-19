@@ -75,16 +75,21 @@ const compiled = (pattern: string): RegExp | null => {
 const mapEntryKind = (entry: SchemaNode): MapSchema['value'] | undefined =>
   entry.enum === undefined ? MAP_VALUES.find((kind) => kind === entry.type) : undefined;
 
+// A map of one key pattern to `entry` values; null where the pattern is invalid, or a required key it refuses cannot be added
+// as a row, so the JSON editor takes such a schema.
+const patternMap = (node: SchemaNode, pattern: string, entry: SchemaNode): MapSchema | null => {
+  const value = mapEntryKind(entry);
+  const regex = value === undefined ? null : compiled(pattern);
+  if (value === undefined || regex === null || !(node.required ?? []).every((key) => regex.test(key))) return null;
+  return { pattern: regex, value, valueNode: entry };
+};
+
 /** The map a setting's schema node describes: an object of one key pattern to numbers, integers or strings; else null. */
 export const mapOf = (node: SchemaNode): MapSchema | null => {
   if (node.type !== 'object' || node.enum !== undefined || node.properties !== undefined) return null;
   const patterns = Object.entries(node.patternProperties ?? {});
   const [only] = patterns;
-  if (patterns.length !== 1 || only === undefined) return null;
-  const [pattern, entry] = only;
-  const value = mapEntryKind(entry);
-  const regex = value === undefined ? null : compiled(pattern);
-  return value === undefined || regex === null ? null : { pattern: regex, value, valueNode: entry };
+  return patterns.length !== 1 || only === undefined ? null : patternMap(node, ...only);
 };
 
 /** The control a setting's schema node and optional path take. */
