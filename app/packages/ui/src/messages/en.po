@@ -457,7 +457,7 @@ msgstr "{key, select, red {Red branch fix} alert {Alert fix} follow_up {Follow-u
 
 #. js-lingui-explicit-id
 msgid "ui.job.status"
-msgstr "{key, select, running {Running} needs_you {Waits for you} capped {Stopped at its cap} waited_out {Set aside} other {{status}}}"
+msgstr "{key, select, queued {Queued} running {Running} needs_you {Waits for you} capped {Stopped at its cap} waited_out {Set aside} other {{status}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks"
@@ -3055,3 +3055,39 @@ msgstr "Pick a flow."
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.duplicate"
 msgstr "A trigger named {name} already exists. Edit it instead of creating a duplicate."
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.position"
+msgstr "Place {position} in the start order"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.priority"
+msgstr "Priority {priority}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.size"
+msgstr "Size {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.hold"
+msgstr "Not started: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.worker"
+msgstr "{agent} for {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.flow"
+msgstr "{step, select, null {Flow {flow}, between steps} other {Flow {flow}, step {step}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blockers"
+msgstr "Blocked by"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.state"
+msgstr "{state, select, queued {Ready} blocked {Blocked} working {Running} review {In review} needs {Waiting for you} shipped {Merged} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.timeline.empty"
+msgstr "{why, select, blocked {No run yet: blocked by {blockers}.} held {No run yet: {reason}} queued {No run yet: the task waits in the start order.} other {No phase recorded yet.}}"

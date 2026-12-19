@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { expect, it } from 'vitest';
 import { api } from './api.ts';
 import { Board } from './board.tsx';
-import { boardMatrix, boardRefs, defaultMatrixSelection, matchesMatrixFilter } from './board-matrix.ts';
+import { boardMatrix, boardRefs, defaultMatrixSelection, matchesMatrixFilter, matrixTaskOf } from './board-matrix.ts';
 import { BoardMatrix } from './board-matrix.tsx';
 import { TASK_STATES } from './factory-map.ts';
 import type { components } from './openapi.d.ts';
@@ -169,6 +169,40 @@ it('board matrix: the next start of an outside tracker names its own reference a
   expect([next?.issue, next?.url]).toEqual(['PROJ-5', null]);
   const tracked = { ...queue, starts: queue.starts.map((start) => ({ ...start, issue: 'grp/proj#5' })) };
   expect(boardMatrix(overview, { queue: tracked, tasks: taskRecords, now: NOW }).next?.url).toBeNull();
+});
+
+it("board matrix task: a ready task carries its rank, size and place among the held starts, a pull request its checks and an open run's flow", () => {
+  const journal: Schemas['RunList'] = {
+    runs: [
+      {
+        runId: 'r1',
+        repo: 'acme/app',
+        tracker: null,
+        issue: null,
+        pr: 20,
+        template: 'review',
+        risk: 'elevated',
+        step: 'review',
+        gates: {},
+      },
+    ],
+    findings: [],
+  };
+  const data = boardMatrix(overview, { queue, tasks: taskRecords, journal, now: NOW });
+  const ready = matrixTaskOf(data, 'ACME/cedarloom', 30);
+  expect([ready?.priority, ready?.size, ready?.position, ready?.blockers.map(({ ref }) => ref)]).toEqual([
+    'cl:p1',
+    'S',
+    2,
+    ['#10'],
+  ]);
+  const pull = matrixTaskOf(data, 'acme/app', 20);
+  expect([pull?.pull, pull?.run, pull?.position]).toEqual([
+    { checks: 'pending', mergeState: 'blocked' },
+    { template: 'review', step: 'review', risk: 'elevated' },
+    null,
+  ]);
+  expect(matrixTaskOf(data, 'acme/app', 99)).toBeUndefined();
 });
 
 it('board matrix: renders a row per repository, all five state columns, legend totals, filters and a totals row', async () => {

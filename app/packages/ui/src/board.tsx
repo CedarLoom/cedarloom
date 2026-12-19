@@ -78,14 +78,32 @@ const stepsSlot = (
   return failure === null ? null : <Failed message={failure} focus={false} again={again} />;
 };
 
+// The reads the board's tasks are built from. Home and Health read the overview, Queue the start order, Tasks the local
+// task records: the board and a task's page share their answers.
+const useBoardReads = (client: Api) => ({
+  overviewRead: useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS),
+  queueRead: useAnswer(['queue'], () => client.GET('/api/queue'), REFRESH_MS),
+  tasksRead: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
+  journal: dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered),
+});
+
+/**
+ * The board's data across every watched repository, refreshed with the watcher's poll; null until the overview and the
+ * start order are read.
+ */
+export const useBoardMatrix = (client: Api): BoardMatrixData | null => {
+  const { overviewRead, queueRead, tasksRead, journal } = useBoardReads(client);
+  const now = useNow();
+  const overview = dataOf(overviewRead.answered);
+  const queue = dataOf(queueRead.answered);
+  if (overview === null || queue === null) return null;
+  return boardMatrix(overview, { queue, tasks: dataOf(tasksRead.answered)?.tasks ?? null, journal, now });
+};
+
 /** Repository-by-state task matrix across the watched repositories, with worker slots and a task detail side panel. */
 export const Board = ({ client }: { client: Api }): ReactNode => {
-  // Home and Health read the overview, Queue the start order, Tasks the local task records: the board shares their answers.
-  const overviewRead = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
-  const queueRead = useAnswer(['queue'], () => client.GET('/api/queue'), REFRESH_MS);
+  const { overviewRead, queueRead, tasksRead, journal } = useBoardReads(client);
   const todoRead = useAnswer(['todo'], () => client.GET('/api/todo'), REFRESH_MS);
-  const tasksRead = useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS);
-  const journal = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), REFRESH_MS).answered);
   const now = useNow();
   const again = (): void => {
     overviewRead.again();

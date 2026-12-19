@@ -1501,6 +1501,7 @@
         "key",
         "select",
         {
+          "queued": ["Wartet"],
           "running": ["Läuft"],
           "needs_you": ["Wartet auf Sie"],
           "capped": ["Am Limit gestoppt"],
@@ -2469,6 +2470,46 @@
     "ui.steps.options": ["Antwortoptionen für ", ["target"]],
     "ui.steps.script": [
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
+    ],
+    "ui.task.live.blockers": ["Blockiert durch"],
+    "ui.task.live.flow": [
+      [
+        "step",
+        "select",
+        { "null": ["Flow ", ["flow"], ", zwischen Schritten"], "other": ["Flow ", ["flow"], ", Schritt ", ["step"]] }
+      ]
+    ],
+    "ui.task.live.hold": ["Nicht gestartet: ", ["reason"]],
+    "ui.task.live.position": ["Platz ", ["position"], " der Startreihenfolge"],
+    "ui.task.live.priority": ["Priorität ", ["priority"]],
+    "ui.task.live.size": ["Größe ", ["size"]],
+    "ui.task.live.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Bereit"],
+          "blocked": ["Blockiert"],
+          "working": ["Läuft"],
+          "review": ["Im Review"],
+          "needs": ["Wartet auf Sie"],
+          "shipped": ["Gemergt"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.task.live.worker": [["agent"], " seit ", ["age"]],
+    "ui.task.timeline.empty": [
+      [
+        "why",
+        "select",
+        {
+          "blocked": ["Noch kein Lauf: blockiert durch ", ["blockers"], "."],
+          "held": ["Noch kein Lauf: ", ["reason"]],
+          "queued": ["Noch kein Lauf: die Aufgabe wartet in der Startreihenfolge."],
+          "other": ["Noch keine Phase erfasst."]
+        }
+      ]
     ],
     "ui.tasks.all": [["filter", "select", { "model": ["Alle Modelle"], "status": ["Alle Status"], "other": ["Alle"] }]],
     "ui.tasks.back": ["Alle Aufgaben"],

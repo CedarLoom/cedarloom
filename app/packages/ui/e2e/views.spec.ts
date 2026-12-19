@@ -2027,6 +2027,53 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
   await expect(listed.getByRole('button')).toHaveText(['acme/site#7']);
 });
 
+// A ready issue the start order holds behind an open blocker: its record holds only its queued time.
+const queuedTask = {
+  ...TaskRecords.parse(tasks)[0],
+  issue: 15,
+  pr: null,
+  outcome: null,
+  start: '2026-11-19T05:00:00.000Z',
+  end: null,
+  phases: {
+    queued: { start: '2026-11-19T05:00:00.000Z', end: null },
+    claimed: null,
+    build: null,
+    push: null,
+    ci: [],
+    review: [],
+    fix: [],
+    owner: [],
+    merge: null,
+  },
+  jobs: [],
+  score: null,
+};
+
+test('a queued task shows its board card: title, state, blockers, place in the start order and why it has no timeline', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
+  await changesWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [queuedTask] }] },
+    `/tasks/${encodeURIComponent('acme/app 15 null 2026-11-19T05:00:00.000Z')}`,
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('heading', { name: 'Name the files' })).toBeVisible();
+  await expect(panel).toContainText('acme/app#15');
+  await expect(panel).toContainText('Blocked');
+  await expect(panel).toContainText('Size M');
+  await expect(panel).toContainText('Place 1 in the start order');
+  await expect(panel.getByRole('link', { name: '#12', exact: true })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/12',
+  );
+  await expect(panel.getByRole('link', { name: 'Start now' })).toBeVisible();
+  await expect(panel.getByRole('tabpanel')).toHaveText('No run yet: blocked by #12.');
+  await accessibleInBoth(page);
+});
+
 test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {
   const panel = await tasksView(page);
   await panel.getByLabel('Model').selectOption('gpt-6');

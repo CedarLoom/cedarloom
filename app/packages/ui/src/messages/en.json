@@ -1436,6 +1436,7 @@
         "key",
         "select",
         {
+          "queued": ["Queued"],
           "running": ["Running"],
           "needs_you": ["Waits for you"],
           "capped": ["Stopped at its cap"],
@@ -2314,6 +2315,46 @@
     "ui.steps.options": ["Answer options for ", ["target"]],
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
+    ],
+    "ui.task.live.blockers": ["Blocked by"],
+    "ui.task.live.flow": [
+      [
+        "step",
+        "select",
+        { "null": ["Flow ", ["flow"], ", between steps"], "other": ["Flow ", ["flow"], ", step ", ["step"]] }
+      ]
+    ],
+    "ui.task.live.hold": ["Not started: ", ["reason"]],
+    "ui.task.live.position": ["Place ", ["position"], " in the start order"],
+    "ui.task.live.priority": ["Priority ", ["priority"]],
+    "ui.task.live.size": ["Size ", ["size"]],
+    "ui.task.live.state": [
+      [
+        "state",
+        "select",
+        {
+          "queued": ["Ready"],
+          "blocked": ["Blocked"],
+          "working": ["Running"],
+          "review": ["In review"],
+          "needs": ["Waiting for you"],
+          "shipped": ["Merged"],
+          "other": [["state"]]
+        }
+      ]
+    ],
+    "ui.task.live.worker": [["agent"], " for ", ["age"]],
+    "ui.task.timeline.empty": [
+      [
+        "why",
+        "select",
+        {
+          "blocked": ["No run yet: blocked by ", ["blockers"], "."],
+          "held": ["No run yet: ", ["reason"]],
+          "queued": ["No run yet: the task waits in the start order."],
+          "other": ["No phase recorded yet."]
+        }
+      ]
     ],
     "ui.tasks.all": [["filter", "select", { "model": ["All models"], "status": ["All statuses"], "other": ["All"] }]],
     "ui.tasks.back": ["All tasks"],

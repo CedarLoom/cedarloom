@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { AddToBench } from './bench-add.tsx';
+import { useBoardMatrix } from './board.tsx';
+import { type BoardMatrixData, type MatrixTask, matrixTaskOf } from './board-matrix.ts';
+import { TaskAction } from './board-matrix.tsx';
 import { chartColor } from './chart-color.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Empty, Listing } from './listing.tsx';
@@ -31,6 +34,7 @@ import {
   typicalTimes,
 } from './task-measures.ts';
 import { TaskArtifacts } from './task-artifacts.tsx';
+import { TaskLive } from './task-live.tsx';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 
@@ -95,20 +99,41 @@ const idleText = (bar: Bar): string => text('ui.tasks.idle', { time: durationTex
 
 const timeOf = (bars: readonly Bar[]): string => durationText(bars.reduce((sum, { ms }) => sum + ms, 0));
 
-// A lane per role with its time and its phases' bars, then the gaps in which the task sat idle.
-const Lanes = ({ task, now }: { task: Task; now: number }): ReactNode => {
+// Why a task has no phase yet: the issues that block it, its hold, or its wait in the start order.
+const noPhaseText = (task: Task, card: MatrixTask | undefined): string => {
+  if (card !== undefined && card.blockers.length > 0) {
+    const blockers = new Intl.ListFormat(language).format(card.blockers.map(({ ref }) => ref));
+    return text('ui.task.timeline.empty', { why: 'blocked', blockers });
+  }
+  if (card?.state === 'queued' && card.detail !== null) {
+    return text('ui.task.timeline.empty', { why: 'held', reason: card.detail });
+  }
+  return text('ui.task.timeline.empty', { why: statusOf(task) === 'queued' ? 'queued' : 'none' });
+};
+
+// A lane per role that has a phase, with its time and its bars, then the gaps in which the task sat idle; a task without
+// a phase says why instead.
+const Lanes = ({ task, card, now }: { task: Task; card: MatrixTask | undefined; now: number }): ReactNode => {
   const { lanes, idle } = timelineOf(task, now);
+  if (lanes.every(({ bars }) => bars.length === 0)) return <Empty>{noPhaseText(task, card)}</Empty>;
   return (
     <Listing
       columns={['phase', 'time', 'timeline']}
       numbers={['time']}
       rows={[
-        ...lanes.map(({ lane, bars }, index): [string, ...ReactNode[]] => [
-          lane,
-          text('ui.tasks.phase', { phase: lane }),
-          timeOf(bars),
-          <Track bars={bars} color={chartColor(index)} />,
-        ]),
+        // A lane keeps its color when another has no bar.
+        ...lanes.flatMap(({ lane, bars }, index): [string, ...ReactNode[]][] =>
+          bars.length === 0
+            ? []
+            : [
+                [
+                  lane,
+                  text('ui.tasks.phase', { phase: lane }),
+                  timeOf(bars),
+                  <Track bars={bars} color={chartColor(index)} />,
+                ],
+              ],
+        ),
         ...(idle.length === 0
           ? []
           : [
@@ -243,25 +268,66 @@ const TaskActions = ({ task, client }: { task: Task; client: Api }): ReactNode =
   );
 };
 
-const TaskHeader = ({ task, back, client }: { task: Task; back: () => void; client: Api }): ReactNode => {
+// The issue's title over its reference, or the reference alone, and its GitHub page.
+const TaskTitle = ({ task, title }: { task: Task; title: string | null }): ReactNode => {
   const links = taskGithubLinks(task);
   const primaryGithub = links.pr ?? links.issue ?? links.repo;
+  const ref = itemOf({ repo: task.repo, number: task.issue ?? task.pr });
+  return (
+    <Stack gap={4}>
+      <Title order={2}>{title ?? ref}</Title>
+      <Group gap="md">
+        {title !== null && <Text c="dimmed">{ref}</Text>}
+        {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
+      </Group>
+    </Stack>
+  );
+};
+
+// The task's title, reference and GitHub page; then its state as the board shows it, or its record's status where the
+// board does not hold it; then its actions.
+const TaskHeader = ({
+  task,
+  board,
+  back,
+  client,
+}: {
+  task: Task;
+  board: Board;
+  back: () => void;
+  client: Api;
+}): ReactNode => {
+  const card = board?.card;
   return (
     <>
       {/* The button that opened the task is gone: focus moves into the task. */}
       <Button variant="subtle" onClick={back} ref={focused}>
         {text('ui.tasks.back')}
       </Button>
-      <Group gap="md" align="center">
-        <Title order={2}>{itemOf({ repo: task.repo, number: task.issue ?? task.pr })}</Title>
-        {primaryGithub !== null && <Anchor href={primaryGithub}>{text('ui.details.github')}</Anchor>}
+      <TaskTitle task={task} title={card?.title ?? null} />
+      {board?.card === undefined ? (
+        <StatusBadge kind="outcome" status={statusOf(task)}>
+          {statusText(statusOf(task))}
+        </StatusBadge>
+      ) : (
+        <TaskLive task={board.card} data={board.data} />
+      )}
+      <Group align="flex-start">
+        {card !== undefined && <TaskAction task={card} />}
+        <TaskActions task={task} client={client} />
       </Group>
-      <StatusBadge kind="outcome" status={statusOf(task)}>
-        {statusText(statusOf(task))}
-      </StatusBadge>
-      <TaskActions task={task} client={client} />
     </>
   );
+};
+
+// The board's data and its task for this one; null while the board loads, card undefined where it does not hold it.
+type Board = { data: BoardMatrixData; card: MatrixTask | undefined } | null;
+
+const useBoardTask = (task: Task, client: Api): Board => {
+  const data = useBoardMatrix(client);
+  const number = task.issue ?? task.pr;
+  if (data === null) return null;
+  return { data, card: number === null ? undefined : matrixTaskOf(data, task.repo, number) };
 };
 
 // A task's score, time to merge, rounds and tokens, its score's parts, and its time per phase against `tasks`.
@@ -319,9 +385,10 @@ export const TaskDetail = ({
   defaultTab = 'timeline',
   rubricFailed = [],
 }: Detail): ReactNode => {
+  const board = useBoardTask(task, client);
   return (
     <Stack align="flex-start">
-      <TaskHeader task={task} back={back} client={client} />
+      <TaskHeader task={task} board={board} back={back} client={client} />
       <Tabs defaultValue={defaultTab} w="100%">
         <Tabs.List>
           {TABS.map((tab) => (
@@ -331,7 +398,7 @@ export const TaskDetail = ({
           ))}
         </Tabs.List>
         <Tabs.Panel value="timeline" pt="md">
-          <Lanes task={task} now={now} />
+          <Lanes task={task} card={board?.card} now={now} />
         </Tabs.Panel>
         <Tabs.Panel value="runs" pt="md">
           <TaskRuns task={task} client={client} />
