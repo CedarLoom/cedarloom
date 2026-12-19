@@ -584,6 +584,10 @@ Runs the plugin's `bench.mts`, which grades the suite's retained runs again with
 - `--scorer` grades one scorer only; both without it. It prints how many runs it graded again.
 - It needs `features.bench`.
 
+### `cedarloom bench clean`
+
+Runs the plugin's `bench.mts`, which removes the kept trials of every suite (`bench.retainTrials`, [Retained trials](../docs/plugins/bench.md#retained-trials)) last written more than 14 days ago, and prints how many.
+
 ### `cedarloom bench report [<suite>] [--since <t>]`
 
 Runs the plugin's `bench.mts`, which reads `bench.jsonl` and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
@@ -609,7 +613,7 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 
 Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and each setting carries `value` when stored.
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and `granted`, whether the app runs it without asking ([`ext grant`](#cedarloom-ext-grant-id-action---commit-sha)), and each setting carries `value` when stored.
 - `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
 
 ### `cedarloom ext approve <id> [--yes | --confirm <id>]`
@@ -622,7 +626,7 @@ Prints the installed extension's `source`, pinned `commit`, catalog status, desc
 
 ### `cedarloom ext update <id> [--commit <sha>]`
 
-Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, which a branch or tag of the source must hold, as for `ext add`) from the extension's stored `source`, validates `cedarloom-extension.json` (requiring the same `id`), swaps the store folder atomically when the commit or manifest changed, and resets `approved` to `false` (clearing `approvedAt` and `approvedCommit`).
+Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, which a branch or tag of the source must hold, as for `ext add`) from the extension's stored `source`, validates `cedarloom-extension.json` (requiring the same `id`), swaps the store folder atomically when the commit or manifest changed, and resets `approved` to `false` (clearing `approvedAt` and `approvedCommit`) and drops the extension's grants.
 
 - When already at that commit with the same manifest and store folder present, reports already up to date and leaves `extensions.json` unchanged.
 
@@ -632,12 +636,25 @@ Validates the JSON text `<value>` against the JSON Schema of `<key>` in the inst
 
 - Refuses undeclared keys, invalid JSON, values that fail the setting's schema, or settings whose schema marks them secret (`writeOnly`, `secret`, `x-secret`, or `format: "password"`), writing nothing.
 
-### `cedarloom ext run <id> <command> [--row <json>] [--input <json>] [--json]`
+### `cedarloom ext grant <id> <action> [--commit <sha>]`
+
+Lets the app run an action of an approved extension on a click, without its confirmation, and records that in `$XDG_STATE_HOME/cedarloom/extensions/grants.json` (mode `0600`) with the approved commit. The app's confirmation has the same choice as **Do not ask again for this action**.
+
+- The grant holds for that commit only: an `ext update` to another commit drops it, and the app asks again. With `--commit <sha>`, the grant is refused unless the extension is installed at that commit; the app passes the commit its list showed.
+- Refuses an extension that is not approved, an action it does not declare, and an action with `input` or `timeout`, which the app asks before each run.
+- Refused by the guard in agent sessions, as `ext approve` is. `ext list` names the granted actions, and Plugins, Installed in the app lists them with Revoke.
+
+### `cedarloom ext revoke <id> <action>`
+
+Removes the grant of an action from `grants.json`, so the app asks before each run of it again; exits 1 when it has none. `ext remove` drops every grant of the extension.
+
+### `cedarloom ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]`
 
 Runs a command or action declared in the approved extension's `cedarloom-extension.json` as a child process without a shell, verifies its stdout is JSON matching the entry's `output` schema, and prints the validated JSON.
 
 - When an action declares an `input` JSON Schema, `--input <json>` is required and validated against `input` before any code runs; valid input is passed as one JSON text argument after the action's `argv`. Passing `--input` to a command or an action without `input` is refused before any code runs.
 - When an action declares a `row` (the key column of its table view, or `"id"` on `accounts.row`), `--row <json>`, the row's key as a JSON string or finite number, is required, and the action gets one JSON text argument after its `argv` instead of the bare input: `{"row": <key>}`, plus `"input"` when it declares one. Passing `--row` to a command or an action without `row` is refused before any code runs.
+- With `--commit <sha>`, refuses an extension installed at another commit before any code runs; the app passes the commit its list showed.
 - Refuses unapproved extensions, mismatched `approvedCommit`, modified or untracked store folders, tampered manifests, or symlinked executables before running any code.
 - Passes only an allowlist of environment variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`, plus `GIT_TERMINAL_PROMPT=0`); no GitHub, agent or provider tokens are forwarded.
 - Passes the extension's validated settings from `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (or `{}` when unset) as JSON on stdin.
@@ -753,6 +770,7 @@ Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/
 
 - Without `--json`: its status and outcome, template, risk, task, start and end, steps, claim, verdicts, gates (each by kind, status and head) and artifact count.
 - `--json` prints `{"state": ..., "events": [...], "recoveredTail": ...}`: the run's state as the journal reduces its events, with each time in UTC (`Z`), the events in order as the journal holds them, and whether a torn last line was left out. Control and format characters in either output are escaped.
+- `state` also carries `headSha` (the head of the run's pull request that the watcher last saw, else `null`).
 - Each verdict in `state.verdicts` carries `current`: `true` when it holds at the head of the run's pull request that the watcher last saw (`pulls.json`), given on that head's tree and merge base or carried over a clean merge of the pull request's base branch, as the merge check reads it; `false` when not; `null` for a run without a pull request, or where that head or the repository's clone cannot be read. It says where the verdict was given, not whether the merge check counts it: that also takes its reviewer's newest verdict, a value other than `void` and the gates of the pull request's risk class.
 - An unknown run, a journal with only a torn line, or one it cannot read, exits 1; a run ID outside `[A-Za-z0-9][A-Za-z0-9._-]{0,127}` exits 2.
 
@@ -761,7 +779,7 @@ Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/
 Prints each open run of the watcher's run journal and, with `--since` (`<n>m`, `<n>h`, `<n>d` or a date), each run that ended since then. A run folder without a started run is left out.
 
 - Without `--json`: a line per run with its ID, status, task and current step, and a line on stderr per run it cannot read.
-- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `tracker` (the outside tracker whose issue it is, `null` for one of `repo` itself), `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`, each verdict with its `current`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
+- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `tracker` (the outside tracker whose issue it is, `null` for one of `repo` itself), `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `outcome`, `startedAt`, `endedAt`, `trigger` (the flow trigger that started it, else `null`), `agent` (the agent that works it, else `null`), `headSha` (the head of its pull request that the watcher last saw, else `null`), `steps` (each with `step`, `status`, `startedAt` and `endedAt`), `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`, each verdict with its `current`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
 - A `--since` it cannot read exits 2.
 
 ### `cedarloom run artifact <runId> <artifactId>`

@@ -1638,6 +1638,66 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/extensions/{id}/actions/{action}/revoke': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+          action: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ExtensionConfirmInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ExtensionList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/extensions/{id}/views/{view}': {
     parameters: {
       query?: never;
@@ -4052,6 +4112,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/runs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '7d' | '30d' | '90d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['RunList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/gate': {
     parameters: {
       query?: never;
@@ -5620,12 +5735,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -5898,12 +6015,14 @@ export interface components {
             | 'extension.action-long'
             | 'extension.action-short'
             | 'extension.action-size'
+            | 'extension.action-unconfirmed'
             | 'extension.action-unknown'
             | 'extension.ambiguous'
             | 'extension.catalog-unknown'
             | 'extension.commit-changed'
             | 'extension.confirm-id'
             | 'extension.data'
+            | 'extension.grant-unknown'
             | 'extension.id-mismatch'
             | 'extension.id-mismatch-kept'
             | 'extension.installed'
@@ -6015,12 +6134,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -6129,12 +6250,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -6274,12 +6397,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -6392,12 +6517,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -6509,12 +6636,14 @@ export interface components {
         | 'extension.action-long'
         | 'extension.action-short'
         | 'extension.action-size'
+        | 'extension.action-unconfirmed'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
         | 'extension.catalog-unknown'
         | 'extension.commit-changed'
         | 'extension.confirm-id'
         | 'extension.data'
+        | 'extension.grant-unknown'
         | 'extension.id-mismatch'
         | 'extension.id-mismatch-kept'
         | 'extension.installed'
@@ -6623,12 +6752,14 @@ export interface components {
         | 'extension.action-long'
         | 'extension.action-short'
         | 'extension.action-size'
+        | 'extension.action-unconfirmed'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
         | 'extension.catalog-unknown'
         | 'extension.commit-changed'
         | 'extension.confirm-id'
         | 'extension.data'
+        | 'extension.grant-unknown'
         | 'extension.id-mismatch'
         | 'extension.id-mismatch-kept'
         | 'extension.installed'
@@ -6847,12 +6978,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -6979,12 +7112,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -7108,12 +7243,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -7374,12 +7511,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -7503,12 +7642,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -8040,6 +8181,20 @@ export interface components {
         risk: ('routine' | 'elevated' | 'critical') | null;
         step: string | null;
         status?: string;
+        outcome?: string | null;
+        /** Format: date-time */
+        startedAt?: string;
+        endedAt?: string | null;
+        trigger?: string | null;
+        agent?: string | null;
+        headSha?: string | null;
+        steps?: {
+          step: string;
+          status: string;
+          /** Format: date-time */
+          startedAt: string;
+          endedAt: string | null;
+        }[];
         gates: {
           [key: string]: {
             kind: string;
@@ -8102,12 +8257,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -8191,7 +8348,13 @@ export interface components {
     TaskRunsInput: {
       runs: {
         runId: string;
+        repo: string | null;
+        outcome: string | null;
         startedAt: string | null;
+        endedAt: string | null;
+        trigger: string | null;
+        agent: string | null;
+        headSha: string | null;
         steps: {
           step: string;
           status: string;
@@ -8275,12 +8438,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -8478,12 +8643,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -8607,12 +8774,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -8807,12 +8976,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -9085,12 +9256,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -9376,6 +9549,7 @@ export interface components {
         input?: components['schemas']['JsonValueInput'];
         timeout?: number;
         reply?: components['schemas']['JsonValueInput'];
+        granted?: boolean;
       }[];
       settings: {
         name: string;
@@ -9477,7 +9651,9 @@ export interface components {
         };
     ExtensionActionRunInput: {
       /** @constant */
-      confirm: true;
+      confirm?: true;
+      /** @constant */
+      remember?: true;
       row?: string | number;
       input?: components['schemas']['JsonValueInput'];
     };
@@ -9545,12 +9721,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -9938,12 +10116,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -10164,12 +10344,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -10442,12 +10624,14 @@ export interface components {
             | 'extension.action-long'
             | 'extension.action-short'
             | 'extension.action-size'
+            | 'extension.action-unconfirmed'
             | 'extension.action-unknown'
             | 'extension.ambiguous'
             | 'extension.catalog-unknown'
             | 'extension.commit-changed'
             | 'extension.confirm-id'
             | 'extension.data'
+            | 'extension.grant-unknown'
             | 'extension.id-mismatch'
             | 'extension.id-mismatch-kept'
             | 'extension.installed'
@@ -10559,12 +10743,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -10673,12 +10859,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -10818,12 +11006,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -10936,12 +11126,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -11053,12 +11245,14 @@ export interface components {
         | 'extension.action-long'
         | 'extension.action-short'
         | 'extension.action-size'
+        | 'extension.action-unconfirmed'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
         | 'extension.catalog-unknown'
         | 'extension.commit-changed'
         | 'extension.confirm-id'
         | 'extension.data'
+        | 'extension.grant-unknown'
         | 'extension.id-mismatch'
         | 'extension.id-mismatch-kept'
         | 'extension.installed'
@@ -11167,12 +11361,14 @@ export interface components {
         | 'extension.action-long'
         | 'extension.action-short'
         | 'extension.action-size'
+        | 'extension.action-unconfirmed'
         | 'extension.action-unknown'
         | 'extension.ambiguous'
         | 'extension.catalog-unknown'
         | 'extension.commit-changed'
         | 'extension.confirm-id'
         | 'extension.data'
+        | 'extension.grant-unknown'
         | 'extension.id-mismatch'
         | 'extension.id-mismatch-kept'
         | 'extension.installed'
@@ -11391,12 +11587,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -11523,12 +11721,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -11652,12 +11852,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -11918,12 +12120,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -12047,12 +12251,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -12584,6 +12790,20 @@ export interface components {
         risk: ('routine' | 'elevated' | 'critical') | null;
         step: string | null;
         status?: string;
+        outcome?: string | null;
+        /** Format: date-time */
+        startedAt?: string;
+        endedAt?: string | null;
+        trigger?: string | null;
+        agent?: string | null;
+        headSha?: string | null;
+        steps?: {
+          step: string;
+          status: string;
+          /** Format: date-time */
+          startedAt: string;
+          endedAt: string | null;
+        }[];
         gates: {
           [key: string]: {
             kind: string;
@@ -12646,12 +12866,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -12735,7 +12957,13 @@ export interface components {
     TaskRuns: {
       runs: {
         runId: string;
+        repo: string | null;
+        outcome: string | null;
         startedAt: string | null;
+        endedAt: string | null;
+        trigger: string | null;
+        agent: string | null;
+        headSha: string | null;
         steps: {
           step: string;
           status: string;
@@ -12819,12 +13047,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -13022,12 +13252,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -13151,12 +13383,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -13357,12 +13591,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -13635,12 +13871,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -13926,6 +14164,7 @@ export interface components {
         input?: components['schemas']['JsonValue'];
         timeout?: number;
         reply?: components['schemas']['JsonValue'];
+        granted?: boolean;
       }[];
       settings: {
         name: string;
@@ -14027,7 +14266,9 @@ export interface components {
         };
     ExtensionActionRun: {
       /** @constant */
-      confirm: true;
+      confirm?: true;
+      /** @constant */
+      remember?: true;
       row?: string | number;
       input?: components['schemas']['JsonValue'];
     };
@@ -14095,12 +14336,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'
@@ -14488,12 +14731,14 @@ export interface components {
           | 'extension.action-long'
           | 'extension.action-short'
           | 'extension.action-size'
+          | 'extension.action-unconfirmed'
           | 'extension.action-unknown'
           | 'extension.ambiguous'
           | 'extension.catalog-unknown'
           | 'extension.commit-changed'
           | 'extension.confirm-id'
           | 'extension.data'
+          | 'extension.grant-unknown'
           | 'extension.id-mismatch'
           | 'extension.id-mismatch-kept'
           | 'extension.installed'

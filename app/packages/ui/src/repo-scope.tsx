@@ -16,10 +16,10 @@ import { ChevronsUpDown, Filter } from 'lucide-react';
 import { createContext, type KeyboardEvent, type ReactNode, use, useEffect, useRef, useState } from 'react';
 import { text } from './message.ts';
 import {
-  appliedOf,
   draftOf,
   hiddenOf,
   inScope,
+  holds,
   isActive,
   measureQuery,
   type Offer,
@@ -33,6 +33,7 @@ import {
   searchOf,
   toggleOrg,
   toggleRepo,
+  wholeOrgs,
 } from './repo-filter.ts';
 
 // The last chosen scope as a query string, the default of a page opened without one.
@@ -72,9 +73,8 @@ export const useInScope = (): ((ref: string) => boolean) => {
 
 /** The one repository the scope keeps, where it keeps exactly one and no organization. */
 export const useScopedRepo = (): string | undefined => {
-  const { repos } = useScope().scope;
-  // The scope's repositories already lie within its organizations, and both narrow, so one repository is all it keeps.
-  return repos.length === 1 ? repos[0] : undefined;
+  const { scope } = useScope();
+  return scope.repos.length === 1 && wholeOrgs(scope).length === 0 ? scope.repos[0] : undefined;
 };
 
 /** The scope as the query of the server's measures. */
@@ -184,13 +184,19 @@ export const ServerScoped = ({
 const namesOf = ({ orgs, repos }: Scope): string => [...orgs, ...repos].join(', ');
 
 // The scope in a few words: all, one organization with its known repositories, one repository, or how many.
-const labelOf = ({ orgs, repos }: Scope, known: readonly string[]): string => {
+const labelOf = (scope: Scope, known: readonly string[]): string => {
+  const { orgs, repos } = scope;
   const [org] = orgs;
   const [repo] = repos;
+  const whole = wholeOrgs(scope);
+  if (repo !== undefined && whole.length > 0) {
+    const inWhole = known.filter((one) => holds(whole, ownerOf(one))).length;
+    return text('ui.filter.repos', { count: repos.length + inWhole });
+  }
   if (repo !== undefined) return repos.length === 1 ? repo : text('ui.filter.repos', { count: repos.length });
   if (org === undefined) return text('ui.filter.all');
   return orgs.length === 1
-    ? text('ui.filter.org', { org, count: known.filter((one) => ownerOf(one) === org).length })
+    ? text('ui.filter.org', { org, count: known.filter((one) => holds([org], ownerOf(one))).length })
     : text('ui.filter.orgs', { count: orgs.length });
 };
 
@@ -231,10 +237,10 @@ const Empty = ({ listed, searched }: { listed: Listed; searched: boolean }): Rea
 
 // An organization's option, which picks it whole, checked part way while some of its repositories are picked.
 const OrgOption = ({ org, count, draft }: { org: string; count: number | null; draft: Scope }): ReactNode => {
-  const whole = draft.orgs.includes(org);
+  const whole = holds(draft.orgs, org);
   return (
     <Combobox.Option value={`org:${org}`} aria-selected={whole} className="filter-org">
-      <Mark checked={whole} indeterminate={!whole && draft.repos.some((repo) => ownerOf(repo) === org)} />
+      <Mark checked={whole} indeterminate={!whole && draft.repos.some((repo) => holds([org], ownerOf(repo)))} />
       <span className="filter-name">{org}</span>
       <Count count={count} />
       <VisuallyHidden component="span">, {text('ui.filter.whole')}</VisuallyHidden>
@@ -280,7 +286,7 @@ const FilterList = ({
   listed: Listed;
 }): ReactNode => {
   const rows = orgs.flatMap(({ value: org, count }) => {
-    const all = repos.filter(({ value }) => ownerOf(value) === org);
+    const all = repos.filter(({ value }) => holds([org], ownerOf(value)));
     const named = org.toLowerCase().includes(search);
     const shown = named ? all : all.filter(({ value }) => value.toLowerCase().includes(search));
     if (!named && shown.length === 0) return [];
@@ -451,7 +457,6 @@ export const RepoFilter = ({
   const known = options.repos.map(({ value }) => value);
   const { store, draft, setDraft, query, setQuery, only, pick, onKey } = usePanel(scope, known);
   const search = query.trim().toLowerCase();
-  const applied = appliedOf(draft, known);
   return (
     <div className="filter" role="group" aria-labelledby="filter-label">
       <span id="filter-label" className="nav-label">
@@ -472,10 +477,10 @@ export const RepoFilter = ({
           />
           <PanelFoot
             unknown={options.unknown}
-            tooMany={applied.repos.length > SCOPE_MAX || applied.orgs.length > SCOPE_MAX}
+            tooMany={draft.repos.length > SCOPE_MAX || draft.orgs.length > SCOPE_MAX}
             clear={() => setDraft(EVERYTHING)}
             apply={() => {
-              choose(applied);
+              choose(draft);
               store.closeDropdown();
               store.focusTarget();
             }}

@@ -36,22 +36,24 @@ export const ownerOf = (ref: string): string => ref.split('/')[0] ?? '';
 /** Whether a filter is on. */
 export const isActive = ({ orgs, repos }: Scope): boolean => orgs.length > 0 || repos.length > 0;
 
-// Whether `names` hold `name`, without case, as GitHub names owners and repositories.
-const holds = (names: readonly string[], name: string): boolean =>
+/** Whether `names` hold `name`, without case, as GitHub names owners and repositories. */
+export const holds = (names: readonly string[], name: string): boolean =>
   names.some((one) => one.toLowerCase() === name.toLowerCase());
 
+/** The chosen organizations that no chosen repository narrows: those kept whole. */
+export const wholeOrgs = ({ orgs, repos }: Scope): string[] => orgs.filter((org) => !holds(repos.map(ownerOf), org));
+
 /**
- * Whether the scope keeps an item of `ref`: its organization is chosen and its repository is chosen, in any case; a
- * reference to an organization alone passes the repository list, and an item without a repository, null, only an empty
- * scope.
+ * Whether the scope keeps an item of `ref`, in any case: its repository is chosen, or its organization is chosen and no
+ * chosen repository narrows it; a reference to an organization alone passes when that organization is chosen or none
+ * is, and an item without a repository, null, only an empty scope.
  */
-export const inScope = ({ orgs, repos }: Scope, ref: string | null): boolean => {
-  if (ref === null) return !isActive({ orgs, repos });
+export const inScope = (scope: Scope, ref: string | null): boolean => {
+  if (ref === null) return !isActive(scope);
+  if (!isActive(scope)) return true;
   const repo = repoOf(ref);
-  return (
-    (orgs.length === 0 || holds(orgs, ownerOf(repo))) &&
-    (repos.length === 0 || holds(repos, repo) || !repo.includes('/'))
-  );
+  if (!repo.includes('/')) return scope.orgs.length === 0 || holds(scope.orgs, repo);
+  return holds(scope.repos, repo) || holds(wholeOrgs(scope), ownerOf(repo));
 };
 
 // The first valid, distinct names of a comma-separated list that the measures take; the router parses a lone number as one.
@@ -60,23 +62,16 @@ const listOf = (value: unknown, valid: (name: string) => boolean): string[] =>
     ? [...new Set(String(value).split(','))].filter(valid).slice(0, SCOPE_MAX)
     : [];
 
-/** The scope of the URL's search, without the names that are no GitHub owner or repository and the repositories outside its organizations. */
-export const scopeOf = (search: Record<string, unknown>): Scope =>
-  withOrgs(
-    { orgs: [], repos: listOf(search['repo'], (name) => RepoName.safeParse(name).success) },
-    listOf(search['org'], (name) => Owner.safeParse(name).success),
-  );
+/** The scope of the URL's search, without the names that are no GitHub owner or repository. */
+export const scopeOf = (search: Record<string, unknown>): Scope => ({
+  orgs: listOf(search['org'], (name) => Owner.safeParse(name).success),
+  repos: listOf(search['repo'], (name) => RepoName.safeParse(name).success),
+});
 
 /** The URL's search of a scope. */
 export const searchOf = ({ orgs, repos }: Scope): ScopeSearch => ({
   org: orgs.length === 0 ? undefined : orgs.join(','),
   repo: repos.length === 0 ? undefined : repos.join(','),
-});
-
-/** The scope with `orgs` chosen: the chosen repositories outside them drop out. */
-export const withOrgs = (scope: Scope, orgs: string[]): Scope => ({
-  orgs,
-  repos: scope.repos.filter((repo) => orgs.length === 0 || orgs.includes(ownerOf(repo))),
 });
 
 // Each value once, sorted, with its count; a named or chosen value the items lack counts 0, so it stays to choose or
@@ -124,25 +119,28 @@ export const optionsFor = (
 
 /**
  * The scope as the server's measures take it, where an item of any named repository or owner counts: the chosen
- * repositories, which lie in the chosen organizations, else those organizations.
+ * repositories and the organizations kept whole.
  */
-export const measureQuery = ({ orgs, repos }: Scope): { repo?: string[]; owner?: string[] } => {
-  if (repos.length > 0) return { repo: repos };
-  return orgs.length > 0 ? { owner: orgs } : {};
+export const measureQuery = (scope: Scope): { repo?: string[]; owner?: string[] } => {
+  const owner = wholeOrgs(scope);
+  return {
+    ...(scope.repos.length > 0 && { repo: scope.repos }),
+    ...(owner.length > 0 && { owner }),
+  };
 };
 
-/** The choice in the open filter panel before it applies: whole organizations, or repositories, as a scope. */
-export const draftOf = ({ orgs, repos }: Scope): Scope => (repos.length > 0 ? { orgs: [], repos } : { orgs, repos });
+/** The choice in the open filter panel before it applies: the scope, whose organizations are whole ones. */
+export const draftOf = (scope: Scope): Scope => ({ orgs: wholeOrgs(scope), repos: scope.repos });
 
 /** Whether the draft keeps the repository `repo`. */
 export const picked = (draft: Scope, repo: string): boolean =>
-  draft.orgs.includes(ownerOf(repo)) || draft.repos.includes(repo);
+  holds(draft.orgs, ownerOf(repo)) || holds(draft.repos, repo);
 
 /** The draft with the whole organization `org` added, or removed with its repositories once it is whole. */
 export const toggleOrg = (draft: Scope, org: string): Scope => {
-  const repos = draft.repos.filter((repo) => ownerOf(repo) !== org);
-  return draft.orgs.includes(org)
-    ? { orgs: draft.orgs.filter((one) => one !== org), repos }
+  const repos = draft.repos.filter((repo) => !holds([org], ownerOf(repo)));
+  return holds(draft.orgs, org)
+    ? { orgs: draft.orgs.filter((one) => !holds([org], one)), repos }
     : { orgs: [...draft.orgs, org], repos };
 };
 
@@ -152,23 +150,14 @@ export const toggleOrg = (draft: Scope, org: string): Scope => {
  */
 export const toggleRepo = (draft: Scope, repo: string, known: readonly string[]): Scope => {
   const org = ownerOf(repo);
-  const siblings = known.filter((one) => ownerOf(one) === org);
-  if (draft.orgs.includes(org)) {
+  const siblings = known.filter((one) => holds([org], ownerOf(one)));
+  if (holds(draft.orgs, org)) {
     return {
-      orgs: draft.orgs.filter((one) => one !== org),
-      repos: [...draft.repos, ...siblings.filter((one) => one !== repo)],
+      orgs: draft.orgs.filter((one) => !holds([org], one)),
+      repos: [...draft.repos, ...siblings.filter((one) => !holds([repo], one))],
     };
   }
-  return draft.repos.includes(repo)
-    ? { ...draft, repos: draft.repos.filter((one) => one !== repo) }
+  return holds(draft.repos, repo)
+    ? { ...draft, repos: draft.repos.filter((one) => !holds([repo], one)) }
     : { ...draft, repos: [...draft.repos, repo] };
 };
-
-/**
- * The scope a draft applies: whole organizations alone, repositories alone, or both as the repositories of the `known`
- * ones, since a scope's repositories narrow its organizations.
- */
-export const appliedOf = ({ orgs, repos }: Scope, known: readonly string[]): Scope =>
-  orgs.length === 0 || repos.length === 0
-    ? { orgs, repos }
-    : { orgs: [], repos: [...repos, ...known.filter((repo) => orgs.includes(ownerOf(repo)))] };

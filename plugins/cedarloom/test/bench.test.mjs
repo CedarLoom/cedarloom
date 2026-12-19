@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cellOf, compared, findingsLeft, harness, labelOf, matrix, ofRisk, ofSplit, readsAnswer, report, reportByRisk, rescore, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
+import { cellOf, clean, compared, findingsLeft, harness, keptLines, labelOf, matrix, ofRisk, ofSplit, readsAnswer, report, reportByRisk, rescore, riskOf, runSuite, splitOf, suiteOf, withinMargin } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const NO_TOKENS = { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
@@ -44,7 +44,7 @@ if (plan === 'leak') out({ type: 'assistant', message: { id: 'leak' + n, content
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 if (plan === 'cap') { out({ type: 'assistant', message: { id: 'big', usage: { input_tokens: 5000 } } }); setTimeout(() => out({ type: 'result' }), 10000); }
-else out({ type: 'result', is_error: false, ...(plan === 'usage' ? { modelUsage: { opus: { inputTokens: 10, outputTokens: 400, cacheCreationInputTokens: 30, cacheReadInputTokens: 5000 }, haiku: { inputTokens: 1, outputTokens: 2, cacheCreationInputTokens: 3, cacheReadInputTokens: 4 } } } : {}) });
+else out({ type: 'result', is_error: plan === 'error', ...(plan === 'error' ? { result: 'boom' } : {}), ...(plan === 'usage' ? { modelUsage: { opus: { inputTokens: 10, outputTokens: 400, cacheCreationInputTokens: 30, cacheReadInputTokens: 5000 }, haiku: { inputTokens: 1, outputTokens: 2, cacheCreationInputTokens: 3, cacheReadInputTokens: 4 } } } : {}) });
 `;
 
 // A repository with one commit, a suite of one task at it checked by the file done, the fake claude running plan and an installed
@@ -375,7 +375,7 @@ function added(pr = {}, user = { models: { build: [{ agent: 'claude', model: 'so
   const { base, merge } = withMerge(repo, ['test/list.test.mjs', 'src/list.mjs', 'src/widget_test.go']);
   judging(bin);
   const files = [['test/list.test.mjs', 'MODIFIED'], ['src/list.mjs', 'MODIFIED'], ['test/old.test.mjs', 'DELETED'], ['src/widget_test.go', 'ADDED'], ['README.md', 'MODIFIED']].map(([path, changeType]) => ({ path, changeType }));
-  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S', closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: base, mergeCommit: { oid: merge }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: files.length, files: { nodes: files }, ...pr }] } };
+  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S\n\n**Risk:** routine (local)', closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: base, mergeCommit: { oid: merge }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: files.length, files: { nodes: files }, ...pr }] } };
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
@@ -389,7 +389,7 @@ test('bench: a user suite saved with no config folder makes the user config fold
   const root = mkdtempSync(join(tmpdir(), 'bench-mode-'));
   const bin = join(root, 'bin'), repo = join(root, 'repo'), config = join(root, 'config');
   mkdirSync(bin);
-  const issue = { title: 'fix: count five', body: '**Done when:**\n- It counts. Check: `node --test test/count.test.mjs`\n\n**Size:** S', closedByPullRequestsReferences: { nodes: [{ title: 'fix: count five', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 0, files: { nodes: [] } }] } };
+  const issue = { title: 'fix: count five', body: '**Done when:**\n- It counts. Check: `node --test test/count.test.mjs`\n\n**Size:** S\n\n**Risk:** routine (local)', closedByPullRequestsReferences: { nodes: [{ title: 'fix: count five', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 0, files: { nodes: [] } }] } };
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   execFileSync('git', ['init', '-q', repo]);
   const add = (...scope) => spawnSync(process.execPath, [BENCH, 'add', 'acme/widget#5', ...scope], { cwd: repo, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
@@ -513,7 +513,7 @@ test('bench: report valid findings per run and tokens per solved task beside sol
   writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), runs.map((r) => JSON.stringify({ repo: 'acme/widget', started: r.at, planned: 5, plugin: { version: null }, claudeCode: null, run: 1, capped: false, timedOut: false, checks: [], account: null, wallMs: 1000, ...r })).join('\n'));
   const out = spawnSync(process.execPath, [BENCH, 'report'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
-  const rows = out.stdout.split('\n').filter((l) => l.startsWith('routine  claude/') && !l.includes(' on ')).map((l) => l.split(/ {2,}/));
+  const rows = out.stdout.split('\n').filter((l) => l.startsWith('unknown  claude/') && !l.includes(' on ')).map((l) => l.split(/ {2,}/));
   assert.deepEqual(rows.map((r) => [r[1], r[3], r.at(-2), r.at(-1)]), [['claude/opus/high/full', '2/3', '450t', '0.50'], ['claude/opus/high/no-recheck', '1/2', '400t', '3.00']]);
 });
 
@@ -590,7 +590,7 @@ test('bench: report calls the same difference on every task separable only from 
 });
 
 // An issue of acme/widget with one check, closed by a pull request merged at base and merge.
-const widget = (title, size, risk = '') => ({ title, body: `**Done when:**\n- It works. Check: \`test -f done\`\n\n**Size:** ${size}${risk}`, closedByPullRequestsReferences: { nodes: [{ title, merged: true, mergedAt: '2026-11-01T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } });
+const widget = (title, size, risk = '\n\n**Risk:** routine (local)') => ({ title, body: `**Done when:**\n- It works. Check: \`test -f done\`\n\n**Size:** ${size}${risk}`, closedByPullRequestsReferences: { nodes: [{ title, merged: true, mergedAt: '2026-11-01T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: 1, files: { nodes: [{ path: 'test/w.test.mjs', changeType: 'ADDED' }] } }] } });
 // The task log's events of acme/widget#issue: its build workers from 2026-11-<day> 00:00, one per try, and its merge hours later.
 function merged(issue, day, hours, tries = 1) {
   const start = `2026-11-${day}T00:00:00.000Z`, end = new Date(Date.parse(start) + hours * 3_600_000).toISOString(), half = `2026-11-${day}T00:30:00.000Z`;
@@ -743,10 +743,52 @@ test('bench per risk class: run keeps one class\'s tasks and report gives each c
   const task = (title, tags) => ({ title, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags });
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: [task('a', ['risk:elevated']), task('b', []), task('c', ['risk:critical']), task('d', ['risk:elevated'])] }, 'suite.json');
   assert.deepEqual(ofRisk(suite, 'elevated').tasks.map((t) => t.title), ['a', 'd']);
-  assert.deepEqual(ofRisk(suite, 'routine').tasks.map((t) => t.title), ['b']);
+  assert.deepEqual(ofRisk(suite, 'routine').tasks.map((t) => t.title), []);
+  assert.deepEqual(ofRisk({ ...suite, risk: 'routine' }, 'routine').tasks.map((t) => t.title), ['b']);
   const run = (task, risk, solved) => ({ at: '2026-12-02T00:00:00.000Z', suite: 'core', task, configuration: CLAUDE, solved, error: null, tokens: NO_TOKENS, ...(risk ? { risk } : {}) });
   const classes = reportByRisk([run('b', undefined, true), run('a', 'elevated', true), run('d', 'elevated', false), run('c', 'critical', false)]);
-  assert.deepEqual(classes.map((c) => [c.risk, c.rates.map((r) => [r.tasks, r.rate])]), [['routine', [[1, 1]]], ['elevated', [[2, 0.5]]], ['critical', [[1, 0]]]]);
+  assert.deepEqual(classes.map((c) => [c.risk, c.rates.map((r) => [r.tasks, r.rate])]), [['elevated', [[2, 0.5]]], ['critical', [[1, 0]]], ['unknown', [[1, 1]]]]);
+});
+
+test('bench kept runs: a failed check\'s exit status and output are read back from the run\'s kept folder, which the report lists and bench clean removes after 14 days', async () => {
+  const { repo, suite, lines } = machine('fail');
+  suite.tasks[0].successCriteria = ['echo not found; test -f done'];
+  await runSuite(suite, { repo, k: 1, log: () => {} });
+  const [run] = lines();
+  const trials = join(process.env.XDG_STATE_HOME, 'cedarloom', 'bench-trials', 'core');
+  assert.equal(readFileSync(join(trials, run.trial, 'checks.txt'), 'utf8'), '$ echo not found; test -f done\nexit 1\nnot found\n');
+  assert.deepEqual(keptLines(lines(), process.env), [`add done claude/opus/high/full run 1: unsolved: ${join(trials, run.trial)}`]);
+  writeFileSync(join(trials, '..', '.DS_Store'), '');
+  assert.equal(clean(process.env, new Date()), 0);
+  const old = new Date(Date.now() - 15 * 86_400_000);
+  utimesSync(join(trials, run.trial), old, old);
+  assert.equal(clean(process.env, new Date()), 1);
+  assert.equal(existsSync(join(trials, run.trial)), false);
+  assert.deepEqual(keptLines(lines(), process.env), []);
+});
+
+test('bench agent error: a run whose agent ends with an error is recorded with its reason and the suite goes on', async () => {
+  const { repo, suite, lines } = machine('error,pass');
+  const { runs, stopped } = await runSuite(suite, { repo, k: 2, log: () => {} });
+  assert.equal(stopped, null);
+  assert.deepEqual(runs.map((r) => [r.error, r.solved]), [['claude ended with an error: boom', false], [null, true]]);
+  assert.equal(lines().length, 2);
+});
+
+test('bench risk of a task: its tag, else its suite\'s risk, else unknown', () => {
+  const task = (title, tags) => ({ title, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags });
+  const doc = { name: 'core', configurations: [CLAUDE], tasks: [task('a', ['risk:critical']), task('b', [])] };
+  const plain = suiteOf(doc, 'suite.json'), classed = suiteOf({ ...doc, risk: 'elevated' }, 'suite.json');
+  assert.deepEqual(plain.tasks.map((t) => riskOf(t, plain)), ['critical', 'unknown']);
+  assert.deepEqual(classed.tasks.map((t) => riskOf(t, classed)), ['critical', 'elevated']);
+  assert.throws(() => suiteOf({ ...doc, risk: 'high' }, 'suite.json'), /risk: must be one of routine, elevated, critical/);
+});
+
+test('bench risk tag: add refuses an issue whose body names no risk class', () => {
+  const { bench } = widgetHome({ issues: { 7: widget('feat: widget seven', 'M', '') }, events: [] });
+  const out = bench('add', 'acme/widget#7', '--dry-run');
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /acme\/widget#7 is no bench task: its body has no Risk section naming a class/);
 });
 
 test('bench isolation: a run sees no forge token and no gh entry of the user config folder', async () => {
