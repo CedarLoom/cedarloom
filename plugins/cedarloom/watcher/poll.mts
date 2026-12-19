@@ -450,10 +450,10 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
   }
   const handled = readJson<Handled>(ALERTS, {});
-  // Writes this poll's changes to handled into alerts.json as it is now, under its lock: another write since the read above (a run's or
-  // a job's end, another repository's start) stays.
+  // save writes this poll's changes to handled into alerts.json as it is now, under its lock: another write since the read above (a run's
+  // or a job's end, another repository's start) stays. write does the same where the caller holds the lock.
   let since = structuredClone(handled);
-  const save = () => edited(ALERTS, () => {
+  const write = () => {
     const now = readJson<Handled>(ALERTS, {});
     for (const k of new Set([...Object.keys(since), ...Object.keys(handled)])) {
       if (JSON.stringify(since[k]) === JSON.stringify(handled[k])) continue;
@@ -462,7 +462,8 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     }
     writeJson(ALERTS, now);
     since = structuredClone(handled);
-  });
+  };
+  const save = () => edited(ALERTS, write);
   const alerts = triage(repo, read, repositoryOf(repo));
   const closed = (n: number) => {
     let state: string | null;
@@ -511,11 +512,17 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
         if ('held' in way) return hold(`fix held: ${way.held}`);
         if (!way.plain) {
           const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, alerts, ...(issue === undefined ? {} : { retries: issue }), body: alertTask(group), risk: ALERT_RISK, labels: [], taskKeys: issue === undefined ? [] : [key(repo, issue)], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files, config: cfg }, flowHooks);
-          // A run whose start was not recorded ended at once and holds no alert: the next alert read starts their fix again.
-          const run = reduceRun(runId, readJournal(runId).events);
-          if (run.status === 'ended') return hold(`fix not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
-          for (const a of group) handled[a.key] = { job: runId };
-          save();
+          // The run holds its alerts once alerts.json names it, written under the lock its end settles them under (alertRunEnded), so
+          // whether it ended is read under that lock too. A run that ended first, as one whose start was not recorded or one
+          // `cedarloom cancel` ended meanwhile, is not named: its end settled its alerts, or does once its unsettled end is settled.
+          const ended = edited(ALERTS, () => {
+            const run = reduceRun(runId, readJournal(runId).events);
+            if (run.status === 'ended') return run;
+            for (const a of group) handled[a.key] = { job: runId };
+            write();
+            return null;
+          });
+          if (ended) return hold(`fix not started: flow run ${runId} ended ${ended.outcome ?? ''} before it held its alerts: ${ended.reason ?? ''}`, null);
           // The run holds its build's slot and its files' areas from its start (holdRunSlots), as a fix worker does: later starts of this
           // poll count them.
           poll.running.add(branchKey(repo, branch));
