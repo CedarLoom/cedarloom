@@ -155,7 +155,7 @@ Your own triggers start runs through `cedarloom triggers run` ([The cedarloom co
 
 | Role | Default | Marks |
 |---|---|---|
-| `ready` | `cl:ready-for-agent` | An issue a build worker may start ([Ready issues](start-order.md#ready-issues)). |
+| `ready` | `cl:ready-for-agent` | An issue the watcher may start ([Ready issues](start-order.md#ready-issues)). |
 | `session` | `cl:session` | An issue or pull request a session works on. |
 | `needsHuman` | `cl:needs-human` | An issue or pull request that waits for the owner. |
 | `decision` | `cl:needs-decision` | An issue whose question waits for the owner's answer. |

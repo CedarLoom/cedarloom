@@ -16,12 +16,12 @@ import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-r
 import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
-import { addLabel, askOf, type Config, dropLabel, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
+import { addLabel, askOf, branchKey, type Config, dropLabel, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, capabilitiesOf, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { headOf, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { readyHold } from './start-points.mts';
 import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { issueHome, openFlowRuns, pickTemplate, startFlowRun } from './flow-runner.mts';
+import { issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -280,13 +280,15 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const { template } = picked;
       // A run's steps start in worktrees the watcher makes, which a session provider without the worktree capability cannot take: there
       // the issue gets a build worker, whose start's log line says why.
-      // Any candidate a step may start on (none of Colab's) needs it; one whose agent the provider refuses starts no step, as a step's
-      // start tries the next candidate. A size whose candidates all are Colab's takes the class's, as a step does (flow-runner.mts
-      // candidatesOf); build candidates all of Colab's, on which no step runs, get a build worker too.
+      // Any candidate a step may start on (none of Colab's) needs it: the build candidates and the review role's of the class, as a review
+      // step takes; one whose agent the provider refuses starts no step, as a step's start tries the next candidate. A size whose
+      // candidates all are Colab's takes the class's, as a step does (flow-runner.mts candidatesOf); build candidates all of Colab's, on
+      // which no step runs, get a build worker too.
       const hostedOf = (cs: readonly AnyCandidate[]) => cs.filter((c) => !isColabCandidate(c));
       const hosted = hostedOf(freshOwn.candidates).length ? hostedOf(freshOwn.candidates) : hostedOf(freshLevelBuild.candidates);
+      const reviewing = hostedOf((cfg.models.levels?.review[freshRisk] ?? []).flatMap((r) => ('command' in r ? [] : r.candidates)));
       const refused: string[] = [];
-      const read = hosted.flatMap((c) => { try { return [[c.agent, capabilitiesOf(repoSession, c.agent).worktree] as const]; } catch (e) { refused.push(message(e)); return []; } });
+      const read = (hosted.length ? [...hosted, ...reviewing] : []).flatMap((c) => { try { return [[c.agent, capabilitiesOf(repoSession, c.agent).worktree] as const]; } catch (e) { refused.push(message(e)); return []; } });
       if (hosted.length && !read.length) return hold(`not started: ${refused.join('; ')}`);
       const agent = read.find(([, worktree]) => !worktree)?.[0];
       const plain = !hosted.length ? `; flow template ${template} runs no step on Colab, its only build candidates`
@@ -296,13 +298,16 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       if (!plain) {
         const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
         let runId: string;
-        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded }); } catch (e) {
+        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), ...(retry ? { retry: true } : {}), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox, files: candidate.files, config: cfg }, { ended: flowEnded }); } catch (e) {
           if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
           throw e;
         }
         // A run whose start was not recorded ended at once, and its end gave the issue to the owner (flowEnded).
         const run = reduceRun(runId, readJournal(runId).events);
         if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
+        // The run holds its build's slot from its start (holdRunSlots), as a build worker does: later starts of this poll count it.
+        poll.running.add(branchKey(repo, trustedBrief.branch));
+        poll.runFiles.set(branchKey(repo, trustedBrief.branch), candidate.files);
         // Task records hold the repository's own issues only, as a build's do.
         if (inside) record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, ref(n));
         let claim = '';
@@ -362,7 +367,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
       continue;
     }
     const branch = shapeBranch(n);
-    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: issueRisk(item.body), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox }, { ended: flowEnded });
+    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: issueRisk(item.body), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, { ended: flowEnded });
     const run = reduceRun(runId, readJournal(runId).events);
     if (run.status === 'ended') { note(poll, at, `no shape run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);
@@ -374,6 +379,18 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
 // The branch a shape run records, which it never pushes: a ready issue's branch starts with feat/ or fix/ (ready.mts branchOf), so it names
 // the run's start (flowEnded).
 const shapeBranch = (n: number) => `shape/${n}`;
+// Each open flow run of a ready issue without a pull request holds a slot for its whole build, as a build worker holds one until its pull
+// request opens: under its branch's key (live), which its step jobs run under, so it counts as a worker and toward maxOpenPullRequests
+// (starts.mts usage) between its steps too, with the files its issue names for area limits (runFiles). A step's start takes the slot
+// (flow-runner.mts queueFlowSteps). A shape run opens no pull request: each of its steps waits for room alone, as a run of no issue.
+export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>) {
+  for (const r of openFlowRuns()) {
+    if (r.repo === null || r.issue === null || r.branch === null || r.pr !== null || r.branch === shapeBranch(r.issue)) continue;
+    const slot = branchKey(r.repo, r.branch);
+    poll.running.add(slot);
+    poll.runFiles.set(slot, runFilesOf(r));
+  }
+}
 // The issues of repo, a repository or an outside tracker, a build worker of jobs.json or an open flow run holds, also one whose claim was
 // not labelled: not read again.
 const takenIn = (repo: string, poll: Poll) => new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && homeOf(j).toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue)]);
