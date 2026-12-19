@@ -3158,7 +3158,7 @@
                         "recheck": {
                           "enum": ["never", "blocking", "always"],
                           "default": "blocking",
-                          "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always."
+                          "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always."
                         },
                         "spec": {
                           "type": "boolean",
@@ -3197,7 +3197,7 @@
                         "recheck": {
                           "enum": ["never", "blocking", "always"],
                           "default": "blocking",
-                          "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always."
+                          "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always."
                         },
                         "spec": {
                           "type": "boolean",
@@ -3236,7 +3236,7 @@
                         "recheck": {
                           "enum": ["never", "blocking", "always"],
                           "default": "always",
-                          "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always."
+                          "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always."
                         },
                         "spec": {
                           "type": "boolean",
@@ -4333,7 +4333,7 @@
                 "recheck": {
                   "enum": ["never", "blocking", "always"],
                   "default": "blocking",
-                  "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always."
+                  "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always."
                 },
                 "spec": {
                   "type": "boolean",
@@ -4372,7 +4372,7 @@
                 "recheck": {
                   "enum": ["never", "blocking", "always"],
                   "default": "blocking",
-                  "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always."
+                  "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always."
                 },
                 "spec": {
                   "type": "boolean",
@@ -4411,7 +4411,7 @@
                 "recheck": {
                   "enum": ["never", "blocking", "always"],
                   "default": "always",
-                  "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always."
+                  "description": "When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always."
                 },
                 "spec": {
                   "type": "boolean",

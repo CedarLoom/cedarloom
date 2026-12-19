@@ -255,12 +255,13 @@ test('review run: the gates come from flow.gates of the config: more rounds, a r
   for (const round of ['0', '1']) assert.match(review(reviewers, ['--risk', 'routine', '--round', round, '--blocking-fixed'], gates({ review: 0, recheck: 'always' })).stderr, /a routine change gets no review \(flow\.gates\.routine\.review is 0\)/, round);
 });
 
-test('review run: recheck only after blocking: a routine recheck runs after a fix round that fixed a Blocking finding, else exits 2; a critical one always runs', () => {
+test('review run: recheck only after blocking: a routine recheck runs after a fix round that fixed a Blocking finding or rejected a finding, else exits 2; a critical one always runs', () => {
   const reviewers = [{ command: 'echo reviewed; cat >/dev/null' }];
   const without = review(reviewers, ['--risk', 'routine', '--round', '1']);
   assert.equal(without.status, 2);
-  assert.match(without.stderr, /a routine change gets a recheck only after a fix round that fixed a Blocking finding/);
+  assert.match(without.stderr, /a routine change gets a recheck only after a fix round that fixed a Blocking finding or rejected a finding/);
   assert.equal(review(reviewers, ['--risk', 'routine', '--round', '1', '--blocking-fixed']).status, 0);
+  assert.equal(review(reviewers, ['--risk', 'routine', '--round', '1', '--rejected']).status, 0);
   assert.equal(review(reviewers, ['--risk', 'critical', '--round', '1']).status, 0);
 });
 
