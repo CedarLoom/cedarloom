@@ -1872,7 +1872,7 @@
         }
       },
       "description": "The model of each role: a grade, candidates { agent, model, effort }, or a per-risk-level map for build, review and verify; a reviewer may also be a command. The loader checks each model and effort for its agent.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["security"],
       "x-project": {
         "$ref": "#/$defs/project/properties/models"
@@ -2588,7 +2588,7 @@
                   "type": "boolean",
                   "default": true,
                   "description": "The rules feature.",
-                  "x-scopes": ["user", "local", "project"],
+                  "x-scopes": ["user", "owner", "local", "project"],
                   "x-on-only": true,
                   "x-effect": ["security"]
                 },
@@ -2596,7 +2596,7 @@
                   "type": "boolean",
                   "default": true,
                   "description": "The guard feature.",
-                  "x-scopes": ["user", "local", "project"],
+                  "x-scopes": ["user", "owner", "local", "project"],
                   "x-on-only": true,
                   "x-effect": ["security"]
                 },
@@ -2604,27 +2604,27 @@
                   "type": "boolean",
                   "default": true,
                   "description": "The away feature.",
-                  "x-scopes": ["user", "local", "project"],
+                  "x-scopes": ["user", "owner", "local", "project"],
                   "x-on-only": true
                 },
                 "scores": {
                   "type": "boolean",
                   "default": true,
                   "description": "The scores feature.",
-                  "x-scopes": ["user", "local", "project"],
+                  "x-scopes": ["user", "owner", "local", "project"],
                   "x-on-only": true
                 },
                 "judge": {
                   "type": "boolean",
                   "default": false,
                   "description": "The judge feature.",
-                  "x-scopes": ["user", "local"]
+                  "x-scopes": ["user", "owner", "local"]
                 },
                 "bench": {
                   "type": "boolean",
                   "default": false,
                   "description": "The bench feature.",
-                  "x-scopes": ["user", "local"]
+                  "x-scopes": ["user", "owner", "local"]
                 },
                 "kaizen": {
                   "type": "boolean",
@@ -3724,7 +3724,7 @@
           "type": "boolean",
           "default": true,
           "description": "The rules feature.",
-          "x-scopes": ["user", "local", "project"],
+          "x-scopes": ["user", "owner", "local", "project"],
           "x-on-only": true,
           "x-effect": ["security"]
         },
@@ -3732,7 +3732,7 @@
           "type": "boolean",
           "default": true,
           "description": "The guard feature.",
-          "x-scopes": ["user", "local", "project"],
+          "x-scopes": ["user", "owner", "local", "project"],
           "x-on-only": true,
           "x-effect": ["security"]
         },
@@ -3740,27 +3740,27 @@
           "type": "boolean",
           "default": true,
           "description": "The away feature.",
-          "x-scopes": ["user", "local", "project"],
+          "x-scopes": ["user", "owner", "local", "project"],
           "x-on-only": true
         },
         "scores": {
           "type": "boolean",
           "default": true,
           "description": "The scores feature.",
-          "x-scopes": ["user", "local", "project"],
+          "x-scopes": ["user", "owner", "local", "project"],
           "x-on-only": true
         },
         "judge": {
           "type": "boolean",
           "default": false,
           "description": "The judge feature.",
-          "x-scopes": ["user", "local"]
+          "x-scopes": ["user", "owner", "local"]
         },
         "bench": {
           "type": "boolean",
           "default": false,
           "description": "The bench feature.",
-          "x-scopes": ["user", "local"]
+          "x-scopes": ["user", "owner", "local"]
         },
         "kaizen": {
           "type": "boolean",
@@ -3771,7 +3771,7 @@
         }
       },
       "description": "The hooks and features, each on or off.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["security"],
       "x-project": {
         "$ref": "#/$defs/project/properties/features"
@@ -3781,13 +3781,13 @@
       "enum": ["here", "away"],
       "default": "here",
       "description": "How a session starts: here (you answer its questions) or away.",
-      "x-scopes": ["user", "local"]
+      "x-scopes": ["user", "owner", "local"]
     },
     "merge": {
       "type": "boolean",
       "default": false,
       "description": "true lets the watcher merge where no layer turns it off.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/merge"
@@ -3802,7 +3802,7 @@
       },
       "default": [],
       "description": "Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/sensitivePaths"
@@ -3816,7 +3816,7 @@
       },
       "default": [],
       "description": "Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["security", "merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/trustedAuthors"
@@ -3865,7 +3865,7 @@
         }
       },
       "description": "The review bots and the risk classes at which follow-ups fix their findings.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/reviewBots"
@@ -3890,7 +3890,7 @@
         }
       },
       "description": "The watcher's security alerts.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-project": {
         "$ref": "#/$defs/project/properties/alerts"
       }
@@ -3899,7 +3899,7 @@
       "type": "boolean",
       "default": true,
       "description": "true lets your reply to a worker's question resume it.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/resumeOnReply"
@@ -3911,7 +3911,7 @@
       "maximum": 365,
       "default": 7,
       "description": "The days the watcher keeps finished worktrees and their logs.",
-      "x-scopes": ["user", "local"]
+      "x-scopes": ["user", "owner", "local"]
     },
     "schedules": {
       "type": "object",
@@ -4095,7 +4095,7 @@
         }
       },
       "description": "The watcher's scheduled runs.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-project": {
         "$ref": "#/$defs/project/properties/schedules"
       }
@@ -4109,7 +4109,7 @@
       },
       "default": [],
       "description": "The workflows the guard lets a session dispatch; they add up over the layers.",
-      "x-scopes": ["user", "local"],
+      "x-scopes": ["user", "owner", "local"],
       "x-effect": ["security"]
     },
     "scoring": {
@@ -4143,7 +4143,7 @@
         }
       },
       "description": "The judge's grading.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-project": {
         "$ref": "#/$defs/project/properties/scoring"
       }
@@ -4187,7 +4187,7 @@
         }
       },
       "description": "What a bench run takes.",
-      "x-scopes": ["user", "local"]
+      "x-scopes": ["user", "owner", "local"]
     },
     "providers": {
       "type": "object",
@@ -4208,7 +4208,7 @@
         }
       },
       "description": "The repository and issue providers of the repository; the watcher starts no worker on one the guard does not cover.",
-      "x-scopes": ["user", "local"],
+      "x-scopes": ["user", "owner", "local"],
       "x-effect": ["security", "merging"]
     },
     "labels": {
@@ -4316,7 +4316,7 @@
         }
       },
       "description": "The name of each label role, each unique, case aside; the user and local configs set them.",
-      "x-scopes": ["user", "local"],
+      "x-scopes": ["user", "owner", "local"],
       "x-effect": ["security"]
     },
     "flow": {
@@ -4847,7 +4847,7 @@
         }
       },
       "description": "The review gates per risk class, the follow-up cap and the hook points' steps; a project config may only tighten the gates and add steps.",
-      "x-scopes": ["user", "local", "project"],
+      "x-scopes": ["user", "owner", "local", "project"],
       "x-effect": ["security", "merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/flow"

@@ -1,4 +1,4 @@
-// Usage: node set.mts <name> <file|-> [--scope user|local|project]
+// Usage: node set.mts <name> <file|-> [--scope user|owner|local|project]
 // Writes one flow trigger: the file (or stdin for -) holds it as one flow.triggers entry. `cedarloom config set` checks it as the
 // config loader does and writes nothing when the loader refuses; the trigger as `cedarloom triggers list --json` then gives it is
 // printed as JSON. Exit 0 written, 1 refused or failed with the command's own message, 2 bad input.
@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { help } from '../../../core/help.mts';
 import { TRIGGER_NAME } from '../../../core/journal.mts';
 
-const USAGE = 'usage: node set.mts <name> <file|-> [--scope user|local|project]';
+const USAGE = 'usage: node set.mts <name> <file|-> [--scope user|owner|local|project]';
 
 function cedarloom(args: string[]): { status: number; stdout: string; stderr: string } {
   const r = spawnSync('cedarloom', args, { encoding: 'utf8' });

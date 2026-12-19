@@ -144,8 +144,10 @@ const MODES = ['here', 'away'];
 // organization's rules file (organizationRules), and in a repos section that repository's local rules file (localRules). A project config holds
 // neither: it must not add instructions to every session.
 // ownerAsk at its top level takes only bypass, which overrides every repository's level (watch entries and project configs take the others).
-const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', 'ownerAsk', 'kaizen', ...REPO_SETTINGS, ...USER_ONLY];
+const USER_KEYS = ['$schema', 'models', 'monitor', 'owners', 'repos', 'rules', 'ownerAsk', 'kaizen', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
+// An owner section holds a repos section's keys but rules: a local rules file belongs to one repository.
+const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // Keys settingErrors refuses in every layer with the key that replaces them, so none is an unknown or ignored key.
 const REFUSED_KEYS = ['readyIssues'];
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
@@ -251,7 +253,7 @@ type Row = { model: string; effort?: string };
 export type Grades = { [A in Agent]?: Record<Grade, A extends 'opencode' | 'antigravity' ? Row[] : Row> };
 // The OpenCode model of each open model, null where no route takes it now (providers/model/run.mts).
 type Routes = (models: string[]) => Record<string, string | null>;
-type Layer = 'default' | 'user' | 'local' | 'project';
+type Layer = 'default' | 'user' | 'owner' | 'local' | 'project';
 // A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. sized: build's candidates for one
 // issue size each, kept out of candidates (buildFor).
 // byRisk: true when this role came from a per-risk-level map (models.build.<risk>, models.review.<risk>, models.verify.<risk>).
@@ -1135,12 +1137,29 @@ function userErrors(doc: unknown): string[] {
       if (paused !== undefined && !(isStrings(paused) && (paused as string[]).every((r) => REPO_NAME.test(r)) && once(paused as string[]))) found.push('watch.paused: must be a list of repositories as owner/repo, without .git, each once');
     }
   }
+  if (doc['owners'] !== undefined) found.push(...ownerKeyErrors(doc['owners'], (entry, at) => sectionErrors(entry, at, 'owner')));
   if (doc['repos'] === undefined) return found;
-  return [...found, ...repoKeyErrors(doc['repos'], 'repos', (entry, at) => {
-    const bad = unknownKeys(entry, at, [...REPO_KEYS, ...REFUSED_KEYS]);
-    if (bad.length || !isObject(entry)) return bad;
-    return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules']).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, 'local')];
-  })];
+  return [...found, ...repoKeyErrors(doc['repos'], 'repos', (entry, at) => sectionErrors(entry, at, 'local'))];
+}
+
+// The errors of an owners or repos section of the user config at at: a repository section's keys, checked as layer sets them.
+function sectionErrors(entry: unknown, at: string, layer: 'owner' | 'local'): string[] {
+  const bad = unknownKeys(entry, at, [...(layer === 'owner' ? OWNER_KEYS : REPO_KEYS), ...REFUSED_KEYS]);
+  if (bad.length || !isObject(entry)) return bad;
+  return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...(entry['rules'] !== undefined ? rulesErrors(entry['rules']).map((e) => `${at}.${e}`) : []), ...settingErrors(entry, `${at}.`, layer)];
+}
+
+// The errors of owners, keyed by a GitHub login, each owner once ignoring case; value checks an entry.
+function ownerKeyErrors(owners: unknown, value: (entry: unknown, at: string) => string[]): string[] {
+  if (!isObject(owners)) return ['owners: must be an object'];
+  const seen = new Map<string, string>();
+  return entries(owners).flatMap(([login, entry]) => {
+    const at = `owners[${JSON.stringify(shown(login))}]`;
+    if (!LOGIN.test(login)) return [`${at}: must name a GitHub user or organization login`];
+    const twin = seen.get(login.toLowerCase());
+    seen.set(login.toLowerCase(), login);
+    return [...(twin === undefined ? [] : [`${at}: names the same owner as owners[${JSON.stringify(twin)}]`]), ...value(entry, at)];
+  });
 }
 
 // The errors of rules in the user config or a repos section: { extra }, the absolute path of the organization's or that repository's rules file.
@@ -1437,10 +1456,15 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
   if (user && userDoc !== undefined) {
     const errors = userErrors(userDoc);
     if (errors.length) throw new Refused(errors.map((e) => `${user}: ${e}`).join('\n'), 'user');
-    const { models, repos } = userDoc as { models?: unknown; repos?: Record<string, unknown> };
+    const { models, owners, repos } = userDoc as { models?: unknown; owners?: Record<string, unknown>; repos?: Record<string, unknown> };
     found.push({ layer: 'user', path: user, at: 'models', models: models ?? {}, settings: userDoc as Record<string, unknown> });
-    const names = Object.keys(repos ?? {}).filter((k) => !k.startsWith('//'));
-    const name = names.length ? (repo ?? (project ? originRepo(project) : undefined)) : undefined;
+    // The owner section of the repository's owner, then its repos section, each matched without case as GitHub names are.
+    const sections = (map: Record<string, unknown> | undefined) => Object.keys(map ?? {}).filter((k) => !k.startsWith('//'));
+    const ownerNames = sections(owners), names = sections(repos);
+    const name = ownerNames.length || names.length ? (repo ?? (project ? originRepo(project) : undefined)) : undefined;
+    const login = name?.split('/')[0];
+    const ownerKey = login && ownerNames.find((k) => k.toLowerCase() === login.toLowerCase());
+    if (ownerKey) found.push({ layer: 'owner', path: user, at: `owners[${JSON.stringify(ownerKey)}].models`, models: (owners![ownerKey] as Record<string, unknown>)['models'] ?? {}, settings: owners![ownerKey] as Record<string, unknown> });
     const key = name && names.find((k) => k.toLowerCase() === name.toLowerCase());
     const entry = key ? (repos?.[key] as Record<string, unknown>) : undefined;
     if (key && entry) found.push({ layer: 'local', path: user, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
@@ -1637,7 +1661,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const items: [Risk, Grade | (Candidate & Partial<Sized>)[], string][] = byRisk
       ? entries(raw).filter(([k]) => (RISKS as readonly string[]).includes(k)).map(([k, v]) => [k as Risk, v as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}.${k}`])
       : RISKS.map((r) => [r, raw as Grade | (Candidate & Partial<Sized>)[], `${at}.${roleName}`]);
-    const repoLayer = layer === 'local' || layer === 'project';
+    const repoLayer = layer === 'owner' || layer === 'local' || layer === 'project';
     for (const [risk, value, keyPath] of items) {
       const next = resolved(value, layer, false, roleName === 'build');
       const floor = targetFloors[risk];
@@ -1680,7 +1704,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       if (!value) continue;
       const next = resolved(value, layer, false, false);
       const floor = floors[role];
-      const repoLayer = layer === 'local' || layer === 'project';
+      const repoLayer = layer === 'owner' || layer === 'local' || layer === 'project';
       const below = !floor || !repoLayer ? [] : isGrade(value)
         ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${at}.${role} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
         : value.flatMap((c, i) => (c.agent === 'claude' && rank(c) < rank(floor.c) ? [`${at}.${role}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
@@ -1728,9 +1752,9 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   models.levels = { build: buildLevels, review: reviewLevels, verify: resolvedVerify };
   models.fableFallback = fableFallback;
   const files: Resolved['files'] = {};
-  for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
+  for (const { layer, path, at } of found) files[layer] = layer === 'owner' || layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
-  const merge = merges.some(({ layer, on }) => on && (layer === 'user' || layer === 'local')) && merges.every(({ on }) => on);
+  const merge = merges.some(({ layer, on }) => on && layer !== 'project') && merges.every(({ on }) => on);
   // The watcher's switches and values, field by field over the layers.
   const valueAt = (settings: Record<string, unknown>, keys: string[]) => keys.reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), settings);
   const valuesIn = (layers: Found[], keys: string[]) => layers.flatMap(({ settings }) => {
@@ -1780,7 +1804,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const triggerSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}`, 'default']);
   const defaultsSwitched = new Set<string>();
   for (const { layer, path, settings } of found) {
-    if (layer !== 'user' && layer !== 'local' && layer !== 'project') continue;
+    if (layer === 'default') continue;
     const raw = valueAt(settings, ['flow', 'triggers']);
     if (raw === undefined) continue;
     const res = mergeTriggers(mergedTriggers, raw, layer, 'flow.triggers');
@@ -2112,14 +2136,15 @@ function leftOut(project: string, env: Env = process.env, listAgents = false): {
   }
 }
 
-// The owner's labels by role, in lower case: each name the defaults, the user config or any of its repos sections give the role, so a
-// session cannot add one in any repository whatever folder it runs in.
+// The owner's labels by role, in lower case: each name the defaults, the user config or any of its owners and repos sections give the
+// role, so a session cannot add one in any repository whatever folder it runs in.
 // model and effort hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel).
 export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'model' | 'effort', string[]>;
 export const overrideLabel = (o: OwnerLabels, name: string) => [...o.model, ...o.effort].some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
 function ownersOf(env: Env): OwnerLabels {
-  const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; repos?: Record<string, { labels?: Partial<Labels> } | undefined> };
-  const sections = [doc.labels, ...Object.values(doc.repos ?? {}).map((entry) => entry?.labels)];
+  type Sections = Record<string, { labels?: Partial<Labels> } | undefined>;
+  const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; owners?: Sections; repos?: Sections };
+  const sections = [doc.labels, ...[...Object.values(doc.owners ?? {}), ...Object.values(doc.repos ?? {})].map((entry) => entry?.labels)];
   const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
   return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), model: names('model'), effort: names('effort') };
 }
@@ -2452,7 +2477,7 @@ export function configSchema(): Schema {
     ownerAsk: { enum: ['bypass'], description: 'bypass overrides every repository\'s ownerAsk level; a repository\'s level goes on its watch entry or in its project config.' },
     features: fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
       ...bool(`The ${name} feature.`, f.default),
-      'x-scopes': ['user', ...('userOnly' in f ? [] : ['local']), ...(f.model ? [] : ['project'])],
+      'x-scopes': ['user', ...('userOnly' in f ? [] : ['owner', 'local']), ...(f.model ? [] : ['project'])],
       ...(f.model ? {} : { 'x-on-only': true }),
       ...(EFFECTS[`features.${name}`] ? { 'x-effect': EFFECTS[`features.${name}`] } : {}),
     }])), 'The hooks and features, each on or off.'),
@@ -2576,11 +2601,13 @@ export function configSchema(): Schema {
     }, 'The thresholds of the app\'s Home.'),
   };
   forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');
+  forms['owners'] = keyed(LOGIN, fields(Object.fromEntries(OWNER_KEYS.map((k) => [k, forms[k] ?? {}])), 'An owner\'s settings, for each of its repositories.'), 'The owner config: settings each repository of an owner takes, by login, under its repos section.');
   const effects: Record<string, Effect[]> = {
     ...EFFECTS,
     features: [...new Set(Object.keys(FEATURES).flatMap((k) => EFFECTS[`features.${k}`] ?? []))],
   };
   effects['repos'] = [...new Set(REPO_KEYS.flatMap((k) => effects[k] ?? []))];
+  effects['owners'] = [...new Set(OWNER_KEYS.flatMap((k) => effects[k] ?? []))];
   const keys = [...new Set([...USER_KEYS, ...REPO_KEYS, ...PROJECT_KEYS])].filter((k) => k !== '$schema');
   const named = [...keys, ...Object.keys(FEATURES).map((k) => `features.${k}`)];
   for (const key of Object.keys(effects)) if (!named.includes(key)) throw new Refused(`--schema: EFFECTS names ${key}, which no layer takes`);
@@ -2591,7 +2618,7 @@ export function configSchema(): Schema {
     if (!form) throw new Refused(`--schema: no definition of ${key}`);
     return [key, {
       ...form,
-      'x-scopes': [...(USER_KEYS.includes(key) ? ['user'] : []), ...(REPO_KEYS.includes(key) ? ['local'] : []), ...(PROJECT_KEYS.includes(key) ? ['project'] : [])],
+      'x-scopes': [...(USER_KEYS.includes(key) ? ['user'] : []), ...(OWNER_KEYS.includes(key) ? ['owner'] : []), ...(REPO_KEYS.includes(key) ? ['local'] : []), ...(PROJECT_KEYS.includes(key) ? ['project'] : [])],
       ...(effects[key]?.length ? { 'x-effect': effects[key] } : {}),
       ...(own && USER_KEYS.includes(key) ? { 'x-project': { $ref: `#/$defs/project/properties/${key}` } } : {}),
     }];
@@ -2599,7 +2626,7 @@ export function configSchema(): Schema {
   for (const key of Object.keys(forms)) if (!keys.includes(key)) throw new Refused(`--schema: a definition of ${key}, which no layer takes`);
   const defs = Object.fromEntries(Object.entries(project).filter(([k]) => !['$schema', '$id', 'title'].includes(k)));
   const defaults = (readJson(DEFAULTS) as { grades: Grades }).grades;
-  return { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, a repository\'s section in it (local) and the project config.', type: 'object', 'x-agents': agentModelsOf(defaults), $defs: { project: defs }, properties };
+  return { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, an owner\'s and a repository\'s section in it (owner, local) and the project config.', type: 'object', 'x-agents': agentModelsOf(defaults), $defs: { project: defs }, properties };
 }
 
 // Compared as real paths, so the command line also runs through a symlinked folder.

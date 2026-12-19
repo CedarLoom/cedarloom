@@ -1023,6 +1023,7 @@
         "select",
         {
           "user": ["your user config, ", ["file"], ","],
+          "owner": ["the entry of the repository's owner in your user config, ", ["file"], ","],
           "local": ["the entry of the repository here in your user config, ", ["file"], ","],
           "other": ["the repository's cedarloom.json"]
         }
@@ -1053,6 +1054,9 @@
         "select",
         {
           "user": ["User: your user config, for every repository on this machine"],
+          "owner": [
+            "Organization: the entry of the repository's owner in your user config, for each of its repositories on this machine"
+          ],
           "local": ["Local: the entry of the repository here in your user config, for this repository on this machine"],
           "other": ["Project: the repository's cedarloom.json, for everyone who works on it"]
         }
@@ -1874,7 +1878,11 @@
             "Remove ",
             ["key"],
             " from the ",
-            ["scope", "select", { "user": ["user"], "local": ["local"], "other": ["project"] }],
+            [
+              "scope",
+              "select",
+              { "user": ["user"], "owner": ["organization"], "local": ["local"], "other": ["project"] }
+            ],
             " config"
           ],
           "other": [
@@ -1883,7 +1891,11 @@
             " to ",
             ["value"],
             " in the ",
-            ["scope", "select", { "user": ["user"], "local": ["local"], "other": ["project"] }],
+            [
+              "scope",
+              "select",
+              { "user": ["user"], "owner": ["organization"], "local": ["local"], "other": ["project"] }
+            ],
             " config"
           ]
         }
@@ -2276,6 +2288,7 @@
         "select",
         {
           "user": ["your user config."],
+          "owner": ["the entry of the repository's owner in your user config."],
           "local": ["the entry of the repository here in your user config."],
           "other": ["the repository's cedarloom.json."]
         }
@@ -2302,7 +2315,12 @@
       [
         "scope",
         "select",
-        { "user": ["your user config"], "local": ["your local config"], "other": ["the project config"] }
+        {
+          "user": ["your user config"],
+          "owner": ["your organization config"],
+          "local": ["your local config"],
+          "other": ["the project config"]
+        }
       ],
       "? It affects security."
     ],
@@ -2392,12 +2410,15 @@
         "select",
         {
           "user": ["Writes to ", ["file"], "."],
+          "owner": ["Writes to the entry for the owner of ", ["repo"], " in ", ["file"], "."],
           "local": ["Writes to the entry for ", ["repo"], " in ", ["file"], "."],
           "other": ["Writes to the repository's cedarloom.json (turn on only)."]
         }
       ]
     ],
-    "ui.settings.scope-short": [["scope", "select", { "user": ["User"], "local": ["Local"], "other": ["Project"] }]],
+    "ui.settings.scope-short": [
+      ["scope", "select", { "user": ["User"], "owner": ["Organization"], "local": ["Local"], "other": ["Project"] }]
+    ],
     "ui.settings.scopes": ["The config to show and change"],
     "ui.settings.search": ["Search settings"],
     "ui.settings.search-placeholder": ["Filter by key or description"],
@@ -2409,7 +2430,12 @@
       [
         "layer",
         "select",
-        { "user": ["Set in user config"], "local": ["Set in local config"], "other": ["Set in project config"] }
+        {
+          "user": ["Set in user config"],
+          "owner": ["Set in organization config"],
+          "local": ["Set in local config"],
+          "other": ["Set in project config"]
+        }
       ]
     ],
     "ui.settings.tab": [
@@ -2736,14 +2762,34 @@
       "Delete trigger ",
       ["name"],
       " from the ",
-      ["layer", "select", { "user": ["user"], "local": ["local"], "project": ["project"], "other": [["layer"]] }],
+      [
+        "layer",
+        "select",
+        {
+          "user": ["user"],
+          "owner": ["organization"],
+          "local": ["local"],
+          "project": ["project"],
+          "other": [["layer"]]
+        }
+      ],
       " config? Other layers keep their entries for it."
     ],
     "ui.triggers.deleted": [
       "Deleted ",
       ["name"],
       " from the ",
-      ["layer", "select", { "user": ["user"], "local": ["local"], "project": ["project"], "other": [["layer"]] }],
+      [
+        "layer",
+        "select",
+        {
+          "user": ["user"],
+          "owner": ["organization"],
+          "local": ["local"],
+          "project": ["project"],
+          "other": [["layer"]]
+        }
+      ],
       " config."
     ],
     "ui.triggers.empty": ["No flow triggers match."],
@@ -2822,7 +2868,17 @@
     "ui.triggers.toggle-aria": ["Toggle trigger ", ["name"]],
     "ui.triggers.toggled": [
       "Saved in ",
-      ["scope", "select", { "user": ["user"], "local": ["local"], "project": ["project"], "other": [["scope"]] }],
+      [
+        "scope",
+        "select",
+        {
+          "user": ["user"],
+          "owner": ["organization"],
+          "local": ["local"],
+          "project": ["project"],
+          "other": [["scope"]]
+        }
+      ],
       " config (effective: ",
       ["state", "select", { "on": ["on"], "other": ["off"] }],
       ")."
