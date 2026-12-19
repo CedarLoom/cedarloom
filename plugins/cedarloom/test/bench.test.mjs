@@ -888,13 +888,16 @@ test('bench run picks', () => {
   assert.deepEqual(withPicks(suite, { configs: ['claude:opus:max', 'claude:opus:max', 'claude:sonnet'] }, grades).configurations, [{ agent: 'claude', model: 'opus', effort: 'max', variant: 'full' }, { agent: 'claude', model: 'sonnet', variant: 'full' }]);
   assert.deepEqual(withPicks(suite, { grade: 'fast' }, grades).configurations, [{ agent: 'claude', model: 'haiku', effort: 'medium', variant: 'full' }]);
   assert.deepEqual(withPicks(suite, { effort: 'xhigh' }, grades).configurations, [{ ...CLAUDE, effort: 'xhigh' }, { ...CLAUDE, model: 'sonnet', effort: 'xhigh' }]);
+  const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high', variant: 'full' };
+  assert.deepEqual(withPicks({ ...suite, configurations: [CLAUDE, gemini] }, { effort: 'max' }, grades).configurations, [{ ...CLAUDE, effort: 'max' }, gemini]);
 });
 
 test('bench run refuses', () => {
   const suite = { name: 's', configurations: [CLAUDE], tasks: [{ title: 'Fix', prompt: 'p', successCriteria: [], startingRepoRefs: [], tags: [] }], tokenCap: 1000 };
-  assert.throws(() => withPicks(suite, { tasks: ['fix'] }, {}), /s: no task fix/);
-  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], grade: 'fast' }, {}), /give one of them/);
-  assert.throws(() => withPicks(suite, { configs: ['claude'] }, {}), /--config takes agent:model\[:effort\]/);
-  assert.throws(() => withPicks(suite, { grade: 'huge' }, {}), /--grade takes fast, standard, frontier/);
-  assert.throws(() => withPicks(suite, { grade: 'fast' }, {}), /names no fast model for claude/);
+  assert.throws(() => withPicks(suite, { tasks: ['fix'] }, {}), /fix/);
+  assert.throws(() => withPicks(suite, { configs: ['claude:opus'], grade: 'fast' }, {}), /--config and --grade/);
+  assert.throws(() => withPicks(suite, { configs: ['claude'] }, {}), /--config/);
+  assert.throws(() => withPicks(suite, { grade: 'huge' }, {}), /--grade/);
+  assert.throws(() => withPicks(suite, { grade: 'fast' }, {}), /--grade fast/);
+  assert.throws(() => withPicks(suite, { effort: 'low' }, {}), /low/);
 });

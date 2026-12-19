@@ -138,9 +138,9 @@ export const USAGE = `usage: cedarloom <command>
                                    run each task of a suite (a suite name, as bench list names it, or a suite file; the first of
                                    bench.suites without one) in the split (dev), of one risk class with --risk, in each of its
                                    configurations k times (bench.k), graded by its checks, and print a matrix of tasks by
-                                   configurations; --task runs only the named tasks (a title or owner/repo#n, any split), --config
+                                   configurations; --task runs only the named tasks (a title or owner/repo#n, any split, no --split), --config
                                    runs these configurations instead of the suite's, --grade the models.grades rows of the suite's
-                                   agents, --effort sets every configuration's effort; --dry-run prints the planned runs and starts
+                                   agents, --effort the effort of each agent that takes it; --dry-run prints the planned runs and starts
                                    none, --json as JSON; --compare adds each Claude Code configuration pinned to a CedarLoom tag,
                                    branch, commit or pull/<n>; needs features.bench; works with bench.auto off
   bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
@@ -673,14 +673,13 @@ function bench(args: string[]): Command {
   }
   if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade <grade>] [--effort <level>] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings], bench screen [<suite name or file>], bench clean or bench report [<suite>] [--since <t>]');
   // --task and --config repeat; every other option once.
-  const seen = new Set<string>(), repeat = ['--task', '--config'], valued = [...repeat, '--k', '--split', '--risk', '--compare', '--grade', '--effort'];
+  const seen = new Set<string>(), repeat = ['--task', '--config'], valued = [...repeat, '--split', '--risk', '--compare', '--grade', '--effort'];
   let suite = false;
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1] ?? '';
     const once = !seen.has(arg) || repeat.includes(arg);
     seen.add(arg);
-    if (arg === '--k' && once && /^[1-9]\d?$/.test(value)) i++;
-    else if (valued.includes(arg) && once && /^[^-]/.test(value)) i++;
+    if (arg === '--k' ? once && /^[1-9]\d?$/.test(value) : valued.includes(arg) && once && /^[^-]/.test(value)) i++;
     else if ((arg === '--dry-run' || arg === '--json') && once) continue;
     else if (!suite && arg && !arg.startsWith('-')) suite = true;
     else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99, --task a task title or owner/repo#n, --config <agent>:<model>[:<effort>], --grade fast, standard or frontier`);

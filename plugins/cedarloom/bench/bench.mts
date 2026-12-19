@@ -219,7 +219,7 @@ export function compared(suite: Suite, version: string): Suite {
 
 // What bench run picks over its suite: tasks by their title (an owner/repo#n one ignoring case), configurations as
 // agent:model[:effort] in place of the suite's, a grade whose model and effort each agent of the suite's configurations takes, and
-// one effort for every configuration.
+// one effort for each configuration whose agent takes it.
 export type Picks = { tasks?: string[] | undefined; configs?: string[] | undefined; grade?: string | undefined; effort?: string | undefined };
 
 // The suite of a bench run with picks applied, each configuration checked as a suite file's is; throws naming what it refuses.
@@ -248,9 +248,15 @@ export function withPicks(suite: Suite, { tasks, configs, grade, effort }: Picks
     configurations = agents.flatMap((agent) => {
       const rows = grades[agent]?.[grade as Grade];
       if (rows === undefined) throw new Error(`--grade ${grade}: the config names no ${grade} model for ${agent}`);
-      return [rows].flat().map((row) => checked(agent, row.model, effort ?? row.effort, `--grade ${grade}`));
+      return [rows].flat().map((row) => checked(agent, row.model, row.effort, `--grade ${grade}`));
     });
-  } else configurations = suite.configurations.map((c) => (effort === undefined ? c : { ...c, effort: checked(c.agent, c.model, effort, labelOf(c)).effort! }));
+  } else configurations = suite.configurations;
+  // --effort over a mixed suite sets the agents that take it (Antigravity's model name holds its effort); none taking it refuses.
+  if (effort !== undefined && !configs?.length) {
+    const takes = (c: Configuration) => { try { workerOf({ agent: c.agent, model: c.model, effort }); return true; } catch { return false; } };
+    if (!configurations.some(takes)) checked(configurations[0]!.agent, configurations[0]!.model, effort, `--effort ${effort}`);
+    configurations = configurations.map((c) => (takes(c) ? { ...c, effort } : c));
+  }
   const once = configurations.filter((c, i) => configurations.findIndex((o) => sameConfiguration(o, c)) === i);
   return { ...suite, tasks: chosen, configurations: once };
 }
@@ -1509,7 +1515,9 @@ async function main() {
     return;
   }
   if (values.k !== undefined && !/^[1-9]\d?$/.test(values.k)) throw new Error(USAGE);
-  const split = (values.split ?? 'dev') as Split;
+  // Picked tasks come from the whole suite, whatever their split.
+  if (values.task?.length && values.split !== undefined) throw new Error('--task picks tasks of any split: give no --split with it');
+  const split = (values.split ?? (values.task?.length ? 'all' : 'dev')) as Split;
   if (!SPLITS.includes(split)) throw new Error(`--split takes ${SPLITS.join(', ')}, not ${escaped(split)}`);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   const config = resolveConfig({ project: repo });
@@ -1521,11 +1529,9 @@ async function main() {
   const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
   const risk = values.risk as Risk | undefined;
   if (risk !== undefined && !RISKS.includes(risk)) throw new Error(`--risk takes ${RISKS.join(', ')}, not ${escaped(risk)}`);
-  // Picked tasks come from the whole suite, whatever their split.
   const picks = { tasks: values.task, configs: values.config, grade: values.grade, effort: values.effort };
   const all = withPicks(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), picks, config.grades);
-  const whole = values.task?.length ? all : ofSplit(all, split);
-  const read = risk === undefined ? whole : ofRisk(whole, risk);
+  const read = risk === undefined ? ofSplit(all, split) : ofRisk(ofSplit(all, split), risk);
   if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split${risk === undefined ? '' : ` and the ${risk} risk class`}; bench run --split all runs every task, and a task takes its class from its risk: tag, else its suite's risk`);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
   if (values['dry-run']) {
