@@ -21,7 +21,7 @@ import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, resolveRoomBeforeSta
 import { headOf, RETRY, RETRY_BRANCH, retryPost, toOwner, withBot } from './ends.mts';
 import { readyHold } from './start-points.mts';
 import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { openFlowRuns, pickTemplate, startFlowRun } from './flow-runner.mts';
+import { issueHome, openFlowRuns, pickTemplate, startFlowRun } from './flow-runner.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -279,24 +279,25 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         throw e;
       }
       const { template } = picked;
-      // shortcut: a flow run names its issue by repository and number; an outside tracker's issue starts on the default template only, until runs carry a tracker.
-      if (template !== 'builtin/default' && !inside) return hold(`not started: flow.select picks ${template}, and a flow run takes issues of a watched repository only`);
+      // An outside tracker's issue and a queued one start a run as a build starts for them: the run records the tracker, which it reads,
+      // comments on and labels the issue in, and the queue, whose entry cl:session holds.
       if (template !== 'builtin/default') {
         const continues = headOf({ repo, branch: trustedBrief.branch }) !== null;
         let runId: string;
-        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(repo, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded }); } catch (e) {
+        try { runId = startFlowRun({ repo, clone: clone(), base, branch: trustedBrief.branch, issue: n, ...(inside ? {} : { tracker: home, key: issue.key === true }), ...(issue.queued === undefined ? {} : { queued: true }), body: item.body, risk: freshRisk, labels, continues, taskKeys: [key(home, n)], template, step: picked.step, sandbox: poll.cfg.sandbox }, { ended: flowEnded }); } catch (e) {
           if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
           throw e;
         }
         // A run whose start was not recorded ended at once, and its end gave the issue to the owner (flowEnded).
         const run = reduceRun(runId, readJournal(runId).events);
         if (run.status === 'ended') return hold(`not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
-        record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, `${repo}#${n}`);
+        // Task records hold the repository's own issues only, as a build's do.
+        if (inside) record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, ref(n));
         let claim = '';
-        try { addLabel(repo, n, names.session); dropLabel(repo, n, ready); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
+        try { addLabel(home, n, names.session); if (inside) dropLabel(home, n, ready); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
         started.push(n);
         board(blockersRead, started);
-        return note(poll, `${repo}#${n}`, `flow run ${runId} of ${template} ${continues ? 'continues' : 'started on'} ${trustedBrief.branch}${claim}`);
+        return note(poll, ref(n), `flow run ${runId} of ${template} ${continues ? 'continues' : 'started on'} ${trustedBrief.branch}${claim}`);
       }
       const resolvedNow = resolveRoomBeforeStart(poll, candidateRoom, effectiveRole);
       if (!resolvedNow.fits) {
@@ -363,7 +364,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
 const shapeBranch = (n: number) => `shape/${n}`;
 // The issues of repo, a repository or an outside tracker, a build worker of jobs.json or an open flow run holds, also one whose claim was
 // not labelled: not read again.
-const takenIn = (repo: string, poll: Poll) => new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && homeOf(j).toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).map((r) => r.issue)]);
+const takenIn = (repo: string, poll: Poll) => new Set([...poll.jobs.filter((j) => j.ready !== undefined && !j.handled && homeOf(j).toLowerCase() === repo.toLowerCase()).map((j) => j.issue), ...openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue)]);
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
@@ -471,11 +472,14 @@ function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string
 export function flowEnded(state: RunState) {
   const { repo, issue } = state;
   if (repo === null || issue === null) return;
-  const { session, ready, shape } = labelsOf(repo);
+  const home = issueHome(state);
+  const { ready, shape } = labelsOf(repo);
   const label = state.branch === shapeBranch(issue) ? shape : ready;
   try {
-    dropLabel(repo, issue, session);
-    dropLabel(repo, issue, label);
-    if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) toOwner(repo, issue, `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why`, label, false, null);
-  } catch (e) { log(`${repo}#${issue}: flow run ${state.runId} ended, its labels not settled: ${message(e)}`, 'warn'); }
+    // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
+    // queue entry (pollTracker building) until the merge closes it (closeOutside).
+    dropLabel(home, issue, labelsOf(home).session);
+    if (state.tracker === null) dropLabel(home, issue, label);
+    if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) toOwner(home, issue, `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null);
+  } catch (e) { log(`${home}#${issue}: flow run ${state.runId} ended, its labels not settled: ${message(e)}`, 'warn'); }
 }

@@ -25,7 +25,7 @@ import {
 import { basename, dirname, join, sep } from 'node:path';
 import { RISKS, TRANSITION_OUTCOMES, type Risk, type TransitionOutcome } from './flow.mts';
 import { withLock } from './lock.mts';
-import { REPO_NAME } from './registry.mts';
+import { REPO_NAME, TRACKER_KEY } from './registry.mts';
 import { stateFolder } from './state.mts';
 
 export const MAX_ARTIFACT_BYTES = 5 * 1024 * 1024;
@@ -90,6 +90,12 @@ export type JournalEventPayload =
       pr?: number | null | undefined;
       branch?: string | undefined;
       taskKeys?: string[] | undefined;
+      // The outside tracker (providers.issueMap) whose issue the run builds, where issue is not one of repo; key: its issues go by key,
+      // as Jira's PROJ-12.
+      tracker?: string | undefined;
+      key?: true | undefined;
+      // The issue came from the owner's queue (`cedarloom queue`), not by its ready label.
+      queued?: true | undefined;
       jobId?: string | undefined;
       agent?: string | undefined;
       model?: string | undefined;
@@ -448,6 +454,11 @@ export type RunState = {
   entry: string | null;
   risk: Risk | null;
   taskKeys: string[];
+  // The outside tracker of the run's issue, null for an issue of repo; key: that tracker names its issues by key.
+  tracker: string | null;
+  key: boolean;
+  // The issue came from the owner's queue.
+  queued: boolean;
   jobId: string | null;
   agent: string | null;
   model: string | null;
@@ -847,6 +858,9 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['pr'] !== undefined && raw['pr'] !== null && !isPosInt(raw['pr'])) throw new Error('run.started.pr must be a positive integer or null');
       const taskKeys = raw['taskKeys'] !== undefined ? normalizeTaskKeys(raw['taskKeys'], 'run.started.taskKeys') : undefined;
       for (const k of ['branch', 'jobId', 'agent', 'model', 'effort', 'sessionProvider']) checkOptionalString(raw, k);
+      if (raw['tracker'] !== undefined && (typeof raw['tracker'] !== 'string' || !TRACKER_KEY.test(raw['tracker']) || raw['issue'] === undefined || raw['issue'] === null)) throw new Error('run.started.tracker must be a tracker key, with an issue');
+      if (raw['key'] !== undefined && (raw['key'] !== true || raw['tracker'] === undefined)) throw new Error('run.started.key must be true, with a tracker');
+      if (raw['queued'] !== undefined && (raw['queued'] !== true || raw['issue'] === undefined || raw['issue'] === null)) throw new Error('run.started.queued must be true, with an issue');
       if (raw['trigger'] !== undefined && (typeof raw['trigger'] !== 'string' || !TRIGGER_NAME.test(raw['trigger']))) throw new Error('run.started.trigger must be a trigger name');
       if (raw['dedupKey'] !== undefined && (typeof raw['dedupKey'] !== 'string' || !DEDUP_KEY.test(raw['dedupKey']))) throw new Error('run.started.dedupKey must be 1 to 256 printable ASCII characters without a space');
       if ((raw['trigger'] === undefined) !== (raw['dedupKey'] === undefined)) throw new Error('run.started.trigger and run.started.dedupKey go together');
@@ -1077,6 +1091,9 @@ export function initialRunState(runId: string): RunState {
     entry: null,
     risk: null,
     taskKeys: [],
+    tracker: null,
+    key: false,
+    queued: false,
     jobId: null,
     agent: null,
     model: null,
@@ -1126,6 +1143,9 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       entry: event.entry ?? null,
       risk: event.risk,
       taskKeys,
+      tracker: event.tracker ?? null,
+      key: event.key === true,
+      queued: event.queued === true,
       jobId: event.jobId ?? null,
       agent: event.agent ?? null,
       model: event.model ?? null,

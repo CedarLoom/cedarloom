@@ -42,7 +42,7 @@ import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, O
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
-import { ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
+import { ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
 import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, SERVER_ERROR, spent, startAll, timesOf } from './starts.mts';
 import { agentPost } from './thread.mjs';
 import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
@@ -520,7 +520,7 @@ export function cycle(memory: Memory) {
       // stopped at its usage limit does (limitEnd), its wait limit included. A flow run's step worker that waited for its owner (its
       // question, its usage cap) takes the handback as the answer: needs-human goes from its issue.
       if (job.stage === 'build' && !job.limited && !job.stopped && !job.closed) {
-        if (job.flow && (job.asked || job.capped !== undefined) && job.issue !== undefined) ownerLift(job.repo, job.issue);
+        if (job.flow && (job.asked || job.capped !== undefined) && job.issue !== undefined) ownerLift(homeOf(job), job.issue);
         ended(job, 'taken', null);
         job.limited = true;
         wait(job, 'limit', Date.now());
@@ -743,7 +743,7 @@ export function cycle(memory: Memory) {
         const stop = job.waited?.find((w) => w.cause === 'owner' && w.to === undefined)?.from;
         if (!open) {
           if (stop !== undefined) {
-            ownerLift(job.repo, job.issue);
+            ownerLift(homeOf(job), job.issue);
             endWaits(job, now);
             job.handled = true;
             writeJobs(jobs);
@@ -752,14 +752,14 @@ export function cycle(memory: Memory) {
           }
         } else {
           if (stop === undefined) {
-            ownerLabel(job.repo, job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
-            trackerOf(job.repo).comment(job.repo, job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.issue} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
+            ownerLabel(homeOf(job), job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
+            trackerOf(homeOf(job)).comment(homeOf(job), job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${homeOf(job)}#${job.issue} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
             ended(job, outcomeOf(job, s), s);
             wait(job, 'owner', now);
             writeJobs(jobs);
             log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}, labelled ${labelsOf(job.repo).needsHuman}`);
           } else if (owner !== null && Date.parse(owner.at) > Date.parse(stop)) {
-            ownerLift(job.repo, job.issue);
+            ownerLift(homeOf(job), job.issue);
             job.limited = true;
             wait(job, 'limit', now);
             writeJobs(jobs);
@@ -786,7 +786,7 @@ export function cycle(memory: Memory) {
             continue;
           }
           if (!open) {
-            ownerLift(job.repo, n);
+            ownerLift(homeOf(job), n);
             endWaits(job, now);
             job.handled = true;
             writeJobs(jobs);
@@ -802,8 +802,8 @@ export function cycle(memory: Memory) {
         if (question && job.flow.asks) {
           if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
           // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
-          ownerLabel(job.repo, n, `${what} ${job.job} of flow run ${run} asked a question`);
-          trackerOf(job.repo).comment(job.repo, n, agentPost(questionComment(question)));
+          ownerLabel(homeOf(job), n, `${what} ${job.job} of flow run ${run} asked a question`);
+          trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(questionComment(question)));
           ended(job, 'question', s);
           job.asked = true;
           wait(job, 'owner', now);
@@ -814,7 +814,7 @@ export function cycle(memory: Memory) {
         }
         // Once: a poll that fails to record the step's end below does not post it again.
         if (taken && !job.defaultPosted) {
-          defaulted({ repo: job.repo, n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(defaultComment(taken.text, taken.ask))));
+          defaulted({ repo: homeOf(job), n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(defaultComment(taken.text, taken.ask))));
           job.defaultPosted = true;
           writeJobs(jobs);
         }

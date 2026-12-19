@@ -120,6 +120,8 @@ export const originRepository = (url: string): string | undefined => originMatch
 // A repository name as owner/repo (or org/project/repo for Azure DevOps Services): letters, digits, _, - and . per segment,
 // no . or .. in any segment, no leading - or . on the first segment, and no trailing .git.
 export const REPO_NAME = /^(?!.*\.[Gg][Ii][Tt](?:#|$))[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:[/#]|$))[A-Za-z0-9._-]+){1,2}$/;
+// A key of an outside tracker in providers.issueMap: a team or project key, as Linear's ENG or Jira's PROJ, or a tracker path as a repository.
+export const TRACKER_KEY = new RegExp(`^(?:[A-Za-z0-9][A-Za-z0-9_-]{0,99}|${REPO_NAME.source.slice(1, -1)})$`);
 // The repository and issue providers names picks, as a repository's config gives them, over run: by default each provider's own
 // runner (the watcher's API budget for GitHub, run.of(tool) for other CLI repository providers, HTTP for non-GitHub HTTP providers).
 // A bare Run function is forwarded only to CLI repository providers (github, gitlab) and GitHub issues so CLI runners never reach

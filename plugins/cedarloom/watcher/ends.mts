@@ -115,10 +115,10 @@ export function settle(job: Job, why?: string, detail: Question | string | null 
   dropLabel(home, job.issue, job.ready);
   if (why !== undefined) toOwner(home, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
 }
-// An outside tracker's issue once its worker's pull request (url) merged: no closing reference of the repository reaches it, so the
-// watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call throws, so
-// the next poll tries again.
-export function closeOutside(job: Job, url: string) {
+// An outside tracker's issue once its worker's or flow run's pull request (url) merged: no closing reference of the repository reaches
+// it, so the watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call
+// throws, so the next poll tries again.
+export function closeOutside(job: Pick<Job, 'tracker' | 'issue'>, url: string) {
   const { tracker, issue } = job;
   if (tracker === undefined || issue === undefined) return;
   if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });

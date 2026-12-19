@@ -38,7 +38,8 @@ import { authorLogin, trusts, writers } from './precheck.mjs';
 import { byAgent } from './thread.mjs';
 import { replies, type Text } from './watch.mts';
 import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
-import { threadText, workerRules } from './ready.mts';
+import { outsideTrust, threadText, workerRules } from './ready.mts';
+import { refOf } from './queue.mts';
 import { checkStates } from './merge.mjs';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from './policy.mjs';
@@ -110,6 +111,11 @@ const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => 
 // run's worktree, whose head the pull request carries, of a run whose plan reads a pull request, which opens it.
 const authors = (state: RunState, step: FlowStep, tree: string) => step.kind === 'agent' && step.writeAccess === 'workspace' && (step.role === 'build' || step.role === 'fix') && tree === flowWorktree(state.runId) && runPlan(state).steps.some(readsPr);
 const runSandbox = (state: RunState) => runStart(state).sandbox;
+// Where the run's issue lives: its outside tracker, else the run's repository.
+export const issueHome = (state: Pick<RunState, 'repo' | 'tracker'>) => state.tracker ?? state.repo ?? '';
+// The line of the run's pull request that names its issue: the repository provider's closing line, or for an outside tracker's issue,
+// which no closing reference reaches, its reference, as a build's pull request names it (ends.mts), and the merge closes it (closeOutside).
+const closingOf = (state: RunState, issue: number) => (state.tracker === null ? repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', issue) : refOf(state.tracker, issue, state.key));
 const run = promisify(execFile);
 
 export const isFlowRun = (runId: string) => runId.startsWith('flow-');
@@ -271,6 +277,11 @@ export type FlowStart = {
   base: string;
   branch: string;
   issue: number;
+  // The outside tracker (providers.issueMap) whose issue this is, where it is no issue of repo; key: that tracker names its issues by
+  // key, as Jira's PROJ-12. queued: the issue came from the owner's queue.
+  tracker?: string | undefined;
+  key?: boolean | undefined;
+  queued?: boolean | undefined;
   body: string;
   risk: Risk;
   // The issue's labels, which the template's pick after the run's diff reads again (escalate).
@@ -380,7 +391,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     removeWorktree(tree);
     throw e;
   }
-  appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }) });
+  appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }) });
   try {
     const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-flow-'));
     try {
@@ -410,7 +421,7 @@ function started(runId: string, step: FlowStep, place: Place): boolean {
 
 // The args a script's context takes from the run, and the folder to remove after it.
 function contextArgs(runId: string, state: RunState, context: string | null): { args: string[]; tmp: string | null } {
-  if (context === 'issue') return { args: [`${state.repo}#${state.issue}`], tmp: null };
+  if (context === 'issue') return { args: [`${issueHome(state)}#${state.issue}`], tmp: null };
   if (context === 'repo') return { args: [state.repo ?? ''], tmp: null };
   if (context === 'pr') {
     if (state.pr === null) throw new Error('the run has no pull request');
@@ -614,7 +625,7 @@ function pushPullRequest(runId: string, state: RunState) {
 function textOf(runId: string, state: RunState, head: string): { title: string; body: string; text: string | null } {
   const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
   const { title, body } = text ? JSON.parse(readArtifact(runId, text.id).toString('utf8')) as { title: string; body: string } : { title: hookFreeGit(flowWorktree(runId))('log', '-1', '--format=%s', head).trim(), body: `Flow run ${runId} of ${state.template}.` };
-  const closing = repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', state.issue ?? 0);
+  const closing = closingOf(state, state.issue ?? 0);
   const read = body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|<!--[\s\S]*?(?:-->|$)/g, '\n').split('\n');
   return { title, body: agentPost(read.some((l) => l.trimEnd() === closing) ? body : `${body.trimEnd()}\n\n${closing}`), text: text?.id ?? null };
 }
@@ -1046,7 +1057,7 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: str
       : step.kind === 'merge' && step.strategy === 'pick' ? "- Commit nothing and move no branch: the watcher moves the worktree to the commit you pick."
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
     ...(handsOn ? [`- Build alone: skip the skill's review, fix and pull request steps, which the run's later steps take. Last, run the project's changed-files check as the skill's pull request step does, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what fails; a gate that still fails ends the step with that reason.`] : []),
-    ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled as the skill's pull request step fills them, with ${state.repo !== null && state.issue !== null ? `\`${repositoryOf(state.repo).closingLine(state.repo, state.issue)}\` as a line of its own` : "the issue's closing line"}, each Done when item of the issue met or not met with its evidence, and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null ? '' : ' --issue <issue body file>'}\` checks them. The watcher fills the template from them in its own clone; fields it refuses fail the step.`] : []),
+    ...(authors(state, step, tree) ? [`- ${step.role === 'build' ? 'Write' : 'Where your fix changes what it says, write anew, with every field,'} the pull request's text the run opens its pull request with: \`${PR_FIELDS}\` in the worktree, \`{"title": "<its title, by the project's commit convention>", "fields": {<the fields \`node ${TEXT} pr\` prints for the repository's template, each section's heading with its text>}}\`, filled as the skill's pull request step fills them, with ${state.repo !== null && state.issue !== null ? `\`${closingOf(state, state.issue)}\` as a line of its own` : "the issue's closing line"}, each Done when item of the issue met or not met with its evidence, and the Merge risk lines; \`node ${TEXT} pr <fields file> <out file>${state.issue === null ? '' : ' --issue <issue body file>'}\` checks them. The watcher fills the template from them in its own clone; fields it refuses fail the step.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
     ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, or a reason and no summary when you could not do the step, which fails it.`,
@@ -1075,9 +1086,11 @@ function answered(job: Job, state: RunState, poll: Poll, repos: [string, string 
     const { trustedAuthors, resumeOnReply } = resolveConfig({ project: clone });
     if (!resumeOnReply) return false;
     const self = authorLogin(poll.self ||= ownRepository().login());
-    const posts: Text[] = trackerOf(repo).comments(repo, state.issue, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
+    const home = issueHome(state), inside = state.tracker === null;
+    const posts: Text[] = trackerOf(home).comments(home, state.issue, false).map((c) => ({ ...c, kind: 'comment', body: c.body ?? '' }));
     const question = posts.filter((t) => authorLogin(t.author) === self && byAgent(t.body) && t.body.startsWith(QUESTION)).at(-1);
-    return question !== undefined && replies(posts, { writes: writers((login) => repositoryOf(repo).permission(repo, login)), trustedAuthors, reviewBots: [] }, question).length > 0;
+    // An outside tracker's reply counts by its trusted authors alone, as its text does (threadOf).
+    return question !== undefined && replies(posts, { writes: inside ? writers((login) => repositoryOf(repo).permission(repo, login)) : () => false, trustedAuthors, reviewBots: [] }, question).length > 0;
   } catch (e) {
     note(poll, `${repo} flow run ${state.runId}`, `worker ${job.job} waits for its answer: the issue was not read: ${message(e)}`, 'warn');
     return false;
@@ -1089,15 +1102,18 @@ function answered(job: Job, state: RunState, poll: Poll, repos: [string, string 
 // login is unread (it may be the App's), holds the step for the next poll.
 function threadOf(state: RunState, clone: string, appBot: string | null | undefined): { thread: string | null } | { hold: string } | { fail: string } {
   if (state.issue === null) return { thread: null };
-  const repo = state.repo ?? '';
+  const repo = state.repo ?? '', home = issueHome(state), inside = state.tracker === null;
   try {
-    const item = trackerOf(repo).read(repo, state.issue);
+    const item = trackerOf(home).read(home, state.issue, !inside);
     const { trustedAuthors, providers } = resolveConfig({ project: clone });
-    const github = providers.issues === 'github';
+    // The App bot posts in the repository's own tracker only; an outside tracker's text counts by its trusted authors alone, never by a
+    // write access of the repository (outsideTrust), as a build's brief reads it.
+    const github = inside && providers.issues === 'github';
     if (github && appBot === undefined && authorLogin(item.author).endsWith('[bot]')) return { hold: "its issue's body is by a bot, and the GitHub App bot login was not read this poll" };
-    const trusted = trusts({ trustedAuthors: withBot(trustedAuthors, github ? appBot : null) }, writers((login) => repositoryOf(repo).permission(repo, login)));
+    const byPolicy = trusts({ trustedAuthors: withBot(trustedAuthors, github ? appBot : null) }, inside ? writers((login) => repositoryOf(repo).permission(repo, login)) : () => false);
+    const trusted = inside ? byPolicy : outsideTrust(byPolicy);
     if (!trusted(item)) return { fail: "its issue's body is not by a trusted author" };
-    return { thread: threadText(item, trackerOf(repo).comments(repo, state.issue, false), trusted) };
+    return { thread: threadText(item, trackerOf(home).comments(home, state.issue, false), trusted) };
   } catch (e) { return { hold: `its issue was not read: ${message(e)}` }; }
 }
 
@@ -1291,7 +1307,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       } catch (e) { return fail(message(e)); }
       try {
         recordStart(p);
-        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), worktree: tree, flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(asks ? { asks: true as const } : {}) } }, undefined, room, poll, asked ?? null);
+        const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), worktree: tree, flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(asks ? { asks: true as const } : {}) } }, undefined, room, poll, asked ?? null);
         poll.running.add(live(job));
         // The asked worker ends with its continue: one set aside, in startWorker's swap.
         if (asked && !asked.waitedOut) {
@@ -1300,7 +1316,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
           writeJobs(poll.jobs);
         }
         if (asked && state.issue !== null) {
-          try { ownerLift(repo, state.issue); } catch (e) { note(poll, at, `${labelsOf(repo).needsHuman} not removed: ${message(e)}`, 'warn'); }
+          try { ownerLift(issueHome(state), state.issue); } catch (e) { note(poll, at, `${labelsOf(repo).needsHuman} not removed: ${message(e)}`, 'warn'); }
         }
         note(poll, at, `${what} ${asked ? `continued worker ${asked.job}, answered, as` : 'started worker'} ${job.job}`);
       } catch (e) {

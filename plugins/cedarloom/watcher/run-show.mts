@@ -15,6 +15,7 @@ import { freshness } from '../core/verdict.mts';
 import { cloneOf, loader, PULLS, watchEntries } from './common.mts';
 import { since } from './tasks.mts';
 import { escaped, printableJson } from './policy.mjs';
+import { refOf } from './queue.mts';
 
 const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>';
 
@@ -67,7 +68,7 @@ function currents(): (run: RunState) => (v: VerdictState) => boolean | null {
 // A run's verdicts, each with current (currents).
 const judged = (s: RunState, current: ReturnType<typeof currents>) => { if (!s.verdicts.length) return []; const of = current(s); return s.verdicts.map((v) => ({ ...v, current: of(v) })); };
 
-const ref = (s: Pick<RunState, 'repo' | 'issue' | 'pr' | 'branch'>) => [s.repo, s.issue === null ? null : `issue #${s.issue}`, s.pr === null ? null : `pr #${s.pr}`, s.branch].filter((x) => x !== null).join(', ');
+const ref = (s: Pick<RunState, 'repo' | 'issue' | 'tracker' | 'key' | 'pr' | 'branch'>) => [s.repo, s.issue === null ? null : `issue ${s.tracker === null ? `#${s.issue}` : refOf(s.tracker, s.issue, s.key)}`, s.pr === null ? null : `pr #${s.pr}`, s.branch].filter((x) => x !== null).join(', ');
 
 // A run's summary, a line per part.
 function summary(s: RunState): string[] {
@@ -113,10 +114,11 @@ function list(args: string[], out: (line: string) => void): number {
   // A run folder without run.started is one being made, or one whose start was never written.
   // Text output names no verdict, so it reads no head.
   const current = json ? currents() : () => () => null;
-  const shown = runs.filter((r) => r.startedAt !== null && (r.status === 'open' || Date.parse(r.endedAt ?? '') >= from)).map((r) => listed(r, current));
+  const picked = runs.filter((r) => r.startedAt !== null && (r.status === 'open' || Date.parse(r.endedAt ?? '') >= from));
+  const shown = picked.map((r) => listed(r, current));
   if (json) out(printableJson({ runs: shown, unreadable }));
   else {
-    for (const r of shown) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...r, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));
+    for (const [i, r] of shown.entries()) out(escaped(`${r.runId} ${r.status}: ${[ref({ ...picked[i]!, branch: null }), r.step === null ? null : `step ${r.step}`].filter((x) => x).join(', ')}`));
     for (const u of unreadable) console.error(escaped(`${u.runId}: unreadable: ${u.error}`));
   }
   return 0;
