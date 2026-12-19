@@ -255,7 +255,7 @@ it("board matrix task: a ready task carries its rank, size and place among the h
   ]);
   const pull = matrixTaskOf(data, 'acme/app', 20);
   expect([pull?.pull, pull?.run, pull?.position]).toEqual([
-    { checks: 'pending', mergeState: 'blocked' },
+    { checks: 'pending', mergeState: 'blocked', review: null },
     { template: 'review', step: 'review', risk: 'elevated' },
     null,
   ]);
