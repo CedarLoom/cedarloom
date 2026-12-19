@@ -18,6 +18,7 @@ import { CapBar } from './cap-bar.tsx';
 import { CapChange } from './cap-change.tsx';
 import { ageText, TASK_STATES, type TaskState } from './factory-map.ts';
 import { groupByOwner, pageOf } from './github-page.ts';
+import { HoldTask } from './hold-task.tsx';
 import { text } from './message.ts';
 import { OwnerHeader, useClosedOwners } from './owner-list.tsx';
 import { ShowAll } from './show-all.tsx';
@@ -284,11 +285,12 @@ export const TaskAction = ({ task }: { task: MatrixTask }): ReactNode => {
   );
 };
 
-const PanelActions = ({ task }: { task: MatrixTask }): ReactNode => {
+const PanelActions = ({ task, client }: { task: MatrixTask; client: Api }): ReactNode => {
   const detailsLabel = text('ui.board.matrix.details');
   return (
     <Group gap="xs">
       <TaskAction task={task} />
+      <HoldTask client={client} task={task} />
       {task.taskId !== null ? (
         <Button
           size="compact-sm"
@@ -363,7 +365,7 @@ const PanelItem = ({ task, client }: { task: MatrixTask; client: Api }): ReactNo
           double={task.capped || task.tokens?.cap != null}
         />
       )}
-      <PanelActions task={task} />
+      <PanelActions task={task} client={client} />
     </li>
   );
 };

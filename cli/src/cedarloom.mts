@@ -324,10 +324,10 @@ function startOrder(): StartRow[] {
 }
 // An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
 // watcher/issues.mts): priority, the cl:p label; size, the body's Size line; labels, its label names; risk, the risk class its body
-// names; goal, the body's Goal line; done, the first line of each Done when item; blockers, the open issues that block it (`#12`, or
+// names; assignees, the logins it is assigned to; goal, the body's Goal line; done, the first line of each Done when item; blockers, the open issues that block it (`#12`, or
 // `owner/repo#12` in another repository), null where that read read none. A file a watcher wrote before it wrote labels, risk, goal
 // and done lacks them until its next read.
-type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels?: string[]; risk?: string; goal?: string | null; done?: string[]; blockers: string[] | null };
+type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; labels?: string[]; assignees?: string[]; risk?: string; goal?: string | null; done?: string[]; blockers: string[] | null };
 function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const file = join(stateFolder(), 'ready.json');
   let board: unknown = {};
@@ -337,7 +337,7 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const texts = (v: unknown) => Array.isArray(v) && v.every(text);
   const isIssue = (i: unknown) => isObject(i) && Number.isInteger(i['number']) && (i['number'] as number) > 0 && text(i['title']) && textOrNull(i['priority']) && textOrNull(i['size'])
     && (i['blockers'] === null || texts(i['blockers']))
-    && (i['labels'] === undefined || texts(i['labels'])) && (i['risk'] === undefined || ['routine', 'elevated', 'critical'].includes(i['risk'] as string))
+    && (i['labels'] === undefined || texts(i['labels'])) && (i['assignees'] === undefined || texts(i['assignees'])) && (i['risk'] === undefined || ['routine', 'elevated', 'critical'].includes(i['risk'] as string))
     && (i['goal'] === undefined || textOrNull(i['goal'])) && (i['done'] === undefined || texts(i['done']));
   const entries = isObject(board) ? Object.values(board) : null;
   if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO.test(e['repo']) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {
@@ -632,6 +632,18 @@ async function ready(issue: string) {
   await host('issues', 'addLabel', r.nameWithOwner, r.nameWithOwner, Number(n), label);
   console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
   if (cfg.watch.paused.some((p) => same(p, r.nameWithOwner))) console.log(`${r.nameWithOwner} is paused: the issue waits until cedarloom resume ${r.nameWithOwner}`);
+  wake();
+}
+
+// Adds (hold) or removes (release) the deferred label of the issue's repository, as the watcher reads its config: while an open
+// issue has it, the watcher's ready read holds its start, a queued issue's too, with that label as the reason.
+async function hold(issue: string, on: boolean) {
+  const [repo = '', n = ''] = issue.split('#');
+  const [{ deferred }, item] = await Promise.all([labelsFor(repo), host<{ state: string; labels: { name: string }[] }>('issues', 'view', repo, repo, Number(n))]);
+  if (on && item.state !== 'OPEN') throw new Error(`${issue} is not open`);
+  if (labelled(item, deferred) === on) return console.log(`${issue}: ${on ? 'already holds' : 'holds no'} ${deferred}`);
+  await host('issues', on ? 'addLabel' : 'removeLabel', repo, repo, Number(n), deferred);
+  console.log(`${issue}: ${on ? 'labelled' : 'unlabelled'} ${deferred}`);
   wake();
 }
 
@@ -1233,14 +1245,15 @@ async function overview(since: number) {
   const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.at, reason: current.get(l.key.toLowerCase()) ?? l.text }));
   // Once it was read, an issue no longer open is no longer ready; blocks, the open issues it blocks: null while not read.
   const blocking = new Map(readyItems.map((i, k) => [`${i.repo}#${i.number}`.toLowerCase(), value(blockRead[k])]));
-  // blocking, those issues as blockers are written (`#12`, or `owner/repo#12` in another repository); labels, risk, goal and done
-  // null where ready.json lacks them.
+  // blocking, those issues as blockers are written (`#12`, or `owner/repo#12` in another repository); labels, assignees, risk, goal and
+  // done null where ready.json lacks them; hold, whether it has its repository's deferred label, null where its labels or that name are not read.
   const ready = board.map((b) => ({ repo: b.repo, read: b.read, issues: b.issues.flatMap((i) => {
+    const own = [...names].find(([r]) => same(r, b.repo))?.[1];
     const found = lookup(b.repo, i.number);
     if (found !== undefined && found.state !== 'OPEN') return [];
     const open = blocking.get(`${b.repo}#${i.number}`.toLowerCase())?.filter((x) => x.state === 'OPEN');
     const refOf = (x: { repo: string; number: number }) => `${x.repo.toLowerCase() === b.repo.toLowerCase() ? '' : x.repo}#${x.number}`;
-    return [{ ...i, labels: i.labels ?? null, risk: i.risk ?? null, goal: i.goal ?? null, done: i.done ?? null, blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
+    return [{ ...i, labels: i.labels ?? null, assignees: i.assignees ?? null, hold: i.labels === undefined || own === undefined || own instanceof Error ? null : i.labels.some((l) => same(l, own.deferred)), risk: i.risk ?? null, goal: i.goal ?? null, done: i.done ?? null, blocks: open?.length ?? null, blocking: open?.map(refOf) ?? null }];
   }) }));
   return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], waits, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
 }
@@ -1345,6 +1358,7 @@ async function main(c: Command) {
     case 'gate': return gate(c.args, c.json === true);
     case 'cancel': return cancel(c.task);
     case 'ready': return ready(c.issue);
+    case 'hold': case 'release': return hold(c.issue, c.name === 'hold');
     case 'answer': return answer(c);
     case 'ready-check': {
       const out = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'scripts', 'text.mts'), 'ready', c.file, ...(c.redFirst ? ['--red-first'] : [])], { stdio: 'inherit', windowsHide: true });

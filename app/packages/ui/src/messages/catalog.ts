@@ -419,6 +419,8 @@ export const MESSAGE_IDS = [
   'ui.health.reason',
   'ui.health.section',
   'ui.health.tab',
+  'ui.hold.action',
+  'ui.hold.action-task',
   'ui.home.before',
   'ui.home.cap',
   'ui.home.checks',
@@ -657,6 +659,7 @@ export const MESSAGE_IDS = [
   'ui.steps.option',
   'ui.steps.options',
   'ui.steps.script',
+  'ui.task.live.assignees',
   'ui.task.live.blockers',
   'ui.task.live.blocks',
   'ui.task.live.done',
@@ -1252,6 +1255,8 @@ export interface MessagePlaceholders {
   'ui.health.reason': 'key' | 'reason';
   'ui.health.section': 'section';
   'ui.health.tab': 'tab';
+  'ui.hold.action': 'action';
+  'ui.hold.action-task': 'action' | 'task';
   'ui.home.before': 'count';
   'ui.home.cap': 'cap';
   'ui.home.checks': 'passed' | 'total';
@@ -1490,6 +1495,7 @@ export interface MessagePlaceholders {
   'ui.steps.option': 'label' | 'letter' | 'recommended';
   'ui.steps.options': 'target';
   'ui.steps.script': never;
+  'ui.task.live.assignees': 'assignees';
   'ui.task.live.blockers': never;
   'ui.task.live.blocks': never;
   'ui.task.live.done': never;

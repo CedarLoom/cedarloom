@@ -1436,6 +1436,10 @@
     "ui.health.tab": [
       ["tab", "select", { "overview": ["Overview"], "resources": ["Resources"], "logs": ["Logs"], "other": [["tab"]] }]
     ],
+    "ui.hold.action": [["action", "select", { "hold": ["Hold"], "other": ["Release"] }]],
+    "ui.hold.action-task": [
+      ["action", "select", { "hold": ["Hold the start of ", ["task"]], "other": ["Release the start of ", ["task"]] }]
+    ],
     "ui.home.before": [["count"], " the week before"],
     "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
     "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
@@ -2464,6 +2468,7 @@
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],
+    "ui.task.live.assignees": ["Assigned to ", ["assignees"]],
     "ui.task.live.blockers": ["Blocked by"],
     "ui.task.live.blocks": ["Blocks"],
     "ui.task.live.done": ["Done when"],

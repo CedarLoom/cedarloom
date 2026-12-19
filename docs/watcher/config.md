@@ -165,7 +165,7 @@ Your own triggers start runs through `cedarloom triggers run` ([The cedarloom co
 | `shape` | `cl:shape` | An issue a shape run plans and refines into a ready ticket ([`flow.triggers`](#flowtriggers)). |
 | `plan` | `cl:plan` | An issue CedarLoom may read, plan and ask on, but not start. |
 | `planAccepted` | `cl:plan-accepted` | The owner's acceptance of a plan issue. |
-| `deferred` | `cl:deferred` | An issue the owner parked: it does not start, and the question queue skips it. |
+| `deferred` | `cl:deferred` | An issue the owner parked, or held with `cedarloom hold`: it does not start, a queued one keeps its place, and the question queue skips it. |
 | `followUp` | `cl:follow-up` | An issue found during other work. |
 | `removalOk` | `cl:removal-ok` | The owner's consent to close an issue as not planned or a duplicate, or to drop Done when items. |
 | `fromBacklog`, `fromMaintain`, `fromImprove` | `cl:from-backlog`, `cl:from-maintain`, `cl:from-improve` | A plan issue of a backlog, maintain or improve run. |

@@ -185,6 +185,8 @@ const overviewFixture: components['schemas']['WatcherOverview'] = {
           blocks: 2,
           blocking: ['#900', '#901'],
           labels: null,
+          assignees: null,
+          hold: null,
           risk: null,
           goal: null,
           done: null,
