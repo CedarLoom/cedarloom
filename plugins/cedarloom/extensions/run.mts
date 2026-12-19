@@ -219,7 +219,7 @@ process.on('exit', () => {
 });
 
 // Kills a long-running action's group once the process that started it is gone: SIGKILL runs no exit handler. It ends when the group does.
-// shortcut: it polls each second, so a group ends within about one second of the kill, and a reused parent pid keeps it alive until the group ends.
+// shortcut: it polls each second, so a group ends within about 2 seconds of the kill, and a reused parent pid keeps it alive until the group ends.
 const WATCHDOG = `const [parent, group] = process.argv.slice(1).map(Number);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 setInterval(() => {
@@ -255,7 +255,7 @@ function spawnExtensionProcess(
     });
     if (child.pid) {
       live.add(child.pid);
-      if (opts.onLine) spawn(process.execPath, ['-e', WATCHDOG, String(process.pid), String(child.pid)], { detached: true, stdio: 'ignore', env: {} }).unref();
+      if (opts.onLine) spawn(process.execPath, ['-e', WATCHDOG, String(process.pid), String(child.pid)], { detached: true, stdio: 'ignore', env: {} }).on('error', () => {}).unref();
     }
 
     let settled = false;

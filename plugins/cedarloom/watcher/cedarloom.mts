@@ -463,15 +463,16 @@ function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, repos: [s
 // no poll checks, continues or reports it again. A stop that fails is logged; the job is marked all the same, as no later poll drops
 // the repository again.
 function endUnlisted(jobs: Job[], dropped: Set<string>) {
-  const ended = jobs.filter((j) => !j.handled && dropped.has(j.repo.toLowerCase()));
-  for (const job of ended) {
+  const unlisted = jobs.filter((j) => !j.handled && dropped.has(j.repo.toLowerCase()));
+  for (const job of unlisted) {
     try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); }
     job.stopped = true;
     job.handled = true;
+    ended(job, 'stopped', { status: 'stopped', reason: 'stopped by the watcher: its repository is not listed by its owner any more' });
     endWaits(job, Date.now());
     log(`${job.repo}: worker ${job.job} ended, its repository is not listed by its owner any more`);
   }
-  if (ended.length) writeJobs(jobs);
+  if (unlisted.length) writeJobs(jobs);
 }
 
 export function cycle(memory: Memory) {
