@@ -13,6 +13,9 @@ const closing = (values: string[]) => values.some((v) => unread(v) || ['wontdo',
 // Whether a Jira REST body may write labels: unparsed text, or a JSON/form labels field.
 const setsLabels = (text: string, parsed: boolean) => !parsed || /"labels"\s*:|"labelsfields"\s*:|"fieldid"\s*:\s*"labels"|\blabels\s*[=:]/.test(text);
 
+// The string values of a parsed JSON value, nested ones too.
+const strings = (value: unknown): string[] => typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(strings) : value !== null && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
+
 // Whether label values name an owner's label or one the guard cannot read.
 const labelsRefused = (values: string[], allow: boolean) => values.some(unread) || ownerLabel(values, allow);
 // Top-level resources below rest/api/<version> whose writes change projects, schemes, workflows, roles, groups, users, fields,
@@ -31,10 +34,12 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
   try { body = JSON.parse(own); } catch { body = undefined; }
   // With the body's members as the client decoded them (HTTPie's typed items).
   const text = `${body === undefined ? own : JSON.stringify(body)} ${fields.join(' ')}`.toLowerCase();
+  // The body's string values as decoded, as Jira stores a label: the serialized text escapes a quote or backslash of a prefix.
+  const decoded = `${text} ${strings(body).join(' ')}`.toLowerCase();
   if (resource === 'issue') {
     const itself = key !== '' && !['bulk', 'archive', 'unarchive'].includes(key) && parts.length === 2;
     // A work item write (create, bulk create, edit) sets labels from its body.
-    if ((itself || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(text, allow)))) return LABEL;
+    if ((itself || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded, allow)))) return LABEL;
     if (allow) return null;
     if ((itself && method === 'DELETE') || key === 'archive' || sub === 'transitions') return JR_REMOVAL;
     if (itself && /"description"\s*:/.test(text)) return JR_BODY;
@@ -43,7 +48,7 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
   // Cloud's bulk operations: an edit or move sets labels and descriptions, a delete or transition removes; any other but a watch counts
   // as a removal.
   if (resource === 'bulk' && key === 'issues') {
-    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(text, allow)))) return LABEL;
+    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded, allow)))) return LABEL;
     if (allow || ['watch', 'unwatch'].includes(sub)) return null;
     // A bulk edit names the description as a field id.
     return ['fields', 'move'].includes(sub) ? (/"description"\s*:|"fieldid"\s*:\s*"description"/.test(text) ? JR_BODY : null) : JR_REMOVAL;

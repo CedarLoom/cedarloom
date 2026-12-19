@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { installSessionProvider } from './ext-provider.mjs';
+import { gitAt, initRepo } from './git-repo.mjs';
+import { SPEC } from './spec.mjs';
+
+// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
+const root = mkdtempSync(join(tmpdir(), 'watcher-override-'));
+process.env.XDG_STATE_HOME = join(root, 'state');
+const dir = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(dir, { recursive: true });
+Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
+
+// o/a, a clone whose origin names it, with ready issues #2 and #4, which me marked ready with admin access; no pull request, alert or
+// blocker. #2 carries cl:model:frontier, which me added; #4 cl:model:build:opus, which eve, with read access, added. gh logs each call.
+const clone = join(root, 'a');
+mkdirSync(clone);
+initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
+const provider = installSessionProvider(`const args = process.argv.slice(2);
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true })); process.exit(0); }
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
+`);
+const bin = join(root, 'bin');
+mkdirSync(bin);
+const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
+const calls = join(root, 'gh.log');
+writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+echo "$*" >> '${calls}'
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
+  *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  "issue list -R o/a --label cl:ready-for-agent "*) printf '%s\\n' '[{"number":2,"title":"Issue 2","labels":[],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}},{"number":4,"title":"Issue 4","labels":[],"createdAt":"2026-11-02T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)}}]' ;;
+  "issue list -R o/a"*) echo '[]' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *collaborators/eve/permission*) echo '{"permission":"read"}' ;;
+  *"issueOrPullRequest(number: 2)"*) echo '{"data":{"t0":{"issueOrPullRequest":{"labels":{"nodes":[{"name":"cl:ready-for-agent"},{"name":"cl:model:frontier"}]},"timelineItems":{"nodes":[{"createdAt":"2026-12-01T00:00:00Z","label":{"name":"cl:model:frontier","updatedAt":"2026-11-01T00:00:00Z"},"actor":{"__typename":"User","login":"me"}}]}}}}}' ;;
+  *"issueOrPullRequest(number: 4)"*) echo '{"data":{"t0":{"issueOrPullRequest":{"labels":{"nodes":[{"name":"cl:ready-for-agent"},{"name":"cl:model:build:opus"}]},"timelineItems":{"nodes":[{"createdAt":"2026-12-01T00:00:00Z","label":{"name":"cl:model:build:opus","updatedAt":"2026-11-01T00:00:00Z"},"actor":{"__typename":"User","login":"eve"}}]}}}}}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
+  "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:model:frontier"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
+  "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:ready-for-agent"},{"name":"cl:model:build:opus"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
+  "pr list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+process.env.PATH = `${bin}:${process.env.PATH}`;
+mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+
+const { cycle } = await import('../watcher/cedarloom.mts');
+const { logAt } = await import('../watcher/common.mts');
+const { openFlowRuns, stopFlowRun } = await import('../watcher/flow-runner.mts');
+const { gitProgram } = await import('../core/git.mts');
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+// The log lines of one cycle with no job running, and the issues it started a build worker for.
+const run = () => {
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  logAt('info');
+  try { cycle(memory()); } finally { console.log = log; }
+  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => j.issue) };
+};
+
+// Runs fn while the clone's origin, an SSH alias that names o/a, reaches a repository of one commit here through a fake ssh.
+const origin = join(root, 'a-origin');
+mkdirSync(origin);
+initRepo(origin);
+writeFileSync(join(bin, 'fake-ssh'), `#!/bin/sh\nexec '${gitProgram()}' upload-pack '${origin}'\n`, { mode: 0o755 });
+const withOrigin = (fn) => {
+  Object.assign(process.env, { GIT_SSH_COMMAND: join(bin, 'fake-ssh'), GIT_SSH_VARIANT: 'simple' });
+  gitAt(clone)('remote', 'set-url', 'origin', 'ghalias:o/a.git');
+  try { fn(); } finally {
+    delete process.env.GIT_SSH_COMMAND;
+    delete process.env.GIT_SSH_VARIANT;
+    gitAt(clone)('remote', 'set-url', 'origin', 'https://github.com/o/a.git');
+  }
+};
+
+// The user config: o/a watched in its clone, on the provider above, with the ready trigger on, recheckShare 0.4 and the limits given.
+const configure = (limits) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { ready: { enabled: true } }, recheckShare: 0.4 } }));
+const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
+
+const modelsOf = (n) => openFlowRuns().find((r) => r.issue === n)?.models ?? null;
+const opus = [{ agent: 'claude', model: 'opus', effort: 'high' }];
+
+test('model override: a writer\'s cl:model:frontier runs every step of the elevated issue on frontier; a non-writer\'s label is ignored and recorded with the login', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} });
+  writeFileSync(join(dir, 'limits.json'), '{}');
+  run();
+  assert.deepEqual(modelsOf(2), {
+    build: { candidates: opus, from: 'label', by: 'me', asked: ['cl:model:frontier'] },
+    review: { candidates: opus, from: 'label', by: 'me', asked: ['cl:model:frontier'] },
+    verify: { candidates: opus, from: 'label', by: 'me', asked: ['cl:model:frontier'] },
+  });
+  assert.deepEqual(modelsOf(4), { ignored: [{ what: 'cl:model:build:opus', why: 'added by eve, who has no write access' }] });
+  stopAll();
+}));
+
+test('model override: with its only model at its usage limit, the issue waits with a hold line that names the override, and no flow run starts on another model', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} });
+  writeFileSync(join(dir, 'limits.json'), JSON.stringify({ 'claude:opus': '2099-01-01T00:00:00Z' }));
+  const { lines } = run();
+  assert.equal(modelsOf(2), null);
+  assert.ok(lines.some((l) => l.startsWith('o/a#2: ') && l.includes('the model override (claude opus high) waits for usage room, with no fallback')), lines.join('\n'));
+  writeFileSync(join(dir, 'limits.json'), '{}');
+  stopAll();
+}));
