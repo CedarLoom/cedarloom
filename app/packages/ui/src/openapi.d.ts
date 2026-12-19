@@ -8968,6 +8968,8 @@ export interface components {
           name: string | null;
           active: boolean;
           disabled: boolean;
+          /** @enum {string} */
+          kind: 'subscription' | 'api-key';
           status: string;
           readAt: string | null;
           fiveHour: {
@@ -13494,6 +13496,8 @@ export interface components {
           name: string | null;
           active: boolean;
           disabled: boolean;
+          /** @enum {string} */
+          kind: 'subscription' | 'api-key';
           status: string;
           readAt: string | null;
           fiveHour: {

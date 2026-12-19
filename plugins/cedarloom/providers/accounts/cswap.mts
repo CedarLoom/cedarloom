@@ -60,7 +60,7 @@ export function parseCswap(text: string, cswapLines: CswapLines): Account[] {
     if (own !== undefined && !line(own)) throw Object.assign(new Error(`cswap printed account ${String(a['number'])} with a threshold outside 1 to 100`), { lines: true });
     const fiveHour = own ?? cswapLines.threshold;
     const alias = a['alias'];
-    const account: Account = { agent: 'claude', id: String(a['number']), ...(typeof alias === 'string' && alias !== '' && !alias.includes('@') ? { name: alias } : {}), active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models, lines: { fiveHour, weekly: cswapLines.weeklyThreshold ?? fiveHour } };
+    const account: Account = { agent: 'claude', id: String(a['number']), ...(typeof alias === 'string' && alias !== '' && !alias.includes('@') ? { name: alias } : {}), active: a['active'], disabled: a['disabled'] === true, ...(a['usageStatus'] === 'api_key' ? { kind: 'api-key' as const } : {}), status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models, lines: { fiveHour, weekly: cswapLines.weeklyThreshold ?? fiveHour } };
     if (account.status === 'ok' && (!account.five || !account.seven)) throw new Error(`cswap printed account ${account.id} as ok without its 5-hour and 7-day windows`);
     return account;
   });
@@ -130,7 +130,7 @@ function pick(usage: AgentUsage, options?: PickOptions): PickedAccount | null {
   const effectivePct = (w: Window) => (w.resetsAt !== null && w.resetsAt <= now ? 0 : w.pct);
   const candidates: { account: Account; score: number; fiveRoom: number; slot: number }[] = [];
   for (const a of counted(usage.accounts)) {
-    if (!CSWAP_ACCOUNT.test(a.id) || (!a.active && a.disabled) || !a.five || !a.seven) continue;
+    if (!CSWAP_ACCOUNT.test(a.id) || a.held || (!a.active && a.disabled) || !a.five || !a.seven) continue;
     const lines = a.lines ?? options?.lines;
     if (!lines) continue;
     const fivePct = effectivePct(a.five);

@@ -328,6 +328,7 @@ export const AccountsReport = z.object({
           name: z.string().nullable(),
           active: z.boolean(),
           disabled: z.boolean(),
+          kind: z.enum(['subscription', 'api-key']),
           status: z.string(),
           readAt: z.iso.datetime().nullable(),
           fiveHour: AccountWindow,

@@ -5965,6 +5965,7 @@
                       "name": { "type": ["string", "null"] },
                       "active": { "type": "boolean" },
                       "disabled": { "type": "boolean" },
+                      "kind": { "type": "string", "enum": ["subscription", "api-key"] },
                       "status": { "type": "string" },
                       "readAt": {
                         "anyOf": [
@@ -6090,6 +6091,7 @@
                       "name",
                       "active",
                       "disabled",
+                      "kind",
                       "status",
                       "readAt",
                       "fiveHour",
@@ -14119,6 +14121,7 @@
                       "name": { "type": ["string", "null"] },
                       "active": { "type": "boolean" },
                       "disabled": { "type": "boolean" },
+                      "kind": { "type": "string", "enum": ["subscription", "api-key"] },
                       "status": { "type": "string" },
                       "readAt": {
                         "anyOf": [
@@ -14250,6 +14253,7 @@
                       "name",
                       "active",
                       "disabled",
+                      "kind",
                       "status",
                       "readAt",
                       "fiveHour",

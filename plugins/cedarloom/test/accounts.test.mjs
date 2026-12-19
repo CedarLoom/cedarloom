@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { accountsMap, LABELS, modelLine, Refused, resolveConfig } from '../core/config.mts';
 import { pickAccount } from '../providers/accounts/contract.mts';
+import { parseCswap } from '../providers/accounts/cswap.mts';
 import { checkAccounts, readAccount, readAccounts } from '../providers/accounts/run.mts';
 import { readings } from '../watcher/capacity.mts';
 import { codexHome } from './codex-home.mjs';
@@ -581,4 +582,13 @@ test('pick skips an account past its own line', () => {
     acct(2, { p5: 85, r5: NOW, lines: { fiveHour: 60, weekly: 95 } }),
   );
   assert.deepEqual(pickAccount('claude', afterReset, { claude: 'cswap' }, { model: 'opus', now: NOW }), { id: '2', active: false });
+});
+
+test('accounts: a cswap api-key account parses to kind api-key without windows, and a subscription account carries none', () => {
+  const list = JSON.stringify({ schemaVersion: 1, accounts: [
+    { number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 1, usage: { fiveHour: { pct: 1, resetsAt: '2026-12-16T12:00:00Z' }, sevenDay: { pct: 2, resetsAt: '2026-12-20T12:00:00Z' } } },
+    { number: 2, active: false, usageStatus: 'api_key' },
+  ] });
+  const [subscription, key] = parseCswap(list, { threshold: 90, weeklyThreshold: 95 });
+  assert.deepEqual([subscription.kind, key.kind, key.five, key.seven], [undefined, 'api-key', null, null]);
 });
