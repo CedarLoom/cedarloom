@@ -37,7 +37,7 @@ In depth: [The risk line](../../docs/workflow.md#the-risk-line)
 
 The session you talk to plans, builds and fixes the change itself. Checks go to helper agents: subagents that start without your session's history and judge the work only by what they can read in the code.
 
-- **Default flow** (routine and elevated): one review, then one fix round, re-reviewed by the reviewers that raised its findings when it fixed a Blocking one, then the pull request. The session ends once the pull request is open: the watcher's follow-ups take over red checks and review threads. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A routine change of plain docs text that nothing reads, as a script decides, skips the review; comments and renames keep it.
+- **Default flow** (routine and elevated): one review, then one fix round, re-reviewed by the reviewers that raised its findings when it fixed a Blocking one or rejected one, then the pull request. The session ends once the pull request is open: the watcher's follow-ups take over red checks and review threads. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A routine change of plain docs text that nothing reads, as a script decides, skips the review; comments and renames keep it.
 - **Critical flow**: a spec with an acceptance table; after the build, one completion check where the review marks each row met or not met, with up to 2 rounds and a security review.
 
 These are the defaults of the `flow` key ([Settings](/settings#flow)); a repository's `cedarloom.json` may only tighten them.
@@ -100,7 +100,7 @@ Before it pushes, the session that built a change has fresh review subagents che
 
 <ReviewLoop />
 
-The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets a fix in the same session: one round for routine and elevated work, re-reviewed when it fixed a Blocking finding, two re-reviewed rounds for critical work; findings left after that come to you. Minor findings are listed, not fixed. A finding on code the change neither made nor exposed is tagged Pre-existing and becomes a follow-up issue.
+The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets a fix in the same session: one round for routine and elevated work, re-reviewed when it fixed a Blocking finding or rejected one, two re-reviewed rounds for critical work; findings left after that come to you. Minor findings are listed, not fixed. A finding on code the change neither made nor exposed is tagged Pre-existing and becomes a follow-up issue.
 
 In depth: [The review loop](../../docs/review-loop.md), [Reviewers](/reference/plugins#reviewers)
 
@@ -133,7 +133,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Term | Meaning |
 |---|---|
 | Watcher | The Node.js loop of the plugin that follows pull requests, security alerts, ready issues and scheduled runs. It runs no model and spends no tokens until it starts a worker. One runs per machine, started with `cedarloom start`. |
-| Watcher switches | `flow.triggers.ready.enabled`, `schedules` and `alerts`, which say what the watcher does alone besides pull requests: ready issues (off by default), each scheduled run (off by default), and reading security alerts and starting fix workers for them (`alerts.enabled` and `alerts.fix`, on by default). Only your user or local config switches one on; off in any layer wins, and a project config (`cedarloom.json`) may only switch them off. |
+| Watcher switches | `flow.triggers.ready.enabled`, `schedules` and `alerts`, which say what the watcher does alone besides pull requests: ready issues (off by default), each scheduled run (off by default), and reading security alerts and starting fix flow runs for them (`alerts.enabled` and `alerts.fix`, on by default). Only your user or local config switches one on; off in any layer wins, and a project config (`cedarloom.json`) may only switch them off. |
 | Poll | One pass of the watcher over its repositories, every 3 minutes. `cedarloom poll` starts one now. |
 | Change probe | One GraphQL query per repository, each minute between polls, that wakes the watcher early when a pull request it follows changed (a check finished, a review). The poll still decides. |
 | Machine check | A check the watcher runs on each poll when the user config's `containerEngine` is `"podman"`: Podman answers, and its VM disk is under 80 % ([machine checks](../../docs/watcher/scheduled.md#machine-checks)). Alert keeps meaning a GitHub security alert. |

@@ -41,12 +41,12 @@ import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
-import { claimRun, gateRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
+import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
 import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson } from './common.mts';
-import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf, workerFailure } from './starts.mts';
+import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf } from './starts.mts';
 import { agentPost } from './thread.mjs';
-import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, late, limitEnd, openAfter5xx, prOf, retryOnce, setAside, settle, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
-import { endRed, markRed } from './red.mts';
+import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
+import { markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns } from './issues.mts';
@@ -213,15 +213,10 @@ function markTaken(job: Job, take: string | null, stopped: boolean, now: number,
   }
   return changed;
 }
-// The outcome of a worker that ended. One with a pull request has none, the merge or close of that pull request decides, unless it
-// ran out of time, `cedarloom stop` stopped it (the watcher stops a waiting worker when a reply starts the next) or it is a follow-up
-// that failed: a build or fix worker's reason is no failure once its pull request is open. One without a pull request whose result
-// file holds a question ends as question.
-export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused' | 'followUp'>, s: Pick<Status, 'status' | 'result'>): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : job.pr === undefined && s.result?.question ? 'question' : s.status === 'failed' && (job.pr === undefined || job.followUp) ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : s.status === 'stopped' ? 'stopped' : 'failed');
-// A worker that failed without a readable result file (it ran out of turns after its push, or wrote a field of another type) but
-// opened pull request pr on its branch ended done: the pull request is its result and goes through the normal checks. Not for a
-// follow-up worker, whose pull request was there before it started.
-export const withPr = (s: Status, pr: number): Status => (s.status === 'failed' && s.result === null ? { status: 'done', result: null, reason: `no result file, pull request #${pr} found${s.reason ? ` (${s.reason})` : ''}` } : s);
+// The outcome of a worker that ended. One with a pull request, a follow-up, has none, the merge or close of that pull request decides,
+// unless it ran out of time, `cedarloom stop` stopped it (the watcher stops a waiting worker when a reply starts the next) or it
+// failed. One without a pull request whose result file holds a question ends as question.
+export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused'>, s: Pick<Status, 'status' | 'result'>): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : job.pr === undefined && s.result?.question ? 'question' : s.status === 'failed' ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : s.status === 'stopped' ? 'stopped' : 'failed');
 
 // A status read that failed on a missing job folder or job.json: each provider prints the read's error on a line of its stderr.
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
@@ -644,8 +639,7 @@ export function cycle(memory: Memory) {
         log(`${job.repo}: ${what} ${job.job}: status not read: ${message(unread)}`, 'warn');
         s = { status: 'running', result: null };
       }
-      // An agent that refused the worker's work gets no start until the watcher restarts, as one that refused its start; a worker whose
-      // pull request withPr reads as done below did work.
+      // An agent that refused the worker's work gets no start until the watcher restarts, as one that refused its start.
       if (s.refused) {
         job.refused = true;
         if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
@@ -734,10 +728,10 @@ export function cycle(memory: Memory) {
         continue;
       }
       ends.set(job, s);
-      // A red fix worker, or a follow-up on a pull request other than a review, that ended done, with no question, reason or rerun in its result, left its
-      // worktree's head on its branch: only that head passes the owner's hold (decide), or becomes a flow run's (flow-runner.mts adoptHead).
+      // A follow-up on a pull request other than a review that ended done, with no question, reason or rerun in its result, left its
+      // worktree's head on its branch, which becomes its flow run's (flow-runner.mts adoptHead).
       const clean = s.result !== null && !s.result.question && !s.result.reason && !s.result.rerun;
-      if ((job.red !== undefined || (job.followUp && job.pr !== undefined && !job.review)) && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
+      if (job.followUp && job.pr !== undefined && !job.review && job.left === undefined && s.status === 'done' && clean && !job.stopped && !job.outOfTime && !job.cancelled && job.worktree) {
         try {
           const head = hookFreeGit(job.worktree)('rev-parse', 'HEAD').trim();
           if (COMMIT.test(head)) job.left = [head];
@@ -901,64 +895,13 @@ export function cycle(memory: Memory) {
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${filed}`);
         continue;
       }
-      if (job.pr === undefined && (job.alerts || job.red)) {
-        const line = job.alerts ? endFix(job as Job & { alerts: string[] }, s) : endRed(job as Job & { red: string; issue: number }, s, memory);
-        // Its commit gets no second fix, also once its record leaves jobs.json (a job folder gone).
-        if (job.red) {
-          const red = memory.red.get(job.repo.toLowerCase());
-          if (red === undefined || red.oid === job.red) memory.red.set(job.repo.toLowerCase(), { ...red, oid: job.red, fixed: true });
-        }
-        if (job.pr === undefined) {
-          job.handled = true;
-          ended(job, outcomeOf(job, s) ?? 'failed', s);
-          const reason = s.result?.reason || s.reason;
-          log(`${job.repo}: fix worker ${job.job} ${s.status}${job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${line}${s.result?.question ? `; its question: ${s.result.question.text}` : reason ? `: ${reason}` : ''}`);
-          continue;
-        }
-        log(`${job.repo}: fix worker ${job.job} ${line}`);
-      }
-      // A build worker: its pull request, by its branch, or the one the watcher opens after a GitHub 5xx, from now on stands for it;
-      // without one its issue goes to the owner (settle), with its question or reason.
-      if (job.pr === undefined && !job.alerts && !job.red && !prOf(job) && !openAfter5xx(job, s)) {
-        const question = s.result?.question ?? (s.status === 'needs-you' ? s.reason || null : null);
-        // A worker that found every done check passing on the default branch: at bypass its issue closes (closeDone), else it goes to
-        // the owner with the commit.
-        const done = question || job.stopped || job.outOfTime || job.refused || s.status !== 'done' ? undefined : s.result?.done;
-        if (typeof done === 'string') {
-          const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
-          const closed = sha === null ? null : closeDone(job, sha, appBot);
-          if (closed === undefined) {
-            note(memory, `${job.repo} ${job.branch}`, `worker ${job.job} reports its issue done, by a bot, and the GitHub App bot login was not read this poll: it waits for the next poll`);
-            continue;
-          }
-          if (closed === null) settle(job, `The CedarLoom worker for this issue reports every done check already passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`);
-          job.handled = true;
-          ended(job, closed === null ? 'question' : 'closed', s);
-          log(`${job.repo} ${job.branch}: worker ${job.job} reports its issue done: ${closed ?? `to the owner, labelled ${labelsOf(job.repo).needsHuman}`}`);
-          continue;
-        }
-        // A run that failed outside its work (no result file, a stall, a GitHub 5xx): above strict, one retry from its pushed branch.
-        // A task handed back at review or merge has no worker to retry: it goes to the owner.
-        const onward = job.stage === 'review' || job.stage === 'merge' ? job.stage : undefined;
-        const failure = question || job.stopped || job.closed || job.refused || onward || dropped.has(job) ? null : workerFailure(job, s);
-        // A question goes to the owner at every level; a stop by `cedarloom stop` is the owner's own.
-        const ask = question || job.stopped ? 'strict' : askOf(job.repo);
-        if (failure && ask !== 'strict' && retryOnce(job, failure, ask, (memory.self ||= ownRepository().login()))) {
-          job.handled = true;
-          ended(job, outcomeOf(job, s) ?? 'failed', s);
-          log(`${job.repo} ${job.branch}: worker ${job.job} ${failure} without a pull request, retried once by ownerAsk ${ask}`);
-          continue;
-        }
-        settle(job, `The CedarLoom worker for this issue ${question ? 'asked a question' : onward ? `was handed back at ${onward}` : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} without a pull request`, question || s.result?.reason || null, ask === 'bypass' ? (memory.self ||= ownRepository().login()) : undefined);
-        // Nobody would answer a waiting one with no pull request to ask on.
-        if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
+      // A job without a pull request that no path above ended, none of which the watcher starts, ends as its worker did and leaves.
+      if (job.pr === undefined) {
         job.handled = true;
         ended(job, outcomeOf(job, s) ?? 'failed', s);
         log(`${job.repo} ${job.branch}: worker ${job.job} ${s.status} without a pull request`);
         continue;
       }
-      if (job.pr === undefined) continue;
-      if (!job.followUp) s = withPr(s, job.pr);
       if (job.outOfTime) {
         const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${labelsOf(job.repo).uncapped}\`.`;
         // Above strict, a capped worker's pull request with no red check takes the default: no needs-human, the usual rules. At bypass
@@ -968,10 +911,9 @@ export function cycle(memory: Memory) {
         const viewed = ask === 'strict' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
         const view = viewed && { labels: viewed.labels, checks: repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid) };
         if (view && ask !== 'strict' && capDefault(ask, view, labelsOf(job.repo).needsHuman)) {
-          // cl:session and the issue's claim go first, as for a worker that ended, so held() lets the usual rules go on; a failed call
-          // keeps the job for the next poll.
+          // cl:session goes first, as for a worker that ended, so held() lets the usual rules go on; a failed call keeps the job for the
+          // next poll.
           dropLabel(job.repo, job.pr, labelsOf(job.repo).session);
-          settle(job);
           // At bypass, a stop balanced takes too counts as the usage cap's default.
           const pr = job.pr, kind = ask !== 'bypass' || (job.capped !== undefined && !job.requested && capDefault('balanced', view, labelsOf(job.repo).needsHuman)) ? 'usage cap' : 'out of time';
           defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})` }, () => comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'bypass' ? `${BYPASS} the usual rules instead of asking: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`ownerAsk\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
@@ -1015,10 +957,7 @@ export function cycle(memory: Memory) {
       // next poll.
       if (end && job.followUp && crashed(job, s)) job.quick ??= before - Date.parse(job.started) < QUICK_MINUTES * 60_000;
       const quick = end && job.quick === true;
-      if (end) {
-        dropLabel(job.repo, job.pr, labelsOf(job.repo).session);
-        settle(job);
-      }
+      if (end) dropLabel(job.repo, job.pr, labelsOf(job.repo).session);
       if (quick) {
         if (job.counted) noTried(job.repo, job.pr, job.job, job.counted);
         comment(job.repo, job.pr, NO_TRY);
@@ -1109,7 +1048,7 @@ export function cycle(memory: Memory) {
     poll.issuesRead.set(QUEUE_READ, Date.now());
     note(poll, 'flow runs', `their slots not read, so no ready issue starts this poll: ${message(e)}`, 'error');
   }
-  try { settleFlowRuns(poll); } catch (e) { note(poll, 'flow run ends', `not settled, tried again next poll: ${message(e)}`, 'error'); }
+  try { settleFlowRuns(); } catch (e) { note(poll, 'flow run ends', `not settled, tried again next poll: ${message(e)}`, 'error'); }
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   // The repositories whose poll failed with an error the last poll did not log for them.
@@ -1888,7 +1827,7 @@ function list() {
   const on = metricsOn();
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
-    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.red ? { red: j.red } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
+    ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
     status: takenOf(takes, j, jobs) !== null ? 'taken' : j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.paused ? 'paused' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
     metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, worktree: j.worktree ?? null, session: j.session ?? null,
   }));
@@ -2091,11 +2030,9 @@ function handBack(args: string[]) {
 // request, with gate.resolved bound to the gate's head; the watcher merges an approved head while it is the pull request's head. As the
 // poll looks (poll.mts holder), the newest open flow run that waits on a gate (flow-runner.mts), found by its task or its pull request,
 // comes first: its newest open gate, owner or spec. The owner gate the poll opens at a high merge grade (no step of its own) must be on
-// the pull request's head, which must be open. A number that names a run by its pull request and another task, by its flow run or build
-// job, by its own (a GitLab issue and merge request) is refused without --head, which then picks the gate. Else the owner gate of the
-// gate run of the task's newest build job (run-journal.mts ownerGate), on the head of its open pull request. It refuses a task with no
-// open gate, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker
-// that ran outside a sandbox, listed or left after the run or build job started (run-journal.mts unsandboxed): such a worker could write
+// the pull request's head, which must be open. A number that names a run by its pull request and another task, by its flow run, by its
+// own (a GitLab issue and merge request) is refused without --head, which then picks the gate. It refuses a task with no open gate, a pull request whose head has no open gate (its gate is on an older head), a --head that is not the gate's, and a worker
+// that ran outside a sandbox, listed or left after the run started (run-journal.mts unsandboxed): such a worker could write
 // the run journal, so an approval would not be the owner's alone. A flow run fails at its gate once a worker ran without a sandbox since
 // it started.
 export function gateCommand(args: string[]) {
@@ -2120,46 +2057,31 @@ export function gateCommand(args: string[]) {
   const runs = openFlowRuns();
   const byTask = runs.find((r) => r.taskKeys.includes(key));
   const byPr = runs.find((r) => r !== byTask && r.repo?.toLowerCase() === repo.toLowerCase() && String(r.pr) === n);
-  const built = jobs.filter((j) => !j.followUp && !j.regenerate && !j.schedule && j.pr !== undefined && keysOf(j, jobs).includes(key)).at(-1);
   let flow = byTask && openGates(byTask).length ? byTask : undefined;
   if (byPr && openGates(byPr).length) {
-    // On GitLab an issue and a merge request can share a number: where the number also names another task, by its flow run or build
-    // job, the run of the merge request is taken only where --head names its gate alone; else --head names the other task's gate.
-    const shared = byTask !== undefined || (built !== undefined && String(built.pr) !== n);
+    // On GitLab an issue and a merge request can share a number: where the number also names another task, by its flow run, the run
+    // of the merge request is taken only where --head names its gate alone; else --head names the other task's gate.
     const ambiguous = new Error(`${target}: names the flow run ${byPr.runId} by its pull request number and another task by its own: pass --head with the head of the gate to resolve`);
-    if (!shared) flow = byPr;
+    if (byTask === undefined) flow = byPr;
     else if (asked === undefined || (headed(byPr) && flow && headed(flow))) throw ambiguous;
     else if (headed(byPr)) flow = byPr;
   }
-  if (flow) {
-    const outside = unsandboxed(jobs, flow.startedAt ?? '');
-    if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone`);
-    let open = openGates(flow).at(-1)!;
-    // The poll's owner gate, which no step opened, is bound to the pull request's head.
-    const polled = (g: GateState) => g.kind === 'owner' && g.step === undefined;
-    if (flow.pr !== null && polled(open)) {
-      const pr = repositoryOf(repo).pullRequest(repo, flow.pr);
-      if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${flow.pr} is ${pr.state.toLowerCase()}`);
-      const onHead = openGates(flow).findLast((g) => polled(g) && g.headSha === pr.headRefOid);
-      if (!onHead) throw new Error(`${target}: its gate is on ${open.headSha}, an older head than ${pr.headRefOid}`);
-      open = onHead;
-    }
-    if (asked !== undefined && asked !== open.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${open.headSha}`);
-    appendEvent(flow.runId, { event: 'gate.resolved', gateId: open.gateId, decision, actor: 'owner', authenticated: true, headSha: open.headSha, ...(reason === undefined ? {} : { reason }) });
-    return { task: target, ...(flow.pr === null ? {} : { pr: flow.pr }), run: flow.runId, gate: open.gateId, head: open.headSha, decision };
+  if (!flow) throw new Error(`${target}: no open gate`);
+  const outside = unsandboxed(jobs, flow.startedAt ?? '');
+  if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone`);
+  let open = openGates(flow).at(-1)!;
+  // The poll's owner gate, which no step opened, is bound to the pull request's head.
+  const polled = (g: GateState) => g.kind === 'owner' && g.step === undefined;
+  if (flow.pr !== null && polled(open)) {
+    const pr = repositoryOf(repo).pullRequest(repo, flow.pr);
+    if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${flow.pr} is ${pr.state.toLowerCase()}`);
+    const onHead = openGates(flow).findLast((g) => polled(g) && g.headSha === pr.headRefOid);
+    if (!onHead) throw new Error(`${target}: its gate is on ${open.headSha}, an older head than ${pr.headRefOid}`);
+    open = onHead;
   }
-  const run = built ? reduceRun(gateRun(built.job), readJournal(gateRun(built.job)).events) : null;
-  const owners = Object.values(run?.gates ?? {}).filter((g) => g.kind === 'owner' && g.status === 'open');
-  if (!built?.pr || !run || !owners.length) throw new Error(`${target}: no open owner gate`);
-  const outside = unsandboxed(jobs, built.started);
-  if (outside) throw new Error(`${target}: ${outside}, so its run journal is not yours alone: merge it yourself`);
-  const pr = repositoryOf(repo).pullRequest(repo, built.pr);
-  if (pr.state !== 'OPEN') throw new Error(`${target}: pull request #${built.pr} is ${pr.state.toLowerCase()}`);
-  const gate = owners.find((g) => g.headSha === pr.headRefOid);
-  if (!gate) throw new Error(`${target}: its gate is on ${owners.map((g) => g.headSha).join(', ')}, an older head than ${pr.headRefOid}`);
-  if (asked !== undefined && asked !== gate.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${gate.headSha}`);
-  appendEvent(run.runId, { event: 'gate.resolved', gateId: gate.gateId, decision, actor: 'owner', authenticated: true, headSha: gate.headSha, ...(reason === undefined ? {} : { reason }) });
-  return { task: target, pr: built.pr, head: gate.headSha, decision };
+  if (asked !== undefined && asked !== open.headSha) throw new Error(`${target}: --head ${asked} is not the head of its gate, ${open.headSha}`);
+  appendEvent(flow.runId, { event: 'gate.resolved', gateId: open.gateId, decision, actor: 'owner', authenticated: true, headSha: open.headSha, ...(reason === undefined ? {} : { reason }) });
+  return { task: target, ...(flow.pr === null ? {} : { pr: flow.pr }), run: flow.runId, gate: open.gateId, head: open.headSha, decision };
 }
 
 const isCancellable = (j: Job) => !j.closed && !j.handled && !j.stopped && !j.outOfTime && !j.ended && !j.stuck;

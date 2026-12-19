@@ -1,27 +1,21 @@
-// A red default branch: its failed runs and their logs, the owner issue that names it, the fix worker that repairs it and that
-// worker's end and its close once the branch is green again; and the owner issues of failed scheduled and deploy runs (pollWorkflows).
+// A red default branch: its failed runs and their logs, the owner issue that names it, the flow run that repairs it and that run's
+// end, and its close once the branch is green again; and the owner issues of failed scheduled and deploy runs (pollWorkflows).
 import { runs } from '../providers/agent/contract.mts';
-import { type Check, type CiRun } from '../providers/repository/contract.mts';
-import { formatQuestion, quote, type Question } from '../core/question.mts';
+import { type CiRun } from '../providers/repository/contract.mts';
+import { quote } from '../core/question.mts';
 import { budget } from '../core/registry.mts';
-import { ownChecks, superseded } from './merge.mjs';
 import { authorLogin } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redBrief, NOT_PASSED, stepLog, type DefaultHead, type Pr, type StepLog, type WorkflowRun } from './watch.mts';
-import { type Build, COMMIT, type Job, labelsOf, live, log, type Memory, message, namesOf, note, noteHeld, type Poll, repositoryOf, runHead, type Status, trackerOf, WORKFLOW } from './common.mts';
+import { adoptRed, failedStep, fenced, infraReruns, isRed, PAUSED, redTask, NOT_PASSED, stepLog, type DefaultHead, type Pr, type StepLog, type WorkflowRun } from './watch.mts';
+import { branchKey, COMMIT, type Config, key, labelsOf, log, type Memory, message, namesOf, note, noteHeld, type Poll, repositoryOf, own, trackerOf } from './common.mts';
+import { type RunState, readJournal, reduceRun } from '../core/journal.mts';
+import { FlowValidationError } from '../core/flow.mts';
+import { type Selected } from '../core/flow-select.mts';
+import { type FlowHooks, pickTemplate, RERUN_ASKED, startFlowRun } from './flow-runner.mts';
 import { nonColabCandidates } from './colab-routing.mts';
-import { admitted, limitOf, provider, queue, scopeHeld, startWorker } from './starts.mts';
-import { ownerIssue, prOf } from './ends.mts';
+import { admitted, queue, scopeHeld } from './starts.mts';
+import { ownerIssue } from './ends.mts';
 
-// The checks repo's own runs report (ownChecks): a fork pull request at the same commit neither turns it red nor green.
-export const own = (repo: string, checks: Check[]) => ownChecks(checks, repo, (id) => runHead(repo, id));
-// The checks of a pull request at head as the watcher judges them: its own (own), those of a run a newer run of its workflow follows as
-// pending (superseded). The head's runs are read only for a check of a run that did not pass.
-export function headChecks(repo: string, head: string, checks: Check[]): Check[] {
-  const mine = own(repo, checks);
-  const notPassed = (c: Check) => c.runId !== null && c.state === 'completed' && !['SUCCESS', 'SKIPPED', 'NEUTRAL'].includes(c.conclusion ?? '');
-  return mine.some(notPassed) ? superseded(mine, repositoryOf(repo).headRuns(repo, head), repo) : mine;
-}
 // The CI runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
 export function newestRuns(repo: string, head: string): CiRun[] {
   const newest = new Map<string, CiRun>();
@@ -58,26 +52,26 @@ export function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, '
 export const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => j.steps.filter((s) => s.conclusion === 'failure')
   .map((s) => ({ run: r.name, job: j.name, step: s.name, lines: j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }))));
 const MAIN_RED = 'Main red at';
-// The owner issue of a red default branch: one per red commit, as a new red commit is a new break. state: paused, no fix worker can
-// start (none, why), an open pull request adopted as the fix (adopted), or its fix worker's branch, with its pull request or, once
-// it ended without one, its end: a worker that found no cause in the code gives that cause as rerun, with the runs the watcher reran.
-type RedState = { paused: true } | { none: string } | { adopted: number } | { branch: string; pr?: number; end?: { question: Question | string | null; reason: string | null; rerun?: { cause: string; reran: string[] } } };
+// A red fix's run takes the critical flow (cedarloom#1815): its pull request then merges past the owner's paths, the check definitions aside.
+const RED_RISK = 'critical' as const;
+// The owner issue of a red default branch: one per red commit, as a new red commit is a new break. state: paused, no fix flow run can
+// start (none, why), an open pull request adopted as the fix (adopted), or its fix flow run's branch, with its pull request or, once
+// it ended without one, its end: a build worker that found no cause in the code gives that cause as rerun, with the runs the watcher reran.
+type RedState = { paused: true } | { none: string } | { adopted: number } | { branch: string; pr?: number; end?: { reason: string; rerun?: { cause: string; reran: string[] } } };
 function redText(repo: string, oid: string, state: RedState) {
   const { needsHuman } = labelsOf(repo);
   const rules = `is critical work: it merges once green and past the review of the critical gates, by the usual rules, unless a merge check of its \`ownerAsk\` level holds it: then it gets \`${needsHuman}\` and you merge it`;
   let what: string;
-  if ('paused' in state) what = 'The repository is paused (`watch.paused`), so no fix worker starts: fix it yourself.';
-  else if ('none' in state) what = `No fix worker can start (${state.none}): fix it yourself.`;
-  else if ('adopted' in state) what = `The watcher adopted #${state.adopted} as the fix, so no fix worker starts. It passes the red hold and merges by the usual rules, unless a merge check of its \`ownerAsk\` level holds it or it has \`${needsHuman}\`. If it fails a check or closes, a fix worker starts.`;
+  if ('paused' in state) what = 'The repository is paused (`watch.paused`), so no fix flow run starts: fix it yourself.';
+  else if ('none' in state) what = `No fix flow run can start (${state.none}): fix it yourself.`;
+  else if ('adopted' in state) what = `The watcher adopted #${state.adopted} as the fix, so no fix flow run starts. It passes the red hold and merges by the usual rules, unless a merge check of its \`ownerAsk\` level holds it or it has \`${needsHuman}\`. If it fails a check or closes, a fix flow run starts.`;
   else if (state.end?.rerun) {
     const { cause, reran } = state.end.rerun;
     const rerun = reran.length ? `The watcher reran ${reran.join(', ')} once. If the commit stays red after it, fix it yourself.` : 'The watcher did not rerun them all: the commit was no longer the newest, GitHub refused a rerun, the runs could not be read, or each was rerun before (its log says which). Fix it yourself.';
-    what = `The CedarLoom fix worker on the branch \`${state.branch}\` found no cause in the code and ended without a pull request, and no other starts for this commit. ${rerun}\n\nThe cause it gave:\n\n${quote(cause)}`;
-  } else if (state.end) {
-    const said = state.end.question ? `\n\nIts question:\n\n${typeof state.end.question === 'string' ? quote(state.end.question) : formatQuestion(state.end.question)}` : state.end.reason ? `\n\nIts reason:\n\n${quote(state.end.reason)}` : '';
-    what = `The CedarLoom fix worker on the branch \`${state.branch}\` ended without a pull request, and no other starts for this commit. While it stays red, fix it yourself.${said}`;
-  } else if (state.pr !== undefined) what = `The CedarLoom fix worker opened #${state.pr}, which ${rules}.`;
-  else what = `A CedarLoom fix worker starts on the branch \`${state.branch}\` as soon as it has room. Its pull request ${rules}.`;
+    what = `The CedarLoom fix flow run on the branch \`${state.branch}\` found no cause in the code and ended without a pull request, and no other starts for this commit. ${rerun}\n\nThe cause its build worker gave:\n\n${quote(cause)}`;
+  } else if (state.end) what = `The CedarLoom fix flow run on the branch \`${state.branch}\` ended without a pull request, and no other starts for this commit. While it stays red, fix it yourself.\n\n${state.end.reason}`;
+  else if (state.pr !== undefined) what = `The CedarLoom fix flow run opened #${state.pr}, which ${rules}.`;
+  else what = `A CedarLoom fix flow run works on the branch \`${state.branch}\` once it has room. Its pull request ${rules}.`;
   return {
     title: `${MAIN_RED} ${oid.slice(0, 7)}`,
     body: `The newest commit of the default branch, ${repositoryOf(repo).webUrl(repo, { kind: 'commit', sha: oid })}, has a failed check: ${repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid })}\n\nWhile it is red, the CedarLoom watcher merges no other pull request into it. ${what}`,
@@ -126,11 +120,12 @@ export function holdsRed(repo: string, oid: string, pr: Pr, poll: Poll): boolean
 // written again only when its text changes: while the repository is paused, it is all; when an open pull request already fixes oid
 // (adoptRed), the watcher adopts it as the fix instead of starting a worker, and drops it again if it fails a check or closes; a
 // pull request whose head could not be compared with oid defers the fix to the next poll and keeps the adopted one for it; when
-// no build candidate can run a worker, the owner issue is all. Else one fix worker on cedarloom/red-<sha> from base, once the fix of
-// an earlier red commit has ended and its pull request is closed, queued first in the start order (startAll); a fix without room
-// holds every start after it (admitted). Returns the number of the pull request adopted as the fix in this poll, which alone passes
-// the red hold, or null.
-export function fixRed(repo: string, base: string, oid: string, clone: () => string, build: Build, paused: boolean, prs: Pr[], owners: string[], poll: Poll): number | null {
+// no build candidate can run a worker, the owner issue is all. Else one fix flow run on cedarloom/red-<sha> from base, of the template
+// flow.select picks at class critical, on the red task (redTask), once the fix of an earlier red commit has ended and its pull request
+// is closed, queued first in the start order (startAll); a fix without room holds every start after it (admitted). fixes: the
+// repository's red fix runs, oldest first, each with the commit it fixes. Returns the number of the pull request adopted as the fix in this poll, which alone passes the red hold, or null.
+export function fixRed(repo: string, base: string, oid: string, clone: () => string, cfg: Config, paused: boolean, prs: Pr[], owners: string[], fixes: RedFix[], poll: Poll, hooks: FlowHooks): number | null {
+  const build = cfg.models.build;
   const at = `${repo} ${base}`;
   const red = `red at ${oid.slice(0, 7)}, merges held`;
   const mark = poll.red.get(repo.toLowerCase()) ?? { oid };
@@ -186,9 +181,9 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
     noteHeld(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`, 'merges');
     return null;
   }
-  const before = poll.jobs.find((j) => j.repo.toLowerCase() === repo.toLowerCase() && j.red !== undefined && j.red !== oid && (!j.handled || (j.pr !== undefined && prs.some((pr) => pr.number === j.pr))));
+  const before = fixes.find(({ run, red: fixed }) => fixed.oid !== oid && (run.status === 'open' || (run.pr !== null && prs.some((pr) => pr.number === run.pr))));
   if (before) {
-    noteHeld(poll, at, `${red}, the fix waits for the fix of ${before.red?.slice(0, 7)}${before.pr === undefined ? `, worker ${before.job}` : `, #${before.pr}`}`, 'merges');
+    noteHeld(poll, at, `${red}, the fix waits for the fix of ${before.red.oid.slice(0, 7)}${before.run.pr === null ? `, flow run ${before.run.runId}` : `, #${before.run.pr}`}`, 'merges');
     return null;
   }
   const branch = `cedarloom/red-${oid.slice(0, 7)}`;
@@ -204,41 +199,48 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
     const limit = scopeHeld(poll, repo, false);
     if (limit) return hold(`${red}, the fix waits: ${limit}`);
     try {
-      const job = startWorker(clone(), redBrief({ repo, base, oid, checks: repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid }), branch, issue: n, workflow: WORKFLOW }), { repo, branch, red: oid, issue: n }, base, room, poll);
-      poll.running.add(live(job));
+      let picked: Selected;
+      try { picked = pickTemplate(cfg.flow, { risk: RED_RISK, repo, paths: [], labels: [] }); } catch (e) {
+        if (e instanceof FlowValidationError) return hold(`${red}, the fix waits: ${e.message}`);
+        throw e;
+      }
+      const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: null, red: { oid, issue: n }, body: redTask({ repo, base, oid, checks: repositoryOf(repo).webUrl(repo, { kind: 'checks', sha: oid }) }), risk: RED_RISK, labels: [], taskKeys: [key(repo, n)], template: picked.template, step: picked.step, sandbox: poll.cfg.sandbox, files: [], config: cfg }, hooks);
+      // A run whose start was not recorded ended at once: the next poll starts the fix again.
+      const run = reduceRun(runId, readJournal(runId).events);
+      if (run.status === 'ended') return hold(`${red}, fix not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
+      // The run holds its build's slot from its start (holdRunSlots), as an issue's run does: later starts of this poll count it.
+      poll.running.add(branchKey(repo, branch));
+      poll.runFiles.set(branchKey(repo, branch), []);
       mark.fixed = true;
-      noteHeld(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`, 'merges');
+      noteHeld(poll, at, `${red}, fix flow run ${runId} of ${picked.template} started on ${branch}, owner issue #${n}`, 'merges');
     } catch (e) { hold(`${red}, fix not started: ${message(e)}`); }
   });
   return null;
 }
+// A red fix's flow run and the commit it fixes with its owner issue (flow-runner.mts redOf).
+export type RedFix = { run: RunState; red: { oid: string; issue: number } };
 // The newest commit of repo's default branch, or null for a repository with no commits.
 const newestOid = (repo: string) => repositoryOf(repo).defaultBranchHead(repo);
-// The end of a red fix worker that has no pull request yet: its owner issue links the pull request it opened, else says it ended
-// without one and quotes its question or reason (the provider's goes to the log only), labelled needs-human. No second fix worker starts
-// for its commit. A worker that waits for an answer with no pull request to ask on is stopped. One that found no cause in the code
-// (its result's rerun) gets the commit's failed runs that are still on their first attempt rerun, so none runs a second time, while
-// the commit is still the newest of the default branch, read now: a newer commit's runs may have deployed. The owner issue says so
-// and stays for a commit still red after it; the green commit closes it (closeRed).
-export function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pick<Memory, 'seen'>): string {
-  const opened = prOf(job);
-  if (!opened && s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
-  const end = { question: job.stopped ? null : s.result?.question ?? (s.status === 'needs-you' ? s.reason || null : null), reason: job.cancelled ? 'It was cancelled by `cedarloom cancel`.' : job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
-  const cause = opened || job.stopped || job.outOfTime || end.question ? null : s.result?.rerun || null;
+// The end of a red fix's flow run (fixRed), red its start's commit and owner issue (flow-runner.mts redOf): the owner issue links its
+// pull request, which the poll merges past the red hold; without one, it says how the run ended. Where the run's build worker found no
+// cause in the code and asked for a rerun (RERUN_ASKED), the commit's failed runs still on their first attempt are rerun, so none runs a
+// second time, while the commit is still the newest of the default branch, read now: a newer commit's runs may have deployed. The owner
+// issue says so and stays for a commit still red after it; the green commit closes it (closeRed). A failed write throws.
+export function redRunEnded(state: RunState, { oid, issue }: { oid: string; issue: number }) {
+  const repo = state.repo ?? '', at = `${repo} red at ${oid.slice(0, 7)}`;
+  const cause = state.pr === null ? state.steps.findLast((x) => x.reason?.startsWith(RERUN_ASKED))?.reason?.slice(RERUN_ASKED.length) || null : null;
   let reran: string[] = [];
   if (cause) {
-    const at = `${job.repo} red at ${job.red.slice(0, 7)}`;
+    const seen = { seen: new Map() };
     try {
-      const runs = newestOid(job.repo) === job.red ? failedRuns(job.repo, newestRuns(job.repo, job.red)).filter((r) => r.attempt === 1) : null;
-      if (runs === null) note(memory, `${at} rerun`, 'not run: the default branch has a newer commit', 'warn');
-      else if (!runs.length) note(memory, `${at} rerun`, 'not run: no failed run is on its first attempt', 'warn');
-      else reran = rerunAll(job.repo, runs, memory, at).map((r) => `${r.name} (${r.id})`);
-    } catch (e) { note(memory, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
+      const runs = newestOid(repo) === oid ? failedRuns(repo, newestRuns(repo, oid)).filter((r) => r.attempt === 1) : null;
+      if (runs === null) log(`${at}: rerun not run: the default branch has a newer commit`, 'warn');
+      else if (!runs.length) log(`${at}: rerun not run: no failed run is on its first attempt`, 'warn');
+      else reran = rerunAll(repo, runs, seen, at).map((r) => `${r.name} (${r.id})`);
+    } catch (e) { log(`${at}: runs not read: ${message(e)}`, 'warn'); }
   }
-  const told = { ...end, ...(cause ? { rerun: { cause, reran } } : {}) };
-  const issue = ownerIssue(job.repo, redText(job.repo, job.red, { branch: job.branch, ...(job.pr === undefined ? { end: told } : { pr: job.pr }) }), false, job.issue, 'red default branch');
-  const rerun = cause ? `, asked for a rerun, ${reran.length ? `reran ${reran.join(', ')}` : 'not all rerun'}` : '';
-  return opened ? `opened #${job.pr}, owner issue #${issue} links it` : `no pull request${s.status === 'needs-you' ? ', stopped' : ''}${rerun}, owner issue #${issue}`;
+  const end = { reason: `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why.`, ...(cause ? { rerun: { cause, reran } } : {}) };
+  ownerIssue(repo, redText(repo, oid, { branch: state.branch ?? '', ...(state.pr === null ? { end } : { pr: state.pr }) }), false, issue, 'red default branch');
 }
 // The events of default-branch runs that never turn its head red (scheduled and deploy runs); a red push run is a red default branch.
 // A release run's branch is its tag, so the read by branch never lists one.

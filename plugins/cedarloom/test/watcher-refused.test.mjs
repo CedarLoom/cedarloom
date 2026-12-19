@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { installSessionProvider } from './ext-provider.mjs';
 import { initRepo } from './git-repo.mjs';
+import { buildFirst, sshOrigin } from './flow-start.mjs';
+import { SPEC } from './spec.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-refused-'));
@@ -14,7 +16,8 @@ mkdirSync(dir, { recursive: true });
 Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
 const clone = join(root, 'r');
 mkdirSync(clone);
-initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+initRepo(clone);
+Object.assign(process.env, sshOrigin(root, clone, 'o/r'));
 
 // The session provider: an Antigravity start or continue is refused as the plain provider refuses one that agy would run in its default
 // mode (exit 3); every other one runs. Job "denied" ended after its agent denied its file reads.
@@ -28,21 +31,29 @@ if ((args[0] === 'start' || args[0] === 'continue') && agent === 'antigravity') 
 console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'job-' + agent } : args[0] === 'status' && args[1] === 'denied' ? { job: args[1], status: 'failed', result: null, reason: 'refused start: the agent denied the worker its file reads', refused: true } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: providerScript, workerPermissionMode: 'auto', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+buildFirst(process.env.XDG_CONFIG_HOME);
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: providerScript, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { ready: { enabled: true } } }, workerPermissionMode: 'auto', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
 
-// gh: o/r's default branch is red at RED, with no pull requests or issues, so its fix is the one start.
-const RED = 'b'.repeat(40);
+// gh: o/r's default branch is green, with no pull requests and one ready issue, #1, marked ready by me, who has write access, so its
+// flow run is the one start.
 const bin = join(root, 'bin');
 mkdirSync(bin);
-const target = `"target":{"oid":"${RED}","statusCheckRollup":{"state":"FAILURE"}}`;
+const target = `"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}`;
+const issue = { number: 1, title: 'Issue 1', state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }], repo: 'o/r', pullRequest: false, author: 'me', association: 'OWNER', body: 'Body of issue 1', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/1' };
+const listed = [{ number: 1, title: issue.title, labels: issue.labels, createdAt: issue.at, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }];
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
   "api user --jq .login") echo me ;;
-  *"-f oid=${RED} --jq"*) echo '{"context":"ci","state":"FAILURE","createdAt":"2026-12-07T06:00:00Z"}' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{${target}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${target}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
+  *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *timeline*) echo '{"event":"labeled","label":"cl:ready-for-agent","actor":"me","at":"2026-12-01T00:00:00Z"}' ;;
+  *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  "api repos/o/r/issues/1 --jq"*) echo '${JSON.stringify(issue)}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   *) ;;
 esac
@@ -50,6 +61,8 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle } = await import('../watcher/cedarloom.mts');
+const { listRuns } = await import('../core/journal.mts');
+const { advanceFlowRun } = await import('../watcher/flow-runner.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 const jobs = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 // One cycle, its log lines kept out of the test output.
@@ -59,9 +72,12 @@ const run = (m) => {
   try { cycle(m); } finally { console.log = log; }
 };
 
-test('watcher refused start: an Antigravity start agy would run in its default mode starts nothing, and the next poll starts the next candidate', () => {
+test('watcher refused start: an Antigravity start agy would run in its default mode starts nothing, and the next poll starts the next candidate', async () => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const m = memory();
+  // The first poll starts the issue's flow run, which then waits at its build step.
+  run(m);
+  for (const r of listRuns().runs) await advanceFlowRun(r.runId);
   run(m);
   assert.deepEqual(jobs(), []);
   run(m);

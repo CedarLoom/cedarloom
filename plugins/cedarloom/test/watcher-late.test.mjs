@@ -41,7 +41,7 @@ console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { j
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, workerPermissionMode: 'bypassPermissions', watch: { repos: {} }, ...over }));
 config();
-const { cycle, outcomeOf, polledStatus, unwatched, withPr } = await import('../watcher/cedarloom.mts');
+const { cycle, outcomeOf, polledStatus, unwatched } = await import('../watcher/cedarloom.mts');
 const { cappedRun } = await import('../watcher/poll.mts');
 const { late } = await import('../watcher/ends.mts');
 const { ciWaited, spent, timesOf } = await import('../watcher/starts.mts');
@@ -160,32 +160,13 @@ test('watcher: late counts active time: a scheduled run is out of time after sch
     [{ ...run, outOfTime: true, ended: true }, '11:00:00', true],
     // A worker has its minutes cap instead.
     [{ followUp: true, pr: 7 }, '23:00:00', false],
-    [{ alerts: ['dependabot-1'] }, '23:00:00', false],
-    [{ issue: 3, ready: 'cl:ready-for-agent' }, '23:00:00', false],
+    [{ issue: 3 }, '23:00:00', false],
   ]) assert.equal(late({ started, ...job }, at(time), 2), out, JSON.stringify({ job, time }));
-});
-
-test('watcher: a worker with a pull request on its branch but no readable result file ends done, one without stays failed', () => {
-  const job = { pr: 7 };
-  for (const reason of ['the worker ended without .cedarloom/result.json', '.cedarloom/result.json: pr is no string']) {
-    const s = withPr({ status: 'failed', result: null, reason }, 7);
-    assert.equal(s.status, 'done');
-    assert.equal(outcomeOf(job, s), null);
-  }
-});
-
-test('watcher: the pull request decides the outcome of a build or fix worker whatever its reason, a follow-up one with a reason failed', () => {
-  const s = { status: 'failed', result: { question: null, reason: 'Done: checks green, handed to the watcher.' } };
-  for (const job of [{ pr: 7 }, { pr: 7, alerts: ['dependabot-1'] }, { pr: 7, red: 'abc' }]) assert.equal(outcomeOf(job, withPr(s, 7)), null, JSON.stringify(job));
-  assert.equal(outcomeOf({ pr: 7, followUp: true }, s), 'failed');
-  assert.equal(outcomeOf({}, s), 'failed');
-  assert.equal(outcomeOf({ pr: 7, outOfTime: true }, s), 'timed out');
 });
 
 test('watcher: a worker that asked a question without a pull request ends with the question outcome, one with a pull request leaves it to the pull request', () => {
   const asked = { question: { text: 'Which command prints the data?', options: { A: { label: 'Run export' }, B: { label: 'Run dump' } }, recommended: 'A', why: 'Documented in README.' }, reason: null };
   assert.equal(outcomeOf({ issue: 3 }, { status: 'done', result: asked }), 'question');
-  assert.equal(outcomeOf({ alerts: ['dependabot-1'] }, { status: 'failed', result: { ...asked, reason: 'unclear' } }), 'question');
   assert.equal(outcomeOf({ pr: 7 }, { status: 'done', result: asked }), null);
   assert.equal(outcomeOf({ issue: 3, stopped: true }, { status: 'done', result: asked }), 'stopped');
 });

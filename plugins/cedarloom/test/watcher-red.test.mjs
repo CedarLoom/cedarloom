@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -113,6 +113,22 @@ const run = (red, given) => {
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
 const { logAt } = await import('../watcher/common.mts');
+const { flowEnded } = await import('../watcher/issues.mts');
+const { RERUN_ASKED } = await import('../watcher/flow-runner.mts');
+const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('../core/journal.mts');
+// The journal of runId, an ended red fix's flow run for RED with owner issue #4, without a pull request; asked: its build's reason.
+const redRun = (runId, ended, asked) => {
+  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: ['o/r#4'] });
+  const start = join(root, 'start.json');
+  writeFileSync(start, JSON.stringify({ red: { oid: RED, issue: 4 } }));
+  recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
+  if (asked) {
+    appendEvent(runId, { event: 'step.started', step: 'build', kind: 'agent' });
+    appendEvent(runId, { event: 'step.ended', step: 'build', outcome: 'failed', reason: asked });
+  }
+  appendEvent(runId, { event: 'run.ended', ...ended });
+  return runId;
+};
 
 test('watcher red default branch: the fix of a red default branch comes first in the start order, and while its fix waits for room no other worker starts', () => {
   jobs([busy]);
@@ -123,16 +139,19 @@ test('watcher red default branch: the fix of a red default branch comes first in
   assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), lines.join('\n'));
 });
 
-test('watcher red default branch: a fix worker that ended without a pull request leaves the owner issue with cl:needs-human and its reason, and no second worker starts for that commit', () => {
-  jobs([busy, { job: 'fix', sessionProvider: providerScript, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() }]);
-  const { lines, gh } = run(new Map());
-  const edit = gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
+test('watcher red default branch: a fix flow run that ended without a pull request leaves the owner issue with cl:needs-human and how it ended, and no second run starts for that commit', () => {
+  const runId = redRun('flow-red-1', { outcome: 'failed', reason: 'a step failed' });
+  writeFileSync(calls, '');
+  flowEnded(reduceRun(runId, readJournal(runId).events));
+  const edit = readFileSync(calls, 'utf8').split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
   assert.match(edit, /--add-label cl:needs-human/);
-  assert.match(edit, /> The failure is in a third-party service\./);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.red === RED).map((j) => [j.job, j.handled]), [['fix', true]]);
+  assert.match(edit, /Flow run flow-red-1 of builtin\/default ended failed/);
   // No fix starts or waits for the commit, and the other repository's start is not held for it.
+  jobs([busy]);
+  const { lines } = run(new Map());
   assert.ok(!lines.some((l) => l.startsWith('o/r main: ')), lines.join('\n'));
   assert.ok(!lines.some((l) => l.includes('the fix of red')), lines.join('\n'));
+  rmSync(runDir(runId), { recursive: true, force: true });
 });
 
 test('watcher red default branch: a failed job whose runner log says no runner took it reruns once, with no worker and no owner issue', () => {
@@ -148,36 +167,41 @@ test('watcher red default branch: a failed job whose runner log says no runner t
   }
 });
 
-test('watcher red rerun asked: a fix worker that found no cause in the code gets the failed runs rerun once, and a commit still red after it keeps the owner issue', () => {
+test('watcher red rerun asked: a fix flow run whose build found no cause in the code gets the failed runs rerun once, and a commit still red after it keeps the owner issue', () => {
   const attempt = (n) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', attempt: n, workflowId: 3, createdAt: '2026-12-07T06:00:00Z', headRepository: 'o/r' })}\n`);
-  const fix = { job: 'rerun', sessionProvider: providerScript, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() };
+  const end = (runId) => {
+    redRun(runId, { outcome: 'failed', reason: 'a step failed' }, `${RERUN_ASKED}The runner lost its network.`);
+    writeFileSync(calls, '');
+    flowEnded(reduceRun(runId, readJournal(runId).events));
+    return readFileSync(calls, 'utf8');
+  };
   const edit = (gh) => gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
+  // The poll that started the fix checked the commit's runs.
+  const checked = () => new Map([['o/r', { oid: RED, checked: true, fixed: true }]]);
   try {
     attempt(1);
-    jobs([busy, fix]);
-    const asked = run(new Map());
-    assert.deepEqual(asked.gh.split('\n').filter((l) => l.startsWith('run rerun ')), ['run rerun 12 --failed -R o/r <<>>']);
-    assert.match(edit(asked.gh), /--add-label cl:needs-human/);
-    assert.match(edit(asked.gh), /> The runner lost its network\./);
-    // Pending while the rerun runs, then still red after it, with the fix's record gone from jobs.json: no second rerun and no fix
-    // worker, and the owner issue stays open.
+    const asked = end('flow-red-2');
+    assert.deepEqual(asked.split('\n').filter((l) => l.startsWith('run rerun ')), ['run rerun 12 --failed -R o/r <<>>']);
+    assert.match(edit(asked), /--add-label cl:needs-human/);
+    assert.match(edit(asked), /> The runner lost its network\./);
+    // Pending while the rerun runs, then still red after it: no second rerun and no fix flow run, and the owner issue stays open.
+    jobs([busy]);
     writeFileSync(stateFile, 'PENDING');
-    run(undefined, asked.mem);
+    const mem = run(checked()).mem;
     writeFileSync(stateFile, 'FAILURE');
     attempt(2);
-    jobs([busy]);
-    const red = run(undefined, asked.mem);
+    const red = run(undefined, mem);
     assert.doesNotMatch(red.gh, /^run rerun /m);
     assert.doesNotMatch(red.gh, /^issue close /m);
     assert.ok(!red.lines.some((l) => l.startsWith('o/r main: ')), red.lines.join('\n'));
     // A rerun asked for runs already rerun once is none: the owner issue keeps cl:needs-human.
-    jobs([busy, { ...fix, job: 'rerun-again' }]);
-    const again = run(new Map());
-    assert.doesNotMatch(again.gh, /^run rerun /m);
-    assert.match(edit(again.gh), /--add-label cl:needs-human/);
+    const again = end('flow-red-3');
+    assert.doesNotMatch(again, /^run rerun /m);
+    assert.match(edit(again), /--add-label cl:needs-human/);
   } finally {
     writeFileSync(redRunsFile, '');
     writeFileSync(stateFile, 'FAILURE');
+    for (const id of ['flow-red-2', 'flow-red-3']) rmSync(runDir(id), { recursive: true, force: true });
   }
 });
 
@@ -304,7 +328,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
     updatedAt: '2026-12-09T00:01:00Z',
   });
   try {
-    // A green pull request whose head does not contain RED is not adopted: it waits on the red hold and the fix worker queues.
+    // A green pull request whose head does not contain RED is not adopted: it waits on the red hold and the fix flow run queues.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD)]));
     const stale = run(new Map());
@@ -312,7 +336,7 @@ test('watcher red default branch: adopts a green fix pull request containing the
     assert.ok(stale.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), stale.lines.join('\n'));
     assert.ok(stale.lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), stale.lines.join('\n'));
 
-    // A green pull request whose head contains RED is adopted: no fix worker starts or holds other repositories, the owner issue and log name it, and it passes the red hold.
+    // A green pull request whose head contains RED is adopted: no fix flow run starts or holds other repositories, the owner issue and log name it, and it passes the red hold.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD)]));
     const adopted = run(new Map());
@@ -324,20 +348,20 @@ test('watcher red default branch: adopts a green fix pull request containing the
     assert.ok(adopted.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), adopted.lines.join('\n'));
     assert.ok(!adopted.lines.some((l) => l.includes('the fix of red')), adopted.lines.join('\n'));
 
-    // A new head of the adopted pull request that could not be compared with RED neither passes the red hold nor starts a fix worker.
+    // A new head of the adopted pull request that could not be compared with RED neither passes the red hold nor starts a fix flow run.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, UNCOMPARED_HEAD)]));
     const uncompared = run(new Map(), adopted.mem);
     assert.ok(uncompared.lines.includes("o/r main: red at bbbbbbb, merges held, the fix waits: a pull request's head was not compared with bbbbbbb"), uncompared.lines.join('\n'));
     assert.ok(uncompared.lines.includes('o/r#3: wait: main is red at bbbbbbb, only its fix merges'), uncompared.lines.join('\n'));
     assert.doesNotMatch(uncompared.gh, /cedarloom\/red-bbbbbbb/);
 
-    // If the adopted pull request fails a check, adoption drops and the fix worker queues as today.
+    // If the adopted pull request fails a check, adoption drops and the fix flow run queues as today.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD, 'FAILURE')]));
     const failed = run(new Map(), adopted.mem);
     assert.ok(failed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), failed.lines.join('\n'));
     assert.match(failed.gh, /^issue edit 5 -R o\/r .*cedarloom\/red-bbbbbbb/m);
 
-    // If an adopted pull request closes, the fix worker queues as today too.
+    // If an adopted pull request closes, the fix flow run queues as today too.
     jobs([busy]);
     writeFileSync(prsFile, JSON.stringify([pr(3, FIX_HEAD)]));
     const again = run(new Map());
