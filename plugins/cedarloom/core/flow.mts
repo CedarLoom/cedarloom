@@ -1798,11 +1798,11 @@ export function deleteFlowTemplate(
 // Each layer sets at most MAX_STEPS steps per point.
 export const POINT_STEP_KINDS = ['run', 'container', 'ext'] as const;
 type PointStepKind = (typeof POINT_STEP_KINDS)[number];
-export type PointLayer = 'user' | 'local' | 'project';
+export type PointLayer = 'user' | 'owner' | 'local' | 'project';
 type Point = { runner: string; kinds: Partial<Record<PointStepKind, PointLayer[]>>; effects: string; timeout: number; fails: 'closed' | 'open' | 'open, closed at critical' | 'closed, bypass per step' };
 export const MAX_STEPS = 5;
-const EVERY: PointLayer[] = ['user', 'local', 'project'];
-const OWNERS: PointLayer[] = ['user', 'local'];
+const EVERY: PointLayer[] = ['user', 'owner', 'local', 'project'];
+const OWNERS: PointLayer[] = ['user', 'owner', 'local'];
 export const POINTS = {
   'ready.before': { runner: 'the watcher, before a ready issue\'s worker starts', kinds: { run: OWNERS, ext: EVERY }, effects: 'a hold', timeout: 30, fails: 'closed' },
   'gate.before': { runner: 'gate.mts, before the gate command', kinds: { run: EVERY }, effects: 'a failed gate; files it rewrites are named to be committed', timeout: 300, fails: 'closed' },
@@ -1827,5 +1827,5 @@ export type PointStep = ({ run: string[] } | { ext: string }) & { layer: PointLa
 // A merge.before step's bypass: at ownerAsk bypass, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).
 export const BYPASSES = ['hold', 'merge'] as const;
 export type MergeStep = PointStep & { bypass: (typeof BYPASSES)[number] };
-// The points as resolved: each step with the layer that set it, the layers in order user, local, project.
+// The points as resolved: each step with the layer that set it, the layers in order user, owner, local, project.
 export type Points = { ready: { before: PointStep[] }; gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null; redCi: PointStep[] }; merge: { before: MergeStep[] }; review: { before: PointStep[]; findings: PointStep[] }; pr: { before: PointStep[] } };

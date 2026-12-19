@@ -1700,6 +1700,7 @@ const configs = {
     merge: false,
     notify: { ntfy: NTFY },
     watch: { repos: { 'acme/site.github.io': { priority: 'high' } } },
+    owners: { ACME: { daysKept: 21 }, other: { daysKept: 5 } },
     repos: { 'Acme/App': { daysKept: 14 }, 'other/repo': { daysKept: 3 } },
   }),
   [PROJECT]: JSON.stringify({ merge: true }),
@@ -1740,17 +1741,18 @@ describe('config routes', () => {
 });
 
 describe('settings apply', () => {
-  it('reads each scope from the files config show names, the local scope as the user config entry of the repository, without secrets', async () => {
+  it("reads each scope from the files config show names, the owner and local scopes as the user config entries of the repository's owner and of the repository, without secrets", async () => {
     const { send } = await served({ ...settingsAnswers(), ...IN_APP }, configs);
     const [status, body] = await send('GET', '/api/settings?clone=acme/app');
     expect(status).toBe(200);
     expect(body).toMatchObject({
       values: {
         user: { merge: false, watch: { repos: { 'acme/site.github.io': { priority: 'high' } } } },
+        owner: { daysKept: 21 },
         local: { daysKept: 14 },
         project: { merge: true },
       },
-      hidden: { user: ['notify.ntfy'], local: [], project: [] },
+      hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
       sources: { merge: 'user' },
       repo: 'acme/app',
     });

@@ -6886,7 +6886,7 @@ export interface components {
         fix?: string;
         set?: {
           /** @enum {string} */
-          scope: 'user' | 'local' | 'project';
+          scope: 'user' | 'owner' | 'local' | 'project';
           key: string;
           value: components['schemas']['JsonValueInput'];
         };
@@ -6909,7 +6909,7 @@ export interface components {
         }[];
         command: string | null;
         /** @enum {string} */
-        layer: 'default' | 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'owner' | 'local' | 'project';
       }[];
       verifier: {
         agent: string;
@@ -6922,7 +6922,7 @@ export interface components {
       role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
       reviewer?: number | null;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       candidates: {
         agent: string;
         model: string;
@@ -8921,7 +8921,7 @@ export interface components {
           on: boolean;
           default: boolean;
           /** @enum {string} */
-          layer: 'default' | 'user' | 'local' | 'project';
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
           parts: {
@@ -8929,7 +8929,7 @@ export interface components {
             on: boolean;
             default: boolean;
             /** @enum {string} */
-            layer: 'default' | 'user' | 'local' | 'project';
+            layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           }[];
         };
       };
@@ -8938,30 +8938,32 @@ export interface components {
       schema: components['schemas']['__shared']['$defs']['schema0'];
       values: {
         user: components['schemas']['JsonValueInput'];
+        owner: components['schemas']['JsonValueInput'];
         local: components['schemas']['JsonValueInput'];
         project: components['schemas']['JsonValueInput'];
       };
       hidden: {
         user: string[];
+        owner: string[];
         local: string[];
         project: string[];
       };
       sources: {
-        [key: string]: 'default' | 'user' | 'local' | 'project';
+        [key: string]: 'default' | 'user' | 'owner' | 'local' | 'project';
       };
       repo: string | null;
     };
     SettingSetInput: {
       path: string[];
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       value: components['schemas']['JsonValueInput'];
     };
     FeatureSwitchInput: {
       feature: string;
       part?: string;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       on: boolean;
     };
     FeatureSwitchedInput: {
@@ -8972,7 +8974,7 @@ export interface components {
           on: boolean;
           default: boolean;
           /** @enum {string} */
-          layer: 'default' | 'user' | 'local' | 'project';
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
           parts: {
@@ -8980,7 +8982,7 @@ export interface components {
             on: boolean;
             default: boolean;
             /** @enum {string} */
-            layer: 'default' | 'user' | 'local' | 'project';
+            layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           }[];
         };
       };
@@ -9879,7 +9881,7 @@ export interface components {
       triggers: {
         name: string;
         /** @enum {string} */
-        layer: 'default' | 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'owner' | 'local' | 'project';
         builtin: boolean;
         enabled: boolean;
         supported: boolean;
@@ -9965,7 +9967,7 @@ export interface components {
     TriggerEnabledInput: {
       name: string;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       /** @constant */
       enabled: true;
       effective: boolean;
@@ -9973,7 +9975,7 @@ export interface components {
     TriggerDisabledInput: {
       name: string;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       /** @constant */
       enabled: false;
       effective: boolean;
@@ -10005,13 +10007,13 @@ export interface components {
     TriggerRemovedInput: {
       name: string;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       /** @constant */
       removed: true;
     };
     TriggerToggleBodyInput: {
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
     };
     TriggerPutBodyInput:
       | {
@@ -10030,11 +10032,11 @@ export interface components {
             minutes: number;
           };
           /** @enum {string} */
-          scope: 'user' | 'local';
+          scope: 'user' | 'owner' | 'local';
         }
       | {
           /** @enum {string} */
-          scope: 'user' | 'local';
+          scope: 'user' | 'owner' | 'local';
           enabled: boolean;
           activeHours?: string;
         }
@@ -10114,7 +10116,7 @@ export interface components {
         extension: string;
         check: string;
         /** @enum {string} */
-        layer: 'user' | 'local' | 'project';
+        layer: 'user' | 'owner' | 'local' | 'project';
         attached: boolean;
         why: string | null;
       }[];
@@ -10327,7 +10329,7 @@ export interface components {
           $defs?: {
             [key: string]: components['schemas']['__shared']['$defs']['schema0'];
           };
-          'x-scopes'?: ('user' | 'local' | 'project')[];
+          'x-scopes'?: ('user' | 'owner' | 'local' | 'project')[];
           'x-effect'?: ('security' | 'merging')[];
           'x-project'?: components['schemas']['__shared']['$defs']['schema0'];
           'x-on-only'?: boolean;
@@ -11501,7 +11503,7 @@ export interface components {
         fix?: string;
         set?: {
           /** @enum {string} */
-          scope: 'user' | 'local' | 'project';
+          scope: 'user' | 'owner' | 'local' | 'project';
           key: string;
           value: components['schemas']['JsonValue'];
         };
@@ -11524,7 +11526,7 @@ export interface components {
         }[];
         command: string | null;
         /** @enum {string} */
-        layer: 'default' | 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'owner' | 'local' | 'project';
       }[];
       verifier: {
         agent: string;
@@ -11537,7 +11539,7 @@ export interface components {
       role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
       reviewer?: number | null;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       candidates: {
         agent: string;
         model: string;
@@ -13536,7 +13538,7 @@ export interface components {
           on: boolean;
           default: boolean;
           /** @enum {string} */
-          layer: 'default' | 'user' | 'local' | 'project';
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
           parts: {
@@ -13544,7 +13546,7 @@ export interface components {
             on: boolean;
             default: boolean;
             /** @enum {string} */
-            layer: 'default' | 'user' | 'local' | 'project';
+            layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           }[];
         };
       };
@@ -13553,6 +13555,9 @@ export interface components {
       schema: components['schemas']['__shared']['$defs']['schema0'];
       values: {
         user: {
+          [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+        };
+        owner: {
           [key: string]: components['schemas']['__shared']['$defs']['schema1'];
         };
         local: {
@@ -13564,25 +13569,26 @@ export interface components {
       };
       hidden: {
         user: string[];
+        owner: string[];
         local: string[];
         project: string[];
       };
       sources: {
-        [key: string]: 'default' | 'user' | 'local' | 'project';
+        [key: string]: 'default' | 'user' | 'owner' | 'local' | 'project';
       };
       repo: string | null;
     };
     SettingSet: {
       path: string[];
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       value: components['schemas']['JsonValue'];
     };
     FeatureSwitch: {
       feature: string;
       part?: string;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       on: boolean;
     };
     FeatureSwitched: {
@@ -13593,7 +13599,7 @@ export interface components {
           on: boolean;
           default: boolean;
           /** @enum {string} */
-          layer: 'default' | 'user' | 'local' | 'project';
+          layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           model: boolean;
           effects: ('security' | 'merging')[];
           parts: {
@@ -13601,7 +13607,7 @@ export interface components {
             on: boolean;
             default: boolean;
             /** @enum {string} */
-            layer: 'default' | 'user' | 'local' | 'project';
+            layer: 'default' | 'user' | 'owner' | 'local' | 'project';
           }[];
         };
       };
@@ -14500,7 +14506,7 @@ export interface components {
       triggers: {
         name: string;
         /** @enum {string} */
-        layer: 'default' | 'user' | 'local' | 'project';
+        layer: 'default' | 'user' | 'owner' | 'local' | 'project';
         builtin: boolean;
         enabled: boolean;
         supported: boolean;
@@ -14586,7 +14592,7 @@ export interface components {
     TriggerEnabled: {
       name: string;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       /** @constant */
       enabled: true;
       effective: boolean;
@@ -14594,7 +14600,7 @@ export interface components {
     TriggerDisabled: {
       name: string;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       /** @constant */
       enabled: false;
       effective: boolean;
@@ -14626,13 +14632,13 @@ export interface components {
     TriggerRemoved: {
       name: string;
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
       /** @constant */
       removed: true;
     };
     TriggerToggleBody: {
       /** @enum {string} */
-      scope: 'user' | 'local' | 'project';
+      scope: 'user' | 'owner' | 'local' | 'project';
     };
     TriggerPutBody:
       | {
@@ -14651,11 +14657,11 @@ export interface components {
             minutes: number;
           };
           /** @enum {string} */
-          scope: 'user' | 'local';
+          scope: 'user' | 'owner' | 'local';
         }
       | {
           /** @enum {string} */
-          scope: 'user' | 'local';
+          scope: 'user' | 'owner' | 'local';
           enabled: boolean;
           activeHours?: string;
         }
@@ -14735,7 +14741,7 @@ export interface components {
         extension: string;
         check: string;
         /** @enum {string} */
-        layer: 'user' | 'local' | 'project';
+        layer: 'user' | 'owner' | 'local' | 'project';
         attached: boolean;
         why: string | null;
       }[];
