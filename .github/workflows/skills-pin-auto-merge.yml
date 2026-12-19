@@ -1,0 +1,54 @@
+name: Skills pin auto-merge
+
+# On a pull request from skills-pin/<version> of this repository, turns on auto-merge (squash) when it changes the pin files
+# alone, each to what `node .github/scripts/skills-pin.mjs plan` writes for its release; the ruleset then merges it once `check` is
+# green. Any other change turns auto-merge off, also when the owner turned it on: the owner turns it on again after the last push.
+# Auto-merge is bound to the head commit the run checked. The script runs from the base commit, never from the pull request.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'skills-pin/') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - name: Turn auto-merge on for a change of the pin alone
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_ID: ${{ github.event.pull_request.node_id }}
+          GH_TOKEN: ${{ github.token }}
+          ENABLE: >-
+            mutation($id: ID!, $head: GitObjectID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id,
+            mergeMethod: SQUASH, expectedHeadOid: $head}) { clientMutationId } }
+          DISABLE: >-
+            mutation($id: ID!) { disablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }
+          STATE: >-
+            query($id: ID!) { node(id: $id) { ... on PullRequest { autoMergeRequest { enabledAt } } } }
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$HEAD_SHA"
+          status=0
+          node .github/scripts/skills-pin.mjs check "$BASE_SHA" "$HEAD_SHA" || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "Not only the pin; left for the owner."
+            on=$(gh api graphql -f id="$PR_ID" -f query="$STATE" --jq '.data.node.autoMergeRequest != null')
+            if [ "$on" = true ]; then gh api graphql -f id="$PR_ID" -f query="$DISABLE" > /dev/null && echo "Turned auto-merge off."; fi
+            exit 0
+          fi
+          gh api graphql -f id="$PR_ID" -f head="$HEAD_SHA" -f query="$ENABLE"
