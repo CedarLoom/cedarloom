@@ -1,8 +1,9 @@
-// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
+// Usage: node ext.mts add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> | revoke <id> <action> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>
 // User-scope extension store ($XDG_STATE_HOME/cedarloom/extensions/): fetches one pinned commit with hooks, submodules and filters
 // off, checks cedarloom-extension.json from git's object database, records it as not approved, lists installed or catalog
 // extensions, approves an extension after showing its source, commit, catalog status and contributions, updates an extension
-// (clearing approval when changed), stores schema-checked settings, runs an approved extension command or action with a scrubbed
+// (clearing approval and grants when changed), stores schema-checked settings, grants or revokes running an action from the app
+// without asking (grants.json), runs an approved extension command or action with a scrubbed
 // environment, timeout, output cap and schema check, or a check at a flow point (core/point-step.mts), prints a view's data (views.mts),
 // or removes one. Only ext run and ext view execute extension code.
 import { randomUUID } from 'node:crypto';
@@ -25,7 +26,7 @@ import { forgetViews, hasKeptViews, viewData } from './views.mts';
 import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';
 
-const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
+const USAGE = 'usage: cedarloom ext add <git url | catalog id> [--commit <sha>] | list [--json] [--catalog] | approve <id> [--yes | --confirm <id>] | update <id> [--commit <sha>] | set <id> <key> <value> | grant <id> <action> | revoke <id> <action> | run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin) | view <id> <view> [--json] | remove <id>';
 const VIEW_USAGE = 'ext view <id> <view> [--json]';
 const COMMIT = /^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$/;
 const UNADVERTISED = /unadvertised object|not our ref|Server does not allow request|couldn't find remote ref|no such remote ref/i;
@@ -98,7 +99,6 @@ function fail(message: string): never { throw new CliError(message, 1); }
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 const storeDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'extensions');
 const recordsPath = (store: string) => join(store, 'extensions.json');
-const settingsPath = (store: string) => join(store, 'settings.json');
 
 function gitStderr(error: unknown): string {
   const err = error as { stderr?: unknown; message?: unknown };
@@ -131,29 +131,33 @@ function writeRecords(store: string, records: Record<string, ExtensionRecord>): 
   }
 }
 
-function readAllSettings(realStore: string): Record<string, Record<string, unknown>> {
+// settings.json (each extension's setting values) or grants.json (each extension's actions the app runs without asking, each with
+// the commit it was granted at): an object of objects, one per extension id.
+type StoreMap = 'settings.json' | 'grants.json';
+
+function readMap(realStore: string, name: StoreMap): Record<string, Record<string, unknown>> {
   let raw: unknown;
   try {
-    raw = readRegularJsonFile(settingsPath(realStore), 'settings.json');
+    raw = readRegularJsonFile(join(realStore, name), name);
   } catch (e) {
     fail(e instanceof Error ? e.message : escaped(String(e)));
   }
   if (raw === undefined) return {};
-  if (!isObject(raw)) fail('settings.json: must be a JSON object');
+  if (!isObject(raw)) fail(`${name}: must be a JSON object`);
   const out = Object.create(null) as Record<string, Record<string, unknown>>;
   for (const [k, v] of Object.entries(raw)) {
-    if (!isObject(v)) fail(`settings.json: settings for ${escaped(k)} must be a JSON object`);
+    if (!isObject(v)) fail(`${name}: the entry for ${escaped(k)} must be a JSON object`);
     out[k] = { ...v };
   }
   return out;
 }
 
-function writeAllSettings(realStore: string, allSettings: Record<string, Record<string, unknown>>): void {
-  const payload = `${JSON.stringify(allSettings, null, 2)}\n`;
+function writeMap(realStore: string, name: StoreMap, map: Record<string, Record<string, unknown>>): void {
+  const payload = `${JSON.stringify(map, null, 2)}\n`;
   if (Buffer.byteLength(payload, 'utf8') > MAX_JSON_FILE_BYTES) {
-    fail(`settings.json: larger than ${MAX_JSON_FILE_BYTES} bytes`);
+    fail(`${name}: larger than ${MAX_JSON_FILE_BYTES} bytes`);
   }
-  const file = settingsPath(realStore);
+  const file = join(realStore, name);
   const tmp = `${file}.${randomUUID()}.tmp`;
   try {
     writeFileSync(tmp, payload, { flag: 'wx', mode: 0o600 });
@@ -656,6 +660,12 @@ function updateExtension(args: string[], rt: Runtime): void {
         throw e;
       }
       if (backedUp) rmSync(backup, { recursive: true, force: true });
+      // Grants hold for the commit they were given at; the new commit has none.
+      const grants = readMap(store, 'grants.json');
+      if (Object.hasOwn(grants, id)) {
+        delete grants[id];
+        writeMap(store, 'grants.json', grants);
+      }
       return true;
     }, LOCK_WAIT_MS);
 
@@ -702,7 +712,8 @@ function listExtensions(args: string[], rt: Runtime): void {
     fail(e instanceof Error ? e.message : escaped(String(e)));
   }
   const records = realStore ? readRecords(realStore) : {};
-  const allSettings = realStore ? readAllSettings(realStore) : {};
+  const allSettings = realStore ? readMap(realStore, 'settings.json') : {};
+  const allGrants = realStore ? readMap(realStore, 'grants.json') : {};
   const rows = Object.keys(records)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((id) => {
@@ -718,6 +729,7 @@ function listExtensions(args: string[], rt: Runtime): void {
       const commit = typeof commitVal === 'string' ? commitVal : '';
       const approved = approvedVal === true && typeof approvedCommitVal === 'string' && FULL_SHA.test(approvedCommitVal) && approvedCommitVal === commit;
       const extSettings = Object.hasOwn(allSettings, id) ? allSettings[id]! : {};
+      const extGrants = Object.hasOwn(allGrants, id) ? allGrants[id]! : {};
       const rawViews = own(manifest, 'views');
       const views = Array.isArray(rawViews)
         ? rawViews.filter(isObject).map((v) => {
@@ -744,8 +756,9 @@ function listExtensions(args: string[], rt: Runtime): void {
             const row = own(a, 'row');
             const timeout = own(a, 'timeout');
             const reply = own(a, 'reply');
+            const name = typeof own(a, 'name') === 'string' ? own(a, 'name') as string : '';
             return {
-              name: typeof own(a, 'name') === 'string' ? own(a, 'name') as string : '',
+              name,
               description: typeof own(a, 'description') === 'string' ? own(a, 'description') as string : '',
               ...(typeof view === 'string' ? { view } : {}),
               ...(typeof slot === 'string' ? { slot } : {}),
@@ -754,6 +767,8 @@ function listExtensions(args: string[], rt: Runtime): void {
               ...(isObject(input) ? { input } : {}),
               ...(typeof timeout === 'number' ? { timeout } : {}),
               ...(isObject(reply) ? { reply } : {}),
+              // Only a grant of the approved commit counts: an update or a changed manifest asks again.
+              granted: approved && name !== '' && Object.hasOwn(extGrants, name) && extGrants[name] === commit,
             };
           })
         : [];
@@ -797,6 +812,8 @@ function listExtensions(args: string[], rt: Runtime): void {
     rt.stdout(`${escaped(row.id)} ${escaped(row.version)} ${escaped(row.commit)} ${row.approved ? 'approved' : 'not approved'} ${row.catalog} ${escaped(row.source)}\n`);
     const parts = Object.entries(row.contributions).map(([point, names]) => `${point}: ${names.map((n) => escaped(n)).join(', ')}`);
     if (parts.length) rt.stdout(`  ${parts.join('; ')}\n`);
+    const granted = row.actions.filter((a) => a.granted).map((a) => escaped(a.name));
+    if (granted.length) rt.stdout(`  runs without asking in the app: ${granted.join(', ')}\n`);
   }
 }
 
@@ -819,15 +836,21 @@ function removeExtension(args: string[], rt: Runtime): void {
     // A removal that failed while it deleted the kept view output leaves only that output, which this one deletes.
     if (!hasRecord && !folder && !hasKeptViews(rt.env, id)) fail(`${id} is not in the store`);
     // Validate settings.json BEFORE mutating extensions.json so a corrupt or symlinked settings file leaves state intact.
-    const allSettings = readAllSettings(realStore);
+    const allSettings = readMap(realStore, 'settings.json');
     const hasSettings = Object.hasOwn(allSettings, id);
+    const allGrants = readMap(realStore, 'grants.json');
+    const hasGrants = Object.hasOwn(allGrants, id);
     if (hasRecord) {
       delete records[id];
       writeRecords(realStore, records);
     }
     if (hasSettings) {
       delete allSettings[id];
-      writeAllSettings(realStore, allSettings);
+      writeMap(realStore, 'settings.json', allSettings);
+    }
+    if (hasGrants) {
+      delete allGrants[id];
+      writeMap(realStore, 'grants.json', allGrants);
     }
     if (folder) rmSync(join(realStore, folder), { recursive: true, force: true });
     forgetViews(rt.env, id);
@@ -886,13 +909,77 @@ function setExtensionSetting(args: string[], rt: Runtime): void {
     const vErrors = validateSchema(schema, parsedValue);
     if (vErrors.length) fail(`${id} setting ${key} failed schema:\n${vErrors.map((e) => `  ${e}`).join('\n')}`);
 
-    const allSettings = readAllSettings(realStore);
+    const allSettings = readMap(realStore, 'settings.json');
     const current = Object.hasOwn(allSettings, id) ? { ...allSettings[id] } : {};
     current[key] = parsedValue;
     allSettings[id] = current;
-    writeAllSettings(realStore, allSettings);
+    writeMap(realStore, 'settings.json', allSettings);
   }, LOCK_WAIT_MS);
   rt.stdout(`Set ${id}.${key}.\n`);
+}
+
+// The store's real folder, which a grant and a revoke need: no store means nothing is installed.
+function realStoreOf(rt: Runtime, id: string): string {
+  let realStore: string | null;
+  try {
+    realStore = verifyStoreDir(storeDir(rt.env));
+  } catch (e) {
+    fail(e instanceof Error ? e.message : escaped(String(e)));
+  }
+  if (!realStore) fail(`${id} is not in the store`);
+  return realStore;
+}
+
+function parseGrantArgs(verb: 'grant' | 'revoke', args: string[]): { id: string; action: string } {
+  if (args.length !== 2) usage(`ext ${verb} <id> <action>`);
+  const [id, action] = args as [string, string];
+  if (!ID.test(id)) usage(`ext ${verb}: invalid extension id: ${escaped(id)}`);
+  if (!NAME.test(action)) usage(`ext ${verb}: invalid action name: ${escaped(action)}`);
+  return { id, action };
+}
+
+// grant <id> <action>: the app runs that action of the approved commit without asking. An action with an input or a timeout
+// is refused: the app asks for its value, or follows its run, in the confirmation each time.
+function grantAction(args: string[], rt: Runtime): void {
+  const { id, action } = parseGrantArgs('grant', args);
+  const realStore = realStoreOf(rt, id);
+  const granted = withLock(storeLock(realStore), () => {
+    const records = readRecords(realStore);
+    const rec = Object.hasOwn(records, id) ? records[id] : undefined;
+    if (!isObject(rec)) fail(`${id} is not in the store`);
+    const commit = own(rec, 'commit');
+    if (own(rec, 'approved') !== true || typeof commit !== 'string' || !FULL_SHA.test(commit) || own(rec, 'approvedCommit') !== commit) {
+      fail(`${id} is not approved; run cedarloom ext approve ${id} first`);
+    }
+    const manifest = own(rec, 'manifest');
+    const actions = isObject(manifest) ? own(manifest, 'actions') : undefined;
+    const entry = Array.isArray(actions) ? actions.find((a) => isObject(a) && own(a, 'name') === action) : undefined;
+    if (!isObject(entry)) fail(`${id} has no action ${escaped(action)}`);
+    if (own(entry, 'input') !== undefined || own(entry, 'timeout') !== undefined) {
+      fail(`${id} action ${action} takes an input or runs long, so the app asks before each run`);
+    }
+    const grants = readMap(realStore, 'grants.json');
+    grants[id] = { ...(Object.hasOwn(grants, id) ? grants[id] : {}), [action]: commit };
+    writeMap(realStore, 'grants.json', grants);
+    return commit;
+  }, LOCK_WAIT_MS);
+  rt.stdout(`Granted ${id} ${action} at ${granted}: the app runs it without asking until the extension changes or you run cedarloom ext revoke ${id} ${action}.\n`);
+}
+
+// revoke <id> <action>: the app asks before each run of that action again.
+function revokeAction(args: string[], rt: Runtime): void {
+  const { id, action } = parseGrantArgs('revoke', args);
+  const realStore = realStoreOf(rt, id);
+  withLock(storeLock(realStore), () => {
+    const grants = readMap(realStore, 'grants.json');
+    const extGrants = Object.hasOwn(grants, id) ? grants[id]! : {};
+    if (!Object.hasOwn(extGrants, action)) fail(`${id} action ${action} has no grant`);
+    delete extGrants[action];
+    if (Object.keys(extGrants).length) grants[id] = extGrants;
+    else delete grants[id];
+    writeMap(realStore, 'grants.json', grants);
+  }, LOCK_WAIT_MS);
+  rt.stdout(`Revoked ${id} ${action}: the app asks before each run again.\n`);
 }
 
 const RUN_USAGE = 'ext run <id> <command> [--row <json>] [--input <json>] [--json] | run <id> <check> --point <point> (JSON on stdin)';
@@ -1019,6 +1106,8 @@ export async function runExt(argv: string[], opts: ExtOptions = {}): Promise<num
     else if (sub === 'approve') await approveExtension(rest, rt);
     else if (sub === 'update') updateExtension(rest, rt);
     else if (sub === 'set') setExtensionSetting(rest, rt);
+    else if (sub === 'grant') grantAction(rest, rt);
+    else if (sub === 'revoke') revokeAction(rest, rt);
     else if (sub === 'run') await runExtension(rest, rt);
     else if (sub === 'view') await showView(rest, rt);
     else if (sub === 'remove') removeExtension(rest, rt);

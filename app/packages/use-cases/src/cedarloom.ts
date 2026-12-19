@@ -1328,14 +1328,34 @@ export const extensionView = async (exec: Exec, path: ExtensionViewPath): Promis
   return { ok: false, refusal: { code: 'extension.data', params: { ...path, kind, field } } };
 };
 
-// The `ext run` arguments of an action of an approved extension that the owner confirmed, with its row key and input as JSON
-// arguments; refused where the action is unknown, its extension unapproved, or it runs the other way (`long`: as a run).
+// Whether the owner consented to a run: confirmed in its body, or, for a call without an input, granted for the approved commit
+// (`ext list` says which); an input and a run the page follows ask each time. With `remember`, the confirmed action is granted
+// first (`ext grant`, which refuses an action with an input or a timeout).
+const consented = async (
+  exec: Exec,
+  { id, action }: ExtensionActionPath,
+  { confirm, remember, input }: ExtensionActionRun,
+  { granted, timeout }: { granted?: boolean | undefined; timeout?: number | undefined },
+): Promise<Opened<null>> => {
+  if (confirm !== true)
+    return remember !== true && timeout === undefined && input === undefined && granted === true
+      ? { ok: true, value: null }
+      : { ok: false, refusal: { code: 'extension.action-unconfirmed', params: { id, action } } };
+  if (remember !== true) return { ok: true, value: null };
+  const done = await printed(exec, 'cedarloom', ['ext', 'grant', id, action]);
+  return done.ok ? { ok: true, value: null } : done;
+};
+
+// The `ext run` arguments of an action of an approved extension the owner consented to run (`consented`), with its row key
+// and input as JSON arguments; refused where the action is unknown, its extension unapproved, or it runs the other way
+// (`long`: as a run).
 const confirmedAction = async (
   exec: Exec,
   { id, action }: ExtensionActionPath,
-  { row, input }: ExtensionActionRun,
+  body: ExtensionActionRun,
   long: boolean,
 ): Promise<Opened<string[]>> => {
+  const { row, input } = body;
   if (JSON.stringify([row ?? null, input ?? null]).length > VALUE_MAX)
     return { ok: false, refusal: { code: 'extension.action-size', params: { id, action, max: VALUE_MAX } } };
   const list = await extensionList(exec);
@@ -1348,16 +1368,15 @@ const confirmedAction = async (
       ok: false,
       refusal: { code: long ? 'extension.action-short' : 'extension.action-long', params: { id, action } },
     };
-  return {
-    ok: true,
-    value: [
-      id,
-      action,
-      ...(row === undefined ? [] : ['--row', JSON.stringify(row)]),
-      ...(input === undefined ? [] : ['--input', JSON.stringify(input)]),
-    ],
-  };
+  const consent = await consented(exec, { id, action }, body, declared.value);
+  return consent.ok ? { ok: true, value: [id, action, ...rowAndInput(row, input)] } : consent;
 };
+
+// The row key and the input of an action as `ext run` takes them, each a JSON argument.
+const rowAndInput = (row: ExtensionActionRun['row'], input: ExtensionActionRun['input']): string[] => [
+  ...(row === undefined ? [] : ['--row', JSON.stringify(row)]),
+  ...(input === undefined ? [] : ['--input', JSON.stringify(input)]),
+];
 
 /**
  * Runs an action of an approved extension with `cedarloom ext run`, which the owner confirmed in the app, with the row key
@@ -1538,6 +1557,18 @@ const extensionMutate = async (exec: Exec, id: string, verb: 'update' | 'remove'
   }
   const changed = await printed(exec, 'cedarloom', ['ext', verb, id]);
   return changed.ok ? extensionList(exec) : changed;
+};
+
+/**
+ * Has the app ask before each run of an action again through `cedarloom ext revoke <id> <action>`, and answers with the
+ * extension list after it. No extension code runs.
+ */
+export const extensionRevoke = async (
+  exec: Exec,
+  { id, action }: ExtensionActionPath,
+): Promise<Opened<ExtensionList>> => {
+  const revoked = await printed(exec, 'cedarloom', ['ext', 'revoke', id, action]);
+  return revoked.ok ? extensionList(exec) : revoked;
 };
 
 /** Updates an installed extension through `cedarloom ext update <id>` and answers with the updated extension list. */

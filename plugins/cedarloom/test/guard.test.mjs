@@ -606,6 +606,13 @@ test('guard: refuses the writes of the cedarloom command\'s call.mts, however it
   for (const command of ['node /p/providers/call.mts repository pullRequest < calls.json', 'node /p/providers/call.mts issues labelNames', 'node call.mjs repository mergePullRequest']) assert.equal(await guard(command), null, command);
 });
 
+test('guard refuses ext grant, which lets the app run an action without asking, and passes ext revoke', async () => {
+  for (const command of ['cedarloom ext grant sample-ext refresh', 'node plugins/cedarloom/extensions/ext.mts grant sample-ext refresh']) {
+    assert.notEqual(await guard(command), null, command);
+  }
+  assert.equal(await guard('cedarloom ext revoke sample-ext refresh'), null);
+});
+
 test('guard refuses ext approve', async () => {
   for (const command of [
     'cedarloom ext approve sample-ext',

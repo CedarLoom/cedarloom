@@ -722,6 +722,69 @@ test('ext update needs approval again', async (t) => {
   assert.match(badUrlRes.stderr, /invalid source URL/);
 });
 
+test('ext grant lets the app run an action without asking until the extension changes or the grant is revoked', async (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-grant-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { env, store } = makeEnv(root);
+  const repo = join(root, 'repo-grant');
+  initRepo(repo);
+  const actions = [
+    { name: 'refresh', description: 'Refresh view.', view: 'overview', argv: ['bin/run.mjs'], output: { type: 'object' } },
+    { name: 'rename', description: 'Rename.', view: 'overview', argv: ['bin/run.mjs'], output: { type: 'object' }, input: { type: 'string' } },
+  ];
+  writeFileSync(join(repo, 'cedarloom-extension.json'), JSON.stringify(validManifest({ actions }), null, 2));
+  const v1 = commitAll(repo, 'v1');
+  assert.equal((await invokeExt(['add', pathToFileURL(repo).href], { env })).status, 0);
+  const granted = async () =>
+    Object.fromEntries(JSON.parse((await invokeExt(['list', '--json'], { env })).stdout)[0].actions.map((a) => [a.name, a.granted]));
+
+  // No grant before the extension is approved, and none on approval.
+  const unapproved = await invokeExt(['grant', 'sample-ext', 'refresh'], { env });
+  assert.equal(unapproved.status, 1);
+  assert.match(unapproved.stderr, /sample-ext is not approved/);
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env })).status, 0);
+  assert.deepEqual(await granted(), { refresh: false, rename: false });
+
+  // An action with an input, or an undeclared one, is never granted.
+  const withInput = await invokeExt(['grant', 'sample-ext', 'rename'], { env });
+  assert.equal(withInput.status, 1);
+  assert.match(withInput.stderr, /takes an input or runs long/);
+  assert.equal((await invokeExt(['grant', 'sample-ext', 'missing'], { env })).status, 1);
+
+  const grant = await invokeExt(['grant', 'sample-ext', 'refresh'], { env });
+  assert.equal(grant.status, 0, grant.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(store, 'grants.json'), 'utf8')), { 'sample-ext': { refresh: v1 } });
+  assert.equal(statSync(join(store, 'grants.json')).mode & 0o777, 0o600);
+  assert.deepEqual(await granted(), { refresh: true, rename: false });
+  assert.match((await invokeExt(['list'], { env })).stdout, /runs without asking in the app: refresh/);
+
+  // Revoke asks again; a second revoke finds no grant.
+  assert.equal((await invokeExt(['revoke', 'sample-ext', 'refresh'], { env })).status, 0);
+  assert.deepEqual(await granted(), { refresh: false, rename: false });
+  const again = await invokeExt(['revoke', 'sample-ext', 'refresh'], { env });
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /has no grant/);
+
+  // A grant of another commit, as a record changed under it, counts as none.
+  assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 0);
+  writeFileSync(join(store, 'grants.json'), JSON.stringify({ 'sample-ext': { refresh: 'a'.repeat(40) } }));
+  assert.deepEqual(await granted(), { refresh: false, rename: false });
+
+  // An update to a new commit drops the extension's grants.
+  assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 0);
+  writeFileSync(join(repo, 'marker.txt'), 'v2\n');
+  commitAll(repo, 'v2');
+  assert.equal((await invokeExt(['update', 'sample-ext'], { env })).status, 0);
+  assert.equal((await invokeExt(['approve', 'sample-ext', '--confirm', 'sample-ext'], { env })).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(store, 'grants.json'), 'utf8')), {});
+  assert.deepEqual(await granted(), { refresh: false, rename: false });
+
+  // Remove drops them too.
+  assert.equal((await invokeExt(['grant', 'sample-ext', 'refresh'], { env })).status, 0);
+  assert.equal((await invokeExt(['remove', 'sample-ext'], { env })).status, 0);
+  assert.deepEqual(JSON.parse(readFileSync(join(store, 'grants.json'), 'utf8')), {});
+});
+
 test('approvedAgentPlugins enforces approval, git integrity and symlink boundaries', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'cedarloom-ext-plugins-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -1442,7 +1505,7 @@ test('ext set checks the schema', async (t) => {
   assert.equal(beforeList.status, 0, beforeList.stderr);
   const [beforeRow] = JSON.parse(beforeList.stdout);
   assert.deepEqual(beforeRow.views, [{ name: 'overview', kind: 'table', command: 'status' }]);
-  assert.deepEqual(beforeRow.actions, [{ name: 'refresh', description: 'Refresh view.', view: 'overview' }]);
+  assert.deepEqual(beforeRow.actions, [{ name: 'refresh', description: 'Refresh view.', view: 'overview', granted: false }]);
   assert.equal(beforeRow.settings.length, 2);
   assert.equal(Object.hasOwn(beforeRow.settings[0], 'value'), false);
 
@@ -1666,8 +1729,8 @@ test('action input in the manifest', async (t) => {
   assert.equal(listed.status, 0, listed.stderr);
   const [row] = JSON.parse(listed.stdout);
   assert.deepEqual(row.actions, [
-    { name: 'set-limit', description: 'Set account limit.', view: 'accounts', input: inputSchema },
-    { name: 'refresh', description: 'Refresh.', view: 'accounts' },
+    { name: 'set-limit', description: 'Set account limit.', view: 'accounts', input: inputSchema, granted: false },
+    { name: 'refresh', description: 'Refresh.', view: 'accounts', granted: false },
   ]);
 
   // 2. Non-object input, unsupported schema keyword ($ref), and command/action name collisions fail ext add.
@@ -1814,8 +1877,8 @@ test('extension row action manifest', async (t) => {
   const listed = await invokeExt(['list', '--json'], { env });
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(JSON.parse(listed.stdout)[0].actions, [
-    { name: 'use', description: 'Use this account.', view: 'accounts', row: 'Account' },
-    { name: 'set-limit', description: 'Set its limit.', view: 'accounts', row: 'Account', input: percent },
+    { name: 'use', description: 'Use this account.', view: 'accounts', row: 'Account', granted: false },
+    { name: 'set-limit', description: 'Set its limit.', view: 'accounts', row: 'Account', input: percent, granted: false },
   ]);
 
   // 2. A row on another view kind, an empty row and a non-string row fail ext add.
@@ -1942,10 +2005,10 @@ test('extension UI slots and when filters in manifest, list, and approve', async
     { name: 'cfg-view', kind: 'stat', command: 'summary', slot: 'settings.section' },
   ]);
   assert.deepEqual(entry.actions, [
-    { name: 'use', description: 'Make account active.', slot: 'accounts.row', when: { provider: 'cswap', vendor: 'claude' }, row: 'id' },
-    { name: 'set-limit', description: 'Set 5h limit.', slot: 'accounts.row', when: { provider: 'cswap', agent: ['claude', 'codex'] }, row: 'id', input: percent },
-    { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap-slot/accounts' } },
-    { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' } },
+    { name: 'use', description: 'Make account active.', slot: 'accounts.row', when: { provider: 'cswap', vendor: 'claude' }, row: 'id', granted: false },
+    { name: 'set-limit', description: 'Set 5h limit.', slot: 'accounts.row', when: { provider: 'cswap', agent: ['claude', 'codex'] }, row: 'id', input: percent, granted: false },
+    { name: 'apply-limits', description: 'Apply global limits.', slot: 'accounts.header', when: { provider: 'cswap-slot/accounts' }, granted: false },
+    { name: 'check-task', description: 'Run follow-up action.', slot: 'task.detail', when: { repo: 'CedarLoom/cedarloom', risk: 'elevated', status: 'running' }, granted: false },
   ]);
   assert.equal(Object.hasOwn(entry.actions[0], 'view'), false);
   assert.deepEqual(entry.settings, [

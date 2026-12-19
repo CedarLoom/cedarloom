@@ -591,7 +591,7 @@ Fetches one commit of an extension repository into the user-scope store (`$XDG_S
 
 Prints each installed extension from `extensions.json` (`id`, `version`, `commit`, approval state, catalog status, `source` and contributions), or `No extensions.` when none are installed.
 
-- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and each setting carries `value` when stored.
+- `--json` prints an array of `{ id, version, source, commit, approved, catalog, contributions, views, actions, settings }`, sorted by `id`, where `catalog` is `match`, `different-commit` or `unlisted`, each view and setting carries optional `slot`, each action carries `view` or `slot` plus optional `when`, `row`, `input`, `timeout` and `reply`, and `granted`, whether the app runs it without asking ([`ext grant`](#cedarloom-ext-grant-id-action)), and each setting carries `value` when stored.
 - `--catalog` prints the approved catalog entries sorted by `id` (as JSON with `--json`), or `No catalog extensions.` when empty.
 
 ### `cedarloom ext approve <id> [--yes | --confirm <id>]`
@@ -604,7 +604,7 @@ Prints the installed extension's `source`, pinned `commit`, catalog status, desc
 
 ### `cedarloom ext update <id> [--commit <sha>]`
 
-Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, which a branch or tag of the source must hold, as for `ext add`) from the extension's stored `source`, validates `cedarloom-extension.json` (requiring the same `id`), swaps the store folder atomically when the commit or manifest changed, and resets `approved` to `false` (clearing `approvedAt` and `approvedCommit`).
+Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, which a branch or tag of the source must hold, as for `ext add`) from the extension's stored `source`, validates `cedarloom-extension.json` (requiring the same `id`), swaps the store folder atomically when the commit or manifest changed, and resets `approved` to `false` (clearing `approvedAt` and `approvedCommit`) and drops the extension's grants.
 
 - When already at that commit with the same manifest and store folder present, reports already up to date and leaves `extensions.json` unchanged.
 
@@ -613,6 +613,18 @@ Fetches the remote `HEAD` (or given full 40- or 64-character hex `--commit`, whi
 Validates the JSON text `<value>` against the JSON Schema of `<key>` in the installed extension's `settings` list and stores it under `$XDG_STATE_HOME/cedarloom/extensions/settings.json` (mode `0600`).
 
 - Refuses undeclared keys, invalid JSON, values that fail the setting's schema, or settings whose schema marks them secret (`writeOnly`, `secret`, `x-secret`, or `format: "password"`), writing nothing.
+
+### `cedarloom ext grant <id> <action>`
+
+Lets the app run an action of an approved extension on a click, without its confirmation, and records that in `$XDG_STATE_HOME/cedarloom/extensions/grants.json` (mode `0600`) with the approved commit. The app's confirmation has the same choice as **Do not ask again for this action**.
+
+- The grant holds for that commit only: an `ext update` to another commit drops it, and the app asks again.
+- Refuses an extension that is not approved, an action it does not declare, and an action with `input` or `timeout`, which the app asks before each run.
+- Refused by the guard in agent sessions, as `ext approve` is. `ext list` names the granted actions, and Plugins, Installed in the app lists them with Revoke.
+
+### `cedarloom ext revoke <id> <action>`
+
+Removes the grant of an action from `grants.json`, so the app asks before each run of it again; exits 1 when it has none. `ext remove` drops every grant of the extension.
 
 ### `cedarloom ext run <id> <command> [--row <json>] [--input <json>] [--json]`
 

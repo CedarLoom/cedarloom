@@ -1,8 +1,9 @@
+import './extension-actions.css';
 import type { JsonValue, SettingField } from '@cedarloom/core';
-import { Button, Code, Group, Modal, Paper, Stack, Text } from '@mantine/core';
+import { Button, Checkbox, Code, Group, Modal, Notification, Paper, Portal, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { SentAnswer, useSent } from './action.tsx';
+import { type Sent, SentAnswer, useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { ConfirmBox } from './confirm-box.tsx';
 import { extensionField } from './extension-field.ts';
@@ -87,7 +88,8 @@ const ActionInput = ({
 );
 
 // An action's confirmation: it names the action, its extension and the row a row action acts on, asks for the value the
-// action declares and shows the command line; Run stays off while the value is missing.
+// action declares and shows the command line; Run stays off while the value is missing. An action without an input offers
+// to run on a click from then on (`ext grant`), unchecked each time it opens.
 const ActionAsk = ({
   action,
   row,
@@ -100,26 +102,95 @@ const ActionAsk = ({
   row: Key | undefined;
   named: Named;
   sending: boolean;
-  onRun: (input: JsonValue | undefined) => void;
+  onRun: (input: JsonValue | undefined, remember: boolean) => void;
   onCancel: () => void;
 }): ReactNode => {
   const input = useInput(action);
+  const [remember, setRemember] = useState(false);
   return (
     <ConfirmBox
       {...askText(row, named)}
       sending={sending}
       disabled={input.field !== null && input.value === undefined}
       confirmLabel={text('ui.extension.run')}
-      onConfirm={() => onRun(input.value)}
+      onConfirm={() => onRun(input.value, remember)}
       onCancel={onCancel}
     >
       <ActionInput action={action} row={row} named={named} input={input} disabled={sending} />
+      {action.input === undefined && (
+        <Checkbox
+          size="xs"
+          label={text('ui.extension.remember')}
+          description={text('ui.extension.remember.hint')}
+          checked={remember}
+          disabled={sending}
+          onChange={(event) => setRemember(event.currentTarget.checked)}
+        />
+      )}
     </ConfirmBox>
   );
 };
 
+// Whether an action runs on a click: granted for the approved commit, and with no input or run to ask about; the server
+// refuses any other run without the confirmation.
+const runsAtOnce = (action: Action): boolean =>
+  action.granted === true && action.input === undefined && action.timeout === undefined;
+
+// A granted action's answer, above the page so a toolbar or card keeps its height: `Ran <action>` and its output, or its
+// refusal, until closed.
+const RanToast = ({ action, sent, onClose }: { action: string; sent: Sent; onClose: () => void }): ReactNode =>
+  sent !== null &&
+  sent !== 'sending' && (
+    <Portal>
+      <div className="extension-ran">
+        <Notification
+          role="status"
+          title={text('ui.extension.ran', { action })}
+          {...('failed' in sent ? { color: 'red' } : {})}
+          closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
+          onClose={onClose}
+        >
+          <SentAnswer sent={sent} />
+        </Notification>
+      </div>
+    </Portal>
+  );
+
+// A granted action's button: a click runs it at once, and its answer shows in a toast.
+const GrantedAction = ({
+  client,
+  id,
+  refresh,
+  action,
+  row,
+  label,
+  ariaLabel,
+  title,
+}: ActionProps & { label: string; ariaLabel?: string | undefined; title?: string | undefined }): ReactNode => {
+  const [shown, setShown] = useState(false);
+  const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
+  return (
+    <>
+      <Button
+        variant="default"
+        size="xs"
+        title={title}
+        aria-label={ariaLabel}
+        loading={sent === 'sending'}
+        onClick={() => {
+          setShown(true);
+          void run(undefined, 'granted');
+        }}
+      >
+        {label}
+      </Button>
+      {shown && <RanToast action={action.name} sent={sent} onClose={() => setShown(false)} />}
+    </>
+  );
+};
+
 /** The reads an action's answer refreshes: `['extensions', id, view]` for one view, `[]` for every read on screen. */
-type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key };
+type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key | undefined };
 
 // A long-running action's confirmation: Run starts it, and the confirmation stays to list its lines, ask for its reply where
 // it asks, and offer Stop in place of Run while it runs, with Cancel off; its output or refusal shows when it ends.
@@ -174,8 +245,12 @@ const LongActionAsk = ({
   );
 };
 
-// Sends a confirmed action with its row key and input; after an answer it closes the confirmation and has the views of
-// `refresh` read their data again, and after a refusal it keeps the confirmation open with the value typed in it.
+// How a run is sent: confirmed, confirmed and granted from then on, or as a granted action without the confirmation.
+type How = 'confirm' | 'remember' | 'granted';
+
+// Sends an action with its row key and input, confirmed or granted; after an answer it closes the confirmation and has the
+// views of `refresh` read their data again, and the extension list after a grant, and after a refusal it keeps the
+// confirmation open with the value typed in it.
 const useRun = ({
   client,
   id,
@@ -193,10 +268,11 @@ const useRun = ({
 }) => {
   const { sent, send } = useSent();
   const queries = useQueryClient();
-  const run = async (input: JsonValue | undefined): Promise<void> => {
+  const run = async (input: JsonValue | undefined, how: How): Promise<void> => {
     const params = { path: { id, action } };
     const body = {
-      confirm: true as const,
+      ...(how === 'granted' ? {} : { confirm: true as const }),
+      ...(how === 'remember' ? { remember: true as const } : {}),
       ...(row === undefined ? {} : { row }),
       ...(input === undefined ? {} : { input }),
     };
@@ -204,6 +280,7 @@ const useRun = ({
       () => client.POST('/api/extensions/{id}/actions/{action}', { params, body }),
       ({ output }) => output,
     );
+    if (how === 'remember') await queries.invalidateQueries({ queryKey: ['extensions'], exact: true });
     if (!answered) return;
     done();
     await queries.invalidateQueries({ queryKey: refresh });
@@ -211,9 +288,26 @@ const useRun = ({
   return { sent, run };
 };
 
-// An action's button, which asks first, and only the confirmation's Run sends the request; the views of `refresh` read their
-// data again after an answer. A row action's button names its row.
+// An action's button, which asks first, and only the confirmation's Run sends the request, unless the action is granted; the
+// views of `refresh` read their data again after an answer. A row action's button names its row.
 export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
+  const named = { id, action: action.name, row: String(row) };
+  const ariaLabel = row === undefined ? undefined : text('ui.extension.row-action', named);
+  if (runsAtOnce(action))
+    return (
+      <Group gap="sm" wrap="nowrap">
+        <GrantedAction {...{ client, id, refresh, action, row }} label={action.name} ariaLabel={ariaLabel} />
+        {row === undefined && (
+          <Text size="sm" c="dimmed">
+            {action.description}
+          </Text>
+        )}
+      </Group>
+    );
+  return <AskedAction {...{ client, id, refresh, action, row }} />;
+};
+
+const AskedAction = ({ client, id, refresh, action, row }: ActionProps) => {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const named = { id, action: action.name, row: String(row) };
@@ -247,7 +341,7 @@ export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProp
             row={row}
             named={named}
             sending={sent === 'sending'}
-            onRun={(input) => void run(input)}
+            onRun={(input, remember) => void run(input, remember ? 'remember' : 'confirm')}
             onCancel={cancel}
           />
         ) : (
@@ -356,9 +450,9 @@ const DialogBody = ({
           row={undefined}
           named={named}
           sending={sent === 'sending'}
-          onRun={(input) => {
+          onRun={(input, remember) => {
             onBusy(true);
-            void run(input).finally(() => onBusy(false));
+            void run(input, remember ? 'remember' : 'confirm').finally(() => onBusy(false));
           }}
           onCancel={close}
         />
@@ -370,9 +464,17 @@ const DialogBody = ({
 
 /**
  * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation, input and answer open in a
- * dialog, so the toolbar or card keeps its height; it runs only after the owner confirms it.
+ * dialog, so the toolbar or card keeps its height; it runs only after the owner confirms it, or at once where it is granted,
+ * with its answer in a toast.
  */
-export const ExtensionDialogAction = ({
+export const ExtensionDialogAction = (props: Omit<ActionProps, 'row'> & { label?: string }): ReactNode =>
+  runsAtOnce(props.action) ? (
+    <GrantedAction {...props} label={props.label ?? props.action.name} title={props.action.description} />
+  ) : (
+    <DialogAction {...props} />
+  );
+
+const DialogAction = ({
   client,
   id,
   refresh,

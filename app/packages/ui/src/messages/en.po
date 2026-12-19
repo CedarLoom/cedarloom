@@ -760,6 +760,18 @@ msgid "ui.extension.row-action"
 msgstr "{action} for {row}"
 
 #. js-lingui-explicit-id
+msgid "ui.extension.remember"
+msgstr "Do not ask again for this action"
+
+#. js-lingui-explicit-id
+msgid "ui.extension.remember.hint"
+msgstr "It then runs on a click until the extension changes. Revoke it under Plugins."
+
+#. js-lingui-explicit-id
+msgid "ui.extension.ran"
+msgstr "Ran {action}"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.run"
 msgstr "Run"
 
@@ -874,6 +886,22 @@ msgstr "{action, select, install {Install} approve {Approve} update {Update} rem
 #. js-lingui-explicit-id
 msgid "ui.plugins.confirm.type-id"
 msgstr "Type {id} to confirm"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.granted"
+msgstr "Runs without asking:"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.revoke"
+msgstr "Revoke"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.revoke.label"
+msgstr "Revoke {action}"
+
+#. js-lingui-explicit-id
+msgid "ui.plugins.revoked"
+msgstr "Revoked {action} of {id}: the app asks before each run again."
 
 #. js-lingui-explicit-id
 msgid "ui.plugins.done"

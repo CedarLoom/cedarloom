@@ -577,10 +577,10 @@ function gitCategory(args: string[]) {
 }
 
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config);
-// cedarloom ext approve approves outside extension code (always the owner's step); issue edit and issue split cannot set owner-only labels.
+// cedarloom ext approve approves outside extension code and ext grant lets the app run an action without asking (always the owner's step); issue edit and issue split cannot set owner-only labels.
 function cliCategory(args: string[], _command: string, allow: boolean) {
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
-  if (args[0] === 'ext' && args[1] === 'approve') return CLI_EXT_APPROVE;
+  if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));

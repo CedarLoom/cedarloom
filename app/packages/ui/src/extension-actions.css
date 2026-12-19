@@ -1,0 +1,10 @@
+/* A granted action's answer: above the page at its bottom right, so nothing on the page moves. */
+.extension-ran {
+  position: fixed;
+  right: var(--cl-space-md);
+  bottom: var(--cl-space-md);
+  z-index: 300;
+  width: min(28rem, calc(100vw - 2 * var(--cl-space-md)));
+  max-height: 50vh;
+  overflow-y: auto;
+}

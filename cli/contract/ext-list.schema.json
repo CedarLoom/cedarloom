@@ -136,6 +136,9 @@
                   "$ref": "#/$defs/JsonValue"
                 }
               ]
+            },
+            "granted": {
+              "type": "boolean"
             }
           },
           "required": [

@@ -20,6 +20,7 @@ const STATUS: Partial<Record<Code, number>> = {
   'extension.action-size': 409,
   'extension.action-long': 409,
   'extension.action-short': 409,
+  'extension.action-unconfirmed': 403,
   'extension.run-unknown': 404,
   'extension.run-not-asking': 409,
   'extension.runs-busy': 409,

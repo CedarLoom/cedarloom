@@ -53,6 +53,7 @@ export const MESSAGE_IDS = [
   'extension.action-long',
   'extension.action-short',
   'extension.action-size',
+  'extension.action-unconfirmed',
   'extension.action-unknown',
   'extension.ambiguous',
   'extension.catalog-unknown',
@@ -167,6 +168,7 @@ export interface MessagePlaceholders {
   'extension.action-long': 'action' | 'id';
   'extension.action-short': 'action' | 'id';
   'extension.action-size': 'action' | 'id' | 'max';
+  'extension.action-unconfirmed': 'action' | 'id';
   'extension.action-unknown': 'action' | 'id';
   'extension.ambiguous': 'command' | 'id' | 'view';
   'extension.catalog-unknown': 'id';

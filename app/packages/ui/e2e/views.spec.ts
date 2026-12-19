@@ -4599,7 +4599,15 @@ const cardsAnswers: Answers = {
 test('extension cards: each card with its figures, linked items and buttons; a card action asks in a dialog and leaves the list of actions', async ({
   page,
 }) => {
-  await changesWith(page, cardsAnswers, '/x/tidy/boards');
+  const sent = postsOf(page);
+  await changesWith(
+    page,
+    {
+      ...cardsAnswers,
+      'POST /api/extensions/tidy/actions/open-board': () => [200, { output: '{\n  "opened": true\n}' }],
+    },
+    '/x/tidy/boards',
+  );
   const main = page.getByRole('main');
   await expect(main.getByRole('article')).toHaveCount(2);
   const project = main.getByRole('article', { name: 'acme/app' });
@@ -4616,9 +4624,55 @@ test('extension cards: each card with its figures, linked items and buttons; a c
   await expect(main.getByRole('button', { name: 'sweep' })).toBeVisible();
   await inBothSchemes(page, 'extension-cards');
   await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
-  await expect(page.getByRole('dialog', { name: 'open-board of the extension tidy' })).toContainText(
-    'cedarloom ext run tidy open-board --json',
+  const dialog = page.getByRole('dialog', { name: 'open-board of the extension tidy' });
+  await expect(dialog).toContainText('cedarloom ext run tidy open-board --json');
+  // Do not ask again sends the grant with the confirmation; nothing is granted before that Run.
+  await dialog.getByRole('checkbox', { name: 'Do not ask again for this action' }).check();
+  await dialog.getByRole('button', { name: 'Run' }).click();
+  await expect(dialog).toContainText('"opened": true');
+  expect(sent).toEqual([['/api/extensions/tidy/actions/open-board', { confirm: true, remember: true }]]);
+});
+
+test('extension cards: a granted card action runs on a click without its dialog, and its answer shows in a toast', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const granted = [
+    {
+      id: 'tidy',
+      version: '1.0.0',
+      approved: true,
+      views: [{ name: 'boards', kind: 'cards', command: 'boards' }],
+      actions: [
+        { name: 'open-board', description: 'Open the local board.', view: 'boards', granted: true },
+        { name: 'sweep', description: 'Sweep the ledger.', view: 'boards', granted: true },
+      ],
+      settings: [],
+    },
+  ];
+  await changesWith(
+    page,
+    {
+      ...cardsAnswers,
+      'GET /api/extensions': () => [200, granted],
+      'POST /api/extensions/tidy/actions/open-board': () => [200, { output: '{\n  "opened": true\n}' }],
+      'POST /api/extensions/tidy/actions/sweep': () => [200, { output: '{\n  "swept": 3\n}' }],
+    },
+    '/x/tidy/boards',
   );
+  const main = page.getByRole('main');
+  await main.getByRole('article', { name: 'Local task board' }).getByRole('button', { name: 'Open board' }).click();
+  const toast = page.getByRole('status').filter({ hasText: 'Ran open-board' });
+  await expect(toast).toContainText('"opened": true');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await toast.getByRole('button', { name: 'Close' }).click();
+  await expect(toast).toHaveCount(0);
+  await main.getByRole('button', { name: 'sweep' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Ran sweep' })).toContainText('"swept": 3');
+  expect(sent).toEqual([
+    ['/api/extensions/tidy/actions/open-board', {}],
+    ['/api/extensions/tidy/actions/sweep', {}],
+  ]);
 });
 
 test('extension view refuses: a refused view shows its refusal and nothing of its data', async ({ page }) => {
@@ -5042,6 +5096,35 @@ test('plugins page installed: marks unapproved extensions and supports update, t
     ['/api/extensions/standup/approve', { confirm: 'standup', commit: '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b' }],
     ['/api/extensions/standup/remove', { confirm: true }],
   ]);
+});
+
+test('plugins page installed: lists each action the app runs without asking, and Revoke has it ask again', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  type Listed = { id: string; actions: { name: string; granted?: boolean }[] }[];
+  const listed = extensionFixture('ext-list.json') as Listed;
+  const withGrant = listed.map((one) =>
+    one.id === 'cswap'
+      ? { ...one, actions: one.actions.map((action) => ({ ...action, granted: action.name === 'switch-next' })) }
+      : one,
+  );
+  await changesWith(
+    page,
+    {
+      ...extensions,
+      'GET /api/extensions': () => [200, withGrant],
+      'POST /api/extensions/cswap/actions/switch-next/revoke': () => [200, listed],
+    },
+    '/plugins',
+  );
+  const cswap = page.getByRole('main').getByRole('group', { name: 'cswap' });
+  await expect(cswap).toContainText('Runs without asking:switch-next');
+  await accessibleInBoth(page);
+  await cswap.getByRole('button', { name: 'Revoke switch-next' }).click();
+  await expect(cswap.getByRole('status')).toContainText('Revoked switch-next of cswap');
+  await expect(cswap.getByRole('button', { name: 'Revoke switch-next' })).toHaveCount(0);
+  expect(sent).toEqual([['/api/extensions/cswap/actions/switch-next/revoke', { confirm: true }]]);
 });
 
 test('plugins page approved and add from url: catalog installs with one confirm, URL requires typed id', async ({

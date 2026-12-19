@@ -2135,20 +2135,24 @@ describe('extension runs', () => {
   });
 });
 
+const switchNext = (granted: boolean) => [
+  { name: 'switch-next', description: 'Switch to the next account.', view: 'accounts', granted },
+];
+const switchListed = (granted: boolean) =>
+  JSON.stringify([
+    { id: 'cswap', version: '1.0.0', approved: true, views: [], actions: switchNext(granted), settings: [] },
+  ]);
+
+const list = 'cedarloom ext list --json';
+const run = 'cedarloom ext run cswap switch-next --json';
+const unconfirmed = [403, { code: 'extension.action-unconfirmed', params: { id: 'cswap', action: 'switch-next' } }];
+
 describe('extension action asks first', () => {
   it('runs an action only with the confirmation in its body, and only one the extension declares', async () => {
-    const actions = [{ name: 'switch-next', description: 'Switch to the next account.', view: 'accounts' }];
-    const listed = [{ id: 'cswap', version: '1.0.0', approved: true, views: [], actions, settings: [] }];
-    const run = 'cedarloom ext run cswap switch-next --json';
-    const { send, ran } = await served({
-      'cedarloom ext list --json': JSON.stringify(listed),
-      [run]: JSON.stringify({ active: 2 }),
-    });
-    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual([
-      400,
-      { code: 'api.bad-fields', params: { issues: ['confirm'] } },
-    ]);
-    expect(ran).toEqual([]);
+    const { send, ran } = await served({ [list]: switchListed(false), [run]: JSON.stringify({ active: 2 }) });
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual(unconfirmed);
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', { remember: true })).toEqual(unconfirmed);
+    expect(ran).toEqual([list, list]);
     expect(await send('POST', '/api/extensions/cswap/actions/login', { confirm: true })).toEqual([
       404,
       { code: 'extension.action-unknown', params: { id: 'cswap', action: 'login' } },
@@ -2157,7 +2161,39 @@ describe('extension action asks first', () => {
       200,
       { output: '{\n  "active": 2\n}' },
     ]);
-    expect(ran).toEqual(['cedarloom ext list --json', 'cedarloom ext list --json', run]);
+    expect(ran).toEqual([list, list, list, list, run]);
+  });
+
+  it('grants a confirmed action with remember before it runs it', async () => {
+    const grant = 'cedarloom ext grant cswap switch-next';
+    const { send, ran } = await served({
+      [list]: switchListed(false),
+      [grant]: 'Granted',
+      [run]: JSON.stringify({ active: 2 }),
+    });
+    const body = { confirm: true, remember: true };
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', body)).toEqual([
+      200,
+      { output: '{\n  "active": 2\n}' },
+    ]);
+    expect(ran).toEqual([list, grant, run]);
+  });
+
+  it('runs a granted action without the confirmation, but never with an input, and revokes it', async () => {
+    const revoke = 'cedarloom ext revoke cswap switch-next';
+    const { send, ran } = await served({
+      [list]: switchListed(true),
+      [run]: JSON.stringify({ active: 2 }),
+      [revoke]: 'Revoked',
+    });
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', {})).toEqual([
+      200,
+      { output: '{\n  "active": 2\n}' },
+    ]);
+    expect(await send('POST', '/api/extensions/cswap/actions/switch-next', { input: 1 })).toEqual(unconfirmed);
+    expect(ran).toEqual([list, run, list]);
+    expect((await send('POST', '/api/extensions/cswap/actions/switch-next/revoke', { confirm: true }))[0]).toBe(200);
+    expect(ran.slice(3)).toEqual([revoke, list]);
   });
 });
 

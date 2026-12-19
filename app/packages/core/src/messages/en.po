@@ -276,6 +276,10 @@ msgid "extension.run-not-asking"
 msgstr "The run {run} asks no question now, or asks a newer one than the reply answers, so it takes no reply."
 
 #. js-lingui-explicit-id
+msgid "extension.action-unconfirmed"
+msgstr "The action {action} of the extension {id} runs only after you confirm it, unless you chose Do not ask again for it at the extension's current commit; an action that takes an input asks each time."
+
+#. js-lingui-explicit-id
 msgid "extension.action-unknown"
 msgstr "No installed extension {id} has an action {action}. Run cedarloom ext list to see the actions."
 

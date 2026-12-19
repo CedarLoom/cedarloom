@@ -852,6 +852,9 @@
     "ui.extension.from": ["From the extension ", ["id"], ", drawn by the app from the data it printed."],
     "ui.extension.no-action": [["action"], ": the view declares no such action"],
     "ui.extension.no-settings": ["No installed extension has settings."],
+    "ui.extension.ran": ["Ran ", ["action"]],
+    "ui.extension.remember": ["Do not ask again for this action"],
+    "ui.extension.remember.hint": ["It then runs on a click until the extension changes. Revoke it under Plugins."],
     "ui.extension.reply": ["Your answer to the last question in the lines above."],
     "ui.extension.row-action": [["action"], " for ", ["row"]],
     "ui.extension.run": ["Run"],
@@ -1833,6 +1836,7 @@
         }
       ]
     ],
+    "ui.plugins.granted": ["Runs without asking:"],
     "ui.plugins.install": ["Install"],
     "ui.plugins.installed-badge": ["Installed"],
     "ui.plugins.installed.empty": ["No extensions are installed."],
@@ -1840,6 +1844,9 @@
       "Extensions stored by cedarloom ext. Unapproved extensions do not run until approved."
     ],
     "ui.plugins.remove": ["Remove"],
+    "ui.plugins.revoke": ["Revoke"],
+    "ui.plugins.revoke.label": ["Revoke ", ["action"]],
+    "ui.plugins.revoked": ["Revoked ", ["action"], " of ", ["id"], ": the app asks before each run again."],
     "ui.plugins.tab": [
       [
         "tab",

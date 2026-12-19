@@ -21,6 +21,7 @@ export {
   extensionInstallUrl,
   extensionList,
   extensionRemove,
+  extensionRevoke,
   extensionRunStart,
   extensionSettingSet,
   extensionUpdate,

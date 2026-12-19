@@ -284,6 +284,13 @@
       ["max"],
       " Zeichen."
     ],
+    "extension.action-unconfirmed": [
+      "Die Aktion ",
+      ["action"],
+      " der Erweiterung ",
+      ["id"],
+      " läuft erst nach Ihrer Bestätigung, außer Sie haben für sie beim aktuellen Commit der Erweiterung Für diese Aktion nicht mehr fragen gewählt; eine Aktion mit Eingabe fragt jedes Mal."
+    ],
     "extension.action-unknown": [
       "Keine installierte Erweiterung ",
       ["id"],
