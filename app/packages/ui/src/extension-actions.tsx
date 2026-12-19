@@ -90,14 +90,14 @@ const ActionInput = ({
 );
 
 // An action's confirmation: it names the action, its extension and the row a row action acts on, asks for the value the
-// action declares and shows the command line; Run stays off while the value is missing. With `rememberable`, an action
+// action declares and shows the command line; Run stays off while the value is missing. With `offerGrant`, an action
 // without an input offers to run on a click from then on (`ext grant`), unchecked each time it opens.
 const ActionAsk = ({
   action,
   row,
   named,
   initial,
-  rememberable,
+  offerGrant,
   sending,
   onRun,
   onCancel,
@@ -106,7 +106,7 @@ const ActionAsk = ({
   row: Key | undefined;
   named: Named;
   initial?: JsonValue | undefined;
-  rememberable: boolean;
+  offerGrant: boolean;
   sending: boolean;
   onRun: (input: JsonValue | undefined, remember: boolean) => void;
   onCancel: () => void;
@@ -124,7 +124,7 @@ const ActionAsk = ({
       onCancel={onCancel}
     >
       <ActionInput action={action} row={row} named={named} input={input} disabled={sending} />
-      {rememberable && action.input === undefined && (
+      {offerGrant && action.input === undefined && (
         <Checkbox
           size="xs"
           label={text('ui.extension.remember')}
@@ -167,10 +167,10 @@ const RanToast = ({ action, sent, onClose }: { action: string; sent: Sent; onClo
 type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key | undefined };
 
 /**
- * A dialog's action, on `row` for a row action, its input starting at `initial`; with `rememberable`, its confirmation offers
+ * A dialog's action, on `row` for a row action, its input starting at `initial`; with `offerGrant`, its confirmation offers
  * Do not ask again, for a caller that runs a granted action without the dialog.
  */
-type DialogProps = ActionProps & { initial?: JsonValue | undefined; rememberable?: boolean };
+type DialogProps = ActionProps & { initial?: JsonValue | undefined; offerGrant?: boolean };
 
 // A long-running action's confirmation: Run starts it, and the confirmation stays to list its lines, ask for its reply where
 // it asks, and offer Stop in place of Run while it runs, with Cancel off; its output or refusal shows when it ends.
@@ -323,7 +323,7 @@ const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
             action={action}
             row={row}
             named={named}
-            rememberable
+            offerGrant
             sending={sent === 'sending'}
             onRun={(input, remember) => void run(input, remember ? 'remember' : 'confirm')}
             onCancel={cancel}
@@ -410,7 +410,7 @@ const DialogBody = ({
   action,
   row,
   initial,
-  rememberable = false,
+  offerGrant = false,
   close,
   onBusy,
 }: DialogProps & { close: () => void; onBusy: (busy: boolean) => void }) => {
@@ -433,7 +433,7 @@ const DialogBody = ({
           row={row}
           named={named}
           initial={initial}
-          rememberable={rememberable}
+          offerGrant={offerGrant}
           sending={sent === 'sending'}
           onRun={(input, remember) => {
             onBusy(true);
@@ -503,7 +503,7 @@ export const ExtensionDialogAction = ({
         id={id}
         refresh={refresh}
         action={action}
-        rememberable
+        offerGrant
         opened={open}
         onClose={() => setOpen(false)}
       />
