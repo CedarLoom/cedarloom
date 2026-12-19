@@ -33,7 +33,7 @@ import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, re
 import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
-import type { OverrideStep, RunModels } from '../core/model-override.mts';
+import { classModels, overrideBelow, type OverrideStep, type RunModels } from '../core/model-override.mts';
 import { branchKey, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
@@ -1110,7 +1110,7 @@ const overrideStep = (step: AgentFlowStep | MergeFlowStep): OverrideStep | null 
 // of the build role; at the run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
 // that runs a command is no worker's candidate. A build step on the build role starts as a build worker of the run's issue does
 // (issues.mts): on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's; as a
-// step runs on no Colab VM, a size whose candidates all are Colab's takes the class's too. override: the candidates are the run's override.
+// step runs on no Colab VM, a size whose candidates all are Colab's takes the class's too. override: the candidates are the run's override, which must still meet its floor at the run's current risk (overrideBelow).
 function candidatesOf({ state, step, place }: AgentStep, cfg: Resolved, risk: Risk): { candidates: Candidate[]; override: boolean } {
   if (step.kind === 'fanOut') {
     const t = step.targets[place.target ?? -1]!;
@@ -1119,6 +1119,11 @@ function candidatesOf({ state, step, place }: AgentStep, cfg: Resolved, risk: Ri
   if (step.agent !== undefined && step.model !== undefined) return { candidates: [{ agent: step.agent, model: step.model, ...(step.effort === undefined ? {} : { effort: step.effort }) }], override: false };
   const scope = overrideStep(step);
   const set = scope === null ? undefined : state.models?.[scope];
+  if (set) {
+    // The override was resolved at the risk the run started at; an escalation raises the floors, so it is checked again at the current one.
+    const below = scope === null ? null : overrideBelow(scope, set.candidates, classModels(cfg.models, risk).floors, risk, cfg.grades);
+    if (below !== null) throw new Error(`the run's ${scope} model override runs below its floor now: ${below}`);
+  }
   if (set) return { candidates: set.candidates.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) })), override: true };
   const { models } = cfg;
   const role = step.modelRole ?? (step.kind === 'merge' && REVIEWS.has(step.role ?? '') ? 'review' : 'build');

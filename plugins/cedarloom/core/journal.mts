@@ -781,6 +781,7 @@ function validateTaskIndexEvent(v: unknown): TaskIndexEvent {
       }
     }
     if (v['version'] !== undefined && typeof v['version'] !== 'string') throw new Error('taskEvent.version must be a string');
+    if (v['tracker'] !== undefined && !isNonEmptyString(v['tracker'])) throw new Error('taskEvent.tracker must be a non-empty string');
     return v as TaskIndexEvent;
   }
   if (kind === 'closed') {

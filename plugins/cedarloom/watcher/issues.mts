@@ -12,7 +12,7 @@ import { agentPost, byAgent } from './thread.mjs';
 import { buildFor, configFacts, overrideLabel, type Facts } from '../core/config.mts';
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
-import { labelSources, resolveRunModels, shownIgnored, storedSources, type RunModels, type Source } from '../core/model-override.mts';
+import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type RunModels, type Source } from '../core/model-override.mts';
 import { readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
@@ -34,10 +34,10 @@ import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickTemplate, 
 // start on (none of Colab's) needs it: the build candidates own, else the class's (level), as a step takes them (flow-runner.mts
 // candidatesOf), and the review role's of the class, as a review step takes; one whose agent the provider refuses starts no step, as a
 // step's start tries the next candidate; review: a model override's review candidates, which a review step takes instead. Build
-// candidates all of Colab's, on which no step runs, take a build worker too. held: no candidate's capabilities were read.
-export function runOrBuild(cfg: Pick<Config, 'models'>, risk: Risk, own: Build, level: Build, session: string, template: string, review?: AnyCandidate[]): { plain: string } | { held: string } {
+// candidates all of Colab's, on which no step runs, take a build worker too, a model override's as well (it never falls back to the class's). held: no candidate's capabilities were read.
+export function runOrBuild(cfg: Pick<Config, 'models'>, risk: Risk, own: Build, level: Build, session: string, template: string, review?: AnyCandidate[], overridden = false): { plain: string } | { held: string } {
   const hostedOf = (cs: readonly AnyCandidate[]) => cs.filter((c) => !isColabCandidate(c));
-  const hosted = hostedOf(own.candidates).length ? hostedOf(own.candidates) : hostedOf(level.candidates);
+  const hosted = hostedOf(own.candidates).length || overridden ? hostedOf(own.candidates) : hostedOf(level.candidates);
   const reviewing = hostedOf(review ?? (cfg.models.levels?.review[risk] ?? []).flatMap((r) => ('command' in r ? [] : r.candidates)));
   const refused: string[] = [];
   const reads = (cs: readonly AnyCandidate[]) => cs.flatMap((c) => { try { return [[c.agent, capabilitiesOf(session, c.agent).worktree] as const]; } catch (e) { refused.push(message(e)); return []; } });
@@ -323,7 +323,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         throw e;
       }
       const { template } = picked;
-      const way = runOrBuild(cfg, freshRisk, effectiveRole.build, freshLevelBuild, repoSession, template, models.review?.candidates);
+      const way = runOrBuild(cfg, freshRisk, effectiveRole.build, freshLevelBuild, repoSession, template, models.review?.candidates, models.build !== undefined);
       if ('held' in way) return hold(`not started: ${way.held}`);
       const { plain } = way;
       // An outside tracker's issue and a queued one start a run as a build starts for them: the run records the tracker, which it reads,
@@ -489,17 +489,22 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
     ignored = [...ignored, ...marked.map((l) => shownIgnored({ what: l, why: 'the override set with cedarloom model replaces the labels' }))];
   } else if (marked.length) {
     let added: LabelHistory['added'];
-    try { added = trackerOf(home).labelled([{ repo: home, number: n }])[0]?.added ?? []; } catch (e) {
+    try {
+      const item = trackerOf(home).labelled([{ repo: home, number: n }])[0];
+      // An item a partial answer lacks is no empty history: the start waits for the next poll.
+      if (!item) { note(poll, at, 'not read: the label history has no entry for it', 'warn'); return null; }
+      added = item.added;
+    } catch (e) {
       note(poll, at, `not read: ${message(e)}`, 'warn');
       return null;
     }
     // The task's jobs: the issue's, and those of its pull requests (caps.mts keysOf), as the uncapped label's window takes them.
     const key = `${home.toLowerCase()}#${n}`;
     const ends = readTasks(TASKS).flatMap((e) => (e.event === 'ended' ? [e] : []));
-    const ofIssue = (repo: string, issue: number | null | undefined) => repo.toLowerCase() === home.toLowerCase() && issue === n;
-    const prs = new Set([...ends.filter((e) => ofIssue(e.repo, e.issue) && e.pr !== null), ...poll.jobs.filter((j) => j.pr !== undefined && keysOf(j, poll.jobs).includes(key))].map((e) => `${e.repo.toLowerCase()}#${e.pr}`));
+    const ofIssue = (e: { repo: string; tracker?: string | undefined; issue?: number | null | undefined }) => (e.tracker ?? e.repo).toLowerCase() === home.toLowerCase() && e.issue === n;
+    const prs = new Set([...ends.filter((e) => ofIssue(e) && e.pr !== null), ...poll.jobs.filter((j) => j.pr !== undefined && keysOf(j, poll.jobs).includes(key))].map((e) => `${e.repo.toLowerCase()}#${e.pr}`));
     const ran = [
-      ...ends.filter((e) => ofIssue(e.repo, e.issue) || (e.pr !== null && prs.has(`${e.repo.toLowerCase()}#${e.pr}`))).map((e) => [Date.parse(e.start), Date.parse(e.at)]),
+      ...ends.filter((e) => ofIssue(e) || (e.pr !== null && prs.has(`${e.repo.toLowerCase()}#${e.pr}`))).map((e) => [Date.parse(e.start), Date.parse(e.at)]),
       ...poll.jobs.filter((j) => !j.handled && keysOf(j, poll.jobs).includes(key)).map((j) => [Date.parse(j.started), Infinity]),
     ];
     ({ sources, ignored } = labelSources(labels, labelsOf(home), added, trusted, (time) => ran.some(([from = 0, to = 0]) => Date.parse(time) >= from && Date.parse(time) <= to)));
@@ -514,12 +519,8 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
 // reviewers' that run a worker, else build's (command reviewers only); verify's floor also counts review's, as a recheck merge step
 // runs on them.
 export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'agents' | 'grades'>, risk: Risk): RunModels {
-  const levels = cfg.models.levels;
-  const build = levels?.build[risk].candidates ?? cfg.models.build.candidates;
-  const reviewers = (levels?.review[risk] ?? cfg.models.review).flatMap((r) => ('command' in r ? [] : r.candidates));
-  const review = reviewers.length ? reviewers : build;
-  const verify = levels?.verify[risk].candidates ?? [];
-  return resolveRunModels(sources, { build, review, verify }, risk, { agents: cfg.agents, grades: cfg.grades }, { build, review, verify: [...verify, ...review] });
+  const { bases, floors } = classModels(cfg.models, risk);
+  return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors);
 }
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;

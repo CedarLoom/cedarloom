@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { labelSources, resolveRunModels } from '../core/model-override.mts';
+import { labelSources, overrideBelow, resolveRunModels } from '../core/model-override.mts';
 
 const grades = {
   claude: { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'sonnet', effort: 'medium' }, fast: { model: 'haiku', effort: 'medium' } },
@@ -55,4 +55,18 @@ test('override record: a label value of any length or character is recorded as r
   const m = models([odd, 'cl:effort:review:max', 'cl:effort:build:max', 'cl:model:build:opus'], 'routine');
   const { labels, ...run } = m;
   assert.doesNotThrow(() => validateJournalEvent({ event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'routine', models: { ...run, ignored: [...(run.ignored ?? []), ...labels] }, seq: 1, at }));
+});
+
+test('override: the longer of two overlapping prefixes wins, and an agent alone keeps a fast class grade', () => {
+  const { sources } = labelSources(['cl:effort:max'], { model: 'cl', effort: 'cl:effort' }, [{ label: 'cl:effort:max', at, labelUpdatedAt: at, actor: 'me' }], (login) => login === 'me', () => false);
+  assert.deepEqual(sources.map((s) => s.asked), [{ task: { effort: 'max' } }]);
+  const fast = { agent: 'claude', model: 'haiku', effort: 'medium' };
+  assert.deepEqual(models(['cl:model:build:codex'], 'routine', { base: { ...bases, build: [fast] } }).build.candidates, [{ agent: 'codex', model: 'gpt-6-luna', effort: 'high' }]);
+});
+
+test('override: a stored override is checked against the floors of the risk the run has risen to', () => {
+  const floors = { build: [opus], review: [opus], verify: [opus] };
+  assert.equal(overrideBelow('review', [sonnet], floors, 'routine', grades), 'claude sonnet medium ranks below claude opus high, the floor of review at routine');
+  assert.equal(overrideBelow('build', [sonnet], floors, 'routine', grades), null);
+  assert.equal(overrideBelow('build', [sonnet], floors, 'critical', grades), 'claude sonnet medium ranks below claude opus high, the floor of build at critical');
 });
