@@ -1338,3 +1338,15 @@ test('config: bench.retainTrials user only: the user config sets it, a project c
     [{ user: { bench: { retainTrials: -1 } } }, /bench\.retainTrials: must be a whole number from 0 to 1000/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
+
+test('flow batch config: flow.batch is off by default and takes only { soft, hard } with 1 <= soft <= hard from the user or local config', () => {
+  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
+  assert.equal(resolved(undefined, undefined).flow.batch, null);
+  assert.deepEqual(resolved({ flow: { batch: { soft: 80, hard: 100 } } }, undefined).flow.batch, { soft: 80, hard: 100 });
+  assert.deepEqual(resolved({ flow: { batch: { soft: 1, hard: 1 } } }, undefined).flow.batch, { soft: 1, hard: 1 });
+  assert.deepEqual(resolved({ repos: { 'owner/repo': { flow: { batch: { soft: 3, hard: 9 } } } } }, undefined).flow.batch, { soft: 3, hard: 9 });
+  for (const batch of [{ soft: 0, hard: 5 }, { soft: 6, hard: 5 }, { soft: 1.5, hard: 5 }, { soft: '2', hard: 5 }, { soft: 2 }, { hard: 5 }, { soft: 2, hard: 5, extra: 1 }, [], 7, true, null]) {
+    assert.throws(() => resolved({ flow: { batch } }, undefined), /flow\.batch/, JSON.stringify(batch));
+  }
+  assert.throws(() => resolved(undefined, { flow: { batch: { soft: 1, hard: 2 } } }), /cedarloom\.json: flow\.batch: set it in the user or local config/);
+});

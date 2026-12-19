@@ -33,10 +33,14 @@ export type Risk = (typeof RISKS)[number];
 // default: the flow template a run follows when no selection rule picks another (core/flow-plan.mts compiles it); select: those
 // rules, the later layer's first (core/flow-select.mts). recheckShare: the most of a pull request's changed lines, lockfiles left out, a
 // new head may move and still get a recheck of the moved files in place of a review (core/verdict.mts freshness).
-export type Flow = { followUps: number; recheckShare: number; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec> };
+// batch: where on, the most files the issues of one flow run name together (soft) and its diff changes (hard), and null while off
+// (watcher/ready.mts pick groups related ready issues).
+export type Batch = { soft: number; hard: number };
+export type Flow = { followUps: number; recheckShare: number; batch: Batch | null; gates: Record<Risk, Gate>; points: Points; default: string; select: LayeredRule[]; triggers: Record<string, TriggerSpec> };
 export const FLOW: Flow & { conflictFollowUps: number } = {
   followUps: 2,
   recheckShare: 0.25,
+  batch: null,
   conflictFollowUps: 3,
   gates: {
     routine: { review: 1, fixRounds: 1, recheck: 'blocking', spec: false, securityReview: false },

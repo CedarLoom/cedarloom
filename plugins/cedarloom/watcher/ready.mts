@@ -1,6 +1,6 @@
 // The watcher's ready issues (docs/watcher/start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
-import { RISKS, type Risk } from '../core/flow.mts';
+import { RISKS, type Batch, type Risk } from '../core/flow.mts';
 import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/issues/contract.mts';
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { byAgent } from './thread.mjs';
@@ -74,8 +74,13 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
 // once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
 // first in queue order, then by tier, then the oldest. Each source, the queue and the ready label, picks up to room: the start order
 // (order.mts startInOrder) decides their turns, and each start checks its own room.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, labels: names, areas = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
+// batch: where on, a picked issue of the ready label that is not critical leads a group, which takes each later issue that would be
+// picked but for room, of its risk class and the same areas, while the files the group's issues name stay within batch.soft; the group
+// takes the lead's slot alone, and groups lists each with more than the lead, the lead first, whose later issues are neither picked nor skipped.
+export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, labels: names, areas = [], areaRoom = [], batch = null }: { trusted: (login: string) => boolean; room: number; labels: Labels; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[]; batch?: Batch | null }): { picked: number[]; groups: number[][]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
+  const groups: { risk: Risk; area: string; files: Set<string>; numbers: number[] }[] = [];
+  const areaOf = (i: ReadyIssue) => (areas.length ? inAreas(i.files, areas).sort().join(',') : '');
   const left = new Map(areaRoom.map((a) => [a.area, { ...a }]));
   const taken = { queue: 0, label: 0 };
   const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
@@ -97,18 +102,25 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access` : null;
     const session = labels.includes(names.session.toLowerCase()), owner = labels.includes(names.needsHuman.toLowerCase());
     const problems = session || owner || untrusted ? [] : ready(issue.body);
-    const reason = session ? `a worker holds it (${names.session})`
+    const holds = session ? `a worker holds it (${names.session})`
       : owner ? `it waits for the owner (${names.needsHuman})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
-      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body) ?? (full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null));
+      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body));
+    const risk = issueRisk(issue.body), groupable = batch !== null && issue.queued === undefined && risk !== 'critical';
+    const joins = holds === null && groupable ? groups.find((g) => g.risk === risk && g.area === areaOf(issue) && new Set([...g.files, ...issue.files]).size <= batch.soft) : undefined;
+    const reason = holds ?? (joins ? null : full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null);
     if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });
-    else {
+    else if (joins) {
+      joins.numbers.push(issue.number);
+      for (const f of issue.files) joins.files.add(f);
+    } else {
       picked.push(issue.number);
       taken[sourceOf(issue)] += 1;
       for (const a of mineAreas) Object.assign(a, { room: a.room - 1, by: `${a.by}, with #${issue.number} picked` });
+      if (groupable) groups.push({ risk, area: areaOf(issue), files: new Set(issue.files), numbers: [issue.number] });
     }
   }
-  return { picked, skipped };
+  return { picked, groups: groups.map((g) => g.numbers).filter((n) => n.length > 1), skipped };
 }
 
 export type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };

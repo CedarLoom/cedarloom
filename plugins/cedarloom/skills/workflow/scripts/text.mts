@@ -108,7 +108,7 @@ function checkValue(where: string, field: Field, value: unknown, pieces: Piece[]
 
 // The filled text of kind from values, or the problems that keep it from being written; warnings never do.
 // Given its issue's body, a pull request needs one done row per Done when item.
-export function fill(kind: string, values: Values, issue?: string, repoLinks: Pick<RepositoryLinks, 'closingLine'> = links(providersOf().repository)): { text: string; problems: []; warnings: string[] } | { text: null; problems: string[]; warnings: string[] } {
+export function fill(kind: string, values: Values, issue?: string | string[], repoLinks: Pick<RepositoryLinks, 'closingLine'> = links(providersOf().repository)): { text: string; problems: []; warnings: string[] } | { text: null; problems: string[]; warnings: string[] } {
   const spec = KINDS[kind];
   if (!spec) throw new Error(`unknown kind ${kind}: ${Object.keys(KINDS).join(', ')}`);
   const pieces: Piece[] = [];
@@ -142,7 +142,7 @@ export function fill(kind: string, values: Values, issue?: string, repoLinks: Pi
 // Lines that the project's own template holds are its text, not the writer's: they pass too.
 // A template's closing line left for the writer (`Closes #`) needs the issue filled in, or None for a task without one.
 // Given the issue's body, the text's Done when part needs one row per Done when item of the issue.
-export const check = (text: string, template = '', issue?: string, repoLinks: Pick<RepositoryLinks, 'closingLine'> = links(providersOf().repository)) => {
+export const check = (text: string, template = '', issue?: string | string[], repoLinks: Pick<RepositoryLinks, 'closingLine'> = links(providersOf().repository)) => {
   const fixed = new Set(template.split('\n').map((line) => line.trim()).filter(Boolean));
   const body = uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ''));
   const result = lint(body.split(/\n\s*\n/)
@@ -186,9 +186,9 @@ export const doneItems = (body: string): string[] => {
   }, []);
 };
 
-// A pull request gives one done row per Done when item of its issue.
-const doneCount = (rows: number, issue: string) => {
-  const items = doneItems(issue).length;
+// A pull request gives one done row per Done when item of its issue, of each issue where it closes several.
+const doneCount = (rows: number, issue: string | string[]) => {
+  const items = [issue].flat().reduce((n, body) => n + doneItems(body).length, 0);
   return rows === items ? [] : [`done: ${rows} rows, the issue has ${items} Done when items`];
 };
 
@@ -441,7 +441,7 @@ export function fillTemplate(template: string, values: Values): { text: string; 
 // A pull request body in one call: the checkout's template, else the owner's default, filled from values keyed by its headings and
 // checked as check does, with its Merge risk section's five lines (grade.mts mergeRisk), which the watcher grades the merge by; without
 // either, the pr kind. A failed read of the owner's templates throws: the kind would hide it.
-export function pullRequest(values: Values, issue?: string, folder = '.', cli?: string): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
+export function pullRequest(values: Values, issue?: string | string[], folder = '.', cli?: string): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
   const repoLinks = links(providersOf(folder).repository);
   const found = template('pr', originOwner(folder), folder, cli);
   if (found.text === null) {
@@ -465,15 +465,15 @@ const write = (to: string, text: string) => {
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain() && !help(import.meta.url, process.argv.slice(2))) {
   const args = process.argv.slice(2);
-  const at = args.indexOf('--issue');
-  const issueFile = at === -1 ? undefined : args.splice(at, 2)[1];
+  const issueFiles: (string | undefined)[] = [];
+  for (let at = args.indexOf('--issue'); at !== -1; at = args.indexOf('--issue')) issueFiles.push(args.splice(at, 2)[1]);
   const red = args.indexOf('--red-first');
   if (red !== -1) args.splice(red, 1);
   const [kind, from, to, extra] = args;
   try {
-    if (at !== -1 && (issueFile === undefined || (kind !== 'pr' && kind !== 'check'))) throw new Error('usage: --issue <issue body file> goes with a pr fill or check');
+    if (issueFiles.length && (issueFiles.includes(undefined) || (kind !== 'pr' && kind !== 'check'))) throw new Error('usage: --issue <issue body file> goes with a pr fill or check');
     if (red !== -1 && kind !== 'ready') throw new Error('usage: --red-first goes with ready');
-    const issue = issueFile === undefined ? undefined : readFileSync(issueFile, 'utf8');
+    const issue = issueFiles.length ? issueFiles.map((f) => readFileSync(f!, 'utf8')) : undefined;
     if (kind === 'template' && from === 'issue' && to !== undefined && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(to) && extra !== undefined && args.length === 4) {
       const found = template(from, to);
       if (found.text === null) {

@@ -172,3 +172,26 @@ test('ready pick: a queued issue needs no ready label, and each source, the queu
   const { picked, skipped } = pick([issue(10, 'owner'), issue(11, 'owner'), queued(20, 0), queued(30, 1)], { trusted, room: 1, waits: 'room under the worker cap', now: 0, pull: () => 'merged', labels: LABELS });
   assert.deepEqual([picked, skipped.map((s) => s.number)], [[20, 10], [30, 11]]);
 });
+
+test('batch group: related ready issues of one area and risk class share a group up to the soft limit, and a critical issue never joins one', () => {
+  const area = (name, glob) => ({ name, paths: [glob], limits: {} });
+  const areas = [area('plugin', 'plugins/**'), area('app', 'app/**')];
+  const critical = `${SPEC}\nRisk: critical (touches secrets)`;
+  const routine = `${SPEC}\nRisk: routine (docs)`;
+  const issues = [
+    issue(1, 'owner', [], [], ['plugins/a.mts', 'plugins/b.mts']),
+    issue(2, 'owner', [], [], ['plugins/b.mts', 'plugins/c.mts']),
+    issue(3, 'owner', [], [], ['plugins/d.mts']),
+    issue(4, 'owner', [], [], ['app/x.ts']),
+    issue(5, 'owner', [], [], ['plugins/e.mts'], critical),
+    issue(6, 'owner', [], [], ['plugins/f.mts'], routine),
+  ];
+  const base = { trusted, labels: LABELS, waits: 'room', now: 0, pull: () => 'merged', room: 9, areas };
+  assert.deepEqual(pick(issues, base).groups, []);
+  const { picked, groups, skipped } = pick(issues, { ...base, batch: { soft: 3, hard: 10 } });
+  assert.deepEqual([picked, groups, skipped], [[1, 3, 4, 5, 6], [[1, 2]], []]);
+  // Issue 3 would take the group's files to four, past the soft limit, so it leads one of its own.
+  assert.deepEqual(pick(issues.slice(0, 3), { ...base, batch: { soft: 3, hard: 10 } }).picked, [1, 3]);
+  // A joined issue takes no slot of the room.
+  assert.deepEqual(pick(issues.slice(0, 2), { ...base, room: 1, batch: { soft: 3, hard: 10 } }).picked, [1]);
+});

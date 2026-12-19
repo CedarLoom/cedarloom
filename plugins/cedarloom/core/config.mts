@@ -152,7 +152,7 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'extensions', ...REPO_K
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
-  'flow.followUps', 'flow.recheckShare', 'flow.default', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
+  'flow.followUps', 'flow.recheckShare', 'flow.default', 'flow.batch', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
   'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto', 'alerts.enabled', 'alerts.fix', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
@@ -691,14 +691,25 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
   return found;
 }
 
+// The errors of flow.batch at path: exactly { soft, hard }, whole numbers with 1 <= soft <= hard.
+function batchErrors(batch: unknown, path: string): string[] {
+  const bad = unknownKeys(batch, path, ['soft', 'hard']);
+  if (bad.length || !isObject(batch)) return bad;
+  const { soft, hard } = batch;
+  return Number.isSafeInteger(soft) && Number.isSafeInteger(hard) && (soft as number) >= 1 && (soft as number) <= (hard as number) ? [] : [`${path}: must be { "soft": n, "hard": m } with whole numbers 1 <= n <= m`];
+}
 // The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
 // tighter is checked against the layers before it on resolving.
 function flowErrors(flow: unknown, path: string, layer: PointLayer, ignored?: string[]): string[] {
-  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'points', 'default', 'select', 'triggers'], ignored);
+  const bad = unknownKeys(flow, path, ['gates', 'followUps', 'recheckShare', 'batch', 'points', 'default', 'select', 'triggers'], ignored);
   if (bad.length || !isObject(flow)) return bad;
   const found = flow['followUps'] === undefined || isWhole(flow['followUps'], RANGE.followUps) ? [] : [`${path}.followUps: ${wholeRule(RANGE.followUps)}`];
   const share = flow['recheckShare'];
   if (share !== undefined && !(typeof share === 'number' && share >= 0 && share <= 1)) found.push(`${path}.recheckShare: must be a number from 0 to 1`);
+  // A cloned repository does not choose how many issues one run builds.
+  const batch = flow['batch'];
+  if (layer === 'project') found.push(...ownerOnly(batch, `${path}.batch`, true));
+  else if (batch !== undefined) found.push(...batchErrors(batch, `${path}.batch`));
   // A cloned repository does not pick the flow its own changes follow.
   const template = flow['default'];
   if (layer === 'project') found.push(...ownerOnly(template, `${path}.default`, true));
@@ -1800,6 +1811,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
     recheckShare: flowValue(['recheckShare'], FLOW.recheckShare, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
+    batch: lastOf<Flow['batch']>(owners, ['flow', 'batch'], FLOW.batch),
     gates: Object.fromEntries(RISKS.map((risk) => [risk, Object.fromEntries(GATE_FIELDS.map((field) => [field, flowValue(['gates', risk, field], FLOW.gates[risk][field], (value, before) => looser(risk, field, value, before))]))])) as Flow['gates'],
     points: pointsOf(found),
     default: defaultFlow,
@@ -2469,6 +2481,7 @@ export function configSchema(): Schema {
       }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
       followUps: whole(RANGE.followUps, 'The follow-ups a pull request gets before the watcher hands it to you.', d.flow.followUps),
       recheckShare: { type: 'number', minimum: 0, maximum: 1, default: d.flow.recheckShare, description: 'The most of a pull request\'s changed lines, lockfiles left out, a new head may move and still get a recheck of the moved files in place of a full review.' },
+      batch: { ...fields({ soft: { type: 'integer', minimum: 1, description: 'The most files the issues of one flow run name together; the watcher stops adding issues to a group there.' }, hard: { type: 'integer', minimum: 1, description: 'The most files a group run\'s diff may change, at least soft; past it the run opens no pull request.' } }, 'Related ready issues share one flow run and one pull request.'), required: ['soft', 'hard'] },
       default: { enum: [...BUILTIN_TEMPLATES], description: 'The flow template a run follows when no rule picks another; the user and local configs set it.', default: d.flow.default },
       select: SELECT_SCHEMA,
       triggers: TRIGGERS_SCHEMA,

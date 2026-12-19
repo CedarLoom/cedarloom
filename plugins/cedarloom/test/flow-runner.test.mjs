@@ -1420,3 +1420,91 @@ console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, 
     writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => !j.ready)));
   }
 });
+
+// o/r, watched in the clone of queuedTracker(), whose gh lists ready issues 5 and 6 of o/r, each with one Done when item, marked ready by me.
+const readyPair = () => {
+  const tracked = queuedTracker();
+  const body = (k) => `**Goal:** Thing ${k} works.\n\n**Done when:**\n- It works ${k}. Check: \`true\`\n\n**Size:** S\n`;
+  const row = (k) => ({ number: k, title: `Issue ${k}`, labels: [], createdAt: `2026-11-0${k}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: body(k) });
+  const one = (k) => ({ author: 'me', association: 'OWNER', body: body(k), at: '2026-12-08T00:00:00Z', url: `https://github.com/o/r/issues/${k}`, number: k, title: `Issue ${k}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }], repo: 'o/r', pullRequest: false });
+  const answers = [
+    ['issue list -R o/r --label cl:ready-for-agent', [row(5), row(6)]],
+    ['collaborators/me/permission', { permission: 'admin' }],
+    ['timeline', { event: 'labeled', label: 'cl:ready-for-agent', actor: 'me', at: '2026-12-01T00:00:00Z' }],
+    ['api repos/o/r/issues/5 --jq', one(5)],
+    ['api repos/o/r/issues/6 --jq', one(6)],
+    ...tracked.answers,
+  ];
+  return { ...tracked, answers };
+};
+
+test('flow runner batch run: with flow.batch on, two related ready issues share one flow run that claims each with cl:session, and its one pull request closes each issue and gives a done row for each issue\'s Done when item', async () => {
+  const git = (d, ...args) => execFileSync(gitProgram(), ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  const { dir, origin, answers, done } = readyPair();
+  try {
+    mkdirSync(join(dir, '.github'), { recursive: true });
+    writeFileSync(join(dir, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), trustedAuthors: ['me'], sandbox: 'none', watch: { repos: { 'o/r': { path: dir } } }, flow: { batch: { soft: 5, hard: 50 }, triggers: { ready: { enabled: true } }, select: [{ when: {}, template: 'shipped' }] } }));
+    gh({ answers });
+    const log = console.log;
+    console.log = () => {};
+    try { cycle(memory()); } finally { console.log = log; }
+    const runs = openFlowRuns().filter((r) => r.repo === 'o/r' && r.issue === 5);
+    assert.deepEqual(runs.map((r) => [r.issue, r.taskKeys]), [[5, ['o/r#5', 'o/r#6']]]);
+    const calls = () => readFileSync(join(root, 'gh.log'), 'utf8');
+    for (const k of [5, 6]) assert.match(calls(), new RegExp(`^api -X POST repos/o/r/issues/${k}/labels -f labels\\[\\]=cl:session$`, 'm'));
+    // Its build commits and writes the pull request's fields, one done row for each issue's item; the checks gate opens the one pull request.
+    const runId = runs[0].runId, tree = flowWorktree(runId);
+    await advanceFlowRun(runId);
+    poll();
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'feat: build both');
+    mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+    const risk = ['Alignment: low - as the issues ask.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
+    const fields = (rows) => writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build both', fields: { Summary: 'Builds both.', 'Done when': rows.map((k) => `- It works ${k}: met, \`true\` passes.`).join('\n'), 'Merge risk': risk.join('\n') } }));
+    fields([5, 6]);
+    gh({ origin, branch: runs[0].branch, checks: [], answers });
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    const opened = await advanceFlowRun(runId);
+    assert.deepEqual([opened.status, opened.pr], ['open', 7]);
+    const body = readFileSync(join(root, 'pr-body.md'), 'utf8');
+    for (const part of ['Closes o/r#5\nCloses o/r#6', '- It works 5: met, `true` passes.', '- It works 6: met, `true` passes.']) assert.ok(body.includes(part), part);
+    assert.equal(readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('pr create ')).length, 1);
+    drop(runId);
+  } finally {
+    writeFileSync(config, before);
+    done();
+  }
+});
+
+test('flow runner batch hard limit: a group run whose diff passes flow.batch.hard opens no pull request, its first issue goes to the owner, and each other issue gets the ready label back with a comment', async () => {
+  const git = (d, ...args) => execFileSync(gitProgram(), ['-C', d, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const body = (k) => `**Goal:** Build ${k}.\n\n**Done when:**\n- It builds ${k}. Check: \`true\`\n`;
+  const s = start('shipped', { body: body(1), group: [{ number: 2, body: body(2) }], hard: 1, taskKeys: ['o/r#1', 'o/r#2'] });
+  mkdirSync(join(s.clone, '.github'), { recursive: true });
+  writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
+  const answers = [['api repos/o/r/issues/2 --jq', { author: 'me', association: 'OWNER', body: body(2), at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/2', number: 2, title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false }], ['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body: body(1), labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]];
+  gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], answers });
+  const runId = startFlowRun(s, { ended: flowEnded });
+  await advanceFlowRun(runId, { ended: flowEnded });
+  poll();
+  const tree = flowWorktree(runId);
+  writeFileSync(join(tree, 'one.txt'), '1\n');
+  writeFileSync(join(tree, 'two.txt'), '2\n');
+  git(tree, 'add', '.');
+  git(tree, 'commit', '-q', '-m', 'feat: build both');
+  mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+  const risk = ['Alignment: low - as the issues ask.', 'Impact: low - two files.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
+  writeFileSync(join(tree, '.cedarloom', 'pull-request.json'), JSON.stringify({ title: 'feat: build both', fields: { Summary: 'Builds both.', 'Done when': '- It builds 1: met, `true` passes.\n- It builds 2: met, `true` passes.', 'Merge risk': risk.join('\n') } }));
+  status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  const ended = await advanceFlowRun(runId, { ended: flowEnded });
+  assert.deepEqual([ended.outcome, ended.pr], ['failed', null]);
+  const calls = readFileSync(join(root, 'gh.log'), 'utf8');
+  assert.doesNotMatch(calls, /^pr create /m);
+  assert.match(calls, /^api -X POST repos\/o\/r\/issues\/2\/labels -f labels\[\]=cl:ready-for-agent$/m);
+  assert.match(calls, /^issue comment 2 -R o\/r --body-file -$/m);
+  assert.match(calls, /^api -X POST repos\/o\/r\/issues\/1\/labels -f labels\[\]=cl:needs-human$/m);
+  assert.doesNotMatch(calls, /issues\/2\/labels -f labels\[\]=cl:needs-human/);
+});
