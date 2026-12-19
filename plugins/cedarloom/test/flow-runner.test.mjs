@@ -1140,6 +1140,45 @@ test('flow runner review standing: a review step ends by the standing of the run
   assert.equal(state.outcome, 'stopped');
 });
 
+test('flow runner forged blob: a review step whose worktree gives a blob of the build other content than its ID fails, naming the blob, though its verdict passes', async () => {
+  const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
+  // A run of reviewed whose build commits b.js and whose review's worker records a passing verdict on the head; forged: the worktree's
+  // loose object of b.js then holds other content under its ID, which the reviewer reads. Gives the run's state.
+  const reviewed = async (forged) => {
+    const runId = startFlowRun(start('reviewed'));
+    await advanceFlowRun(runId);
+    poll();
+    const tree = flowWorktree(runId);
+    writeFileSync(join(tree, 'b.js'), 'built by the run\n');
+    git(tree, 'add', 'b.js');
+    git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    await advanceFlowRun(runId);
+    poll();
+    const blob = git(tree, 'rev-parse', 'HEAD:b.js');
+    if (forged) {
+      const file = join(git(tree, 'rev-parse', '--path-format=absolute', '--git-common-dir'), 'objects', blob.slice(0, 2), blob.slice(2));
+      unlinkSync(file);
+      writeFileSync(file, deflateSync(Buffer.from('blob 17\0forged by worker\n')));
+    }
+    const config = resolveConfig({ project: tree, repo: 'o/r' });
+    const at = { headSha: git(tree, 'rev-parse', 'HEAD'), treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', config.flow.gates.routine) };
+    const exclude = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude');
+    mkdirSync(join(exclude, '..'), { recursive: true });
+    appendFileSync(exclude, `/${VERDICTS}\n`);
+    mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+    writeFileSync(join(tree, VERDICTS), `${JSON.stringify({ at: new Date().toISOString(), reviewer: 'a', round: 0, verdict: 'pass', ...at, findings: { blocking: 0, important: 0, minor: 0 } })}\n`);
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'review').job, { status: 'done', result: { summary: 'reviewed', reason: null } });
+    poll();
+    return { state: await advanceFlowRun(runId), blob };
+  };
+  assert.equal((await reviewed(false)).state.outcome, 'escalated');
+  const { state, blob } = await reviewed(true);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.steps.at(-1).reason, new RegExp(`blob ${blob} of b\\.js`));
+});
+
 test('flow runner template pick: a project rule is held to the owner\'s pick by the user template of its id, which the run follows, never by the repository\'s own', () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: [{ when: {}, template: 'guarded-strict' }] } }));

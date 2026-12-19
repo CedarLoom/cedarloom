@@ -28,7 +28,7 @@ import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, effectiveGateFor, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
-import { hookFreeGit } from '../core/git.mts';
+import { hookFreeGit, hookFreeGitBytes } from '../core/git.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
 import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
@@ -569,15 +569,16 @@ const FIRST_CHECK_MS = 10 * 60_000;
 // Pipelines, and a skip-checks trailer.
 const SKIPS_CI = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip|skip azp|azp skip|skip azurepipelines|azurepipelines skip|skip azpipelines|azpipelines skip)\]|\*\*\*NO_CI\*\*\*|^skip-checks:\s*true\s*$/im;
 
-// Checks that the worktree's objects give each commit of base..head, and each tree of head that base lacks, as their IDs name them: git
-// reads an object unchecked, and an ID the provider holds already, as one a worker pushed, would take its content there instead. base's
+// Checks that the worktree's objects give each commit of base..head, and each tree and blob of head that base lacks, as their IDs name
+// them: git reads an object unchecked, and an ID the provider holds already, as one a worker pushed, would take its content there
+// instead. bytes: git's output as bytes, as a blob is read. base's
 // trees are checked by the run's record of its tree (treeOf). A commit that keeps CI from running fails too, as a checks gate could then
 // pass on checks that ran without it, unless it is one of the base branch's own, reachable from merged, its tip as the watcher fetched
 // it, whose commits since base are checked as their IDs name them too. trees: more trees to check as head's are, such as those a review's
 // verdicts name. Text git cannot give as it is stored (a name or message that is not UTF-8) fails the check.
-// shortcut: two git calls per commit and new tree, each listing the config first; batch them through one cat-file --batch read as bytes
-// once a run's heads carry hundreds of commits or new folders.
-function verifyHead(git: (...args: string[]) => string, base: string, head: string, { trees = [], merged }: { trees?: string[]; merged?: string } = {}) {
+// shortcut: two git calls per commit, new tree and new blob, each listing the config first; batch them through one cat-file --batch read
+// as bytes once a run's heads carry hundreds of commits, new folders or new files.
+function verifyHead(git: (...args: string[]) => string, bytes: (...args: string[]) => Buffer, base: string, head: string, { trees = [], merged }: { trees?: string[]; merged?: string } = {}) {
   const hashOf = (type: string, body: Buffer) => createHash(head.length === 64 ? 'sha256' : 'sha1').update(`${type} ${body.length}\0`).update(body).digest('hex');
   const forged = (id: string) => new Error(`the worktree's object ${id} reads otherwise than its ID`);
   const commits = (range: string) => git('rev-list', range).split('\n').filter(Boolean).map((id) => {
@@ -587,26 +588,32 @@ function verifyHead(git: (...args: string[]) => string, base: string, head: stri
   });
   const own = new Set(merged === undefined ? [] : commits(`${base}..${merged}`).map(([id]) => id));
   for (const [id, commit] of commits(`${base}..${head}`)) if (!own.has(id) && SKIPS_CI.test(commit.slice(commit.indexOf('\n\n')))) throw new Error(`commit ${id} keeps CI from running`);
-  const known = new Set([git('rev-parse', `${base}^{tree}`).trim(), ...git('ls-tree', '-r', '-t', '-z', '--full-tree', base).split('\0').flatMap((e) => /^\d+ tree ([0-9a-f]+)\t/.exec(e)?.[1] ?? [])]);
-  const walk = (id: string) => {
+  const known = new Set([git('rev-parse', `${base}^{tree}`).trim(), ...git('ls-tree', '-r', '-t', '-z', '--full-tree', base).split('\0').flatMap((e) => /^\d+ (?:tree|blob) ([0-9a-f]+)\t/.exec(e)?.[1] ?? [])]);
+  const walk = (id: string, at: string) => {
     if (known.has(id)) return;
     known.add(id);
     const entries = git('ls-tree', '-z', id).split('\0').filter(Boolean).map((e) => /^(\d+) (\w+) ([0-9a-f]+)\t([\s\S]*)$/.exec(e) ?? []);
     const body = Buffer.concat(entries.flatMap(([, mode = '', , oid = '', name = '']) => [Buffer.from(`${mode.replace(/^0/, '')} ${name}\0`), Buffer.from(oid, 'hex')]));
     if (hashOf('tree', body) !== id) throw forged(id);
-    for (const [, , type, oid = ''] of entries) if (type === 'tree') walk(oid);
+    for (const [, , type, oid = '', name = ''] of entries) {
+      if (type === 'tree') walk(oid, `${at}${name}/`);
+      else if (type === 'blob' && !known.has(oid)) {
+        known.add(oid);
+        if (hashOf('blob', bytes('cat-file', 'blob', oid)) !== oid) throw new Error(`the worktree's blob ${oid} of ${at}${name} reads otherwise than its ID`);
+      }
+    }
   };
-  for (const id of [/^tree ([0-9a-f]+)$/m.exec(git('cat-file', 'commit', head))?.[1] ?? '', ...trees]) walk(id);
+  for (const id of [/^tree ([0-9a-f]+)$/m.exec(git('cat-file', 'commit', head))?.[1] ?? '', ...trees]) walk(id, '');
 }
 
 // The files head changes from the run's base in the worktree, a rename as both paths, and the base's links as ownerOnly takes them, each
-// target checked against its object ID. The worktree's objects must give the base the tree the clone gave (treeOf), and head's commits
-// and new trees, and trees, as their IDs name them (verifyHead).
+// target checked against its object ID. The worktree's objects must give the base the tree the clone gave (treeOf), and head's commits,
+// new trees and new blobs, and trees, as their IDs name them (verifyHead).
 function changesOf(tree: string, state: RunState, head: string, trees: string[] = []): { files: string[]; links: [string, () => string][] } {
   const { base, baseTree } = runStart(state);
   if (base === null || baseTree === null || treeOf(tree, base) !== baseTree) throw new Error("the worktree's objects give the base commit another tree than the watcher's clone");
   const git = hookFreeGit(tree);
-  verifyHead(git, base, head, { trees });
+  verifyHead(git, hookFreeGitBytes(tree), base, head, { trees });
   const files = git('diff', '--name-only', '-z', '--no-renames', base, head).split('\0').filter(Boolean);
   return { files, links: linksOf(git, base) };
 }
@@ -893,7 +900,7 @@ function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
 // there. A merge is judged in the watcher's clone, whose objects no worker of the run writes, as git merges a file's contents too: fetched
 // there by its ID with the base branch's tip the repository provider gives, its parents must be that push and a commit of the base branch,
 // and its tree the one git merges them to. Fetched into the worktree with the base branch's tip (the run's branch, or head itself once
-// merged, as its branch may be gone), head must descend from that push, and its commits and new trees read as their IDs name them, none
+// merged, as its branch may be gone), head must descend from that push, and its commits, new trees and new blobs read as their IDs name them, none
 // but the base branch's own keeping CI from running (verifyHead). The worktree moves to it, recorded as pr.pushed, and the gate reads it
 // again. Else the step fails as for a push by anyone else, also where the head of a merged pull request cannot be fetched.
 function adoptHead(runId: string, state: RunState, push: Pushed, head: string, as: 'follow-up' | 'open' | 'merged'): typeof STEP_PENDING {
@@ -910,13 +917,14 @@ function adoptHead(runId: string, state: RunState, push: Pushed, head: string, a
     const based = baseParent(own, push.headSha, head, at);
     if (based === null || !mergedTo(own, push.headSha, based, head)) throw new Error(`${lead}: its head ${head} is no merge of ${baseBranch} into the run's ${push.headSha}`);
   }
-  const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
+  const env = runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {};
+  const git = hookFreeGit(tree, undefined, undefined, env);
   const ref = (b: string) => `refs/remotes/origin/${b}`;
   try { git('fetch', '--quiet', '--no-tags', 'origin', as === 'merged' ? head : `+refs/heads/${branch}:${ref(branch)}`, `+refs/heads/${baseBranch}:${ref(baseBranch)}`); } catch (e) { throw unfetched(as === 'merged' ? `its head ${head}` : `branches ${branch} and ${baseBranch}`, e); }
   const fetched = git('rev-parse', '--verify', `${as === 'merged' ? head : ref(branch)}^{commit}`).trim(), tip = git('rev-parse', '--verify', `${ref(baseBranch)}^{commit}`).trim();
   if (fetched !== head) throw new Unread(`branch ${branch} moved on to ${fetched} while it was read`);
   try { git('merge-base', '--is-ancestor', push.headSha, head); } catch { throw new Error(`the ${as === 'follow-up' ? 'follow-up' : 'pull request'}'s head ${head} does not descend from the run's ${push.headSha}`); }
-  verifyHead(git, push.headSha, head, { merged: tip });
+  verifyHead(git, hookFreeGitBytes(tree, undefined, undefined, env), push.headSha, head, { merged: tip });
   git('checkout', '--quiet', '--detach', head);
   appendEvent(runId, { event: 'pr.pushed', pr: push.pr, headSha: head });
   return STEP_PENDING;
@@ -1681,11 +1689,8 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
 // class or a higher one, by the review config the run recorded at its start (ReviewConfig), or by the worktree's where none of their
 // fields is looser (flowOf, as a job's verdicts are read), so a change that tightens its own gates passes its review. Each counts on the run's base commit alone,
 // whose tree the run recorded (changesOf), never on a base branch ref of the worktree, which its workers write: a head that merged a
-// newer base takes a new review. The trees of head and of each verdict that counts must read as their IDs name them (verifyHead).
+// newer base takes a new review. The trees and new blobs of head and of each verdict that counts must read as their IDs name them (verifyHead).
 // Gives the standing, the worker's new verdicts, why each new line does not count, and whether a reviewer's latest verdict fails.
-// shortcut: file contents (blobs) are read unchecked, as hookFreeGit gives text, not bytes: a sandboxed worker that wrote other content
-// under a blob's ID in the worktree's objects shows its reviewers that content, and a push carries the real one only where origin already
-// holds it. Check each new blob of base..head through a byte-level cat-file --batch once the watcher's git reads bytes.
 function reviewStanding(state: RunState, tree: string, head: string, lines: (Verdict | string)[]): { found: Standing; fresh: Verdict[]; unheld: Map<Verdict, string>; failing: boolean } {
   const plan = runPlan(state), { base, review } = runStart(state);
   if (base === null || review === null) throw new Error('the run recorded no base commit or review config');
