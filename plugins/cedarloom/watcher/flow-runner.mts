@@ -627,14 +627,15 @@ function pushPullRequest(runId: string, state: RunState) {
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
 }
 // The title and body of the run's pull request: its newest text (PR_TEXT), else the head's commit subject and a line that names the run,
-// with the issue's closing line where no line of the body outside code and HTML comments is that line, as the forge reads none there;
+// with the issue's closing line first where the body's first line is not that line: there no block of the body hides it, as a block
+// anywhere else could;
 // text: the PR_TEXT artifact's ID, if any. The artifact is the watcher's own record: one that cannot be read fails the step.
 function textOf(runId: string, state: RunState, head: string): { title: string; body: string; text: string | null } {
   const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
   const { title, body } = text ? JSON.parse(readArtifact(runId, text.id).toString('utf8')) as { title: string; body: string } : { title: hookFreeGit(flowWorktree(runId))('log', '-1', '--format=%s', head).trim(), body: `Flow run ${runId} of ${state.template}.` };
   const closing = closingOf(state, state.issue ?? 0);
-  const read = body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|<!--[\s\S]*?(?:-->|$)/g, '\n').split('\n');
-  return { title, body: agentPost(read.some((l) => l.trimEnd() === closing) ? body : `${body.trimEnd()}\n\n${closing}`), text: text?.id ?? null };
+  const first = body.split(/\r\n?|\n/).find((l) => l.trim() !== '')?.trimEnd();
+  return { title, body: agentPost(first === closing ? body : `${closing}\n\n${body}`), text: text?.id ?? null };
 }
 // Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED).
 function posted(runId: string, id: string) {
@@ -1168,7 +1169,8 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
     ({ title, fields } = JSON.parse(bytes.toString('utf8')) as { title?: unknown; fields?: unknown });
   } catch (e) { return `its ${PR_FIELDS} was not read: ${message(e)}`; }
   if (typeof title !== 'string' || !/^[^\p{Cc}]{1,256}$/u.test(title.trim())) return `its ${PR_FIELDS} names no title of one line up to 256 characters without control characters`;
-  if (typeof fields !== 'object' || fields === null || Array.isArray(fields) || Object.values(fields).some((v) => typeof v !== 'string')) return `its ${PR_FIELDS} has no fields object of texts`;
+  // text.mts checks each field by the template or the pr kind, whose fields take lists too.
+  if (typeof fields !== 'object' || fields === null || Array.isArray(fields)) return `its ${PR_FIELDS} has no fields object`;
   const issue = state.artifacts.find((a) => a.kind === ISSUE_BODY);
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-pr-'));
   try {

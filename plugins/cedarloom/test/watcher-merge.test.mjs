@@ -66,6 +66,8 @@ git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 // gh: pull request #7 of o/r is green (no checks at head bare) and clean at the head in head.txt, and merged once a merge ran; at a head
 // starting with queue its base requires a merge queue, whose entry holds that head (another one at queue-other) and leaves it open; o/a's open pull requests are
 // those in the file prs, and #10 of o/a has no inline comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
+// #21 of o/a merged an hour ago, #22 before watch.logDays.
+const recent = new Date(Date.now() - 3_600_000).toISOString();
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
@@ -131,7 +133,8 @@ case "$*" in
   "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
-  "pr view 21 -R o/a --json number,"*) printf '%s\\n' '{"number":21,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/21-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"2026-12-09T00:00:00Z","mergedAt":"2026-12-09T00:00:00Z","mergeCommit":null}' ;;
+  "pr view 21 -R o/a --json number,"*) printf '%s\\n' '{"number":21,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/21-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"${recent}","mergedAt":"${recent}","mergeCommit":null}' ;;
+  "pr view 22 -R o/a --json number,"*) printf '%s\\n' '{"number":22,"state":"MERGED","author":{"login":"me"},"body":"","headRefName":"feat/22-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":"2020-01-02T00:00:00Z","mergedAt":"2020-01-02T00:00:00Z","mergeCommit":null}' ;;
   "pr view 10 -R o/a --json number,"*) state=OPEN; grep -q '^pr merge 10 -R o/a --squash' '${calls}' && state=MERGED; read -r body < '${bodyFile}'; printf '%s\\n' '{"number":10,"state":"'"$state"'","author":{"login":"me"},"body":'"$body"',"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeStateStatus":"CLEAN","autoMergeRequest":null,"createdAt":"2026-12-08T00:00:00Z","closedAt":null,"mergedAt":null,"mergeCommit":null}' ;;
   *"-f name=a -f oid=${MAIN}"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${mainChecks}' ;;
   *"-f name=a -f oid="*) echo '{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS","checkSuite":null}' ;;
@@ -500,11 +503,14 @@ test('watcher merge: flow run merge grade: a pull request a critical flow run ho
   } finally { rmSync(runDir(runId), { recursive: true, force: true }); }
 });
 
-test('watcher merge: flow run closed event:a flow run\'s merged pull request that no job holds gets one closed event in tasks.jsonl', () => {
+test('watcher merge: flow run closed event: a flow run\'s merged pull request that no job holds gets one closed event in tasks.jsonl, none once it merged before watch.logDays', () => {
   holdsMain();
   const runId = 'flow-pr-21', tasksFile = join(dir, 'tasks.jsonl');
   appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 21, pr: null, branch: 'feat/21-x', taskKeys: ['o/a#21'] });
   appendEvent(runId, { event: 'pr.pushed', pr: 21, headSha: tip('feat/7-x') });
+  // One merged before watch.logDays gets none: retention dropped its task's events and would drop a new one again.
+  appendEvent('flow-pr-22', { event: 'run.started', repo: 'o/a', template: 'gated', risk: 'routine', issue: 22, pr: null, branch: 'feat/22-x', taskKeys: ['o/a#22'] });
+  appendEvent('flow-pr-22', { event: 'pr.pushed', pr: 22, headSha: tip('feat/7-x') });
   const closed = () => readFileSync(tasksFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'closed').map((e) => [e.repo, e.issue, e.pr, e.state]);
   try {
     writeFileSync(tasksFile, '');
@@ -514,7 +520,7 @@ test('watcher merge: flow run closed event:a flow run\'s merged pull request tha
     assert.deepEqual(closed(), [['o/a', 21, 21, 'merged']]);
   } finally {
     writeFileSync(tasksFile, '');
-    rmSync(runDir(runId), { recursive: true, force: true });
+    for (const r of [runId, 'flow-pr-22']) rmSync(runDir(r), { recursive: true, force: true });
   }
 });
 
