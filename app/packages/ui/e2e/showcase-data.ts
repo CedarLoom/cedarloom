@@ -534,6 +534,7 @@ const taskRuns = TaskRuns.parse({
       headSha: '4be1c0a9d3f27e5b8a6c1d0e9f8a7b6c5d4e3f21',
       startedAt: shownBuild.start,
       endedAt: shownBuild.end,
+      models: null,
       steps: [stepOf('build', shownBuild)],
       artifacts: [{ id: 'art-101-result', name: 'result.json', kind: 'result', bytes: ARTIFACT.length, step: 'build' }],
       verdicts: [
@@ -557,6 +558,7 @@ const taskRuns = TaskRuns.parse({
       headSha: '9c3e7a1b5d2f4e6a8c0b2d4f6e8a0c2e4b6d8f1a',
       startedAt: shownFix.start,
       endedAt: shownFix.end,
+      models: null,
       steps: [stepOf('fix', shownFix)],
       artifacts: [{ id: 'art-101-red-ci', name: 'followUp.redCi.1.json', kind: 'point', bytes: 1874, step: 'fix' }],
       verdicts: [

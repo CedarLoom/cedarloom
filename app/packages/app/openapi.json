@@ -6018,12 +6018,12 @@
         "properties": {
           "overrides": {
             "type": "object",
-            "propertyNames": { "type": "string" },
+            "properties": {},
             "additionalProperties": {
               "type": "object",
               "properties": {
                 "from": { "type": "string", "enum": ["cli", "app"] },
-                "at": { "type": "string" },
+                "at": { "type": "string", "format": "date-time" },
                 "texts": { "type": "array", "items": { "type": "string" } }
               },
               "required": ["from", "at", "texts"]
@@ -14540,12 +14540,12 @@
         "properties": {
           "overrides": {
             "type": "object",
-            "propertyNames": { "type": "string" },
+            "properties": {},
             "additionalProperties": {
               "type": "object",
               "properties": {
                 "from": { "type": "string", "enum": ["cli", "app"] },
-                "at": { "type": "string" },
+                "at": { "type": "string", "format": "date-time" },
                 "texts": { "type": "array", "items": { "type": "string" } }
               },
               "required": ["from", "at", "texts"],

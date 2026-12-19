@@ -9311,6 +9311,7 @@ export interface components {
         [key: string]: {
           /** @enum {string} */
           from: 'cli' | 'app';
+          /** Format: date-time */
           at: string;
           texts: string[];
         };
@@ -13999,6 +14000,7 @@ export interface components {
         [key: string]: {
           /** @enum {string} */
           from: 'cli' | 'app';
+          /** Format: date-time */
           at: string;
           texts: string[];
         };

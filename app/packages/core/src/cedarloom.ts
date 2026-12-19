@@ -500,9 +500,13 @@ const ModelText = z.string().regex(/^(?:model|effort):(?:(?:build|review|verify)
 
 /** `cedarloom model --json`: the owner's model overrides by task, each from the CLI or the app, when set and its texts. */
 export const ModelOverrides = z.object({
-  overrides: z.record(
-    z.string(),
-    z.object({ from: z.enum(['cli', 'app']), at: z.string(), texts: z.array(z.string()) }),
+  // A catchall, not a record, keeps the schema the CLI documented: an override per task key.
+  overrides: z.object({}).catchall(
+    z.object({
+      from: z.enum(['cli', 'app']),
+      at: z.string().meta({ format: 'date-time' }),
+      texts: z.array(z.string()),
+    }),
   ),
 });
 export type ModelOverrides = z.infer<typeof ModelOverrides>;
