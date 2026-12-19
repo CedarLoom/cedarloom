@@ -564,7 +564,7 @@ Runs the plugin's `bench.mts`, which grades the suite's retained runs again with
 
 - A run is graded again by a scorer where its line has no grade of it, and without `--missing` also where the task's checks, or the review, changed since the grade. A second call with nothing new changes no line of `bench.jsonl`.
 - `--scorer` grades one scorer only; both without it. It prints how many runs it graded again.
-- It needs `features.bench`. No `bench run` may append to `bench.jsonl` while it runs.
+- It needs `features.bench`.
 
 ### `cedarloom bench report [<suite>] [--since <t>]`
 

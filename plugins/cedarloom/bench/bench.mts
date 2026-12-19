@@ -545,7 +545,7 @@ const usageOf = (u: Doc): Tokens => ({ input_tokens: Number(u['input_tokens']) |
 // Runs claude in clone and counts its tokens as its output streams them: its assistant messages, each once by its id, subagents' too.
 // Past cap, after timeoutMs, or when stop is called, its process group is killed. error: the text of an error result, or why there
 // was no result.
-async function work(argv: string[], clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void) {
+async function work(argv: string[], clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void, keep: boolean) {
   const child = spawn(program('claude'), argv, { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   const messages = new Map<string, Tokens>();
   let session: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false, transcript = '';
@@ -555,7 +555,7 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
   const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
   const closed = new Promise<string>((done) => { child.on('close', (code, signal) => done(signal ?? `exit ${code}`)); child.on('error', (e) => done(e.message)); });
   for await (const line of createInterface({ input: child.stdout })) {
-    transcript = (transcript + line + '\n').slice(-TRANSCRIPT_MAX);
+    if (keep) transcript = (transcript + line + '\n').slice(-TRANSCRIPT_MAX);
     let event: Doc;
     try { event = JSON.parse(line) as Doc; } catch { continue; }
     const message = isObject(event['message']) ? event['message'] : {};
@@ -839,7 +839,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
             writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? [] : [INLINE]), null, 2)}\n`);
             const pluginDirs = [...(plugin === undefined ? [] : [plugin]), ...h.plugins];
             const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...pluginDirs.flatMap((d) => ['--plugin-dir', d]), '--settings', join(dir, 'settings.json'), h.prompt];
-            ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
+            ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; }, config.bench.retainTrials > 0);
           } else {
             // The scan matches a session by the working folder its agent records, the resolved path.
             ran = await workOn(w, h.prompt, realpathSync(clone), runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
@@ -866,7 +866,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           }
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(trial === undefined ? {} : { trial }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(ran.error === null ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs, findings, ...(trial === undefined ? {} : { trial }), scored: { ...(checks.length ? { checks: scoreKey('checks', task, reviewer, judge) } : {}), ...(typeof findings === 'number' ? { findings: scoreKey('findings', task, reviewer, judge) } : {}) } };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
@@ -1169,19 +1169,19 @@ function init(env: Env = process.env): string[] {
   ];
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--compare <version>], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] rescore [<suite>] [--missing] [--scorer checks|findings] or report [<suite>] [--since <time>]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--compare <version>], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings] or report [<suite>] [--since <time>]';
 // The options each command takes.
 const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare'], rescore: ['missing', 'scorer'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
 
 // The folder of suite's retained trials.
-const trialsOf = (env: Env, suite: string) => join(stateFolder(env), 'bench-trials', encodeURIComponent(suite));
+const trialsOf = (env: Env, suite: string) => join(stateFolder(env), 'bench-trials', encodeURIComponent(suite).replace(/^\.+$/, (dots) => '%2E'.repeat(dots.length)));
 
-// Keeps a run's final diff and transcript, secret-redacted, as the trial id of suite, readable by its owner alone, and deletes the
+// Keeps a run's final diff, as it is so a rescore can apply it, and its transcript, secret-redacted, as the trial id of suite, readable by its owner alone, and deletes the
 // oldest trials of the suite past keep; id starts with the run's time in digits, so the names sort by age. Returns id.
 function retainTrial(env: Env, suite: string, id: string, diff: string, transcript: string, keep: number): string {
   const folder = trialsOf(env, suite);
   mkdirSync(join(folder, id), { recursive: true, mode: 0o700 });
-  writeFileSync(join(folder, id, 'diff.patch'), redact(diff), { mode: 0o600 });
+  writeFileSync(join(folder, id, 'diff.patch'), diff, { mode: 0o600 });
   writeFileSync(join(folder, id, 'transcript.txt'), redact(transcript), { mode: 0o600 });
   for (const old of readdirSync(folder).toSorted().slice(0, -keep)) rmSync(join(folder, old), { recursive: true, force: true });
   return id;
@@ -1191,24 +1191,31 @@ function retainTrial(env: Env, suite: string, id: string, diff: string, transcri
 // start, and the review of that diff. A trial is graded by a scorer when its line has no key of it (missing, or from before), or, unless
 // missing, when the key differs from now (a changed check, reference file, review or judge). So a second call with nothing changed grades
 // nothing and leaves bench.jsonl as it is. A trial whose files are gone, its task not in the suite or that did not end cleanly is
-// skipped. Rewrites bench.jsonl in place: no bench run may append while it runs. Returns the lines changed.
+// skipped. SIGINT or SIGTERM stops the running check and keeps the lines graded so far. Returns the lines changed.
 export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORERS], log = console.error }: { repo: string; missing: boolean; scorers?: Scorer[]; log?: (line: string) => void }): Promise<number> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const file = join(stateFolder(env), 'bench.jsonl');
   let text: string;
   try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 0; throw e; }
+  const commitOf = (ref: string) => git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`);
   const references = new Map<string, Reference>();
+  let stop: (() => void) | null = null, interrupted = false;
+  const signal = () => { interrupted = true; stop?.(); };
+  process.on('SIGINT', signal);
+  process.on('SIGTERM', signal);
   const refOf = async (task: Task): Promise<Reference> => {
     if (task.mergeRef === undefined) return new Map();
-    if (!references.has(task.title)) references.set(task.title, await atCommit(repo, task.mergeRef, async (clone) => referenceOf(task, clone)));
+    if (!references.has(task.title)) references.set(task.title, await atCommit(repo, commitOf(task.mergeRef), async (clone) => referenceOf(task, clone)));
     return references.get(task.title)!;
   };
   let changed = 0;
   const lines: string[] = [];
   for (const line of text.split('\n')) {
+    if (interrupted) { lines.push(line); continue; }
     let r: Run;
     try { r = JSON.parse(line) as Run; } catch { lines.push(line); continue; }
+    if (!isObject(r)) { lines.push(line); continue; }
     const task = suite.tasks.find((t) => t.title === r.task);
     const folder = r.trial === undefined || r.suite !== suite.name ? undefined : join(trialsOf(env, suite.name), r.trial);
     if (task === undefined || folder === undefined || r.error !== null || !existsSync(join(folder, 'diff.patch'))) { lines.push(line); continue; }
@@ -1221,26 +1228,34 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
       if (due.includes('checks')) {
         const reference = await refOf(task);
         const statuses: (number | null)[] = [];
-        await atCommit(repo, task.startingRepoRefs[0]!, async (clone, temp) => {
+        await atCommit(repo, commitOf(task.startingRepoRefs[0]!), async (clone, temp) => {
           writeFileSync(join(temp, 'trial.patch'), diff);
           git(clone, 'apply', '--binary', join(temp, 'trial.patch'));
           writeReference(clone, reference);
           const checkEnv = checkEnvOf({ ...env, TMPDIR: temp });
-          for (const command of task.successCriteria) statuses.push(await check(command, clone, checkEnv, () => {}));
+          for (const command of task.successCriteria) statuses.push(await check(command, clone, checkEnv, (k) => { stop = k; }));
         });
+        if (interrupted) { lines.push(line); continue; }
         next.checks = statuses;
         next.solved = statuses.length > 0 && statuses.every((x) => x === 0);
         next.scored!.checks = scoreKey('checks', task, reviewer, judge);
       }
       if (due.includes('findings')) {
-        next.findings = findingsLeft(task.prompt, diff, reviewer, judge);
-        next.scored!.findings = scoreKey('findings', task, reviewer, judge);
+        const found = findingsLeft(task.prompt, diff, reviewer, judge);
+        if (found !== null) { next.findings = found; next.scored!.findings = scoreKey('findings', task, reviewer, judge); }
       }
     } catch (e) { log(`${task.title} ${labelOf(r.configuration)} run ${r.run}: not graded again: ${said(e)}`); lines.push(line); continue; }
     lines.push(JSON.stringify(next));
     changed++;
   }
-  if (changed) writeFileSync(file, lines.join('\n'));
+  process.off('SIGINT', signal);
+  process.off('SIGTERM', signal);
+  if (changed) {
+    // The lines a bench run appended meanwhile stay; the file is replaced whole, so a crash leaves the old one.
+    const now = readFileSync(file, 'utf8');
+    writeFileSync(`${file}.tmp`, lines.join('\n') + (now.startsWith(text) ? now.slice(text.length) : ''), { mode: 0o600 });
+    renameSync(`${file}.tmp`, file);
+  }
   return changed;
 }
 
