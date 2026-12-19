@@ -96,7 +96,7 @@ test('watcher start order: with one slot free, the high repository\'s ready issu
   const ready = JSON.parse(readFileSync(join(dir, 'ready.json'), 'utf8'));
   assert.deepEqual([ready['o/hi'].issues, ready['o/lo'].issues], [
     [],
-    [{ number: 1, title: 'Issue 1', priority: 'cl:p1', size: 'S', blockers: [] }],
+    [{ number: 1, title: 'Issue 1', priority: 'cl:p1', size: 'S', labels: ['cl:p1'], risk: 'elevated', goal: 'A thing works.', done: ['It works.'], blockers: [] }],
   ]);
 });
 

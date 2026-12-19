@@ -459,6 +459,22 @@ function dropUnlisted(cfg: Config, memory: Memory, listedFrom: number, repos: [s
   });
 }
 
+// The jobs of the repositories dropUnlisted dropped end with them: each unhandled one is stopped where it runs and marked handled, so
+// no poll checks, continues or reports it again. A stop that fails is logged; the job is marked all the same, as no later poll drops
+// the repository again.
+function endUnlisted(jobs: Job[], dropped: Set<string>) {
+  const unlisted = jobs.filter((j) => !j.handled && dropped.has(j.repo.toLowerCase()));
+  for (const job of unlisted) {
+    try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); }
+    job.stopped = true;
+    job.handled = true;
+    ended(job, 'stopped', { status: 'stopped', result: null, reason: 'stopped by the watcher: its repository is not listed by its owner any more' });
+    endWaits(job, Date.now());
+    log(`${job.repo}: worker ${job.job} ended, its repository is not listed by its owner any more`);
+  }
+  if (unlisted.length) writeJobs(jobs);
+}
+
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
@@ -1097,6 +1113,7 @@ export function cycle(memory: Memory) {
     }
   }
   const repos = dropUnlisted(cfg, memory, listedFrom, listedRepos, newlyFailed);
+  endUnlisted(jobs, new Set(listedRepos.filter(([repo]) => !repos.some(([kept]) => kept === repo)).map(([repo]) => repo.toLowerCase())));
   // A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.
   const polled = new Set(repos.map(([repo]) => repo.toLowerCase()));
   for (const repo of new Map(jobs.filter((j) => !polled.has(j.repo.toLowerCase())).map((j) => [j.repo.toLowerCase(), j.repo])).values()) {

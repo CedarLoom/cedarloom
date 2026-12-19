@@ -23,7 +23,7 @@ const PLUGIN_FOLDER = fileURLToPath(new URL('../..', import.meta.url));
 const flags = ({ mode, model, effort }: Worker) => [...(mode === 'auto' || mode === 'bypassPermissions' ? ['--auto'] : []), ...(model === undefined ? [] : ['--model', `${model}${effort === undefined ? '' : `#${effort}`}`])];
 
 // An API key has no usage windows to read: one account of unknown room, which keeps its candidate's place in the start order.
-const readUsage = (): Promise<AgentUsage> => reading('opencode', 'opencode', () => Promise.resolve([{ agent: 'opencode', id: 'api-keys', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models: {} } satisfies Account]));
+const readUsage = (): Promise<AgentUsage> => reading('opencode', 'opencode', () => Promise.resolve([{ agent: 'opencode', id: 'api-keys', active: true, disabled: false, kind: 'api-key', status: 'ok', age: 0, five: null, seven: null, models: {} } satisfies Account]));
 
 // OpenCode loads a checkout's .opencode, opencode.json and opencode.jsonc, which can add plugins that run unreviewed or turn the
 // CedarLoom plugin off. So an OpenCode worker does not start where the branch or the main checkout holds one; nothing is read. Tree

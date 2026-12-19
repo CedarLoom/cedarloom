@@ -253,8 +253,8 @@ const MatrixTable = ({
   );
 };
 
-// A job's tokens against its cap: a meter where both are known, else the tokens and the cap in words.
-const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Usage }): ReactNode => {
+/** A job's tokens against its cap: a meter where both are known, else the tokens and the cap in words. */
+export const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Usage }): ReactNode => {
   const value = text('ui.board.tokens', { used: tokensText(used), cap: cap === null ? null : tokensText(cap) });
   return (
     <Group gap="xs" wrap="nowrap">
@@ -266,24 +266,29 @@ const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Usage }):
   );
 };
 
-const PanelActions = ({ task }: { task: MatrixTask }): ReactNode => {
+/** A task's next step by its state: Start now leads to the start order, the others to its GitHub page. */
+export const TaskAction = ({ task }: { task: MatrixTask }): ReactNode => {
   const actionLabel = text('ui.board.matrix.action', { state: task.state });
+  return task.state === 'queued' ? (
+    <Button
+      size="compact-sm"
+      variant="filled"
+      renderRoot={(props) => <Link to="/board" search={{ tab: 'queue' }} {...props} />}
+    >
+      {actionLabel}
+    </Button>
+  ) : (
+    <Button size="compact-sm" variant="filled" component="a" href={task.url}>
+      {actionLabel}
+    </Button>
+  );
+};
+
+const PanelActions = ({ task }: { task: MatrixTask }): ReactNode => {
   const detailsLabel = text('ui.board.matrix.details');
   return (
     <Group gap="xs">
-      {task.state === 'queued' ? (
-        <Button
-          size="compact-sm"
-          variant="filled"
-          renderRoot={(props) => <Link to="/board" search={{ tab: 'queue' }} {...props} />}
-        >
-          {actionLabel}
-        </Button>
-      ) : (
-        <Button size="compact-sm" variant="filled" component="a" href={task.url}>
-          {actionLabel}
-        </Button>
-      )}
+      <TaskAction task={task} />
       {task.taskId !== null ? (
         <Button
           size="compact-sm"

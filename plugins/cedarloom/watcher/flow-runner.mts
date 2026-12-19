@@ -34,6 +34,7 @@ import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verd
 import { flowOf, unbound } from './run-journal.mts';
 import { branchKey, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
+import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
 import { authorLogin, trusts, writers } from './precheck.mjs';
 import { byAgent } from './thread.mjs';
 import { replies, type Text } from './watch.mts';
@@ -867,13 +868,17 @@ function escalate(runId: string): string | null {
   const head = hookFreeGit(tree)('rev-parse', '--verify', 'HEAD^{commit}').trim();
   const { files, links } = changesOf(tree, state, head);
   const sensitive = sensitiveFiles(files, resolveConfig({ project: tree, repo }).sensitivePaths, links);
-  const toRisk: Risk = sensitive.length ? 'critical' : risk;
+  // A diff over the footprint threshold raises the class one step, once per run: its reason starts as FOOTPRINT_REASON.
+  const lines = sensitive.length || risk === 'critical' || state.escalations.some((e) => e.reason.startsWith(FOOTPRINT_REASON)) ? 0 : footprintBetween(tree, runStart(state).base!, head);
+  const threshold = lines ? cachedThreshold() : null;
+  const over = threshold !== null && lines > threshold;
+  const toRisk: Risk = sensitive.length ? 'critical' : over ? RISKS[RISKS.indexOf(risk) + 1]! : risk;
   const { flow } = resolveConfig({ project: tree, repo, skipProject: true });
   // A pick of no rule, flow.default, leaves the run's own: the run started on its first pick.
   const picked = pickTemplate(flow, { risk: toRisk, repo, paths: files, labels: runStart(state).labels });
   const next = picked.layer !== 'default' && picked.template !== template && !looserThan(picked.template, template, flow) ? picked.template : template;
   if (toRisk === risk && next === template) return null;
-  const reason = toRisk !== risk ? `it changed ${sensitive.slice(0, 5).map((f) => escaped(f)).join(', ')}${sensitive.length > 5 ? ' and more' : ''}, which are sensitive` : `flow.select picks ${next} for the files it changed`;
+  const reason = toRisk !== risk ? (sensitive.length ? `it changed ${sensitive.slice(0, 5).map((f) => escaped(f)).join(', ')}${sensitive.length > 5 ? ' and more' : ''}, which are sensitive` : `${FOOTPRINT_REASON} ${lines === Infinity ? 'unreadable' : `${lines} changed lines`}, over the ${threshold} above which merged changes needed a later fix twice as often`) : `flow.select picks ${next} for the files it changed`;
   appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk, reason, changedPaths: files, ...(next === template ? {} : { template: next, planHash: ownerTemplate(next).planHash }) });
   return reason;
 }

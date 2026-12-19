@@ -392,6 +392,12 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
 const tagged = (severity) => `**<picture><img alt=""></picture> ${severity}** · **Functional Correctness**\n\n**Typo in the heading.**`;
 const minorText = { ...say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:00:00Z', 'review comment'), url: 'https://github.com/o/r/pull/7#discussion_r9' };
 
+test('watch: a pull request no review bot has reviewed merges once everything else holds, and a bot text after that still starts a follow-up', () => {
+  const bots = { trust: { ...trust, trustedAuthors: [] } };
+  assert.equal(decide(pr(), ctx({ ...bots })).action, 'merge');
+  assert.equal(decide(pr(), ctx({ ...bots, texts: [minorText] })).action, 'follow-up');
+});
+
 test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups for its threads and its Minor text, also on a CLEAN pull request, and the watcher resolves none', () => {
   const bots = { trust: { ...trust, trustedAuthors: [] } };
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });

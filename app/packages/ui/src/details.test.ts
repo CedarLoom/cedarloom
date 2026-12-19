@@ -175,7 +175,21 @@ const overviewFixture: components['schemas']['WatcherOverview'] = {
   ready: [
     {
       repo: 'acme/site',
-      issues: [{ number: 14, title: 'Sort the list', priority: 'cl:p1', size: 'S', blockers: ['#12'], blocks: 2 }],
+      issues: [
+        {
+          number: 14,
+          title: 'Sort the list',
+          priority: 'cl:p1',
+          size: 'S',
+          blockers: ['#12'],
+          blocks: 2,
+          blocking: ['#900', '#901'],
+          labels: null,
+          risk: null,
+          goal: null,
+          done: null,
+        },
+      ],
     },
   ],
   next: [

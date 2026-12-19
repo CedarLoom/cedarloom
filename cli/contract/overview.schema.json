@@ -231,6 +231,12 @@
               "mergeState": {
                 "type": "string"
               },
+              "review": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
               "watcher": {
                 "type": [
                   "string",
@@ -266,6 +272,7 @@
               "url",
               "checks",
               "mergeState",
+              "review",
               "watcher",
               "followUps",
               "needsOwner",
@@ -362,6 +369,53 @@
                         "null"
                       ]
                     },
+                    "labels": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "risk": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "routine",
+                            "elevated",
+                            "critical"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "goal": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "done": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "blockers": {
                       "anyOf": [
                         {
@@ -387,6 +441,20 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "blocking": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^((?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2})?#[1-9][0-9]{0,9}$"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -394,8 +462,13 @@
                     "title",
                     "priority",
                     "size",
+                    "labels",
+                    "risk",
+                    "goal",
+                    "done",
                     "blockers",
-                    "blocks"
+                    "blocks",
+                    "blocking"
                   ]
                 }
               }

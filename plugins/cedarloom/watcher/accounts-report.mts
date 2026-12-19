@@ -36,6 +36,7 @@ export function accountsReport(readings: AgentUsage[], { accounts, usage }: Pick
       name: a.name ?? null,
       active: a.active,
       disabled: a.disabled,
+      kind: a.kind ?? 'subscription',
       status: a.status,
       readAt: iso(now - a.age * 1000),
       fiveHour: windowOf(a.five),

@@ -16,6 +16,7 @@ import { listRuns } from '../core/journal.mts';
 import { recordProposals, type ProposalInput } from '../watcher/proposals.mts';
 import { holds, readLog } from '../watcher/log.mts';
 import { builder } from '../watcher/grade.mts';
+import { footprintThreshold } from '../watcher/footprint.mts';
 import { continued, firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../watcher/tasks.mts';
 import { help } from '../core/help.mts';
 
@@ -97,7 +98,7 @@ function fences(points: PointRun[], days: number, now: number, inScope: (repo: s
 
 // The measures of the tasks that ended and the jobs that ended in [from, until), and of the starts the log held then. A job counts
 // whatever its outcome: a failed, stopped or conflict job's tokens are part of what a merged change costs.
-function measures(tasks: Task[], log: Held, points: PointRun[], from: string, until: string) {
+function measures(tasks: Task[], log: Held, points: PointRun[], from: string, until: string, footprint: number | null) {
   const inWindow = (t: string | null) => t !== null && t >= from && t < until;
   const ended = tasks.filter((t) => t.outcome !== null && !continued(t.outcome) && inWindow(t.end));
   const merged = ended.filter((t) => t.outcome === 'merged');
@@ -155,6 +156,7 @@ function measures(tasks: Task[], log: Held, points: PointRun[], from: string, un
     addressedRate,
     runs: { tasks: ended.length, jobs: jobs.length, tokensUnread: jobs.filter((j) => !j.tokens).length, withOwner: owned.length },
     flowPoints: flowPoints(points, from, until),
+    footprintThreshold: footprint,
     window: { since: from, until },
   };
 }
@@ -224,7 +226,8 @@ function main(args: string[]) {
   if (by && values.rows) throw new Error('--by and --rows do not go together');
   const inScope = scope(values.repo ?? [], values.owner ?? []);
   const file = tasksFile();
-  const all = fold(read(file));
+  const events = read(file);
+  const all = fold(events);
   const tasks = all.filter((t) => inScope(t.repo));
   let out: unknown;
   if (values.rows) out = rows(tasks, all, from, until);
@@ -235,7 +238,8 @@ function main(args: string[]) {
     const read = pointRuns();
     if (read.unreadable.length) console.error(`kaizen: run journals not readable, left out of flowPoints: ${read.unreadable.join(', ')}`);
     const points = read.points.filter((p) => inScope(p.repo));
-    out = by ? periods(from, until, by).map(([a, b]) => measures(tasks, held, points, a, b)) : measures(tasks, held, points, from, until);
+    const footprint = footprintThreshold(events);
+    out = by ? periods(from, until, by).map(([a, b]) => measures(tasks, held, points, a, b, footprint)) : measures(tasks, held, points, from, until, footprint);
   }
   console.log(JSON.stringify(out, null, 2));
 }

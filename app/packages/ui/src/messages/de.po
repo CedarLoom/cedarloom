@@ -525,7 +525,7 @@ msgstr "Keine Einträge passen zu den Filtern."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
-msgstr "{key, select, running {Läuft} owner {Wartet auf Sie} merged {Gemergt} closed {Geschlossen} failed {Fehlgeschlagen} stopped {Gestoppt} timed_out {Zeit überschritten} other {{outcome}}}"
+msgstr "{key, select, queued {Wartet} running {Läuft} owner {Wartet auf Sie} merged {Gemergt} closed {Geschlossen} failed {Fehlgeschlagen} stopped {Gestoppt} timed_out {Zeit überschritten} other {{outcome}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
@@ -3159,3 +3159,55 @@ msgstr "Einen Flow wählen."
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.duplicate"
 msgstr "Ein Auslöser namens {name} existiert bereits. Bearbeiten Sie ihn stattdessen."
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.position"
+msgstr "Platz {position} der Startreihenfolge"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.priority"
+msgstr "Priorität {priority}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.size"
+msgstr "Größe {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.hold"
+msgstr "Nicht gestartet: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.worker"
+msgstr "{agent} seit {age}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.flow"
+msgstr "{step, select, null {Flow {flow}, zwischen Schritten} other {Flow {flow}, Schritt {step}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blockers"
+msgstr "Blockiert durch"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.state"
+msgstr "{state, select, queued {Bereit} blocked {Blockiert} working {Läuft} review {Im Review} needs {Wartet auf Sie} shipped {Gemergt} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.timeline.empty"
+msgstr "{why, select, blocked {Noch kein Lauf: blockiert durch {blockers}.} held {Noch kein Lauf: {reason}} queued {Noch kein Lauf: die Aufgabe wartet in der Startreihenfolge.} other {Noch keine Phase erfasst.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.blocks"
+msgstr "Blockiert"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.review"
+msgstr "{review, select, approved {Freigegeben} changes_requested {Änderungen angefordert} review_required {Review nötig} other {{review}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.goal"
+msgstr "Ziel: {goal}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.done"
+msgstr "Fertig, wenn"
