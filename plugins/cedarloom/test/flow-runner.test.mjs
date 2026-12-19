@@ -36,7 +36,7 @@ else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) ou
 else if (ctl.ownerAsk && args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: { text: JSON.stringify({ ownerAsk: ctl.ownerAsk }), isTruncated: false } } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
-else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: null, mergeCommit: null });
 else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
 else out('[]');
 `, { mode: 0o755 });
@@ -84,6 +84,7 @@ const { resolveConfig } = await import('../core/config.mts');
 const { acquireClaim, appendEvent, readJournal, reduceRun, releaseClaim } = await import('../core/journal.mts');
 const { cycle } = await import('../watcher/cedarloom.mts');
 const { QUESTION } = await import('../core/question.mts');
+const { ruleHashOf, VERDICTS } = await import('../core/verdict.mts');
 const { AGENT_LINE } = await import('../watcher/thread.mjs');
 const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });
@@ -135,6 +136,14 @@ function clone() {
   execFileSync(gitProgram(), ['clone', '-q', origin, dir]);
   return dir;
 }
+// A clone as clone() makes, whose HTTPS origin, as a sandboxed run needs, the user's git config sends to its local repository.
+const https = () => {
+  const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
+  execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
+  mkdirSync(process.env.HOME, { recursive: true });
+  appendFileSync(join(process.env.HOME, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+  return dir;
+};
 const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', labels: [], taskKeys: ['o/r#1'], template: id, sandbox: 'none', ...extra });
 const stateOf = (runId) => reduceRun(runId, readJournal(runId).events);
 const startsOf = (runId, step) => readJournal(runId).events.filter((e) => e.event === 'step.started' && e.step === step).length;
@@ -184,6 +193,12 @@ const guarded = [
   end('built', 'escalated'), end('failed', 'failed'),
 ];
 template('guarded', 'build', guarded);
+// A reviewed build: a valid standing ends it built, a fail found.
+template('reviewed', 'build', [
+  { ...agent('build', 'workspace', 'review'), role: 'build' },
+  { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', prompt: 'Review.', transitions: { approved: 'built', findings: 'found', fail: 'failed' } },
+  end('built', 'escalated'), end('found', 'stopped'), end('failed', 'failed'),
+]);
 template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
 // Two tries at a build side by side, each on its own model; the same, then a pick of one, which the owner's gate follows, a pick that
 // changes nothing, or a combination of them.
@@ -204,6 +219,10 @@ template('pair', 'both', [
   end('built', 'escalated'),
 ]);
 // A checks gate.
+template('merged', 'merge', [
+  { id: 'merge', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'merged', transitions: { approved: 'done', rejected: 'stopped' } },
+  end('done', 'merged'), end('stopped', 'stopped'),
+]);
 template('checks', 'checks', [
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
@@ -522,14 +541,6 @@ test('flow runner agent read-only: a read-only agent step whose worker changed t
 
 test('flow runner agent git folder: in a sandboxed run\'s own repository, a line a session provider adds to info/exclude passes, and any other ends the run failed', async () => {
   const exclude = (runId) => join(flowWorktree(runId), '.git', 'info', 'exclude');
-  // An HTTPS origin, as a sandboxed run needs, that the user's git config sends to a local repository.
-  const https = () => {
-    const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
-    execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
-    mkdirSync(process.env.HOME, { recursive: true });
-    appendFileSync(join(process.env.HOME, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
-    return dir;
-  };
   assert.throws(() => startFlowRun(start('agent-look', { sandbox: 'srt' })), /needs an HTTPS origin/);
   const kept = startFlowRun(start('agent-look', { sandbox: 'srt', clone: https() }));
   await advanceFlowRun(kept);
@@ -667,6 +678,157 @@ test('flow runner checks gate: the gate pushes the run\'s head to its branch, op
   assert.match(hidden.reason, new RegExp(id));
 });
 
+test('flow runner merged gate: the gate opens the run\'s pull request and waits on it, approved once it merged and rejected once it closed unmerged', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A run whose worktree gained a commit, then whose pull request reads as state; gives the run's state.
+  const run = async (state) => {
+    const s = start('merged');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s);
+    git(flowWorktree(runId), 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    const open = await advanceFlowRun(runId);
+    assert.deepEqual([open.status, open.pr], ['open', 7]);
+    gh({ origin, branch: s.branch, checks: [], state });
+    return advanceFlowRun(runId);
+  };
+  assert.equal((await run('MERGED')).outcome, 'merged');
+  assert.equal((await run('CLOSED')).outcome, 'stopped');
+  // A merge of main into the run's head on its pull request, as the poll pushes one before it merges, becomes the run's; a merge whose
+  // tree is not the one git merges them to, or a merge at a head the run did not push, fails the run. A pull request merged at such a merge
+  // before the run read it takes it too, fetched by its ID once its branch is gone.
+  const merging = async (extra, state = 'OPEN') => {
+    const s = start('merged');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s), tree = flowWorktree(runId);
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    const head = git(tree, 'rev-parse', 'HEAD');
+    assert.equal((await advanceFlowRun(runId)).pr, 7);
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'Main moves');
+    git(tree, 'fetch', '-q', 'origin', 'main');
+    const base = git(tree, 'rev-parse', 'FETCH_HEAD');
+    let merged = git(tree, 'merge-tree', '--write-tree', head, base);
+    if (extra) {
+      writeFileSync(join(tree, 'extra.txt'), 'x\n');
+      git(tree, 'add', 'extra.txt');
+      merged = git(tree, 'write-tree');
+      git(tree, 'reset', '-q', '--hard', head);
+    }
+    const merge = git(tree, 'commit-tree', '-p', head, '-p', base, '-m', 'Merge main', merged);
+    git(tree, 'push', '-q', 'origin', `${merge}:refs/heads/${s.branch}`);
+    gh({ origin, branch: s.branch, checks: [], state });
+    if (state === 'MERGED') {
+      git(origin, 'update-ref', `refs/pull/7/head`, merge);
+      writeFileSync(join(root, 'gh.json'), JSON.stringify({ origin, branch: s.branch, head: merge, checks: [], state }));
+      git(origin, 'update-ref', '-d', `refs/heads/${s.branch}`);
+    }
+    return { runId, tree, head, merge, origin, branch: s.branch, state: await advanceFlowRun(runId) };
+  };
+  const pushes = (runId) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
+  const based = await merging(false);
+  assert.deepEqual([based.state.status, pushes(based.runId), git(based.tree, 'rev-parse', 'HEAD')], ['open', [based.head, based.merge], based.merge]);
+  git(based.tree, 'commit', '-q', '--allow-empty', '-m', 'Someone else');
+  git(based.tree, 'push', '-q', 'origin', `HEAD:refs/heads/${based.branch}`);
+  git(based.tree, 'checkout', '-q', '--detach', based.merge);
+  gh({ origin: based.origin, branch: based.branch, checks: [], state: 'MERGED' });
+  const foreign = await advanceFlowRun(based.runId);
+  assert.equal(foreign.outcome, 'failed');
+  assert.match(foreign.reason, /merged at [0-9a-f]+, which the run did not push/);
+  const late = await merging(false, 'MERGED');
+  assert.deepEqual([late.state.status, pushes(late.runId)], ['open', [late.head, late.merge]]);
+  assert.equal((await advanceFlowRun(late.runId)).outcome, 'merged');
+  const forged = await merging(true);
+  assert.equal(forged.state.outcome, 'failed');
+  assert.match(forged.state.reason, /is no merge of main/);
+});
+
+test('flow runner checks gate follow-up: the head the watcher\'s follow-up on the run\'s pull request left becomes the run\'s, also where it merged a main commit that skips CI, and the gate waits on its checks; a push by anyone else fails the run', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  const before = readFileSync(join(watcher, 'jobs.json'), 'utf8');
+  // A run whose pull request holds its head, then a merge of main, which gained a commit that skips CI, and a fix pushed onto it from
+  // outside the run's worktree; gives the run and both heads.
+  const pushedOn = async () => {
+    const s = start('checks');
+    const origin = join(root, `origin-${n}`);
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s), tree = flowWorktree(runId);
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
+    const head = git(tree, 'rev-parse', 'HEAD');
+    assert.equal((await advanceFlowRun(runId)).pr, 7);
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'chore(release): 1.0.0 [skip ci]');
+    git(tree, 'fetch', '-q', 'origin', 'main');
+    git(tree, 'merge', '-q', '--no-edit', 'FETCH_HEAD');
+    git(tree, 'commit', '-q', '--allow-empty', '-m', 'Fix the checks');
+    const next = git(tree, 'rev-parse', 'HEAD');
+    git(tree, 'push', '-q', 'origin', `${next}:refs/heads/${s.branch}`);
+    git(tree, 'checkout', '-q', '--detach', head);
+    return { runId, tree, head, next, branch: s.branch, origin };
+  };
+  const pushes = (runId) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
+  try {
+    const { runId, tree, head, next, branch, origin } = await pushedOn();
+    const followUp = { job: 'follow-up-1', sessionProvider: 'plain', repo: 'o/r', pr: 7, followUp: true, head, branch, started: new Date().toISOString() };
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), followUp]));
+    // While the follow-up runs the gate waits; once it ended, its head is the run's.
+    let state = await advanceFlowRun(runId);
+    assert.deepEqual([state.status, pushes(runId)], ['open', [head]]);
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, handled: true, left: [next] }]));
+    state = await advanceFlowRun(runId);
+    assert.deepEqual([state.status, pushes(runId), git(tree, 'rev-parse', 'HEAD')], ['open', [head, next], next]);
+    gh({ origin, branch, checks: [{ name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS' }] });
+    state = await advanceFlowRun(runId);
+    assert.deepEqual([state.outcome, state.steps.at(-1).transition], ['done', 'approved']);
+    // A push onto the run's pull request after the watcher's follow-up there left its head as it was is no longer the run's.
+    const other = await pushedOn();
+    writeFileSync(join(watcher, 'jobs.json'), JSON.stringify([...JSON.parse(before), { ...followUp, head: other.head, handled: true, left: [other.head] }]));
+    const failed = await advanceFlowRun(other.runId);
+    assert.equal(failed.outcome, 'failed');
+    assert.match(failed.reason, /is no longer the run's/);
+  } finally { writeFileSync(join(watcher, 'jobs.json'), before); }
+});
+
+test('flow runner continued branch: a run of an issue whose branch is on origin starts at its head, compares with its merge base, and pushes onto it', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // The run's branch on origin, which holds a commit on main's first commit; gives that commit.
+  const branched = (origin, name) => {
+    git(origin, 'checkout', '-q', '-b', name);
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'Earlier work');
+    const at = git(origin, 'rev-parse', 'HEAD');
+    git(origin, 'checkout', '-q', 'main');
+    return at;
+  };
+  // Under a sandbox, the run's own repository gets the branch's head and the base.
+  const sandboxed = start('agent-look', { continues: true, sandbox: 'srt', clone: https() });
+  const at = branched(sandboxed.clone.replace(/clone-(\d+)$/, 'origin-$1'), sandboxed.branch);
+  const looked = startFlowRun(sandboxed), own = flowWorktree(looked);
+  assert.deepEqual([git(own, 'rev-parse', 'HEAD'), git(own, 'rev-parse', 'refs/remotes/origin/main')], [at, git(sandboxed.clone, 'rev-parse', 'refs/remotes/origin/main')]);
+  // A branch that holds a commit keeping CI from running holds its issue.
+  const skips = start('checks', { continues: true });
+  git(skips.clone.replace(/clone-(\d+)$/, 'origin-$1'), 'branch', skips.branch);
+  git(skips.clone.replace(/clone-(\d+)$/, 'origin-$1'), 'checkout', '-q', skips.branch);
+  git(skips.clone.replace(/clone-(\d+)$/, 'origin-$1'), 'commit', '-q', '--allow-empty', '-m', 'wip [skip ci]');
+  git(skips.clone.replace(/clone-(\d+)$/, 'origin-$1'), 'checkout', '-q', 'main');
+  assert.throws(() => startFlowRun(skips), /its branch cedarloom\/1-x holds commit [0-9a-f]{40}, which keeps CI from running/);
+  const s = start('checks', { continues: true });
+  const origin = join(root, `origin-${n}`);
+  // The branch holds a commit on main's first commit, and main added a workflow since: compared with main's tip, the run would drop it,
+  // a change of the checks the watcher pushes none of; compared with their merge base, it changes nothing there.
+  const earlier = branched(origin, s.branch);
+  mkdirSync(join(origin, '.github', 'workflows'), { recursive: true });
+  writeFileSync(join(origin, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+  git(origin, 'add', '.github');
+  git(origin, 'commit', '-q', '-m', 'two');
+  gh({ origin, branch: s.branch, checks: [] });
+  const runId = startFlowRun(s), tree = flowWorktree(runId);
+  assert.equal(git(tree, 'rev-parse', 'HEAD'), earlier);
+  git(tree, 'commit', '-q', '--allow-empty', '-m', 'Change a');
+  const head = git(tree, 'rev-parse', 'HEAD');
+  const state = await advanceFlowRun(runId);
+  assert.deepEqual([state.status, state.pr, git(origin, 'rev-parse', `refs/heads/${s.branch}`)], ['open', 7, head]);
+  drop(looked, runId);
+});
+
 test('flow runner post-diff escalation: a build that changes a sensitive path raises the run to critical, whose security review then runs; one that does not keeps its class', async () => {
   // A run of id whose build's worker commits file in the run's worktree and ends done; gives the run's state after the next advance.
   const built = async (file, id = 'guarded') => {
@@ -701,6 +863,61 @@ test('flow runner post-diff escalation: a build that changes a sensitive path ra
     assert.deepEqual([state.template, state.escalations], ['guarded-strict', []]);
     assert.deepEqual(state.steps.map((s) => [s.step, s.status]), [['build', 'ok'], ['security', 'running']]);
   } finally { writeFileSync(config, before); }
+});
+
+test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: its own verdict under another rule or on a base the worktree\'s ref moved to fails it, a fail gives findings; the build before it runs the gate and no review', async () => {
+  const git = (tree, ...args) => execFileSync(gitProgram(), ['-C', tree, ...args], { encoding: 'utf8' }).trim();
+  // A run of reviewed whose build commits and whose review's worker records a verdict on the head per reviewer, under the routine gates
+  // with fixRounds changed by loose, on the merge base with the worktree's origin/main, which moved moves to the build's first of two
+  // commits, and with the worktree's own config gates where tight names them; gives the run's state.
+  let built;
+  const reviewed = async (verdicts, loose = 0, moved = false, tight = undefined) => {
+    const runId = startFlowRun(start('reviewed'));
+    await advanceFlowRun(runId);
+    poll();
+    const tree = flowWorktree(runId);
+    writeFileSync(join(tree, 'b.js'), 'x\n');
+    git(tree, 'add', 'b.js');
+    git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build');
+    if (tight) writeFileSync(join(tree, 'cedarloom.json'), JSON.stringify({ flow: { gates: { routine: tight } } }));
+    if (moved) {
+      git(tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'more');
+      git(tree, 'update-ref', 'refs/remotes/origin/main', 'HEAD~1');
+    }
+    built = jobs().find((j) => j.flow.run === runId && j.flow.step === 'build').job;
+    status(built, { status: 'done', result: { summary: 'built', reason: null } });
+    poll();
+    await advanceFlowRun(runId);
+    poll();
+    const head = git(tree, 'rev-parse', 'HEAD');
+    const at = { headSha: head, treeSha: git(tree, 'rev-parse', 'HEAD^{tree}'), baseSha: git(tree, 'merge-base', 'HEAD', 'refs/remotes/origin/main'), ruleHash: ruleHashOf('routine', { ...resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine, fixRounds: resolveConfig({ project: tree, repo: 'o/r' }).flow.gates.routine.fixRounds + loose }) };
+    // The session provider's start keeps the verdicts file out of the worktree's changes, as plain.mts EXCLUDED does.
+    const exclude = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude');
+    mkdirSync(join(exclude, '..'), { recursive: true });
+    appendFileSync(exclude, `/${VERDICTS}\n`);
+    mkdirSync(join(tree, '.cedarloom'), { recursive: true });
+    writeFileSync(join(tree, VERDICTS), verdicts.map(([reviewer, verdict]) => JSON.stringify({ at: new Date().toISOString(), reviewer, round: 0, verdict, ...at, findings: verdict === 'pass' ? { blocking: 0, important: 0, minor: 0 } : { blocking: 1, important: 0, minor: 0 } })).join('\n') + '\n');
+    status(jobs().find((j) => j.flow.run === runId && j.flow.step === 'review').job, { status: 'done', result: { summary: 'reviewed', reason: null } });
+    poll();
+    return advanceFlowRun(runId);
+  };
+  let state = await reviewed([['a', 'pass']], 1);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.steps.at(-1).reason, /its verdict on [0-9a-f]{40} does not count: rule [0-9a-f]{64} is the gates of no risk level/);
+  assert.deepEqual(state.verdicts, []);
+  state = await reviewed([['a', 'pass'], ['b', 'pass']], 0, true);
+  assert.equal(state.outcome, 'failed');
+  assert.match(state.steps.at(-1).reason, /its verdict on [0-9a-f]{40} does not count: base [0-9a-f]{40} is not the run's base/);
+  // Verdicts under the gates the worktree's config tightens count.
+  state = await reviewed([['a', 'pass'], ['b', 'pass']], 0, false, { recheck: 'always' });
+  assert.equal(state.outcome, 'escalated');
+  state = await reviewed([['a', 'pass'], ['b', 'pass']]);
+  assert.equal(state.outcome, 'escalated');
+  // The build, which the review follows, leaves its own review to it and runs the gate.
+  assert.match(readFileSync(join(root, `brief-${built}`), 'utf8'), /gate\.mts --risk routine --changed origin\/main --/);
+  assert.deepEqual(state.verdicts.map((v) => [v.step, v.reviewer, v.verdict]), [['review', 'a', 'pass'], ['review', 'b', 'pass']]);
+  state = await reviewed([['a', 'pass'], ['b', 'fail']]);
+  assert.equal(state.outcome, 'stopped');
 });
 
 test('flow runner template pick: a project rule is held to the owner\'s pick by the user template of its id, which the run follows, never by the repository\'s own', () => {

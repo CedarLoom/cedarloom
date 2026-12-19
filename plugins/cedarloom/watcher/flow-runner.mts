@@ -3,7 +3,7 @@
 // the template for the run's risk class under that worktree's config, and records run.started with the template's planHash and the step
 // it starts at; advanceFlowRun, on each poll, replays the steps that ended (step.ended with its transition) through core/flow-exec.mts
 // advanceFlow and runs the rest as far as they go: a read-only script step to its end, under a time limit, a gate step until its
-// gate.resolved, a checks or review gate until the run's pull request decides it (pullRequestGate), an agent step until the worker the
+// gate.resolved, a checks, review or merged gate until the run's pull request decides it (pullRequestGate), an agent step until the worker the
 // poll starts for it in the worktree ends (queueFlowSteps, flowStepEnded), a parallel step's branches and a fanOut step's targets side by
 // side, each target in a worktree of its own and each read-only branch too (side worktrees), a merge step until its worker, given its
 // fanOut's targets fetched into its worktree, ends (a pick's head moves to the target it picks), and a terminal step ends the run (run.ended,
@@ -17,20 +17,21 @@ import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { configFacts, gitEnv, Refused, resolveConfig } from '../core/config.mts';
 import { sandboxOrigin } from '../providers/session/plain.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
-import { type AgentFlowStep, effectiveGateFor, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
+import { type AgentFlowStep, effectiveGateFor, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState } from '../core/journal.mts';
 import { formatStepSkillBrief, resolveStepSkill } from '../core/skill-resolve.mts';
-import { parseVerdict, VERDICTS } from '../core/verdict.mts';
+import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
+import { flowOf, unbound } from './run-journal.mts';
 import { type Candidate, type Cleaned, cleaned, cloneOf, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repositoryOf, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { authorLogin, trusts, writers } from './precheck.mjs';
@@ -53,30 +54,46 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
 // The artifact of a run's start, which no worker of the run writes: the sandbox it started under, which made its worktree a repository
-// of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it started at, which the
-// watcher fetched from its own clone, where its plan compares with that commit (comparesBase), the commit's tree as the clone's objects
-// give it (treeOf), its issue's labels, and under a sandbox the origin its worktree got (addWorktree), which its side worktrees get too.
+// of its own unless none, the branch its worktree started from, which its pull request goes into, the commit it compares with, which the
+// watcher fetched from its own clone (the base branch's tip, or the merge base with the head of the run's branch it continues), that
+// head (continued) or null, where its plan compares with the base commit (comparesBase), the commit's tree as the clone's objects
+// give it (treeOf), its issue's labels, under a sandbox the origin its worktree got (addWorktree), which its side worktrees get too, the
+// review config of the clone (ReviewConfig), and the clone, where the watcher judges what its workers' objects could forge (adoptHead).
 const START = 'start.json';
+// What a review step's standing reads of the repository's config (reviewStanding), as the clone resolves it at the run's start, never as
+// the worktree's cedarloom.json, which the run's workers write: each risk class's gates, flow.recheckShare and sensitivePaths.
+type ReviewConfig = { gates: Record<Risk, Gate>; recheckShare: number; sensitivePaths: string[] };
+const reviewConfigOf = (cfg: { flow: Flow; sensitivePaths: string[] }): ReviewConfig => ({ gates: cfg.flow.gates, recheckShare: cfg.flow.recheckShare, sensitivePaths: cfg.sensitivePaths });
+const GATE_TYPES: Record<keyof Gate, string> = { review: 'number', fixRounds: 'number', recheck: 'string', spec: 'boolean', securityReview: 'boolean' };
+// review read back from START, or null where it is not one.
+function reviewOf(review: unknown): ReviewConfig | null {
+  const r = review as Partial<Record<keyof ReviewConfig, unknown>> | null;
+  if (typeof r !== 'object' || r === null || typeof r.recheckShare !== 'number' || !Array.isArray(r.sensitivePaths) || !r.sensitivePaths.every((p) => typeof p === 'string')) return null;
+  const gates = r.gates as Record<string, Record<string, unknown> | null> | null;
+  if (typeof gates !== 'object' || gates === null || !RISKS.every((k) => typeof gates[k] === 'object' && gates[k] !== null && GATE_FIELDS.every((f) => typeof gates[k]?.[f] === GATE_TYPES[f]))) return null;
+  return { gates: gates as unknown as Record<Risk, Gate>, recheckShare: r.recheckShare, sensitivePaths: r.sensitivePaths };
+}
 // The run's start (START), each value null where it cannot be read: a null sandbox counts as one other than none.
-function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; baseTree: string | null; labels: string[]; origin: string | null } {
+function runStart(state: RunState): { sandbox: string | null; baseBranch: string | null; base: string | null; continued: string | null; baseTree: string | null; labels: string[]; origin: string | null; review: ReviewConfig | null; clone: string | null } {
   const art = state.artifacts.find((a) => a.name === START);
   try {
-    const { sandbox, baseBranch, base, baseTree, labels, origin } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown };
+    const { sandbox, baseBranch, base, continued, baseTree, labels, origin, review, clone } = JSON.parse(readArtifact(state.runId, art?.id ?? '').toString('utf8')) as { sandbox?: unknown; baseBranch?: unknown; base?: unknown; continued?: unknown; baseTree?: unknown; labels?: unknown; origin?: unknown; review?: unknown; clone?: unknown };
     const hex = (v: unknown, n: string) => (typeof v === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(v) ? v : null);
-    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [], origin: typeof origin === 'string' && origin ? origin : null };
-  } catch { return { sandbox: null, baseBranch: null, base: null, baseTree: null, labels: [], origin: null }; }
+    return { sandbox: typeof sandbox === 'string' ? sandbox : null, baseBranch: typeof baseBranch === 'string' && baseBranch ? baseBranch : null, base: hex(base, '40,64'), continued: hex(continued, '40,64'), baseTree: hex(baseTree, '64'), labels: Array.isArray(labels) ? labels.filter((l): l is string => typeof l === 'string') : [], origin: typeof origin === 'string' && origin ? origin : null, review: reviewOf(review), clone: typeof clone === 'string' && isAbsolute(clone) ? clone : null };
+  } catch { return { sandbox: null, baseBranch: null, base: null, continued: null, baseTree: null, labels: [], origin: null, review: null, clone: null }; }
 }
 // The SHA-256 of commit's whole tree as git lists it in project (each path, quoted, mode and object, every subtree's own entry with its ID
 // too): git reads a subtree without checking its hash, so a worker that wrote other content under the base's object IDs in the
 // worktree's object store changes it, and the subtree IDs a check of what a run changed takes as the base's (verifyHead) are bound. core.quotePath=true: each byte past ASCII is quoted, so names that are not UTF-8 stay distinct in the decoded text.
 // shortcut: the listing is held whole, up to sh's 64 MiB of output (about 700,000 files); stream it for larger trees.
 const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '-t', '--full-tree', commit)).digest('hex');
-// Whether a step reads the run's pull request: a checks or review gate, or a script whose context is pr.
-const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' || s.gateKind === 'review' : s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'pr');
+// Whether a step reads the run's pull request: a checks, review or merged gate, or a script whose context is pr.
+const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' || s.gateKind === 'review' || s.gateKind === 'merged' : s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'pr');
 // Whether steps, in parallel branches too, compare with the run's base: a script that does, a step that reads a pull request, whose
-// push checks what the run changed since it, or an agent step that writes, after which the run's changes may escalate it (changesOf).
+// push checks what the run changed since it, an agent step that writes, after which the run's changes may escalate it (changesOf), or a
+// review step, whose standing reads the head from it (reviewStanding).
 // The run then records the base's tree at its start.
-const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : readsPr(s) || ((s.kind === 'agent' || s.kind === 'merge') && s.writeAccess === 'workspace') || (s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base')));
+const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : readsPr(s) || ((s.kind === 'agent' || s.kind === 'merge') && (s.writeAccess === 'workspace' || REVIEWS.has(s.role ?? ''))) || (s.kind === 'script' && resolveStaticScript(s.scriptId).context === 'base')));
 const runSandbox = (state: RunState) => runStart(state).sandbox;
 const run = promisify(execFile);
 
@@ -243,6 +260,8 @@ export type FlowStart = {
   risk: Risk;
   // The issue's labels, which the template's pick after the run's diff reads again (escalate).
   labels: string[];
+  // Whether branch is on origin: the run then continues it from its head, fetched, as a build worker continues its issue's branch.
+  continues?: boolean | undefined;
   taskKeys: string[];
   // The template's id, picked by the owner's config, and the step to start at instead of its entry.
   template: string;
@@ -252,37 +271,47 @@ export type FlowStart = {
   sandbox: string;
 };
 
-// Makes tree the run's worktree at the fetched base of clone: a linked worktree of clone, or under a sandbox a repository of its own with
-// the origin URL the plain provider gives a sandboxed job clone of clone, which must be HTTPS (runScript), and the base's objects alone.
-// Gives the commit it starts at and, under a sandbox, that origin.
-function addWorktree(clone: string, base: string, tree: string, sandbox: string): { head: string; origin: string | null } {
+// Makes tree the run's worktree at the fetched base of clone, or at the fetched head of branch where given: a linked worktree of clone, or
+// under a sandbox a repository of its own with the origin URL the plain provider gives a sandboxed job clone of clone, which must be
+// HTTPS (runScript), and the objects of the base and branch alone. Gives the base commit the run compares with, where it continues
+// branch the merge base of its head and the base, the head it continues, else null, and under a sandbox that origin.
+function addWorktree(clone: string, base: string, tree: string, sandbox: string, branch?: string): { head: string; continued: string | null; origin: string | null } {
   const git = hookFreeGit(clone);
   let origin = '';
   if (sandbox !== 'none') {
     origin = sandboxOrigin(clone, git('config', '--get', 'remote.origin.url').trim(), resolveConfig({ project: clone, skipProject: true }).providers.repository);
     if (!/^https:\/\//i.test(origin)) throw new FlowValidationError(`under a sandbox, a flow run needs an HTTPS origin, as its scripts fetch over HTTPS alone, and ${clone}'s origin is none (a GitHub SSH origin is one unless the clone's git config sets core.sshCommand)`);
   }
-  git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`);
-  const head = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
+  const refs = [base, ...(branch === undefined ? [] : [branch])].map((b) => `+refs/heads/${b}:refs/remotes/origin/${b}`);
+  git('fetch', '--quiet', 'origin', ...refs);
+  const tip = git('rev-parse', '--verify', `refs/remotes/origin/${base}^{commit}`).trim();
+  const continued = branch === undefined ? null : git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
+  let head = tip;
+  if (continued !== null) {
+    try { head = git('merge-base', tip, continued).trim(); } catch { throw new FlowValidationError(`its branch ${branch} shares no commit with ${base}`); }
+    // Its commits are pushed with the run's (verifyHead): one that keeps CI from running would fail the run at its first push.
+    const skips = git('rev-list', `${head}..${continued}`).split('\n').filter(Boolean).find((id) => { const c = git('cat-file', 'commit', id); return SKIPS_CI.test(c.slice(c.indexOf('\n\n'))); });
+    if (skips !== undefined) throw new FlowValidationError(`its branch ${branch} holds commit ${skips}, which keeps CI from running`);
+  }
   if (sandbox === 'none') {
-    git('worktree', 'add', '--detach', tree, head);
-    return { head, origin: null };
+    git('worktree', 'add', '--detach', tree, continued ?? head);
+    return { head, continued, origin: null };
   }
   const top = git('rev-parse', '--show-toplevel').trim();
   git('init', '--quiet', tree);
   try {
     const own = hookFreeGit(tree);
     own('remote', 'add', 'origin', origin);
-    own('fetch', '--quiet', '--no-tags', top, `+refs/remotes/origin/${base}:refs/remotes/origin/${base}`);
-    own('checkout', '--quiet', '--detach', head);
+    own('fetch', '--quiet', '--no-tags', top, ...refs.map((r) => r.replace('refs/heads/', 'refs/remotes/origin/')));
+    own('checkout', '--quiet', '--detach', continued ?? head);
   } catch (e) {
     rmSync(tree, { recursive: true, force: true });
     throw e;
   }
-  return { head, origin };
+  return { head, continued, origin };
 }
 
-// The roles whose agent step ends by its worker's verdict: pass approved, fail findings, void fail.
+// The roles whose agent step ends by the standing of the run's verdicts (reviewStanding): valid approved, a fail findings.
 const REVIEWS = new Set(['review', 'recheck', 'securityReview']);
 
 // Why this runner cannot run step yet, or null; inBranch: the step is inside a parallel branch, whose pull request steps and gates would
@@ -326,7 +355,7 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
 export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   const runId = `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
   const tree = flowWorktree(runId);
-  const { head, origin } = addWorktree(start.clone, start.base, tree, start.sandbox);
+  const { head, continued, origin } = addWorktree(start.clone, start.base, tree, start.sandbox, start.continues ? start.branch : undefined);
   let planHash: string, baseTree: string | null;
   try {
     let plan: FlowPlan;
@@ -342,7 +371,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     try {
       writeFileSync(join(tmp, 'issue.md'), start.body);
       recordArtifact(runId, { sourcePath: join(tmp, 'issue.md'), name: 'issue.md', kind: ISSUE_BODY });
-      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, baseTree, labels: start.labels, origin }));
+      writeFileSync(join(tmp, START), JSON.stringify({ sandbox: start.sandbox, baseBranch: start.base, base: head, continued, baseTree, labels: start.labels, origin, review: reviewConfigOf(resolveConfig({ project: start.clone, repo: start.repo })), clone: start.clone }));
       recordArtifact(runId, { sourcePath: join(tmp, START), name: START, kind: 'run-start' });
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   } catch (e) {
@@ -457,17 +486,21 @@ const SKIPS_CI = /\[(?:skip ci|ci skip|no ci|skip actions|actions skip|skip azp|
 // Checks that the worktree's objects give each commit of base..head, and each tree of head that base lacks, as their IDs name them: git
 // reads an object unchecked, and an ID the provider holds already, as one a worker pushed, would take its content there instead. base's
 // trees are checked by the run's record of its tree (treeOf). A commit that keeps CI from running fails too, as a checks gate could then
-// pass on checks that ran without it. Text git cannot give as it is stored (a name or message that is not UTF-8) fails the check.
+// pass on checks that ran without it, unless it is one of the base branch's own, reachable from merged, its tip as the watcher fetched
+// it, whose commits since base are checked as their IDs name them too. trees: more trees to check as head's are, such as those a review's
+// verdicts name. Text git cannot give as it is stored (a name or message that is not UTF-8) fails the check.
 // shortcut: two git calls per commit and new tree, each listing the config first; batch them through one cat-file --batch read as bytes
 // once a run's heads carry hundreds of commits or new folders.
-function verifyHead(git: (...args: string[]) => string, base: string, head: string) {
+function verifyHead(git: (...args: string[]) => string, base: string, head: string, { trees = [], merged }: { trees?: string[]; merged?: string } = {}) {
   const hashOf = (type: string, body: Buffer) => createHash(head.length === 64 ? 'sha256' : 'sha1').update(`${type} ${body.length}\0`).update(body).digest('hex');
   const forged = (id: string) => new Error(`the worktree's object ${id} reads otherwise than its ID`);
-  for (const id of git('rev-list', `${base}..${head}`).split('\n').filter(Boolean)) {
+  const commits = (range: string) => git('rev-list', range).split('\n').filter(Boolean).map((id) => {
     const commit = git('cat-file', 'commit', id);
     if (hashOf('commit', Buffer.from(commit)) !== id) throw forged(id);
-    if (SKIPS_CI.test(commit.slice(commit.indexOf('\n\n')))) throw new Error(`commit ${id} keeps CI from running`);
-  }
+    return [id, commit] as const;
+  });
+  const own = new Set(merged === undefined ? [] : commits(`${base}..${merged}`).map(([id]) => id));
+  for (const [id, commit] of commits(`${base}..${head}`)) if (!own.has(id) && SKIPS_CI.test(commit.slice(commit.indexOf('\n\n')))) throw new Error(`commit ${id} keeps CI from running`);
   const known = new Set([git('rev-parse', `${base}^{tree}`).trim(), ...git('ls-tree', '-r', '-t', '-z', '--full-tree', base).split('\0').flatMap((e) => /^\d+ tree ([0-9a-f]+)\t/.exec(e)?.[1] ?? [])]);
   const walk = (id: string) => {
     if (known.has(id)) return;
@@ -477,19 +510,24 @@ function verifyHead(git: (...args: string[]) => string, base: string, head: stri
     if (hashOf('tree', body) !== id) throw forged(id);
     for (const [, , type, oid = ''] of entries) if (type === 'tree') walk(oid);
   };
-  walk(/^tree ([0-9a-f]+)$/m.exec(git('cat-file', 'commit', head))?.[1] ?? '');
+  for (const id of [/^tree ([0-9a-f]+)$/m.exec(git('cat-file', 'commit', head))?.[1] ?? '', ...trees]) walk(id);
 }
 
 // The files head changes from the run's base in the worktree, a rename as both paths, and the base's links as ownerOnly takes them, each
 // target checked against its object ID. The worktree's objects must give the base the tree the clone gave (treeOf), and head's commits
-// and new trees as their IDs name them (verifyHead).
-function changesOf(tree: string, state: RunState, head: string): { files: string[]; links: [string, () => string][] } {
+// and new trees, and trees, as their IDs name them (verifyHead).
+function changesOf(tree: string, state: RunState, head: string, trees: string[] = []): { files: string[]; links: [string, () => string][] } {
   const { base, baseTree } = runStart(state);
   if (base === null || baseTree === null || treeOf(tree, base) !== baseTree) throw new Error("the worktree's objects give the base commit another tree than the watcher's clone");
   const git = hookFreeGit(tree);
-  verifyHead(git, base, head);
+  verifyHead(git, base, head, { trees });
   const files = git('diff', '--name-only', '-z', '--no-renames', base, head).split('\0').filter(Boolean);
-  const links = git('ls-tree', '-r', '-z', '--full-tree', base).split('\0').flatMap((entry): [string, () => string][] => {
+  return { files, links: linksOf(git, base) };
+}
+
+// The links of commit base in the worktree as [path, read] pairs, read checking each target against its object ID.
+function linksOf(git: (...args: string[]) => string, base: string): [string, () => string][] {
+  return git('ls-tree', '-r', '-z', '--full-tree', base).split('\0').flatMap((entry): [string, () => string][] => {
     const [, mode, sha = '', path = ''] = /^(\d+) \w+ ([0-9a-f]+)\t([\s\S]*)$/.exec(entry) ?? [];
     return mode === '120000' ? [[path, () => {
       const target = git('cat-file', 'blob', sha);
@@ -497,33 +535,33 @@ function changesOf(tree: string, state: RunState, head: string): { files: string
       return target;
     }]] : [];
   });
-  return { files, links };
 }
 
 // Puts the worktree's head on the run's pull request, recorded as pr.pushed: pushes it to the run's branch with a lease on the head the
-// run last pushed there, or on none, then opens the pull request, with the issue's closing line, where the run has none, or takes the one
+// run last pushed there, else on the head it continued (runStart) or none, then opens the pull request, with the issue's closing line, where the run has none, or takes the one
 // it opened before its record. The push carries the watcher's own credential, which may change what a worker's token cannot, as
 // workflows: a change that defines the checks, or a path no command can quote, fails the step, as mergeHold gives such a change to the
-// owner. So does a worktree at the commit the run started at, a branch that holds a head the run did not push, or an open pull request of
+// owner. So does a worktree at the commit the run started at (the head it continues, else its base), a branch that holds a head the run did not push, or an open pull request of
 // the branch that the watcher did not open into the run's base branch; a failed read, push or open throws Unread. Under a sandbox the push
 // goes over HTTPS alone, as a script's git does (runScript).
 function pushPullRequest(runId: string, state: RunState) {
-  const repo = state.repo ?? '', branch = state.branch ?? '', issue = state.issue, { base, baseBranch } = runStart(state);
+  const repo = state.repo ?? '', branch = state.branch ?? '', issue = state.issue, { base, baseBranch, continued } = runStart(state);
   if (!repo || !branch || issue === null || baseBranch === null) throw new Error('the run recorded no repository, branch, issue or base branch');
   const tree = flowWorktree(runId);
   const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
   const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
   const pushed = lastPush(runId)?.headSha ?? null;
   if (pushed === head) return;
-  if (head === base) throw new Error('the run made no commit since it started, so it has no pull request');
+  if (head === (continued ?? base)) throw new Error('the run made no commit since it started, so it has no pull request');
   const { files, links } = changesOf(tree, state, head);
   const held = [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, files, links), ...unsafe(files)];
   if (held.length) throw new Error(`the run changed ${held.map((f) => escaped(f)).join(', ')}, which define the checks or no command can quote, and the watcher pushes no such change`);
   const provider = repositoryOf(repo);
   const at = read(`branch ${branch}`, () => provider.branchHead(repo, branch));
   if (at !== head) {
-    if (at !== pushed) throw new Error(`branch ${branch} holds ${at}, which the run did not push`);
-    try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${pushed ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
+    const leased = pushed ?? continued;
+    if (at !== leased) throw new Error(`branch ${branch} holds ${at ?? 'nothing'}, which the run did not push${continued === null ? '' : ` or continue`}`);
+    try { git('push', '--quiet', `--force-with-lease=refs/heads/${branch}:${leased ?? ''}`, 'origin', `${head}:refs/heads/${branch}`); } catch (e) { throw new Unread(`${head} not pushed to ${branch}: ${message(e)}`); }
   }
   let pr = state.pr;
   if (pr === null) {
@@ -546,17 +584,34 @@ function pushPullRequest(runId: string, state: RunState) {
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
 }
 
-// A checks or review gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
+// A checks, review or merged gate, on the run's pull request (pushPullRequest), which must be open, by the watcher's login, from the run's branch
 // at the head the run last pushed into its base branch. A checks gate reads that head's checks as the watcher judges a pull request's
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
 // passed, rejected where one did not; a head that lacks a required check, or reports none, 10 minutes after its push fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
-// decides.
+// decides. A merged gate waits on the pull request, which the poll merges by its own gates (poll.mts): approved once it merged at the
+// run's last push or a head a follow-up of it left, rejected once it closed unmerged; merged at a merge of the base branch into that push,
+// it adopts that head first; merged at any other head, the step fails. A head the pull request holds in place of the run's last push is
+// adopted (adoptHead) where a follow-up of the watcher left it or it merges the base branch into that push, as the poll's own merge of the
+// base does (mergeBase).
 function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'gate' }>): { outcome: TransitionOutcome } | typeof STEP_PENDING {
   const repo = state.repo ?? '', { baseBranch } = runStart(state), push = lastPush(runId)!, provider = repositoryOf(repo);
   const pr = read(`pull request #${push.pr}`, () => provider.pullRequest(repo, push.pr));
   const login = read('the login', () => provider.login());
-  if (pr.state !== 'OPEN' || pr.author?.login !== login || pr.headRefName !== state.branch || pr.isCrossRepository || pr.headRefOid !== push.headSha || pr.baseRefName !== baseBranch) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
+  const ours = pr.author?.login === login && pr.headRefName === state.branch && !pr.isCrossRepository && pr.baseRefName === baseBranch;
+  const followed = pr.headRefOid === push.headSha ? [] : followUpOf(state, push);
+  if (step.gateKind === 'merged' && pr.state === 'CLOSED') return { outcome: 'rejected' };
+  if (step.gateKind === 'merged' && pr.state === 'MERGED') {
+    if (!ours || followed === 'running') throw new Error(`pull request #${push.pr} merged at ${pr.headRefOid}, which the run did not push`);
+    if (pr.headRefOid !== push.headSha && !followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'merged');
+    return { outcome: 'approved' };
+  }
+  if (pr.state === 'OPEN' && pr.headRefOid !== push.headSha) {
+    if (followed === 'running') return STEP_PENDING;
+    if (followed.includes(pr.headRefOid)) return adoptHead(runId, state, push, pr.headRefOid, 'follow-up');
+    if (ours) return adoptHead(runId, state, push, pr.headRefOid, 'open');
+  }
+  if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
     const checks = read(`the checks of ${push.headSha}`, () => checkStates(headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha))));
     const missing = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '').checks).filter((name) => !checks.some((c) => c.name === name));
@@ -567,12 +622,69 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
     if (checks.some((c) => c.state === 'pending')) return STEP_PENDING;
     return { outcome: checks.every((c) => c.state === 'green') ? 'approved' : 'rejected' };
   }
+  if (step.gateKind === 'merged') return STEP_PENDING;
   const decided = read(`the reviews of #${push.pr}`, () => {
     const on = new Set(provider.reviewersAt(repo, push.pr, push.headSha));
     return provider.reviews(repo, push.pr, true).filter((r) => r.author !== null && on.has(r.author) && Date.parse(r.at) > Date.parse(push.at) && (r.state === 'APPROVED' || r.state === 'CHANGES_REQUESTED'))
       .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).findLast((r) => ['admin', 'write'].includes(provider.permission(repo, r.author!)));
   });
   return decided ? { outcome: decided.state === 'APPROVED' ? 'approved' : 'rejected' } : STEP_PENDING;
+}
+
+// The follow-up jobs of the watcher (cedarloom.mts, the pull request follow-ups) on the run's pull request at the head the run last
+// pushed: running while one has not ended, else the heads those that ended clean left in their worktrees (Job left), which their
+// workers may have pushed to the run's branch, as a push by anyone else may not.
+function followUpOf(state: RunState, push: Pushed): 'running' | string[] {
+  const repo = (state.repo ?? '').toLowerCase();
+  const found = readJobs().jobs.filter((j) => j.followUp && j.repo.toLowerCase() === repo && j.pr === push.pr && j.head === push.headSha);
+  return found.some((j) => !j.handled) ? 'running' : found.flatMap((j) => j.left ?? []);
+}
+
+// Takes head, which the run's pull request holds, as the run's: as a follow-up of the watcher on the run's last push left it, or as a merge
+// of the base branch into that push (by the poll, or a person's update of the branch) while the pull request is open, or once it merged
+// there. A merge is judged in the watcher's clone, whose objects no worker of the run writes, as git merges a file's contents too: fetched
+// there by its ID with the base branch's tip the repository provider gives, its parents must be that push and a commit of the base branch,
+// and its tree the one git merges them to. Fetched into the worktree with the base branch's tip (the run's branch, or head itself once
+// merged, as its branch may be gone), head must descend from that push, and its commits and new trees read as their IDs name them, none
+// but the base branch's own keeping CI from running (verifyHead). The worktree moves to it, recorded as pr.pushed, and the gate reads it
+// again. Else the step fails as for a push by anyone else, also where the head of a merged pull request cannot be fetched.
+function adoptHead(runId: string, state: RunState, push: Pushed, head: string, as: 'follow-up' | 'open' | 'merged'): typeof STEP_PENDING {
+  const repo = state.repo ?? '', branch = state.branch ?? '', { baseBranch, clone } = runStart(state), tree = flowWorktree(runId);
+  if (baseBranch === null) throw new Error('the run recorded no base branch');
+  const lead = `pull request #${push.pr} ${as === 'merged' ? `merged at ${head}, which the run did not push` : 'is no longer the run\'s'}`;
+  const unfetched = (what: string, e: unknown) => (as === 'merged' ? new Error(`${lead}, and ${what} was not fetched: ${message(e)}`) : new Unread(`${what} not fetched: ${message(e)}`));
+  if (as !== 'follow-up') {
+    if (clone === null) throw new Error(`${lead}: the run recorded no clone to judge its merge in`);
+    const at = read(`branch ${baseBranch}`, () => repositoryOf(repo).branchHead(repo, baseBranch));
+    if (at === null) throw new Error(`${lead}: its base branch ${baseBranch} is gone`);
+    const own = hookFreeGit(clone);
+    try { own('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', head, at); } catch (e) { throw unfetched(`its head ${head} with ${baseBranch} at ${at}`, e); }
+    const based = baseParent(own, push.headSha, head, at);
+    if (based === null || !mergedTo(own, push.headSha, based, head)) throw new Error(`${lead}: its head ${head} is no merge of ${baseBranch} into the run's ${push.headSha}`);
+  }
+  const git = hookFreeGit(tree, undefined, undefined, runSandbox(state) !== 'none' ? { GIT_ALLOW_PROTOCOL: 'https' } : {});
+  const ref = (b: string) => `refs/remotes/origin/${b}`;
+  try { git('fetch', '--quiet', '--no-tags', 'origin', as === 'merged' ? head : `+refs/heads/${branch}:${ref(branch)}`, `+refs/heads/${baseBranch}:${ref(baseBranch)}`); } catch (e) { throw unfetched(as === 'merged' ? `its head ${head}` : `branches ${branch} and ${baseBranch}`, e); }
+  const fetched = git('rev-parse', '--verify', `${as === 'merged' ? head : ref(branch)}^{commit}`).trim(), tip = git('rev-parse', '--verify', `${ref(baseBranch)}^{commit}`).trim();
+  if (fetched !== head) throw new Unread(`branch ${branch} moved on to ${fetched} while it was read`);
+  try { git('merge-base', '--is-ancestor', push.headSha, head); } catch { throw new Error(`the ${as === 'follow-up' ? 'follow-up' : 'pull request'}'s head ${head} does not descend from the run's ${push.headSha}`); }
+  verifyHead(git, push.headSha, head, { merged: tip });
+  git('checkout', '--quiet', '--detach', head);
+  appendEvent(runId, { event: 'pr.pushed', pr: push.pr, headSha: head });
+  return STEP_PENDING;
+}
+
+// The commit of the base branch (an ancestor of its tip) head merges into pushed, its first parent, as its second and last; else null.
+function baseParent(git: (...args: string[]) => string, pushed: string, head: string, tip: string): string | null {
+  const [, first, base, ...more] = git('rev-list', '--parents', '-n', '1', head).trim().split(' ');
+  if (first !== pushed || base === undefined || more.length) return null;
+  try { git('merge-base', '--is-ancestor', base, tip); } catch { return null; }
+  return base;
+}
+
+// Whether head's tree is the one git merges pushed and base to; a merge that conflicts is not.
+function mergedTo(git: (...args: string[]) => string, pushed: string, base: string, head: string): boolean {
+  try { return git('merge-tree', '--write-tree', '--no-messages', pushed, base).split('\n')[0] === git('rev-parse', '--verify', `${head}^{tree}`).trim(); } catch { return false; }
 }
 
 // A builtin or user template, the templates a flow run follows (planOf); one it cannot load throws FlowValidationError.
@@ -766,8 +878,8 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
 // Ends an open flow run as stopped, at the owner's cancel; a poll that advances it meanwhile fails to record its step and logs it.
 export const stopFlowRun = (runId: string, hooks: FlowHooks = {}) => endFlowRun(runId, 'stopped', 'cancelled by the owner', hooks);
 
-// The open flow runs, newest first.
-export const openFlowRuns = (): RunState[] => listRuns({ only: isFlowRun }).runs.filter((r) => r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
+// The open flow runs, newest first, of runs (default: every run in the journal).
+export const openFlowRuns = (runs: RunState[] = listRuns({ only: isFlowRun }).runs): RunState[] => runs.filter((r) => isFlowRun(r.runId) && r.status === 'open').sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
 
 // Advances every open flow run, one after another; a run that fails to advance is logged by say and tried again on the next poll.
 export async function advanceFlowRuns(hooks: FlowHooks, say: (line: string) => void): Promise<void> {
@@ -809,11 +921,12 @@ export function stepRuns(job: Job & { flow: NonNullable<Job['flow']> }): boolean
   const starts = state.steps.filter((x) => x.step === job.flow.step && atPlace(x, at));
   return state.status === 'open' && starts.length === job.flow.occurrence && starts.at(-1)?.status === 'running';
 }
-// Whether state's run built nothing in tree, its worktree: no pull request pushed, and its head still the commit the run started at.
+// Whether state's run built nothing in tree, its worktree: no pull request pushed, and its head still the commit the run started at, the
+// head of the branch it continues, else its base.
 function unbuilt(state: RunState, tree: string): boolean {
-  const { base } = runStart(state);
+  const { base, continued } = runStart(state);
   if (base === null || lastPush(state.runId)) return false;
-  try { return hookFreeGit(tree)('rev-parse', 'HEAD').trim() === base; } catch { return false; }
+  try { return hookFreeGit(tree)('rev-parse', 'HEAD').trim() === (continued ?? base); } catch { return false; }
 }
 // Whether job's worker, which ended with status s, may end its run by reporting its issue done: its step still runs, would not fail by
 // its own checks (transitionOf: the git folder, a read-only step's worktree, a review's verdict), and the run built nothing.
@@ -853,6 +966,10 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: str
   // A step outside parallel branches and fanOut targets on an issue decides by ownerAsk, asks its owner as a build worker does where
   // questions (asksOf) holds, and reports its issue done while its run built nothing. Any other works alone.
   const asks = topLevel({ state, step, place });
+  // A build step that review steps follow leaves its review, fix and pull request to them, and hands them a head that passes the gate.
+  const { baseBranch } = runStart(state);
+  const handsOn = step.kind === 'agent' && step.role === 'build' && step.writeAccess === 'workspace' && runPlan(state).steps.some((s) => REVIEWS.has(s.role ?? ''));
+  if (handsOn && baseBranch === null) throw new Error('the run recorded no base branch');
   return [
     `# CedarLoom flow run ${state.runId}: step ${step.id}`,
     '',
@@ -870,8 +987,9 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, clone: str
       ? '- The step is read-only: change, stage and commit nothing in the worktree and move no branch. A change of the worktree fails the step.'
       : step.kind === 'merge' && step.strategy === 'pick' ? "- Commit nothing and move no branch: the watcher moves the worktree to the commit you pick."
       : "- Commit your work in the worktree. Push nothing and open no pull request: the flow's later steps do.",
+    ...(handsOn ? [`- Build alone: skip the skill's review, fix and pull request steps, which the run's later steps take. Last, run the project's changed-files check as the skill's pull request step does, \`node ${join(PLUGIN, 'skills', 'workflow', 'scripts', 'gate.mts')} --risk ${state.risk} --changed origin/${baseBranch} -- <check command>\`, and fix what fails; a gate that still fails ends the step with that reason.`] : []),
     "- Leave the worktree's git folder as it is: its config, hooks and info files. A change there ends the run.",
-    ...(REVIEWS.has(step.role ?? '') ? [`- Record your verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the last one you record, pass to approved, fail to findings, void to a failed step.`] : []),
+    ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, or a reason and no summary when you could not do the step, which fails it.`,
     ...(questions ? [`- A question only the owner can answer goes in the result file as \`"question"\`: ${QUESTION_SHAPE}; then end. The run waits at this step, and the owner's reply continues you here with the answer.`] : []),
     ...(asks ? ["- A question the `ownerAsk` line of the config facts lets you decide: decide it by the safest reversible option, write your answer as `\"default\"` in the result file, and finish the step."] : []),
@@ -1092,9 +1210,10 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
 // The transition of an agent step whose worker ended with status s, against its StartState, and why it fails. broken: its worker changed
 // the git folder of the run's own repository, or the state to compare is gone, so the watcher's own git there could run what the worker
 // set: the run ends. Else fail where a read-only step changed the worktree, where the worker did not end done with a clean result, or
-// where a review's worker recorded no verdict on the worktree's head after the step started; else a review's last such verdict's
-// (REVIEWS), and ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open.
-function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>): { transition: TransitionOutcome; reason?: string; broken?: true } {
+// where a review's worker recorded no verdict on the worktree's head after the step started, or a void one; else a review's by the
+// standing of the run's verdicts with its worker's (reviewStanding), whose new ones it gives for the step's end to record (REVIEWS), and
+// ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open.
+function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[] } {
   const fail = (reason: string) => ({ transition: 'fail' as const, reason });
   const art = state.artifacts.find((a) => a.name === startName(step.id, place, occurrence));
   let start: StartState;
@@ -1125,9 +1244,47 @@ function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentS
       lines = bytes.subarray(start.verdicts).toString('utf8').split('\n');
     }
   } catch (e) { return fail(`its verdicts were not read: ${message(e)}`); }
-  const verdict = lines.filter(Boolean).map(parseVerdict).findLast((v) => typeof v !== 'string' && v.headSha === head);
+  const parsed = lines.filter(Boolean).map(parseVerdict);
+  const verdict = parsed.findLast((v) => typeof v !== 'string' && v.headSha === head);
   if (verdict === undefined || typeof verdict === 'string') return fail(`its worker recorded no verdict on ${head} in ${VERDICTS}`);
-  return verdict.verdict === 'pass' ? { transition: 'approved' } : verdict.verdict === 'fail' ? { transition: 'findings' } : fail('its review reported void');
+  if (verdict.verdict === 'void') return fail('its review reported void');
+  let judged: ReturnType<typeof reviewStanding>;
+  try { judged = reviewStanding(state, tree, head, parsed); } catch (e) { return fail(`its verdicts were not judged: ${message(e)}`); }
+  const { found, fresh, unheld, failing } = judged;
+  // The step's own verdict must count: a fail its worker recorded under other gates or on another base would otherwise leave the
+  // standing to earlier steps' passes.
+  if (!fresh.includes(verdict)) return { ...fail(`its verdict on ${head} does not count: ${unheld.get(verdict) ?? 'it was not read'}`), verdicts: fresh };
+  if (found.valid) return { transition: 'approved', verdicts: fresh };
+  return failing ? { transition: 'findings', verdicts: fresh } : { ...fail(`no verdict of the run passes ${head} under the gates of its risk class`), verdicts: fresh };
+}
+
+// The standing of head by the run's verdicts, as the poll's review gate judges a pull request's (core/verdict.mts standing): those the
+// run recorded and the lines of its step's worker that hold for head (run-journal.mts unbound), each under the gates of the run's risk
+// class or a higher one, by the review config the run recorded at its start (ReviewConfig), or by the worktree's where none of their
+// fields is looser (flowOf, as a job's verdicts are read), so a change that tightens its own gates passes its review. Each counts on the run's base commit alone,
+// whose tree the run recorded (changesOf), never on a base branch ref of the worktree, which its workers write: a head that merged a
+// newer base takes a new review. The trees of head and of each verdict that counts must read as their IDs name them (verifyHead).
+// Gives the standing, the worker's new verdicts, why each new line does not count, and whether a reviewer's latest verdict fails.
+// shortcut: file contents (blobs) are read unchecked, as hookFreeGit gives text, not bytes: a sandboxed worker that wrote other content
+// under a blob's ID in the worktree's objects shows its reviewers that content, and a push carries the real one only where origin already
+// holds it. Check each new blob of base..head through a byte-level cat-file --batch once the watcher's git reads bytes.
+function reviewStanding(state: RunState, tree: string, head: string, lines: (Verdict | string)[]): { found: Standing; fresh: Verdict[]; unheld: Map<Verdict, string>; failing: boolean } {
+  const plan = runPlan(state), { base, review } = runStart(state);
+  if (base === null || review === null) throw new Error('the run recorded no base commit or review config');
+  const own = flowOf(state.repo ?? '', tree).gates;
+  const rules = new Set(RISKS.slice(RISKS.indexOf(plan.risk)).flatMap((r) => [ruleHashOf(r, review.gates[r]), ...(GATE_FIELDS.every((f) => looser(r, f, own[r][f], review.gates[r][f]) === null) ? [ruleHashOf(r, own[r])] : [])]));
+  const git = hookFreeGit(tree), asked = new Map<string, string>(), unheld = new Map<Verdict, string>();
+  const onBase = (v: Verdict) => (v.baseSha === base ? null : `base ${v.baseSha} is not the run's base ${base}`);
+  for (const v of lines) if (typeof v !== 'string') { const why = unbound(git, head, rules, v, asked) ?? onBase(v); if (why !== null) unheld.set(v, why); }
+  const fresh = lines.filter((v): v is Verdict => typeof v !== 'string' && !unheld.has(v));
+  const now = new Date().toISOString();
+  const verdicts = [...state.verdicts.filter((v) => rules.has(v.ruleHash) && v.baseSha === base), ...fresh.map((v) => ({ ...v, recordedAt: now }))];
+  const { links } = changesOf(tree, state, head, verdicts.map((v) => v.treeSha));
+  const at = { headSha: head, baseSha: base };
+  const sensitive = (files: string[]) => sensitiveFiles(files, review.sensitivePaths, links);
+  const found = standing(verdicts, { treeSha: git('rev-parse', `${head}^{tree}`).trim(), baseSha: base }, Math.max(review.gates[plan.risk].review, plan.gate.review), (v) => freshness(git, v, at, { recheckShare: review.recheckShare, sensitive }));
+  const latest = new Map(verdicts.filter((v) => v.verdict !== 'void').sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt)).map((v) => [v.reviewer, v]));
+  return { found, fresh, unheld, failing: [...latest.values()].some((v) => v.verdict === 'fail') };
 }
 
 // The target a pick merge's worker picked: the selectedIndex of its result, naming a target its start fetched (mergeTargetsOf); else why
@@ -1156,6 +1313,8 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   if (!step) return `step ${id} of flow run ${runId} is left to the run's advance, which ends the run`;
   const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string; selectedIndex?: number }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...placeFields(at) });
   const judged = transitionOf(state, step, s), { broken } = judged;
+  // The worker's verdicts that hold for its head, recorded before its step's end, so the run's next review judges them too.
+  for (const v of judged.verdicts ?? []) appendEvent(runId, { event: 'verdict.recorded', step: job.flow.step, reviewer: v.reviewer, verdict: v.verdict, treeSha: v.treeSha, baseSha: v.baseSha, headSha: v.headSha, ruleHash: v.ruleHash, ...(v.findings ? { findings: v.findings } : {}), ...(v.raised ? { raised: v.raised } : {}) });
   let { transition, reason } = judged, selectedIndex: number | undefined;
   // A pick names a target its start fetched; a workspace pick then moves the worktree's head to that target's commit, a fast-forward
   // that must end at that commit, so a commit the merge's worker made fails it. Done again where its end was not recorded, it finds the
