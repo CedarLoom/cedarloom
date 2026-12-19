@@ -609,14 +609,15 @@ function pushPullRequest(runId: string, state: RunState) {
   appendEvent(runId, { event: 'pr.pushed', pr, headSha: head });
 }
 // The title and body of the run's pull request: its newest text (PR_TEXT), else the head's commit subject and a line that names the run,
-// with the issue's closing line where no line of the body outside code and HTML comments is that line, as the forge reads none there;
+// with the issue's closing line first where no line of the body outside code and HTML comments is that line, as the forge reads none
+// there: first, no block the body leaves open hides it;
 // text: the PR_TEXT artifact's ID, if any. The artifact is the watcher's own record: one that cannot be read fails the step.
 function textOf(runId: string, state: RunState, head: string): { title: string; body: string; text: string | null } {
   const text = state.artifacts.findLast((a) => a.kind === PR_TEXT);
   const { title, body } = text ? JSON.parse(readArtifact(runId, text.id).toString('utf8')) as { title: string; body: string } : { title: hookFreeGit(flowWorktree(runId))('log', '-1', '--format=%s', head).trim(), body: `Flow run ${runId} of ${state.template}.` };
   const closing = repositoryOf(state.repo ?? '').closingLine(state.repo ?? '', state.issue ?? 0);
   const read = body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|<!--[\s\S]*?(?:-->|$)/g, '\n').split('\n');
-  return { title, body: agentPost(read.some((l) => l.trimEnd() === closing) ? body : `${body.trimEnd()}\n\n${closing}`), text: text?.id ?? null };
+  return { title, body: agentPost(read.some((l) => l.trimEnd() === closing) ? body : `${closing}\n\n${body}`), text: text?.id ?? null };
 }
 // Records that the run's pull request carries the text of PR_TEXT artifact id (PR_POSTED).
 function posted(runId: string, id: string) {
@@ -1158,8 +1159,6 @@ function pullRequestText(state: RunState, step: FlowStep, place: Place, occurren
     }
     const body = readFileSync(join(tmp, 'body.md'), 'utf8');
     if (body.length > BODY_MAX) return `its pull request fields fill a body of more than ${BODY_MAX} characters`;
-    // The closing line goes after the body where it lacks one (textOf), which a block left open would hide.
-    if (/```|~~~|<!--/.test(body.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|<!--[\s\S]*?-->/g, ''))) return 'its pull request fields fill a body that leaves a code block or HTML comment open';
     const text = JSON.stringify({ title: title.trim(), body });
     const last = state.artifacts.findLast((a) => a.kind === PR_TEXT);
     if (last && readArtifact(state.runId, last.id).toString('utf8') === text) return null;

@@ -782,14 +782,15 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /pr create .*--title feat: build it as asked/);
   const body = readFileSync(join(root, 'pr-body.md'), 'utf8');
   for (const part of ['## Summary\n\nBuilds it.', `## Merge risk\n\n${risk.join('\n')}`, '- It builds: met, `true` passes.', '#1']) assert.ok(body.includes(part), part);
-  // A text recorded since, as a fix step's worker gives it, becomes the body on the next advance, once, its closing line put outside code.
+  // A text recorded since, as a fix step's worker gives it, becomes the body on the next advance, once, its closing line put first, where
+  // neither its code nor a block it leaves open hides it.
   const text = join(root, 'text.json');
-  writeFileSync(text, JSON.stringify({ title: 'feat: build it as asked', body: 'Fixed text.\n\n```\nCloses o/r#1\n```\n' }));
+  writeFileSync(text, JSON.stringify({ title: 'feat: build it as asked', body: 'Fixed text.\n\n```\nCloses o/r#1\n```\n\n<pre>\nopen\n' }));
   recordArtifact(opened.runId, { sourcePath: text, name: 'pull-request-text-fix.json', kind: 'pull-request' });
   await advanceFlowRun(opened.runId);
   await advanceFlowRun(opened.runId);
   assert.equal(readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('pr edit 7 ')).length, 1);
-  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Fixed text\.\n\n```\nCloses o\/r#1\n```\n\nCloses o\/r#1$/m);
+  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^Closes o\/r#1\n\nFixed text\.\n\n```\nCloses o\/r#1\n```\n\n<pre>\nopen\n/);
   const done = await shipped(undefined, 'b'.repeat(40));
   assert.equal(done.outcome, 'escalated');
   const none = await shipped(undefined);
@@ -802,10 +803,6 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   const kind = await shipped({ summary: 'Builds it.', before: ['It did not build.'], after: ['It builds.'], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], proof: ['N/A: no view changed; the test passes.'], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
   assert.deepEqual([kind.status, kind.pr], ['open', 7]);
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^- It did not build\.$/m);
-  // A body that leaves a block open would hide the closing line the watcher puts after it.
-  const open = await shipped({ Summary: 'Builds it.', 'Done when': '- It builds: met, `true` passes.\n\n<!-- a note', 'Merge risk': risk.join('\n') });
-  assert.equal(open.outcome, 'failed');
-  assert.match(open.steps.at(-1).reason, /leaves a code block or HTML comment open/);
 });
 
 test('flow runner checks gate red: a failed check waits for the pull request follow-ups, whose head the run takes and whose green checks approve it, and fails the step once the poll handed the pull request to the owner', async () => {
