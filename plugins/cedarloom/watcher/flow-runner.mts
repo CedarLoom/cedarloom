@@ -612,8 +612,9 @@ function verifyHead(git: (...args: string[]) => string, batch: (args: string[], 
   checkBlobs(batch, blobs, (body) => hashOf('blob', body));
 }
 
-// The most bytes of blobs one cat-file --batch call reads, under sh's 128 MiB of output.
-const BLOB_BATCH = 120 << 20;
+// The most bytes of blobs one cat-file --batch call reads, under sh's 128 MiB of output, each with up to BLOB_HEADER bytes of its header
+// and line break besides.
+const BLOB_BATCH = 120 << 20, BLOB_HEADER = 128;
 // Checks that the worktree's objects give each blob of blobs (ID to a path it was found at) as its ID names it, by hash, read through
 // cat-file --batch in calls of up to BLOB_BATCH bytes. A blob over BLOB_BATCH, past what GitHub takes in a file, fails as unchecked.
 function checkBlobs(batch: (args: string[], input: string) => Buffer, blobs: Map<string, string>, hash: (body: Buffer) => string) {
@@ -638,12 +639,12 @@ function checkBlobs(batch: (args: string[], input: string) => Buffer, blobs: Map
   };
   ids.forEach((id, i) => {
     const [, type, size] = /^[0-9a-f]+ (\w+) (\d+)$/.exec(listed[i] ?? '') ?? [];
-    if (type !== 'blob') throw new Error(`the worktree's object ${named(id)} is no blob`);
+    if (type !== 'blob') throw new Error(`the worktree's object ${named(id)} is missing or no blob`);
     const n = Number(size);
     if (n > BLOB_BATCH) throw new Error(`the worktree's blob ${named(id)} is over the ${BLOB_BATCH >> 20} MiB the watcher reads to check it`);
-    if (total + n > BLOB_BATCH) read();
+    if (total + n + BLOB_HEADER > BLOB_BATCH) read();
     chunk.push(id);
-    total += n;
+    total += n + BLOB_HEADER;
   });
   read();
 }
