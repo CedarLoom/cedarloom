@@ -182,7 +182,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     const bad = fieldErrors(entry, at);
     errors.push(...bad);
     const prior = Object.hasOwn(triggers, name) ? triggers[name] : undefined;
-    // Off wins on every path: an entry refused for another field still switches its trigger off.
+    // An entry refused for another field still switches its trigger off.
     const off = () => { if (prior && entry['enabled'] === false) triggers[name] = { ...prior, enabled: false }; };
     if (bad.length) { off(); continue; }
     const given = entry as Partial<TriggerSpec>;

@@ -2588,7 +2588,7 @@
                   "type": "boolean",
                   "default": true,
                   "description": "The rules feature.",
-                  "x-scopes": ["user", "local", "project"],
+                  "x-scopes": ["user", "owner", "local", "project"],
                   "x-on-only": true,
                   "x-effect": ["security"]
                 },
@@ -2596,7 +2596,7 @@
                   "type": "boolean",
                   "default": true,
                   "description": "The guard feature.",
-                  "x-scopes": ["user", "local", "project"],
+                  "x-scopes": ["user", "owner", "local", "project"],
                   "x-on-only": true,
                   "x-effect": ["security"]
                 },
@@ -2604,27 +2604,27 @@
                   "type": "boolean",
                   "default": true,
                   "description": "The away feature.",
-                  "x-scopes": ["user", "local", "project"],
+                  "x-scopes": ["user", "owner", "local", "project"],
                   "x-on-only": true
                 },
                 "scores": {
                   "type": "boolean",
                   "default": true,
                   "description": "The scores feature.",
-                  "x-scopes": ["user", "local", "project"],
+                  "x-scopes": ["user", "owner", "local", "project"],
                   "x-on-only": true
                 },
                 "judge": {
                   "type": "boolean",
                   "default": false,
                   "description": "The judge feature.",
-                  "x-scopes": ["user", "local"]
+                  "x-scopes": ["user", "owner", "local"]
                 },
                 "bench": {
                   "type": "boolean",
                   "default": false,
                   "description": "The bench feature.",
-                  "x-scopes": ["user", "local"]
+                  "x-scopes": ["user", "owner", "local"]
                 },
                 "kaizen": {
                   "type": "boolean",
