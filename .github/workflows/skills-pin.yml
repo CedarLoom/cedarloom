@@ -1,0 +1,140 @@
+name: Skills pin
+
+# Moves the skills pin of plugins/cedarloom/core/skills-version.json when CedarLoom/skills released outside it: it commits the files
+# `node .github/scripts/skills-pin.mjs plan` writes to the branch skills-pin/<version> and opens one pull request, which runs the
+# whole CI against that release and merges itself when green (skills-pin-auto-merge.yml). The release App token makes CI run on
+# the commit, as LandinHaus/workflows sync-template-pins.yml does: GITHUB_TOKEN pushes start no workflow.
+# Hourly, so a release waits at most that long; the skills release workflow dispatches it at once (docs/development.md#checks). A closed
+# pin pull request does not decline its release: the next run opens it again; disable this workflow to hold a release back.
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Skills release X.Y.Z to pin; empty takes the latest release outside the pin'
+        required: false
+        type: string
+  repository_dispatch:
+    types: [skills-release]
+
+permissions: {}
+
+# One run at a time: two runs would race on the same branch and pull request.
+concurrency:
+  group: skills-pin
+  cancel-in-progress: false
+
+jobs:
+  pin:
+    if: ${{ github.repository == 'CedarLoom/cedarloom' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    # The release App's private key is a secret of this environment, which only main may deploy to.
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      APP_CLIENT_ID: ${{ vars.RELEASE_APP_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      - id: plan
+        name: Plan the pin
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          args=(plan --out "$RUNNER_TEMP/pin.json")
+          if [ -n "$VERSION" ]; then args+=(--version "$VERSION"); fi
+          status=0
+          node .github/scripts/skills-pin.mjs "${args[@]}" || status=$?
+          # 3: the release is not on npm yet; the next run tries again.
+          if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then exit "$status"; fi
+          if [ "$status" -eq 0 ] && [ -f "$RUNNER_TEMP/pin.json" ] && ! git diff --quiet; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "version=$(jq -r .version "$RUNNER_TEMP/pin.json")" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: ${{ steps.plan.outputs.changed == 'true' && env.APP_CLIENT_ID == '' }}
+        name: Require release App configuration
+        run: |
+          echo "::error title=Skills pin::RELEASE_APP_CLIENT_ID is unset in environment release; refusing to commit with GITHUB_TOKEN because CI would not run on the pull request."
+          exit 1
+      - id: app-token
+        if: ${{ steps.plan.outputs.changed == 'true' }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ env.APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - if: ${{ steps.plan.outputs.changed == 'true' }}
+        name: Commit the pin and open its pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          BOT: ${{ steps.app-token.outputs.app-slug }}[bot]
+          COMMITS: >-
+            query($owner: String!, $name: String!, $head: String!) { repository(owner: $owner, name: $name) {
+            ref(qualifiedName: "refs/heads/main") { compare(headRef: $head) { commits(first: 100) { nodes {
+            author { user { login } } signature { wasSignedByGitHub } } } } } } }
+          RESET: >-
+            mutation($repo: ID!, $name: GitRefname!, $before: GitObjectID!, $after: GitObjectID!) { updateRefs(input: {
+            repositoryId: $repo, refUpdates: [{name: $name, beforeOid: $before, afterOid: $after, force: true}]}) { clientMutationId } }
+        run: |
+          set -euo pipefail
+          branch="skills-pin/$VERSION"
+          main=$(git rev-parse HEAD)
+          # shellcheck disable=SC2016 # GraphQL variables, not shell
+          query='mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }'
+          commit() {
+            jq --arg query "$query" --arg repo "$GH_REPO" --arg branch "$branch" --arg oid "$1" '{
+              query: $query,
+              variables: { input: {
+                branch: { repositoryNameWithOwner: $repo, branchName: $branch },
+                expectedHeadOid: $oid,
+                message: { headline: .title },
+                fileChanges: { additions: .additions }
+              } }
+            }' "$RUNNER_TEMP/pin.json" | gh api graphql --input - --jq '.data.createCommitOnBranch.commit.oid'
+          }
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/$branch" --jq .object.sha 2> /dev/null || true)
+          if [ -z "$head" ]; then
+            gh api "repos/$GH_REPO/git/refs" -f "ref=refs/heads/$branch" -f "sha=$main" > /dev/null
+            commit "$main"
+          else
+            status=0
+            node .github/scripts/skills-pin.mjs check "$main" "$head" > /dev/null || status=$?
+            # The pin's own commits are the release App's, signed by GitHub; any other (the owner's fix) is never reset away.
+            others=$(gh api graphql -f query="$COMMITS" -f owner="${GH_REPO%/*}" -f name="${GH_REPO#*/}" -f head="$head" \
+              --jq "[.data.repository.ref.compare.commits.nodes[] | select(.author.user.login != \"$BOT\" or (.signature.wasSignedByGitHub | not))] | length")
+            if [ "$status" -eq 0 ]; then
+              echo "The branch $branch holds the pin already."
+            elif [ "$others" != 0 ]; then
+              echo "::notice title=Skills pin::The branch $branch holds commits that are not the pin's: left to the owner."
+            elif [ "$status" -eq 1 ]; then
+              # Not the pin as it stands on main: start the branch again from main, which restarts its checks. The update holds only
+              # while the branch is still at the head checked above, so a push in between stays.
+              gh api graphql -f query="$RESET" -f repo="$(gh api "repos/$GH_REPO" --jq .node_id)" -f name="refs/heads/$branch" \
+                -f before="$head" -f after="$main" > /dev/null
+              commit "$main"
+            else
+              exit "$status"
+            fi
+          fi
+          if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')" ]; then
+            jq -r .body "$RUNNER_TEMP/pin.json" > "$RUNNER_TEMP/body.md"
+            gh pr create --base main --head "$branch" --title "$(jq -r .title "$RUNNER_TEMP/pin.json")" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          # An older pin pull request is replaced by this one.
+          for number in $(gh pr list --state open --json number,headRefName,isCrossRepository --jq ".[] | select(.headRefName | startswith(\"skills-pin/\")) | select(.headRefName != \"$branch\") | select(.isCrossRepository | not) | .number"); do
+            gh pr close "$number" --delete-branch --comment "Replaced by the pin to $VERSION."
+          done
