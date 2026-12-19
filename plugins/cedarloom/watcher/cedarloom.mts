@@ -49,7 +49,7 @@ import { closeDone, continueLimited, defaulted, endFix, isTaken, labelTimes, lat
 import { endRed, markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { flowEnded, openBlockers } from './issues.mts';
+import { flowEnded, openBlockers, settleFlowRuns } from './issues.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
@@ -1085,6 +1085,7 @@ export function cycle(memory: Memory) {
       poll.seen.delete(`${repo} jobs`);
     } catch (e) { note(poll, `${repo} jobs`, `not retired, tried again next poll: ${message(e)}`, 'warn'); }
   }
+  try { settleFlowRuns(poll); } catch (e) { note(poll, 'flow run ends', `not settled, tried again next poll: ${message(e)}`, 'error'); }
   try { queueFlowSteps(poll, repos, { ended: flowEnded }); } catch (e) { note(poll, 'flow runs', `steps not started, tried again next poll: ${message(e)}`, 'error'); }
   continueLimited(poll);
   startAll(poll);
