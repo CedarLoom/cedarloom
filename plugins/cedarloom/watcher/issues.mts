@@ -238,7 +238,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const has = item.labels.map((l) => l.name.toLowerCase());
       const claimed = [names.session, names.needsHuman].find((l) => has.includes(l.toLowerCase()));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
-      // Re-check Risk from the freshly read body so an issue upgraded to elevated/critical never starts on Colab.
+      // Re-check Risk from the freshly read body, which the run starts at.
       const freshRisk = issueRisk(item.body);
       const freshRisky = freshRisk === 'critical';
       const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
@@ -255,7 +255,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
       const pushed = inside ? retriedBranch(comments, poll.self ?? '', n) : undefined;
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
-      // Verify trust/brief before provisioning any Colab GPU session so untrusted issues never start a VM.
+      // An issue whose body's author is not trusted starts no run.
       const outside = inside ? undefined : { tracker: home, ref: ref(n) };
       const trustedBrief = workerBrief({ repo, number: n, ...(outside ? { outside } : {}), title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: '', reviewAfter });
       if (!trustedBrief) {
@@ -265,8 +265,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
         }
         return hold(`not started: ${bodyToOwner(home, n, item, ready, issue.queued !== undefined)}`, null);
       }
-      // The ready.before steps, last before the room is taken (a Colab session provisioned), so they run only for a start that would go
-      // ahead; a held one runs them again at the next read.
+      // The ready.before steps, last before the run starts, so they run only for a start that would go ahead; a held one runs them again
+      // at the next read.
       const stepHeld = readyHold(cfg.flow.points.ready.before, { repo, ...(inside ? {} : { tracker: home }), issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
       if (stepHeld) return hold(`not started: ${stepHeld}`);
       // The template flow.select picks for the issue's risk, labels and repository, else flow.default (pickTemplate): the issue starts a

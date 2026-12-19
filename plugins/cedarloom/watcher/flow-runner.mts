@@ -50,6 +50,7 @@ import { sensitiveFiles } from './watch.mts';
 import { agentPost } from './thread.mjs';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker, workerFailure } from './starts.mts';
 import { sessionOf } from './order.mts';
+import { nonColabCandidates } from './colab-routing.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
 
 // The plugin's folder, which a static script's path is relative to.
@@ -666,19 +667,29 @@ function pushable(tree: string, state: RunState, head: string) {
 const handOffBranch = (runId: string) => `cedarloom/hand-off/${runId}`;
 type HandOff = { branch: string; head: string };
 
+// Throws where commit tracks a file a step's worker writes for the watcher to read (its verdicts or pull request fields): a hand-off
+// worker's copy would start with its lines, which the watcher would take as the worker's own.
+function tracksNoWorkerFile(git: (...args: string[]) => string, commit: string) {
+  const tracked = git('ls-tree', '--name-only', commit, '--', VERDICTS, PR_FIELDS).trim();
+  if (tracked) throw new Error(`${commit} tracks ${tracked.split('\n').join(', ')}, which a step's worker writes for the watcher alone`);
+}
+
 // Hands the run's head to such a step: pushes the run worktree's head to its hand-off branch, which the watcher alone writes before the
-// step's worker starts, as pushPullRequest would push it (pushable); gives the branch and that head.
+// step's worker starts, as pushPullRequest would push it (pushable), and as no head that tracks a worker's file (tracksNoWorkerFile);
+// gives the branch and that head.
 function handOff(state: RunState): HandOff {
   const tree = flowWorktree(state.runId), git = runGit(state, tree), branch = handOffBranch(state.runId);
   const head = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
   pushable(tree, state, head);
+  tracksNoWorkerFile(git, head);
   git('push', '--quiet', '--force', 'origin', `${head}:refs/heads/${branch}`);
   return { branch, head };
 }
 
 // Takes a hand-off step's work into the run's worktree: the head its worker pushed to the hand-off branch, which must be the handed head
 // for a step that commits nothing (read-only, or a pick) and else descend from it, as the worktree's own head still is that head or, taken
-// already by an end not recorded, the pushed one. The worktree then moves there, a fast-forward.
+// already by an end not recorded, the pushed one, and which tracks no worker's file (tracksNoWorkerFile). The worktree then moves there,
+// a fast-forward.
 function landHandOff(state: RunState, { step, tree }: AgentStep, { branch, head }: HandOff) {
   const git = runGit(state, tree), got = fetched(state, tree, branch);
   const at = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
@@ -686,6 +697,7 @@ function landHandOff(state: RunState, { step, tree }: AgentStep, { branch, head 
   const commits = step.writeAccess === 'workspace' && !(step.kind === 'merge' && step.strategy === 'pick');
   if (!commits && got !== head) throw new Error(`its worker moved ${branch} to ${got}, which its step does not let it commit`);
   try { git('merge-base', '--is-ancestor', head, got); } catch { throw new Error(`${branch} holds ${got}, which does not descend from ${head}, the head the step was handed`); }
+  tracksNoWorkerFile(git, got);
   git('merge', '--quiet', '--ff-only', got);
   const now = git('rev-parse', '--verify', 'HEAD^{commit}').trim();
   if (now !== got) throw new Error(`the run's worktree is at ${now}, not at ${got}`);
@@ -701,10 +713,13 @@ function fetched(state: RunState, tree: string, branch: string): string {
 // The worktree a hand-off step's worker ran in, as its provider named it, where its files are read; null where it named none.
 const handedFiles = (job: Pick<Job, 'worktree'>) => (typeof job.worktree === 'string' && isAbsolute(job.worktree) ? job.worktree : null);
 
-// Deletes the run's hand-off branch on origin, once a step's end that took it is recorded; a failed delete is logged, and the run's next
-// hand-off pushes over it.
+// Deletes the run's hand-off branch on origin where it is there: once a step's end that took it is recorded, a start that pushed it
+// failed, or the run ends; a failed delete is logged, and the run's next hand-off pushes over it, or its end deletes it.
 function dropHandOff(state: RunState, branch: string) {
-  try { runGit(state, flowWorktree(state.runId))('push', '--quiet', 'origin', `:refs/heads/${branch}`); } catch (e) { log(`${state.repo} flow run ${state.runId}: hand-off branch ${branch} not deleted: ${message(e)}`, 'warn'); }
+  const git = runGit(state, flowWorktree(state.runId));
+  try {
+    if (git('ls-remote', 'origin', `refs/heads/${branch}`).trim()) git('push', '--quiet', 'origin', `:refs/heads/${branch}`);
+  } catch (e) { log(`${state.repo} flow run ${state.runId}: hand-off branch ${branch} not deleted: ${message(e)}`, 'warn'); }
 }
 
 // The title and body of the run's pull request: its newest text (PR_TEXT), else the head's commit subject and a line that names the run,
@@ -946,7 +961,7 @@ function removeWorktree(tree: string) {
 }
 
 // Ends the run with outcome, settles its issue (ended), folds it into the indexes, stops each worker of the run still running, as in
-// its other branches and targets, deletes its hand-off branch where a step handed one has not ended, then removes its worktrees: one a
+// its other branches and targets, deletes its hand-off branch where a step was handed one, then removes its worktrees: one a
 // worker made unremovable throws, after the others are removed.
 export function endFlowRun(runId: string, outcome: string, reason: string | undefined, hooks: FlowHooks) {
   appendEvent(runId, { event: 'run.ended', outcome, ...(reason === undefined ? {} : { reason }) });
@@ -956,7 +971,7 @@ export function endFlowRun(runId: string, outcome: string, reason: string | unde
   for (const job of jobs.filter((j) => !j.handled)) {
     try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo} flow run ${runId}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); }
   }
-  if (jobs.some((j) => j.flow?.handOff && !j.handled)) dropHandOff(reduceRun(runId, readJournal(runId).events), handOffBranch(runId));
+  if (jobs.some((j) => j.flow?.handOff)) dropHandOff(reduceRun(runId, readJournal(runId).events), handOffBranch(runId));
   // The side worktrees first: under no sandbox they are linked worktrees beside the run's.
   const sides = sideRoot(runId), failed: string[] = [];
   const remove = (tree: string) => { try { removeWorktree(tree); } catch (e) { failed.push(`${tree}: ${message(e)}`); } };
@@ -1141,7 +1156,9 @@ export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pic
   if (handed) {
     try { if (fetched(state, step.tree, handed.branch) !== handed.head) return false; } catch { return false; }
   }
-  const judged = transitionOf(state, step, s, handed ? handedFiles(job) ?? '' : undefined);
+  const files = handed ? handedFiles(job) : undefined;
+  if (files === null) return false;
+  const judged = transitionOf(state, step, s, files);
   return !judged.broken && judged.transition !== 'fail';
 }
 
@@ -1152,8 +1169,9 @@ const retried = ({ step }: AgentStep) => step.kind === 'agent' && step.role === 
 // else for an agent step those of the build role, for a merge's those of the review role for a review, recheck or security review, else
 // of the build role; at the run's risk class, from the config of the repository's clone, which no worker of the run writes. A reviewer
 // that runs a command is no worker's candidate. A build step on the build role starts as a build worker of the run's issue does
-// (issues.mts): on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's.
-function candidatesOf({ state, step, place }: AgentStep, cfg: Resolved, risk: Risk): Candidate[] {
+// (issues.mts): on the candidates of the issue's size (buildFor), except for critical work and a retry, which take the class's, as does
+// a size whose candidates all are Colab's where the start takes no Colab (colab false: it continues an asked worker).
+function candidatesOf({ state, step, place }: AgentStep, cfg: Resolved, risk: Risk, colab: boolean): Candidate[] {
   if (step.kind === 'fanOut') {
     const t = step.targets[place.target ?? -1]!;
     return [{ agent: t.agent, model: t.model, ...(t.effort === undefined ? {} : { effort: t.effort }) }];
@@ -1163,7 +1181,7 @@ function candidatesOf({ state, step, place }: AgentStep, cfg: Resolved, risk: Ri
   const role = step.modelRole ?? (step.kind === 'merge' && REVIEWS.has(step.role ?? '') ? 'review' : 'build');
   const sized = role === 'build' && step.role === 'build' && risk !== 'critical' && !state.retry ? issueSize(state) : null;
   const own = sized === null ? null : buildFor(models.levels.build[risk], sized).candidates;
-  const found = own?.length ? own : role === 'build' || role === 'verify' ? models.levels[role][risk].candidates : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : r.candidates)) : models[role].candidates;
+  const found = own !== null && (colab ? own : nonColabCandidates(own)).length ? own : role === 'build' || role === 'verify' ? models.levels[role][risk].candidates : role === 'review' ? models.levels.review[risk].flatMap((r) => ('command' in r ? [] : r.candidates)) : models[role].candidates;
   if (!found.length) throw new Error(`model role ${role} names no candidate that runs a worker`);
   return found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) }));
 }
@@ -1430,9 +1448,10 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
     const at = `${repo} flow run ${runId}`, what = `step ${placeName(step.id, place)}`;
     // A run whose task a person took starts no step worker until the handback.
     if (poll.jobs.some((j) => j.flow?.run === runId && isTaken(j))) { note(poll, at, `${what} waits for its worker: skip: taken`); continue; }
-    // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed: the step waits, and fails
-    // once the run's last step ended LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
-    const held = poll.jobs.find((j) => j.flow?.run === runId && j.worktree === tree && j !== asked);
+    // The provider would refuse the worktree while a job of the run names it, as one whose cleanup failed, and a hand-off job's
+    // processes could still push to the branch the next hand-off pushes over: the step waits, and fails once the run's last step ended
+    // LINGER_MS ago, so a job folder its worker made unremovable cannot hold the run.
+    const held = poll.jobs.find((j) => j.flow?.run === runId && (j.worktree === tree || j.flow.handOff !== undefined) && j !== asked);
     if (held) {
       if (Date.now() - lastEnd(state) < LINGER_MS) { note(poll, at, `${what} waits for its worker: worker ${held.job} of the run is not cleaned up yet`); continue; }
       failStep(p, `its worker did not start: worker ${held.job} of the run was not cleaned up in ${LINGER_MS / 60_000} minutes`);
@@ -1460,7 +1479,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
       let cfg: Resolved;
       try { cfg = defaultConfig(poll, repo); } catch (e) { return hold(`${what} waits for its worker: ${repo}'s config was not read: ${message(e)}`); }
       let candidates: Candidate[];
-      try { candidates = candidatesOf(p, cfg, risk); } catch (e) { return fail(message(e)); }
+      try { candidates = candidatesOf(p, cfg, risk, !asked); } catch (e) { return fail(message(e)); }
       const read = threadOf(state, cfg, poll.appBot);
       if ('hold' in read) return hold(`${what} waits for its worker: ${read.hold}`);
       if ('fail' in read) return fail(read.fail);
@@ -1489,9 +1508,11 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         asks = topLevel(p) && cfg.resumeOnReply && state.tracker === null;
         text = briefOf(p, read.thread, 'usage' in room && room.usage ? configFacts(cfg, room.candidate.agent, room.usage) : '', asks, hands ? handOffBranch(runId) : null);
       } catch (e) { return fail(message(e)); }
+      let pushed = false;
       try {
         recordStart(p);
         const handed = asked?.flow?.handOff ?? (hands ? handOff(state) : undefined);
+        pushed = !asked && handed !== undefined;
         const job = startWorker(from, text, { repo, branch: state.branch ?? runId, ...(state.issue === null ? {} : { issue: state.issue }), ...(state.tracker === null ? {} : { tracker: state.tracker, ...(state.key ? { key: true as const } : {}) }), ...(state.queued ? { queued: true as const } : {}), ...(handed ? {} : { worktree: tree }), flow: { run: runId, step: step.id, occurrence, ...placeFields(place), kind: step.role === 'fix' ? 'follow-up' : step.writeAccess === 'workspace' ? 'build' : 'review', ...(asks ? { asks: true as const } : {}), ...(handed ? { handOff: handed } : {}) } }, undefined, room, poll, asked ?? null);
         poll.running.add(live(job));
         // The asked worker ends with its continue: one set aside, in startWorker's swap.
@@ -1505,6 +1526,8 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
         }
         note(poll, at, `${what} ${asked ? `continued worker ${asked.job}, answered, as` : 'started worker'} ${job.job}`);
       } catch (e) {
+        // A hand-off branch no worker took goes again.
+        if (pushed) dropHandOff(state, handOffBranch(runId));
         if (message(e) === 'skip: taken') return hold('skip: taken');
         if ((e as { status?: unknown }).status === 3) return hold(`not started, tried again on the next candidate: ${message(e)}`, null);
         // An asked worker whose continue failed ends with its step.
@@ -1526,7 +1549,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
 // standing of the run's verdicts with its worker's (reviewStanding), whose new ones it gives for the step's end to record (REVIEWS), and
 // ok for any other role. What the worker left that cannot be read fails the step, so a worker cannot hold its run open. handed: the
 // worktree of a hand-off step's worker (handOff), where its pull request fields and verdicts are read, its verdicts all its own, as it
-// started on a branch, which holds none.
+// started on a head that tracks no such file (tracksNoWorkerFile).
 function transitionOf(state: RunState, { step, place, occurrence, tree }: AgentStep, s: Pick<Status, 'status' | 'result' | 'reason'>, handed?: string): { transition: TransitionOutcome; reason?: string; broken?: true; verdicts?: Verdict[] } {
   const fail = (reason: string) => ({ transition: 'fail' as const, reason });
   const art = state.artifacts.find((a) => a.name === startName(step.id, place, occurrence));
