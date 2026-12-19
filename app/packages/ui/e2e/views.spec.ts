@@ -369,6 +369,7 @@ const overview = {
       url: 'https://github.com/acme/app/pull/20',
       checks: 'pending',
       mergeState: 'blocked',
+      review: null,
       watcher: 'skip: its follow-up worker runs',
       followUps: 0,
       needsOwner: null,
@@ -390,8 +391,32 @@ const overview = {
       repo: 'acme/app',
       read: '2026-11-19T05:58:00.000Z',
       issues: [
-        { number: 14, title: 'Sort the list', priority: 'cl:p1', size: 'S', blockers: [], blocks: 2 },
-        { number: 15, title: 'Name the files', priority: null, size: 'M', blockers: ['#12'], blocks: 0 },
+        {
+          number: 14,
+          title: 'Sort the list',
+          priority: 'cl:p1',
+          size: 'S',
+          blockers: [],
+          blocks: 2,
+          blocking: ['#900', '#901'],
+          labels: null,
+          risk: null,
+          goal: null,
+          done: null,
+        },
+        {
+          number: 15,
+          title: 'Name the files',
+          priority: null,
+          size: 'M',
+          blockers: ['#12'],
+          blocks: 0,
+          blocking: [],
+          labels: ['cl:ready-for-agent', 'area:files'],
+          risk: 'routine',
+          goal: 'Each exported file is named after its content.',
+          done: ['The export names each file after its title.', 'A name clash adds a number.'],
+        },
       ],
     },
   ],
@@ -2149,6 +2174,13 @@ test('a queued task shows its board card: title, state, blockers, place in the s
     'https://github.com/acme/app/issues/12',
   );
   await expect(panel.getByRole('link', { name: 'Start now' })).toBeVisible();
+  await expect(panel).toContainText('area:files');
+  await expect(panel).toContainText('Routine');
+  await expect(panel).toContainText('Goal: Each exported file is named after its content.');
+  await expect(panel.getByRole('list', { name: 'Done when' }).getByRole('listitem')).toHaveText([
+    'The export names each file after its title.',
+    'A name clash adds a number.',
+  ]);
   await expect(panel.getByRole('tabpanel')).toHaveText('No run yet: blocked by #12.');
   await accessibleInBoth(page);
 });
@@ -2238,6 +2270,11 @@ const blocked = Array.from({ length: 11 }, (_, index) => ({
   size: null,
   blockers: ['#12'],
   blocks: 0,
+  blocking: [],
+  labels: null,
+  risk: null,
+  goal: null,
+  done: null,
 }));
 // An overview with 12 merged pull requests, 11 held starts and 11 blocked issues.
 const longOverview = {

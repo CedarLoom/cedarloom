@@ -46,6 +46,7 @@
       "url": "https://github.com/acme/site/pull/20",
       "checks": "pending",
       "mergeState": "blocked",
+      "review": null,
       "watcher": "skip: its follow-up worker runs",
       "followUps": 0,
       "needsOwner": null,
@@ -75,7 +76,12 @@
           "priority": "cl:p1",
           "size": "S",
           "blockers": ["#12"],
-          "blocks": 0
+          "blocks": 0,
+          "labels": null,
+          "risk": null,
+          "goal": null,
+          "done": null,
+          "blocking": []
         }
       ]
     }

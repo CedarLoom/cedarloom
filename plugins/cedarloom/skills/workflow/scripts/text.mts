@@ -207,6 +207,16 @@ export const size = (body: string) => {
   return /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(code)?.[1] ?? formFields(code, 'Size').find((lines) => lines.length)?.[0] ?? null;
 };
 
+// The value of an issue body's Goal line (`**Goal:** text`) outside code, else the first line of its Goal heading or form field, null
+// without one.
+export const goal = (body: string) => {
+  const code = outsideCode(body);
+  return /^[*_ \t]*Goal[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(code)?.[1] ?? formFields(code, 'Goal').find((lines) => lines.length)?.[0] ?? null;
+};
+
+// The first line of each Done when item, without its list marker, checkbox and Check: command.
+export const doneLines = (body: string) => doneItems(body).map((item) => (item.split('\n')[0] ?? '').replace(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/, '').replace(/[ \t]*Check:.*$/, '').trim());
+
 // The items of an issue body's Starts after lines (`**Starts after:** 2026-12-13T18:16Z, owner/repo#12`, also in a list or a quote)
 // and Starts after form fields (one item or more per line) outside code, split at commas, each without its backticks: a UTC time
 // (minutes, seconds optional) as its time in milliseconds, a pull request as owner/repo#number, any other item as bad; empty: the lines

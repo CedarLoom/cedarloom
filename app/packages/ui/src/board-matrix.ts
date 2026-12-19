@@ -19,8 +19,8 @@ type OpenRun = Pick<Journal['runs'][number], 'step' | 'risk'> & { template: stri
 
 /**
  * One task in a Board matrix cell, enriched for the side panel and the task's page: token cap, blockers and the open
- * issues it blocks, rank and size, its place among the held starts (1 first), its pull request's checks and merge state,
- * and its open run.
+ * issues it blocks (a count, and linked where read), rank, size, labels, risk class, Goal line and Done when items, its
+ * place among the held starts (1 first), its pull request's checks, merge state and review, and its open run.
  */
 export interface MatrixTask extends FactoryTask {
   tokens: Usage | null;
@@ -29,10 +29,15 @@ export interface MatrixTask extends FactoryTask {
   capped: boolean;
   blockers: { ref: string; url: string }[];
   unblocks: number | null;
+  blocking: { ref: string; url: string }[];
   priority: string | null;
   size: string | null;
+  labels: string[];
+  risk: ReadyIssue['risk'];
+  goal: string | null;
+  done: string[];
   position: number | null;
-  pull: { checks: string; mergeState: string } | null;
+  pull: Pick<PullMeta, 'checks' | 'mergeState' | 'review'> | null;
   run: OpenRun | null;
 }
 
@@ -93,6 +98,7 @@ interface PullMeta {
   capTask: string | null;
   checks: string;
   mergeState: string;
+  review: string | null;
 }
 
 const indexJobs = (overview: Watched): Map<string, JobMeta> => {
@@ -119,6 +125,7 @@ const indexPulls = (overview: Watched): Map<string, PullMeta> =>
         capTask: pull.capped ? itemOf(pull) : null,
         checks: pull.checks,
         mergeState: pull.mergeState,
+        review: pull.review,
       },
     ]),
   );
@@ -187,18 +194,31 @@ const capDetails = (
   return pull === undefined ? base : { ...base, capped: pull.capped, capTask: pull.capTask ?? base.capTask };
 };
 
+// A task the ready read does not hold, or not ready.
+const NO_READY = { unblocks: null, priority: null, size: null, risk: null, goal: null } as const;
+
 const readyDetails = (
   task: FactoryTask,
   key: string,
   ready: Map<string, ReadyIssue>,
-): Pick<MatrixTask, 'blockers' | 'unblocks' | 'priority' | 'size'> => {
+): Pick<
+  MatrixTask,
+  'blockers' | 'unblocks' | 'blocking' | 'priority' | 'size' | 'labels' | 'risk' | 'goal' | 'done'
+> => {
   const issue = task.state === 'queued' ? ready.get(key) : undefined;
-  if (issue === undefined) return { blockers: [], unblocks: null, priority: null, size: null };
+  if (issue === undefined) {
+    return { ...NO_READY, blockers: [], blocking: [], labels: [], done: [] };
+  }
   return {
     blockers: (issue.blockers ?? []).map((ref) => blockerOf(task.repo, ref)),
     unblocks: issue.blocks,
+    blocking: (issue.blocking ?? []).map((ref) => blockerOf(task.repo, ref)),
     priority: issue.priority,
     size: issue.size,
+    labels: issue.labels ?? [],
+    risk: issue.risk,
+    goal: issue.goal,
+    done: issue.done ?? [],
   };
 };
 
@@ -239,7 +259,7 @@ const enrichTask = (task: FactoryTask, { jobs, pulls, ready, positions, runs }: 
     ...capDetails(task, key, jobs, pulls),
     ...readyDetails(task, key, ready),
     position: task.state === 'queued' ? (positions.get(key) ?? null) : null,
-    pull: pull === undefined ? null : { checks: pull.checks, mergeState: pull.mergeState },
+    pull: pull === undefined ? null : { checks: pull.checks, mergeState: pull.mergeState, review: pull.review },
     run: runs.get(key) ?? null,
   };
 };

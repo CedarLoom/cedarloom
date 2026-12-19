@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/scripts/text.mts';
+import { check as lint, doneLines, fill, fillTemplate, goal, redFirst, template } from '../skills/workflow/scripts/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
 const check = (text, template) => lint(text, template).problems;
@@ -294,6 +294,13 @@ test('ready refuses an item without a check and an open question, and reads an H
   assert.equal(readyExit(spec(['The tests pass.'], 'M', '\n<!-- Done: Check: `true` -->\n')), 1);
   assert.equal(readyExit(spec([item, 'Should the check also lint the title? Check: `true`?'])), 1);
   assert.equal(readyExit(spec([item, 'The check runs. Check: `true`'], 'M', '\nThe comment `<!--` inside code passes.\n')), 0);
+});
+
+test('goal and done lines: the Goal line or field, and each Done when item\'s first line without its marker, checkbox and check', () => {
+  assert.equal(goal(spec()), 'The ready check passes this body.');
+  assert.equal(goal('### Goal\n\nShip the flag.\n\n### Size\n\nS'), 'Ship the flag.');
+  assert.equal(goal('No goal here.'), null);
+  assert.deepEqual(doneLines(spec([item, '[x] The page loads.\n  More detail.'])), ['The tests pass.', 'The page loads.']);
 });
 
 test('ready passes a body within every rule', () => {

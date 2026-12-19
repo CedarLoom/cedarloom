@@ -101,6 +101,11 @@ const LOOKS = {
     'choices-made': ['neutral', Info],
   },
   start: { held: ['warn', Lock], started: ['accent', Play] },
+  review: {
+    approved: ['ok', Check],
+    changes_requested: ['bad', X],
+    review_required: ['warn', Clock],
+  },
   live: {
     queued: ['neutral', Clock],
     blocked: ['warn', Lock],

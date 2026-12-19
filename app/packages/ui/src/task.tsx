@@ -35,7 +35,7 @@ import {
   typicalTimes,
 } from './task-measures.ts';
 import { TaskArtifacts } from './task-artifacts.tsx';
-import { TaskLive } from './task-live.tsx';
+import { TaskLive, TaskSpec } from './task-live.tsx';
 import { LoadRuns, TaskRuns } from './task-runs.tsx';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 
@@ -286,7 +286,7 @@ const TaskTitle = ({ task, title }: { task: Task; title: string | null }): React
 };
 
 // The task's title, reference and GitHub page; then its state as the board shows it, or its record's status where the
-// board does not hold it; then its actions.
+// board does not hold it; then its actions, and its issue's Goal and Done when items.
 const TaskHeader = ({
   task,
   board,
@@ -317,6 +317,7 @@ const TaskHeader = ({
         {card !== undefined && <TaskAction task={card} />}
         <TaskActions task={task} client={client} />
       </Group>
+      {card !== undefined && <TaskSpec task={card} />}
     </>
   );
 };

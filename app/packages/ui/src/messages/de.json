@@ -2560,6 +2560,8 @@
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
     ],
     "ui.task.live.blockers": ["Blockiert durch"],
+    "ui.task.live.blocks": ["Blockiert"],
+    "ui.task.live.done": ["Fertig, wenn"],
     "ui.task.live.flow": [
       [
         "step",
@@ -2567,9 +2569,22 @@
         { "null": ["Flow ", ["flow"], ", zwischen Schritten"], "other": ["Flow ", ["flow"], ", Schritt ", ["step"]] }
       ]
     ],
+    "ui.task.live.goal": ["Ziel: ", ["goal"]],
     "ui.task.live.hold": ["Nicht gestartet: ", ["reason"]],
     "ui.task.live.position": ["Platz ", ["position"], " der Startreihenfolge"],
     "ui.task.live.priority": ["Priorität ", ["priority"]],
+    "ui.task.live.review": [
+      [
+        "review",
+        "select",
+        {
+          "approved": ["Freigegeben"],
+          "changes_requested": ["Änderungen angefordert"],
+          "review_required": ["Review nötig"],
+          "other": [["review"]]
+        }
+      ]
+    ],
     "ui.task.live.size": ["Größe ", ["size"]],
     "ui.task.live.state": [
       [
