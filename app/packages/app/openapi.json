@@ -5740,7 +5740,8 @@
                           "model": { "type": "string" },
                           "effort": { "type": "string" }
                         },
-                        "required": ["agent", "model"]
+                        "required": ["agent", "model"],
+                        "additionalProperties": false
                       }
                     },
                     {
@@ -5754,7 +5755,8 @@
                             "model": { "type": "string" },
                             "effort": { "type": "string" }
                           },
-                          "required": ["agent", "model"]
+                          "required": ["agent", "model"],
+                          "additionalProperties": false
                         }
                       }
                     }

@@ -878,7 +878,8 @@ export const BenchPlan = z.object({
 export type BenchPlan = z.infer<typeof BenchPlan>;
 
 // A model candidate as `cedarloom bench promote` names it: agent, model and effort, none for an agent without levels.
-const PromoteCandidate = z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() });
+const PromoteFields = { agent: z.string(), model: z.string(), effort: z.string().optional() };
+const PromoteCandidate = z.object(PromoteFields);
 // The keys bench promote suggests changes of, and their values: models.build takes candidates, models.review reviewers, each a
 // candidate list.
 const PromoteKey = z.enum([
@@ -890,6 +891,9 @@ const PromoteKey = z.enum([
   'models.review.critical',
 ]);
 const PromoteValue = z.union([z.array(PromoteCandidate), z.array(z.array(PromoteCandidate))]);
+// A confirmed change takes no other key: the request's schema then names every key it accepts.
+const ConfirmedCandidate = z.strictObject(PromoteFields);
+const ConfirmedValue = z.union([z.array(ConfirmedCandidate), z.array(z.array(ConfirmedCandidate))]);
 
 /**
  * `cedarloom bench promote --json`: per risk class of the suite's held-out runs, each configuration's solve rate with its 95% interval,
@@ -946,7 +950,7 @@ export const BenchPromoteApply = z.strictObject({
   suite: BenchSuiteName,
   risk: ChoiceRisk,
   changes: z
-    .array(z.strictObject({ key: PromoteKey, value: PromoteValue }))
+    .array(z.strictObject({ key: PromoteKey, value: ConfirmedValue }))
     .min(1)
     .max(2),
 });
