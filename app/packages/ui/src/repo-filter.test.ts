@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  appliedOf,
   draftOf,
   hiddenOf,
   inScope,
@@ -10,25 +9,16 @@ import {
   searchOf,
   toggleOrg,
   toggleRepo,
-  withOrgs,
 } from './repo-filter.ts';
 
 describe('the repository filter', () => {
-  it('keeps everything while empty, else the chosen organizations narrowed by the chosen repositories', () => {
+  it('keeps everything while empty, else the chosen repositories and the chosen organizations they do not narrow', () => {
     const refs = ['acme/app#3', 'acme/site', 'beta/api#1', 'beta', 'gamma/web'];
     const kept = (orgs: string[], repos: string[]) => refs.filter((ref) => inScope({ orgs, repos }, ref));
     expect(kept([], [])).toEqual(refs);
     expect(kept(['acme', 'beta'], [])).toEqual(['acme/app#3', 'acme/site', 'beta/api#1', 'beta']);
-    expect(kept(['acme', 'beta'], ['acme/app'])).toEqual(['acme/app#3', 'beta']);
+    expect(kept(['acme', 'beta'], ['acme/app'])).toEqual(['acme/app#3', 'beta/api#1', 'beta']);
     expect(kept([], ['gamma/web'])).toEqual(['beta', 'gamma/web']);
-  });
-
-  it('drops the chosen repositories outside newly chosen organizations', () => {
-    expect(withOrgs({ orgs: [], repos: ['acme/app', 'beta/api'] }, ['beta'])).toEqual({
-      orgs: ['beta'],
-      repos: ['beta/api'],
-    });
-    expect(withOrgs({ orgs: ['beta'], repos: ['beta/api'] }, [])).toEqual({ orgs: [], repos: ['beta/api'] });
   });
 
   it('reads the address without names GitHub cannot have and writes it without empty lists', () => {
@@ -37,7 +27,10 @@ describe('the repository filter', () => {
       repos: ['acme/app'],
     });
     expect(scopeOf({ org: 2024 })).toEqual({ orgs: ['2024'], repos: [] });
-    expect(scopeOf({ org: 'beta', repo: 'acme/app,beta/api' })).toEqual({ orgs: ['beta'], repos: ['beta/api'] });
+    expect(scopeOf({ org: 'beta', repo: 'acme/app,beta/api' })).toEqual({
+      orgs: ['beta'],
+      repos: ['acme/app', 'beta/api'],
+    });
     const many = Array.from({ length: 60 }, (_, index) => `acme/r${String(index)}`);
     expect(scopeOf({ repo: many.join(',') }).repos).toEqual(many.slice(0, 50));
     expect(scopeOf({ repo: ['acme/app'] })).toEqual({ orgs: [], repos: [] });
@@ -131,6 +124,10 @@ describe('the options a view names', () => {
 describe('the scope of the measures', () => {
   it('asks the measures for the chosen repositories, else the chosen organizations, else everything', () => {
     expect(measureQuery({ orgs: ['acme'], repos: ['acme/app'] })).toEqual({ repo: ['acme/app'] });
+    expect(measureQuery({ orgs: ['acme', 'gone'], repos: ['Acme/app'] })).toEqual({
+      repo: ['Acme/app'],
+      owner: ['gone'],
+    });
     expect(measureQuery({ orgs: ['acme', 'beta'], repos: [] })).toEqual({ owner: ['acme', 'beta'] });
     expect(measureQuery({ orgs: [], repos: [] })).toEqual({});
   });
@@ -150,12 +147,13 @@ describe('the filter panel draft', () => {
     });
   });
 
-  it('applies whole organizations beside repositories as the repositories they hold', () => {
-    expect(appliedOf({ orgs: ['acme'], repos: ['beta/api'] }, known)).toEqual({
-      orgs: [],
-      repos: ['beta/api', 'acme/app', 'acme/site'],
-    });
-    expect(appliedOf({ orgs: ['acme'], repos: [] }, known)).toEqual({ orgs: ['acme'], repos: [] });
-    expect(draftOf({ orgs: ['acme'], repos: ['acme/app'] })).toEqual({ orgs: [], repos: ['acme/app'] });
+  it('keeps a whole organization the data lacks beside repositories, in any case', () => {
+    const draft = toggleOrg({ orgs: [], repos: ['beta/api'] }, 'Gone');
+    expect(draft).toEqual({ orgs: ['Gone'], repos: ['beta/api'] });
+    expect(draftOf({ orgs: ['gone', 'acme'], repos: ['Acme/app'] })).toEqual({ orgs: ['gone'], repos: ['Acme/app'] });
+    expect(toggleRepo({ orgs: ['ACME'], repos: [] }, 'acme/app', known)).toEqual({ orgs: [], repos: ['acme/site'] });
+    expect(toggleOrg({ orgs: ['ACME'], repos: [] }, 'acme')).toEqual({ orgs: [], repos: [] });
+    expect(inScope(draft, 'gone/x#1')).toBe(true);
+    expect(inScope(draft, 'beta/web#1')).toBe(false);
   });
 });

@@ -293,6 +293,8 @@ export type JournalEventPayload =
       event: 'run.ended';
       outcome: string;
       reason?: string | undefined;
+      // One hash of the resolved flow and its gates, the model map and the plugin's skill files the run ran under (core/fingerprint.mts).
+      configFingerprint?: string | undefined;
       taskEvent?: TaskIndexEvent | undefined;
     };
 
@@ -1079,6 +1081,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
     case 'run.ended': {
       if (!isNonEmptyString(raw['outcome'])) throw new Error('run.ended.outcome must be non-empty');
       checkOptionalString(raw, 'reason');
+      checkOptionalString(raw, 'configFingerprint');
       if (raw['taskEvent'] !== undefined) validateTaskIndexEvent(raw['taskEvent']);
       return raw as JournalEvent;
     }

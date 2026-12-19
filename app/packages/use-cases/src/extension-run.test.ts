@@ -5,11 +5,16 @@ import { extensionAction, extensionRunStart } from './cedarloom.ts';
 import type { Exec, Spawned } from './command-runner.ts';
 import { extensionRuns } from './extension-run.ts';
 
+// The commit ext list prints and an action's ext run passes on, and that run's command.
+const COMMIT = '1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b';
+const LOGIN = `cedarloom ext run cswap login --commit ${COMMIT} --json`;
+
 // cedarloom ext list --json: an approved extension with a long-running login and a one-call refresh.
 const LIST = JSON.stringify([
   {
     id: 'cswap',
     version: '1.0.0',
+    commit: COMMIT,
     approved: true,
     views: [],
     actions: [
@@ -62,7 +67,7 @@ describe('extension runs', () => {
       ok: true,
       value: { run: '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10', lines: [], asking: false, ended: false },
     });
-    expect(fake.seen.args).toEqual(['ext', 'run', 'cswap', 'login', '--input', '2', '--json']);
+    expect(fake.seen.args).toEqual(['ext', 'run', 'cswap', 'login', '--commit', COMMIT, '--input', '2', '--json']);
     const run = '6b1f5c2e-8f1d-4c56-9a4e-0d6f2b7c9e10';
     expect(runs.reply(run, '1234', 0)).toEqual({
       ok: false,
@@ -121,7 +126,7 @@ describe('extension runs that end without output', () => {
         refusal: {
           code: 'command.failed',
           params: {
-            command: 'cedarloom ext run cswap login --json',
+            command: LOGIN,
             exitCode: 1,
             message: 'extension cswap action login: reply failed its schema',
           },
@@ -163,7 +168,10 @@ describe('extension runs whose lines cannot be read', () => {
         lines: [],
         asking: false,
         ended: true,
-        refusal: { code: 'command.unreadable', params: { command: 'cedarloom ext run cswap login --json' } },
+        refusal: {
+          code: 'command.unreadable',
+          params: { command: LOGIN },
+        },
       },
     });
   });
@@ -186,7 +194,7 @@ describe('stopped extension runs', () => {
         lines: [],
         asking: false,
         ended: true,
-        refusal: { code: 'command.stopped', params: { command: 'cedarloom ext run cswap login --json' } },
+        refusal: { code: 'command.stopped', params: { command: LOGIN } },
       },
     });
   });
@@ -213,7 +221,7 @@ describe('stopped extension runs', () => {
         lines: [{ ask: 'Enter the code' }, { ask: 'Enter the code again' }],
         asking: false,
         ended: true,
-        refusal: { code: 'command.stopped', params: { command: 'cedarloom ext run cswap login --json' } },
+        refusal: { code: 'command.stopped', params: { command: LOGIN } },
       },
     });
     const other = 'f0e1d2c3-b4a5-4697-8a8b-9c0d1e2f3a4b';

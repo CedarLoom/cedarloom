@@ -1783,44 +1783,63 @@ describe('plugins page installed lifecycle', () => {
   });
 });
 
+const OPEN_RUNS = [
+  {
+    runId: '1c968edc-c2d6-4511-a2ff-6b5f32c70743',
+    repo: 'acme/site',
+    tracker: null,
+    issue: null,
+    pr: 71,
+    template: 'builtin/default',
+    risk: 'elevated',
+    step: 'follow-up',
+    status: 'open',
+    outcome: null,
+    startedAt: '2026-12-11T09:02:00.000Z',
+    endedAt: null,
+    trigger: 'ready',
+    agent: 'claude-code',
+    headSha: '7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c',
+    steps: [
+      { step: 'build', status: 'ok', startedAt: '2026-12-11T09:02:00.000Z', endedAt: '2026-12-11T09:48:00.000Z' },
+      { step: 'follow-up', status: 'running', startedAt: '2026-12-11T10:15:00.000Z', endedAt: null },
+    ],
+    gates: {},
+  },
+  {
+    runId: 'flow-acme-app-12',
+    repo: 'acme/app',
+    tracker: null,
+    issue: 12,
+    pr: 14,
+    template: 'builtin/default',
+    risk: 'routine',
+    step: null,
+    status: 'open',
+    outcome: null,
+    startedAt: '2026-12-17T08:10:00.000Z',
+    endedAt: null,
+    trigger: null,
+    agent: null,
+    headSha: null,
+    steps: [],
+    gates: {
+      'owner-0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d': {
+        kind: 'owner',
+        status: 'open',
+        headSha: '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d',
+        openedAt: '2026-12-17T08:19:00.000Z',
+      },
+    },
+  },
+];
+
 it('run list: the task and running step of each open run, and a warning that counts the runs it cannot read', async () => {
   const { exec } = fake({ 'cedarloom run list --json': printed(recorded('run-list.json')) });
   expect(await runList(exec)).toEqual({
     ok: true,
     value: {
-      runs: [
-        {
-          runId: '1c968edc-c2d6-4511-a2ff-6b5f32c70743',
-          repo: 'acme/site',
-          tracker: null,
-          issue: null,
-          pr: 71,
-          template: 'builtin/default',
-          risk: 'elevated',
-          step: 'follow-up',
-          status: 'open',
-          gates: {},
-        },
-        {
-          runId: 'flow-acme-app-12',
-          repo: 'acme/app',
-          tracker: null,
-          issue: 12,
-          pr: 14,
-          template: 'builtin/default',
-          risk: 'routine',
-          step: null,
-          status: 'open',
-          gates: {
-            'owner-0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d': {
-              kind: 'owner',
-              status: 'open',
-              headSha: '0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d',
-              openedAt: '2026-12-17T08:19:00.000Z',
-            },
-          },
-        },
-      ],
+      runs: OPEN_RUNS,
       findings: [{ code: 'journal.unreadable', severity: 'warning', params: { count: 1 } }],
     },
   });
@@ -1865,8 +1884,28 @@ const listed = (runId: string, numbers: { issue?: number; pr?: number }, tracker
   gates: {},
 });
 const shown = (runId: string, startedAt: string) =>
-  printed(JSON.stringify({ state: { runId, startedAt, steps: [], verdicts: [], artifacts: [] }, events: [] }));
+  printed(
+    JSON.stringify({
+      state: {
+        runId,
+        repo: null,
+        outcome: null,
+        startedAt,
+        endedAt: null,
+        trigger: null,
+        agent: null,
+        headSha: null,
+        steps: [],
+        verdicts: [],
+        artifacts: [],
+      },
+      events: [],
+    }),
+  );
 const show = (runId: string) => `cedarloom run show ${runId} --json`;
+
+// What a run reads as where its journal records none of these.
+const UNRECORDED = { repo: null, outcome: null, endedAt: null, trigger: null, agent: null, headSha: null };
 
 describe('the runs of a task', () => {
   it("task runs: orders the runs of its issue and its pull request by start, not by name, and leaves out earlier ones and an outside tracker's issue of the same number", async () => {
@@ -1888,8 +1927,22 @@ describe('the runs of a task', () => {
       ok: true,
       value: {
         runs: [
-          { runId: 'b-build', startedAt: '2026-12-11T09:30:00.000Z', steps: [], verdicts: [], artifacts: [] },
-          { runId: 'a-fix', startedAt: '2026-12-11T11:00:00.000Z', steps: [], verdicts: [], artifacts: [] },
+          {
+            ...UNRECORDED,
+            runId: 'b-build',
+            startedAt: '2026-12-11T09:30:00.000Z',
+            steps: [],
+            verdicts: [],
+            artifacts: [],
+          },
+          {
+            ...UNRECORDED,
+            runId: 'a-fix',
+            startedAt: '2026-12-11T11:00:00.000Z',
+            steps: [],
+            verdicts: [],
+            artifacts: [],
+          },
         ],
         findings: [],
       },

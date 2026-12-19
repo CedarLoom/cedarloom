@@ -276,6 +276,10 @@ msgid "extension.run-not-asking"
 msgstr "Der Lauf {run} stellt gerade keine Frage oder eine neuere, als die Antwort beantwortet, daher nimmt er keine Antwort an."
 
 #. js-lingui-explicit-id
+msgid "extension.action-unconfirmed"
+msgstr "Die Aktion {action} der Erweiterung {id} läuft erst nach Ihrer Bestätigung, außer Sie haben für sie beim aktuellen Commit der Erweiterung Für diese Aktion nicht mehr fragen gewählt; eine Aktion mit Eingabe fragt jedes Mal."
+
+#. js-lingui-explicit-id
 msgid "extension.action-unknown"
 msgstr "Keine installierte Erweiterung {id} hat eine Aktion {action}. Führen Sie cedarloom ext list aus, um die Aktionen zu sehen."
 
@@ -302,6 +306,10 @@ msgstr "Die Erweiterung {id} ist bereits installiert. Entfernen oder aktualisier
 #. js-lingui-explicit-id
 msgid "extension.confirm-id"
 msgstr "Die Erweiterung {id} stimmt nicht mit dem Katalog überein, daher erfordert die Freigabe die Eingabe von {id}."
+
+#. js-lingui-explicit-id
+msgid "extension.grant-unknown"
+msgstr "Die Aktion {action} der Erweiterung {id} hat keine Freigabe, die sich widerrufen ließe. Führen Sie cedarloom ext list aus, um die freigegebenen Aktionen zu sehen."
 
 #. js-lingui-explicit-id
 msgid "extension.id-mismatch"

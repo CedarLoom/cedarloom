@@ -137,6 +137,7 @@ import {
   extensionSettingSet,
   extensionUpdate,
   extensionView,
+  extensionRevoke,
   extensionRunStart,
   extensionRuns,
   type Spawn,
@@ -848,6 +849,16 @@ const extensionManageRoutes = (app: FastifyInstance, { exec, version }: Machine,
   routes.post('/api/extensions/:id/remove', mutate, async ({ params }, reply) =>
     answer(reply, await serialize(() => extensionRemove(exec, params))),
   );
+  const revoke = {
+    schema: {
+      params: ExtensionActionPath,
+      body: BODIES.extensionConfirm,
+      response: { 200: BODIES.extensions, ...ERRORS },
+    },
+  };
+  routes.post('/api/extensions/:id/actions/:action/revoke', revoke, async ({ params }, reply) =>
+    answer(reply, await serialize(() => extensionRevoke(exec, params))),
+  );
 };
 
 // POST /api/extensions/{id}/actions/{action}/runs starts a confirmed long-running action as a run the page follows; GET
@@ -881,8 +892,8 @@ const extensionRunRoutes = (app: FastifyInstance, { exec, spawn, version }: Mach
 
 // GET /api/extensions and /api/extensions/catalog: installed extensions and the approved catalog.
 // POST /api/extensions/install-approved, /install-url, /{id}/approve, /{id}/update, /{id}/remove and /{id}/settings/{setting}:
-// serialized mutations through cedarloom ext. GET /api/extensions/{id}/views/{view} and POST /api/extensions/{id}/actions/{action}:
-// views and confirmed actions of approved extensions.
+// and /{id}/actions/{action}/revoke: serialized mutations through cedarloom ext. GET /api/extensions/{id}/views/{view} and POST
+// /api/extensions/{id}/actions/{action}: views and confirmed or granted actions of approved extensions.
 const extensionRoutes = (app: FastifyInstance, machine: Machine): void => {
   const { exec, version } = machine;
   const { answer, output } = replies(version);
@@ -897,7 +908,7 @@ const extensionRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.get('/api/extensions/:id/views/:view', view, async ({ params }, reply) =>
     answer(reply, await extensionView(exec, params)),
   );
-  // Only an action the list names runs, and only with the owner's confirmation in the body.
+  // Only an action the list names runs, and only with the owner's confirmation in the body or its grant for the approved commit.
   const run = {
     schema: { params: ExtensionActionPath, body: BODIES.extensionRun, response: { 200: BODIES.output, ...ERRORS } },
   };
@@ -1073,13 +1084,17 @@ const attentionRoutes = (app: FastifyInstance, { exec, version }: Machine): void
 // The issue or pull request number of a task runs query.
 const numberOf = (text: string | undefined): number | null => (text === undefined ? null : Number(text));
 
-// GET /api/journal: the open runs of the watcher's run journal, each with its task, risk, running step and gates;
+// GET /api/journal: the open runs of the watcher's run journal, each with its task, risk, running step and gates, and
+// GET /api/runs?since=7d: those and the runs that ended in the window;
 // GET /api/task-runs: the runs of one task, each with its steps and verdicts. POST /api/gate approves or rejects the open
 // owner gate of a pull request at the full head hash the request names.
 const journalRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/journal', read(BODIES.journal), async (_req, reply) => answer(reply, await runList(exec)));
+  routes.get('/api/runs', windowRead(BODIES.journal), async ({ query: { since } }, reply) =>
+    answer(reply, await runList(exec, since)),
+  );
   const gate = { schema: { body: BODIES.gate, response: { 200: BODIES.gateDecided, ...ERRORS } } };
   routes.post('/api/gate', gate, async ({ body }, reply) => answer(reply, await gateDecide(exec, body)));
   const runs = { schema: { querystring: TaskRunsQuery, response: { 200: BODIES.taskRuns, ...ERRORS } } };
