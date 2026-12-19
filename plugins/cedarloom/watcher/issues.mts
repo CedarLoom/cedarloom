@@ -507,6 +507,10 @@ export function flowEnded(state: RunState, again = false) {
   if (repo === null || issue === null) return;
   const home = issueHome(state);
   try {
+    // A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
+    // moved found what its fix rounds did not fix, leaves the pull request to you too, first, apart from its issue's tracker: the poll
+    // merges nothing its verdicts failed.
+    if (state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(repo, state.pr, labelsOf(repo).needsHuman);
     const { ready, shape } = labelsOf(repo);
     const label = state.branch === shapeBranch(issue) ? shape : ready;
     // As a build's issue (ends.mts settle): an outside tracker's has no ready label, and an open pull request of its branch holds its
@@ -536,9 +540,6 @@ export function flowEnded(state: RunState, again = false) {
       const said = again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
       toOwner(home, issue, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null);
     }
-    // A run that ended escalated or failed after its pull request opened, as after a review of a head a follow-up moved found what its fix
-    // rounds did not fix, leaves the pull request to you too: the poll merges nothing its verdicts failed.
-    if (state.pr !== null && ['escalated', 'failed'].includes(state.outcome ?? '')) addLabel(repo, state.pr, labelsOf(repo).needsHuman);
     if (again) edited(UNSETTLED, () => {
       const all = readJson<Record<string, string>>(UNSETTLED, {});
       delete all[state.runId];
