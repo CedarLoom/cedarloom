@@ -24,7 +24,7 @@ import {
   sortQueueRows,
 } from './queue-table.ts';
 import { Scoped } from './repo-scope.tsx';
-import { ItemLink, itemOf } from './starts.tsx';
+import { isOutside, ItemLink, itemOf } from './starts.tsx';
 import { durationText, timeText } from './task-format.ts';
 import { useNow } from './when.tsx';
 
@@ -143,13 +143,19 @@ const QueueFilters = ({
   </Group>
 );
 
+// A GitHub issue as `#n`; an outside tracker's by its own reference, which has no page here.
+const IssueLink = ({ row }: { row: QueueRow }): ReactNode => {
+  if (isOutside(row)) return row.issue;
+  return row.number === null ? null : <ItemLink item={itemOf(row)}>{`#${String(row.number)}`}</ItemLink>;
+};
+
 const queueRowCells = (row: QueueRow, moves: (issue: string) => ReactNode): [string, ...ReactNode[]] => {
-  const ref = itemOf(row);
+  const ref = row.issue ?? itemOf(row);
   return [
     `${ref} ${String(row.position)}`,
     <ItemLink item={row.repo} />,
     <span className="queue-issue">
-      {row.number !== null && <ItemLink item={ref}>{`#${String(row.number)}`}</ItemLink>}
+      <IssueLink row={row} />
       <span>{row.title}</span>
     </span>,
     text('ui.priority', { priority: row.priority }),

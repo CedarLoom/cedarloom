@@ -124,6 +124,13 @@ describe('queue table', () => {
   });
 });
 
+describe('an outside start', () => {
+  it('keeps its own issue reference beside the repository it works in', () => {
+    const [row] = queueRows([start({ repo: 'acme/app', number: 7, issue: 'PROJ-5' })], {}, NOW);
+    expect(row?.issue).toBe('PROJ-5');
+  });
+});
+
 describe('queue filter sort', () => {
   it('filters by repository and state', () => {
     expect(queueRepos(SAMPLE_ROWS)).toEqual(['acme/app', 'acme/docs', 'acme/site']);

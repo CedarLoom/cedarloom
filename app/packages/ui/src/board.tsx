@@ -28,9 +28,13 @@ const Slots = ({ data, steps }: { data: BoardMatrixData; steps: ReactNode }): Re
     ) : (
       <Text>
         {text('ui.board.next-label')}{' '}
-        <Anchor href={data.next.url} target="_blank" rel="noreferrer">
-          {itemOf(data.next)}
-        </Anchor>{' '}
+        {data.next.url === null ? (
+          data.next.issue
+        ) : (
+          <Anchor href={data.next.url} target="_blank" rel="noreferrer">
+            {data.next.issue ?? itemOf(data.next)}
+          </Anchor>
+        )}{' '}
         {data.next.title}
       </Text>
     )}
