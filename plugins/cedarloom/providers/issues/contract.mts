@@ -43,8 +43,8 @@ export type IssuePost = Post & { editors: Editor[] };
 // An issue or pull request as updatedSince gives it.
 export type UpdatedIssue = { number: number; url: string; title: string; user: { login: string | null }; labels: string[]; createdAt: string; pullRequest: boolean };
 
-// An issue as a list gives it; closedAt null while open.
-export type ListedIssue = { number: number; title: string; state: string; body: string; url: string; labels: { name: string }[]; createdAt: string; updatedAt: string; closedAt: string | null };
+// An issue as a list gives it; closedAt null while open; assignees: the logins it is assigned to, where the provider gives them.
+export type ListedIssue = { number: number; title: string; state: string; body: string; url: string; labels: { name: string }[]; assignees?: string[]; createdAt: string; updatedAt: string; closedAt: string | null };
 
 // One issue: stateReason (COMPLETED, NOT_PLANNED, DUPLICATE, REOPENED) and milestone (its title) null for none.
 export type Issue = { state: string; stateReason: string | null; title: string; body: string; labels: { name: string }[]; milestone: string | null; createdAt: string; updatedAt: string };
@@ -111,8 +111,9 @@ export type IssueProvider = {
   // moved or no issue.
   closing(repo: string, n: number): { state: string; labels: string[]; closedBy: ClosingPullRequest[] } | null;
   // Its state, title, body, creation and last update (ISO times), label names and the first 50 pull requests that close it, without
-  // closed ones, each with its state and whether it comes from a fork; null for an issue that is deleted, moved or no issue.
-  issue(repo: string, n: number): { state: string; title: string; body: string; createdAt: string; updatedAt: string; labels: string[]; closedBy: { state: string; isCrossRepository: boolean }[] } | null;
+  // closed ones, each with its state and whether it comes from a fork, and the logins it is assigned to where the provider gives them;
+  // null for an issue that is deleted, moved or no issue.
+  issue(repo: string, n: number): { state: string; title: string; body: string; createdAt: string; updatedAt: string; labels: string[]; assignees?: string[]; closedBy: { state: string; isCrossRepository: boolean }[] } | null;
   // In one read, the label history of each of items; null for an item the answer lacks, as one deleted. The read fails as a whole
   // only where it gives no answer.
   labelled(items: { repo: string; number: number }[]): (LabelHistory | null)[];

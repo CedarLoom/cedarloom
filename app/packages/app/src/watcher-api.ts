@@ -10,6 +10,7 @@ import {
   BenchRuns,
   BenchSuites,
   CapChange,
+  HoldChange,
   CliCompat,
   CliFix,
   CliUpdated,
@@ -123,6 +124,7 @@ import {
   benchRuns,
   benchSuites,
   capTask,
+  holdIssue,
   cliCompatibility,
   cliUpdate,
   configCompare,
@@ -288,6 +290,7 @@ const BODIES = {
   switch: FeatureSwitch.meta({ id: 'FeatureSwitch' }),
   switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),
   cap: CapChange.meta({ id: 'CapChange' }),
+  hold: HoldChange.meta({ id: 'HoldChange' }),
   cliCompat: CliCompat.meta({ id: 'CliCompat' }),
   cliUpdated: CliUpdated.meta({ id: 'CliUpdated' }),
   fix: CliFix.meta({ id: 'CliFix' }),
@@ -1156,6 +1159,9 @@ const shortcutRoutes = (
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
   const cap = { schema: { body: BODIES.cap, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/cap', cap, async ({ body }, reply) => output(reply, await capTask(exec, body)));
+  // A hold keeps an issue from starting until it is lifted: only a checked issue reaches the command line.
+  const hold = { schema: { body: BODIES.hold, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/hold', hold, async ({ body }, reply) => output(reply, await holdIssue(exec, body)));
 };
 
 // GET /api/cli/compat: the installed command's version against the app's. POST /api/cli/update and /api/fix: the CLI's

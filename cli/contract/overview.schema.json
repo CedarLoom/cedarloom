@@ -382,6 +382,25 @@
                         }
                       ]
                     },
+                    "assignees": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "hold": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
                     "risk": {
                       "anyOf": [
                         {
@@ -463,6 +482,8 @@
                     "priority",
                     "size",
                     "labels",
+                    "assignees",
+                    "hold",
                     "risk",
                     "goal",
                     "done",
