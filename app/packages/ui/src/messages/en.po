@@ -49,7 +49,7 @@ msgstr "ownerAsk: bypass"
 
 #. js-lingui-explicit-id
 msgid "ui.bypass.detail"
-msgstr "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop. See the choices made for you."
+msgstr "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop, which you review afterwards. Change it with cedarloom config set ownerAsk strict, balanced or auto, or in Commands. Opens the choices made for you."
 
 #. js-lingui-explicit-id
 msgid "ui.logs.level"
@@ -2065,7 +2065,11 @@ msgstr "Status"
 
 #. js-lingui-explicit-id
 msgid "ui.top.watcher"
-msgstr "{light, select, running {Running} paused {Paused} failing {Checks failing} other {Stopped}}"
+msgstr "{light, select, running {Running} starting {Starting} paused {Paused} failing {Checks failing} stale {Poll overdue} crashed {Crashed} missing {Not installed} unread {Status unknown} offline {App offline} other {Stopped}}"
+
+#. js-lingui-explicit-id
+msgid "ui.top.start"
+msgstr "Start"
 
 #. js-lingui-explicit-id
 msgid "ui.top.usage"
