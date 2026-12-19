@@ -163,10 +163,26 @@ test('github pull request rules: the most approving reviews, thread resolution a
     { type: 'deletion' },
   ];
   const run = (args) => {
+    if (args[1] === 'repos/o/r/branches/release%2F1') return '{}';
     assert.deepEqual(args, ['api', '--paginate', 'repos/o/r/rules/branches/release%2F1', '--jq', '.[]']);
     return rules.map((r) => JSON.stringify(r)).join('\n');
   };
   assert.deepEqual(github(run).pullRequestRules('o/r', 'release/1'), { approvals: 2, threadResolution: true, checks: ['ci', 'lint'] });
+});
+
+test('github pullRequestRules classic protection: the checks classic branch protection requires join the ruleset ones, each name once, unless its enforcement is off', () => {
+  const rules = `${JSON.stringify({ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'ci' }, { context: 'lint' }] } })}\n`;
+  // GitHub's branch read (https://docs.github.com/en/rest/branches/branches#get-a-branch), its protection.required_status_checks as --jq prints it.
+  const read = (classic) => github((args) => {
+    if (args[1] === 'repos/o/r/branches/main') {
+      assert.deepEqual(args, ['api', 'repos/o/r/branches/main', '--jq', '.protection.required_status_checks // {}']);
+      return JSON.stringify(classic);
+    }
+    return rules;
+  }).pullRequestRules('o/r', 'main').checks;
+  assert.deepEqual(read({ enforcement_level: 'non_admins', contexts: ['lint', 'build (ubuntu-latest)'], checks: [] }), ['ci', 'lint', 'build (ubuntu-latest)']);
+  assert.deepEqual(read({ enforcement_level: 'off', contexts: ['build (ubuntu-latest)'] }), ['ci', 'lint']);
+  assert.deepEqual(read({}), ['ci', 'lint']);
 });
 
 test('github permission: URL-encodes valid logins, maps missing-user 404 to none, rethrows other errors, and rejects unsafe logins without calling gh', () => {

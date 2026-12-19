@@ -302,10 +302,15 @@ export const github = (run: Run): RepositoryProvider => {
       type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string }[] } };
       const rules = parsed<Rule>(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[]'));
       const reviews = rules.filter((r) => r.type === 'pull_request').map((r) => r.parameters ?? {});
+      // Classic branch protection's required checks, which the rules read leaves out; enforcement off requires none.
+      const classic = JSON.parse(gh('api', `repos/${repo}/branches/${encodeURIComponent(branch)}`, '--jq', '.protection.required_status_checks // {}')) as { enforcement_level?: string; contexts?: string[] };
       return {
         approvals: Math.max(0, ...reviews.map((p) => p.required_approving_review_count ?? 0)),
         threadResolution: reviews.some((p) => p.required_review_thread_resolution === true),
-        checks: rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => c.context)),
+        checks: [...new Set([
+          ...rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => c.context)),
+          ...(classic.enforcement_level === 'off' ? [] : classic.contexts ?? []),
+        ])],
       };
     },
     // GitHub answers 404 for a repository without a release.
