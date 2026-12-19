@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
+import { buildFirst } from './flow-start.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-experimental-'));
@@ -30,7 +31,7 @@ if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url
   const args = process.argv.slice(2);
   appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
   const [cmd, id] = args;
-  console.log(JSON.stringify(cmd === 'capabilities' ? { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false } : cmd === 'start' || cmd === 'continue' ? { job: 'started', worktree: '/w/started' } : cmd === 'status' ? { job: id, status: 'running', result: null, worktree: '/w/' + id } : { job: id, stopped: true, removed: true, kept: [] }));
+  console.log(JSON.stringify(cmd === 'capabilities' ? { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false, worktree: true } : cmd === 'start' || cmd === 'continue' ? { job: 'started', worktree: '/w/started' } : cmd === 'status' ? { job: id, status: 'running', result: null, worktree: '/w/' + id } : { job: id, stopped: true, removed: true, kept: [] }));
 }
 `);
 // The copy's GitHub issue provider is experimental.
@@ -41,8 +42,11 @@ const WATCHER = join(plugin, 'watcher', 'cedarloom.mts');
 
 const clone = join(root, 'a');
 mkdirSync(clone);
-initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/a.git');
-const HEAD = 'c'.repeat(40), RED = 'b'.repeat(40);
+// o/a's clone, whose default branch is red at its head: origin/main, as a fetch would leave it (git below).
+const git = initRepo(clone);
+git('remote', 'add', 'origin', 'https://github.com/o/a.git');
+git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+const HEAD = 'c'.repeat(40), RED = git('rev-parse', 'HEAD').toString().trim();
 // gh: o/a's default branch is red at RED while the file red exists, else green; its open pull requests are in the file prs, #5's
 // comments and label events in comments-5 and events-5.
 const bin = join(root, 'bin');
@@ -70,21 +74,25 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-// git: the system's, but a fetch does nothing (origin is GitHub).
+// git: the system's, but a fetch from origin does nothing (origin is GitHub).
 const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
-writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
+writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*" origin "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+buildFirst(process.env.XDG_CONFIG_HOME);
 const userConfig = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
-const settings = { session: 'plain', merge: false, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] } };
+const settings = { session: 'plain', merge: false, flow: { select: [{ when: {}, template: 'build-first' }] }, caps: { minutes: false }, models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] } };
 writeFileSync(userConfig, JSON.stringify({ ...settings, watch: { repos: { 'o/a': { path: clone } } } }));
 
 const { cycle } = await import(WATCHER);
+const { listRuns } = await import(join(plugin, 'core', 'journal.mts'));
+const { advanceFlowRun } = await import(join(plugin, 'watcher', 'flow-runner.mts'));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // The watcher's log lines.
 const lines = [];
-// One poll over jobs; the plain provider's start and continue command lines in it.
-const poll = (jobs) => {
+// One poll over jobs, then rounds times the flow runs advanced and a poll, the first of which starts a new run's build step; the plain
+// provider's start and continue command lines in them.
+const poll = async (jobs, rounds = 0) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   writeFileSync(calls, '');
   const log = console.log;
@@ -92,19 +100,26 @@ const poll = (jobs) => {
   // A home that does not exist: the host check cannot read the machine's load and allows 2.
   const home = process.env.HOME;
   process.env.HOME = join(root, 'no-home');
-  try { cycle(memory()); } finally { console.log = log; process.env.HOME = home; }
+  const m = memory();
+  try {
+    cycle(m);
+    for (let i = 0; i < rounds; i++) {
+      for (const r of listRuns().runs) await advanceFlowRun(r.runId);
+      cycle(m);
+    }
+  } finally { console.log = log; process.env.HOME = home; }
   return readFileSync(calls, 'utf8').split('\n').filter((l) => /^(start|continue) /.test(l));
 };
 
-test('watcher experimental: a repository with an experimental provider is logged once per watcher process, naming the provider', () => {
-  poll([]);
-  poll([]);
+test('watcher experimental: a repository with an experimental provider is logged once per watcher process, naming the provider', async () => {
+  await poll([]);
+  await poll([]);
   const marked = lines.filter((l) => l.includes('o/a') && l.includes('experimental'));
   assert.equal(marked.length, 1, lines.join('\n'));
   assert.match(marked[0], /issues github/);
 });
 
-test('watcher experimental: starting an Antigravity worker in a container sandbox logs once per watcher process', () => {
+test('watcher experimental: starting an Antigravity worker in a container sandbox logs once per watcher process', async () => {
   writeFileSync(red, '1');
   writeFileSync(userConfig, JSON.stringify({
     ...settings,
@@ -113,8 +128,9 @@ test('watcher experimental: starting an Antigravity worker in a container sandbo
     models: { build: [{ agent: 'antigravity', model: 'gemini-4-neon-high' }] },
     watch: { repos: { 'o/a': { path: clone } } },
   }));
-  const first = poll([]);
-  const second = poll([]);
+  const first = await poll([], 1);
+  rmSync(join(dir, 'runs'), { recursive: true, force: true });
+  const second = await poll([], 1);
   assert.equal(first.length, 1, lines.join('\n'));
   assert.equal(second.length, 1, lines.join('\n'));
   const marked = lines.filter((l) => l.includes('podman:') && l.includes('antigravity') && l.includes('experimental'));

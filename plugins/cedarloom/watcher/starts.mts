@@ -96,7 +96,7 @@ export function collectEnded(job: Job, say: (line: string, level: Level) => void
 // reason. strict: a failed write throws.
 // A flow run's step job takes the kind its start gave it (flow-runner.mts queueFlowSteps): a fix step a follow-up, another step that writes
 // the workspace a build, a read-only step a review.
-export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'alerts' | 'red' | 'flow'>) => (job.flow ? (job.flow.kind ?? 'build') : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
+export const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'flow'>) => (job.flow ? (job.flow.kind ?? 'build') : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : job.review ? 'review' : 'follow-up') : 'build');
 export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false, say: (line: string, level: Level) => void = log, precomputed?: EndedUsage) {
   // A regenerate job runs no agent, so it is no task run.
   if (job.outcome || job.regenerate) return;
@@ -111,17 +111,17 @@ export function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: P
 }
 // Why a job ended failed, refused, timed out, stalled, stopped or capped, for its ended event; null for any other outcome. The text is
 // the one the watcher logs: for a failed job the worker's reason, else the provider's; for a refusal the provider's; for a stop, what
-// stopped it. A failed job's class is the first of its exit paths that fits: its job folder gone, no result file read, a fix worker that
+// stopped it. A failed job's class is the first of its exit paths that fits: its job folder gone, no result file read, a worker that
 // asked for a rerun, a GitHub 5xx (which a build retries once), a conflict worker or a reason that names a merge conflict, a reason
 // that names red or failing checks; else other.
 const CHECKS_RED = /\b(checks|CI)\b[^.;,:]{0,40}\b(red|fail\w*)\b|\b(red|failing) (checks?|CI)\b/i;
 const CONFLICT = /\bmerge conflicts?\b|\bconflicts? with\b/i;
 export const GONE = 'its job folder is gone';
-export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'moved' | 'cancelled' | 'hours' | 'conflict' | 'red'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
+export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'moved' | 'cancelled' | 'hours' | 'conflict'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
   if (outcome === 'failed') {
     const text = s?.result?.reason || s?.reason || `ended ${s?.status ?? 'failed'} without a pull request`;
     const by = !s?.result ? (s?.reason === GONE ? 'job folder gone' : 'no result')
-      : job.red && s.result.rerun ? 'rerun'
+      : s.result.rerun ? 'rerun'
       : [s.result.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'github 5xx'
       : job.conflict || CONFLICT.test(text) ? 'conflict'
       : CHECKS_RED.test(text) ? 'checks red' : 'other';
@@ -649,7 +649,7 @@ export function ciWaited(job: Pick<Job, 'started' | 'begun' | 'waited'>, watches
 // after its usage limit keeps this block and its cap (continueLimited); its time counts again from its own start (late, timesOf).
 // What each token metric counts, as a brief names it.
 const USES: Record<Exclude<Metric, 'minutes'>, string> = { tokens: 'tokens weighed by their price (input 1, cache writes 1.25, output 5, cache reads 0.025 to 0.1 by model)', outputTokens: 'output tokens' };
-export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red' | 'stall'>, start: number, scheduleHours: number, caps: Metrics, owner: Cap | null = null): string {
+export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'review' | 'flow' | 'stall'>, start: number, scheduleHours: number, caps: Metrics, owner: Cap | null = null): string {
   const hours = hoursOf(job, scheduleHours);
   const minutes = hours === null ? caps.minutes : hours * 60;
   const span = hours === null ? `${minutes} minutes` : `${hours} hour${hours === 1 ? '' : 's'}`;

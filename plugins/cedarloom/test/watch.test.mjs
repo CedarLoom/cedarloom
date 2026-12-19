@@ -11,7 +11,7 @@ import { installSessionProvider } from './ext-provider.mjs';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
 import { workerBrief } from '../watcher/ready.mts';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
@@ -157,9 +157,6 @@ test('watch: a pull request that would merge waits while the default branch is r
   assert.equal(decide(pr({ author: { login: 'lead' } }), ctx({ ...head('FAILURE'), codeOwners: ['Lead'], adoptedRed: 7 })).action, 'merge');
   assert.equal(decide(pr({ author: { login: 'app/rabbit' } }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'wait');
   assert.equal(decide(pr({ labels: [{ name: 'cl:needs-human' }] }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'skip');
-  // The fix worker pushes to the branch decide lets through and closes the owner issue.
-  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), checks: 'https://github.com/o/r/commit/b/checks', branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md' });
-  for (const part of ['git push origin HEAD:refs/heads/cedarloom/red-bbbbbbb', 'Closes #4']) assert.ok(text.includes(part), part);
 });
 
 test('watch: on a red default branch a pull request whose checks pass every check failing there merges as its fix, and only the watcher\'s own fix job at a head it left passes the owner-only hold', () => {
@@ -1521,7 +1518,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
   if (handback) {
     const journalEnv = { ...process.env, XDG_STATE_HOME: state };
     const ago = new Date(Date.now() - 3_600_000).toISOString();
-    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', ...(noPr ? { issue: 9, branch: 'feat/9-x', ready: 'cl:ready' } : { pr: 7, followUp: true, branch: 'feat/7-x' }), started: ago, agent: 'claude', worktree: '/w', ...(noPr ? { paused: true } : { takenAt: ago }) }]));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', ...(noPr ? { issue: 9, branch: 'feat/9-x' } : { pr: 7, followUp: true, branch: 'feat/7-x' }), started: ago, agent: 'claude', worktree: '/w', ...(noPr ? { paused: true } : { takenAt: ago }) }]));
     const generation = acquireClaim('a.take', { holder: 'owner', taskKeys: [noPr ? 'o/r#9' : 'o/r#7'], repo: 'o/r', jobId: 'a' }, { env: journalEnv }).generation;
     appendEvent('a.take', { event: 'claim.taken', generation }, { env: journalEnv });
     releaseClaim('a.take', { holder: 'owner', reason: 'handback', ...handback }, { env: journalEnv });
@@ -1599,14 +1596,10 @@ test('watcher: take fences follow-up: a take recorded after the poll queued a fo
   assert.match(held.log, /o\/r#7: skip: taken/);
 });
 
-test('watcher: handback stage: a handback at review starts a review follow-up on a green head and sends a task without a pull request to the owner, one at merge sends a red head to the owner, and one at build ends its run taken and continues the worker, also when no poll saw it taken', () => {
+test('watcher: handback stage: a handback at review starts a review follow-up on a green head, one at merge sends a red head to the owner, and one at build ends its run taken and continues the worker, also when no poll saw it taken', () => {
   const reviewed = takeFence('green', 'never', { stage: 'review' });
   assert.deepEqual(reviewed.gh.filter((c) => c.startsWith('pr merge')), [], reviewed.log);
   assert.match(reviewed.log, /o\/r#7: .*no valid verdicts at [0-9a-f]{40}: a full review, review follow-up started/);
-  // A failed run without a pull request at ownerAsk balanced is retried, unless it was handed back at review: then the owner gets it.
-  const settled = takeFence('green', 'never', { stage: 'review' }, true);
-  assert.deepEqual(settled.gh.filter((c) => c.includes('cl:ready')), [], settled.log);
-  assert.ok(settled.gh.some((c) => c.startsWith('issue comment 9 ')), settled.gh.join('\n'));
   // At merge, a head without valid verdicts gets no review follow-up either: the owner does.
   const unreviewed = takeFence('green', 'never', { stage: 'merge' }, false, true);
   assert.deepEqual(unreviewed.provider.filter((c) => c.startsWith('start ')), [], unreviewed.log);

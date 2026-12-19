@@ -82,7 +82,7 @@ if (args[0] === 'start') {
 }
 `);
 const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
-const { advanceFlowRun, flowWorktree, openFlowRuns, pickTemplate, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
+const { advanceFlowRun, flowWorktree, openFlowRuns, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
 const { resolveConfig } = await import('../core/config.mts');
 const { acquireClaim, appendEvent, readJournal, recordArtifact, reduceRun, releaseClaim } = await import('../core/journal.mts');
 const { cycle } = await import('../watcher/cedarloom.mts');
@@ -1423,6 +1423,23 @@ test('flow run build start: a build step of a small issue starts on the model a 
   }
 });
 
+test('flow runner rerun: a writing step\'s worker that asks for a rerun fails its step with the reason a red fix\'s end reads as its ask; a read-only step\'s, and a worker\'s own reason that starts so, do not', async () => {
+  const reasonOf = async (id, result) => {
+    const runId = startFlowRun(start(id));
+    try {
+      await advanceFlowRun(runId);
+      poll();
+      const job = jobs().find((j) => j.flow?.run === runId);
+      status(job.job, { status: 'done', result: { summary: 'none', reason: null, question: null, ...result } });
+      poll();
+      return stateOf(runId).steps[0]?.reason ?? '';
+    } finally { drop(runId); }
+  };
+  assert.equal(await reasonOf('agent-build', { rerun: 'the runner lost its network' }), `${RERUN_ASKED}the runner lost its network`);
+  assert.ok(!(await reasonOf('agent-look', { rerun: 'the runner lost its network' })).startsWith(RERUN_ASKED));
+  assert.ok(!(await reasonOf('agent-build', { reason: `${RERUN_ASKED}no cause` })).startsWith(RERUN_ASKED));
+});
+
 // A look at an alert fix's task in the build role, which writes nothing, so the template needs no review; the checks gate that opens its
 // pull request, then the owner's gate.
 template('alert-fix', 'build', [
@@ -1432,7 +1449,7 @@ template('alert-fix', 'build', [
   end('done', 'done'), end('failed', 'failed'),
 ]);
 
-test('alert flow run: an open alert with a patched version starts a flow run whose build step carries its task, a second poll starts nothing more for it, and its pull request\'s owner gate opens in the run\'s journal', async () => {
+test('alert flow run: an open alert with a patched version, also one alerts.json gives to a holder that is gone, starts a flow run whose build step carries its task, a second poll starts nothing more for it, and its pull request\'s owner gate opens in the run\'s journal', async () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8'), alertsFile = join(watcher, 'alerts.json');
   const { dir, origin, answers, done } = queuedTracker();
   // gh's answer to the open Dependabot alerts read, as its --jq gives it.
@@ -1447,6 +1464,8 @@ test('alert flow run: an open alert with a patched version starts a flow run who
   try {
     writeFileSync(config, JSON.stringify({ ...JSON.parse(before), sandbox: 'none', watch: { repos: { 'o/r': { path: dir } } }, flow: { select: [{ when: {}, template: 'alert-fix' }] } }));
     gh({ answers: alerting });
+    // A worker no job or run lists any more, which ended without a pull request or an owner issue, holds the alert no longer.
+    writeFileSync(alertsFile, JSON.stringify({ 'o/r dependabot-7-fix': { job: 'gone-worker' } }));
     logged();
     const runId = lines.join('\n').match(/fix flow run (\S+) of alert-fix started for #7 on cedarloom\/dependabot-7/)?.[1];
     assert.ok(runId, lines.join('\n'));

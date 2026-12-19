@@ -11,6 +11,7 @@ import { installSessionProvider } from './ext-provider.mjs';
 import { clonedRepo, gitAt } from './git-repo.mjs';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
+const ENDS = fileURLToPath(new URL('../watcher/ends.mts', import.meta.url));
 const CLIENT = 'Iv23liWATCHER1';
 const LOW_BODY = [
   'Implemented feature.',
@@ -88,8 +89,8 @@ test('app bot counts as the owner: cycle resolves the App bot from GET /app, mer
     watch: { repos: { 'o/r': { path: clone } } },
   }));
 
-  // Fake session provider reporting a done build worker whose issue was authored by cedar-app[bot].
-  const provider = installSessionProvider(`console.log(JSON.stringify({ job: 'j1', status: 'done', result: { pr: null, summary: 'done', followUps: [], question: null, default: null, done: ${JSON.stringify(TIP)}, reason: null, rerun: null } }));\n`, { env: { ...process.env, XDG_STATE_HOME: state } });
+  // Fake session provider of the handled jobs below, which no poll asks.
+  const provider = installSessionProvider('console.log("{}");\n', { env: { ...process.env, XDG_STATE_HOME: state } });
 
   // Fake gh CLI logging calls and serving PRs, issues, merge, and plan events.
   const bin = join(root, 'bin');
@@ -171,20 +172,26 @@ esac
     PATH: `${bin}:${process.env.PATH}`,
   };
 
-  const runCycle = (setupScript, extraAfter = '') => new Promise((resolve) => {
+  const runScript = (script) => new Promise((resolve) => {
     writeFileSync(ghLog, '');
-    const child = spawn(process.execPath, ['-e', `
-      const { cycle } = await import(${JSON.stringify(WATCHER)});
-      const mem = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(['o/r']), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
-      ${setupScript}
-      cycle(mem);
-      ${extraAfter}
-    `], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, ['-e', script], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '', stderr = '';
     child.stdout.on('data', (b) => { stdout += b; });
     child.stderr.on('data', (b) => { stderr += b; });
     child.on('close', (status) => resolve({ status, stdout, stderr, gh: readFileSync(ghLog, 'utf8').trim().split('\n').filter(Boolean) }));
   });
+  const runCycle = (setupScript, extraAfter = '') => runScript(`
+      const { cycle } = await import(${JSON.stringify(WATCHER)});
+      const mem = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(['o/r']), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
+      ${setupScript}
+      cycle(mem);
+      ${extraAfter}
+    `);
+  // closeDone of the done build worker of App-authored issue #30 at TIP, with appBot as the poll read the App's bot login (undefined: unread).
+  const closeDone30 = (appBot) => runScript(`
+      const { closeDone } = await import(${JSON.stringify(ENDS)});
+      console.log(String(closeDone({ repo: 'o/r', issue: 30, ready: 'cl:ready-for-agent' }, ${JSON.stringify(TIP)}, ${appBot})));
+    `);
 
   // 1) Normal poll under strict ownerAsk: App PR #10 merges ONLY because mergeGrade reads its low Merge risk lines, other bot PR #11 is
   //    not merged, pollPlans removes cl:plan-accepted from plan #40 (valid ticked item) without filing an issue, and a second cycle(mem) in
@@ -208,20 +215,17 @@ esac
   assert.equal(first.gh.some((c) => c.startsWith('issue create -R o/r')), false, first.gh.join('\n'));
   failAfterFirst = false;
 
-  // 2) Under bypass: done build job on App-authored issue #30 closes via closeDone, and >=200 open PRs queries --author @me and --app cedar-app.
+  // 2) Under bypass: >=200 open PRs queries --author @me and --app cedar-app.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
     ownerAsk: 'bypass',
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone } } },
   }));
-  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([
-    { job: 'j1', sessionProvider: provider, repo: 'o/r', issue: 30, ready: 'cl:ready-for-agent', branch: 'feat/30', started: '2026-12-01T00:00:00Z', agent: 'claude' },
-  ]));
+  writeFileSync(join(watcherDir, 'jobs.json'), '[]');
   writeFileSync(prsFile, JSON.stringify(Array.from({ length: 200 }, (_, i) => prObj(100 + i, 'outsider'))));
   const many = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
   assert.equal(many.status, 0, many.stderr);
-  assert.ok(many.gh.some((c) => c.startsWith('issue close 30 -R o/r --reason completed')), many.gh.join('\n') + '\n' + many.stdout);
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --author @me --limit 1000')), many.gh.join('\n'));
   assert.ok(many.gh.some((c) => c.includes('pr list -R o/r --state open --app cedar-app --limit 1000')), many.gh.join('\n'));
 
@@ -262,25 +266,19 @@ esac
   assert.equal(read.status, 0, read.stderr);
   assert.deepEqual(edits(read), ['10'], read.gh.join('\n') + '\n' + read.stdout);
 
-  // 5) A done job on the App's issue under bypass while GET /app fails: the issue stays open and the job unhandled, with no label
-  //    change; once GET /app answers, it closes.
+  // 5) A done build worker on the App's issue under bypass while the App's bot login is unread: the issue stays open, with no label
+  //    change, and nothing is decided; once it is read, the issue closes.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
     ownerAsk: 'bypass',
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone } } },
   }));
-  writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([
-    { job: 'j1', sessionProvider: provider, repo: 'o/r', issue: 30, ready: 'cl:ready-for-agent', branch: 'feat/30', started: '2026-12-01T00:00:00Z', agent: 'claude' },
-  ]));
-  writeFileSync(prsFile, '[]');
-  apiMode = 'fail';
-  const waiting = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  const waiting = await closeDone30('undefined');
   assert.equal(waiting.status, 0, waiting.stderr);
+  assert.equal(waiting.stdout.trim(), 'undefined');
   assert.deepEqual(waiting.gh.filter((c) => /^issue (close|edit) 30 /.test(c)), [], waiting.gh.join('\n') + '\n' + waiting.stdout);
-  assert.deepEqual(JSON.parse(readFileSync(join(watcherDir, 'jobs.json'), 'utf8')).map((j) => [j.job, j.handled ?? false]), [['j1', false]]);
-  apiMode = 'ok';
-  const closes = await runCycle(`mem.alerted.set('o/r', Date.now()); mem.issuesRead.set('o/r', Date.now());`);
+  const closes = await closeDone30("'cedar-app[bot]'");
   assert.equal(closes.status, 0, closes.stderr);
   assert.ok(closes.gh.some((c) => c.startsWith('issue close 30 -R o/r --reason completed')), closes.gh.join('\n') + '\n' + closes.stdout);
 });
