@@ -494,8 +494,8 @@ const benchRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<t
   routes.post('/api/bench/run', start, async ({ body }, reply) => {
     const root = await cloneRoot(lists.write, body.repo);
     if (!root.ok) return answer(reply, root);
-    const { state } = await benchRunState(machine.benchState, machine.read, machine.alive);
-    return answer(reply, await benchStart(machine.startIn(root.value), state, body));
+    const readState = async () => (await benchRunState(machine.benchState, machine.read, machine.alive)).state;
+    return answer(reply, await benchStart(machine.startIn(root.value), readState, body));
   });
   const suites = { schema: { querystring: BenchSuitesQuery, response: { 200: BODIES.suites, ...ERRORS } } };
   routes.get('/api/bench/suites', suites, async ({ query }, reply) => {

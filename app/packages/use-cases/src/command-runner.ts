@@ -177,23 +177,41 @@ export const startIn =
     return new Promise((resolve) => {
       const folder = mkdtempSync(join(tmpdir(), 'cedarloom-start-'));
       const log = join(folder, 'stderr');
-      const fd = openSync(log, 'w', 0o600);
-      const done = (result: 'started' | { exitCode: number; stderr: string }) => {
-        clearTimeout(timer);
-        resolve(result);
-      };
-      const child = spawn(file, args, { cwd, detached: true, stdio: ['ignore', 'ignore', fd], windowsHide: true });
-      closeSync(fd);
+      const cleanup = () => rmSync(folder, { recursive: true, force: true });
+      let settled = false;
       const timer = setTimeout(() => {
-        child.removeAllListeners('exit');
         child.unref();
-        if (process.platform !== 'win32') rmSync(folder, { recursive: true, force: true });
+        if (process.platform !== 'win32') {
+          child.removeAllListeners('exit');
+          cleanup();
+        }
         done('started');
       }, START_GRACE_MS);
-      child.once('error', (error) => done({ exitCode: 127, stderr: error.message }));
+      const done = (result: 'started' | { exitCode: number; stderr: string }) => {
+        clearTimeout(timer);
+        if (!settled) resolve(result);
+        settled = true;
+      };
+      let child: ReturnType<typeof spawn>;
+      try {
+        const fd = openSync(log, 'w', 0o600);
+        try {
+          child = spawn(file, args, { cwd, detached: true, stdio: ['ignore', 'ignore', fd], windowsHide: true });
+        } finally {
+          closeSync(fd);
+        }
+      } catch (error) {
+        clearTimeout(timer);
+        cleanup();
+        throw error;
+      }
+      child.once('error', (error) => {
+        cleanup();
+        done({ exitCode: 127, stderr: error.message });
+      });
       child.once('exit', (code) => {
-        const stderr = readFileSync(log, 'utf8').slice(0, STDERR_KEPT);
-        rmSync(folder, { recursive: true, force: true });
+        const stderr = settled ? '' : readFileSync(log, 'utf8').slice(0, STDERR_KEPT);
+        cleanup();
         done(code === 0 ? 'started' : { exitCode: code ?? 1, stderr });
       });
     });

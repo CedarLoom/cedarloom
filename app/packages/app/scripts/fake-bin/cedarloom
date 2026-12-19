@@ -117,7 +117,7 @@ const benchAdd = () =>
 // bench run <suite> ... --dry-run --json: the runs the picks plan, one per task and configuration for each of the k tries.
 const benchRun = () => {
   const picked = (flag) => args.flatMap((arg, i) => (args[i - 1] === flag ? [arg] : []));
-  const tasks = picked('--task');
+  const tasks = args.flatMap((arg) => (arg.startsWith('--task=') ? [arg.slice('--task='.length)] : []));
   const configurations = picked('--config');
   const k = Number(picked('--k')[0] ?? 5);
   return JSON.stringify({ suite: args[2], tasks, configurations, k, runs: tasks.length * configurations.length * k });

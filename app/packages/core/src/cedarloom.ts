@@ -832,12 +832,12 @@ export type BenchScope = z.infer<typeof BenchScope>;
 /** A model grade of `grades`, as `cedarloom bench run --grade` takes it. */
 export const BenchGrade = z.enum(['fast', 'standard', 'frontier']);
 
-// A task title passed to the command as one argument: one line with no control character that starts with no dash or space,
-// so no command takes it for a flag. The controls are a range, which JSON Schema tools read.
+// A task title passed to the command as one `--task=<title>` argument, so a dash or space at its start is no flag: a nonblank line
+// with no control character. The controls are a range, which JSON Schema tools read.
 const Pick = z
   .string()
   // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
-  .regex(/^[^-\s\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$/)
+  .regex(/^(?=.*\S)[^\u0000-\u001f\u007f-\u009f]+$/)
   .max(200);
 
 /**
