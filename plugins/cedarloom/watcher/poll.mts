@@ -31,7 +31,7 @@ import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } fro
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
 import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun } from './watch.mts';
-import { ALERTS, branchKey, homeOf, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
+import { ALERTS, branchKey, edited, homeOf, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, live, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
 import { recordRedCi, redCiContext } from './start-points.mts';
@@ -450,6 +450,19 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
   }
   const handled = readJson<Handled>(ALERTS, {});
+  // Writes this poll's changes to handled into alerts.json as it is now, under its lock: another write since the read above (a run's or
+  // a job's end, another repository's start) stays.
+  let since = structuredClone(handled);
+  const save = () => edited(ALERTS, () => {
+    const now = readJson<Handled>(ALERTS, {});
+    for (const k of new Set([...Object.keys(since), ...Object.keys(handled)])) {
+      if (JSON.stringify(since[k]) === JSON.stringify(handled[k])) continue;
+      if (handled[k] === undefined) delete now[k];
+      else now[k] = handled[k];
+    }
+    writeJson(ALERTS, now);
+    since = structuredClone(handled);
+  });
   const alerts = triage(repo, read, repositoryOf(repo));
   const closed = (n: number) => {
     let state: string | null;
@@ -457,23 +470,28 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     if (state !== null) return state === 'CLOSED';
     // A deleted issue stands for nothing: its alerts keep their job and retry no more.
     for (const [k, h] of Object.entries(handled)) if (h.job !== undefined && h.issue === n) handled[k] = { job: h.job };
-    writeJson(ALERTS, handled);
+    save();
     note(poll, `${repo} owner issue #${n}`, 'gone: its alerts no longer retry');
     return false;
   };
   const again = retry(alerts, handled, closed);
-  if (again.length) { writeJson(ALERTS, handled); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix job' : 'an owner issue, as alerts.fix is off'}`); }
+  if (again.length) { save(); note(poll, `${repo} alerts`, `owner issue closed: ${again.map((a) => `#${a.number}`).join(', ')} get ${fix ? 'a new fix job' : 'an owner issue, as alerts.fix is off'}`); }
   // A fix job that ended without a pull request, failed or stopped, holds no alert: alerts.json says whether it gets a new one.
-  // An open alert fix's flow run holds its alerts too, also where its start was not recorded in alerts.json.
-  const inJobs = new Set([...poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).flatMap((j) => j.alerts ?? []), ...openFlowRuns(runsOf(poll)).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).flatMap((r) => alertsOf(r).alerts)]);
+  // An open alert fix's flow run holds its alerts too, also where its start was not recorded in alerts.json; one whose start cannot be
+  // read may hold any, so no fix starts this read.
+  let unread: string | undefined;
+  const inJobs = new Set([...poll.jobs.filter((j) => !(j.handled && j.pr === undefined)).flatMap((j) => j.alerts ?? []), ...openFlowRuns(runsOf(poll)).filter((r) => r.repo?.toLowerCase() === repo.toLowerCase()).flatMap((r) => {
+    try { return alertsOf(r).alerts; } catch (e) { unread ??= `flow run ${r.runId}'s start not read: ${message(e)}`; return []; }
+  })]);
   const { fixes, covered, reports } = todo(alerts, (k) => (Object.hasOwn(handled, k) && handled[k]?.retry === undefined) || inJobs.has(k), open, fix);
   for (const { group, pr } of covered) note(poll, `${repo} ${group[0]?.kind} alert #${group[0]?.number}`, `fix skipped: Dependabot's open pull request #${pr} bumps ${group[0]?.fix?.package}`);
-  const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; writeJson(ALERTS, handled); };
+  const done = (alerts: Alert[], value: Handled[string]) => { for (const a of alerts) handled[a.key] = value; save(); };
   for (const group of fixes) {
     const first = group[0];
     if (!first) continue;
     const at = `${repo} ${first.kind} alert #${first.number}`;
     if (paused) { noteHeld(poll, at, `fix held: ${PAUSED}`); continue; }
+    if (unread !== undefined) { noteHeld(poll, at, `fix held: ${unread}`); continue; }
     const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
     queue(poll, { repo, work: 'alert', at, number: first.number, title: `${first.kind} alert${first.fix ? ` in ${first.fix.package}` : ''}` }, (hold) => {
       try {
@@ -496,18 +514,17 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
           // A run whose start was not recorded ended at once and holds no alert: the next alert read starts their fix again.
           const run = reduceRun(runId, readJournal(runId).events);
           if (run.status === 'ended') return hold(`fix not started: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`, null);
-          const now = readJson<Handled>(ALERTS, {});
-          for (const a of group) now[a.key] = { job: runId };
-          writeJson(ALERTS, now);
-          // The run holds its build's slot from its start (holdRunSlots), as a fix worker does: later starts of this poll count it.
+          for (const a of group) handled[a.key] = { job: runId };
+          save();
+          // The run holds its build's slot and its files' areas from its start (holdRunSlots), as a fix worker does: later starts of this
+          // poll count them.
           poll.running.add(branchKey(repo, branch));
+          poll.runFiles.set(branchKey(repo, branch), files);
           return note(poll, at, `fix flow run ${runId} of ${picked.template} started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
         }
         const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, room, poll);
-        // Read again: other repositories' starts wrote alerts.json since this repository's read.
-        const now = readJson<Handled>(ALERTS, {});
-        for (const a of group) now[a.key] = { job: job.job };
-        writeJson(ALERTS, now);
+        for (const a of group) handled[a.key] = { job: job.job };
+        save();
         poll.running.add(live(job));
         note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}${way.plain}`);
       } catch (e) { hold(`fix not started: ${message(e)}`, null); }

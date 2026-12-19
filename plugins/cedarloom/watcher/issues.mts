@@ -36,8 +36,11 @@ export function runOrBuild(cfg: Pick<Config, 'models'>, risk: Risk, own: Build, 
   const hosted = hostedOf(own.candidates).length ? hostedOf(own.candidates) : hostedOf(level.candidates);
   const reviewing = hostedOf((cfg.models.levels?.review[risk] ?? []).flatMap((r) => ('command' in r ? [] : r.candidates)));
   const refused: string[] = [];
-  const read = (hosted.length ? [...hosted, ...reviewing] : []).flatMap((c) => { try { return [[c.agent, capabilitiesOf(session, c.agent).worktree] as const]; } catch (e) { refused.push(message(e)); return []; } });
-  if (hosted.length && !read.length) return { held: refused.join('; ') };
+  const reads = (cs: readonly AnyCandidate[]) => cs.flatMap((c) => { try { return [[c.agent, capabilitiesOf(session, c.agent).worktree] as const]; } catch (e) { refused.push(message(e)); return []; } });
+  const building = reads(hosted);
+  // No build candidate's capabilities read: no step could build, whatever the review candidates say.
+  if (hosted.length && !building.length) return { held: refused.join('; ') };
+  const read = hosted.length ? [...building, ...reads(reviewing)] : [];
   const agent = read.find(([, worktree]) => !worktree)?.[0];
   return { plain: !hosted.length ? `; flow template ${template} runs no step on Colab, its only build candidates`
     : agent !== undefined ? `; flow template ${template} needs a session provider with the worktree capability, which ${session} lacks for ${agent}` : '' };
@@ -595,29 +598,42 @@ const unsettled = (runId: string, settled: boolean) => edited(UNSETTLED, () => {
   writeJson(UNSETTLED, all);
 });
 // The end of an alert fix's flow run (poll.mts pollAlerts), as a fix worker's (ends.mts endFix): its pull request stands for its alerts,
-// and goes to you as an issue run's does (leavePullRequest). Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
+// which alerts.json then records for the run where it records nothing (its start's write failed), and goes to you as an issue run's
+// does (leavePullRequest). Without one, a run cancelled before its branch was on origin frees them, a retry keeping the owner issue it retries; any other gets
 // one owner issue that names all its alerts, recorded on each in alerts.json, so closing it retries them. The issue is found again by
 // its title, so a later poll's settle opens no second one.
 function alertRunEnded(state: RunState, again: boolean) {
-  const { alerts, retries } = alertsOf(state);
   const repo = state.repo ?? '', branch = state.branch ?? '', at = `${repo} flow run ${state.runId}`;
-  if (!alerts.length) return;
   try {
+    const { alerts, retries } = alertsOf(state);
+    if (!alerts.length) return;
     if (state.pr !== null) {
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        const missing = alerts.filter((k) => !Object.hasOwn(handled, k));
+        for (const k of missing) handled[k] = { job: state.runId };
+        if (missing.length) writeJson(ALERTS, handled);
+      });
       leavePullRequest(state);
       if (again) unsettled(state.runId, true);
       return;
     }
     const pushed = headOf({ repo, branch }) !== null;
-    const handled = readJson<Handled>(ALERTS, {});
     if (state.outcome === 'stopped' && state.reason === CANCELLED && !pushed) {
-      for (const k of alerts) if (handled[k]?.job === state.runId) { if (retries === null) delete handled[k]; else handled[k] = { retry: retries }; }
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        for (const k of alerts) if (handled[k]?.job === state.runId) { if (retries === null) delete handled[k]; else handled[k] = { retry: retries }; }
+        writeJson(ALERTS, handled);
+      });
     } else {
       const reason = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}; \`cedarloom run show ${state.runId}\` says why.`;
       const issue = ownerIssue(repo, issueText(repo, alerts[0] ?? '', repositoryOf(repo), { job: state.runId, branch, alerts, reason, pushed }), true, retries ?? undefined);
-      for (const k of alerts) handled[k] = { job: state.runId, issue };
+      edited(ALERTS, () => {
+        const handled = readJson<Handled>(ALERTS, {});
+        for (const k of alerts) handled[k] = { job: state.runId, issue };
+        writeJson(ALERTS, handled);
+      });
     }
-    writeJson(ALERTS, handled);
     if (again) unsettled(state.runId, true);
   } catch (e) {
     log(`${at} ended, its alerts not settled, tried again next poll: ${message(e)}`, 'warn');
