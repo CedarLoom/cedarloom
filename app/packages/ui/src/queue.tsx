@@ -143,14 +143,19 @@ const QueueFilters = ({
   </Group>
 );
 
+// A GitHub issue as `#n`; an outside tracker's by its own reference, which has no page here.
+const IssueLink = ({ row }: { row: QueueRow }): ReactNode => {
+  if (row.issue !== null && !row.issue.includes('#')) return <ItemLink item={row.issue} />;
+  return row.number === null ? null : <ItemLink item={itemOf(row)}>{`#${String(row.number)}`}</ItemLink>;
+};
+
 const queueRowCells = (row: QueueRow, moves: (issue: string) => ReactNode): [string, ...ReactNode[]] => {
   const ref = row.issue ?? itemOf(row);
-  const outside = row.issue !== null && !row.issue.includes('#');
   return [
     `${ref} ${String(row.position)}`,
     <ItemLink item={row.repo} />,
     <span className="queue-issue">
-      {(outside || row.number !== null) && <ItemLink item={ref}>{outside ? ref : `#${String(row.number)}`}</ItemLink>}
+      <IssueLink row={row} />
       <span>{row.title}</span>
     </span>,
     text('ui.priority', { priority: row.priority }),

@@ -164,7 +164,7 @@ const renderBoard = (
 };
 
 it('board matrix: the next start of an outside tracker names its own reference and has no GitHub page', () => {
-  const outside = { ...queue, starts: [{ ...(queue.starts[0] as (typeof queue.starts)[number]), issue: 'PROJ-5' }] };
+  const outside = { ...queue, starts: queue.starts.map((start) => ({ ...start, issue: 'PROJ-5' })) };
   const { next } = boardMatrix(overview, { queue: outside, tasks: taskRecords, now: NOW });
   expect([next?.issue, next?.url]).toEqual(['PROJ-5', null]);
 });

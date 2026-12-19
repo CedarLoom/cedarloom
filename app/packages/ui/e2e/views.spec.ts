@@ -818,10 +818,10 @@ test('the inbox table fits a 1280 px window with every column in view and no sid
   await changesWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
   const table = page.getByRole('main').getByRole('table');
   await expect(table.locator('[data-inbox-row]').first()).toBeVisible();
-  const { scrolls, past } = await table.evaluate((el) => ({
-    scrolls: (el.parentElement as HTMLElement).scrollWidth > (el.parentElement as HTMLElement).clientWidth,
-    past: el.getBoundingClientRect().right - window.innerWidth,
-  }));
+  const { scrolls, past } = await table.evaluate((el) => {
+    const box = el.parentElement ?? el;
+    return { scrolls: box.scrollWidth > box.clientWidth, past: el.getBoundingClientRect().right - window.innerWidth };
+  });
   expect(scrolls).toBe(false);
   expect(past).toBeLessThanOrEqual(0);
 });
@@ -1665,21 +1665,23 @@ test('the health view lists the failing checks first, meters each scope against 
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
 });
 
+// The health view's answers, its overview with `headers` where the server answers from memory.
+const overviewWith = (headers: Record<string, string> = {}): Answers => ({
+  ...dashboards,
+  'GET /api/overview': () => [200, healthOverview, headers],
+});
+
 test('the health tiles show the age of a kept overview and the failed read after it, and nothing for a fresh one', async ({
   page,
 }) => {
   const failure = encodeURIComponent(JSON.stringify({ code: 'ui.unreachable', params: {} }));
-  const tiles = (headers?: Record<string, string>): Answers => ({
-    ...dashboards,
-    'GET /api/overview': () => [200, healthOverview, ...(headers === undefined ? [] : [headers])] as Reply,
-  });
-  await changesWith(page, tiles(), '/health');
+  await changesWith(page, overviewWith(), '/health');
   const list = page.getByRole('list', { name: 'Key numbers' }).first();
   await expect(list).toContainText('Running, process 4242');
   await expect(list).not.toContainText('From the last read');
-  await changesWith(page, tiles({ age: '120' }), '/health');
+  await changesWith(page, overviewWith({ age: '120' }), '/health');
   await expect(list).toContainText('From the last read, 2 minutes ago.');
-  await changesWith(page, tiles({ age: '120', 'cedarloom-failure': failure }), '/health');
+  await changesWith(page, overviewWith({ age: '120', 'cedarloom-failure': failure }), '/health');
   await expect(list).toContainText('The newest read failed');
 });
 
