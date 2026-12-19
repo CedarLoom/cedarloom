@@ -610,6 +610,7 @@ const flow = {
     { bot: 'review-bot[bot]', threads: 18, rate: 0.67 },
     { bot: 'lint-bot[bot]', threads: 7, rate: 0.43 },
   ],
+  roundGate: { threads: 9, wouldSkipShare: 0.33 },
   days: DAYS.map((day) => ({
     day,
     opened: tasks.filter((task) => onDay(day, task.phases.push?.start)).length,

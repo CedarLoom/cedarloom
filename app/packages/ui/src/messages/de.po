@@ -1068,6 +1068,10 @@ msgid "ui.flow.tile"
 msgstr "{tile, select, claimToPr {Median Übernahme bis Pull Request} prToOwner {Median Pull Request bis zu Ihnen} ownerToMerge {Median von Ihnen bis Merge} claimToMerge {Median Übernahme bis Merge} touches {Ihre Eingriffe} reverts {Zurückgenommen} fixed_after {Nach Merge korrigiert} other {{tile}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.flow.round-gate"
+msgstr "Probelauf der Rundenregel: Von {threads, plural, one {# Review-Bot-Thread} other {# Review-Bot-Threads}} der zweiten und späteren Nacharbeiten liegen {share} abseits des letzten Pushs, ihre Nacharbeit entfiele."
+
+#. js-lingui-explicit-id
 msgid "ui.flow.from"
 msgstr "Ab {day}, dem ersten Tag des Zeitraums mit Aktivität."
 

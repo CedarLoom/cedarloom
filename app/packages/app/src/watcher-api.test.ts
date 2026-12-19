@@ -1037,6 +1037,7 @@ const measuresOf = (since: string, until: string) => ({
   reverts: 0,
   fixedAfterRate: 0,
   addressedRate: {},
+  roundGate: { threads: 0, wouldSkip: 0, wouldSkipShare: 0 },
   runs: { tasks: 1, withOwner: 0 },
   window: { since, until },
 });

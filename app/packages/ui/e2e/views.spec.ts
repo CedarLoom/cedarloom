@@ -3032,6 +3032,7 @@ const flow = {
   fixedAfterRate: 0.25,
   heldByReason: { blocked: 1, 'worker cap': 3 },
   bots: [{ bot: 'review-bot[bot]', threads: 4, rate: 0.75 }],
+  roundGate: { threads: 0, wouldSkipShare: 0 },
   days: [
     flowDay('2026-11-26'),
     flowDay('2026-11-27'),

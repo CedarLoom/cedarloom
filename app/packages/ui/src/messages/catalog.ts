@@ -260,6 +260,7 @@ export const MESSAGE_IDS = [
   'ui.fix.owner',
   'ui.flow.cause',
   'ui.flow.from',
+  'ui.flow.round-gate',
   'ui.flow.section',
   'ui.flow.tile',
   'ui.flow.waits.totals',
@@ -1030,6 +1031,7 @@ export interface MessagePlaceholders {
   'ui.fix.owner': 'label';
   'ui.flow.cause': 'cause';
   'ui.flow.from': 'day';
+  'ui.flow.round-gate': 'share' | 'threads';
   'ui.flow.section': 'section';
   'ui.flow.tile': 'tile';
   'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
