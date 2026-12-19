@@ -19,24 +19,33 @@ const LEFT_OUT = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock|npm-s
 export const FOOTPRINT_REASON = 'its diff footprint is';
 const counted = (path: string) => !LEFT_OUT.test(path);
 
-// The lines (added and deleted) in the counted files of a numstat -z listing ("<added>\t<deleted>\t<path>\0" per file; a binary file's
-// counts are -, which add none).
+// A binary file the footprint counts as no lines: an image, a font or an archive. Any other counted file git reads as binary (a NUL byte
+// in a source file) counts as Infinity: its lines are hidden.
+const ASSET = /\.(?:png|jpe?g|gif|ico|webp|avif|bmp|pdf|woff2?|ttf|otf|eot|zip|gz|tgz|mp[34]|mov|wasm)$/i;
+
+// The lines (added and deleted) in the counted files of a numstat -z listing ("<added>\t<deleted>\t<path>\0" per file).
+
 function footprintOf(numstat: string): number {
   return numstat.split('\0').filter(Boolean).reduce((sum, row) => {
     const [added = '', deleted = '', ...path] = row.split('\t');
-    return counted(path.join('\t')) ? sum + (Number(added) || 0) + (Number(deleted) || 0) : sum;
+    const name = path.join('\t');
+    if (!counted(name)) return sum;
+    return added === '-' ? sum + (ASSET.test(name) ? 0 : Infinity) : sum + (Number(added) || 0) + (Number(deleted) || 0);
   }, 0);
 }
 
 // The footprint of the diff from base to head in tree, read with no attributes from the empty tree or a user file, and no size limit
 // that makes a file binary: a worktree's worker can write the repository's own attributes (info/attributes, which git still reads: a
-// non-empty one gives Infinity) and config. An untracked .gitattributes is not read from the empty tree.
+// non-empty one gives Infinity) and config. An untracked .gitattributes is not read from the empty tree. A git that cannot be read so
+// (before 2.41, with no --attr-source) gives Infinity too: the footprint is unreadable.
 export function footprintBetween(tree: string, base: string, head: string): number {
-  const git = hookFreeGit(tree);
-  const attributes = git('rev-parse', '--path-format=absolute', '--git-path', 'info/attributes').trim();
-  if (existsSync(attributes) && statSync(attributes).size > 0) return Infinity;
-  const plain = [`--attr-source=${git('hash-object', '-t', 'tree', devNull).trim()}`, '-c', `core.attributesFile=${devNull}`, '-c', 'core.bigFileThreshold=1g'];
-  return footprintOf(git(...plain, 'diff', '--numstat', '-z', '--no-renames', base, head));
+  try {
+    const git = hookFreeGit(tree);
+    const attributes = git('rev-parse', '--path-format=absolute', '--git-path', 'info/attributes').trim();
+    if (existsSync(attributes) && statSync(attributes).size > 0) return Infinity;
+    const plain = [`--attr-source=${git('hash-object', '-t', 'tree', devNull).trim()}`, '-c', `core.attributesFile=${devNull}`, '-c', 'core.bigFileThreshold=1g'];
+    return footprintOf(git(...plain, 'diff', '--numstat', '-z', '--no-renames', base, head));
+  } catch { return Infinity; }
 }
 
 // The lowest of the 50th, 75th and 90th percentiles of the rows' footprints above which the share of rows with a later fix is above
@@ -64,7 +73,8 @@ export function footprintThreshold(events: Event[], now = Date.now()): number | 
     const merge = merges.get(`${t.repo.toLowerCase()}#${t.pr}`);
     try {
       const clone = clones.get(t.repo.toLowerCase()) ?? cloneOf(t.repo, undefined, false);
-      return merge === undefined || clone === undefined ? [] : [{ footprint: footprintBetween(clone, `${merge}^1`, merge), fixed: t.fixedAfter !== null || t.reverted !== null }];
+      const footprint = merge === undefined || clone === undefined ? Infinity : footprintBetween(clone, `${merge}^1`, merge);
+      return Number.isFinite(footprint) ? [{ footprint, fixed: t.fixedAfter !== null || t.reverted !== null }] : [];
     } catch { return []; }
   });
   return thresholdOf(rows);

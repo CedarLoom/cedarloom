@@ -986,6 +986,9 @@ test('flow runner footprint escalation: a diff over the threshold raises the run
   let state = await built('src/big.js', 'guarded', lines(8));
   assert.deepEqual(state.escalations.map((e) => [e.fromRisk, e.toRisk]), [['routine', 'elevated']]);
   assert.equal(state.risk, 'elevated');
+  // A NUL byte makes git read a file as binary, which hides its lines: the footprint is unreadable, and over.
+  state = await built('src/nul.js', 'guarded', `${lines(8)}\0`);
+  assert.equal(state.risk, 'elevated');
   // An untracked attributes file that hides the diff does not hide the lines.
   state = await built('src/hidden.js', 'guarded', lines(8), { '.gitattributes': '* -diff\n' });
   assert.equal(state.risk, 'elevated');
