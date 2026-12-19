@@ -4593,7 +4593,10 @@
                           },
                           { "type": "null" }
                         ]
-                      }
+                      },
+                      "agent": { "type": "string" },
+                      "model": { "type": "string" },
+                      "effort": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
                   }
@@ -4944,7 +4947,10 @@
                           },
                           { "type": "null" }
                         ]
-                      }
+                      },
+                      "agent": { "type": "string" },
+                      "model": { "type": "string" },
+                      "effort": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"]
                   }
@@ -6016,11 +6022,7 @@
               "type": "object",
               "properties": {
                 "from": { "type": "string", "enum": ["cli", "app"] },
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
+                "at": { "type": "string" },
                 "texts": { "type": "array", "items": { "type": "string" } }
               },
               "required": ["from", "at", "texts"]
@@ -13060,7 +13062,10 @@
                           },
                           { "type": "null" }
                         ]
-                      }
+                      },
+                      "agent": { "type": "string" },
+                      "model": { "type": "string" },
+                      "effort": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],
                     "additionalProperties": false
@@ -13424,7 +13429,10 @@
                           },
                           { "type": "null" }
                         ]
-                      }
+                      },
+                      "agent": { "type": "string" },
+                      "model": { "type": "string" },
+                      "effort": { "type": "string" }
                     },
                     "required": ["step", "status", "startedAt", "endedAt"],
                     "additionalProperties": false
@@ -14528,11 +14536,7 @@
               "type": "object",
               "properties": {
                 "from": { "type": "string", "enum": ["cli", "app"] },
-                "at": {
-                  "type": "string",
-                  "format": "date-time",
-                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                },
+                "at": { "type": "string" },
                 "texts": { "type": "array", "items": { "type": "string" } }
               },
               "required": ["from", "at", "texts"],
@@ -18190,78 +18194,6 @@
         }
       }
     },
-    "/api/models": {
-      "get": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelOverrides" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
-          }
-        }
-      },
-      "post": {
-        "requestBody": {
-          "required": true,
-          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelChangeInput" } } }
-        },
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelOverrides" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
-          }
-        }
-      }
-    },
-    "/api/model-choices": {
-      "get": {
-        "parameters": [
-          {
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
-                },
-                { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
-              ]
-            },
-            "in": "query",
-            "name": "issue",
-            "required": true
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelChoices" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
-          }
-        }
-      }
-    },
     "/api/setup": {
       "get": {
         "responses": {
@@ -19044,6 +18976,78 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttentionMarks" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/models": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelOverrides" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelChangeInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelOverrides" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/model-choices": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}#[1-9][0-9]{0,9}$"
+                },
+                { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$" }
+              ]
+            },
+            "in": "query",
+            "name": "issue",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelChoices" } } }
           },
           "4XX": {
             "description": "Default Response",

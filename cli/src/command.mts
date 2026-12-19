@@ -130,7 +130,7 @@ export const USAGE = `usage: cedarloom <command>
   queue move <issue> <pos>         move a queued issue to position pos
   queue remove <issue>             take an issue out of the queue
   model [--json]                   the model overrides you set, each task's, with where and when you set it
-  model set <issue> <text>... [--json]
+  model set <issue> <text>... [--app] [--json]
                                    run issue on another model or effort: model:[<step>:]<target>, effort:[<step>:]<effort>, as the
                                    cl:model and cl:effort labels name them; refused below the floor of the issue's risk class
   model clear <issue> [--json]     drop an issue's override; its labels count again
@@ -324,15 +324,15 @@ function gateArgs(argv: string[]): Command {
   }
   return { name: 'gate', args, ...(seen.has('--json') ? { json: true as const } : {}) };
 }
-// model's arguments: [--json], choices <issue>, set <issue> <text>... or clear <issue>, each with --json once, set and clear also with
-// --app once, the app's own call.
+// model's arguments: [--json], choices <issue>, set <issue> <text>... or clear <issue>, each with --json once, set also with --app
+// once, the app's own call.
 function modelArgs(argv: string[]): Command {
-  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--json] | model clear <owner/repo#n | KEY-n> [--json]';
+  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--app] [--json] | model clear <owner/repo#n | KEY-n> [--json]';
   const json = argv.includes('--json'), app = argv.includes('--app'), words = argv.filter((a) => a !== '--json' && a !== '--app');
   if (argv.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);
   const [verb, issue = '', ...texts] = words;
   if (verb === undefined && !app) return { name: 'model', verb: 'list', issue, texts, app, json };
-  if (!(verb === 'set' ? texts.length > 0 : (verb === 'clear' || (verb === 'choices' && !app)) && !texts.length)) throw new Usage(usage);
+  if (!(verb === 'set' ? texts.length > 0 : (verb === 'clear' || verb === 'choices') && !texts.length && !app)) throw new Usage(usage);
   if (!(ISSUE.test(issue) || ENTRY.test(issue))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
   return { name: 'model', verb: verb === 'set' ? 'set' : verb === 'clear' ? 'clear' : 'choices', issue, texts, app, json };
 }

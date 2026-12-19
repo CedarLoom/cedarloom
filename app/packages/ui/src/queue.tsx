@@ -275,7 +275,7 @@ const Ordered = ({
   const alone = queue.starts.filter(({ source }) => source === 'queue').length + queue.unreached.length === 1;
   const moves = (issue: string): ReactNode => <Moves issue={issue} alone={alone} moving={moving} move={move} />;
   const overrides = useModelOverrides(client);
-  const model = (issue: string): ReactNode => <ModelCell client={client} issue={issue} overrides={overrides} />;
+  const model = (issue: string): ReactNode => <ModelCell client={client} issue={issue} read={overrides} />;
   return (
     <Scoped refs={[...queue.starts.map(({ repo }) => repo), ...queue.unreached]}>
       {(keep) => (

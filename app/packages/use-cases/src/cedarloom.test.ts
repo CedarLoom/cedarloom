@@ -1813,7 +1813,6 @@ const OPEN_RUNS = [
     trigger: 'ready',
     agent: 'claude-code',
     headSha: '7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c',
-    models: null,
     steps: [
       { step: 'build', status: 'ok', startedAt: '2026-12-11T09:02:00.000Z', endedAt: '2026-12-11T09:48:00.000Z' },
       { step: 'follow-up', status: 'running', startedAt: '2026-12-11T10:15:00.000Z', endedAt: null },

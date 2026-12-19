@@ -164,12 +164,13 @@ const RunTables = ({ runs }: { runs: readonly Run[] }): ReactNode => (
     </Section>
     <Section title={text('ui.tasks.section', { section: 'steps' })}>
       <Listing
-        columns={['step', 'started', 'duration', 'outcome']}
+        columns={['step', 'model', 'started', 'duration', 'outcome']}
         empty={text('ui.empty')}
         rows={runs.flatMap(({ runId, steps }) =>
-          steps.map(({ step, status, startedAt, endedAt }, index): [string, ...ReactNode[]] => [
+          steps.map(({ step, status, startedAt, endedAt, agent, model, effort }, index): [string, ...ReactNode[]] => [
             `${runId} ${String(index)}`,
             step,
+            [agent, model, effort].filter(Boolean).join(' '),
             <When key="started" time={startedAt} />,
             durationText(endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt)),
             <StatusBadge key="outcome" kind="step" status={status}>

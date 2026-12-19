@@ -686,13 +686,18 @@ describe('the job cap route', () => {
 });
 
 describe('the model override routes', () => {
-  it('model routes: set as the app\'s and clear run only with the session and CSRF value, an issue and choice texts', async () => {
-    const overrides = { overrides: { 'acme/site#12': { from: 'app', at: '2026-12-18T09:30:00.000Z', texts: ['model:build:frontier'] } } };
+  it("model routes: set as the app's and clear run only with the session and CSRF value, an issue and choice texts", async () => {
+    const overrides = {
+      overrides: { 'acme/site#12': { from: 'app', at: '2026-12-18T09:30:00.000Z', texts: ['model:build:frontier'] } },
+    };
     const { send, ran, post } = await served({
       'cedarloom model set acme/site#12 model:build:frontier --app --json': JSON.stringify(overrides),
       'cedarloom model clear acme/site#12 --json': JSON.stringify({ overrides: {} }),
     });
-    expect(await send('POST', '/api/models', { issue: 'acme/site#12', texts: ['model:build:frontier'] })).toEqual([200, overrides]);
+    expect(await send('POST', '/api/models', { issue: 'acme/site#12', texts: ['model:build:frontier'] })).toEqual([
+      200,
+      overrides,
+    ]);
     expect(await send('POST', '/api/models', { issue: 'acme/site#12', texts: [] })).toEqual([200, { overrides: {} }]);
     const body = { issue: 'acme/site#12', texts: ['model:frontier'] };
     expect(await post('/api/models', body, { host: HOST })).toEqual([401, { code: 'session.cookie', params: {} }]);

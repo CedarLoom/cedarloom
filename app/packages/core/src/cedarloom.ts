@@ -503,7 +503,7 @@ const ModelText = z.string().regex(/^(?:model|effort):(?:(?:build|review|verify)
 export const ModelOverrides = z.object({
   overrides: z.record(
     z.string(),
-    z.object({ from: z.enum(['cli', 'app']), at: z.iso.datetime(), texts: z.array(z.string()) }),
+    z.object({ from: z.enum(['cli', 'app']), at: z.string(), texts: z.array(z.string()) }),
   ),
 });
 export type ModelOverrides = z.infer<typeof ModelOverrides>;
@@ -1226,6 +1226,10 @@ const RunStep = z.object({
   status: z.string(),
   startedAt: z.iso.datetime(),
   endedAt: z.iso.datetime().nullable(),
+  // The agent, model and effort its worker ran on; none for a step that runs no agent.
+  agent: z.string().optional(),
+  model: z.string().optional(),
+  effort: z.string().optional(),
 });
 
 /**

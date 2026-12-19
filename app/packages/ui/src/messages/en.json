@@ -1735,10 +1735,12 @@
     "ui.model.open": ["Model of ", ["issue"]],
     "ui.model.pick": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }], " for ", ["issue"]],
     "ui.model.placeholder": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }]],
+    "ui.model.reading": ["Reading the override…"],
     "ui.model.set": ["Set"],
     "ui.model.source": [
       ["from", "select", { "class": ["Risk class"], "label": ["Label by ", ["by"]], "cli": ["CLI"], "other": ["App"] }]
     ],
+    "ui.model.unread": ["Override not read"],
     "ui.nav": ["Views"],
     "ui.nav.close": ["Close the views"],
     "ui.nav.group": [

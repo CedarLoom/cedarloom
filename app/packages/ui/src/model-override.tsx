@@ -2,7 +2,7 @@ import { Button, Group, Popover, Select, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { dataOf, Failed, type Received, refusalText, useAnswer } from './load.tsx';
+import { dataOf, Failed, failureOf, type Received, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 
@@ -12,13 +12,23 @@ type Override = Overrides['overrides'][string];
 // Overrides change only by the owner's hand, here or in a terminal.
 const REFRESH_MS = 60_000;
 
-/** The owner's model overrides by task, shared by every Model control. */
-export const useModelOverrides = (client: Api): Overrides | null =>
-  dataOf(useAnswer(['models'], () => client.GET('/api/models'), REFRESH_MS).answered);
+/** The overrides as read: null with no failure while the read runs; failure where it failed. */
+export interface OverridesRead {
+  overrides: Overrides | null;
+  failure: string | null;
+}
 
-// The stored override of issue, ignoring case as the watcher matches it.
-const overrideOf = (overrides: Overrides | null, issue: string): Override | undefined =>
-  Object.entries(overrides?.overrides ?? {}).find(([key]) => key.toLowerCase() === issue.toLowerCase())?.[1];
+/** The owner's model overrides by task, shared by every Model control. */
+export const useModelOverrides = (client: Api): OverridesRead => {
+  const { answered } = useAnswer(['models'], () => client.GET('/api/models'), REFRESH_MS);
+  return { overrides: dataOf(answered), failure: failureOf(answered) };
+};
+
+// The stored override of issue, ignoring case as the watcher matches it; null while the overrides are not read.
+const overrideOf = ({ overrides }: OverridesRead, issue: string): Override | undefined | null =>
+  overrides === null
+    ? null
+    : Object.entries(overrides.overrides).find(([key]) => key.toLowerCase() === issue.toLowerCase())?.[1];
 
 // A choice text, model:[<step>:]<grade> or effort:[<step>:]<effort>, as its kind, scope and value.
 const partsOf = (choice: string): { kind: string; scope: string; value: string } => {
@@ -32,17 +42,26 @@ const optionsOf = (choices: readonly string[], kind: 'model' | 'effort') =>
     .filter((choice) => partsOf(choice).kind === kind)
     .map((choice) => ({ value: choice, label: text('ui.model.choice', partsOf(choice)) }));
 
-/** The override line: the stored texts and where they were set, or the risk class's models; one line either way. */
-const OverrideLine = ({ override }: { override: Override | undefined }): ReactNode => (
-  <Text size="sm" c="dimmed">
-    {override === undefined
-      ? text('ui.model.class')
-      : text('ui.model.current', { texts: override.texts.join(' '), from: override.from })}
-  </Text>
-);
+// What the override line says: the stored texts and where they were set, the risk class's models, or that the read runs.
+const lineOf = (override: Override | undefined | null): string => {
+  if (override === null) return text('ui.model.reading');
+  return override === undefined
+    ? text('ui.model.class')
+    : text('ui.model.current', { texts: override.texts.join(' '), from: override.from });
+};
 
-// Sends texts as issue's override (none clears it); its answer replaces the cached overrides, and `done` runs after it.
-const useModelSend = (client: Api, issue: string, done: () => void) => {
+/** The override line, one line in every state, or why the overrides were not read. */
+const OverrideLine = ({ read, override }: { read: OverridesRead; override: Override | undefined | null }): ReactNode =>
+  read.failure === null ? (
+    <Text size="sm" c="dimmed">
+      {lineOf(override)}
+    </Text>
+  ) : (
+    <Failed message={read.failure} focus={false} />
+  );
+
+// Sends texts as issue's override (none clears it); its answer replaces the cached overrides.
+const useModelSend = (client: Api, issue: string) => {
   const queries = useQueryClient();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -52,8 +71,9 @@ const useModelSend = (client: Api, issue: string, done: () => void) => {
     try {
       const { data, error, response } = await client.POST('/api/models', { body: { issue, texts } });
       if (data === undefined) return setFailed(refusalText(error));
+      // A read that started before the edit would answer with the overrides before it.
+      await queries.cancelQueries({ queryKey: ['models'] });
       queries.setQueryData<Received<Overrides>>(['models'], { answer: { data, response }, kept: null });
-      done();
     } catch (error) {
       setFailed(text('ui.unreachable'));
       throw error;
@@ -62,6 +82,12 @@ const useModelSend = (client: Api, issue: string, done: () => void) => {
     }
   };
   return { sending, failed, send: (texts: string[]) => void send(texts) };
+};
+
+// What an empty list says: that the choices are read, why they were not, or that the class allows none.
+const emptyOf = (choices: readonly string[] | string | null): string => {
+  if (choices === null) return text('ui.model.loading');
+  return typeof choices === 'string' ? choices : text('ui.model.none');
 };
 
 // A list of one kind of choice, which asks for the choices when it first opens.
@@ -75,7 +101,7 @@ const Picker = ({
 }: {
   kind: 'model' | 'effort';
   issue: string;
-  choices: readonly string[] | null;
+  choices: readonly string[] | string | null;
   value: string | null;
   set: (value: string | null) => void;
   open: () => void;
@@ -86,43 +112,39 @@ const Picker = ({
     clearable
     aria-label={text('ui.model.pick', { kind, issue })}
     placeholder={text('ui.model.placeholder', { kind })}
-    nothingFoundMessage={choices === null ? text('ui.model.loading') : text('ui.model.none')}
-    data={optionsOf(choices ?? [], kind)}
+    nothingFoundMessage={emptyOf(choices)}
+    data={typeof choices === 'object' && choices !== null ? optionsOf(choices, kind) : []}
+    // Inside a popover, a list in a portal would close it on a click.
+    comboboxProps={{ withinPortal: false }}
     value={value}
     onChange={set}
     onDropdownOpen={open}
   />
 );
 
+// The first stored text of a kind, which the form starts from.
+const storedOf = (override: Override | undefined | null, kind: 'model' | 'effort'): string | null =>
+  override?.texts.find((choice) => partsOf(choice).kind.toLowerCase() === kind) ?? null;
+
 /**
  * A grade and an effort for issue, each of the task or one step, from the choices its risk class allows (`cedarloom model
- * choices`, read when a list first opens), set as the app's override or cleared.
+ * choices`, read when a list first opens), set as the app's override, which replaces the stored one, or cleared.
  */
-export const ModelForm = ({
-  client,
-  issue,
-  override,
-}: {
-  client: Api;
-  issue: string;
-  override: Override | undefined;
-}): ReactNode => {
+export const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: OverridesRead }): ReactNode => {
+  const override = overrideOf(read, issue);
   const [wanted, setWanted] = useState(false);
-  const [model, setModel] = useState<string | null>(null);
-  const [effort, setEffort] = useState<string | null>(null);
-  const read = useAnswer(
+  const [model, setModel] = useState<string | null>(storedOf(override, 'model'));
+  const [effort, setEffort] = useState<string | null>(storedOf(override, 'effort'));
+  const listed = useAnswer(
     ['model-choices', issue],
     wanted ? () => client.GET('/api/model-choices', { params: { query: { issue } } }) : null,
   );
-  const choices = dataOf(read.answered)?.choices ?? (read.answered === null ? null : []);
-  const { sending, failed, send } = useModelSend(client, issue, () => {
-    setModel(null);
-    setEffort(null);
-  });
+  const choices = dataOf(listed.answered)?.choices ?? failureOf(listed.answered);
+  const { sending, failed, send } = useModelSend(client, issue);
   const open = (): void => setWanted(true);
   return (
     <Stack gap={4}>
-      <Group gap="xs" wrap="nowrap">
+      <Group gap="xs">
         <Picker kind="model" issue={issue} choices={choices} value={model} set={setModel} open={open} />
         <Picker kind="effort" issue={issue} choices={choices} value={effort} set={setEffort} open={open} />
         <Button
@@ -136,13 +158,13 @@ export const ModelForm = ({
         <Button
           size="compact-sm"
           variant="default"
-          disabled={sending || override === undefined}
+          disabled={sending || override === undefined || override === null}
           onClick={() => send([])}
         >
           {text('ui.model.clear')}
         </Button>
       </Group>
-      <OverrideLine override={override} />
+      <OverrideLine read={read} override={override} />
       {failed !== null && <Failed message={failed} focus={false} />}
     </Stack>
   );
@@ -150,29 +172,35 @@ export const ModelForm = ({
 
 /** The Model control of a task's page: its override and the form that changes it. */
 export const ModelOverride = ({ client, issue }: { client: Api; issue: string }): ReactNode => (
-  <ModelForm client={client} issue={issue} override={overrideOf(useModelOverrides(client), issue)} />
+  <ModelForm client={client} issue={issue} read={useModelOverrides(client)} />
 );
 
-/** A queue row's Model control: the override's texts, or the class's models, opening the form over the table. */
-export const ModelCell = ({
-  client,
-  issue,
-  overrides,
-}: {
-  client: Api;
-  issue: string;
-  overrides: Overrides | null;
-}): ReactNode => {
-  const override = overrideOf(overrides, issue);
+// A queue cell's label: the override's texts, the class's models, or that the read runs.
+const cellOf = (override: Override | undefined | null): string => {
+  if (override === null) return text('ui.model.reading');
+  return override === undefined ? text('ui.model.default') : override.texts.join(' ');
+};
+
+/** A queue row's Model control, of a fixed width: the override's texts, or the class's models, opening the form over the table. */
+export const ModelCell = ({ client, issue, read }: { client: Api; issue: string; read: OverridesRead }): ReactNode => {
+  const override = overrideOf(read, issue);
+  const label = read.failure === null ? cellOf(override) : text('ui.model.unread');
   return (
     <Popover position="bottom-end" withinPortal trapFocus>
       <Popover.Target>
-        <Button size="compact-sm" variant="default" aria-label={text('ui.model.open', { issue })}>
-          {override === undefined ? text('ui.model.default') : override.texts.join(' ')}
+        <Button
+          size="compact-sm"
+          variant="default"
+          w={160}
+          title={label}
+          aria-label={text('ui.model.open', { issue })}
+          disabled={read.failure !== null || override === null}
+        >
+          {label}
         </Button>
       </Popover.Target>
       <Popover.Dropdown>
-        <ModelForm client={client} issue={issue} override={override} />
+        <ModelForm client={client} issue={issue} read={read} />
       </Popover.Dropdown>
     </Popover>
   );

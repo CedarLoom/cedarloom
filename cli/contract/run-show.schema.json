@@ -276,6 +276,15 @@
                     "type": "null"
                   }
                 ]
+              },
+              "agent": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "effort": {
+                "type": "string"
               }
             },
             "required": [

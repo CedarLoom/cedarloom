@@ -481,8 +481,10 @@ export const MESSAGE_IDS = [
   'ui.model.open',
   'ui.model.pick',
   'ui.model.placeholder',
+  'ui.model.reading',
   'ui.model.set',
   'ui.model.source',
+  'ui.model.unread',
   'ui.nav',
   'ui.nav.close',
   'ui.nav.group',
@@ -1330,8 +1332,10 @@ export interface MessagePlaceholders {
   'ui.model.open': 'issue';
   'ui.model.pick': 'issue' | 'kind';
   'ui.model.placeholder': 'kind';
+  'ui.model.reading': never;
   'ui.model.set': never;
   'ui.model.source': 'by' | 'from';
+  'ui.model.unread': never;
   'ui.nav': never;
   'ui.nav.close': never;
   'ui.nav.group': 'group';

@@ -321,10 +321,25 @@ const TaskHeader = ({
         {card !== undefined && <HoldTask client={client} task={card} />}
         <TaskActions task={task} client={client} />
       </Group>
-      {task.issue !== null && <ModelOverride client={client} issue={`${task.repo}#${String(task.issue)}`} />}
+      {task.issue !== null && <TaskModel task={task} issue={task.issue} client={client} />}
       {card !== undefined && <TaskSpec task={card} />}
     </>
   );
+};
+
+// The Model control of a task's issue, as the watcher keys it: an outside tracker's, which its run in the journal names
+// (KEY-n, or path#n), else its repository's; none until the journal is read.
+const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client: Api }): ReactNode => {
+  const runs = dataOf(useAnswer(['journal'], () => client.GET('/api/journal'), RUNS_MS).answered)?.runs;
+  if (runs === undefined) return null;
+  const tracker = runs.find(
+    (run) => run.repo?.toLowerCase() === task.repo.toLowerCase() && run.issue === issue && run.tracker !== null,
+  )?.tracker;
+  const ref =
+    tracker === undefined || tracker === null
+      ? `${task.repo}#${String(issue)}`
+      : `${tracker}${tracker.includes('/') ? '#' : '-'}${String(issue)}`;
+  return <ModelOverride client={client} issue={ref} />;
 };
 
 // The board's data and its card of this task, by its issue or its pull request; null while the board loads, card

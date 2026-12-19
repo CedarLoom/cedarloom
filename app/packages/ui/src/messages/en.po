@@ -3293,6 +3293,14 @@ msgid "ui.model.none"
 msgstr "No choice its risk class allows"
 
 #. js-lingui-explicit-id
+msgid "ui.model.reading"
+msgstr "Reading the override…"
+
+#. js-lingui-explicit-id
+msgid "ui.model.unread"
+msgstr "Override not read"
+
+#. js-lingui-explicit-id
 msgid "ui.model.set"
 msgstr "Set"
 

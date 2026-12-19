@@ -1833,6 +1833,7 @@
     "ui.model.open": ["Modell von ", ["issue"]],
     "ui.model.pick": [["kind", "select", { "model": ["Modell"], "other": ["Aufwand"] }], " für ", ["issue"]],
     "ui.model.placeholder": [["kind", "select", { "model": ["Modell"], "other": ["Aufwand"] }]],
+    "ui.model.reading": ["Vorgabe wird gelesen…"],
     "ui.model.set": ["Setzen"],
     "ui.model.source": [
       [
@@ -1841,6 +1842,7 @@
         { "class": ["Risikoklasse"], "label": ["Label von ", ["by"]], "cli": ["CLI"], "other": ["App"] }
       ]
     ],
+    "ui.model.unread": ["Vorgabe nicht gelesen"],
     "ui.nav": ["Ansichten"],
     "ui.nav.close": ["Ansichten schließen"],
     "ui.nav.group": [

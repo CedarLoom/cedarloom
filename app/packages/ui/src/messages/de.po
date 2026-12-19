@@ -3293,6 +3293,14 @@ msgid "ui.model.none"
 msgstr "Keine Auswahl, die ihre Risikoklasse erlaubt"
 
 #. js-lingui-explicit-id
+msgid "ui.model.reading"
+msgstr "Vorgabe wird gelesen…"
+
+#. js-lingui-explicit-id
+msgid "ui.model.unread"
+msgstr "Vorgabe nicht gelesen"
+
+#. js-lingui-explicit-id
 msgid "ui.model.set"
 msgstr "Setzen"
 
