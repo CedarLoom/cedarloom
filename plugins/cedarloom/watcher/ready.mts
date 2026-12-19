@@ -106,7 +106,8 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, la
       : owner ? `it waits for the owner (${names.needsHuman})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
       : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body));
-    const risk = issueRisk(issue.body), groupable = batch !== null && issue.queued === undefined && risk !== 'critical';
+    // An issue that names no file would join any group without adding to its files, so it never groups.
+    const risk = issueRisk(issue.body), groupable = batch !== null && issue.queued === undefined && risk !== 'critical' && issue.files.length > 0;
     const joins = holds === null && groupable ? groups.find((g) => g.risk === risk && g.area === areaOf(issue) && new Set([...g.files, ...issue.files]).size <= batch.soft) : undefined;
     const reason = holds ?? (joins ? null : full ? `it waits for room under ${full.by}` : taken[sourceOf(issue)] >= room ? `it waits for ${waits}` : null);
     if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });

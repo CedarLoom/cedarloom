@@ -1424,10 +1424,11 @@ console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, 
 // o/r, watched in the clone of queuedTracker(), whose gh lists ready issues 5 and 6 of o/r, each with one Done when item, marked ready by me.
 const readyPair = () => {
   const tracked = queuedTracker();
-  const body = (k) => `**Goal:** Thing ${k} works.\n\n**Done when:**\n- It works ${k}. Check: \`true\`\n\n**Size:** S\n`;
+  const body = (k) => `**Goal:** Thing ${k} works.\n\n**Done when:**\n- It works ${k}. Check: \`true\`\n\n**Size:** S\n\n**Links:** \`src/a.js\`\n`;
   const row = (k) => ({ number: k, title: `Issue ${k}`, labels: [], createdAt: `2026-11-0${k}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: body(k) });
   const one = (k) => ({ author: 'me', association: 'OWNER', body: body(k), at: '2026-12-08T00:00:00Z', url: `https://github.com/o/r/issues/${k}`, number: k, title: `Issue ${k}`, state: 'OPEN', labels: [{ name: 'cl:ready-for-agent' }], repo: 'o/r', pullRequest: false });
   const answers = [
+    ['git/trees', 'src/a.js\nsrc/b.js'],
     ['issue list -R o/r --label cl:ready-for-agent', [row(5), row(6)]],
     ['collaborators/me/permission', { permission: 'admin' }],
     ['timeline', { event: 'labeled', label: 'cl:ready-for-agent', actor: 'me', at: '2026-12-01T00:00:00Z' }],

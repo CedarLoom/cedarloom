@@ -15,13 +15,14 @@ import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { refOf } from './queue.mts';
 import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
+import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
 import { addLabel, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, capabilitiesOf, hostRoom, queue, QUEUE_READ, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
-import { headOf, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
+import { headOf, labelTimes, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { readyHold } from './start-points.mts';
-import { readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { BATCH_OVER, groupOf, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
+import { BATCH_OVER, groupOf, isFlowRun, issueHome, openFlowRuns, pickTemplate, runFilesOf, startFlowRun } from './flow-runner.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -156,7 +157,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
     pullStates.set(k, state);
     return state;
   };
-  const options = { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, batch: cfg.flow.batch };
+  const options = { trusted: writes, ...limit, now: Date.now(), pull, areas, areaRoom, labels: names, batch: inside ? cfg.flow.batch : null };
   const criticalBuild = cfg.models.levels?.build.critical ?? build;
   const criticalRoom = issues.some((i) => free(i) && alone(i) === 'critical work') ? hostRoom(poll, { build: criticalBuild, risk: 'critical', critical: true }) : null;
   const retryRoom = issues.some((i) => free(i) && alone(i) === 'a retry') ? hostRoom(poll, { build, retry: true }) : null;
@@ -305,7 +306,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
           const got = trackerOf(home).read(home, m, !inside);
           const mine = got.labels.map((l) => l.name.toLowerCase());
           const stands = !got.pullRequest && got.number === m && got.state === 'OPEN' && got.repo.toLowerCase() === home.toLowerCase() && mine.includes(ready.toLowerCase())
-            && ![names.session, names.needsHuman].some((l) => mine.includes(l.toLowerCase())) && trusted(got) && issueRisk(got.body) === freshRisk;
+            && ![names.session, names.needsHuman].some((l) => mine.includes(l.toLowerCase())) && trusted(got) && issueRisk(got.body) === freshRisk
+            && !readyHold(cfg.flow.points.ready.before, { repo, issue: m, title: got.title, labels: got.labels.map((l) => l.name), risk: freshRisk, branch: trustedBrief.branch });
           if (!stands) poll.issuesRead.delete(repo.toLowerCase());
           return stands ? [{ number: m, body: got.body }] : [];
         });
@@ -408,6 +410,34 @@ export function holdRunSlots(poll: Pick<Poll, 'running' | 'runFiles'>, repos: [s
     const slot = branchKey(r.repo, r.branch);
     poll.running.add(slot);
     poll.runFiles.set(slot, runFilesOf(r));
+  }
+}
+// Releases each claim of an open issue of repo (its own tracker) that outlived its worker (staleClaim): no job of jobs.json, flow run or take
+// holds it, and neither its label nor a `cedarloom claim` heartbeat is sessionHours old. The label goes first, so a failed call posts
+// nothing twice and the next poll tries again. Takes or flow runs unreadable this poll release nothing, and an issue whose label time is
+// unread is kept. An issue that fails is logged and the rest go on.
+// shortcut: the newest 100 claimed issues only; page through gh api once a repository keeps more.
+export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
+  // Only GitHub reports who a comment's author is, which a claim comment needs.
+  if (cfg.providers.issues !== 'github' || poll.takes.partial) return;
+  const flows = listRuns({ only: isFlowRun });
+  if (flows.unreadable.length) return;
+  const open = openFlowRuns(flows.runs);
+  const names = labelsOf(repo);
+  const tracker = trackerOf(repo);
+  const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && homeOf(j).toLowerCase() === repo.toLowerCase())
+    || open.some((r) => [r.issue, ...groupOf(r)].includes(n) && issueHome(r).toLowerCase() === repo.toLowerCase())
+    || Object.hasOwn(poll.takes.claims, key(repo, n));
+  for (const { number: n } of tracker.list(repo, { state: 'open', label: names.session, limit: 100 })) {
+    if (tracked(n)) continue;
+    try {
+      const labelled = labelTimes(repo, n)('labeled', names.session);
+      const beat = labelled === null ? null : claimOf(tracker.comments(repo, n, false), labelled)?.at ?? null;
+      if (!staleClaim({ tracked: false, labelled, beat, hours: cfg.sessionHours, now: Date.now() })) continue;
+      dropLabel(repo, n, names.session);
+      tracker.comment(repo, n, staleComment(cfg.sessionHours, names.session, `${repo}#${n}`));
+      log(`${repo}#${n}: ${names.session} removed, no worker or flow run on it and no heartbeat for ${cfg.sessionHours} hours`);
+    } catch (e) { log(`${repo}#${n}: claim not released: ${message(e)}`, 'warn'); }
   }
 }
 // The issues of repo, a repository or an outside tracker, a build worker of jobs.json or an open flow run holds, also one whose claim was
@@ -592,7 +622,7 @@ export function settleFlowRuns(poll: Poll) {
   for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) try {
     const { events } = readJournal(runId);
     const state = events.length ? reduceRun(runId, events) : null;
-    if (state?.issue != null && !takenIn(issueHome(state), poll).has(state.issue)) flowEnded(state, true);
+    if (state?.issue != null && ![state.issue, ...groupOf(state)].some((n) => takenIn(issueHome(state), poll).has(n))) flowEnded(state, true);
     else edited(UNSETTLED, () => {
       const all = readJson<Record<string, string>>(UNSETTLED, {});
       delete all[runId];

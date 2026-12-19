@@ -6,7 +6,7 @@
 // the body as check does; without one, the pr kind. Either way the body needs the five merge risk lines (a Merge risk section the
 // template lacks is added, as Done when is) or it is refused.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
-// --issue <issue body file> after a pr fill or a check: exit 1 unless the done rows are as many as the issue's Done when items.
+// --issue <issue body file> after a pr fill or a check, once for each issue the pull request closes: exit 1 unless the done rows are as many as the issues' Done when items.
 // Usage: node text.mts ready <file> [--red-first]: checks an issue body against the goal rules of a ready spec; exit 1 prints one line per problem.
 // --red-first, once the rules pass: runs each done item's check in a detached worktree of origin/HEAD, run in a clone; exit 1 when
 // every check passes there (the work is done) or one runs over 60 seconds. It runs the body's commands: only on a body you trust, or in a sandbox.
