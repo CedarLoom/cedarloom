@@ -284,11 +284,13 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       let plain = '';
       if (template !== 'builtin/default') {
         // Any candidate a step may start on (none of Colab's) needs it; one whose agent the provider refuses starts no step, as a step's
-        // start tries the next candidate.
-        const read = freshOwn.candidates.filter((c) => !isColabCandidate(c)).flatMap((c) => { try { return [[c.agent, capabilitiesOf(repoSession, c.agent).worktree] as const]; } catch { return []; } });
-        if (!read.length) return hold(`not started: ${repoSession} gives the capabilities of none of the build candidates' agents`);
+        // start tries the next candidate. Build candidates all of Colab's, on which no step runs, get a build worker too.
+        const hosted = freshOwn.candidates.filter((c) => !isColabCandidate(c));
+        const read = hosted.flatMap((c) => { try { return [[c.agent, capabilitiesOf(repoSession, c.agent).worktree] as const]; } catch { return []; } });
+        if (hosted.length && !read.length) return hold(`not started: ${repoSession} gives the capabilities of none of the build candidates' agents`);
         const agent = read.find(([, worktree]) => !worktree)?.[0];
-        if (agent !== undefined) plain = `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}`;
+        if (!hosted.length) plain = `; flow template ${template} runs no step on Colab, its only build candidates`;
+        else if (agent !== undefined) plain = `; flow template ${template} needs a session provider with the worktree capability, which ${repoSession} lacks for ${agent}`;
       }
       // An outside tracker's issue and a queued one start a run as a build starts for them: the run records the tracker, which it reads,
       // comments on and labels the issue in, and the queue, whose entry cl:session holds.
