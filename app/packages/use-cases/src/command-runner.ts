@@ -227,6 +227,9 @@ const beganAt = (pid: number): number | null => {
   }
 };
 
+// `ps` says when a process began to the second, on Linux from a boot time that drifts; a process that took the id later began well after.
+const START_SLACK_MS = 5000;
+
 /**
  * Whether the process pid is the one that began no later than `started`: a process of that id that began after is another one, which
  * took the id once the first ended. Without `ps` to say when it began, the id's existence decides.
@@ -234,7 +237,7 @@ const beganAt = (pid: number): number | null => {
 export const alive = (pid: number, started: string): boolean => {
   if (!exists(pid)) return false;
   const began = beganAt(pid);
-  return began === null || began <= Date.parse(started);
+  return began === null || began <= Date.parse(started) + START_SLACK_MS;
 };
 
 // The most of a spawned command's stderr kept, for the refusal of a run that failed.
