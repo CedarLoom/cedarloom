@@ -56,8 +56,8 @@ if (isMain(import.meta.url)) {
   }
   if (verdict === 'warn') {
     const branch = `skills-pin/${latest}`;
-    const open = spawnSync('/usr/bin/git', ['ls-remote', '--heads', 'origin', branch], { encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-    const where = open.status === 0 && open.stdout.trim() !== '' ? `the pin pull request is the branch ${branch}` : `the workflow Skills pin opens the pin pull request ${branch}`;
+    const open = spawnSync('/usr/bin/git', ['ls-remote', '--heads', `https://github.com/${process.env['GITHUB_REPOSITORY'] ?? 'CedarLoom/cedarloom'}.git`, branch], { encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' } });
+    const where = open.status === 0 && open.stdout.trim() !== '' ? `the branch ${branch} holds its pin pull request` : `the workflow Skills pin opens the pin pull request ${branch}`;
     console.warn(`::warning::${pin.repo} released ${latest}, outside the skills range ${pin.constraint} of plugins/cedarloom/core/skills-version.json: ${where}. A skills marketplace at that release refuses to load the plugin until it merges.`);
     process.exit(0);
   }

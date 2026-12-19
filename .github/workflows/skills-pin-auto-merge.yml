@@ -3,7 +3,7 @@ name: Skills pin auto-merge
 # On a pull request from skills-pin/<version> of this repository, turns on auto-merge (squash) when it changes the pin files
 # alone, each to what `node .github/scripts/skills-pin.mjs plan` writes for its release; the ruleset then merges it once `check` is
 # green. Any other change turns auto-merge off, also when the owner turned it on: the owner turns it on again after the last push.
-# Auto-merge is bound to the head commit the run checked. The script runs from the base commit, never from the pull request.
+# Auto-merge is asked for the head commit the run checked; a later push runs this job again. The script runs from the base commit.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
@@ -45,7 +45,9 @@ jobs:
           git fetch --no-tags origin "$HEAD_SHA"
           status=0
           node .github/scripts/skills-pin.mjs check "$BASE_SHA" "$HEAD_SHA" || status=$?
-          if [ "$status" -ne 0 ]; then
+          # 1: not the pin alone. Any other status (npm or git did not answer) fails the job, which a rerun repeats.
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+          if [ "$status" -eq 1 ]; then
             echo "Not only the pin; left for the owner."
             on=$(gh api graphql -f id="$PR_ID" -f query="$STATE" --jq '.data.node.autoMergeRequest != null')
             if [ "$on" = true ]; then gh api graphql -f id="$PR_ID" -f query="$DISABLE" > /dev/null && echo "Turned auto-merge off."; fi
