@@ -8,7 +8,7 @@ import { CapBar } from './cap-bar.tsx';
 import { WithFindings } from './findings.tsx';
 import { type CheckList, checkList, type Gauge, heldBars, scopeLimits } from './health-measures.ts';
 import { Empty, Listing } from './listing.tsx';
-import { type Answered, dataOf, Shown, useAnswer } from './load.tsx';
+import { type Answered, dataOf, Shown, useAnswer, useKeptNote } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
@@ -79,6 +79,7 @@ const HealthTiles = ({
   checks: CheckList<Check> | null;
   pending: boolean;
 }): ReactNode => {
+  const kept = useKeptNote(overview);
   const count = (status: string): number => checks?.problems.filter((check) => check.status === status).length ?? 0;
   return (
     <Tiles
@@ -90,6 +91,7 @@ const HealthTiles = ({
         {
           name: text('ui.overview.health', { item: 'polled' }),
           value: tileOf(overview, ({ health: { polled } }) => <LastPoll polled={polled} />),
+          ...(kept !== null && { detail: kept }),
         },
         {
           name: text('ui.overview.health', { item: 'checks' }),

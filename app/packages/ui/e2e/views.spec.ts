@@ -813,6 +813,26 @@ test('the inbox lists each group by owner and repository with counts as filters,
   await expect(table.locator('tbody tr')).toHaveCount(1);
 });
 
+test('the inbox table fits a 1280 px window with every column in view and no sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/todo': () => [200, manySteps] }, '/inbox');
+  const table = page.getByRole('main').getByRole('table');
+  await expect(table.locator('[data-inbox-row]').first()).toBeVisible();
+  const { scrolls, past } = await table.evaluate((el) => {
+    const box = el.closest('.mantine-ScrollArea-viewport') ?? el;
+    return { scrolls: box.scrollWidth > box.clientWidth, past: el.getBoundingClientRect().right - window.innerWidth };
+  });
+  // The age and state keep what they show whole inside their columns.
+  const cut = await table
+    .locator('td:nth-child(4), td:nth-child(5)')
+    .evaluateAll((cells) =>
+      cells.filter((cell) => cell.scrollWidth > cell.clientWidth).map((cell) => cell.textContent),
+    );
+  expect(cut).toEqual([]);
+  expect(scrolls).toBe(false);
+  expect(past).toBeLessThanOrEqual(0);
+});
+
 // The owner's marks as `cedarloom attention` keeps them: GET lists them, POST marks entries seen or resolved or restores
 // them, each at the test's clock; `sent` keeps each POST's body.
 const marksStore = (markedAt: string): { answers: Answers; sent: unknown[] } => {
@@ -1650,6 +1670,26 @@ test('the health view lists the failing checks first, meters each scope against 
   await inBothSchemes(page, 'health');
   await panel.getByText('2 checks passed or gave advice').click();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
+});
+
+// The health view's answers, its overview with `headers` where the server answers from memory.
+const overviewWith = (headers: Record<string, string> = {}): Answers => ({
+  ...dashboards,
+  'GET /api/overview': () => [200, healthOverview, headers],
+});
+
+test('the health tiles show the age of a kept overview and the failed read after it, and nothing for a fresh one', async ({
+  page,
+}) => {
+  const failure = encodeURIComponent(JSON.stringify({ code: 'ui.unreachable', params: {} }));
+  await changesWith(page, overviewWith(), '/health');
+  const list = page.getByRole('list', { name: 'Key numbers' }).first();
+  await expect(list).toContainText('Running, process 4242');
+  await expect(list).not.toContainText('From the last read');
+  await changesWith(page, overviewWith({ age: '120' }), '/health');
+  await expect(list).toContainText('From the last read, 2 minutes ago.');
+  await changesWith(page, overviewWith({ age: '120', 'cedarloom-failure': failure }), '/health');
+  await expect(list).toContainText('The newest read failed');
 });
 
 test('health shows planned watcher stops in neutral style with their reason and excludes them from down time and restarts', async ({
@@ -4709,6 +4749,32 @@ test('extension row action asks first: each row runs it for its own key, with th
     ['/api/extensions/cswap/actions/use', { confirm: true, row: '2' }],
     ['/api/extensions/cswap/actions/set-limit', { confirm: true, row: '3', input: 80 }],
   ]);
+});
+
+test('extension action input: a schema with a required key beside its key pattern takes JSON, so every accepted value can be entered', async ({
+  page,
+}) => {
+  const sent = postsOf(page);
+  const listed = extensionFixture('ext-list.json');
+  if (!Array.isArray(listed)) throw new Error('ext-list.json holds no list');
+  const input = { type: 'object', patternProperties: { '^x': { type: 'string' } }, required: ['account'] };
+  const tag = { name: 'tag', description: 'Tag an account.', view: 'accounts', input };
+  await changesWith(
+    page,
+    {
+      ...extensions,
+      'GET /api/extensions': () => [200, [{ ...listed[0], actions: [tag] }, ...listed.slice(1)]],
+      'POST /api/extensions/cswap/actions/tag': () => [200, { output: '{}' }],
+    },
+    '/x/cswap/accounts',
+  );
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'tag' }).click();
+  const ask = main.getByRole('group', { name: 'Confirm the action tag' });
+  await ask.getByRole('textbox', { name: 'tag' }).fill('{"account":"alice"}');
+  await ask.getByRole('button', { name: 'Run' }).click();
+  await expect(main.locator(':focus')).toContainText('{}');
+  expect(sent).toEqual([['/api/extensions/cswap/actions/tag', { confirm: true, input: { account: 'alice' } }]]);
 });
 
 // A run of cswap's long-running login as the app server answers it at its start.

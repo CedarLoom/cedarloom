@@ -163,6 +163,14 @@ const renderBoard = (
   );
 };
 
+it('board matrix: the next start of an outside tracker names its own reference and has no GitHub page', () => {
+  const outside = { ...queue, starts: queue.starts.map((start) => ({ ...start, issue: 'PROJ-5' })) };
+  const { next } = boardMatrix(overview, { queue: outside, tasks: taskRecords, now: NOW });
+  expect([next?.issue, next?.url]).toEqual(['PROJ-5', null]);
+  const tracked = { ...queue, starts: queue.starts.map((start) => ({ ...start, issue: 'grp/proj#5' })) };
+  expect(boardMatrix(overview, { queue: tracked, tasks: taskRecords, now: NOW }).next?.url).toBeNull();
+});
+
 it('board matrix: renders a row per repository, all five state columns, legend totals, filters and a totals row', async () => {
   const data = boardMatrix(overview, { queue, tasks: taskRecords, now: NOW });
   expect(data.rows.map(({ repo, code, total }) => [repo, code, total])).toEqual([

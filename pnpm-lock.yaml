@@ -124,8 +124,8 @@ importers:
   .:
     devDependencies:
       '@cedarloom/skills':
-        specifier: 0.6.1
-        version: 0.6.1
+        specifier: 0.7.0
+        version: 0.7.0
       '@types/node':
         specifier: 22.20.8
         version: 22.20.8
@@ -441,8 +441,8 @@ packages:
   '@cedarloom/brand@1.0.0':
     resolution: {integrity: sha512-z7bVC5ZAnyBaSX+09h48t43jALMjHK8JpVhM/POSJieSErC0oGGHG+rpOYAbhTvIkojyCzJJwNnno+cjGQi5/Q==}
 
-  '@cedarloom/skills@0.6.1':
-    resolution: {integrity: sha512-oJ8htQi4rox4XWDxgssHJ3YdukES/1DwIbEnOKXF5W5aWNGi22zh04qdBPcpzzL0PHW3xtUx6cMkRTQQsDfy6Q==}
+  '@cedarloom/skills@0.7.0':
+    resolution: {integrity: sha512-bC4UWa0wKLZHB3dAoxeBp35QRxr9BzHL7u4ykza8PCE8OSI6V2+NalH/QxJLRmjQW+uKp1rp+O5Dw0aGlYVfKg==}
     engines: {node: '>=22.18.0 <23 || >=24.3.0'}
 
   '@dagrejs/dagre@3.1.5':
@@ -2374,7 +2374,7 @@ snapshots:
 
   '@cedarloom/brand@1.0.0': {}
 
-  '@cedarloom/skills@0.6.1': {}
+  '@cedarloom/skills@0.7.0': {}
 
   '@dagrejs/dagre@3.1.5':
     dependencies:

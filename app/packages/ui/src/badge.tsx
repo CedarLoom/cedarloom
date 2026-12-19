@@ -59,6 +59,13 @@ const LOOKS = {
     settled: ['ok', CheckCheck],
     untouched: ['neutral', Minus],
   },
+  step: {
+    running: ['accent', CircleDot],
+    ok: ['ok', Check],
+    failed: ['bad', X],
+    skipped: ['neutral', Minus],
+    stopped: ['warn', CircleStop],
+  },
   job: { running: ['accent', CircleDot], 'needs-you': ['warn', Hand], 'waited out': ['warn', CirclePause] },
   outcome: {
     running: ['accent', CircleDot],
