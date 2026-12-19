@@ -31,9 +31,11 @@ const commandLine = (id: string, action: string, row: Key | undefined, input: Js
     '--json',
   ].join(' ');
 
-// The value an action with an input asks for, from the control its schema picks; undefined while it holds none.
+// The value an action with an input asks for, from the control its schema picks, `initial` at first; undefined while it holds
+// none.
 const useInput = (
   action: Action,
+  initial?: JsonValue,
 ): {
   field: SettingField | null;
   draft: FieldDraft | null;
@@ -43,7 +45,7 @@ const useInput = (
   const [field] = useState(() =>
     action.input === undefined
       ? null
-      : extensionField({ name: action.name, description: action.description, schema: action.input, value: undefined }),
+      : extensionField({ name: action.name, description: action.description, schema: action.input, value: initial }),
   );
   const [draft, edit] = useState<FieldDraft | null>(() => field && initialDraft(field));
   return { field, draft, edit, value: field && draft ? currentDraftValue(field, draft) : undefined };
@@ -88,12 +90,14 @@ const ActionInput = ({
 );
 
 // An action's confirmation: it names the action, its extension and the row a row action acts on, asks for the value the
-// action declares and shows the command line; Run stays off while the value is missing. An action without an input offers
-// to run on a click from then on (`ext grant`), unchecked each time it opens.
+// action declares and shows the command line; Run stays off while the value is missing. With `rememberable`, an action
+// without an input offers to run on a click from then on (`ext grant`), unchecked each time it opens.
 const ActionAsk = ({
   action,
   row,
   named,
+  initial,
+  rememberable,
   sending,
   onRun,
   onCancel,
@@ -101,23 +105,26 @@ const ActionAsk = ({
   action: Action;
   row: Key | undefined;
   named: Named;
+  initial?: JsonValue | undefined;
+  rememberable: boolean;
   sending: boolean;
   onRun: (input: JsonValue | undefined, remember: boolean) => void;
   onCancel: () => void;
 }): ReactNode => {
-  const input = useInput(action);
+  const input = useInput(action, initial);
   const [remember, setRemember] = useState(false);
   return (
     <ConfirmBox
       {...askText(row, named)}
       sending={sending}
+      danger={action.role === 'remove'}
       disabled={input.field !== null && input.value === undefined}
       confirmLabel={text('ui.extension.run')}
       onConfirm={() => onRun(input.value, remember)}
       onCancel={onCancel}
     >
       <ActionInput action={action} row={row} named={named} input={input} disabled={sending} />
-      {action.input === undefined && (
+      {rememberable && action.input === undefined && (
         <Checkbox
           size="xs"
           label={text('ui.extension.remember')}
@@ -159,6 +166,12 @@ const RanToast = ({ action, sent, onClose }: { action: string; sent: Sent; onClo
 /** The reads an action's answer refreshes: `['extensions', id, view]` for one view, `[]` for every read on screen. */
 type ActionProps = { client: Api; id: string; refresh: readonly unknown[]; action: Action; row?: Key | undefined };
 
+/**
+ * A dialog's action, on `row` for a row action, its input starting at `initial`; with `rememberable`, its confirmation offers
+ * Do not ask again, for a caller that runs a granted action without the dialog.
+ */
+type DialogProps = ActionProps & { initial?: JsonValue | undefined; rememberable?: boolean };
+
 // A long-running action's confirmation: Run starts it, and the confirmation stays to list its lines, ask for its reply where
 // it asks, and offer Stop in place of Run while it runs, with Cancel off; its output or refusal shows when it ends.
 const LongActionAsk = ({
@@ -168,15 +181,16 @@ const LongActionAsk = ({
   action,
   row,
   named,
+  initial,
   onCancel,
   onBusy,
-}: Omit<ActionProps, 'row'> & {
+}: Omit<DialogProps, 'row'> & {
   row?: Key | undefined;
   named: Named;
   onCancel: () => void;
   onBusy?: (busy: boolean) => void;
 }): ReactNode => {
-  const input = useInput(action);
+  const input = useInput(action, initial);
   const run = useExtensionRun({ client, id, action: action.name, row, refresh });
   const lines = useRef<HTMLDivElement>(null);
   // The dialog stays open from Run on: a run started and then left could not be stopped.
@@ -216,8 +230,7 @@ const LongActionAsk = ({
 type How = 'confirm' | 'remember' | 'granted';
 
 // Sends an action with its row key and input, confirmed or granted; after an answer it closes the confirmation and has the
-// views of `refresh` read their data again, and the extension list after a grant, and after a refusal it keeps the
-// confirmation open with the value typed in it.
+// views of `refresh` read their data again, and after a refusal it keeps the confirmation open with the value typed in it.
 const useRun = ({
   client,
   id,
@@ -275,7 +288,7 @@ const useGranted = ({ client, id, refresh, action, row }: ActionProps) => {
 
 // An action's button, which asks first, and only the confirmation's Run sends the request, unless the action is granted; the
 // views of `refresh` read their data again after an answer. A row action's button names its row.
-export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
+const ExtensionAction = ({ client, id, refresh, action, row }: ActionProps) => {
   const [asking, setAsking] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const named = { id, action: action.name, row: String(row) };
@@ -310,6 +323,7 @@ export const ExtensionAction = ({ client, id, refresh, action, row }: ActionProp
             action={action}
             row={row}
             named={named}
+            rememberable
             sending={sent === 'sending'}
             onRun={(input, remember) => void run(input, remember ? 'remember' : 'confirm')}
             onCancel={cancel}
@@ -394,35 +408,32 @@ const DialogBody = ({
   id,
   refresh,
   action,
+  row,
+  initial,
+  rememberable = false,
   close,
   onBusy,
-}: Omit<ActionProps, 'row'> & { close: () => void; onBusy: (busy: boolean) => void }) => {
-  const named = { id, action: action.name, row: '' };
-  const { sent, run } = useRun({ client, id, refresh, action: action.name, row: undefined, done: () => undefined });
+}: DialogProps & { close: () => void; onBusy: (busy: boolean) => void }) => {
+  const named = { id, action: action.name, row: row === undefined ? '' : String(row) };
+  const { sent, run } = useRun({ client, id, refresh, action: action.name, row, done: () => undefined });
   const answered = sent !== null && sent !== 'sending' && 'shown' in sent;
   if (action.timeout !== undefined)
     return (
       <Stack gap="md">
-        <Text size="sm">{action.description}</Text>
-        <LongActionAsk
-          client={client}
-          id={id}
-          refresh={refresh}
-          action={action}
-          named={named}
-          onCancel={close}
-          onBusy={onBusy}
-        />
+        {row === undefined && <Text size="sm">{action.description}</Text>}
+        <LongActionAsk {...{ client, id, refresh, action, row, named, initial }} onCancel={close} onBusy={onBusy} />
       </Stack>
     );
   return (
     <Stack gap="md">
-      <Text size="sm">{action.description}</Text>
+      {row === undefined && <Text size="sm">{action.description}</Text>}
       {!answered && (
         <ActionAsk
           action={action}
-          row={undefined}
+          row={row}
           named={named}
+          initial={initial}
+          rememberable={rememberable}
           sending={sent === 'sending'}
           onRun={(input, remember) => {
             onBusy(true);
@@ -437,9 +448,34 @@ const DialogBody = ({
 };
 
 /**
- * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation, input and answer open in a
- * dialog, so the toolbar or card keeps its height; it runs only after the owner confirms it, or at once where it is granted,
- * with its answer in a toast.
+ * An action's confirmation, input and answer in a dialog while `opened`, so the page around it keeps its height; it runs only
+ * after the owner confirms it, and the dialog stays open while it runs.
+ */
+export const ActionDialog = ({
+  opened,
+  onClose,
+  ...props
+}: DialogProps & { opened: boolean; onClose: () => void }): ReactNode => {
+  // While the action runs the dialog stays open, so its answer shows and it cannot be sent again before that.
+  const [busy, setBusy] = useState(false);
+  const close = (): void => {
+    if (!busy) onClose();
+  };
+  return (
+    <Modal
+      opened={opened}
+      onClose={close}
+      title={text('ui.extension.dialog', { id: props.id, action: props.action.name })}
+      closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
+    >
+      {opened && <DialogBody {...props} close={close} onBusy={setBusy} />}
+    </Modal>
+  );
+};
+
+/**
+ * An action as a toolbar or card button, labeled with its name or `label`, whose confirmation opens in a dialog, or which runs
+ * at once where it is granted, with its answer in a toast.
  */
 export const ExtensionDialogAction = ({
   client,
@@ -449,11 +485,6 @@ export const ExtensionDialogAction = ({
   label,
 }: Omit<ActionProps, 'row'> & { label?: string }): ReactNode => {
   const [open, setOpen] = useState(false);
-  // While the action runs the dialog stays open, so its answer shows and it cannot be sent again before that.
-  const [busy, setBusy] = useState(false);
-  const close = (): void => {
-    if (!busy) setOpen(false);
-  };
   const granted = useGranted({ client, id, refresh, action });
   return (
     <>
@@ -467,16 +498,15 @@ export const ExtensionDialogAction = ({
         {label ?? action.name}
       </Button>
       {granted.toast}
-      <Modal
+      <ActionDialog
+        client={client}
+        id={id}
+        refresh={refresh}
+        action={action}
+        rememberable
         opened={open}
-        onClose={close}
-        title={text('ui.extension.dialog', { id, action: action.name })}
-        closeButtonProps={{ 'aria-label': text('ui.extension.close') }}
-      >
-        {open && (
-          <DialogBody client={client} id={id} refresh={refresh} action={action} close={close} onBusy={setBusy} />
-        )}
-      </Modal>
+        onClose={() => setOpen(false)}
+      />
     </>
   );
 };

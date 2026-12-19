@@ -724,6 +724,34 @@ msgid "ui.accounts.state"
 msgstr "{state, select, active {Active} off {Off} other {Ready}}"
 
 #. js-lingui-explicit-id
+msgid "ui.accounts.legend"
+msgstr "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.why"
+msgstr "{why, select, active {Already the active account.} off {This account is off: switch it on first.} other {The active account cannot be removed: use another one first.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.switch"
+msgstr "Account {id} on"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits"
+msgstr "Limits"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limits-of"
+msgstr "Limits of {id}"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.limit-line"
+msgstr "{window, select, fiveHour {5-hour} other {7-day}}: new work stops at {line}%"
+
+#. js-lingui-explicit-id
+msgid "ui.accounts.more"
+msgstr "More actions for {id}"
+
+#. js-lingui-explicit-id
 msgid "ui.extension.settings-of"
 msgstr "{id} settings"
 
@@ -1221,11 +1249,11 @@ msgstr "Filter"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.by"
-msgstr "{filter, select, org {Organizations} repo {Repositories} other {{filter}}}"
+msgstr "Repositories"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.all"
-msgstr "{filter, select, org {All organizations} repo {All repositories} other {All}}"
+msgstr "All repositories"
 
 #. js-lingui-explicit-id
 msgid "ui.filter.count"
@@ -1258,6 +1286,62 @@ msgstr "{count, plural, one {# item without a repository is hidden.} other {# it
 #. js-lingui-explicit-id
 msgid "ui.filter.most"
 msgstr "At most {count} at once."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.org"
+msgstr "{org} ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.orgs"
+msgstr "{count, plural, one {# organization} other {# organizations}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.repos"
+msgstr "{count, plural, one {# repository} other {# repositories}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.search"
+msgstr "Search repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.whole"
+msgstr "all its repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.only"
+msgstr "Only"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.reset"
+msgstr "Clear"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.apply"
+msgstr "Apply"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.hint"
+msgstr "Enter picks, Shift+Enter picks only that one, Esc closes."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.loading"
+msgstr "Loading the repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.failed"
+msgstr "The watched repositories did not load: only this view's repositories are listed."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.empty"
+msgstr "No repository to choose yet."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.no-match"
+msgstr "No repository matches."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.unused"
+msgstr "This view lists every repository: the filter applies to the views of tasks, runs, changes and costs."
 
 #. js-lingui-explicit-id
 msgid "ui.attention.problem-icon"

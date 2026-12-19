@@ -1,6 +1,17 @@
 {
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.legend": [
+      "Der Strich auf jedem Balken markiert seine Grenze: Ab dort startet keine neue Arbeit in diesem Fenster, laufende Arbeit geht bis 100 % weiter. Zeige auf einen Balken oder fokussiere ihn für seine Grenze."
+    ],
+    "ui.accounts.limit-line": [
+      ["window", "select", { "fiveHour": ["5 Stunden"], "other": ["7 Tage"] }],
+      ": neue Arbeit stoppt bei ",
+      ["line"],
+      " %"
+    ],
+    "ui.accounts.limits": ["Grenzen"],
+    "ui.accounts.limits-of": ["Grenzen von ", ["id"]],
     "ui.accounts.lines": [
       [
         "from",
@@ -12,6 +23,7 @@
         }
       ]
     ],
+    "ui.accounts.more": ["Weitere Aktionen für ", ["id"]],
     "ui.accounts.none": ["Keine Konten."],
     "ui.accounts.source": [
       [
@@ -24,7 +36,19 @@
       ]
     ],
     "ui.accounts.state": [["state", "select", { "active": ["Aktiv"], "off": ["Aus"], "other": ["Bereit"] }]],
+    "ui.accounts.switch": ["Konto ", ["id"], " an"],
     "ui.accounts.unknown": ["Nicht gelesen: ", ["why"]],
+    "ui.accounts.why": [
+      [
+        "why",
+        "select",
+        {
+          "active": ["Bereits das aktive Konto."],
+          "off": ["Dieses Konto ist aus: Schalte es zuerst ein."],
+          "other": ["Das aktive Konto lässt sich nicht entfernen: Nutze zuerst ein anderes."]
+        }
+      ]
+    ],
     "ui.again": ["Erneut versuchen"],
     "ui.agents.add-agent": ["Agent hinzufügen"],
     "ui.agents.agent": ["Agent"],
@@ -1093,14 +1117,15 @@
       ]
     ],
     "ui.filter": ["Filter"],
-    "ui.filter.all": [
-      ["filter", "select", { "org": ["Alle Organisationen"], "repo": ["Alle Repositorys"], "other": ["Alle"] }]
-    ],
-    "ui.filter.by": [
-      ["filter", "select", { "org": ["Organisationen"], "repo": ["Repositorys"], "other": [["filter"]] }]
-    ],
+    "ui.filter.all": ["Alle Repositorys"],
+    "ui.filter.apply": ["Anwenden"],
+    "ui.filter.by": ["Repositorys"],
     "ui.filter.clear": ["Filter aufheben"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]],
+    "ui.filter.empty": ["Noch kein Repository zur Wahl."],
+    "ui.filter.failed": [
+      "Die beobachteten Repositorys wurden nicht geladen: nur die Repositorys dieser Ansicht stehen zur Wahl."
+    ],
     "ui.filter.hidden": [
       [
         "count",
@@ -1111,9 +1136,18 @@
         }
       ]
     ],
+    "ui.filter.hint": ["Enter wählt, Umschalt+Enter wählt nur dieses, Esc schließt."],
+    "ui.filter.loading": ["Die Repositorys werden geladen"],
     "ui.filter.most": ["Höchstens ", ["count"], " auf einmal."],
     "ui.filter.narrowed": ["Gefiltert auf ", ["names"], ": die Zahlen umfassen nur deren Repositorys."],
+    "ui.filter.no-match": ["Kein Repository passt."],
     "ui.filter.none": ["Nichts in dieser Ansicht passt zum Filter."],
+    "ui.filter.only": ["Nur"],
+    "ui.filter.org": [["org"], " (", ["count"], ")"],
+    "ui.filter.orgs": [["count", "plural", { "one": ["#", " Organisation"], "other": ["#", " Organisationen"] }]],
+    "ui.filter.repos": [["count", "plural", { "one": ["#", " Repository"], "other": ["#", " Repositorys"] }]],
+    "ui.filter.reset": ["Leeren"],
+    "ui.filter.search": ["Repositorys suchen"],
     "ui.filter.shown": [
       "Gefiltert auf ",
       ["names"],
@@ -1127,6 +1161,10 @@
       "Unbekanntes Repository: ",
       ["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]
     ],
+    "ui.filter.unused": [
+      "Diese Ansicht zeigt jedes Repository: der Filter gilt für die Ansichten der Tasks, Läufe, Änderungen und Kosten."
+    ],
+    "ui.filter.whole": ["alle ihre Repositorys"],
     "ui.findings": ["Befunde"],
     "ui.fix.cli": [
       [

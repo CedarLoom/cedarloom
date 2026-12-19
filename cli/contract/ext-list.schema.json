@@ -116,6 +116,18 @@
             "row": {
               "type": "string"
             },
+            "role": {
+              "type": "string",
+              "enum": [
+                "use",
+                "turn-on",
+                "turn-off",
+                "set-limit",
+                "reset-limit",
+                "sign-in",
+                "remove"
+              ]
+            },
             "input": {
               "allOf": [
                 {},

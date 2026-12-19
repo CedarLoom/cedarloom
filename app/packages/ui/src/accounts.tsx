@@ -1,37 +1,153 @@
-import { type Slotted, slotted, usageMeter } from '@cedarloom/core';
-import { Code, Group, Stack, Text, Tooltip, VisuallyHidden } from '@mantine/core';
-import type { ReactNode } from 'react';
+import './accounts.css';
+import { type AccountRole, type Slotted, slotted, usageMeter } from '@cedarloom/core';
+import {
+  ActionIcon,
+  Button,
+  Code,
+  Group,
+  Menu,
+  Popover,
+  Stack,
+  Switch,
+  Table,
+  Text,
+  Tooltip,
+  VisuallyHidden,
+} from '@mantine/core';
+import { Ellipsis } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
-import { ExtensionAction } from './extension-actions.tsx';
+import { ActionDialog } from './extension-actions.tsx';
 import { contextOf, rowContexts, useAccounts } from './accounts-slot.tsx';
 import { ExtensionSlotSection, ON_SCREEN } from './extension-slot.tsx';
-import { Listing } from './listing.tsx';
+import { Empty, None } from './listing.tsx';
 import { dataOf, Shown, useAnswer } from './load.tsx';
-import { text } from './message.ts';
+import { language, text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { FOCUS_TOO, UsageWindow } from './usage-lines.tsx';
-import { useNow } from './when.tsx';
+import { percentText, timeText } from './task-format.ts';
+import { FOCUS_TOO, UsageBar } from './usage-lines.tsx';
+import { relativeText, useNow } from './when.tsx';
 
 type Report = components['schemas']['Accounts'];
 type Agent = Report['agents'][number];
 type Account = Agent['accounts'][number];
 type Window = Account['fiveHour'];
 type Listed = components['schemas']['ExtensionList'];
+type Action = Listed[number]['actions'][number];
 type Parts = Slotted<Listed[number]>[];
+type Span = 'fiveHour' | 'sevenDay';
+/** A row action with the extension that declares it. */
+type Found = { id: string; action: Action };
 
-// A window's meter against its line.
-const WindowCell = ({
+const MINUTE = 60_000;
+const units = Object.fromEntries(
+  (['minute', 'hour', 'day'] as const).map((unit) => [
+    unit,
+    new Intl.NumberFormat(language, { style: 'unit', unit, unitDisplay: 'narrow' }),
+  ]),
+);
+
+// How long until `at`, short: minutes below an hour, hours below a day, else days.
+const shortUntil = (at: number, now: number): string => {
+  const minutes = Math.max(0, Math.round((at - now) / MINUTE));
+  if (minutes < 60) return units['minute']?.format(minutes) ?? '';
+  const hours = Math.round(minutes / 60);
+  return hours < 24 ? (units['hour']?.format(hours) ?? '') : (units['day']?.format(Math.round(hours / 24)) ?? '');
+};
+
+// When a window resets, as a short span with the time itself on hover and in full for screen readers.
+const ResetsShort = ({ at, now }: { at: string; now: number }): ReactNode => {
+  const absolute = timeText(at);
+  return (
+    <time dateTime={at} title={absolute} className="account-resets">
+      <span aria-hidden>{shortUntil(Date.parse(at), now)}</span>
+      <VisuallyHidden>{`${text('ui.usage.resets', { when: relativeText(Date.parse(at), now) })} (${absolute})`}</VisuallyHidden>
+    </time>
+  );
+};
+
+// A window's meter on one line: the bar with its line's tick, the use and the reset; `name` labels a model or group.
+const Meter = ({
   label,
+  name,
   window,
   line,
   near,
 }: {
   label: string;
+  name: string | null;
   window: NonNullable<Window>;
   line: number;
   near: number;
-}) => <UsageWindow label={label} meter={usageMeter(window, line, near, useNow())} />;
+}): ReactNode => {
+  const now = useNow();
+  const meter = usageMeter(window, line, near, now);
+  // The line on hover and on focus; screen readers read it in the meter's value.
+  return (
+    <Tooltip label={text('ui.usage.stop', { line })} events={FOCUS_TOO}>
+      <div className="account-meter" data-sub={name !== null} tabIndex={0}>
+        {name !== null && (
+          <Text span size="xs" c="dimmed" className="account-meter-name">
+            {name}
+          </Text>
+        )}
+        <UsageBar label={label} meter={meter} />
+        <Text span size={name === null ? 'sm' : 'xs'} className="usage-pct">
+          {percentText(meter.pct / 100)}
+        </Text>
+        <Text span size="xs" c="dimmed">
+          {meter.resetsAt !== null && <ResetsShort at={meter.resetsAt} now={now} />}
+        </Text>
+      </div>
+    </Tooltip>
+  );
+};
+
+/** A quota bucket an account's models share: its group, or the model where the reader names none (such as cswap's Fable). */
+interface Bucket {
+  name: string;
+  models: string[];
+  fiveHour: Window;
+  sevenDay: Window;
+}
+
+const bucketsOf = (account: Account): Bucket[] =>
+  [...Map.groupBy(Object.keys(account.models), (model) => account.models[model]?.group ?? model)].map(
+    ([name, models]) => {
+      const windows = account.models[models[0] ?? ''];
+      return { name, models, fiveHour: windows?.fiveHour ?? null, sevenDay: windows?.sevenDay ?? null };
+    },
+  );
+
+// An account's use of a window: its own meter, then a smaller one per bucket with that window; a dash where it has none.
+const WindowCell = ({
+  agent,
+  account,
+  buckets,
+  span,
+  near,
+}: {
+  agent: string;
+  account: Account;
+  buckets: Bucket[];
+  span: Span;
+  near: number;
+}): ReactNode => {
+  const line = span === 'fiveHour' ? account.lines.fiveHour : account.lines.weekly;
+  const own = account[span];
+  const shown = buckets.flatMap(({ name, [span]: window }) => (window === null ? [] : [{ name, window }]));
+  if (own === null && shown.length === 0) return <None />;
+  const label = (name: string) => text('ui.usage.meter', { agent, account: name, window: span });
+  return (
+    <Stack gap={4}>
+      {own !== null && <Meter label={label(account.id)} name={null} window={own} line={line} near={near} />}
+      {shown.map(({ name, window }) => (
+        <Meter key={name} label={label(`${account.id} ${name}`)} name={name} window={window} line={line} near={near} />
+      ))}
+    </Stack>
+  );
+};
 
 // Whether the account is the one in use, held out by the switcher, or neither.
 const stateOf = ({ active, disabled }: Account): 'active' | 'off' | 'idle' => {
@@ -39,116 +155,272 @@ const stateOf = ({ active, disabled }: Account): 'active' | 'off' | 'idle' => {
   return disabled ? 'off' : 'idle';
 };
 
-// The account's state, with its provider's status below it where that is not ok, on its first row.
-const StateCell = ({ account, first }: Row): ReactNode => (
-  <Stack gap={0} align="flex-start">
-    <Text size="sm">{text('ui.accounts.state', { state: stateOf(account) })}</Text>
-    {first && account.status !== 'ok' && <Code fz="xs">{account.status}</Code>}
-  </Stack>
-);
-
-/** A row of an account's table: the account's own windows (no bucket), or one quota bucket its models share. */
-interface Row {
-  key: string;
-  account: Account;
-  first: boolean;
-  bucket: { name: string; models: string[] } | null;
-  fiveHour: Window;
-  sevenDay: Window;
-}
-
-// The account's own row where it has windows of its own or no models, then a row per quota group of its models, or per model
-// where the reader names no group (such as cswap's Fable).
-const rowsOf = (account: Account): Row[] => {
-  const groups = [...Map.groupBy(Object.keys(account.models), (model) => account.models[model]?.group ?? model)];
-  const own = account.fiveHour !== null || account.sevenDay !== null || groups.length === 0;
-  const buckets: Row[] = groups.map(([name, models], index) => {
-    const windows = account.models[models[0] ?? ''];
-    return {
-      key: `${account.id} ${name}`,
-      account,
-      first: !own && index === 0,
-      bucket: { name, models },
-      fiveHour: windows?.fiveHour ?? null,
-      sevenDay: windows?.sevenDay ?? null,
-    };
-  });
-  const self = {
-    key: account.id,
-    account,
-    first: true,
-    bucket: null,
-    fiveHour: account.fiveHour,
-    sevenDay: account.sevenDay,
-  };
-  return own ? [self, ...buckets] : buckets;
-};
-
-// The account by its provider's name and id, and the bucket a row shows: its group with its model count, the models on hover.
-const AccountCell = ({ account: { id, name }, bucket }: Row): ReactNode => (
-  <Stack gap={0}>
+// The account by its provider's name and id, its state as a dot and a label, its provider's status where that is not ok, and
+// each quota group of several models, the models on hover.
+const AccountCell = ({ account, buckets }: { account: Account; buckets: Bucket[] }): ReactNode => (
+  <Stack gap={2}>
     <Group gap="xs" wrap="nowrap">
-      {name !== null && <Text size="sm">{name}</Text>}
-      <Code fz="xs">{id}</Code>
+      {account.name !== null && <Text size="sm">{account.name}</Text>}
+      <Code fz="xs">{account.id}</Code>
     </Group>
-    {bucket !== null &&
-      (bucket.models.length > 1 ? (
-        <Tooltip label={bucket.models.join(', ')} multiline w={280} events={FOCUS_TOO}>
+    <Group gap={6} wrap="nowrap">
+      <span className="account-dot" data-state={stateOf(account)} aria-hidden />
+      <Text size="xs" c="dimmed">
+        {text('ui.accounts.state', { state: stateOf(account) })}
+      </Text>
+      {account.status !== 'ok' && <Code fz="xs">{account.status}</Code>}
+    </Group>
+    {buckets
+      .filter(({ models }) => models.length > 1)
+      .map(({ name, models }) => (
+        <Tooltip key={name} label={models.join(', ')} multiline w={280} events={FOCUS_TOO}>
           <Text size="xs" c="dimmed" className="usage-tip" tabIndex={0}>
-            {text('ui.accounts.group', { name: bucket.name, count: bucket.models.length })}
-            <VisuallyHidden>{`: ${bucket.models.join(', ')}`}</VisuallyHidden>
+            {text('ui.accounts.group', { name, count: models.length })}
+            <VisuallyHidden>{`: ${models.join(', ')}`}</VisuallyHidden>
           </Text>
         </Tooltip>
-      ) : (
-        <Text size="xs" c="dimmed">
-          {bucket.name}
-        </Text>
       ))}
   </Stack>
 );
 
-// The `accounts.row` actions of approved extensions whose `when` matches the agent's rows, each keyed by the account's id.
-const RowActions = ({ client, parts, id }: { client: Api; parts: Parts; id: string }) =>
-  parts.map((part) =>
-    part.actions.map((action) => (
-      <ExtensionAction
-        key={`${part.id}:${action.name}`}
-        client={client}
-        id={part.id}
-        refresh={ON_SCREEN}
-        action={action}
-        row={id}
-      />
-    )),
-  );
-
-// A row's key and cells: its account and bucket, state, 5-hour and 7-day meters (a dash where the reading has no such window), and
-// the row actions on the account's first row where any action matches.
-const cellsOf = (
-  row: Row,
-  agent: string,
-  near: number,
-  actions: ((id: string) => ReactNode) | null,
-): [string, ...ReactNode[]] => {
-  const { account, bucket } = row;
-  const meter = (window: 'fiveHour' | 'sevenDay', line: number) => {
-    const reading = row[window];
-    const name = bucket === null ? account.id : `${account.id} ${bucket.name}`;
-    const label = text('ui.usage.meter', { agent, account: name, window });
-    return reading && <WindowCell label={label} window={reading} line={line} near={near} />;
-  };
-  return [
-    row.key,
-    <AccountCell {...row} />,
-    <StateCell {...row} />,
-    meter('fiveHour', account.lines.fiveHour),
-    meter('sevenDay', account.lines.weekly),
-    ...(actions === null ? [] : [row.first ? actions(account.id) : null]),
-  ];
+// Why an action is off for the account now, or null where it may run.
+const whyOff = (role: AccountRole | undefined, account: Account): string | null => {
+  if (role === 'use' && account.active) return text('ui.accounts.why', { why: 'active' });
+  if (role === 'use' && account.disabled) return text('ui.accounts.why', { why: 'off' });
+  if (role === 'remove' && account.active) return text('ui.accounts.why', { why: 'remove-active' });
+  return null;
 };
 
-// An agent's accounts as a table, a row per account and quota bucket, under where its reading comes from and where its lines
-// come from; or why its reading is unknown. The Action column shows only where an action matches the agent's rows.
+// What a row's action control gets: the account, and the action to confirm next.
+type Open = { account: Account; onOpen: (found: Found) => void };
+
+// The account's lines now, then its set-limit and reset-limit actions.
+const LimitsBody = ({
+  account,
+  label,
+  set,
+  reset,
+  onOpen,
+}: Open & { label: string; set: Found | undefined; reset: Found | undefined }): ReactNode => (
+  <Stack gap="xs" maw={280}>
+    <Text size="sm" fw={600}>
+      {label}
+    </Text>
+    <Text size="sm">{text('ui.accounts.limit-line', { window: 'fiveHour', line: account.lines.fiveHour })}</Text>
+    <Text size="sm">{text('ui.accounts.limit-line', { window: 'sevenDay', line: account.lines.weekly })}</Text>
+    <Group gap="xs">
+      {[set, reset].map(
+        (found) =>
+          found && (
+            <Button
+              key={found.action.name}
+              size="xs"
+              variant={found === set ? 'filled' : 'default'}
+              title={found.action.description}
+              onClick={() => onOpen(found)}
+            >
+              {found.action.name}
+            </Button>
+          ),
+      )}
+    </Group>
+  </Stack>
+);
+
+// The account's limits in a popover, which closes as one of its actions opens.
+const Limits = ({ account, set, reset, onOpen }: Open & { set: Found | undefined; reset: Found | undefined }) => {
+  const [opened, setOpened] = useState(false);
+  const label = text('ui.accounts.limits-of', { id: account.id });
+  const open = (found: Found): void => {
+    setOpened(false);
+    onOpen(found);
+  };
+  return (
+    <Popover opened={opened} onChange={setOpened} position="bottom-end" withArrow shadow="md" trapFocus>
+      <Popover.Target>
+        <Button variant="default" size="xs" aria-label={label} onClick={() => setOpened((now) => !now)}>
+          {text('ui.accounts.limits')}
+        </Button>
+      </Popover.Target>
+      <Popover.Dropdown role="dialog" aria-label={label}>
+        <LimitsBody account={account} label={label} set={set} reset={reset} onOpen={open} />
+      </Popover.Dropdown>
+    </Popover>
+  );
+};
+
+const named = (action: Action, account: Account): string =>
+  text('ui.extension.row-action', { action: action.name, row: account.id });
+
+// The use button, which says on hover what it does, or why it is off.
+const UseButton = ({ account, use, onOpen }: Open & { use: Found }): ReactNode => {
+  const why = whyOff('use', account);
+  return (
+    <Tooltip label={why ?? use.action.description} multiline w={260} events={FOCUS_TOO}>
+      <Button
+        variant="default"
+        size="xs"
+        aria-label={named(use.action, account)}
+        {...(why !== null && { 'data-disabled': true })}
+        aria-disabled={why !== null}
+        onClick={() => why === null && onOpen(use)}
+      >
+        {use.action.name}
+      </Button>
+    </Tooltip>
+  );
+};
+
+// The switch, on while the account is; it asks to run turn-off or turn-on, and is off where that one is missing.
+const OnSwitch = ({ account, on, off, onOpen }: Open & { on: Found | undefined; off: Found | undefined }) => {
+  const toggle = account.disabled ? on : off;
+  return (
+    <Tooltip label={toggle?.action.description ?? ''} multiline w={260} events={FOCUS_TOO} disabled={!toggle}>
+      <Switch
+        size="sm"
+        checked={!account.disabled}
+        disabled={!toggle}
+        aria-label={text('ui.accounts.switch', { id: account.id })}
+        onChange={() => toggle && onOpen(toggle)}
+      />
+    </Tooltip>
+  );
+};
+
+// A menu entry: the action's name, remove's in the danger color, over what it does or why it is off.
+const MenuEntry = ({ account, one, onOpen }: Open & { one: Found }): ReactNode => {
+  const why = whyOff(one.action.role, account);
+  const danger = one.action.role === 'remove';
+  return (
+    <Menu.Item
+      {...(danger && { color: 'red' })}
+      disabled={why !== null}
+      aria-label={named(one.action, account)}
+      onClick={() => onOpen(one)}
+    >
+      <Text size="sm" {...(danger && why === null && { c: 'var(--cl-danger-text)' })}>
+        {one.action.name}
+      </Text>
+      <Text size="xs" c="dimmed" maw={240}>
+        {why ?? one.action.description}
+      </Text>
+    </Menu.Item>
+  );
+};
+
+// The row's menu, for sign-in, remove and each action without a role.
+const RowMenu = ({ account, menu, onOpen }: Open & { menu: Found[] }): ReactNode => (
+  <Menu position="bottom-end" withinPortal>
+    <Menu.Target>
+      <ActionIcon variant="subtle" aria-label={text('ui.accounts.more', { id: account.id })}>
+        <Ellipsis size={16} aria-hidden />
+      </ActionIcon>
+    </Menu.Target>
+    <Menu.Dropdown>
+      {menu.map((one) => (
+        <MenuEntry key={`${one.id}:${one.action.name}`} account={account} one={one} onOpen={onOpen} />
+      ))}
+    </Menu.Dropdown>
+  </Menu>
+);
+
+// A role's action that the row places inline; the others go to its menu.
+const INLINE: readonly AccountRole[] = ['use', 'turn-on', 'turn-off', 'set-limit', 'reset-limit'];
+
+/**
+ * An account's actions: use as its button, turn-on and turn-off as one switch, set-limit and reset-limit in a limits popover,
+ * and the rest in a menu, remove marked; each opens its confirmation in a dialog, and an action that is off says why.
+ */
+const AccountActions = ({ client, parts, account }: { client: Api; parts: Parts; account: Account }): ReactNode => {
+  const [open, setOpen] = useState<Found | null>(null);
+  const found = parts.flatMap(({ id, actions }) => actions.map((action) => ({ id, action })));
+  const [use, on, off, set, reset] = INLINE.map((role) => found.find(({ action }) => action.role === role));
+  const inline = new Set([use, on, off, set, reset]);
+  const menu = found.filter((one) => !inline.has(one));
+  const props = { account, onOpen: setOpen };
+  return (
+    <Group gap="xs" wrap="nowrap" justify="flex-end">
+      {use && <UseButton {...props} use={use} />}
+      {(on ?? off) && <OnSwitch {...props} on={on} off={off} />}
+      {(set ?? reset) && <Limits {...props} set={set} reset={reset} />}
+      {menu.length > 0 && <RowMenu {...props} menu={menu} />}
+      {open && (
+        <ActionDialog
+          client={client}
+          id={open.id}
+          refresh={ON_SCREEN}
+          action={open.action}
+          row={account.id}
+          initial={open.action.role === 'set-limit' ? account.lines.fiveHour : undefined}
+          opened
+          onClose={() => setOpen(null)}
+        />
+      )}
+    </Group>
+  );
+};
+
+const COLUMNS = ['account', 'five_hour', 'seven_day', 'action'] as const;
+
+// The table of an agent's accounts, a row per account; the Action column only where `parts` holds an action.
+const AccountsTable = ({
+  client,
+  parts,
+  agent,
+  near,
+}: {
+  client: Api;
+  parts: Parts;
+  agent: Agent;
+  near: number;
+}): ReactNode => (
+  <Table className="accounts-table" style={{ fontVariantNumeric: 'tabular-nums' }}>
+    <Table.Thead>
+      <Table.Tr>
+        {COLUMNS.filter((column) => column !== 'action' || parts.length > 0).map((column) => (
+          <Table.Th key={column} ta={column === 'action' ? 'right' : undefined}>
+            {text('ui.column', { column })}
+          </Table.Th>
+        ))}
+      </Table.Tr>
+    </Table.Thead>
+    <Table.Tbody>
+      {agent.accounts.map((account) => {
+        const buckets = bucketsOf(account);
+        return (
+          <Table.Tr key={account.id}>
+            <Table.Td>
+              <AccountCell account={account} buckets={buckets} />
+            </Table.Td>
+            {(['fiveHour', 'sevenDay'] as const).map((span) => (
+              <Table.Td
+                key={span}
+                data-label={text('ui.column', { column: span === 'fiveHour' ? 'five_hour' : 'seven_day' })}
+              >
+                <WindowCell agent={agent.agent} account={account} buckets={buckets} span={span} near={near} />
+              </Table.Td>
+            ))}
+            {parts.length > 0 && (
+              <Table.Td>
+                <AccountActions client={client} parts={parts} account={account} />
+              </Table.Td>
+            )}
+          </Table.Tr>
+        );
+      })}
+    </Table.Tbody>
+  </Table>
+);
+
+// Whether any of the accounts has a window, its own or a bucket's.
+const meteredOf = (accounts: Account[]): boolean =>
+  accounts.some(
+    (account) =>
+      account.fiveHour ?? account.sevenDay ?? bucketsOf(account).some((bucket) => bucket.fiveHour ?? bucket.sevenDay),
+  );
+
+// An agent's accounts as a table under where its reading comes from, where its lines come from and what a bar's tick marks;
+// or why its reading is unknown.
 const AgentAccounts = ({
   client,
   listed,
@@ -162,10 +434,9 @@ const AgentAccounts = ({
 }) => {
   const { agent: name, reader, state, why, accounts } = agent;
   const parts = slotted(listed, 'accounts.row', [contextOf(agent)]).filter((part) => part.actions.length > 0);
-  const actions = parts.length === 0 ? null : (id: string) => <RowActions client={client} parts={parts} id={id} />;
-  const rows = accounts.flatMap(rowsOf);
+  const metered = meteredOf(accounts);
   // Where the lines come from, only where a window has one.
-  const from = rows.some(({ fiveHour, sevenDay }) => fiveHour ?? sevenDay) ? accounts[0]?.lines.from : undefined;
+  const from = metered ? accounts[0]?.lines.from : undefined;
   if (state === 'unknown') {
     return (
       <Section title={name}>
@@ -179,19 +450,25 @@ const AgentAccounts = ({
         {text('ui.accounts.source', { reader })}
         {from !== undefined && ` ${text('ui.accounts.lines', { from })}`}
       </Text>
-      <Listing
-        columns={['account', 'state', 'five_hour', 'seven_day', ...(parts.length > 0 ? (['action'] as const) : [])]}
-        empty={text('ui.accounts.none')}
-        rows={rows.map((row) => cellsOf(row, name, near, actions))}
-      />
+      {metered && (
+        <Text size="xs" c="dimmed" className="account-legend">
+          <span className="account-legend-tick" aria-hidden />
+          {text('ui.accounts.legend')}
+        </Text>
+      )}
+      {accounts.length === 0 ? (
+        <Empty>{text('ui.accounts.none')}</Empty>
+      ) : (
+        <AccountsTable client={client} parts={parts} agent={agent} near={near} />
+      )}
     </Section>
   );
 };
 
 /**
- * Each agent's accounts as its accounts provider reads them now, with where the reading comes from: a row per account and quota
- * bucket with its name and opaque id, state, 5-hour and 7-day use against its lines (amber within `app.usageNearPoints`) and
- * the row actions of approved extensions; then the `accounts.section` slot.
+ * Each agent's accounts as its accounts provider reads them now, with where the reading comes from: a row per account with
+ * its name, opaque id and state, its 5-hour and 7-day use against its lines (amber within `app.usageNearPoints`) with a smaller
+ * meter per quota bucket of its models, and the row actions of approved extensions; then the `accounts.section` slot.
  */
 export const Accounts = ({ client }: { client: Api }): ReactNode => {
   const accounts = useAccounts(client);

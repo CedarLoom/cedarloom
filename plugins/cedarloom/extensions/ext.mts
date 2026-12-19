@@ -423,6 +423,7 @@ function formatContributionLines(manifest: Record<string, unknown>): string[] {
       target,
       ...(whenParts.length ? [`when ${whenParts.join(', ')}`] : []),
       ...(typeof row === 'string' ? [`row ${escaped(row)}`] : []),
+      ...(typeof own(e, 'role') === 'string' ? [`role ${escaped(own(e, 'role') as string)}`] : []),
       ...(typeof timeout === 'number' ? [`runs up to ${timeout} seconds${own(e, 'reply') === undefined ? '' : ' and takes replies while it runs'}`] : []),
       formatArgv(own(e, 'argv')),
     ].join(', ');
@@ -755,6 +756,7 @@ function listExtensions(args: string[], rt: Runtime): void {
             const when = whenEntries.length ? Object.fromEntries(whenEntries) : undefined;
             const input = own(a, 'input');
             const row = own(a, 'row');
+            const role = own(a, 'role');
             const timeout = own(a, 'timeout');
             const reply = own(a, 'reply');
             const name = typeof own(a, 'name') === 'string' ? own(a, 'name') as string : '';
@@ -765,6 +767,7 @@ function listExtensions(args: string[], rt: Runtime): void {
               ...(typeof slot === 'string' ? { slot } : {}),
               ...(when !== undefined ? { when } : {}),
               ...(typeof row === 'string' ? { row } : {}),
+              ...(typeof role === 'string' ? { role } : {}),
               ...(isObject(input) ? { input } : {}),
               ...(typeof timeout === 'number' ? { timeout } : {}),
               ...(isObject(reply) ? { reply } : {}),

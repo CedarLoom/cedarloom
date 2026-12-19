@@ -1,6 +1,17 @@
 {
   "messages": {
     "ui.accounts.group": [["name"], " (", ["count"], ")"],
+    "ui.accounts.legend": [
+      "The tick on each bar marks its line: from there, no new work starts on that window, and work already running goes on until 100%. Hover over or focus a bar for its line."
+    ],
+    "ui.accounts.limit-line": [
+      ["window", "select", { "fiveHour": ["5-hour"], "other": ["7-day"] }],
+      ": new work stops at ",
+      ["line"],
+      "%"
+    ],
+    "ui.accounts.limits": ["Limits"],
+    "ui.accounts.limits-of": ["Limits of ", ["id"]],
     "ui.accounts.lines": [
       [
         "from",
@@ -12,6 +23,7 @@
         }
       ]
     ],
+    "ui.accounts.more": ["More actions for ", ["id"]],
     "ui.accounts.none": ["No accounts."],
     "ui.accounts.source": [
       [
@@ -24,7 +36,19 @@
       ]
     ],
     "ui.accounts.state": [["state", "select", { "active": ["Active"], "off": ["Off"], "other": ["Ready"] }]],
+    "ui.accounts.switch": ["Account ", ["id"], " on"],
     "ui.accounts.unknown": ["Not read: ", ["why"]],
+    "ui.accounts.why": [
+      [
+        "why",
+        "select",
+        {
+          "active": ["Already the active account."],
+          "off": ["This account is off: switch it on first."],
+          "other": ["The active account cannot be removed: use another one first."]
+        }
+      ]
+    ],
     "ui.again": ["Try again"],
     "ui.agents.add-agent": ["Add agent"],
     "ui.agents.agent": ["Agent"],
@@ -1040,14 +1064,13 @@
       ]
     ],
     "ui.filter": ["Filter"],
-    "ui.filter.all": [
-      ["filter", "select", { "org": ["All organizations"], "repo": ["All repositories"], "other": ["All"] }]
-    ],
-    "ui.filter.by": [
-      ["filter", "select", { "org": ["Organizations"], "repo": ["Repositories"], "other": [["filter"]] }]
-    ],
+    "ui.filter.all": ["All repositories"],
+    "ui.filter.apply": ["Apply"],
+    "ui.filter.by": ["Repositories"],
     "ui.filter.clear": ["Clear filter"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
+    "ui.filter.empty": ["No repository to choose yet."],
+    "ui.filter.failed": ["The watched repositories did not load: only this view's repositories are listed."],
     "ui.filter.hidden": [
       [
         "count",
@@ -1058,9 +1081,18 @@
         }
       ]
     ],
+    "ui.filter.hint": ["Enter picks, Shift+Enter picks only that one, Esc closes."],
+    "ui.filter.loading": ["Loading the repositories"],
     "ui.filter.most": ["At most ", ["count"], " at once."],
     "ui.filter.narrowed": ["Filtered to ", ["names"], ": the figures count only their repositories."],
+    "ui.filter.no-match": ["No repository matches."],
     "ui.filter.none": ["Nothing on this view matches the filter."],
+    "ui.filter.only": ["Only"],
+    "ui.filter.org": [["org"], " (", ["count"], ")"],
+    "ui.filter.orgs": [["count", "plural", { "one": ["#", " organization"], "other": ["#", " organizations"] }]],
+    "ui.filter.repos": [["count", "plural", { "one": ["#", " repository"], "other": ["#", " repositories"] }]],
+    "ui.filter.reset": ["Clear"],
+    "ui.filter.search": ["Search repositories"],
     "ui.filter.shown": [
       "Filtered to ",
       ["names"],
@@ -1074,6 +1106,10 @@
       "Unknown repository: ",
       ["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]
     ],
+    "ui.filter.unused": [
+      "This view lists every repository: the filter applies to the views of tasks, runs, changes and costs."
+    ],
+    "ui.filter.whole": ["all its repositories"],
     "ui.findings": ["Findings"],
     "ui.fix.cli": [
       [

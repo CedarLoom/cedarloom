@@ -31,15 +31,17 @@ The app imports no plugin code, and these views change files only through five k
 
 ## Filter
 
-The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Changes, Tasks, Cost, Usage report, Metrics, Bench, Owner steps, Choices made for you, the Mishaps tab of Kaizen and the Logs tab of Health to the organizations and repositories you choose. With none chosen, they show everything.
+The Filter button under the brand narrows Home (all but its attention list), Board, Queue, Changes, Tasks, Cost, Usage report, Metrics, Bench, Owner steps, Choices made for you, Kaizen and the Logs tab of Health to the organizations and repositories you choose. With none chosen, they show everything. The button names the choice: All repositories, an organization with how many repositories it holds, such as `acme (4)`, one repository, or how many.
 
-- It offers the repositories the watcher polls and their organizations on every view, as soon as the app opens, and any other the current view holds. Once the view's items arrive, each shows how many it has, where the view counts them.
-- While it is on, a note above the view says what the counts cover. Clear filter shows everything again.
+- The button opens a panel with a search, which has the focus. It lists the repositories the watcher polls, grouped by organization, and any other the current view holds; once the view's items arrive, each shows how many it has, where the view counts them. While the watched repositories load, the panel says so.
+- Pick an organization to take all its repositories, or single repositories. Only, or Shift+Enter, keeps just that one; Clear empties the choice. Apply takes it; Esc closes the panel without it and gives the focus back to the button.
+- On a view it does not narrow, such as Flows or Settings, the button still shows and changes the choice, and the panel says the view lists every repository.
+- While it is on, a note above the view says what the counts cover. Clear filter there shows everything again.
 - The choice stays in the address, so a link shares it. The next page you open without one starts from your last choice.
 - Cost and Metrics pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. While no filter is on, Cost counts the tasks of each repository that ended in the window; with one on, and always on Metrics, the repositories go without a count.
 - A change belongs to the GitHub repository of the project folder's `origin`. A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
 - An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
-- On Kaizen the filter shows on the Mishaps tab only: a pass rate counts the runs of every repository, and a ranked cause names none. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
+- On Kaizen the ranked causes name no repository and stay whole. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
 - Usage report leaves its held starts and mishaps whole, since they name no repository.
 
 ## Reads
