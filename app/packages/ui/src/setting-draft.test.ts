@@ -140,6 +140,12 @@ describe('map setting', () => {
       mapOf({ type: 'object', patternProperties: { '^x$': { type: 'number' }, '^y$': { type: 'number' } } }),
     ).toBeNull();
     expect(mapOf({ type: 'object', properties: {}, patternProperties: { '^x$': { type: 'number' } } })).toBeNull();
+    expect(
+      mapOf({ type: 'object', required: ['account'], patternProperties: { '^x': { type: 'string' } } }),
+    ).toBeNull();
+    expect(
+      mapOf({ type: 'object', required: ['xa'], patternProperties: { '^x': { type: 'string' } } })?.value,
+    ).toBe('string');
   });
 
   it('gives the object its rows hold, and none for a key the pattern refuses, a repeated key or a wrong value', () => {

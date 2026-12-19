@@ -84,7 +84,9 @@ export const mapOf = (node: SchemaNode): MapSchema | null => {
   const [pattern, entry] = only;
   const value = mapEntryKind(entry);
   const regex = value === undefined ? null : compiled(pattern);
-  return value === undefined || regex === null ? null : { pattern: regex, value, valueNode: entry };
+  // A required key the pattern refuses cannot be added as a row, so the JSON editor takes the schema.
+  if (value === undefined || regex === null || !(node.required ?? []).every((key) => regex.test(key))) return null;
+  return { pattern: regex, value, valueNode: entry };
 };
 
 /** The control a setting's schema node and optional path take. */

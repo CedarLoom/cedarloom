@@ -46,6 +46,12 @@
         "$ref": "#"
       }
     },
+    "required": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "items": {
       "$ref": "#"
     },

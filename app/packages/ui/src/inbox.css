@@ -1,7 +1,7 @@
 /* The Inbox: the groups as filters on the left, the rows on the right; one column on a phone. */
 .inbox {
   display: grid;
-  grid-template-columns: 15rem minmax(0, 1fr);
+  grid-template-columns: 12rem minmax(0, 1fr);
   align-items: start;
   gap: var(--cl-space-lg);
 }
@@ -62,19 +62,19 @@
 }
 
 .inbox-table thead th:nth-child(3) {
-  width: 10rem;
+  width: 7rem;
 }
 
 .inbox-table thead th:nth-child(4) {
-  width: 7.5rem;
+  width: 4.5rem;
 }
 
 .inbox-table thead th:nth-child(5) {
-  width: 9rem;
+  width: 7rem;
 }
 
 .inbox-table thead th:nth-child(6) {
-  width: 14rem;
+  width: 14.5rem;
 }
 
 .inbox-owner th,

@@ -144,12 +144,13 @@ const QueueFilters = ({
 );
 
 const queueRowCells = (row: QueueRow, moves: (issue: string) => ReactNode): [string, ...ReactNode[]] => {
-  const ref = itemOf(row);
+  const ref = row.issue ?? itemOf(row);
+  const outside = row.issue !== null && !row.issue.includes('#');
   return [
     `${ref} ${String(row.position)}`,
     <ItemLink item={row.repo} />,
     <span className="queue-issue">
-      {row.number !== null && <ItemLink item={ref}>{`#${String(row.number)}`}</ItemLink>}
+      {(outside || row.number !== null) && <ItemLink item={ref}>{outside ? ref : `#${String(row.number)}`}</ItemLink>}
       <span>{row.title}</span>
     </span>,
     text('ui.priority', { priority: row.priority }),

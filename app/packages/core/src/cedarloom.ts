@@ -472,8 +472,11 @@ const CapValue = z.union([z.int().min(1).max(999_999_999_999), z.enum(['x2', 'un
 export const CapChange = z.strictObject({ task: IssueRef, value: CapValue });
 export type CapChange = z.infer<typeof CapChange>;
 
-/** Moves an entry of the local queue to its top or its bottom. */
-export const QueueMove = z.strictObject({ issue: IssueRef, to: z.enum(['top', 'bottom']) });
+/** An outside tracker's issue as providers.issueMap keys it: `PROJ-12`; it starts with a letter or digit, so no command takes it for a flag. */
+const KeyRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}$/);
+
+/** Moves an entry of the local queue, an `owner/repo#n` or an outside tracker's `PROJ-12`, to its top or its bottom. */
+export const QueueMove = z.strictObject({ issue: z.union([IssueRef, KeyRef]), to: z.enum(['top', 'bottom']) });
 export type QueueMove = z.infer<typeof QueueMove>;
 
 /** The owner's answer to the open question of an issue or pull request: an option letter, bound to the question's id. */

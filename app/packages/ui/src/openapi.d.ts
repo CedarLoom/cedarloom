@@ -10042,6 +10042,7 @@ export interface components {
           patternProperties?: {
             [key: string]: components['schemas']['__shared']['$defs']['schema0'];
           };
+          required?: string[];
           items?: components['schemas']['__shared']['$defs']['schema0'];
           default?: components['schemas']['JsonValue'];
           description?: string;

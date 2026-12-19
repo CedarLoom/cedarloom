@@ -149,7 +149,7 @@ const GroupTable = ({
   const { closed, toggle } = useClosedOwners();
   const ungrouped = keyedRows(rows.filter(({ repo }) => repo === null).toSorted(byAge(order)));
   return (
-    <Table.ScrollContainer minWidth={880}>
+    <Table.ScrollContainer minWidth={640}>
       <Table className="inbox-table">
         <Head order={order} reorder={reorder} />
         <Table.Tbody>

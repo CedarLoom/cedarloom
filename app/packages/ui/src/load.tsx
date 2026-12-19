@@ -218,6 +218,15 @@ const Age = ({ kept: { at, arrived, failure, refusal } }: { kept: Kept }): React
   );
 };
 
+/** The line on an answer from the server's memory: its age, and the failed read after it; null for a fresh answer. */
+export const useKeptNote = <T,>(answered: Answered<T>): string | null => {
+  const now = useNow();
+  if (answered === null || answered === 'unreachable' || answered.kept === null) return null;
+  const { at, arrived, failure } = answered.kept;
+  const ago = relativeText(at, Math.max(now, arrived));
+  return failure === null ? text('ui.kept', { ago }) : text('ui.kept.failed', { ago, reason: failure });
+};
+
 /** The message of the server's refusal; another answer, such as a 503 while it closes or an empty body, is none. */
 export const refusalText = (error: unknown): string => {
   const refusal = Refusal.safeParse(error);
