@@ -44,8 +44,10 @@
     display: grid;
     grid-template-columns: 9rem 1fr;
     gap: var(--mantine-spacing-xs);
+    justify-items: start;
     border: 0;
-    text-align: left;
+    /* Over a number column's alignment, which Mantine sets inline. */
+    text-align: left !important;
   }
 
   .listing-cards td::before {

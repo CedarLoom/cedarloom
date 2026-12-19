@@ -157,7 +157,7 @@ const rowOf = (
         {failureOf(answered)}
       </Text>
     ) : (
-      latest !== undefined && (
+      latest && (
         <Stack key="latest" gap={0}>
           <Anchor
             renderRoot={(props) => (
@@ -174,13 +174,13 @@ const rowOf = (
         </Stack>
       )
     ),
-    latest !== undefined && (
+    latest && (
       <StatusBadge kind="change" status={latest.status}>
         {text('ui.change.status', { status: latest.status })}
       </StatusBadge>
     ),
-    latest !== undefined && <When time={latest.startedAt} />,
-    changes !== undefined && String(changes.length),
+    latest && <When time={latest.startedAt} />,
+    changes && String(changes.length),
     <StatusBadge key="state" kind="watch" status={paused ? 'paused' : 'active'}>
       {text('ui.shortcuts.state', { paused: String(paused) })}
     </StatusBadge>,
@@ -271,6 +271,7 @@ const CloneRows = ({
         <Button
           variant="default"
           size="compact-sm"
+          style={{ flex: 'none' }}
           leftSection={<RefreshCw size={14} aria-hidden />}
           loading={fetching}
           onClick={() => {
