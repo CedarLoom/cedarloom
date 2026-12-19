@@ -7,6 +7,7 @@ import { useBoardMatrix } from './board.tsx';
 import { type BoardMatrixData, type MatrixTask, matrixTaskOf } from './board-matrix.ts';
 import { TaskAction } from './board-matrix.tsx';
 import { HoldTask } from './hold-task.tsx';
+import { ModelOverride } from './model-override.tsx';
 import { chartColor } from './chart-color.ts';
 import { ExtensionSlotSection } from './extension-slot.tsx';
 import { Empty, Listing } from './listing.tsx';
@@ -320,6 +321,7 @@ const TaskHeader = ({
         {card !== undefined && <HoldTask client={client} task={card} />}
         <TaskActions task={task} client={client} />
       </Group>
+      {task.issue !== null && <ModelOverride client={client} issue={`${task.repo}#${String(task.issue)}`} />}
       {card !== undefined && <TaskSpec task={card} />}
     </>
   );

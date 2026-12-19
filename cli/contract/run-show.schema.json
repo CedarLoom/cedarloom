@@ -75,6 +75,180 @@
             }
           ]
         },
+        "models": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "build": {
+                  "type": "object",
+                  "properties": {
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "effort": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "agent",
+                          "model"
+                        ]
+                      }
+                    },
+                    "from": {
+                      "type": "string",
+                      "enum": [
+                        "label",
+                        "cli",
+                        "app"
+                      ]
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "asked": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "candidates",
+                    "from",
+                    "asked"
+                  ]
+                },
+                "review": {
+                  "type": "object",
+                  "properties": {
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "effort": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "agent",
+                          "model"
+                        ]
+                      }
+                    },
+                    "from": {
+                      "type": "string",
+                      "enum": [
+                        "label",
+                        "cli",
+                        "app"
+                      ]
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "asked": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "candidates",
+                    "from",
+                    "asked"
+                  ]
+                },
+                "verify": {
+                  "type": "object",
+                  "properties": {
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": {
+                            "type": "string"
+                          },
+                          "model": {
+                            "type": "string"
+                          },
+                          "effort": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "agent",
+                          "model"
+                        ]
+                      }
+                    },
+                    "from": {
+                      "type": "string",
+                      "enum": [
+                        "label",
+                        "cli",
+                        "app"
+                      ]
+                    },
+                    "by": {
+                      "type": "string"
+                    },
+                    "asked": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "candidates",
+                    "from",
+                    "asked"
+                  ]
+                },
+                "ignored": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "what": {
+                        "type": "string"
+                      },
+                      "why": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "what",
+                      "why"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "steps": {
           "type": "array",
           "items": {
@@ -238,6 +412,7 @@
         "trigger",
         "agent",
         "headSha",
+        "models",
         "steps",
         "verdicts",
         "artifacts"

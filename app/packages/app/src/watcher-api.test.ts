@@ -569,6 +569,7 @@ describe('the runs of a task', () => {
       trigger: null,
       agent: null,
       headSha: null,
+      models: null,
       startedAt: '2026-12-11T09:02:00.000Z',
       steps: [],
       verdicts: [],
@@ -684,6 +685,28 @@ describe('the job cap route', () => {
   });
 });
 
+describe('the model override routes', () => {
+  it('model routes: set as the app\'s and clear run only with the session and CSRF value, an issue and choice texts', async () => {
+    const overrides = { overrides: { 'acme/site#12': { from: 'app', at: '2026-12-18T09:30:00.000Z', texts: ['model:build:frontier'] } } };
+    const { send, ran, post } = await served({
+      'cedarloom model set acme/site#12 model:build:frontier --app --json': JSON.stringify(overrides),
+      'cedarloom model clear acme/site#12 --json': JSON.stringify({ overrides: {} }),
+    });
+    expect(await send('POST', '/api/models', { issue: 'acme/site#12', texts: ['model:build:frontier'] })).toEqual([200, overrides]);
+    expect(await send('POST', '/api/models', { issue: 'acme/site#12', texts: [] })).toEqual([200, { overrides: {} }]);
+    const body = { issue: 'acme/site#12', texts: ['model:frontier'] };
+    expect(await post('/api/models', body, { host: HOST })).toEqual([401, { code: 'session.cookie', params: {} }]);
+    const texts = ['--help', 'model:opus --cli', 'model:claude/opus', 'size:frontier', 'model:test:frontier'];
+    expect(
+      await Promise.all(texts.map((text) => send('POST', '/api/models', { issue: 'acme/site#12', texts: [text] }))),
+    ).toEqual(texts.map(() => [400, { code: 'api.bad-fields', params: { issues: ['texts.0'] } }]));
+    expect(ran).toEqual([
+      'cedarloom model set acme/site#12 model:build:frontier --app --json',
+      'cedarloom model clear acme/site#12 --json',
+    ]);
+  });
+});
+
 describe('the proposal routes', () => {
   const ID = '3f9a1c0b7d2e';
   const FILE = `cedarloom proposals file ${ID} --json`;
@@ -773,6 +796,7 @@ const ARTIFACT_SHOWN = JSON.stringify({
     trigger: null,
     agent: null,
     headSha: null,
+    models: null,
     startedAt: '2026-12-11T09:02:00.000Z',
     steps: [],
     verdicts: [],

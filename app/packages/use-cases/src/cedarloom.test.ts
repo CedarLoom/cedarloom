@@ -1813,6 +1813,7 @@ const OPEN_RUNS = [
     trigger: 'ready',
     agent: 'claude-code',
     headSha: '7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c',
+    models: null,
     steps: [
       { step: 'build', status: 'ok', startedAt: '2026-12-11T09:02:00.000Z', endedAt: '2026-12-11T09:48:00.000Z' },
       { step: 'follow-up', status: 'running', startedAt: '2026-12-11T10:15:00.000Z', endedAt: null },
@@ -1908,6 +1909,7 @@ const shown = (runId: string, startedAt: string) =>
         trigger: null,
         agent: null,
         headSha: null,
+        models: null,
         steps: [],
         verdicts: [],
         artifacts: [],
@@ -1918,7 +1920,15 @@ const shown = (runId: string, startedAt: string) =>
 const show = (runId: string) => `cedarloom run show ${runId} --json`;
 
 // What a run reads as where its journal records none of these.
-const UNRECORDED = { repo: null, outcome: null, endedAt: null, trigger: null, agent: null, headSha: null };
+const UNRECORDED = {
+  repo: null,
+  outcome: null,
+  endedAt: null,
+  trigger: null,
+  agent: null,
+  headSha: null,
+  models: null,
+};
 
 describe('the runs of a task', () => {
   it("task runs: orders the runs of its issue and its pull request by start, not by name, and leaves out earlier ones and an outside tracker's issue of the same number", async () => {

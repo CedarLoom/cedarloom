@@ -470,6 +470,19 @@ export const MESSAGE_IDS = [
   'ui.logs.none',
   'ui.logs.since',
   'ui.merge-state',
+  'ui.model.choice',
+  'ui.model.class',
+  'ui.model.clear',
+  'ui.model.current',
+  'ui.model.default',
+  'ui.model.ignored',
+  'ui.model.loading',
+  'ui.model.none',
+  'ui.model.open',
+  'ui.model.pick',
+  'ui.model.placeholder',
+  'ui.model.set',
+  'ui.model.source',
   'ui.nav',
   'ui.nav.close',
   'ui.nav.group',
@@ -1306,6 +1319,19 @@ export interface MessagePlaceholders {
   'ui.logs.none': never;
   'ui.logs.since': 'since';
   'ui.merge-state': 'state';
+  'ui.model.choice': 'scope' | 'value';
+  'ui.model.class': never;
+  'ui.model.clear': never;
+  'ui.model.current': 'from' | 'texts';
+  'ui.model.default': never;
+  'ui.model.ignored': never;
+  'ui.model.loading': never;
+  'ui.model.none': never;
+  'ui.model.open': 'issue';
+  'ui.model.pick': 'issue' | 'kind';
+  'ui.model.placeholder': 'kind';
+  'ui.model.set': never;
+  'ui.model.source': 'by' | 'from';
   'ui.nav': never;
   'ui.nav.close': never;
   'ui.nav.group': 'group';

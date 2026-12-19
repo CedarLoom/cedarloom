@@ -7,6 +7,14 @@
     "endedAt": null,
     "trigger": "ready",
     "headSha": "7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c",
+    "models": {
+      "build": {
+        "candidates": [{ "agent": "claude", "model": "opus", "effort": "high" }],
+        "from": "app",
+        "asked": ["model:build:frontier"]
+      },
+      "ignored": [{ "what": "cl:model:fast", "why": "added by eve, who has no write access" }]
+    },
     "repo": "acme/site",
     "issue": null,
     "pr": 71,

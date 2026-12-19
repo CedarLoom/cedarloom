@@ -1715,6 +1715,30 @@
         }
       ]
     ],
+    "ui.model.choice": [
+      ["scope", "select", { "task": ["All steps"], "build": ["Build"], "review": ["Review"], "other": ["Verify"] }],
+      ": ",
+      ["value"]
+    ],
+    "ui.model.class": ["Risk class models"],
+    "ui.model.clear": ["Clear"],
+    "ui.model.current": [
+      "Override ",
+      ["texts"],
+      ", set ",
+      ["from", "select", { "app": ["in the app"], "other": ["from the CLI"] }]
+    ],
+    "ui.model.default": ["Class default"],
+    "ui.model.ignored": ["Ignored"],
+    "ui.model.loading": ["Reading the choices…"],
+    "ui.model.none": ["No choice its risk class allows"],
+    "ui.model.open": ["Model of ", ["issue"]],
+    "ui.model.pick": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }], " for ", ["issue"]],
+    "ui.model.placeholder": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }]],
+    "ui.model.set": ["Set"],
+    "ui.model.source": [
+      ["from", "select", { "class": ["Risk class"], "label": ["Label by ", ["by"]], "cli": ["CLI"], "other": ["App"] }]
+    ],
     "ui.nav": ["Views"],
     "ui.nav.close": ["Close the views"],
     "ui.nav.group": [
@@ -2575,6 +2599,7 @@
         "section",
         "select",
         {
+          "models": ["Models of its runs"],
           "trends": ["Trends per week"],
           "phases": ["Time per phase"],
           "owner": ["Owner time, apart from agent time"],

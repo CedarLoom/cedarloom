@@ -134,6 +134,7 @@ export const USAGE = `usage: cedarloom <command>
                                    run issue on another model or effort: model:[<step>:]<target>, effort:[<step>:]<effort>, as the
                                    cl:model and cl:effort labels name them; refused below the floor of the issue's risk class
   model clear <issue> [--json]     drop an issue's override; its labels count again
+  model choices <issue> [--json]   the issue's risk class and each model:<grade> and effort:<effort>, of the task or a step, it allows
   attention list [--json]          your seen and resolved marks on the entries that ask for you, each with when you set it
   attention seen|resolve|restore <id>... [--json]
                                    mark entries seen (off Home, the bell and badges), resolved (out of their list too) or new again
@@ -286,7 +287,7 @@ export type Command =
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
-  | { name: 'model'; verb: 'list' | 'set' | 'clear'; issue: string; texts: string[]; json: boolean }
+  | { name: 'model'; verb: 'list' | 'choices' | 'set' | 'clear'; issue: string; texts: string[]; app: boolean; json: boolean }
   | { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'restore'; ids: string[]; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
@@ -323,16 +324,17 @@ function gateArgs(argv: string[]): Command {
   }
   return { name: 'gate', args, ...(seen.has('--json') ? { json: true as const } : {}) };
 }
-// model's arguments: [--json], set <issue> <text>... or clear <issue>, each with --json once.
+// model's arguments: [--json], choices <issue>, set <issue> <text>... or clear <issue>, each with --json once, set and clear also with
+// --app once, the app's own call.
 function modelArgs(argv: string[]): Command {
-  const usage = 'model [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--json] | model clear <owner/repo#n | KEY-n> [--json]';
-  const json = argv.includes('--json'), words = argv.filter((a) => a !== '--json');
-  if (argv.length - words.length > 1) throw new Usage(usage);
+  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--json] | model clear <owner/repo#n | KEY-n> [--json]';
+  const json = argv.includes('--json'), app = argv.includes('--app'), words = argv.filter((a) => a !== '--json' && a !== '--app');
+  if (argv.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);
   const [verb, issue = '', ...texts] = words;
-  if (verb === undefined) return { name: 'model', verb: 'list', issue, texts, json };
-  if (!(verb === 'set' ? texts.length > 0 : verb === 'clear' && !texts.length)) throw new Usage(usage);
+  if (verb === undefined && !app) return { name: 'model', verb: 'list', issue, texts, app, json };
+  if (!(verb === 'set' ? texts.length > 0 : (verb === 'clear' || (verb === 'choices' && !app)) && !texts.length)) throw new Usage(usage);
   if (!(ISSUE.test(issue) || ENTRY.test(issue))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
-  return { name: 'model', verb: verb === 'set' ? 'set' : 'clear', issue, texts, json };
+  return { name: 'model', verb: verb === 'set' ? 'set' : verb === 'clear' ? 'clear' : 'choices', issue, texts, app, json };
 }
 // attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
 function attentionArgs([verb = '', ...rest]: string[]): Command {

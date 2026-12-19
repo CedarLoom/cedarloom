@@ -1335,13 +1335,17 @@ function attention({ verb, ids, json }: Extract<Command, { name: 'attention' }>)
 
 // The owner's model overrides (the plugin's watcher/overrides.mts): set and clear go through the watcher's model command, which checks
 // them against the issue's risk class and writes overrides.json under its lock, then wake the watcher.
-type Overrides = { overrides: Record<string, { at: string; texts: string[] }> };
-function model({ verb, issue, texts, json }: Extract<Command, { name: 'model' }>) {
-  const { overrides } = watcher<Overrides>('model', ...(verb === 'list' ? ['list'] : verb === 'set' ? ['set', issue, ...texts] : ['clear', issue]));
+type Overrides = { overrides: Record<string, { from: 'cli' | 'app'; at: string; texts: string[] }> };
+function model({ verb, issue, texts, app, json }: Extract<Command, { name: 'model' }>) {
+  if (verb === 'choices') {
+    const choices = watcher<{ risk: string; choices: string[] }>('model', 'choices', issue);
+    return console.log(json ? JSON.stringify(choices, null, 2) : `${issue} (${choices.risk}): ${choices.choices.join(' ') || 'none'}`);
+  }
+  const { overrides } = watcher<Overrides>('model', ...(verb === 'list' ? ['list'] : verb === 'set' ? ['set', issue, app ? 'app' : 'cli', ...texts] : ['clear', issue]));
   if (json) console.log(JSON.stringify({ overrides }, null, 2));
   else if (verb !== 'list') console.log(verb === 'set' ? `model override of ${issue}: ${texts.join(' ')}` : `model override of ${issue}: cleared`);
   else if (!Object.keys(overrides).length) console.log('no model overrides');
-  else console.log(table(['ISSUE', 'OVERRIDE', 'SET'], Object.entries(overrides).map(([k, o]) => [k, o.texts.join(' '), o.at]), 0));
+  else console.log(table(['ISSUE', 'OVERRIDE', 'FROM', 'SET'], Object.entries(overrides).map(([k, o]) => [k, o.texts.join(' '), o.from, o.at]), 0));
   if (verb !== 'list') wake(json ? console.error : console.log);
 }
 
