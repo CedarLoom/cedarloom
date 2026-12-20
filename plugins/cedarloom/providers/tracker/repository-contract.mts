@@ -1,6 +1,6 @@
 // The repository providers (docs/decisions/0009-providers-by-capability.md): branches, commits, pull requests, reviews and review
-// threads, checks and CI runs, alerts, collaborators and permissions, the authenticated user and the rate limits. Each is a
-// file beside this one, github.mts or gitlab.mts, which REPOSITORY_PROVIDERS lists for the registry. A repository is a path
+// threads, checks and CI runs, alerts, collaborators and permissions, the authenticated user and the rate limits. Each is the
+// repository.mts of a forge folder beside this one, such as github/repository.mts, which REPOSITORY_PROVIDERS lists for the registry. A repository is a path
 // the provider names and parses (parseRepository): the caller keeps it as it is. Each operation throws the runner's error, with gh's
 // stderr, on a failed call.
 import type { HostedProvider, ProviderEnv, Support } from '../../core/registry.mts';

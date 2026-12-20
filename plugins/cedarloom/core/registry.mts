@@ -1,5 +1,5 @@
 // The provider registry (docs/decisions/0009-providers-by-capability.md): the core's one lookup of a provider by its capability and
-// name. Each capability's folder in providers/ owns its list of names.
+// name. Each capability's contract in providers/ owns its list of names.
 import { createRequire } from 'node:module';
 import { isExtensionProvider } from '../extensions/manifest.mts';
 import { ACCOUNTS_PROVIDERS } from '../providers/accounts/contract.mts';

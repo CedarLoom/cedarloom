@@ -1,4 +1,4 @@
-// The Gitea and Forgejo issue provider (contract.mts), over the shared REST API v1 (/api/v1).
+// The Gitea and Forgejo issue provider (../issues-contract.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import type { Run } from '../repository-contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../issues-contract.mts';

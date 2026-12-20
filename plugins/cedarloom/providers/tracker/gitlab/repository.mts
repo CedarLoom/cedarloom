@@ -1,4 +1,4 @@
-// The GitLab repository provider (contract.mts), through glab api, which brings the login and the host: GITLAB_HOST, a host or a base
+// The GitLab repository provider (../repository-contract.mts), through glab api, which brings the login and the host: GITLAB_HOST, a host or a base
 // URL, else gitlab.com. A repository is group/project (PROJECT_NAME): a project in a subgroup is not read. Experimental: it keeps the
 // contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
 // shortcut: REST reads one merge request, pipeline or commit at a time, without conditional requests; move the polled reads to GraphQL before GitLab leaves experimental.

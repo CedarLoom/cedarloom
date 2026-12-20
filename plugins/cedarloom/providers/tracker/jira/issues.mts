@@ -1,4 +1,4 @@
-// The Jira issue provider (contract.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
+// The Jira issue provider (../issues-contract.mts), for Jira Cloud (/rest/api/3, ADF) and Jira Data Center (/rest/api/2, Bearer token).
 // A repository is a Jira project key (for example PROJ); issues are addressed as <PROJ>-<n>.
 import type { Run } from '../repository-contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../issues-contract.mts';

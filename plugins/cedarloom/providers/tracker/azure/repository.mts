@@ -1,4 +1,4 @@
-// The Azure DevOps repository provider (contract.mts), for Azure DevOps Services (dev.azure.com) and Azure DevOps Server
+// The Azure DevOps repository provider (../repository-contract.mts), for Azure DevOps Services (dev.azure.com) and Azure DevOps Server
 // (collection URL in AZURE_DEVOPS_ORG_URL). Keeps its contract against Azure DevOps REST API 7.1 (test/fixtures/azure/repo-*.json).
 import { createHash } from 'node:crypto';
 import { gitProgram, hookFreeGit } from '../../../core/git.mts';

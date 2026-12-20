@@ -1,4 +1,4 @@
-// Issue operations over the configured IssueProvider (contract.mts): view, edit, split, block and claim.
+// Issue operations over the configured IssueProvider (issues-contract.mts): view, edit, split, block and claim.
 // Usage: node issue.mts view <ref> [--json]
 //        node issue.mts edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name> | --clear-milestone] [--json]
 //        node issue.mts split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]
