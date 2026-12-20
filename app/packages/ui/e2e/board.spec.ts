@@ -261,6 +261,7 @@ const overrideAgents = {
 test('the Queue view sets and clears the override of one step with a vendor, a model and an effort', async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   let texts: string[] = [];
   const overrides = (): [number, unknown] => [
     200,
@@ -302,8 +303,7 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
   ]);
   // Setting a step moves nothing: the form keeps its size, and the other steps stay as they were.
   expect(await form.boundingBox()).toEqual(box);
-  const review = form.getByRole('group', { name: 'Review' });
-  await expect(review.getByRole('button', { name: 'Clear Review of acme/app#14' })).toBeDisabled();
+  await expect(form.getByRole('button', { name: 'Clear Review of acme/app#14' })).toBeDisabled();
   await inBothSchemes(page, 'queue-model');
   await build.getByRole('button', { name: 'Clear Build of acme/app#14' }).click();
   await expect(form).toContainText('Risk class models');
