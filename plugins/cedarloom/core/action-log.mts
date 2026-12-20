@@ -128,7 +128,7 @@ function table(name: string, args: string[]): [string, string[]] | null {
     const sub = lead(name, args)[0] ?? '';
     if (PUBLISH.has(name) && sub === 'publish') return ['unclassified', [sub]];
     // pip's -r and -e name a requirements file and a local project, not a package.
-    return INSTALLS[name]!.includes(sub) && operands(args, sub, PIP_FILES).length ? ['dependencies', [sub]] : null;
+    return INSTALLS[name].includes(sub) && operands(args, sub, PIP_FILES).length ? ['dependencies', [sub]] : null;
   }
   if (CONTAINERS.has(name)) {
     const words = lead(name, args);
@@ -140,11 +140,10 @@ function table(name: string, args: string[]): [string, string[]] | null {
     const [sub = ''] = lead(name, args);
     return (name === 'kubectl' ? ['apply', 'delete', 'run', 'exec', 'create', 'patch', 'replace', 'scale'] : ['install', 'upgrade', 'uninstall', 'delete', 'rollback']).includes(sub) ? ['unclassified', [sub]] : null;
   }
-  if (name === 'orca') { const words = lead(name, args); return words[0] === 'orchestration' && words[1] === 'send' ? ['unclassified', ['orchestration', 'send']] : null; }
   if (name === 'sendmail') return ['unclassified', []];
   if (name === 'mail' || name === 'mailx') return args.some((w) => !w.startsWith('-')) ? ['unclassified', []] : null;
   if (CLIENTS[name]) {
-    const writes = CLIENTS[name]!(args).filter((r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
+    const writes = CLIENTS[name](args).filter((r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
     return writes.length ? [writes.map((r) => endpointAction(r.url)).find((a) => a !== 'unclassified') ?? 'unclassified', []] : null;
   }
   return null;
@@ -198,7 +197,7 @@ function days(env: NodeJS.ProcessEnv, from = '') {
   const dir = watcherDir(env);
   let names: string[] = [];
   try { names = readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  return names.flatMap((n) => { const day = FILE.exec(n)?.[1]; return day && day >= from ? [day] : []; }).sort().reverse().map((day) => ({
+  return names.flatMap((n) => { const day = FILE.exec(n)?.[1]; return day && day >= from ? [day] : []; }).sort().toReversed().map((day) => ({
     day,
     lines: readFileSync(join(dir, `actions-${day}.jsonl`), 'utf8').split('\n').flatMap((l): Line[] => { try { const v = JSON.parse(l); return typeof v?.action === 'string' && typeof v.kind === 'string' && typeof v.command === 'string' ? [v] : []; } catch { return []; } }),
   }));
@@ -206,7 +205,7 @@ function days(env: NodeJS.ProcessEnv, from = '') {
 
 // The count of each action per day from the day of from (an ISO time) on, newest first, for cedarloom overview.
 export const actionCounts = (from: string, env: NodeJS.ProcessEnv = process.env) => ({
-  days: days(env, from.slice(0, 10)).map(({ day, lines }) => ({ day, counts: lines.reduce<Record<string, number>>((c, l) => ({ ...c, [l.action]: (c[l.action] ?? 0) + 1 }), {}) })),
+  days: days(env, from.slice(0, 10)).map(({ day, lines }) => ({ day, counts: lines.reduce<Record<string, number>>((c, l) => { c[l.action] = (c[l.action] ?? 0) + 1; return c; }, {}) })),
 });
 
 // The owner notices of the unclassified kinds first seen since the last call: each names its kind, how often it was seen and up to
@@ -218,7 +217,7 @@ export function actionNotices(env: NodeJS.ProcessEnv = process.env): string[] {
   try { seen = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const now = new Date().toISOString();
   const found = new Map<string, { count: number; examples: string[] }>();
-  for (const { lines } of days(env, seen.read).reverse()) for (const l of lines) {
+  for (const { lines } of days(env, seen.read).toReversed()) for (const l of lines) {
     if (l.action !== 'unclassified' || seen.kinds[l.kind] !== undefined) continue;
     const kind = found.get(l.kind) ?? found.set(l.kind, { count: 0, examples: [] }).get(l.kind)!;
     kind.count++;
