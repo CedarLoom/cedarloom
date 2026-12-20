@@ -40,8 +40,8 @@ execFileSync('git', ['init', '-q', watched]);
 execFileSync('git', ['-C', watched, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`]);
 execFileSync('git', ['-C', watched, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init']);
 execFileSync('git', ['-C', watched, 'update-ref', 'refs/remotes/origin/main', 'HEAD']);
-// gh answers the issue query of bench add (issue 1, closed by its merged pull request), files a proposal as issue 90 and names main as
-// acme/widget's default branch.
+// gh answers the issue query of bench add (issue 1, closed by its merged pull request) and the watcher's issue read, files a proposal
+// as issue 90 and names main as acme/widget's default branch.
 const bin = join(home, 'bin');
 mkdirSync(bin);
 const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S\n\n**Risk:** routine (local)', closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'src/widget.mjs', changeType: 'ADDED' }] } }] } };
@@ -51,6 +51,10 @@ if (process.argv[2] === 'api' && process.argv[3] === 'repos/${REPO}') { console.
 const query = process.argv.find((a) => a.startsWith('query='))?.slice(6) ?? '';
 const repository = { nameWithOwner: ${JSON.stringify(REPO)} };
 for (const [, n] of query.matchAll(/i(\\d+): issue/g)) repository['i' + n] = n === '1' ? ${JSON.stringify(issue)} : null;
+// The watcher's read of one issue, which model choices and model set take: issue 1, elevated.
+if (query.includes('issue(number: $n)')) repository.issue = { state: 'OPEN', title: 'feat: a widget', body: 'Risk: elevated', createdAt: ${JSON.stringify(ago(20))}, updatedAt: ${JSON.stringify(ago(20))}, labels: { nodes: [] }, assignees: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
+// Its default branch, which holds no cedarloom.json, for the repository's config.
+if (query.includes('defaultBranchRef { name')) Object.assign(repository, { defaultBranchRef: { name: 'main', target: null } }, Object.fromEntries([...query.matchAll(/(f\\d+): object/g)].map(([, f]) => [f, null])));
 console.log(JSON.stringify({ data: { repository } }));
 `, { mode: 0o755 });
 // git: a fetch in the watcher's clone does nothing, any other git command runs git.
@@ -134,7 +138,8 @@ const DOCUMENTS = [
   ['list', () => ['list', '--json']],
   ['queue', () => ['queue', '--json']],
   ['attention', () => ['attention', 'seen', 'mishap:slow-ci', '--json']],
-  ['model', () => ['model', '--json']],
+  ['model-choices', () => ['model', 'choices', `${REPO}#1`, '--json']],
+  ['model', () => ['model', 'set', `${REPO}#1`, 'model:build:frontier', '--json']],
   ['tasks', () => ['tasks', '--json', '--since', '7d']],
   ['scores', () => ['scores', '--json', '--since', '7d']],
   ['score-dry-run', () => ['score', `${REPO}#1`, '--dry-run', '--json']],

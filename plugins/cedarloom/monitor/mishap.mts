@@ -7,6 +7,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, Refused } from '../core/config.mts';
+import { withLock } from '../core/lock.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import { holds, parsed, readLog } from '../watcher/log.mts';
@@ -25,10 +26,8 @@ const SEEN_LINE = /^- (\d{4}-\d\d-\d\d)(?: \[([^\]\s]+)\])?(?!\w)/;
 // A status with or without the date the review set it: `- Status: accepted 2026-12-06`.
 const STATUS = /^- Status: *(.+?)(?: +(\d{4}-\d\d-\d\d))? *$/m;
 const DAY = 86_400_000;
-// The lock of a cause file: how long a run waits for it, and the age at which it is a crashed run's.
+// The lock of a cause file: how long a run waits for it.
 const LOCK_WAIT = 5_000;
-const LOCK_STALE = 30_000;
-const pause = new Int32Array(new SharedArrayBuffer(4));
 const SCHEMA_VERSION = 1;
 // Every key the JSON may hold; the output is checked against it before it is printed.
 const ALLOWED = new Set(['schema_version', 'causes', 'slug', 'kind', 'status', 'status_date', 'seen', 'places', 'date', 'repo', 'seen_per_week_before', 'seen_per_week_after']);
@@ -116,32 +115,16 @@ function add(args: string[]) {
   console.log(write({ ...v, repo: v['repo'] ?? originRepo(process.cwd()) } as Entry, today()));
 }
 
-// Runs fn holding <file>.lock, which add, detect and status take, so none loses another's write to the cause file. A run holds it
-// for one read and one write of a file under a few kilobytes, so a lock older than LOCK_STALE is a crashed run's: it is removed and
-// taken anew. A run waits up to LOCK_WAIT for a live one, then refuses. The lock is released in finally, also on an error.
+// Runs fn holding <file>.lock, which add, detect and status take, so none loses another's write to the cause file. A run waits up
+// to LOCK_WAIT for a live holder, then refuses; a lock whose holder no longer runs is taken over (core/lock.mts).
 function locked<T>(file: string, fn: () => T): T {
   const lock = `${file}.lock`;
-  const until = Date.now() + LOCK_WAIT;
-  const take = (): number => {
-    for (;;) {
-      try { return openSync(lock, 'wx', 0o600); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
-      try {
-        if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE) { unlinkSync(lock); continue; }
-      } catch (error) {
-        // Released or removed meanwhile: try again.
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
-        throw error;
-      }
-      if (Date.now() > until) throw new Refused(`${lock}: another mishap.mts run holds this cause; run it again`);
-      Atomics.wait(pause, 0, 0, 25);
-    }
-  };
-  const fd = take();
+  let held = false;
   try {
-    return fn();
-  } finally {
-    closeSync(fd);
-    unlinkSync(lock);
+    return withLock(lock, () => { held = true; return fn(); }, LOCK_WAIT);
+  } catch (error) {
+    if (held || !(error instanceof Error)) throw error;
+    throw new Refused(/held by PID|before timeout/.test(error.message) ? `${error.message}: another mishap.mts run holds this cause; run it again` : error.message);
   }
 }
 

@@ -1,0 +1,27 @@
+{
+  "risk": "elevated",
+  "choices": [
+    "model:standard",
+    "model:frontier",
+    "effort:high",
+    "effort:xhigh",
+    "effort:max",
+    "model:build:fast",
+    "model:build:standard",
+    "model:build:frontier",
+    "effort:build:medium",
+    "effort:build:high",
+    "effort:build:xhigh",
+    "effort:build:max",
+    "model:review:standard",
+    "model:review:frontier",
+    "effort:review:high",
+    "effort:review:xhigh",
+    "effort:review:max",
+    "model:verify:standard",
+    "model:verify:frontier",
+    "effort:verify:high",
+    "effort:verify:xhigh",
+    "effort:verify:max"
+  ]
+}

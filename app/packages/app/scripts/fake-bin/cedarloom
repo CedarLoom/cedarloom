@@ -45,6 +45,8 @@ const answers = {
   // choices --json --since <window>: the recorded defaults, whatever the window.
   'choices --json': () => recorded('choices.json'),
   'queue move': () => `1. ${args[2]}\n`,
+  // model --json, and model set or clear --json: the recorded overrides, whatever the edit.
+  'model --json': () => recorded('model.json'),
   'bench list --json': () => recorded('bench-list.json'),
   'ext list --json': () => recorded('ext-list.json'),
   'ext list --catalog --json': () => recorded('ext-catalog.json'),
@@ -123,6 +125,8 @@ const benchRun = () => {
   const runs = tasks.length * configurations.length * k;
   return JSON.stringify({ suite: args[2], tasks, configurations, k, runs, estimate: { tokens: runs * 1000, unestimated: [] } });
 };
+// bench run <suite> ... without --dry-run: a started run, which prints its table when it ends.
+const benchStarted = () => '';
 // score <task>, and with --dry-run --json the recorded estimate for that task.
 const scoreTask = () => {
   if (!args.includes('--dry-run')) {
@@ -211,7 +215,10 @@ const answer =
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
   (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
   (args[0] === 'bench' && args[1] === 'run' && args.includes('--dry-run') && args.at(-1) === '--json' ? benchRun : undefined) ??
+  (args[0] === 'bench' && args[1] === 'run' && !args.includes('--dry-run') ? benchStarted : undefined) ??
   (args[0] === 'run' && args[1] === 'show' && args.length === 4 && args[3] === '--json' ? runShow : undefined) ??
+  (args[0] === 'model' && args[1] === 'choices' && args.length === 4 && args[3] === '--json' ? () => recorded('model-choices.json') : undefined) ??
+  (args[0] === 'model' && (args[1] === 'set' || args[1] === 'clear') && args.at(-1) === '--json' ? answers['model --json'] : undefined) ??
   (args[0] === 'flow' && (args[1] === 'show' || args[1] === 'resolve') && args.length === 4 && args[3] === '--json'
     ? () => {
         if (args[2] === 'builtin/default' || args[2] === 'quick-check') {
