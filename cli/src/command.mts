@@ -796,10 +796,12 @@ function configSet(args: string[]): Command {
   if (!key || key.split('.').some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${key || '(none)'}`);
   return { name: 'config set', scope: scope as ConfigScope, key: keyPath(key), value: valueOf(value) };
 }
+// The key the loader refuses with the name of its replacement: a key, not part of a repository's name, so its refusal reaches the user.
+const REFUSED = ['humanAt'];
 // The keys of a repository's section, as the loader names them (the plugin's core/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'labels', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
+const REPO_KEYS = [...REFUSED, 'models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'labels', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'flow'];
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = ['path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
+const WATCH_KEYS = [...REFUSED, 'path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
 // o/site.github.io, merge). Under the others it runs to the last segment, which names a key of its watch entry when it is one: an

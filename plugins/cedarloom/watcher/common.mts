@@ -565,7 +565,7 @@ export function defaultBranch(ref: { name: string } | null | undefined): string 
 // plugin version (`cedarloom update` restarts it).
 const ignoredLogged = new Set<string>();
 export const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
-// The built-in level repo's row of action reaches (core/config.mts levelFor) by the config its default branch holds; every when that
+// The built-in level repo's row of action reaches (core/config.mts levelFor) by the config its default branch holds; always when that
 // config cannot be read.
 export function askOf(repo: string, action: Action): NeedsHuman {
   try { const cfg = repoConfig(repo)?.cfg; return cfg ? levelFor(cfg.answers, action) : 'always'; } catch (e) {

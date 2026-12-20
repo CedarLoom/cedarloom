@@ -705,6 +705,8 @@ test('config: needsHuman never only global: the user config\'s top level sets it
     assert.throws(() => resolved(user, project), new RegExp(`${at}humanAt: use needsHuman; every is now always`), at);
   }
   assert.throws(() => resolved(undefined, { needsHuman: 'every' }), /cedarloom\.json: needsHuman: "every" is now "always"/);
+  // Beside another error of its watch entry, both are named, and the old key is no key the entry takes.
+  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { humanAt: 'every', prio: 1 } } } }), (e) => /humanAt: use needsHuman/.test(e.message) && /\.prio: unknown key, expected one of (?!.*humanAt)/.test(e.message));
   assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'every' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: "every" is now "always"/);
 });
 

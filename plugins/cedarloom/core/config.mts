@@ -1035,13 +1035,15 @@ export function sandboxSessionWhy(sandbox: string, session: string | undefined, 
 // The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, a needsHuman of NEEDS_HUMAN or of named (the user
 // config's levels), its actions, enabled true or false, a session provider, its limits, and a repository's path absolute.
 function watchEntryErrors(entry: unknown, path: string, allowed: string[], named: string[], sandbox?: string): string[] {
-  const bad = unknownKeys(entry, path, [...allowed, 'humanAt']);
-  if (bad.length || !isObject(entry)) return bad;
-  if (entry['humanAt'] !== undefined) return [`${path}.humanAt: ${HUMAN_AT_GONE}`];
+  const { humanAt, ...known } = isObject(entry) ? entry : {};
+  const gone = humanAt === undefined ? [] : [`${path}.humanAt: ${HUMAN_AT_GONE}`];
+  const bad = unknownKeys(isObject(entry) ? known : entry, path, allowed);
+  if (bad.length || !isObject(entry)) return [...gone, ...bad];
   const sessionWhy = entry['session'] === undefined ? null : refusal('session', entry['session']);
   const why = !sessionWhy && sandbox !== undefined && entry['session'] !== undefined ? sandboxSessionWhy(sandbox, String(entry['session'])) : null;
   const sandboxWhy = why ? `sandbox: ${why}, and ${path}.session is ${shown(String(entry['session']))}` : null;
   return [
+    ...gone,
     ...oneOf(entry['priority'], PRIORITY, `${path}.priority`),
     ...askErrors(entry['needsHuman'], `${path}.needsHuman`, named),
     ...actionsErrors(entry['actions'], `${path}.actions`),

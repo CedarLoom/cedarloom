@@ -1022,8 +1022,10 @@ test('cli: status names needsHuman never while the user config sets it, which co
   assert.match(refused.stderr, /needsHuman: "never" is set only as the user config's top-level needsHuman/);
   // The old key and value are refused with what to set instead.
   assert.match(cli('config', 'set', 'humanAt', 'never').stderr, /humanAt: use needsHuman; every is now always/);
+  assert.match(cli('config', 'set', 'watch.repos.o/r.humanAt', 'every').stderr, /watch\.repos\["o\/r"\]\.humanAt: use needsHuman; every is now always/);
+  assert.match(cli('config', 'set', 'repos.o/r.humanAt', 'every').stderr, /repos\["o\/r"\]\.humanAt: use needsHuman; every is now always/);
   assert.match(cli('config', 'set', 'watch.repos.o/r.needsHuman', 'every').stderr, /watch\.repos\["o\/r"\]\.needsHuman: "every" is now "always"/);
-  const set =cli('config', 'set', 'needsHuman', 'never');
+  const set = cli('config', 'set', 'needsHuman', 'never');
   assert.equal(set.status, 0, set.stderr);
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).needsHuman, 'never');
   assert.ok(status().includes('needsHuman: never'));
