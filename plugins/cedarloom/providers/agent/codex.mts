@@ -19,7 +19,6 @@ import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
 import { blank, call, converse, env, isObject, json, lastJson, LIST_MS, percent, reading, seconds, text, nextClock, unknown } from './usage.mts';
 
-
 const ID = 'cedarloom@cedarloom';
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
 type Trust = { trusted: boolean | null; fix: string };
