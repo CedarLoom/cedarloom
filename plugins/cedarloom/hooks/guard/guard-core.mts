@@ -9,12 +9,12 @@ import { readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { hookConfig } from '../hook-config.mts';
-import { ownerSetting } from '../../core/config.mts';
+import { type Guarded, ownerSetting } from '../../core/config.mts';
 import { ownerFiles } from '../../core/state.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from '../../core/action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, REMOVALS, BODY, TOKEN } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, RELAXED, REMOVAL, REMOVALS, BODY, TOKEN } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -605,6 +605,7 @@ function cliCategory(args: string[]) {
     // A scope or key the shell fills in may name any scope or setting.
     if (scope?.includes(FILLED) || key.includes(FILLED)) return CLI_SETTINGS;
     if (scope !== 'project' && ownerSetting(key.split('.'))) return CLI_SETTINGS;
+    if (scope !== 'project') return CONFIG_EDIT;
   }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
@@ -666,10 +667,10 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
   return [flag ?? endpoint ?? url ?? (/^(?:gh|glab|gt|fj|tea) /.test(call) ? origin() : undefined) ?? '?', REMOVAL_ISSUE.exec(call)?.[1] ?? '?'];
 }
 
-// The refusal for a tool command, or null, and each removal it lets through because allow holds (actions.removals in every watched
-// repository, core/config.mts hookSettings). consent: whether the owner consented to the command's removal. read: gets the command's
-// calls, for the action log.
-async function refusal(command: string, allow: () => boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
+// The refusal for a tool command, or null, and each removal it lets through because allow passes its action (categories.mts RELAXED;
+// actions.<action> in every watched repository, core/config.mts hookSettings). consent: whether the owner consented to the command's
+// removal. read: gets the command's calls, for the action log.
+async function refusal(command: string, allow: (action: Guarded) => boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
   const removals = new Set<string>();
   let calls: string[][];
   try {
@@ -686,8 +687,11 @@ async function refusal(command: string, allow: () => boolean, consent: (calls: s
     const judge = JUDGES[program(words[0] ?? '')];
     const strict = judge?.(words.slice(1), command, false) ?? null;
     // Only a removal reads actions.removals, which resolves the config; passed, the call is judged again with it.
-    const allowed = REMOVALS.has(strict ?? '') && allow();
-    const found = allowed ? judge?.(words.slice(1), command, true) ?? null : strict;
+    const allowed = REMOVALS.has(strict ?? '') && allow('removals');
+    let found = allowed ? judge?.(words.slice(1), command, true) ?? null : strict;
+    // A release, a run or a config edit a level lets through: each judge names one only where nothing else of the call is refused.
+    const relaxed = found !== null && !REMOVALS.has(found) ? RELAXED[found] : undefined;
+    if (relaxed !== undefined && allow(relaxed)) found = null;
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
     if (found) return { reason: `CedarLoom guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this themselves.'}`, removals: [] };
     if (allowed) removals.add(logged(words));
@@ -755,8 +759,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
     const origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
-    let removals: boolean | undefined;
-    const allow = () => (removals ??= !('warning' in loaded) && loaded.settings.removals());
+    const allow = (action: Guarded) => !('warning' in loaded) && loaded.settings.passes(action);
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     // The consent lookup runs once per command, and only for a removal it would refuse.

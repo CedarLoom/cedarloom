@@ -5,7 +5,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { overrideLabel, removalOkFor, type OwnerLabels } from '../../core/config.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { ADMIN, BODY, FILLED, LABEL, MERGE, RELEASE, REMOVAL, TOKEN, UNREAD } from './categories.mts';
+import { ADMIN, BODY, DISPATCH, FILLED, LABEL, MERGE, RELEASE, REMOVAL, TOKEN, UNREAD } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -130,7 +130,8 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
   // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
   if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return LABEL;
   if ((first === 'pulls' && third === 'merge') || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
-  if ((first === 'releases' && second !== 'generate-notes') || first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) return RELEASE;
+  if (first === 'releases' && second !== 'generate-notes') return RELEASE;
+  if (first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) return DISPATCH;
   const secrets = ['actions', 'dependabot', 'codespaces'].includes(first ?? '') && ['secrets', 'variables', 'permissions'].includes(second ?? '');
   return first === undefined || ADMIN_PARTS.has(first) || secrets || (first === 'branches' && parts.includes('protection')) ? ADMIN : null;
 }
@@ -206,7 +207,8 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (group === 'pr' && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
   if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return LABEL;
-  if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
+  if (group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) return RELEASE;
+  if (group === 'workflow' && sub === 'run') return DISPATCH;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
@@ -222,7 +224,7 @@ export function ghCategory(args: string[], command: string, allow: boolean) {
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
 // shell changes no word of it and gh runs it in the hook's folder.
-const DISPATCH = /^gh +workflow +run +([A-Za-z0-9_][A-Za-z0-9._-]*) +--ref(?: +|=)([A-Za-z0-9_][A-Za-z0-9._/-]*)$/;
+const LISTED_RUN = /^gh +workflow +run +([A-Za-z0-9_][A-Za-z0-9._-]*) +--ref(?: +|=)([A-Za-z0-9_][A-Za-z0-9._/-]*)$/;
 // Variables that point gh or git at another repository than the hook's folder.
 const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'];
 
@@ -231,7 +233,7 @@ const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON
 // OpenCode's workdir). Any error in the check refuses.
 export function dispatchAllowed(command: string, folders: unknown[], allowed: string[], runGit: (git: string, folder: string, args: string[]) => string, cwd = '.', env: NodeJS.ProcessEnv = process.env) {
   try {
-    const [, file = '', ref = ''] = DISPATCH.exec(command.trim()) ?? [];
+    const [, file = '', ref = ''] = LISTED_RUN.exec(command.trim()) ?? [];
     if (!allowed.includes(file) || /^(head|refs|heads|tags|remotes)(\/|$)/i.test(ref) || ELSEWHERE.some((name) => env[name] !== undefined)) return false;
     if (!folders.every((folder) => folder === undefined || (typeof folder === 'string' && realpathSync(resolve(cwd, folder)) === realpathSync(cwd)))) return false;
     const program = gitProgram();

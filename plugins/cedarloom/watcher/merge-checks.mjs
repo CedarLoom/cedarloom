@@ -126,3 +126,23 @@ export function manifestChanges(files, read) {
     return changed.length ? [`${path} ${changed.join(' and ')}`] : [];
   });
 }
+// The dependency sections of a package.json: a name new in one of them is a dependency the merge adds.
+const DEPENDENCIES = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
+// The package.json files among files (a comparison's files) that add a dependency at the head, as "<path> <names>": a name in a
+// dependency section of the head that no dependency section of the base names. A file gone at the head adds none, and one that does
+// not parse is manifestChanges's; a renamed one is compared with its old path's base. read(path) gives each side's text, null where
+// that side has no regular file of the path.
+// shortcut: npm manifests only; other ecosystems' manifests (go.mod, Cargo.toml, requirements.txt) add dependencies unnoticed, until a
+// reader for each is worth its parser.
+export function addedDependencies(files, read) {
+  return files.filter((f) => f.status !== 'removed' && isManifest(f.path)).flatMap(({ path, previousPath }) => {
+    // A renamed manifest adds what its old path's base did not name.
+    const [base, head] = [read(previousPath ?? path).base, read(path).head];
+    const [before, after] = [base, head].map(parsed);
+    if (before === null || after === null || head === null) return [];
+    const names = (manifest) => DEPENDENCIES.flatMap((key) => (manifest[key] !== null && typeof manifest[key] === 'object' ? Object.keys(manifest[key]) : []));
+    const known = new Set(names(before));
+    const added = [...new Set(names(after))].filter((name) => !known.has(name));
+    return added.length ? [`${path} ${added.join(', ')}`] : [];
+  });
+}

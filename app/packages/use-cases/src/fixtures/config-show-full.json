@@ -329,7 +329,11 @@
     "sensitivePaths": { "routine": "notify", "elevated": "notify", "critical": "notify" },
     "closes": { "routine": "notify", "elevated": "notify", "critical": "notify" },
     "removals": { "routine": "notify", "elevated": "notify", "critical": "notify" },
-    "cappedStop": { "routine": "notify", "elevated": "notify", "critical": "notify" }
+    "cappedStop": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "release": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "dispatch": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "dependencies": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "configEdits": { "routine": "notify", "elevated": "notify", "critical": "notify" }
   },
   "schedules": {
     "enabled": true,

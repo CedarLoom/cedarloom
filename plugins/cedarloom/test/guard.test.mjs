@@ -82,13 +82,13 @@ test('guard: a config that cannot be resolved fails closed and warns, even with 
   const merge = run('gh pr merge 12 --squash');
   assert.match(merge.systemMessage, /could not load its config/);
   assert.match(merge.hookSpecificOutput.permissionDecisionReason, /refused a merge.*could not load its config/);
-  assert.match(run('gh workflow run x.yml --ref feat/x').hookSpecificOutput.permissionDecisionReason, /refused a release/);
+  assert.match(run('gh workflow run x.yml --ref feat/x').hookSpecificOutput.permissionDecisionReason, /refused a workflow or pipeline run/);
   assert.deepEqual(run('ls'), { systemMessage: merge.systemMessage });
 });
 
 test('guard: gh api is judged by method and endpoint', async () => {
   assert.match(await guard('gh api repos/o/r/pulls/12/merge -X PUT'), /refused a merge/);
-  assert.match(await guard('gh api repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches -f ref=main'), /refused a release/);
+  assert.match(await guard('gh api repos/{owner}/{repo}/actions/workflows/ci.yml/dispatches -f ref=main'), /refused a workflow or pipeline run/);
   assert.match(await guard('gh api --method=PATCH /repos/o/r -f visibility=public'), /refused a GitHub admin operation/);
   assert.match(await guard("gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'"), /refused a merge/);
   // A word naming query, a repository or a label, with a part the shell fills in, is judged as written.
@@ -395,15 +395,15 @@ test('guard: every other workflow dispatch stays refused', async () => {
     'env -C /tmp gh workflow run snapshots.yml --ref feat/x',
     'cd /tmp && gh workflow run snapshots.yml --ref feat/x',
     'gh api repos/o/r/actions/workflows/snapshots.yml/dispatches -f ref=feat/x',
-  ]) assert.match(await run(command) ?? '', /refused a release/, command);
-  assert.match(await run('gh workflow run snapshots.yml --ref feat/x', { workdir: tmpdir() }) ?? '', /refused a release/);
+  ]) assert.match(await run(command) ?? '', /refused a workflow or pipeline run/, command);
+  assert.match(await run('gh workflow run snapshots.yml --ref feat/x', { workdir: tmpdir() }) ?? '', /refused a workflow or pipeline run/);
   // An agent whose hook input does not name the shell's folder.
-  for (const agent of ['codex', 'antigravity']) assert.match(await run('gh workflow run snapshots.yml --ref feat/x', {}, {}, ['--agent', agent]) ?? '', /refused a release/, agent);
+  for (const agent of ['codex', 'antigravity']) assert.match(await run('gh workflow run snapshots.yml --ref feat/x', {}, {}, ['--agent', agent]) ?? '', /refused a workflow or pipeline run/, agent);
   // End-to-end CLI check: guard.mts forwards --agent to runGuard.
   const codexCli = spawnSync(process.execPath, [HOOK, '--agent', 'codex'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'gh workflow run snapshots.yml --ref feat/x' } }), cwd: dir, env, encoding: 'utf8' });
   assert.equal(codexCli.status, 0, codexCli.stderr);
-  assert.match(JSON.parse(codexCli.stdout).hookSpecificOutput.permissionDecisionReason, /refused a release/);
-  assert.match(await run('gh workflow run snapshots.yml --ref feat/x', {}, { GH_REPO: 'o/x' }) ?? '', /refused a release/);
+  assert.match(JSON.parse(codexCli.stdout).hookSpecificOutput.permissionDecisionReason, /refused a workflow or pipeline run/);
+  assert.match(await run('gh workflow run snapshots.yml --ref feat/x', {}, { GH_REPO: 'o/x' }) ?? '', /refused a workflow or pipeline run/);
   // gh picks the repository set-default named, or another remote, over origin; without origin/HEAD the default branch is unknown.
   // An origin/HEAD outside origin or on a branch gone after a rename and a prune; a remote branch named like a tag.
   for (const change of [
@@ -416,10 +416,10 @@ test('guard: every other workflow dispatch stays refused', async () => {
   ]) {
     const other = dispatchRepo();
     other.git(...change);
-    assert.match(await other.run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/, change.join(' '));
+    assert.match(await other.run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a workflow or pipeline run/, change.join(' '));
   }
   // A user config that cannot be read allows no workflow.
-  assert.match(await dispatchRepo('{').run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/);
+  assert.match(await dispatchRepo('{').run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a workflow or pipeline run/);
 });
 
 // A gh on PATH that shows the issues given ({ "<n>": { labels, body } }) for gh issue view <n> and fails for any other call, and a
@@ -853,16 +853,45 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom cap o/r#1 unlimited',
   ]) assert.match(await guard(command) ?? '', /refused a change of the owner's settings/, command);
   for (const command of [
-    `cedarloom config set --scope project sensitivePaths '["docs/"]'`,
     'cedarloom config set models.light standard',
     'cedarloom config set repos.o/r.models.light standard',
     `cedarloom config set flow.triggers.nightly.filter.labels '["bug"]'`,
     'cedarloom config set mode away',
+  ]) assert.match(await guard(command) ?? '', /refused a change of a user or local config setting/, command);
+  for (const command of [
+    `cedarloom config set --scope project sensitivePaths '["docs/"]'`,
     'cedarloom config show --json',
     'cedarloom merge off o/r',
     'cedarloom watch remove o/r',
     'cedarloom pause o/r',
   ]) assert.equal(await guard(command), null, command);
+});
+
+test('guard: a release, a run and a config edit pass only where every layer answers other than ask; owner labels and settings never', async () => {
+  const release = 'gh release create v1.2.0', run = 'gh workflow run x.yml --ref main', edit = 'cedarloom config set models.light standard';
+  const strict = removalGuard({}, {});
+  assert.match(await strict(release) ?? '', /refused a release/);
+  assert.match(await strict(run) ?? '', /refused a workflow or pipeline run/);
+  assert.match(await strict(edit) ?? '', /refused a change of a user or local config setting/);
+  // A release asks at never too, until actions passes it.
+  assert.match(await removalGuard({}, { humanAt: 'never' })(release) ?? '', /refused a release/);
+  const never = removalGuard({}, { humanAt: 'never', actions: { release: 'allow' } });
+  for (const command of [release, run, edit, 'glab ci run', 'az pipelines run --name ci']) assert.equal(await never(command), null, command);
+  // Owner labels and owner settings stay the owner's at never too.
+  assert.match(await never('gh issue edit 5 -R o/r --add-label cl:removal-ok') ?? '', /refused a change that sets an owner's label/);
+  for (const command of ['cedarloom config set humanAt every', `cedarloom config set actions.release '"allow"'`, `cedarloom config set levels '{}'`]) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
+  // A tag or a pipeline run passed by its level hides no other action of the same text.
+  assert.match(await never(`glab issue note 3 -m "/tag v1\n/label ~cl:removal-ok"`) ?? '', /refused a change that sets an owner's label/);
+  const keep = removalGuard({}, { humanAt: 'never', actions: { removals: 'ask' } });
+  assert.match(await keep(`glab issue update 3 -d "/tag v1"`) ?? '', /refused a GitLab issue description edit/);
+  assert.match(await never(`glab api graphql -f query='mutation { tagCreate(input: {}) { errors } personalAccessTokenCreate(input: {}) { errors } }'`) ?? '', /refused a command that prints or changes a GitLab token/);
+  // One action's answer, at any layer, refuses it alone.
+  const noRun = removalGuard({}, { humanAt: 'never', actions: { release: 'allow', dispatch: 'ask' } });
+  assert.match(await noRun(run) ?? '', /refused a workflow or pipeline run/);
+  assert.equal(await noRun(release), null);
+  const oneRepo = removalGuard({}, { humanAt: 'never', watch: { repos: { 'o/x': { actions: { dispatch: 'ask' } } } } }, 'o/r');
+  assert.match(await oneRepo(run) ?? '', /refused a workflow or pipeline run/);
+  assert.equal(await oneRepo(edit), null);
 });
 
 test('guard: a session writes neither the user config nor overrides.json, by shell or a file tool; reads pass', async () => {

@@ -343,8 +343,8 @@ type Resolved = {
   humanAt: string | null;
   // What each action does without the owner, by risk class (answersOf): the repository's where one is named.
   answers: Answers;
-  // Whether the guard passes a session's removals: these answers and every context of the user config pass them at critical (removalsIn).
-  removals: boolean;
+  // Whether the guard passes each of its actions for a session: these answers and every context of the user config pass it at critical.
+  passes: Record<Guarded, boolean>;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
   // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
@@ -958,9 +958,16 @@ const askErrors = (value: unknown, path: string, named: string[] = []) => (value
 // The actions a humanAt level answers for (docs/watcher/config.md#human-at). Each is judged at the risk class of its check: questions
 // (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at routine; every other stop at
 // critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), closes (as completed on passing
-// checks, critical), removals (the guard, critical) and cappedStop (routine without a red check, critical with one).
-export const ACTIONS = ['questions', 'merge', 'sensitivePaths', 'closes', 'removals', 'cappedStop'] as const;
+// checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
+// releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
+// merge that adds a package.json dependency, critical) and configEdits (the guard's cedarloom config set of a key that is no owner
+// setting, outside the project scope, critical). Owner labels and owner settings are no action: they stay the owner's at every level.
+export const ACTIONS = ['questions', 'merge', 'sensitivePaths', 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits'] as const;
 export type Action = (typeof ACTIONS)[number];
+// The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
+// the user config passes it (passesEverywhere).
+export const GUARDED = ['removals', 'release', 'dispatch', 'configEdits'] as const;
+export type Guarded = (typeof GUARDED)[number];
 // The answers, the loosest first: allow does it and logs it, notify also lists it in the choices made for the owner, ask leaves it to
 // the owner.
 export const ANSWERS = ['allow', 'notify', 'ask'] as const;
@@ -977,9 +984,9 @@ const ALLOW_ROW = rowOver(presetRow('never'), 'allow');
 const stricter = (a: Answer, b: Answer) => (ANSWERS.indexOf(a) >= ANSWERS.indexOf(b) ? a : b);
 type Overrides = Partial<Record<Action, RowSet>>;
 // action's row of level (a built-in one, else a table of levels, whose missing cells take every's), then replaced by each layer of
-// overrides in turn, the most specific last.
+// overrides in turn, the most specific last. release asks at every built-in level, never included: only actions passes it.
 const mergedRow = (level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], a: Action): AnswerRow =>
-  overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(level as HumanAt) : rowOver(presetRow('every'), levels[level]?.[a]));
+  overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(a === 'release' ? 'every' : level as HumanAt) : rowOver(presetRow('every'), levels[level]?.[a]));
 // The error of a merged row at path in which a higher class answers looser than a lower one, else null.
 const disorder = (row: AnswerRow, path: string) => (RISKS.some((r, i) => i > 0 && ANSWERS.indexOf(row[r]) < ANSWERS.indexOf(row[RISKS[i - 1] as Risk]))
   ? `${path}: resolves to ${RISKS.map((r) => `${r} ${row[r]}`).join(', ')}, a higher risk class looser than a lower one; set the lower classes too` : null);
@@ -1012,9 +1019,9 @@ function rowOrderErrors(doc: Record<string, unknown>): string[] {
   }
   return [...found];
 }
-// Whether no context of the user config doc asks for removals at critical: the guard cannot tell which repository a call reaches.
-const removalsEverywhere = (doc: Record<string, unknown>) =>
-  contextsOf(doc).every(([level, layers]) => mergedRow(level, (doc['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), 'removals').critical !== 'ask');
+// Whether no context of the user config doc asks for action at critical: the guard cannot tell which repository a call reaches.
+const passesEverywhere = (doc: Record<string, unknown>, action: Guarded) =>
+  contextsOf(doc).every(([level, layers]) => mergedRow(level, (doc['levels'] ?? {}) as Record<string, Overrides>, layers.map(([, l]) => l), action).critical !== 'ask');
 // The answers of level, each action's row merged with each layer of overrides (mergedRow), which the user config's validation keeps
 // in order (rowOrderErrors). tighten, the project config's level and actions, only moves a cell toward ask, and each class at least
 // as far as the one below it.
@@ -2095,7 +2102,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     humanAt: level,
     answers,
-    removals: answers.removals.critical !== 'ask' && removalsEverywhere(user),
+    passes: Object.fromEntries(GUARDED.map((a) => [a, answers[a].critical !== 'ask' && passesEverywhere(user, a)])) as Record<Guarded, boolean>,
     extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
     schedules,
     scoring,
@@ -2109,7 +2116,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
 const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
 
 // What modelLine() and configFacts() read of a resolved config.
-export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'humanAt' | 'answers' | 'removals' | 'flow'> & { accounts?: Resolved['accounts'] };
+export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'humanAt' | 'answers' | 'passes' | 'flow'> & { accounts?: Resolved['accounts'] };
 
 // Extracts the per-agent accounts provider map from a resolved config's accounts section.
 export const accountsMap = (accounts?: Resolved['accounts']): AccountsConfig | undefined =>
@@ -2236,7 +2243,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
     `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings at ${RISKS.filter((r) => result.reviewBots.fix[r]).join(', ') || 'no risk class'}`,
     `- humanAt: ${result.humanAt ?? 'every'}: ${ASK_RULES[levelFor(result.answers, 'questions')]}`,
-    `- actions.removals: ${result.removals ? 'on: the guard lets you remove an issue or a Done when item without the consent label; first comment on the issue what you remove and why.' : 'off: a removal of an issue or a Done when item is the owner\'s.'}`,
+    `- actions.removals: ${result.passes.removals ? 'on: the guard lets you remove an issue or a Done when item without the consent label; first comment on the issue what you remove and why.' : 'off: a removal of an issue or a Done when item is the owner\'s.'}`,
   ].join('\n');
 }
 
@@ -2286,25 +2293,26 @@ export function removalOkFor(repo: string, env: Env = process.env): string | nul
   }
 }
 
-// The features, the monitor's switches, mode, dispatchWorkflows, whether actions.removals passes removals and the owner's labels a hook in project reads before
-// anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all
-// gives the defaults, no workflow, no removal and the error. owners is null where the user config is left out or not read, as its
-// names are then unknown: the guard counts every label as the owner's.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; removals: () => boolean; owners: OwnerLabels | null; error?: string } {
+// The features, the monitor's switches, mode, dispatchWorkflows, whether each guarded action passes (passes) and the owner's labels a hook
+// in project reads before anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that
+// cannot be resolved at all gives the defaults, no workflow, no passed action and the error. owners is null where the user config is
+// left out or not read, as its names are then unknown: the guard counts every label as the owner's.
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; passes: (action: Guarded) => boolean; owners: OwnerLabels | null; error?: string } {
   try {
     const { result: { features, monitor, mode, dispatchWorkflows }, warnings } = leftOut(project, env);
     const user = warnings.some((w) => w.layer === 'user');
-    return { features, monitor, mode, dispatchWorkflows, removals: () => !user && removalsIn(project, env), owners: user ? null : ownersOf(env) };
+    let read: Record<Guarded, boolean> | undefined;
+    return { features, monitor, mode, dispatchWorkflows, passes: (action) => !user && (read ??= passesIn(project, env))[action], owners: user ? null : ownersOf(env) };
   } catch (error) {
-    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], removals: () => false, owners: null, error: error instanceof Error ? error.message : String(error) };
+    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], passes: () => false, owners: null, error: error instanceof Error ? error.message : String(error) };
   }
 }
-// Whether actions.removals lets a session in project remove an issue or a Done when item without the owner's consent. The guard cannot
-// tell which repository a call reaches (gh reads GH_REPO, the set default, a cd, a node id), so a removal passes only where the user
-// config's top level and every watch entry (owners and repositories) answer other than ask at critical, each with project's project
-// config, which only tightens. A target repository's own committed config is not read. A config that cannot be read asks.
-function removalsIn(project: string, env: Env): boolean {
-  try { return resolveConfig({ project, env }).removals; } catch { return false; }
+// Which guarded actions a session in project may take without the owner (GUARDED). The guard cannot tell which repository a call
+// reaches (gh reads GH_REPO, the set default, a cd, a node id), so an action passes only where the user config's top level and every
+// watch entry (owners and repositories) answer other than ask at critical, each with project's project config, which only tightens. A
+// target repository's own committed config is not read. A config that cannot be read asks.
+function passesIn(project: string, env: Env): Record<Guarded, boolean> {
+  try { return resolveConfig({ project, env }).passes; } catch { return Object.fromEntries(GUARDED.map((a) => [a, false])) as Record<Guarded, boolean>; }
 }
 
 // VENDOR_MODEL excluding LOW suffixes (minimal, low, ignoring case), as modelOnAgent checks Antigravity models and OpenCode efforts.

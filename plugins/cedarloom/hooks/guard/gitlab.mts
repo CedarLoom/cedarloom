@@ -1,13 +1,14 @@
 // The guard's judge of GitLab (guard.mts): of glab calls, and of requests to GitLab's REST and GraphQL API, from glab api or an HTTP
 // client (http.mts). GitLab runs quick actions from issue, merge request and epic descriptions and from notes and commit comments, so a
 // text sent there is read for the quick actions that merge, release, remove or set labels, and one the guard cannot read is refused.
-import { FILLED, GL_ADMIN, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, RELEASE, UNREAD } from './categories.mts';
+import { DISPATCH, FILLED, GL_ADMIN, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, RELEASE, UNREAD } from './categories.mts';
 import { optionValues, ownerLabel, positionals, token, type ApiRequest } from './github.mts';
 
 // GraphQL mutation names by category (GitLab's app/graphql/mutations), counted where the text also holds the word mutation.
 const MUTATION = /\bmutation\b/;
 const MERGE_MUTATIONS = /\b(mergeRequestAccept|mergeRequestBypassSecurityPolicy|mergeRequestUpdateApprovalRule|mergeTrainsDeleteCar|approvalProjectRule(Update|Delete)|branchRuleApprovalProjectRuleCreate|DismissPolicyViolations)\b/;
-const RELEASE_MUTATIONS = /\b(release(Create|Update|Delete)|releaseAssetLink\w*|tagCreate|tagDelete|pipelineCreate|mergeRequestPipelineCreate|pipelineSchedule\w*|pipelineTriggerCreate|jobPlay)\b/;
+const RELEASE_MUTATIONS = /\b(release(Create|Update|Delete)|releaseAssetLink\w*|tagCreate|tagDelete)\b/;
+const DISPATCH_MUTATIONS = /\b(pipelineCreate|mergeRequestPipelineCreate|pipelineSchedule\w*|pipelineTriggerCreate|jobPlay)\b/;
 const ADMIN_MUTATIONS = /\b(projectSettingsUpdate|projectCiCdSettingsUpdate|namespaceCiCdSettingsUpdate|projectMemberBulkUpdate|groupMemberBulkUpdate|projectSetLocked|projectTransfer|groupTransfer|groupUpdate|projectBlobsRemove|projectTextReplace|projectSecret\w*|groupSecret\w*|branchRule\w*|runner(Create|Update|Delete|BulkPause|AssignToProject|UnassignFromProject)|bulkRunnerDelete|ciJobTokenScope\w*|environment(Delete|Stop))\b/;
 const TOKEN_MUTATIONS = /\b(personalAccessToken\w*|pipelineTrigger(Update|Delete)|runnersRegistrationTokenReset|clusterAgentToken\w*|\w*ResetToken|dastSiteToken\w*)\b/;
 const REMOVAL_MUTATIONS = /\b(workItemDelete|issueMove|workItemBulkMove|workItemConvert|promoteToEpic)\b/;
@@ -32,7 +33,8 @@ const LABEL_MUTATIONS = /\b(mergeRequestSetLabels|labelIds|addLabelIds|addedLabe
 const QUICK = /(?:^|\n|\r|\\n|\\r)[ \t]*\/([A-Za-z_]+)([^\n\r]*)/g;
 const QUOTED = /(?:^|\n|\r|\\n|\\r|")[ \t]*\/([A-Za-z_]+)([^\n\r"\\]*)/g;
 const QUICK_MERGE = new Set(['merge', 'approve', 'unapprove']);
-const QUICK_RELEASE = new Set(['run_pipeline', 'tag']);
+const QUICK_RELEASE = new Set(['tag']);
+const QUICK_DISPATCH = new Set(['run_pipeline']);
 // /status sets a work item status; one in the Canceled category, such as Won't do or Duplicate, closes it.
 // /type converts a work item, as workItemConvert does.
 const QUICK_REMOVAL = new Set(['duplicate', 'move', 'promote', 'promote_to', 'promote_to_incident', 'status', 'type']);
@@ -45,11 +47,14 @@ const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
 // unless allow (actions.removals), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
 // number, labels the guard cannot read, or labels copied from another issue (/copy_metadata). quoted: the text is GraphQL or JSON
 // source, where a name sits between escaped quotes, so any label set is refused.
+// A tag or pipeline run, which a level may let through (categories.mts RELAXED), is named only where no other action of the text is.
 export function quickCategory(text: string, allow: boolean, quoted = false) {
+  let relaxed: string | null = null;
   for (const [, raw = '', args = ''] of text.matchAll(quoted ? QUOTED : QUICK)) {
     const name = raw.toLowerCase();
     if (QUICK_MERGE.has(name) || (name === 'submit_review' && /\bapprove\b/i.test(args))) return MERGE;
-    if (QUICK_RELEASE.has(name)) return RELEASE;
+    if (QUICK_RELEASE.has(name)) relaxed ??= RELEASE;
+    if (QUICK_DISPATCH.has(name)) relaxed ??= DISPATCH;
     if (!allow && QUICK_REMOVAL.has(name)) return GL_REMOVAL;
     if (name === 'copy_metadata') return LABEL;
     if (!QUICK_LABEL.has(name)) continue;
@@ -57,7 +62,7 @@ export function quickCategory(text: string, allow: boolean, quoted = false) {
     const names = [...args.matchAll(QUICK_NAMES)].map(([, quoted, bare]) => quoted ?? bare ?? '');
     if (ownerLabel(names) || names.some((n) => /^\d+$/.test(n))) return LABEL;
   }
-  return null;
+  return relaxed;
 }
 
 // Whether a value may be one the shell fills in: the shell reader keeps a word as written, where a substitution or variable shows as
@@ -132,9 +137,13 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
   if (parts.join('/') === 'graphql') {
     const texts = [own, command, ...query.map(([, v]) => v)].map(unescape);
     if (texts.some((t) => SECRET_FIELDS.test(t)) || (texts.some((t) => SCHEDULES.test(t)) && texts.some((t) => VARIABLES.test(t)))) return GL_TOKEN;
+    // A release or pipeline mutation, which a level may let through (categories.mts RELAXED), is named only where nothing else of the
+    // query is refused.
+    let relaxed: string | null = null;
     if (texts.some((t) => MUTATION.test(t))) {
       if (texts.some((t) => MERGE_MUTATIONS.test(t))) return MERGE;
-      if (texts.some((t) => RELEASE_MUTATIONS.test(t))) return RELEASE;
+      if (texts.some((t) => RELEASE_MUTATIONS.test(t))) relaxed = RELEASE;
+      else if (texts.some((t) => DISPATCH_MUTATIONS.test(t))) relaxed = DISPATCH;
       if (texts.some((t) => TOKEN_MUTATIONS.test(t))) return GL_TOKEN;
       if (texts.some((t) => ADMIN_MUTATIONS.test(t))) return GL_ADMIN;
       if (texts.some((t) => LABEL_MUTATIONS.test(t))) return LABEL;
@@ -142,11 +151,12 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
       if (!allow && texts.some((t) => BODY_MUTATIONS.test(t) && BODY_FIELDS.test(t))) return GL_BODY;
       for (const t of texts) {
         const found = quickCategory(t, allow, true);
-        if (found) return found;
+        if (found === RELEASE || found === DISPATCH) relaxed ??= found;
+        else if (found) return found;
       }
     }
     // A query string the shell fills in (the shell reader marks a word holding query=) is unread too.
-    return unread || endpoint.includes(FILLED) ? UNREAD : null;
+    return unread || endpoint.includes(FILLED) ? UNREAD : relaxed;
   }
   const values = [...fields, ...query.map(([k, v]) => `${k}=${v}`)].map((f) => {
     const eq = f.indexOf('=');
@@ -176,11 +186,14 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
   }
   const issue = find('issues');
   const mr = find('merge_requests');
+  // A release, tag or pipeline run, which a level may let through (categories.mts RELAXED), is named only where nothing else is refused.
+  let relaxed: string | null = null;
   if (TEXT_PARTS.some((p) => routes.includes(p))) {
     if (input) return GL_UNREAD;
     for (const { key, value } of values) {
       const found = TEXT_FIELDS.has(key) ? textCategory(value, allow, false) : null;
-      if (found) return found;
+      if (found === RELEASE || found === DISPATCH) relaxed ??= found;
+      else if (found) return found;
     }
     if (ownerLabel(values.filter((f) => LABEL_FIELDS.has(f.key)).map((f) => f.value))) return LABEL;
     if (values.some((f) => LABEL_FIELDS.has(f.key) && filled(f.value))) return GL_UNREAD;
@@ -200,12 +213,13 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
   }
   const repository = find('repository');
   const job = find('jobs');
-  if (find('releases') >= 0 || (repository >= 0 && parts[repository + 1] === 'tags') || find('pipeline') >= 0 || find('pipeline_schedules') >= 0 || (mr >= 0 && parts[mr + 2] === 'pipelines') || (job >= 0 && parts[job + 2] === 'play')) return RELEASE;
+  if (find('releases') >= 0 || (repository >= 0 && parts[repository + 1] === 'tags')) relaxed ??= RELEASE;
+  if (find('pipeline') >= 0 || find('pipeline_schedules') >= 0 || (mr >= 0 && parts[mr + 2] === 'pipelines') || (job >= 0 && parts[job + 2] === 'play')) relaxed ??= DISPATCH;
   if (parts[0] === 'personal_access_tokens' || find('triggers') >= 0) return GL_TOKEN;
   // A draft note published runs the quick actions of its stored text, which the guard cannot read.
   if (find('draft_notes') >= 0 && ['publish', 'bulk_publish'].includes(parts.at(-1) ?? '')) return GL_UNREAD;
   if (ACCOUNT.has(parts[0] ?? '')) return GL_ADMIN;
-  return routes.some((p) => ADMIN_PARTS.has(p)) || itself || unknown ? GL_ADMIN : null;
+  return routes.some((p) => ADMIN_PARTS.has(p)) || itself || unknown ? GL_ADMIN : relaxed;
 }
 
 // The endpoint of a request to a path as written and its query string where it is GitLab's API, else null: below /api/v4/ or at
@@ -293,11 +307,14 @@ function textsCategory(sub: string, leaf: string, rest: string[], allow: boolean
   // --fill, or -f among bundled switches, the letters after it being more switches or an option and its value (-yft x).
   const fill = (a: string) => /^--fill(=(true|t|1))?$/i.test(a) || (new RegExp(`^-[${BOOLS}]*f`).test(a) && !/=(false|f|0)$/i.test(a));
   if (['create', 'update'].includes(sub) && !descriptions.length && rest.some(fill)) return GL_UNREAD;
+  // A tag or pipeline run in a text, which a level may let through (categories.mts RELAXED), is named only where no other text is refused.
+  let relaxed: string | null = null;
   for (const text of [...descriptions, ...messages]) {
     const found = textCategory(text, allow, true);
-    if (found) return found;
+    if (found === RELEASE || found === DISPATCH) relaxed ??= found;
+    else if (found) return found;
   }
-  return null;
+  return relaxed;
 }
 
 // The category of one reading of a glab call, or null. -h and --help print help in every glab command.
@@ -318,15 +335,17 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
     return null;
   }
   if (group === 'mr' && (['merge', 'approve', 'revoke'].includes(sub) || (sub === 'create' && rest.some((a) => /^--auto-merge(=(true|1|t))?$/i.test(a))))) return MERGE;
+  if (!allow && ['issue', 'mr', 'work-items'].includes(group) && sub === 'delete') return GL_REMOVAL;
+  if (!allow && group === 'work-items' && sub === 'update' && optionValues(rest, '', 'status').some((s) => ['wont-do', 'duplicate'].includes(s.toLowerCase()))) return GL_REMOVAL;
+  if (!allow && (group === 'issue' || group === 'work-items') && sub === 'update' && optionValues(rest, 'd', 'description', BOOLS).length) return GL_BODY;
+  // After the removals: a tag or pipeline run a text names (categories.mts RELAXED) must not hide one.
   if (['mr', 'issue', 'incident', 'work-items'].includes(group)) {
     const found = textsCategory(sub, leaf, rest, allow);
     if (found) return found;
   }
-  if (!allow && ['issue', 'mr', 'work-items'].includes(group) && sub === 'delete') return GL_REMOVAL;
-  if (!allow && group === 'work-items' && sub === 'update' && optionValues(rest, '', 'status').some((s) => ['wont-do', 'duplicate'].includes(s.toLowerCase()))) return GL_REMOVAL;
-  if (!allow && (group === 'issue' || group === 'work-items') && sub === 'update' && optionValues(rest, 'd', 'description', BOOLS).length) return GL_BODY;
   if (group === 'label' && sub === 'edit' && optionValues(rest, 'n', 'new-name').some((name) => filled(name) || ownerLabel([name]))) return LABEL;
-  if ((group === 'release' && !['list', 'view', 'download'].includes(sub)) || (group === 'ci' && ['run', 'run-trig', 'trigger'].includes(sub)) || (group === 'schedule' && sub === 'run') || (group === 'repo' && sub === 'publish')) return RELEASE;
+  if ((group === 'release' && !['list', 'view', 'download'].includes(sub)) || (group === 'repo' && sub === 'publish')) return RELEASE;
+  if ((group === 'ci' && ['run', 'run-trig', 'trigger'].includes(sub)) || (group === 'schedule' && sub === 'run')) return DISPATCH;
   if (group === 'auth' && !(sub === 'status' && !rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a)))) return GL_TOKEN;
   if (group === 'config' && ['get', 'set'].includes(sub) && SECRET_KEYS.has((third ?? '').toLowerCase())) return GL_TOKEN;
   if (group === 'token' && ['create', 'rotate', 'revoke'].includes(sub)) return GL_TOKEN;
