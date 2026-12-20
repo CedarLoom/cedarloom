@@ -300,20 +300,22 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
   await pickBuild(build);
   const box = await form.boundingBox();
   await build.getByRole('button', { name: 'Set Build of acme/app#14' }).click();
-  expect(sent).toEqual([
-    {
-      issue: 'acme/app#14',
-      texts: ['vendor:build:codex', 'model:build:frontier', 'effort:build:max'],
-      expect: 'none',
-    },
-  ]);
+  await expect
+    .poll(() => sent)
+    .toEqual([
+      {
+        issue: 'acme/app#14',
+        texts: ['vendor:build:codex', 'model:build:frontier', 'effort:build:max'],
+        expect: 'none',
+      },
+    ]);
   // Setting a step moves nothing: the form keeps its size, and the other steps stay as they were.
   expect(await form.boundingBox()).toEqual(box);
   await expect(form.getByRole('button', { name: 'Clear Review of acme/app#14' })).toBeDisabled();
   await inBothSchemes(page, 'queue-model');
   await build.getByRole('button', { name: 'Clear Build of acme/app#14' }).click();
   // The clear is built from the override just set, so the watcher refuses it where another session changed it since.
-  expect(sent.at(-1)).toEqual({ issue: 'acme/app#14', texts: [], expect: SET_AT });
+  await expect.poll(() => sent.at(-1)).toEqual({ issue: 'acme/app#14', texts: [], expect: SET_AT });
 });
 
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
