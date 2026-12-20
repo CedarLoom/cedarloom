@@ -372,13 +372,12 @@ const rebased = (
 const vendorOf = (scope: string, picks: Picks, stored: readonly string[]): string | null =>
   picks.vendor ?? (scope === 'task' ? null : picksOf(stored, 'task').vendor);
 
-// Drops every unsent pick, so the form starts again from what is stored.
-const DiscardButton = ({ unsent, discard }: { unsent: boolean; discard: () => void }): ReactNode =>
-  unsent && (
-    <Button size="compact-sm" variant="default" onClick={discard}>
-      {text('ui.model.discard')}
-    </Button>
-  );
+// Drops every unsent pick, so the form starts again from what is stored; always shown, so the form keeps its size.
+const DiscardButton = ({ unsent, discard }: { unsent: boolean; discard: () => void }): ReactNode => (
+  <Button size="compact-sm" variant="default" disabled={!unsent} onClick={discard}>
+    {text('ui.model.discard')}
+  </Button>
+);
 
 // Sends a scope's picks as its stored texts' replacement; the texts of other steps stay as stored.
 const useScopeSend = ({
