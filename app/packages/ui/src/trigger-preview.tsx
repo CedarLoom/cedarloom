@@ -78,7 +78,7 @@ export const TriggerPreviewPanel = ({
   draft: TriggerDraft;
 }): ReactNode => {
   const body = previewBody(draft);
-  const { answered, refresh } = useDraftPreview(client, clone, body === null ? null : JSON.stringify(body));
+  const { answered, again } = useDraftPreview(client, clone, body === null ? null : JSON.stringify(body));
   if (draft.builtin || draft.scope === 'project') return null;
   if (clone === undefined || body === null) {
     return (
@@ -93,7 +93,7 @@ export const TriggerPreviewPanel = ({
         <Text size="sm" fw={500}>
           {text('ui.triggers.preview.title')}
         </Text>
-        <Button size="compact-xs" variant="default" onClick={() => refresh()}>
+        <Button size="compact-xs" variant="default" onClick={again}>
           {text('ui.triggers.action.test')}
         </Button>
       </Group>

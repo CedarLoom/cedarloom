@@ -10,6 +10,7 @@ import { Scoped } from './repo-scope.tsx';
 import { changesKey } from './changes-scope.ts';
 import {
   type Answered,
+  answeredOf,
   dataOf,
   failureOf,
   focused,
@@ -233,8 +234,8 @@ const useCloneReads = (
   return {
     reads: new Map(
       clones.map(({ repo }, index): [string, Read] => {
-        const { status, data } = queries[index] ?? {};
-        return [repo, status === 'error' ? 'unreachable' : (data ?? null)];
+        const query = queries[index];
+        return [repo, query === undefined ? null : answeredOf(query)];
       }),
     ),
     fetching: queries.some(({ isFetching }) => isFetching),
