@@ -1231,9 +1231,10 @@ async function overview(since: number) {
     const ended = (JSON.parse(listed.stdout) as { end: string | null; waits: Record<TaskWaitCause, number> }[]).filter((t) => t.end !== null);
     waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
-  // The guard's action log counted per day and action, from the watcher script (docs/monitor.md#action-log); one it cannot read warns and leaves null.
+  // The guard's action log counted per day and action from the day of from on, from the watcher script (docs/monitor.md#action-log);
+  // one it cannot read warns and leaves null.
   let actions: { days: { day: string; counts: Record<string, number> }[] } | null = null;
-  try { actions = watcher('actions'); } catch (e) { warn(`action log not read: ${(e as Error).message}`); }
+  try { actions = watcher('actions', '--since', from); } catch (e) { warn(`action log not read: ${(e as Error).message}`); }
 
   const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo, n)?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), sessionProvider: j.sessionProvider, branch: j.branch, worktree: j.worktree, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
   // Once it was read, a hold on an issue or pull request that is no longer open, or on a default branch no longer red, is over; one

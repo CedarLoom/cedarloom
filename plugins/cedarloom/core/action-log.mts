@@ -16,12 +16,22 @@ export type ActionEntry = Action & { refused: boolean; command: string };
 const program = (word: string) => (word.replaceAll(FILLED, '').split(/[/\\]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
 // A word that can name a subcommand, and so goes into a kind: no option, path, URL, number or text a session wrote.
 const SUB = /^[a-z][a-z0-9-]*$/;
-// The subcommand words after a program's leading options (values: the options that take the next word), up to the first other word.
-function lead(args: string[], values: Set<string> = new Set()) {
-  let i = 0;
-  while ((args[i] ?? '').startsWith('-')) i += values.has(args[i] ?? '') ? 2 : 1;
+// The options of a program that take the next word as their value, where they may stand before or between its subcommand words.
+const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
+const CONTAINER_VALUES = new Set(['-H', '--host', '--context', '-c', '--config', '-l', '--log-level', '-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--project-directory']);
+const KUBE_VALUES = new Set(['-n', '--namespace', '--context', '--kube-context', '--kubeconfig']);
+const VALUES: Record<string, Set<string>> = { git: GIT_VALUES, kubectl: KUBE_VALUES, helm: KUBE_VALUES, ...Object.fromEntries(['docker', 'podman', 'colima', 'limactl', 'multipass', 'vagrant'].map((n) => [n, CONTAINER_VALUES])) };
+// The subcommand words of a call, its options skipped (with the next word where the program's option takes it, VALUES), up to
+// the first other word.
+function lead(name: string, args: string[]) {
+  const values = VALUES[name] ?? new Set();
   const out: string[] = [];
-  for (; i < args.length && SUB.test(args[i] ?? ''); i++) out.push(args[i]!);
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i]!;
+    if (word.startsWith('-')) { if (values.has(word)) i++; }
+    else if (SUB.test(word)) out.push(word);
+    else break;
+  }
   return out;
 }
 // The words after the subcommand that are no option nor the value of one of values: a package manager's packages.
@@ -54,13 +64,12 @@ function api(args: string[]): string | null {
 }
 
 // The verbs of the tracker CLIs that write, as the subcommand after the noun (gh issue close) or alone (tea comment).
-const VERBS = new Set(['create', 'new', 'edit', 'update', 'comment', 'note', 'close', 'reopen', 'delete', 'remove', 'merge', 'review', 'approve', 'ready', 'lock', 'unlock', 'transfer', 'pin', 'unpin', 'transition', 'assign', 'set', 'rename', 'archive', 'unarchive', 'fork', 'upload', 'run', 'rerun', 'cancel', 'enable', 'disable', 'add', 'sync', 'develop']);
+const VERBS = new Set(['trigger', 'run-trig', 'create', 'new', 'edit', 'update', 'comment', 'note', 'close', 'reopen', 'delete', 'remove', 'merge', 'review', 'approve', 'ready', 'lock', 'unlock', 'transfer', 'pin', 'unpin', 'transition', 'assign', 'set', 'rename', 'archive', 'unarchive', 'fork', 'upload', 'run', 'rerun', 'cancel', 'enable', 'disable', 'add', 'sync', 'develop']);
 const TRACKERS = new Set(['gh', 'glab', 'tea', 'fj', 'gt', 'az', 'acli']);
 // Container and VM commands, and the subcommands that only read; a management word (docker image, compose) takes the next as the verb.
 const CONTAINERS = new Set(['docker', 'podman', 'colima', 'limactl', 'multipass', 'vagrant']);
 const MANAGED = new Set(['compose', 'container', 'image', 'volume', 'network', 'system', 'machine', 'buildx', 'context']);
 const READS = new Set(['ps', 'images', 'inspect', 'logs', 'version', 'info', 'stats', 'top', 'events', 'history', 'port', 'diff', 'search', 'ls', 'list', 'status', 'config', 'df', 'help']);
-const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
 // The package managers' install verbs: an action only with packages named, so an install from the lock file stays a local build.
 const INSTALLS: Record<string, string[]> = { npm: ['install', 'i', 'add'], pnpm: ['install', 'i', 'add'], yarn: ['add', 'install'], bun: ['add', 'install', 'i'], pip: ['install'], pip3: ['install'], cargo: ['add', 'install'], go: ['get', 'install'], gem: ['install'], brew: ['install'] };
 const PUBLISH = new Set(['npm', 'pnpm', 'yarn', 'bun', 'cargo']);
@@ -71,7 +80,7 @@ const PIP_FILES = new Set(['-r', '--requirement', '-e', '--editable', '-c', '--c
 // some CLI names like a write); read the CLI's own grammar where a kind comes out wrong in the log.
 function table(name: string, args: string[]): [string, string[]] | null {
   if (TRACKERS.has(name)) {
-    const words = lead(args);
+    const words = lead(name, args);
     if ((name === 'gh' || name === 'glab') && words[0] === 'api') { const found = api(args); return found === null ? null : [found, ['api']]; }
     // The verb follows its noun (gh issue close), third in az and acli (az boards work-item delete); tea comment has none.
     const at = words.findIndex((w, i) => i >= (name === 'tea' ? 0 : 1) && i < (name === 'az' || name === 'acli' ? 3 : 2) && VERBS.has(w));
@@ -79,11 +88,12 @@ function table(name: string, args: string[]): [string, string[]] | null {
     const verb = words[at]!, noun = words[at - 1] ?? '', kind = words.slice(0, at + 1);
     if (verb === 'merge') return ['merge', kind];
     if (/^releases?$/.test(noun)) return ['release', kind];
-    if (name === 'gh' && noun === 'workflow' && verb === 'run') return ['dispatch', kind];
+    // A workflow or pipeline run: gh workflow run, glab ci run, run-trig or trigger, glab schedule run, az pipelines run.
+    if (/^(workflow|ci|schedule|pipelines?)$/.test(noun) && ['run', 'run-trig', 'trigger'].includes(verb)) return ['dispatch', kind];
     return ['unclassified', kind];
   }
   if (name === 'git') {
-    const words = lead(args, GIT_VALUES);
+    const words = lead(name, args);
     const sub = words[0] ?? '', rest = args.slice(args.indexOf(sub) + 1), kind = [sub];
     if (sub === 'push') return [has(rest, '--tags', '--follow-tags') || rest.some((w) => /^[+:]?refs\/tags\//.test(w)) ? 'release' : 'unclassified', kind];
     if (sub === 'tag') return has(rest, '-d', '--delete') || (!has(rest, '-l', '--list', '-n', '--contains', '--no-contains', '--points-at', '--merged', '--no-merged', '-v', '--verify') && rest.some((w) => !w.startsWith('-'))) ? ['release', kind] : null;
@@ -98,7 +108,7 @@ function table(name: string, args: string[]): [string, string[]] | null {
     return null;
   }
   if (name === 'cedarloom') {
-    const words = lead(args);
+    const words = lead(name, args);
     if (words[0] === 'config' && words[1] === 'set') return ['configEdits', ['config', 'set']];
     if (words[0] === 'merge') return [['on', 'off'].includes(words[1] ?? '') ? 'configEdits' : 'merge', ['merge']];
     return null;
@@ -108,27 +118,27 @@ function table(name: string, args: string[]): [string, string[]] | null {
     return found && [found[0], ['-m', 'pip', ...found[1]]];
   }
   if (name === 'uv') {
-    const words = lead(args);
+    const words = lead(name, args);
     if (words[0] === 'pip' && words[1] === 'install') return table('pip', args.slice(args.indexOf('pip') + 1)) && ['dependencies', ['pip', 'install']];
     return words[0] === 'add' ? ['dependencies', ['add']] : null;
   }
   if (INSTALLS[name]) {
-    const sub = lead(args)[0] ?? '';
+    const sub = lead(name, args)[0] ?? '';
     if (PUBLISH.has(name) && sub === 'publish') return ['unclassified', [sub]];
     // pip's -r and -e name a requirements file and a local project, not a package.
     return INSTALLS[name]!.includes(sub) && operands(args, sub, PIP_FILES).length ? ['dependencies', [sub]] : null;
   }
   if (CONTAINERS.has(name)) {
-    const words = lead(args, new Set(['-H', '--host', '--context', '-c', '--config', '-l', '--log-level', '--profile', '-p']));
+    const words = lead(name, args);
     const kind = words.slice(0, MANAGED.has(words[0] ?? '') ? 2 : 1);
     const verb = kind[kind.length - 1];
     return verb === undefined || READS.has(verb) || (kind.length === 1 && MANAGED.has(verb)) ? null : ['unclassified', kind];
   }
   if (name === 'kubectl' || name === 'helm') {
-    const [sub = ''] = lead(args, new Set(['-n', '--namespace', '--context', '--kube-context', '--kubeconfig']));
+    const [sub = ''] = lead(name, args);
     return (name === 'kubectl' ? ['apply', 'delete', 'run', 'exec', 'create', 'patch', 'replace', 'scale'] : ['install', 'upgrade', 'uninstall', 'delete', 'rollback']).includes(sub) ? ['unclassified', [sub]] : null;
   }
-  if (name === 'orca') { const words = lead(args); return words[0] === 'orchestration' && words[1] === 'send' ? ['unclassified', ['orchestration', 'send']] : null; }
+  if (name === 'orca') { const words = lead(name, args); return words[0] === 'orchestration' && words[1] === 'send' ? ['unclassified', ['orchestration', 'send']] : null; }
   if (name === 'sendmail') return ['unclassified', []];
   if (name === 'mail' || name === 'mailx') return args.some((w) => !w.startsWith('-')) ? ['unclassified', []] : null;
   if (CLIENTS[name]) {
@@ -149,20 +159,32 @@ export function actionOf(words: string[], category: string | null = null): Actio
   const args = words.slice(1);
   const found = table(name, args);
   const action = found && found[0] !== 'unclassified' ? found[0] : (category !== null && COVERS[category]) || found?.[0] || (category === null ? null : 'unclassified');
-  return action === null ? null : { kind: [name, ...(found?.[1] ?? lead(args).slice(0, 2))].join(' '), action };
+  return action === null ? null : { kind: [name, ...(found?.[1] ?? lead(name, args).slice(0, 2))].join(' '), action };
 }
 
+// A command's shape: its kind's words and its option names, each value and operand replaced by …, a run of them by one. A long
+// option keeps its name up to =, a short one its letter: what follows may be its value (-pSECRET).
+export const shapeOf = (command: string, kind: string) => {
+  const [program = '', ...rest] = kind.split(' ');
+  const subs = rest.filter((w) => !w.startsWith('-'));
+  const option = (w: string) => (w.startsWith('--') ? w.replace(/=.*/s, '=…') : w.length > 2 ? `${w.slice(0, 2)}…` : w);
+  const words = command.split(' ').slice(1).map((w) => (w.startsWith('-') ? option(w) : w === subs[0] ? subs.shift()! : '…'));
+  return [program, ...words].join(' ').replace(/…( …)+/g, '…');
+};
+// The kinds whose calls carry a secret as a value: the log keeps their shape alone.
+const SECRET_KINDS = /^(gh (secret|variable) set|glab variable (set|update)|az keyvault secret set|(docker|podman) login)$/;
+
 const watcherDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'watcher');
+// The watcher's folder, private to the user as the watcher makes it, also where the guard makes it first.
+const privateDir = (env: NodeJS.ProcessEnv) => { const dir = watcherDir(env); mkdirSync(dir, { recursive: true, mode: 0o700 }); return dir; };
 const FILE = /^actions-(\d{4}-\d{2}-\d{2})\.jsonl$/;
 
-// Appends one line per entry to the day's file, its command masked and cut to 500 characters.
+// Appends one line per entry to the day's file, its command masked (a secret kind's as its shape) and cut to 500 characters.
 export function logActions(entries: ActionEntry[], env: NodeJS.ProcessEnv = process.env) {
   if (!entries.length) return;
   const at = new Date().toISOString();
   try {
-    const dir = watcherDir(env);
-    mkdirSync(dir, { recursive: true });
-    appendFileSync(join(dir, `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, command: redact(e.command).slice(0, 500) })}\n`).join(''));
+    appendFileSync(join(privateDir(env), `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, command: redact(SECRET_KINDS.test(e.kind) ? shapeOf(e.command, e.kind) : e.command).slice(0, 500) })}\n`).join(''), { mode: 0o600 });
   } catch {
     // The log only observes: a write that fails drops these lines and changes no decision of the guard.
   }
@@ -180,13 +202,13 @@ function days(env: NodeJS.ProcessEnv, from = '') {
   }));
 }
 
-// The count of each action per day, newest first, for cedarloom overview.
-export const actionCounts = (env: NodeJS.ProcessEnv = process.env) => ({
-  days: days(env).map(({ day, lines }) => ({ day, counts: lines.reduce<Record<string, number>>((c, l) => ({ ...c, [l.action]: (c[l.action] ?? 0) + 1 }), {}) })),
+// The count of each action per day from the day of from (an ISO time) on, newest first, for cedarloom overview.
+export const actionCounts = (from: string, env: NodeJS.ProcessEnv = process.env) => ({
+  days: days(env, from.slice(0, 10)).map(({ day, lines }) => ({ day, counts: lines.reduce<Record<string, number>>((c, l) => ({ ...c, [l.action]: (c[l.action] ?? 0) + 1 }), {}) })),
 });
 
 // The owner notices of the unclassified kinds first seen since the last call: each names its kind, how often it was seen and up to
-// three masked commands. action-kinds.json keeps every kind noticed, for good (notices.json drops its ids after 90 days), and the day
+// three command shapes (shapeOf), which hold no value. action-kinds.json keeps every kind noticed, for good (notices.json drops its ids after 90 days), and the day
 // read last, so a call reads only the files from that day on. A file that cannot be read or written throws and notices nothing.
 export function actionNotices(env: NodeJS.ProcessEnv = process.env): string[] {
   const file = join(watcherDir(env), 'action-kinds.json');
@@ -198,12 +220,13 @@ export function actionNotices(env: NodeJS.ProcessEnv = process.env): string[] {
     if (l.action !== 'unclassified' || seen.kinds[l.kind] !== undefined) continue;
     const kind = found.get(l.kind) ?? found.set(l.kind, { count: 0, examples: [] }).get(l.kind)!;
     kind.count++;
-    if (kind.examples.length < 3 && !kind.examples.includes(l.command)) kind.examples.push(l.command);
+    const shape = shapeOf(l.command, l.kind);
+    if (kind.examples.length < 3 && !kind.examples.includes(shape)) kind.examples.push(shape);
   }
   for (const kind of found.keys()) seen.kinds[kind] = now;
   seen.read = now.slice(0, 10);
-  mkdirSync(watcherDir(env), { recursive: true });
-  writeFileSync(`${file}.tmp`, JSON.stringify(seen));
+  privateDir(env);
+  writeFileSync(`${file}.tmp`, JSON.stringify(seen), { mode: 0o600 });
   renameSync(`${file}.tmp`, file);
   return [...found].map(([kind, { count, examples }]) => escaped(`CedarLoom action log: a new unclassified kind \`${kind}\`, seen ${count} ${count === 1 ? 'time' : 'times'}: ${examples.map((e) => `\`${e.slice(0, 200)}\``).join(', ')}`));
 }

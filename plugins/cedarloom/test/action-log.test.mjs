@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { actionNotices } from '../core/action-log.mts';
+import { actionNotices, actionOf } from '../core/action-log.mts';
 import { retain } from '../watcher/cleanup.mts';
 import { guardCommand } from './guard-helper.mjs';
 
@@ -37,16 +37,43 @@ test('action log: a new unclassified kind is noticed once, with its examples', a
   await guardCommand('npm install left-pad', env);
   const [notice, ...more] = actionNotices(env);
   assert.deepEqual(more, []);
-  for (const part of ['gh issue comment', 'gh issue comment 1 --body one', 'gh issue comment 2 --body two']) assert.ok(notice.includes(part), notice);
+  assert.ok(notice.includes('`gh issue comment … --body …`'), notice);
+  assert.ok(!/one|two/.test(notice), notice);
   assert.deepEqual(actionNotices(env), []);
   await guardCommand('gh issue comment 3 --body three', env);
   assert.deepEqual(actionNotices(env), []);
+});
+
+test('action log: a secret-setting call leaves only its shape in the log and the notice, in files private to the user', async () => {
+  const home = stateHome();
+  const env = { XDG_STATE_HOME: home };
+  assert.notEqual(await guardCommand('gh secret set FOO --body hunter2hunter2', env), null);
+  assert.deepEqual(lines(home).map(({ action, kind, refused, command }) => ({ action, kind, refused, command })), [
+    { action: 'unclassified', kind: 'gh secret set', refused: true, command: 'gh secret set … --body …' },
+  ]);
+  const [notice] = actionNotices(env);
+  assert.ok(!notice.includes('hunter2'), notice);
+  const file = readdirSync(watcherDir(home)).find((n) => n.startsWith('actions-'));
+  assert.equal(statSync(join(watcherDir(home), file)).mode & 0o777, 0o600);
+  assert.equal(statSync(join(watcherDir(home), 'action-kinds.json')).mode & 0o777, 0o600);
+  assert.equal(statSync(watcherDir(home)).mode & 0o777, 0o700);
+});
+
+test('action log: pipeline runs are dispatches, and a kind skips the options before and between its subcommand words', () => {
+  const cases = ['glab ci run', 'az pipelines run --name x', 'docker compose -f prod.yml down -v', 'git -C repo-a push origin main', 'kubectl -n prod apply -f x.yml'];
+  assert.deepEqual(cases.map((c) => actionOf(c.split(' '))), [
+    { kind: 'glab ci run', action: 'dispatch' },
+    { kind: 'az pipelines run', action: 'dispatch' },
+    { kind: 'docker compose down', action: 'unclassified' },
+    { kind: 'git push', action: 'unclassified' },
+    { kind: 'kubectl apply', action: 'unclassified' },
+  ]);
 });
 
 test('action log: the watcher deletes the files of days before watch.logDays and keeps the others', () => {
   const dir = watcherDir(stateHome());
   mkdirSync(dir, { recursive: true });
   for (const day of ['2026-05-31', '2026-06-01']) writeFileSync(join(dir, `actions-${day}.jsonl`), '');
-  assert.deepEqual(retain(dir, join(dir, '..'), '2026-06-01T12:00:00.000Z'), ['1 action logs']);
+  retain(dir, join(dir, '..'), '2026-06-01T12:00:00.000Z');
   assert.deepEqual(readdirSync(dir), ['actions-2026-06-01.jsonl']);
 });

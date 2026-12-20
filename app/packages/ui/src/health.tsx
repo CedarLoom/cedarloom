@@ -134,7 +134,7 @@ const Limits = ({ overview }: { overview: Schemas['WatcherOverview'] }): ReactNo
   />
 );
 
-// The guard's action log: the calls of each action key per day, newest first; none where it was not read.
+// The guard's action log: the calls of each action key per day, newest first, of the last 14 days at most; none where it was not read.
 const Actions = ({ overview }: { overview: Renewed<Schemas['WatcherOverview']> }): ReactNode => (
   <Section title={text('ui.health.section', { section: 'actions' })}>
     <Shown {...overview} reads="pulls">
@@ -142,9 +142,11 @@ const Actions = ({ overview }: { overview: Renewed<Schemas['WatcherOverview']> }
         <Listing
           columns={['day', 'action', 'count']}
           empty={text('ui.empty')}
-          rows={(actions?.days ?? []).flatMap(({ day, counts }) =>
-            Object.entries(counts).map(([action, count]) => [`${day} ${action}`, day, action, String(count)]),
-          )}
+          rows={(actions?.days ?? [])
+            .slice(0, 14)
+            .flatMap(({ day, counts }) =>
+              Object.entries(counts).map(([action, count]) => [`${day} ${action}`, day, action, String(count)]),
+            )}
         />
       )}
     </Shown>

@@ -124,7 +124,7 @@ The watcher sends one notice, after the poll, through the same notifications as 
 - **red default branch**: it opens or updates the owner issue of a red default branch, or holds a fix of that branch for your merge.
 - **step failed**: its step on a pull request fails with an error, other than one the next poll handles: a default branch that moved during the poll, or GitHub calls paused after a rate limit.
 
-A notice holds the step's kind, `owner/repo#n` and its GitHub link, and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days. The notice of a new unclassified kind in the [action log](../monitor.md#action-log) also holds up to three of its masked commands.
+A notice holds the step's kind, `owner/repo#n` and its GitHub link, and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days. The notice of a new unclassified kind in the [action log](../monitor.md#action-log) also holds up to three command shapes: its subcommand words and option names, with no value or operand.
 
 ### cl:needs-human in Slack
 
