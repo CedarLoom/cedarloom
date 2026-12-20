@@ -5,7 +5,7 @@
 // and gh with an empty config folder. A step that cannot start, crashes, runs out of time, prints more or prints no such verdict ends
 // void: each point decides what void means (a hold point holds).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { devNull, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -16,29 +16,37 @@ import { checkNotAt } from '../extensions/run.mts';
 import { POINT_NAMES, POINTS, type PointName, type Points, type PointStep } from './flow.mts';
 
 export const MAX_OUTPUT = 64 * 1024;
-// The line GROUP_RUN writes last on its stderr, then how its command ended: exit <status>, timeout, nostart, stopped or a signal's name.
+// The line GROUP_RUN writes last on its stderr: END_MARK, the run's nonce, and how the command ended (exit <status>, timeout, nostart,
+// stopped or a signal's name).
 const END_MARK = 'cedarloom-end ';
 // Runs its third argument with the rest as arguments in a process group of its own, its output passed on where its second argument is
 // pass, else dropped; after its first argument's milliseconds, once the command ends, or once the wrapper is told to stop, it kills that
-// group, so nothing the command started outlives it. Last it writes END_MARK and how the command ended on stderr (groupEnd), after the
-// command's own output, which no process of its group can still add to.
+// group. It reads a nonce on its input before the command starts, which the command never sees (its input is closed), and writes it in
+// its end line, so no line the command prints, or a process it set apart from its group, passes for the end (groupEnd).
 export const GROUP_RUN = `const { spawn } = require('node:child_process');
+const nonce = require('node:fs').readFileSync(0, 'utf8').trim();
 const [ms, out, file, ...args] = process.argv.slice(1);
 const io = out === 'pass' ? 'inherit' : 'ignore';
 const c = spawn(file, args, { stdio: ['ignore', io, io], detached: true, windowsHide: true });
-const end = (code, how) => { try { process.kill(-c.pid, 'SIGKILL'); } catch {} process.stderr.write('\\n${END_MARK}' + how + '\\n', () => process.exit(code)); };
+const end = (code, how) => { try { process.kill(-c.pid, 'SIGKILL'); } catch {} process.stderr.write('\\n${END_MARK}' + nonce + ' ' + how + '\\n', () => process.exit(code)); };
 const t = setTimeout(() => end(1, 'timeout'), Number(ms));
 for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => end(1, 'stopped'));
 c.on('error', () => { clearTimeout(t); end(1, 'nostart'); });
 c.on('exit', (code, signal) => { clearTimeout(t); end(code ?? 1, signal ?? 'exit ' + code); });`;
-// How a GROUP_RUN command ended, from its wrapper's stderr: its exit status, or why it has none; and the stderr before the mark.
-export function groupEnd(stderr: string): { status: number | null; why: string; said: string } {
-  const at = stderr.lastIndexOf(`\n${END_MARK}`);
-  if (at < 0) return { status: null, why: 'its runner ended without saying how', said: stderr };
-  const how = stderr.slice(at + 1 + END_MARK.length).trim();
+// A new nonce for GROUP_RUN's input.
+export const groupNonce = (): string => randomBytes(16).toString('hex');
+// How a GROUP_RUN command ended, from its wrapper's stderr and the nonce it was given: its exit status, or why it has none (empty where
+// the wrapper wrote no end line, as when the sandbox around it refused to start); and the stderr before the end line.
+export function groupEnd(stderr: string, nonce: string): { status: number | null; why: string; said: string } {
+  const mark = `\n${END_MARK}${nonce} `;
+  const at = stderr.lastIndexOf(mark);
+  if (at < 0) return { status: null, why: '', said: stderr };
+  // The line after the mark alone: a process that left the group may print after it.
+  const how = (stderr.slice(at + mark.length).split('\n')[0] ?? '').trim();
   const exit = /^exit (\d+)$/.exec(how);
   return { status: exit ? Number(exit[1]) : null, why: exit ? '' : how, said: stderr.slice(0, at) };
 }
+
 // The variables a step keeps; extensions/run.mts keeps the same for extension code.
 const STEP_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'];
 const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));

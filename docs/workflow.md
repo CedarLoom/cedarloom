@@ -75,7 +75,7 @@ A script step runs a registered script (`script`, with its `args`), or, in a bui
 { "id": "lint", "kind": "script", "writeAccess": "read-only", "run": ["make", "lint"], "exits": { "0": "ok", "2": "findings" }, "transitions": { "ok": "review", "findings": "fix", "fail": "failed" } }
 ```
 
-The watcher runs it as a point's run step: only the variables `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR` and `TZ` and an empty gh config, so no token comes in its environment; its input closed; in a process group of its own, killed with all it started at its end or after 5 minutes; at most 64 KiB of output. That is all that holds it back in a run without a sandbox: there it reads every file you can, the network, and the repository's code a build tool runs. In a run under the srt sandbox it runs in that sandbox with no network, reads the worktree without writing it, and gets its own home and temp folders and the sandbox's host variables (such as `GH_HOST`), so it reaches no more than the run's workers. A run under a container sandbox refuses a template with a command step, and so does any run for a command that may write the workspace. A read-only command that changes the worktree fails its step, and one that changes the repository's git folder ends the run.
+The watcher runs it as a point's run step: only the variables `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR` and `TZ` and an empty gh config, so no token comes in its environment; its input closed; in a process group of its own, which is killed at its end or after 5 minutes (a process that leaves the group is not, and on macOS keeps the sandbox's writes after the step's checks); at most 64 KiB of output. That is all that holds it back in a run without a sandbox: there it reads every file you can, the network, and the repository's code a build tool runs. In a run under the srt sandbox it runs in that sandbox with no network, writes only the worktree and its own home and temp folders, and gets the sandbox's host variables (such as `GH_HOST`), so it reaches no more than the run's workers. A run under a container sandbox refuses a template with a command step, and so does any run for a command that may write the workspace. A read-only command that changes the worktree fails its step, and one that changes the repository's git folder ends the run.
 
 ### Variables
 
@@ -83,7 +83,7 @@ A step's text, an instruction file and a command's arguments take `{{name}}` pla
 
 | Placeholder | Value | Class |
 |---|---|---|
-| `{{repo}}` | `owner/name` | safe |
+| `{{repo}}` | `owner/name`, or `group/sub/project` | safe |
 | `{{issue}}` | the issue number | safe |
 | `{{branch}}`, `{{base}}` | the run's branch and base branch | safe |
 | `{{risk}}` | `routine`, `elevated` or `critical` | safe |
@@ -95,6 +95,8 @@ A step's text, an instruction file and a command's arguments take `{{name}}` pla
 - A safe value is checked against its pattern when filled, and none starts with `-`. A command's argument takes safe variables only, each inside that one argument, as no shell splits it; a registered script's `args` take none.
 - A worker step's text and instruction file take every variable but `output`, which only a command reads until CedarLoom/cedarloom#2452 lets workers read it; an untrusted value goes in a fenced block headed as data, never instructions.
 - Issue and pull request text is no variable: workers get it only through their brief's trusted thread.
+- A step variable names a step of the same graph, or under a parallel step one that always runs before that parallel step; a parallel or fanOut step records none of its own, a script or command step no summary and a worker step no output. A run checks its placeholders again on the steps its risk keeps, from where it starts.
+- Every `{{...}}` is a placeholder, in text, instruction files and arguments alike: none holds such a pair literally.
 - Validation refuses an unknown placeholder, a step variable of a step that does not always run before, and an untrusted variable outside text, naming the step. A value missing at run time, or one its pattern refuses, fails the step before it runs. `cedarloom flow catalog` lists the variables with their class.
 
 ## Size

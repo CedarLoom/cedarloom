@@ -25,10 +25,10 @@ import { buildFor, configFacts, gitEnv, Refused, resolveConfig } from '../core/c
 import { PR_FIELDS, sandboxOrigin } from '../providers/session/plain.mts';
 import type { Command } from '../providers/sandbox/contract.mts';
 import { srt, srtStep } from '../providers/sandbox/srt.mts';
-import { GROUP_RUN, groupEnd, MAX_OUTPUT, stepEnv } from '../core/point-step.mts';
+import { GROUP_RUN, groupEnd, groupNonce, MAX_OUTPUT, stepEnv } from '../core/point-step.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
-import { type AgentFlowStep, effectiveGateFor, exitsOf, type InstructionFile, variableOf, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep } from '../core/flow.mts';
+import { type AgentFlowStep, effectiveGateFor, exitsOf, fillPlaceholders, type InstructionFile, namedOutputs, variableOf, verifyPlaceholders, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
 import { hookFreeGit, hookFreeGitBatch, program } from '../core/git.mts';
@@ -458,6 +458,8 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
     }
   };
   check(plan.steps, false);
+  // The placeholders hold for the plan the run follows, from its own entry: its risk drops steps, and a start past the entry skips some.
+  verifyPlaceholders(plan.steps, entry ?? plan.entry, `template ${template}: `, new Map(), new Map(loaded.instructions.map((i) => [i.step, i.text])));
   return { plan, planHash: loaded.planHash, instructions: loaded.instructions };
 }
 
@@ -544,8 +546,9 @@ function contextArgs(runId: string, state: RunState, context: string | null): { 
 // Runs a read-only script step in tree, the worktree of its place, without holding the poll's event loop: its exit status's transition, else fail
 // with the last line it wrote, or why it did not end; one that changed the worktree fails, naming the change, and so does one whose
 // worktree cannot be read before it runs (a worker left a git config hookFreeGit refuses, say), which then does not run.
-async function runScript(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }>, tree: string, place: Place): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
-  if (step.run !== undefined) return runCommand(runId, state, step, tree, place);
+// keep: a later command step names the step's output, which the run then keeps (recordOutput).
+async function runScript(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }>, tree: string, place: Place, keep: boolean): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
+  if (step.run !== undefined) return runCommand(runId, state, step, tree, place, keep);
   const desc = resolveStaticScript(step.script);
   let before: WorktreeSnapshot;
   try { before = snapshotWorktree(tree); } catch (e) { return { outcome: 'fail', output: `the worktree was not read, so the script did not run: ${message(e)}` }; }
@@ -565,7 +568,7 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
   // (GIT_ALLOW_PROTOCOL wins over any config): an origin set to a path or another transport, also after the check of the git folder,
   // reaches nothing. The run's own record says which, as a worker could make .git a file.
   const own = runSandbox(state) !== 'none';
-  let status: number | null = 0, said = '', printed = '';
+  let status: number | null = 0, said = '', printed: string | null = '';
   try {
     const child = run(process.execPath, [join(PLUGIN, desc.scriptPath), ...desc.fixedArgs, ...(step.args ?? []), ...args], { cwd: tree, env: { ...gitEnv(), ...(own ? { GIT_ALLOW_PROTOCOL: 'https' } : {}) }, encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: 1 << 20, windowsHide: true });
     child.child.stdin?.end();
@@ -573,10 +576,12 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
   } catch (e) {
     const x = e as { code?: unknown; signal?: unknown; stdout?: string; stderr?: string; message: string };
     status = typeof x.code === 'number' ? x.code : null;
-    printed = x.stdout ?? '';
+    // Output cut at the buffer's end is no output to keep.
+    // Output cut at the buffer's end, or by a kill, is no whole output to keep.
+    printed = x.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' || x.signal ? null : (x.stdout ?? '');
     said = x.signal ? `ended by ${String(x.signal)}${x.signal === 'SIGKILL' ? `, past ${SCRIPT_MS / 60_000} minutes` : ''}` : (x.stderr || x.stdout || x.message).trim().split('\n').at(-1) ?? '';
   } finally { if (tmp) rmSync(tmp, { recursive: true, force: true }); }
-  recordOutput(runId, state, step.id, place, printed);
+  if (keep && printed !== null) recordOutput(runId, state, step.id, place, printed);
   try { verifyWriteAccess(tree, 'read-only', before); } catch (e) {
     if (e instanceof FlowAccessError) return { outcome: 'fail', output: e.message };
     throw e;
@@ -589,7 +594,7 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
 // STEP_ENV and no token (stepEnv), its input closed, at most SCRIPT_MS and MAX_OUTPUT bytes of output; in an srt run under the run's
 // sandbox, with no network, so it reaches no more than the run's workers. Its exit code's transition by its exits, else fail with the
 // last line it wrote; one that changed the worktree fails, naming the change, as a read-only step (unsupported keeps it read-only).
-async function runCommand(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }> & { run: string[] }, tree: string, place: Place): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
+async function runCommand(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }> & { run: string[] }, tree: string, place: Place, keep: boolean): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
   const sandbox = runSandbox(state);
   if (sandbox !== 'none' && sandbox !== 'srt') return { outcome: 'fail', output: `the run's ${sandbox ?? 'unrecorded'} sandbox runs no command step` };
   let before: WorktreeSnapshot, git: string | null;
@@ -599,7 +604,8 @@ async function runCommand(runId: string, state: RunState, step: Extract<LeafFlow
   // The step's own folder: gh's empty config, the files of the outputs its arguments name (in its temp folder, which an srt sandbox lets it
   // read), and in an srt run the sandbox's home and settings.
   const own = mkdtempSync(join(tmpdir(), 'cedarloom-step-'));
-  let status: number | null = null, said = '', printed = '';
+  // printed: null where no whole output came (a command cut at MAX_OUTPUT, or none that ran).
+  let status: number | null = null, said = '', printed: string | null = null;
   try {
     let args: string[];
     // Each argument's placeholders are filled before the command starts, each value within that one argument; one that has no value,
@@ -611,18 +617,20 @@ async function runCommand(runId: string, state: RunState, step: Extract<LeafFlow
     // The command runs in a process group of its own (GROUP_RUN), killed whole at its end or at SCRIPT_MS, inside the sandbox where there
     // is one; its runner, not srt, says how it ended. The outer timeout only stops a runner that hangs, whose stop kills the group too.
     let command: Command = { file: process.execPath, args: ['-e', GROUP_RUN, String(SCRIPT_MS), 'pass', file, ...args], env: stepEnv(process.env, own) };
-    if (sandbox === 'srt') command = srtStep(command, { dir: own, worktree: tree });
+    if (sandbox === 'srt') command = srtStep(command, { dir: own, worktree: tree, programs: [file] });
+    const nonce = groupNonce();
     const child = run(command.file, command.args, { cwd: tree, env: command.env, encoding: 'utf8', timeout: SCRIPT_MS + 30_000, killSignal: 'SIGTERM', maxBuffer: MAX_OUTPUT, windowsHide: true });
-    child.child.stdin?.end();
+    child.child.stdin?.end(nonce);
     let out: { stdout: string; stderr: string };
     try { out = await child; } catch (e) {
       const x = e as { code?: unknown; stdout?: string; stderr?: string; message: string };
       if (x.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new Error(`printed more than ${MAX_OUTPUT} bytes`, { cause: e });
       out = { stdout: x.stdout ?? '', stderr: x.stderr ?? x.message };
     }
-    printed = out.stdout;
-    const ended = groupEnd(out.stderr);
+    const ended = groupEnd(out.stderr, nonce);
     status = ended.status;
+    // Only a command that ended by an exit gave its whole output: one past its time, or that did not start, gave none to keep.
+    if (status !== null) printed = out.stdout;
     const last = (ended.said.trim() || out.stdout.trim()).split('\n').at(-1) ?? '';
     said = ended.why === 'timeout' ? `ran past ${SCRIPT_MS / 60_000} minutes` : ended.why === 'nostart' ? 'did not start' : ended.why ? `ended by ${ended.why}` : last;
   } catch (e) {
@@ -639,12 +647,13 @@ async function runCommand(runId: string, state: RunState, step: Extract<LeafFlow
     if (e instanceof FlowAccessError) return { outcome: 'fail', output: e.message };
     throw e;
   }
-  recordOutput(runId, state, step.id, place, printed);
+  if (keep && printed !== null) recordOutput(runId, state, step.id, place, printed);
   return { outcome: (status === null ? undefined : exitsOf(step)[String(status)]) ?? 'fail', output: said };
 }
 
 // The output a script or command step printed, kept as the run's artifact output-<step>.<seq>.txt, which {{steps.<id>.output}} names
-// for a later command step. Output that cannot be kept is logged: a step that names it then finds none, which fails that step.
+// for a later command step. Output that cannot be kept is logged: a step that names it then finds none of the step's last run, which
+// fails that step.
 function recordOutput(runId: string, state: RunState, step: string, place: Place, printed: string) {
   const tmp = mkdtempSync(join(tmpdir(), 'cedarloom-output-'));
   try {
@@ -659,7 +668,8 @@ class Unfilled extends Error {}
 // The pattern each safe value must match; none starts with -.
 const REF = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/+-]{1,255}$/;
 const SAFE_VALUES: Record<string, RegExp> = {
-  repo: /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9._-]{1,100}$/,
+  // owner/name, or group/sub/project: each part starts with a letter, a digit or _, so no part is . or .. .
+  repo: /^(?:[A-Za-z0-9_][A-Za-z0-9._-]{0,99}\/){1,8}[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/,
   issue: /^[1-9][0-9]{0,9}$/,
   branch: REF,
   base: REF,
@@ -682,7 +692,11 @@ function valueOf(name: string, runId: string, state: RunState, outputs: string |
   } else if (v.field === 'outcome') value = step?.transition;
   else if (v.field === 'summary') value = step?.summary;
   else {
-    const art = step && state.artifacts.findLast((a) => a.kind === OUTPUT_KIND && a.step === v.step);
+    // The output of the step's last run alone, by the journal's order: one an earlier pass of a loop kept is no value.
+    const events = step ? readJournal(runId).events : [];
+    const started = events.findLast((e) => e.event === 'step.started' && e.step === v.step)?.seq ?? Infinity;
+    const kept = events.findLast((e) => e.event === 'artifact.recorded' && e.kind === OUTPUT_KIND && e.step === v.step);
+    const art = kept && kept.seq > started ? state.artifacts.find((a) => kept.event === 'artifact.recorded' && a.id === kept.id) : undefined;
     if (art && outputs !== null) {
       mkdirSync(outputs, { recursive: true, mode: 0o700 });
       value = join(outputs, `${v.step}.txt`);
@@ -696,12 +710,12 @@ function valueOf(name: string, runId: string, state: RunState, outputs: string |
 }
 
 // A run step's argument with each placeholder filled: each value stays within this one argument, as no shell splits it.
-const fillArgument = (arg: string, runId: string, state: RunState, outputs: string): string => arg.replace(/\{\{([^{}]*)\}\}/g, (_, name: string) => valueOf(name, runId, state, outputs));
+const fillArgument = (arg: string, runId: string, state: RunState, outputs: string): string => fillPlaceholders(arg, (name) => valueOf(name, runId, state, outputs));
 
 // A worker step's text with each placeholder filled: a safe value in place, an untrusted one as a fenced block of data, its fence longer
 // than any run of backticks in it, so its text can neither close the block nor read as the step's instructions.
 function fillText(text: string, runId: string, state: RunState): string {
-  return text.replace(/\{\{([^{}]*)\}\}/g, (_, name: string) => {
+  return fillPlaceholders(text, (name) => {
     const value = valueOf(name, runId, state, null);
     if (!variableOf(name)?.untrusted) return value;
     const fence = '`'.repeat(Math.max(3, ...[...value.matchAll(/`+/g)].map((m) => m[0].length + 1)));
@@ -1338,7 +1352,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         }
         const tree = branchTree(runId, plan, place.branchPath);
         if (tree !== flowWorktree(runId)) placeSide(now, tree);
-        return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree, place);
+        return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree, place, namedOutputs(plan.steps).has(step.id));
       },
     });
     if (out.status === 'done') endFlowRun(runId, out.terminalOutcome, undefined, hooks);
