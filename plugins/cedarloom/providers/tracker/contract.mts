@@ -8,8 +8,7 @@
 // The issue providers: issues, their labels and comments, their events and timelines,
 // and the issues that block one. ISSUE_PROVIDERS lists every implementation for the registry (github, plus experimental linear, jira,
 // gitlab, gitea, forgejo and azure). A repository is the provider's repository or tracker path (owner/repo, team key, project key, or
-// org/project/repo). GitHub, GitLab, Gitea/Forgejo and Azure DevOps also support commentPullRequest; Linear and Jira throw on it. With
-// cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
+// org/project/repo). A pull request's labels and comments are the repository provider's. With cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AnswerInput } from '../../core/question.mts';
 import type { HostedProvider, ProviderEnv, Support } from '../../core/registry.mts';
@@ -183,8 +182,9 @@ export type SecurityAlert = { number: number; severity: string | null; ecosystem
 // A check of a commit: its name and the workflow (pipeline) whose run reports it, '' for a check outside one and null for a commit
 // status, which the name alone tells apart; its state, pending or completed, and once completed its conclusion: SUCCESS, SKIPPED,
 // NEUTRAL, FAILURE, TIMED_OUT, STARTUP_FAILURE, ERROR, CANCELLED, ACTION_REQUIRED or STALE, null while pending. runId: the CI run
-// that reports it, null for none; startedAt and completedAt: ISO times, '' where the provider gives none; url: the check's page.
-export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string };
+// that reports it, null for none; startedAt and completedAt: ISO times, '' where the provider gives none; url: the check's page; by:
+// who wrote it, an account's login or app/<slug> for an app, null where the read does not say.
+export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null };
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 
@@ -308,6 +308,11 @@ export type RepositoryProvider = RepositoryLinks & {
   editPullRequestBody(repo: string, n: number, body: string): void;
   mergePullRequest(repo: string, n: number, head: string): void;
   disableAutoMerge(repo: string, n: number): void;
+  // Adds a label to pull request n, which repo gets where it has none of that name; removes one, and throws an HTTP 404 where it has
+  // none; comments on it and returns the comment's link. A pull request's own number, which on GitLab and Azure DevOps is no issue's.
+  addPullRequestLabel(repo: string, n: number, name: string): void;
+  removePullRequestLabel(repo: string, n: number, name: string): void;
+  commentPullRequest(repo: string, n: number, body: string): string;
   // Whether pull request n's base requires a merge queue, whether n is in it and how many entries that queue holds; enqueues it, pinned to head, and returns the pull
   // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
   // the queue.
@@ -381,15 +386,11 @@ const BOARD_EVENTS: readonly TriggerEvent[] = [...FORGE_EVENTS, 'issue.assigned'
 export const ISSUE_FEATURES = {
   selfHosted: 'A self-hosted instance, through the host variable',
   doctorLogin: "cedarloom doctor checks the issue provider's login",
-  pullRequestLabels: "The watcher's labels and comments reach the repository's pull request",
 } as const;
 export type IssueRow = keyof IssueProvider | TriggerEvent | keyof typeof ISSUE_FEATURES;
 
 const ANSWER = { level: 'unbuilt', note: 'cedarloom answer reads questions through the GitHub issue provider alone; the host has comments and label history', issue: 2525 } as const;
 const LOGIN = { level: 'unbuilt', note: "the issue contract has no login operation; cedarloom doctor checks the repository provider's", issue: 2525 } as const;
-const NO_PULLS = { level: 'none', note: 'the tracker has no pull requests' } as const;
-const LABELS_GAP = (note: string, source?: string): Support => ({ level: 'unbuilt', note, ...(source ? { source } : {}), issue: 2526 });
-const UNROUTED = LABELS_GAP("the tracker has no pull requests; the repository's own provider would serve them");
 const NO_STATUS = { level: 'host', note: 'issues have no workflow status' } as const;
 const GITEA_ISSUE_SUPPORT = (api: string): Partial<Record<IssueRow, Support>> => ({
   'issue.assigned': { level: 'unbuilt', note: 'the issue timeline records assignee changes', source: api, issue: 2527 },
@@ -407,19 +408,14 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
     'issue.status-changed': { ...NO_STATUS, source: 'https://docs.github.com/en/rest/issues/issues' },
   } },
   linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'], support: {
-    commentPullRequest: NO_PULLS,
     questionRead: { ...ANSWER, source: 'https://linear.app/developers/graphql' },
     doctorLogin: { ...LOGIN, source: 'https://linear.app/developers/graphql' },
-    pullRequestLabels: UNROUTED,
     selfHosted: { level: 'host', note: 'Linear is a cloud service; LINEAR_HOST only moves the API host' },
   } },
   jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'], support: {
-    commentPullRequest: NO_PULLS,
     createLabel: { level: 'emulated', note: 'a label exists once an issue carries it' },
-    labelNames: LABELS_GAP('the labels API lists every label', 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-labels/'),
     questionRead: { ...ANSWER, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/' },
     doctorLogin: { ...LOGIN, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/' },
-    pullRequestLabels: UNROUTED,
   } },
   gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: FORGE_EVENTS, support: {
     'issue.assigned': { level: 'unbuilt', note: 'issues have assignees, and system notes record a change', source: 'https://docs.gitlab.com/api/notes/', issue: 2527 },
@@ -427,17 +423,14 @@ export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
     'issue.status-changed': { level: 'unbuilt', note: 'work item statuses (Premium)', source: 'https://docs.gitlab.com/user/work_items/status/', issue: 2527 },
     questionRead: { ...ANSWER, source: 'https://docs.gitlab.com/api/notes/' },
     doctorLogin: LOGIN,
-    pullRequestLabels: LABELS_GAP('addLabel writes the issue of that number; a merge request has its own iid and labels', 'https://docs.gitlab.com/api/merge_requests/'),
   } },
   gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(GITEA_API) },
   forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_ISSUE_SUPPORT(FORGEJO_API) },
   azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
     'issue.matched': { level: 'unbuilt', note: 'WIQL queries work items', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1', issue: 2527 },
     createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
-    labelNames: LABELS_GAP('the tags API lists every tag', 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/tags/list?view=azure-devops-rest-7.1'),
     questionRead: { ...ANSWER, source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1-preview' },
     doctorLogin: LOGIN,
-    pullRequestLabels: LABELS_GAP('addLabel tags the work item of that number; a pull request has labels of its own', 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-labels/create?view=azure-devops-rest-7.1'),
   } },
 };
 
@@ -542,18 +535,17 @@ export type IssueProvider = {
   reopen(repo: string, n: number): void;
   canCloseAsDuplicate(): boolean;
 
-  // Adds a label to an issue or pull request; repo gets the label where it has none of that name. Removes one, and throws an HTTP 404
+  // Adds a label to an issue; repo gets the label where it has none of that name. Removes one, and throws an HTTP 404
   // where it has none. Creates a label in repo; force updates one of that name.
   addLabel(repo: string, n: number, name: string): void;
   removeLabel(repo: string, n: number, name: string): void;
   createLabel(repo: string, label: { name: string; description: string; color?: string }, force?: boolean): void;
-  // The names of repo's labels; null where the tracker keeps no list of them, as a label there exists once an item carries it.
+  // The names of repo's labels; null where the tracker keeps no list of them.
   labelNames(repo: string): string[] | null;
 
-  // The comments of an issue or pull request, oldest first; a comment on an issue and on a pull request, each returning its link.
+  // The comments of an issue or pull request, oldest first; a comment on an issue, returning its link.
   comments(repo: string, n: number, cached: boolean): IssuePost[];
   comment(repo: string, n: number, body: string): string;
-  commentPullRequest(repo: string, n: number, body: string): string;
   // An issue or pull request as cedarloom answer reads it again before it posts the owner's choice (core/question.mts): repo the
   // repository that holds it now, label with its last addition and removal as needsHuman, its newest 100 comments and label events, older
   // pages too while it is open, carries label and the viewer can push. Only GitHub's provider reads one; the others refuse it.

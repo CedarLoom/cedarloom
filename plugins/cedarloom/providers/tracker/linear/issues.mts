@@ -600,9 +600,6 @@ export const linearIssues = (run: Run = httpRunner()): IssueProvider => {
       return (gql<{ issues: { nodes: LinearIssue[] } }>(LIST_QUERY, { filter, first: 100 })?.issues.nodes ?? [])
         .map((i) => issueMatch(`issue:${i.number}`, i.updatedAt, i.number, i.title, i.url));
     })(...ask),
-    commentPullRequest: () => {
-      throw new Error('Linear has no pull requests to comment on');
-    },
 
     events: (repo, n, _cached) => readHistory(repo, n),
     timeline: (repo, n) => readHistory(repo, n),

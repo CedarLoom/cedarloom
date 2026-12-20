@@ -659,7 +659,7 @@ async function answer(c: Extract<Command, { name: 'answer' }>) {
   const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
   if (checked.status !== 0) throw new Error(`${repo}#${n}: not answered: ${printable(checked.stderr) || `exit status ${checked.status}`}`);
   const result = JSON.parse(checked.stdout) as { letter: string; label: string; body: string };
-  const url = await host<string>('issues', read.kind === 'Issue' ? 'comment' : 'commentPullRequest', repo, repo, Number(n), result.body);
+  const url = await (read.kind === 'Issue' ? host<string>('issues', 'comment', repo, repo, Number(n), result.body) : host<string>('repository', 'commentPullRequest', repo, repo, Number(n), result.body));
   console.log(printable(`${repo}#${n}: answered ${result.letter} (${result.label})${url ? ` ${url}` : ''}`));
   wake();
 }
@@ -1098,6 +1098,10 @@ function printImprovements(r: Improvements) {
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 // The state of a pull request head's checks: none, success (allGreen), failure where a run ended not green, else pending.
 // shortcut: an older failed run of a check that runs again reads as failure; pick the newest run of each, as allGreen does, if that misleads.
+// A login as the plugin's watcher compares it (authorLogin in its watcher/precheck.mjs): an app's app/<slug> is <slug>[bot], any case.
+const loginKey = (login: string) => login.replace(/^app\/(.+)$/i, '$1[bot]').toLowerCase();
+// The checks of a review bot (reviewBots.logins), which the watcher never waits on: a check outside a workflow that one of them wrote.
+const isBotCheck = (bots: string[]) => (c: PrCheck) => !c.workflow && !!c.by && bots.some((b) => loginKey(b) === loginKey(c.by!));
 const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : allGreen(checks) ? 'success' : checks.some((c) => c.state === 'completed' && !GOOD.includes(c.conclusion ?? '')) ? 'failure' : 'pending');
 // A scope's use against its limits after the watcher's last poll (Scope in the plugin's shared/order.mts): the host has no maxWorkers there.
 type Scope = { name: string; maxWorkers?: number; maxOpenPullRequests: number; workers: number; open: number; starting: number };
@@ -1172,8 +1176,10 @@ async function overview(since: number) {
   let login = '';
   let repos: string[] = [];
   let names = new Map<string, Labels | Error>();
+  // The watcher's last poll, whose config of each repository names its review bots (none once it is older than two polls).
+  const polled = readPolledPulls();
   try {
-    [login, repos] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, readPolledPulls())]);
+    [login, repos] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, polled)]);
     names = await labelsOf(repos);
     const good: string[] = [];
     for (const repo of repos) {
@@ -1206,10 +1212,14 @@ async function overview(since: number) {
   const pullRequests = mine.map(({ repo, p }, k) => {
     const reason = labelled(p, (names.get(repo) as Labels).needsHuman) ? owned.get(`${repo}#${p.number}`.toLowerCase()) ?? { reason: 'needs-human, reason not logged', cap: null } : null;
     const read = value(comments[k], `${repo}#${p.number}: comments`);
+    const isBot = isBotCheck(polled?.fresh.get(repo.toLowerCase())?.reviewBots ?? []);
+    const botRuns = p.checks.filter(isBot);
     return {
       repo, number: p.number, title: p.title, url: p.url,
       createdAt: typeof p.createdAt === 'string' && p.createdAt ? p.createdAt : null,
-      checks: checksState(p.checks), mergeState: p.mergeStateStatus.toLowerCase(),
+      checks: checksState(p.checks.filter((c) => !isBot(c))), mergeState: p.mergeStateStatus.toLowerCase(),
+      // The review bots' checks not green, which the watcher does not wait on.
+      botChecks: [...new Set(botRuns.map((c) => c.name))].filter((name) => !allGreen(botRuns.filter((c) => c.name === name))).sort(),
       // null where no review is required.
       review: p.reviewDecision ? p.reviewDecision.toLowerCase() : null,
       watcher: current.get(`${repo}#${p.number}`.toLowerCase()) ?? notes.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,

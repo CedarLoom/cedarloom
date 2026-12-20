@@ -11,6 +11,7 @@ const pullOf = (overrides: Partial<Pull> = {}): Pull => ({
   title: 'Ship the change',
   url: 'https://github.com/acme/site/pull/12',
   checks: 'pending',
+  botChecks: [],
   mergeState: 'blocked',
   review: null,
   watcher: null,

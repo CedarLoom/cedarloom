@@ -82,14 +82,14 @@ export function ownerIssue(repo: string, { title, body }: { title: string; body:
   if (found && again) trackerOf(repo).reopen(repo, found.number);
   if (found && (found.state === 'OPEN' || again)) {
     trackerOf(repo).edit(repo, found.number, { title, addLabels: [labelsOf(repo).needsHuman], body: agentPost(body) });
-    ownerStep(step, repo, found.number);
+    ownerStep(step, repo, found.number, 'issue');
   }
   if (found) return found.number;
   const url = trackerOf(repo).create(repo, title, [labelsOf(repo).needsHuman], agentPost(body));
   const created = repositoryOf(repo).parseWebUrl(url);
   if (created?.kind !== 'issue') throw new Error(`gh issue create printed no issue: ${url}`);
   const n = created.number;
-  ownerStep(step, repo, n);
+  ownerStep(step, repo, n, 'issue');
   return n;
 }
 // Whether issue n is open with no open or merged pull request from the repository itself that closes it (a worker's `Closes` line
@@ -113,7 +113,7 @@ export function toOwner(repo: string, n: number, why: string | null, ready: stri
   }
   const retry = queued ? ': it stays queued' : ` and add \`${ready}\` again`;
   if (why !== null) trackerOf(repo).comment(repo, n, agentPost(`${why}, so it waits for you. To retry, remove \`${labelsOf(repo).needsHuman}\`${retry}.${quoted}`));
-  label(repo, n);
+  label(repo, n, 'issue');
 }
 // An outside tracker's issue once its worker's or flow run's pull request (url) merged: no closing reference of the repository reaches
 // it, so the watcher closes it as completed with the link, then drops cl:session, which holds its queue entry until then. A failed call
@@ -122,7 +122,7 @@ export function closeOutside(job: Pick<Job, 'tracker' | 'issue'>, url: string) {
   const { tracker, issue } = job;
   if (tracker === undefined || issue === undefined) return;
   if (trackerOf(tracker).view(tracker, issue).state === 'OPEN') trackerOf(tracker).close(tracker, issue, { reason: 'completed', comment: agentPost(`Its CedarLoom worker's pull request merged: ${url}`) });
-  dropLabel(tracker, issue, labelsOf(tracker).session);
+  dropLabel(tracker, issue, 'issue', labelsOf(tracker).session);
 }
 // trusted plus the configured GitHub App's bot, when there is one.
 export const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
@@ -144,8 +144,8 @@ export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready:
   let status = '';
   try { status = repositoryOf(job.repo).compareStatus(job.repo, sha, found.base, false); } catch { return null; }
   if (status !== 'ahead' && status !== 'identical') return null;
-  dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
-  dropLabel(job.repo, job.issue, job.ready);
+  dropLabel(job.repo, job.issue, 'issue', labelsOf(job.repo).session);
+  dropLabel(job.repo, job.issue, 'issue', job.ready);
   // gh prints no link for a close's comment: the issue's stands for it.
   const n = job.issue;
   defaulted({ repo: job.repo, n, kind: 'close', ask: 'never', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, (allow) => {
@@ -169,8 +169,8 @@ export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker'
   if (job.tracker !== undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
   const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
-  dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
-  if (!job.queued) addLabel(job.repo, job.issue, job.ready);
+  dropLabel(job.repo, job.issue, 'issue', labelsOf(job.repo).session);
+  if (!job.queued) addLabel(job.repo, job.issue, 'issue', job.ready);
   const n = job.issue;
   // Posted at allow too: the comment is how the watcher tells the retry was taken once (retryPost).
   defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request`, ...(job.risk ? { risk: job.risk } : {}) }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`needsHuman\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'never' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
@@ -478,7 +478,7 @@ export function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
       const last = labelTimes(job.repo, job.pr);
       const { needsHuman } = labelsOf(job.repo);
       if (capStopped(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', needsHuman), unlabelled: last('unlabeled', needsHuman) }, job.started)) {
-        unlabel(job.repo, job.pr);
+        unlabel(job.repo, job.pr, 'pull request');
         log(`${job.repo}#${job.pr}: ${needsHuman} of its cap stop removed for ${uncap}`);
       }
     } catch (e) { note(memory, at, `not applied: ${message(e)}`, 'warn'); }

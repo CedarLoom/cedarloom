@@ -8,6 +8,7 @@ import { AGENT_LINE } from '../../../core/thread.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
 import { mayBeNamed } from '../contract.mts';
 import { repositoryEvents } from '../repository-events.mts';
+import { httpError } from '../http.mts';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };
@@ -127,7 +128,7 @@ const ended = (status: string, allowFailure: boolean): string | null => {
 };
 const checkOf = (c: Job | Status, workflow: string | null, runId: number | null, url: string): Check => {
   const conclusion = ended(c.status, c.allow_failure);
-  return { name: c.name, workflow, state: conclusion === null ? 'pending' : 'completed', conclusion, runId, startedAt: c.started_at ?? '', completedAt: c.finished_at ?? '', url };
+  return { name: c.name, workflow, state: conclusion === null ? 'pending' : 'completed', conclusion, runId, startedAt: c.started_at ?? '', completedAt: c.finished_at ?? '', url, by: null };
 };
 // The combined state GitLab gives a commit with pipelines; null for one without.
 const stateOf = (status: string | null | undefined): CheckState => (!status ? null : ['success', 'skipped'].includes(status) ? 'SUCCESS' : ['failed', 'canceled', 'manual'].includes(status) ? 'FAILURE' : 'PENDING');
@@ -388,6 +389,14 @@ export const gitlab = (run: Run): RepositoryProvider => {
     enqueuePullRequest: () => { throw new Error('the GitLab provider adds no merge request to a merge train'); },
     dequeuePullRequest: () => { throw new Error('the GitLab provider takes no merge request out of a merge train'); },
     disableAutoMerge: (repo, n) => { glab(`${mrAt(repo, n)}/cancel_auto_merge`, ['-X', 'POST']); },
+    // A merge request's iid is no issue's number: its labels and notes are its own.
+    addPullRequestLabel: (repo, n, name) => { send('PUT', mrAt(repo, n), { add_labels: name }); },
+    removePullRequestLabel: (repo, n, name) => {
+      const label = mergeRequest(repo, n).labels.find((l) => l.toLowerCase() === name.toLowerCase());
+      if (label === undefined) throw httpError(404, `Label ${name} is not on ${repo}!${n}`);
+      send('PUT', mrAt(repo, n), { remove_labels: label });
+    },
+    commentPullRequest: (repo, n, body) => `${mergeRequest(repo, n).web_url}#note_${send<Note>('POST', `${mrAt(repo, n)}/notes`, { body: inert(body) }).id}`,
     pullRequestChecks: (n, repo) => {
       const mr = mergeRequest(repo ?? null, n);
       const own = repo ?? gitlabLinks.parseWebUrl(mr.web_url)?.repo;

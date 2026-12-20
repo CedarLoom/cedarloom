@@ -8,6 +8,7 @@ const pull = (repo: string, number: number, title: string) => ({
   title,
   url: `https://github.com/${repo}/pull/${String(number)}`,
   checks: 'success',
+  botChecks: [],
   mergeState: 'clean',
   review: null,
   watcher: null,

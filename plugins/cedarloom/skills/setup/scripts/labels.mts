@@ -8,7 +8,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig, type LabelRole } from '../../../core/config.mts';
 import { hosted, hostProgram, runner } from '../../../core/registry.mts';
-import type { Run } from '../../../providers/tracker/contract.mts';
+import { ISSUE_PROVIDERS, type Run } from '../../../providers/tracker/contract.mts';
 import { help } from '../../../core/help.mts';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
@@ -39,10 +39,11 @@ const labelSet = (repo: string) => {
   return LABELS.map(([role, description, value]) => ({ name: value ? `${labels[role]}:${value}` : labels[role], description }));
 };
 
-// The labels of repo's set that `existing`, the JSON of the issue provider's labelNames, lacks: none where it keeps no list.
+// The labels of repo's set that `existing`, the JSON of the issue provider's labelNames, lacks: none where it keeps no list, or makes a
+// label only once an item carries it (createLabel emulated), as there is none to create.
 export function missing(repo: string, existing: string) {
   const listed = JSON.parse(existing) as string[] | null;
-  if (listed === null) return [];
+  if (listed === null || ISSUE_PROVIDERS[resolveConfig({ project: null, repo }).providers.issues]?.support.createLabel?.level === 'emulated') return [];
   const names = new Set(listed.map(key));
   return labelSet(repo).filter((label) => !names.has(key(label.name)));
 }

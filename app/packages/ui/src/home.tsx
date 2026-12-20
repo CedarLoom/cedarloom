@@ -284,9 +284,16 @@ const PullRequests = ({ pulls, client }: { pulls: Watched['pullRequests']; clien
       empty={text('ui.empty')}
       rows={pulls.map((pull) => [
         ...pullCells(pull),
-        <StatusBadge kind="checks" status={pull.checks}>
-          {text('ui.checks', { checks: pull.checks })}
-        </StatusBadge>,
+        <Stack gap={2}>
+          <StatusBadge kind="checks" status={pull.checks}>
+            {text('ui.checks', { checks: pull.checks })}
+          </StatusBadge>
+          {pull.botChecks.length > 0 && (
+            <Text size="xs" c="dimmed">
+              {text('ui.checks.bots', { checks: pull.botChecks.join(', ') })}
+            </Text>
+          )}
+        </Stack>,
         <StatusBadge kind="merge" status={pull.mergeState}>
           {text('ui.merge-state', { state: pull.mergeState })}
         </StatusBadge>,

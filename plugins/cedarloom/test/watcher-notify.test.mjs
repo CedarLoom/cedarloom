@@ -27,15 +27,15 @@ test('watcher owner step notifies once: one notice per kind and number to the de
   const { sendNotices } = await import('../watcher/cedarloom.mts');
   const { ownerStep } = await import('../watcher/common.mts');
 
-  ownerStep('needs-human', 'acme/widget', 7);
-  ownerStep('owner merge', 'acme/widget', 8);
+  ownerStep('needs-human', 'acme/widget', 7, 'issue');
+  ownerStep('owner merge', 'acme/widget', 8, 'pull request');
   await sendNotices(user);
   // The next poll meets the same steps again.
-  ownerStep('needs-human', 'acme/widget', 7);
-  ownerStep('owner merge', 'acme/widget', 8);
+  ownerStep('needs-human', 'acme/widget', 7, 'issue');
+  ownerStep('owner merge', 'acme/widget', 8, 'pull request');
   await sendNotices(user);
 
-  const sent = ['CedarLoom owner step, needs-human: acme/widget#7 https://github.com/acme/widget/issues/7', 'CedarLoom owner step, owner merge: acme/widget#8 https://github.com/acme/widget/issues/8'];
+  const sent = ['CedarLoom owner step, needs-human: acme/widget#7 https://github.com/acme/widget/issues/7', 'CedarLoom owner step, owner merge: acme/widget#8 https://github.com/acme/widget/pull/8'];
   assert.deepEqual(posted, sent.map((text) => `POST https://ntfy.sh/cl-topic ${text}`));
   assert.deepEqual(readFileSync(notes, 'utf8').trim().split('\n'), sent);
   assert.ok(existsSync(join(state, 'notices.json')));

@@ -66,6 +66,11 @@ const makeProvider = (overrides = {}, flavor = 'gitea') => {
     'GET /repos/acme/app/actions/jobs/70/logs': 'repo-job-log',
     'POST /repos/acme/app/actions/runs/50/rerun-failed-jobs': 'no-content',
     'POST /repos/acme/app/actions/runs/50/rerun': 'no-content',
+    'GET /repos/acme/app/labels': { status: 200, headers: {}, body: JSON.stringify([{ id: 5, name: 'cl:needs-human' }]) },
+    'GET /repos/acme/app/issues/12/labels': { status: 200, headers: {}, body: JSON.stringify([{ id: 5, name: 'cl:needs-human' }]) },
+    'POST /repos/acme/app/issues/12/labels': { status: 200, headers: {}, body: JSON.stringify([{ id: 5, name: 'cl:needs-human' }]) },
+    'DELETE /repos/acme/app/issues/12/labels/5': 'no-content',
+    'POST /repos/acme/app/issues/12/comments': { status: 201, headers: {}, body: JSON.stringify({ id: 204, html_url: 'https://gitea.example.com/acme/app/pulls/12#issuecomment-204' }) },
   };
   const run = (args, input) => {
     const [method, url] = args;
@@ -230,6 +235,11 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   assert.equal(callOp('recentPullRequestChecks', 'acme/app').length, 2);
   assert.equal(typeof callOp('pullRequestDigest', 'acme/app', [12]), 'string');
   assert.ok(Array.isArray(callOp('triggerEvents', 'acme/app', 'pr.opened', {}, '2026-01-01T00:00:00Z')));
+  callOp('addPullRequestLabel', 'acme/app', 12, 'cl:needs-human');
+  assert.deepEqual(calls.at(-1).body, { labels: [5] });
+  callOp('removePullRequestLabel', 'acme/app', 12, 'cl:needs-human');
+  assert.throws(() => callOp('removePullRequestLabel', 'acme/app', 12, 'absent'), /HTTP 404/);
+  assert.equal(callOp('commentPullRequest', 'acme/app', 12, 'Note'), 'https://gitea.example.com/acme/app/pulls/12#issuecomment-204');
 
   // Every single RepositoryProvider operation must be exercised.
   assert.deepEqual(Object.keys(on).filter((k) => !exercised.has(k)), []);
