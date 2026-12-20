@@ -581,6 +581,7 @@ function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string
 export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
   if (repo === null) return;
+  if (issue === null && state.trigger !== null) return triggerRunEnded(state, null, again);
   if (issue === null) {
     let red: ReturnType<typeof redOf>;
     try { red = redOf(state); } catch (e) {
@@ -592,6 +593,7 @@ export function flowEnded(state: RunState, again = false) {
     return red ? redEnded(state, red, again) : alertRunEnded(state, again);
   }
   const home = issueHome(state);
+  if (state.trigger !== null) return triggerRunEnded(state, { home, issue }, again);
   try {
     // First, apart from its issue's tracker.
     leavePullRequest(state);
@@ -634,6 +636,26 @@ export function flowEnded(state: RunState, again = false) {
 // moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed.
 function leavePullRequest(state: RunState) {
   if (state.repo !== null && state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(state.repo, state.pr, labelsOf(state.repo).needsHuman);
+}
+// The end of a flow run a user trigger started (trigger-runner.mts), which took none of the labels a ready or shape run takes: its pull
+// request goes to you as an issue run's does (leavePullRequest), and a run of an issue (home's issue, null for a pull request's or a
+// manual run) that did not end done, merged or with proposals only says so on the issue once, naming the run, whose journal says why.
+function triggerRunEnded(state: RunState, at: { home: string; issue: number } | null, again: boolean) {
+  const where = at === null ? `${state.repo ?? ''} flow run ${state.runId}` : `${at.home}#${at.issue}: flow run ${state.runId}`;
+  try {
+    leavePullRequest(state);
+    if (at !== null && !['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
+      const { home, issue } = at;
+      const why = `Flow run ${state.runId} of ${state.template}, which trigger ${state.trigger} started, ended ${state.outcome}`;
+      const said = again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
+      if (!said) trackerOf(home).comment(home, issue, agentPost(`${why}; \`cedarloom run show ${state.runId}\` says why.`));
+    }
+    // A run of no issue was recorded unsettled before its end (flowEnding).
+    if (again || at === null) unsettled(state.runId, true);
+  } catch (e) {
+    log(`${where} ended, its end not settled, tried again next poll: ${message(e)}`, 'warn');
+    if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${where}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+  }
 }
 // An alert fix's run, as one without an issue, is recorded unsettled before its end is (endFlowRun's ending), so a stop between the end
 // and its settlement (alertRunEnded, which drops the entry) leaves the settlement to a later poll; a failed record is logged, and the

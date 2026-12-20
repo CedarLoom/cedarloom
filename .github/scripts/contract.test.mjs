@@ -1,6 +1,6 @@
 // The CLI's JSON contract (cli/README.md#json-contract): each --json document the CLI prints on a test state fits its schema in
 // cli/contract/, and every schema there is checked here. The state holds a merged, a failed and an open task, a running job with its run journal, a recorded artifact and its pull request's owner gate, a choice,
-// two proposals and log lines, written in the watcher's formats, and a broken user flow template; GitHub answers through a faked provider and a fake gh. Each command runs in a clone of
+// two proposals and log lines, written in the watcher's formats, and a broken user flow template; GitHub answers through a faked provider, a fake gh and a git that fetches nothing into the watcher's clone. Each command runs in a clone of
 // acme/widget.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -33,13 +33,21 @@ const clone = join(home, 'widget');
 execFileSync('git', ['init', '-q', clone]);
 execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`]);
 process.chdir(clone);
-// gh answers the issue query of bench add (issue 1, closed by its merged pull request) and the watcher's issue read, and files a
-// proposal as issue 90.
+// The watcher's clone of acme/widget, its main fetched as a fetch would leave it: the fake git below fetches nothing into it offline, so the
+// flow run triggers run starts finds origin/main there.
+const watched = join(home, 'data', 'cedarloom', 'clones', 'acme', 'widget');
+execFileSync('git', ['init', '-q', watched]);
+execFileSync('git', ['-C', watched, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`]);
+execFileSync('git', ['-C', watched, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'init']);
+execFileSync('git', ['-C', watched, 'update-ref', 'refs/remotes/origin/main', 'HEAD']);
+// gh answers the issue query of bench add (issue 1, closed by its merged pull request) and the watcher's issue read, files a proposal
+// as issue 90 and names main as acme/widget's default branch.
 const bin = join(home, 'bin');
 mkdirSync(bin);
 const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S\n\n**Risk:** routine (local)', closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'src/widget.mjs', changeType: 'ADDED' }] } }] } };
 writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 if (process.argv[2] === 'issue' && process.argv[3] === 'create') { console.log('https://github.com/${REPO}/issues/90'); process.exit(0); }
+if (process.argv[2] === 'api' && process.argv[3] === 'repos/${REPO}') { console.log('{"admin":false,"defaultBranch":"main"}'); process.exit(0); }
 const query = process.argv.find((a) => a.startsWith('query='))?.slice(6) ?? '';
 const repository = { nameWithOwner: ${JSON.stringify(REPO)} };
 for (const [, n] of query.matchAll(/i(\\d+): issue/g)) repository['i' + n] = n === '1' ? ${JSON.stringify(issue)} : null;
@@ -49,6 +57,9 @@ if (query.includes('issue(number: $n)')) repository.issue = { state: 'OPEN', tit
 if (query.includes('defaultBranchRef { name')) Object.assign(repository, { defaultBranchRef: { name: 'main', target: null } }, Object.fromEntries([...query.matchAll(/(f\\d+): object/g)].map(([, f]) => [f, null])));
 console.log(JSON.stringify({ data: { repository } }));
 `, { mode: 0o755 });
+// git: a fetch in the watcher's clone does nothing, any other git command runs git.
+const realGit = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" ${watched} "*" fetch "*) exit 0 ;; esac\nexec '${realGit}' "$@"\n`, { mode: 0o755 });
 // cswap lists one Claude account with both windows and a model window, so accounts prints an account to check.
 const cswapWindow = { pct: 10, resetsAt: ago(-2) };
 const cswapList = { schemaVersion: 1, accounts: [{ number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: cswapWindow, sevenDay: cswapWindow, scoped: [{ name: 'Fable', ...cswapWindow }] } }] };

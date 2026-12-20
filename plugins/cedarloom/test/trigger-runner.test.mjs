@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+// One state and config folder per test file: the watcher reads them once, on import.
+const root = mkdtempSync(join(tmpdir(), 'trigger-runner-'));
+Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), HOME: root });
+mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+const { resolveConfig } = await import('../core/config.mts');
+const { readJournal, reduceRun } = await import('../core/journal.mts');
+const { appendEvent } = await import('../core/journal.mts');
+const { fireTriggers } = await import('../watcher/trigger-runner.mts');
+const { triggerCursor } = await import('../watcher/trigger-state.mts');
+
+// The resolved config of o/r with the user's triggers and the rest of user.
+const configure = (triggers, user = {}) => {
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...user, flow: { ...user.flow, triggers } }));
+  return resolveConfig({ project: null, repo: 'o/r' });
+};
+// Times in minutes from 31 minutes ago, so a run's start, which its journal records at the real time, lies between T(31) and T(40).
+const BASE = Date.now() - 31 * 60_000;
+const T = (minutes) => new Date(BASE + minutes * 60_000);
+const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(minutes).toISOString(), subject: { kind: 'issue', number: n, title: null, url: `https://github.com/o/r/issues/${n}` } });
+const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });
+// The I/O of the triggers: the provider gives events whatever the cursor, as a replay would, or with strict those after it, as GitHub's do; the issues and pull requests read as
+// given; start records the run's run.started as startFlowRun does, and each start.
+const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false } = {}) => {
+  const starts = [];
+  return {
+    starts,
+    io: {
+      events: (capability, repo, event, filter, since) => (strict ? events.filter((e) => Date.parse(e.at) > Date.parse(since)) : events),
+      issue: (repo, n) => ({ number: n, repo, state: 'OPEN', pullRequest: false, author: 'writer', association: 'MEMBER', body: 'Fix the thing.\n', title: `Issue ${n}`, labels: [{ name: 'bug' }], ...issue }),
+      pull: (repo, n) => ({ number: n, state: 'OPEN', author: { login: 'watcher' }, body: 'A change.\n', headRefName: `feat/${n}-x`, baseRefName: 'main', isCrossRepository: false, labels: [], ...pull }),
+      head: () => head,
+      start: (s) => {
+        if (start) start(s);
+        starts.push(s);
+        appendEvent(s.runId, { event: 'run.started', repo: s.repo, template: s.template, risk: s.risk, issue: s.issue, pr: null, branch: s.branch, taskKeys: s.taskKeys, trigger: s.trigger.name, dedupKey: s.trigger.dedupKey });
+      },
+    },
+  };
+};
+const poll = () => ({ seen: new Map(), appBot: null, self: 'watcher', cfg: { sandbox: 'none' }, jobs: [] });
+const writes = (login) => login === 'writer';
+// fireTriggers at now, with the log lines it wrote.
+const fire = (cfg, p, now, given) => {
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line));
+  try { fireTriggers('o/r', () => join(root, 'clone'), 'main', cfg, writes, p, now, given); } finally { console.log = log; }
+  return lines;
+};
+
+test('trigger runner fires: a matching issue event starts one flow run of the trigger\'s flow, a replay none, and the cursor moves', () => {
+  const cfg = configure({ triage: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  const p = poll();
+  const { starts, io: given } = io([issueEvent(4, 5)]);
+  // Seen the first time, it fires on no earlier event.
+  fire(cfg, p, T(0), given);
+  assert.equal(starts.length, 0);
+  assert.equal(triggerCursor('o/r', 'triage'), T(0).toISOString());
+  fire(cfg, p, T(10), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.template, s.trigger.name, s.trigger.dedupKey, s.taskKeys, s.continues]), [[4, 'cedarloom/triage-4', 'builtin/default', 'triage', 'o/r#4@5', ['o/r#4'], false]]);
+  assert.match(starts[0].runId, /^flow-/);
+  const run = reduceRun(starts[0].runId, readJournal(starts[0].runId).events);
+  assert.deepEqual([run.trigger, run.dedupKey], ['triage', 'o/r#4@5']);
+  assert.equal(triggerCursor('o/r', 'triage'), T(5).toISOString());
+  // The provider gives the event again: it starts nothing.
+  fire(cfg, p, T(20), given);
+  assert.equal(starts.length, 1);
+});
+
+test('trigger runner holds: outside activeHours, at maxRunsPerWindow, under a ready.before hold or with an event its provider does not report, no run starts and the reason is logged once', () => {
+  const triage = { enabled: true, trigger: 'issue.labeled', filter: { labels: ['bug'] }, flow: 'builtin/default' };
+  const held = (cfg, events, name) => {
+    const p = poll();
+    const { starts, io: given } = io(events);
+    const lines = [...fire(cfg, p, T(30), given), ...fire(cfg, p, T(40), given)];
+    return { starts, said: lines.filter((l) => l.includes(`o/r trigger ${name}: held`)) };
+  };
+  const hour = (h) => `${String((T(30).getUTCHours() + h) % 24).padStart(2, '0')}:00`;
+  const hours = `${hour(2)}-${hour(3)}`;
+  let { starts, said } = held(configure({ hours: { ...triage, activeHours: hours, timezone: 'UTC' } }), [issueEvent(5, 1)], 'hours');
+  assert.equal(starts.length, 0);
+  assert.equal(said.length, 1);
+  assert.match(said[0], new RegExp(`outside its activeHours ${hours}`));
+  // At one run an hour, the second event waits.
+  ({ starts, said } = held(configure({ capped: { ...triage, maxRunsPerWindow: { runs: 1, minutes: 60 } } }), [issueEvent(6, 1), issueEvent(7, 2)], 'capped'));
+  assert.deepEqual(starts.map((s) => s.issue), [6]);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /1 runs in 60 minutes \(maxRunsPerWindow\)/);
+  assert.equal(triggerCursor('o/r', 'capped'), T(1).toISOString());
+  const freeze = { run: ['node', '-e', 'console.log(JSON.stringify({ pass: false, text: "release freeze" }))'] };
+  ({ starts, said } = held(configure({ frozen: triage }, { flow: { points: { ready: { before: [freeze] } } } }), [issueEvent(8, 1)], 'frozen'));
+  assert.equal(starts.length, 0);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /release freeze/);
+  const cfg = configure({ pulls: { enabled: true, trigger: 'pr.opened', flow: 'builtin/default' } });
+  ({ starts, said } = held({ ...cfg, providers: { ...cfg.providers, repository: 'none' } }, [pullEvent(9, 1)], 'pulls'));
+  assert.equal(starts.length, 0);
+  assert.equal(said.length, 1);
+});
+
+test('trigger runner pull request: a pull request event\'s run continues its head branch, only for an open one the watcher opened into the default branch; a fork\'s, another author\'s or one into another branch starts nothing', () => {
+  const cfg = configure({ reviewing: { enabled: true, trigger: 'pr.ready', flow: 'builtin/default' } });
+  const p = poll();
+  let { starts, io: given } = io([pullEvent(9, 5)], { head: 'a'.repeat(40) });
+  fire(cfg, p, T(0), given);
+  fire(cfg, p, T(10), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.continues, s.taskKeys]), [[null, 'feat/9-x', true, ['o/r#9']]]);
+  for (const [minutes, pull] of [[15, { isCrossRepository: true }], [16, { author: { login: 'writer' } }], [17, { baseRefName: 'release' }], [18, { headRefName: 'main' }], [19, { labels: [{ name: 'cl:needs-human' }] }]]) {
+    ({ starts, io: given } = io([pullEvent(10, minutes)], { pull }));
+    fire(cfg, p, T(20), given);
+    assert.equal(starts.length, 0, JSON.stringify(pull));
+    assert.equal(triggerCursor('o/r', 'reviewing'), T(minutes).toISOString());
+  }
+});
+
+test('trigger runner same second: an event held after another of the same second started fires once the hold lifts', () => {
+  const cfg = configure({ tied: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  // #12's body is a bot's while the App bot login is unread: it waits, though #11 of its second started.
+  const events = [issueEvent(11, 5), issueEvent(12, 5)];
+  const unread = io(events, { issue: { author: 'helper[bot]', association: 'NONE' }, strict: true });
+  const read = io(events, { strict: true });
+  fire(cfg, { ...p, appBot: undefined }, T(10), { ...unread.io, issue: (repo, n) => (n === 11 ? read.io.issue(repo, n) : unread.io.issue(repo, n)) });
+  assert.deepEqual(unread.starts.map((s) => s.issue), [11]);
+  fire(cfg, p, T(20), read.io);
+  assert.deepEqual(read.starts.map((s) => s.issue), [12]);
+});
+
+test('trigger runner failed start: a start the flow refuses passes its event, another failure retries it next poll, and neither holds back a later event', async () => {
+  const { FlowValidationError } = await import('../core/flow.mts');
+  const cfg = configure({ flaky: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  const refused = io([issueEvent(13, 5), issueEvent(14, 6)], { start: (s) => { if (s.issue === 13) throw new FlowValidationError('its branch shares no commit with main'); } });
+  fire(cfg, p, T(10), refused.io);
+  assert.deepEqual(refused.starts.map((s) => s.issue), [14]);
+  let fail = true;
+  const flaky = io([issueEvent(15, 7), issueEvent(16, 8)], { start: (s) => { if (s.issue === 15 && fail) throw new Error('fetch failed'); } });
+  const lines = fire(cfg, p, T(20), flaky.io);
+  assert.deepEqual(flaky.starts.map((s) => s.issue), []);
+  assert.ok(lines.some((l) => /trigger flaky: not fired: fetch failed/.test(l)), lines.join('\n'));
+  fail = false;
+  fire(cfg, p, T(30), flaky.io);
+  assert.deepEqual(flaky.starts.map((s) => s.issue), [15, 16]);
+  // An event that started, read again from the cursor's second once its run ended, holds back no retry of a later failed start.
+  const stalled = configure({ stalled: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  fire(stalled, p, T(0), io([]).io);
+  fail = true;
+  const again = io([issueEvent(17, 9), issueEvent(18, 11)], { strict: true, start: (s) => { if (s.issue === 18 && fail) throw new Error('fetch failed'); } });
+  fire(stalled, p, T(40), again.io);
+  appendEvent(again.starts[0].runId, { event: 'run.ended', outcome: 'done' });
+  fail = false;
+  fire(stalled, p, T(41), again.io);
+  assert.deepEqual(again.starts.map((s) => s.issue), [17, 18]);
+  // An event whose start failed, then closed before the next poll, is given up and holds back no later event.
+  const closing = configure({ closing: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  fire(closing, p, T(0), io([]).io);
+  const failing = io([issueEvent(19, 12)], { start: () => { throw new Error('fetch failed'); } });
+  fire(closing, p, T(42), failing.io);
+  const after = io([issueEvent(19, 12), issueEvent(20, 13)], { issue: { state: 'CLOSED' } });
+  fire(closing, p, T(43), { ...after.io, issue: (repo, n) => (n === 19 ? after.io.issue(repo, n) : io([]).io.issue(repo, n)) });
+  assert.deepEqual(after.starts.map((s) => s.issue), [20]);
+});
+
+test('trigger runner skips: an issue with cl:session or cl:needs-human, or one an untrusted author wrote, starts nothing, and the cursor moves past it', () => {
+  const cfg = configure({ skipping: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  for (const [minutes, issue] of [[5, { labels: [{ name: 'cl:session' }] }], [6, { labels: [{ name: 'cl:needs-human' }] }], [7, { author: 'stranger', association: 'NONE' }]]) {
+    const { starts, io: given } = io([issueEvent(20 + minutes, minutes)], { issue });
+    fire(cfg, p, T(10), given);
+    assert.equal(starts.length, 0, JSON.stringify(issue));
+    assert.equal(triggerCursor('o/r', 'skipping'), T(minutes).toISOString());
+  }
+});

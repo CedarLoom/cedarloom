@@ -335,6 +335,10 @@ export type FlowStart = {
   models?: RunModels | undefined;
   // Whether branch is on origin: the run then continues it from its head, fetched, as a build worker continues its issue's branch.
   continues?: boolean | undefined;
+  // The run's id (newFlowRunId), where the caller names it before the start; a new one otherwise. trigger: the flow trigger that started
+  // it and the key of the event it fired on (trigger-runner.mts), which its run.started records.
+  runId?: string | undefined;
+  trigger?: { name: string; dedupKey: string } | undefined;
   taskKeys: string[];
   // The template's id, picked by the owner's config, and the step to start at instead of its entry.
   template: string;
@@ -427,10 +431,14 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
   return { plan, planHash: loaded.planHash };
 }
 
+// A new flow run's id, which isFlowRun takes.
+export const newFlowRunId = () => `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
+
 // Starts a flow run of start's issue, which advanceFlowRun runs; gives its id. A template it cannot run, or a worktree it cannot add,
 // throws with no run recorded; a run whose issue body or start (START) is not recorded ends failed.
 export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
-  const runId = `flow-${Date.now()}-${randomBytes(4).toString('hex')}`;
+  const runId = start.runId ?? newFlowRunId();
+  if (!isFlowRun(runId)) throw new Error(`${runId}: not a flow run's id`);
   const tree = flowWorktree(runId);
   const { head, continued, origin } = addWorktree(start.clone, start.base, tree, start.sandbox, start.continues ? start.branch : undefined);
   let planHash: string, baseTree: string | null;
@@ -444,7 +452,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   }
   // A start the journal refuses leaves no worktree behind.
   try {
-    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
+    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
   } catch (e) {
     removeWorktree(tree);
     throw e;

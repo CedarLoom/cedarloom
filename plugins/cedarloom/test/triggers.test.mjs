@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { initRepo } from './git-repo.mjs';
 import { nextDue } from '../core/schedule-time.mts';
 import { inActiveHours, mergeTriggers, validateTrigger, withinRunWindow } from '../core/triggers.mts';
 
@@ -213,4 +219,34 @@ test('schedule due: the next time of each form, by the wall clock of the timezon
   assert.equal(next('2w Mon 04:00', 'UTC', '2026-12-15T00:00:00Z'), '2026-12-21T04:00:00.000Z');
   assert.equal(next('2w Mon 04:00', 'UTC', '2026-12-21T04:00:00Z'), '2027-01-04T04:00:00.000Z');
   assert.equal(next('1st 04:00', 'America/New_York', '2026-12-18T09:00:00Z'), '2027-01-01T09:00:00.000Z');
+});
+
+test('triggers run starts a flow run: cedarloom triggers run starts the trigger\'s flow as a flow run in the watched clone, which records the trigger', () => {
+  const root = mkdtempSync(join(tmpdir(), 'triggers-run-'));
+  // acme/app's watched clone, whose origin is GitHub: its main is the clone's head, as a fetch would leave it (git below).
+  const clone = join(root, 'app');
+  mkdirSync(clone);
+  const git = initRepo(clone);
+  git('remote', 'add', 'origin', 'https://github.com/acme/app.git');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const real = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*" origin "*) exit 0 ;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in "api repos/acme/app "*) echo '{"admin":false,"defaultBranch":"main"}' ;; *) exit 1 ;; esac\n`, { mode: 0o755 });
+  const config = join(root, 'config');
+  mkdirSync(join(config, 'cedarloom'), { recursive: true });
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ sandbox: 'none', watch: { repos: { 'acme/app': { path: clone } } }, flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' } } } }));
+  const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: config, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` };
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../watcher/triggers-cli.mts', import.meta.url)), 'run', 'nightly', '--json'], { cwd: clone, env, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  const ran = JSON.parse(out.stdout);
+  assert.equal(ran.started, true);
+  assert.match(ran.runId, /^flow-/);
+  // A manual run leaves the trigger's event cursor where it was.
+  assert.equal(ran.cursor, null);
+  const journal = join(root, 'state', 'cedarloom', 'watcher', 'runs', ran.runId, 'journal.jsonl');
+  const started = readFileSync(journal, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.event === 'run.started');
+  assert.deepEqual([started.repo, started.template, started.trigger, started.dedupKey, started.branch], ['acme/app', 'builtin/default', 'nightly', `manual:${ran.runId}`, `cedarloom/${ran.runId}`]);
+  assert.ok(existsSync(join(root, 'state', 'cedarloom', 'watcher', 'flow-worktrees', ran.runId)));
 });
