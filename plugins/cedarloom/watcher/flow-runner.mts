@@ -1061,7 +1061,7 @@ export function pickTemplate(flow: Flow, input: SelectInput, at: PickAt): Select
 const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : isAgentStep(s) && s.role ? [s.role] : [])));
 
 // The step roles a run of the repository whose config is flow takes an override on: those of the plan of the template pickTemplate picks.
-export const flowOverrideSteps = (flow: Flow, input: SelectInput): OverrideStep[] => overrideSteps(compileFlow(ownerTemplate(pickTemplate(flow, input).template).template, flow, input.risk));
+export const flowOverrideSteps = (flow: Flow, input: SelectInput, at: PickAt): OverrideStep[] => overrideSteps(compileFlow(pickable(pickTemplate(flow, input, at).template, flow, at).template, flow, input.risk));
 
 // Whether template a runs looser than template b under flow's floor: a looser gate for a risk class, more follow-ups, or a plan of a class
 // that lacks a kind of check b's plan of that class runs (a template that does not compile at a class b compiles at is looser).
