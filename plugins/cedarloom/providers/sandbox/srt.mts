@@ -9,7 +9,7 @@ import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readd
 import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
-import { PROVIDER_ENV } from '../../watcher/policy.mjs';
+import { PROVIDER_ENV } from '../../watcher/policy.mts';
 import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 
 const { basename, dirname, isAbsolute, join, normalize } = posix;

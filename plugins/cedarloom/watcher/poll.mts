@@ -5,7 +5,7 @@ import { join, sep } from 'node:path';
 import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/repository/contract.mts';
-import { addedDependencies, isManifest, manifestChanges } from './merge-checks.mjs';
+import { addedDependencies, isManifest, manifestChanges } from './merge-checks.mts';
 import { FlowValidationError, RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { type Selected } from '../core/flow-select.mts';
 import { inActiveHours } from '../core/triggers.mts';
@@ -14,10 +14,10 @@ import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal
 import { freshness, ruleHashOf, standing, type Standing } from '../core/verdict.mts';
 import { budget, unguarded } from '../core/registry.mts';
 import { type Usage } from './account-usage.mts';
-import { checkStates } from './merge.mjs';
-import { BRANCH, keep, RATE_LIMIT } from './policy.mjs';
-import { authorLogin, writers } from './precheck.mjs';
-import { agentPost } from './thread.mjs';
+import { checkStates } from './merge.mts';
+import { BRANCH, keep, RATE_LIMIT } from './policy.mts';
+import { authorLogin, writers } from './precheck.mts';
+import { agentPost } from './thread.mts';
 import { levelAt, levelFor, type LabelRole } from '../core/config.mts';
 import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
@@ -37,7 +37,7 @@ import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolv
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, flowHooks, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
+import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { labelRisk } from './ready.mts';
 import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze } from './runs.mts';
@@ -113,7 +113,7 @@ function landedFiles(repo: string, pr: Pr, baseTip: string): { files: ComparedFi
   return { files, merge };
 }
 // The package.json files of files whose scripts or pnpm settings the test merge changes against the base's tip (changes,
-// merge-checks.mjs manifestChanges) and those that add a dependency (added, addedDependencies), each side read from GitHub pinned to its
+// merge-checks.mts manifestChanges) and those that add a dependency (added, addedDependencies), each side read from GitHub pinned to its
 // commit, as landedFiles reads the files; a tree GitHub truncates counts as a change.
 function manifestHolds(repo: string, files: ComparedFile[], baseTip: string, merge: string): { changes: string[]; added: string[] } {
   if (!files.some((f) => [f.path, f.previousPath].some((p) => p !== null && isManifest(p)))) return { changes: [], added: [] };
@@ -143,7 +143,7 @@ function baseLinks(repo: string, baseTip: string): [string, () => string][] | st
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
 // Returns what happened.
 export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release = false): string {
-  // Read again: a check can turn red after the list was read (merge.mjs does the same).
+  // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
   if (now.baseRefName !== base) return `not merged: the base changed to ${now.baseRefName}`;
@@ -1271,6 +1271,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     prs: prs.filter((pr) => !mergedNumbers.has(pr.number)),
   });
 
+  // The next flows of chains whose runs ended (followChains), with the ready issues' read and before every other issue read, so the issue a
+  // chain's run kept goes to its next run first, whatever trigger is on.
+  if (issuesDue && !paused) try { followChains(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} flow chains`, message(e), 'error'); }
   // Shape issues with the ready issues' read, while the default trigger shape is on and within its activeHours; before them, so a shape
   // run whose claim was not labelled still holds its issue from a ready start (takenIn).
   const shape = cfg.flow.triggers['shape']!;

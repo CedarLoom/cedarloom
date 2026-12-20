@@ -119,7 +119,7 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 ## Checks
 
 - Step "TypeScript check" of `.github/scripts/check.mjs`, which job `checks-core` runs and a local check runs the same way: `pnpm install --frozen-lockfile --ignore-scripts`, `tsc -p .`, `pnpm exec oxlint plugins cli .github/scripts`, `node .github/scripts/typescript-sources.mjs`, `node .github/scripts/tsconfig-check.mjs`.
-- `typescript-sources.mjs` fails on a tracked `.mjs` under `plugins/*/` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed path that no longer exists. Each conversion removes the scripts it converts from the list; the last one empties it, so from then on a new `.mjs` script fails.
+- `typescript-sources.mjs` fails on a tracked `.mjs` under `plugins/*/` outside `test/`, and on a `.mjs` and `.mts` of the same name side by side.
 - `plugin-tests` keeps running `node --test` on the sources users run, after `pnpm install` and with no build, on Linux. From PR 2 it also runs on Node.js 22.18.0 exactly, the lowest supported version, besides the current version.
 - `plugin-checks` runs `claude plugin validate --strict` and the install test on the plugin folder as it is; both passed on `main` at 1cf4111 with `.mts` files in the workflow and orchestration parts.
 - Plugin boundary: its code pattern `[cm]?[jt]s` reads `.mts`, and `import type` counts as an import. Skill lint reads every plugin file once, since no file has an emitted twin. Token budget, skills page, version pins, REUSE (`**` covers `.mts`), forbidden characters: no change. CodeQL already analyzes `javascript-typescript`.
@@ -141,12 +141,11 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 | 1 (merged) | Toolchain, CI step, orphan check; both copies of `hooks/ansi-c-quote` and of the git program lookup; workflow `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
 | 2 | Layout: the seven emitted `.mjs` files removed; `tsconfig.json` as above; imports, `hooks/claude-code.json`, tests and docs name the `.mts` files; the drift check, the `.gitattributes` lines, the skill-lint sibling skip and the reprint diff removed; `typescript-sources.mjs` rewritten as above; a `plugin-tests` job on Node.js 22.18.0; README requirement Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, with the error below it and the `node_modules` line | 0 | 0 | 0 |
 | 3 | Oxlint: config, packages and CI step; each rule the `.mts` sources break fixed in the code or off with its reason | 0 | 0 | 0 |
-| 4 | orchestration merge checks: `policy`, `merge-checks` | 2 | 87 | not counted |
-| 5 | orchestration watcher helpers: `precheck`, `thread`, `merge` | 3 | 47 | not counted |
+| 4 (done) | orchestration merge checks and watcher helpers: `policy`, `merge-checks`, `precheck`, `thread`, `merge`, their `.d.mts` declarations removed | 5 | 322 | 118 |
 | 6 (done) | orchestration remaining watcher script: `delete-branch`, now `hookFreeGit` in `core/git.mts` | 1 | 34 | not counted |
 | 7 | workflow remaining: `ask/ask` | 1 | 147 | not counted |
 | 8 | repository: `audit/token-budget`, `maintain/knowledge` | 2 | 953 | not counted |
-| 9 | rules: `working-rules`; the unconverted list emptied | 1 | 27 | 4 |
+| 9 | rules: `working-rules` | 1 | 27 | 4 |
 | 10 onward | The tests, one pull request per plugin | 0 | 9,461 | not counted |
 | Later series | `.github/scripts/` and `site/` (see [Later series](#later-series)); the last one replaces this file with a section in Development | 17 in `.github/scripts/` | not counted | not counted |
 

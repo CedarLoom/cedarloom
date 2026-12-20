@@ -1,12 +1,12 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
-import { checkKey, checkStates, FAILED } from './merge.mjs';
+import { checkKey, checkStates, FAILED } from './merge.mts';
 import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/repository/contract.mts';
-import { linkedManifests, ownerOnly, unsafe } from './merge-checks.mjs';
-import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mjs';
-import { authorLogin, trusts } from './precheck.mjs';
-import { AGENT_LINE, byAgent } from './thread.mjs';
+import { linkedManifests, ownerOnly, unsafe } from './merge-checks.mts';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mts';
+import { authorLogin, trusts } from './precheck.mts';
+import { AGENT_LINE, byAgent } from './thread.mts';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
 import type { NeedsHuman } from './order.mts';
@@ -33,7 +33,7 @@ export const fenced = (text: string) => {
   const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
   return `${fence}text\n${text}\n${fence}`;
 };
-// release-please's head branches: a release is the owner's to merge unless actions.release passes it (merge.mjs keeps the owner's rule).
+// release-please's head branches: a release is the owner's to merge unless actions.release passes it (merge.mts keeps the owner's rule).
 const RELEASE_BRANCH = 'release-please--';
 const RELEASE_MANIFEST = '.release-please-manifest.json';
 const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
@@ -132,7 +132,7 @@ export type Pr = OpenPullRequest & { files?: { path: string }[]; changedFiles?: 
 // An issue comment, a review or a review (inline) comment, as the REST API gives it; author null for a deleted account.
 // url: its page on GitHub; thread: a review comment's thread, by the id of its opening comment (Thread's comment).
 export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string; url: string; thread?: string };
-// writes(login): write access to the repository (precheck.mjs writers); trustedAuthors: the config's list; reviewBots: the config's
+// writes(login): write access to the repository (precheck.mts writers); trustedAuthors: the config's list; reviewBots: the config's
 // reviewBots.logins, the bots whose threads and texts follow-ups fix.
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[]; reviewBots: string[] };
 // n: a counted follow-up's number, of: its repository's cap (flow.followUps), head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers;
@@ -156,7 +156,7 @@ export type Decision =
   // sensitive paths too (mergeHold).
   | { action: 'merge'; reason: string; fix?: 'own' | 'checks'; pass?: true };
 
-// The trust of a text's author, as the bots decide it (precheck.mjs trusts): 'person' for the repository owner or a member or
+// The trust of a text's author, as the bots decide it (precheck.mts trusts): 'person' for the repository owner or a member or
 // collaborator with write access, even when also listed; else 'listed' for a trustedAuthors or reviewBots login; else null.
 function trustOf(t: Text, { writes, trustedAuthors, reviewBots }: Trust): 'person' | 'listed' | null {
   const author = authorLogin(t.author);
@@ -820,17 +820,17 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, ...(fix ? { fix } : {}), ...(workerFix && covers && c.redHeads().includes(pr.headRefOid) ? { pass: true as const } : {}) };
 }
 
-// The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
+// The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mts (container and lefthook
 // files by name, through ownerOnly), the config's sensitivePaths added to them, each followed through the links of the base
 // branch's tree ([path, read] pairs), and paths no command could quote.
 export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
 
 // What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged), the base's links (tree) and the
-// package.json files whose scripts or pnpm settings it changes (manifests, merge-checks.mjs manifestChanges), which go to the owner at
+// package.json files whose scripts or pnpm settings it changes (manifests, merge-checks.mts manifestChanges), which go to the owner at
 // every level, as check definitions do, with the base's links and the files a base link named package.json opens:
 // owner, the reason it goes to the owner (needs-human), else null; taken, the config's sensitive paths where the sensitivePaths row
-// reaches never, the weakened tests where the merge row does and the dependencies it adds (added, merge-checks.mjs addedDependencies)
+// reaches never, the weakened tests where the merge row does and the dependencies it adds (added, merge-checks.mts addedDependencies)
 // where the dependencies row does, which it merges past, else null; took, the actions of those it merges past. levels: those rows'
 // levels (core/config.mts levelFor). The built-in owner-only paths and names and unquotable paths go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every

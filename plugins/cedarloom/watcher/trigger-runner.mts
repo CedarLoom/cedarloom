@@ -22,7 +22,7 @@ import { type Config, homeOf, type Job, key, labelsOf, log, message, namesOf, no
 import { FlowValidationError } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
 import { flowHooks, taskRisk } from './issues.mts';
-import { authorLogin, trusts } from './precheck.mjs';
+import { authorLogin, trusts } from './precheck.mts';
 import { issueRisk } from './ready.mts';
 import { readyHold } from './start-points.mts';
 import { admitted, MIN_ROOM, queue } from './starts.mts';
@@ -194,7 +194,7 @@ const IO: TriggerIo = {
 // fires on no event before it, unless its event is a state, which it fires on as it holds now. A run of an issue's event starts on
 // cedarloom/<trigger>-<n> from the default branch; one of a pull request's event continues its head branch, only for an open pull
 // request the watcher's login opened into base. A subject with cl:session or cl:needs-human, an issue whose text no trusted author wrote
-// (precheck.mjs trusts), a subject an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
+// (precheck.mts trusts), a subject an open flow run or a worker holds, and a start the flow refuses start nothing, and the cursor moves
 // past their event, though an event of the cursor's own second is judged again on the next read; another failed start leaves it to the
 // next poll. An event that started its run passes first, read again or replayed. A run.ended event starts its run after the run that
 // ended, one deeper in its chain: on that run's issue of repo, checked as an issue's event is, closed too after a merged run, else on

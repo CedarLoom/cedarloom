@@ -9,7 +9,7 @@ Some files run code in CI with its secrets or on your machine, or decide what a 
 ## Decision
 
 - The watcher never merges a pull request that changes, adds, removes or renames a file under an owner-only path. It labels the pull request `cl:needs-human`, and you merge it.
-- The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the watcher's `policy.mjs`, plus the name and character rules in `merge-checks.mjs` ([Sensitive paths](../watcher/follow-ups.md#sensitive-paths)). `sensitivePaths` adds to it at every config layer and removes nothing.
+- The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the watcher's `policy.mts`, plus the name and character rules in `merge-checks.mts` ([Sensitive paths](../watcher/follow-ups.md#sensitive-paths)). `sensitivePaths` adds to it at every config layer and removes nothing.
 - The watcher's merge gate, trust and guard files are owner-only: the sensitive paths, the green checks, the merge, the config loader, whose text and review threads count, the ready issues' trust, the ready check of their text and the guard with what switches it on. The rest of the watcher, such as the start order, metrics or alerts, merges on green.
 - Text agents only read, such as `AGENTS.md`, `CLAUDE.md` and `docs/agents`, is no owner-only path: a change to it merges on green like product code. A `.claude` folder stays owner-only as a whole: skill and subagent front matter there can run commands.
 
