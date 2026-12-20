@@ -20,5 +20,14 @@
       "file": "/home/owner/src/app/.cedarloom/flows/broken-flow.flow.json",
       "error": "entry step missing"
     }
+  ],
+  "chains": [
+    {
+      "id": "builtin/full",
+      "name": "Full",
+      "layer": "builtin",
+      "file": "/plugin/skills/workflow/assets/flows/full.chain.json",
+      "chain": ["builtin/shape", "builtin/build"]
+    }
   ]
 }

@@ -770,7 +770,7 @@ Opens a dismissed local proposal again and appends a `proposal.undismissed` even
 
 ### `cedarloom flow list [--json]`
 
-Lists every flow template (`*.flow.json`, [ADR 0013](../docs/decisions/0013-flow-templates-and-run-journal.md)) with its layer, file and `planHash`, or why it is invalid, and exits 1 when one is. Each `flow` command runs the plugin's `core/flows.mts` as a child process. Templates live in three folders:
+Lists every flow template (`*.flow.json`, [ADR 0013](../docs/decisions/0013-flow-templates-and-run-journal.md)) with its layer, file and `planHash`, then every flow chain of the builtin and user folders (`*.chain.json`, [Flow chains](../docs/workflow.md#flow-chains)) with its layer, file and the flows it runs (`chains`), or why one is invalid, and exits 1 when one is. Each `flow` command runs the plugin's `core/flows.mts` as a child process. Templates live in three folders:
 
 - builtin: the plugin's `skills/workflow/assets/flows/<name>.flow.json`, id `builtin/<name>`, read-only;
 - user: `$XDG_CONFIG_HOME/cedarloom/flows/<id>.flow.json` (`~/.config` when the variable is unset or not absolute), its gates no looser than the user config's `flow.gates`, and a run in a repository holds it to that repository's local and project `flow.gates` too;
@@ -821,7 +821,7 @@ Prints one run of the watcher's run journal, `$XDG_STATE_HOME/cedarloom/watcher/
 Prints each open run of the watcher's run journal and, with `--since` (`<n>m`, `<n>h`, `<n>d` or a date), each run that ended since then. A run folder without a started run is left out.
 
 - Without `--json`: a line per run with its ID, status, task and current step, and a line on stderr per run it cannot read.
-- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `tracker` (the outside tracker whose issue it is, `null` for one of `repo` itself), `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `outcome`, `startedAt`, `endedAt`, `trigger` (the flow trigger that started it, else `null`), `agent` (the agent that works it, else `null`), `headSha` (the head of its pull request that the watcher last saw, else `null`), `steps` (each with `step`, `status`, `startedAt` and `endedAt`), `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`, each verdict with its `current`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
+- `--json` prints `{"runs": [...], "unreadable": [...]}`. Each run holds `runId`, `repo`, `tracker` (the outside tracker whose issue it is, `null` for one of `repo` itself), `issue`, `pr`, `template`, `risk`, `step` (an open run's newest running step, else `null`), `status`, `outcome`, `startedAt`, `endedAt`, `trigger` (the flow trigger that started it, else `null`), `parentRunId` (the run it follows in a chain, else `null`), `chainOf` and `next` (the [flow chain](../docs/workflow.md#flow-chains) it is a link of and the flows it still runs after it, else `null` and none), `agent` (the agent that works it, else `null`), `headSha` (the head of its pull request that the watcher last saw, else `null`), `steps` (each with `step`, `status`, `startedAt` and `endedAt`), `claim`, `verdicts` and `gates`, as `run show --json` gives them in `state`, each verdict with its `current`. Each unreadable run holds `runId` and `error`. Control and format characters are escaped.
 - A `--since` it cannot read exits 2.
 
 ### `cedarloom run artifact <runId> <artifactId>`
