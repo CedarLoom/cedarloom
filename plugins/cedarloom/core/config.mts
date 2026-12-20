@@ -149,7 +149,7 @@ const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
 // An owner section holds a repos section's keys but rules: a local rules file belongs to one repository.
 const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // Keys settingErrors refuses in every layer with the key that replaces them, so none is an unknown or ignored key.
-const REFUSED_KEYS = ['readyIssues'];
+const REFUSED_KEYS = ['readyIssues', 'ownerAsk'];
 // The project config holds only these keys; priority, humanAt and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
 const PROJECT_KEYS = ['$schema', 'priority', 'humanAt', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
@@ -869,6 +869,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   }
   // Refused in every layer, the project config's too, whose other unknown keys are only ignored: its off must not be lost.
   if (section['readyIssues'] !== undefined) found.push(`${prefix}readyIssues: not a setting; the default trigger ready starts the issues labelled ready, switched with ${prefix}flow.triggers.ready.enabled`);
+  if (section['ownerAsk'] !== undefined) found.push(`${prefix}ownerAsk: not a setting; humanAt sets the level`);
   const labels = section['labels'];
   if (labels !== undefined && !inProject) {
     const bad = unknownKeys(labels, `${prefix}labels`, LABEL_ROLES, ignored);
@@ -2484,7 +2485,7 @@ export function configSchema(): Schema {
   const role: Schema = { anyOf: [grade, candidates()] };
   const limits = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
   const sessionSchema: Schema = { anyOf: [{ enum: [...PROVIDERS] }, pattern(EXTENSION_PROVIDER, 'A session provider of an approved extension, <extension id>/<provider>.')], description: 'Where the watcher runs a worker\'s session.' };
-  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, humanAt: { enum: [...HUMAN_AT], description: 'The risk class from which the watcher asks the owner there.' }, enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
+  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, humanAt: { enum: [...HUMAN_AT], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
   const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), 'One entry per risk level (routine, elevated, critical).');
   const buildEntry: Schema = { anyOf: [grade, candidates({ size: { enum: [...SIZES] }, bench: { type: 'string' } })] };

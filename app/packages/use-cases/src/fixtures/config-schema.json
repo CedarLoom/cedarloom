@@ -1142,7 +1142,7 @@
         },
         "humanAt": {
           "enum": ["every", "elevated", "critical"],
-          "description": "The risk class from which the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. every sends every stop to the owner; elevated and critical take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set every for a repository where every stop should wait for you. never is set only as the user config's top-level humanAt.",
+          "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. every sends every stop to the owner; elevated and critical take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set every for a repository where every stop should wait for you. never is set only as the user config's top-level humanAt.",
           "examples": ["every"]
         },
         "limits": {
@@ -5960,7 +5960,7 @@
                 },
                 "humanAt": {
                   "enum": ["every", "elevated", "critical"],
-                  "description": "The risk class from which the watcher asks the owner there."
+                  "description": "How much the watcher asks the owner there."
                 },
                 "enabled": {
                   "type": "boolean",
@@ -6014,7 +6014,7 @@
                         },
                         "humanAt": {
                           "enum": ["every", "elevated", "critical"],
-                          "description": "The risk class from which the watcher asks the owner there."
+                          "description": "How much the watcher asks the owner there."
                         },
                         "enabled": {
                           "type": "boolean",
@@ -6084,7 +6084,7 @@
                 },
                 "humanAt": {
                   "enum": ["every", "elevated", "critical"],
-                  "description": "The risk class from which the watcher asks the owner there."
+                  "description": "How much the watcher asks the owner there."
                 },
                 "enabled": {
                   "type": "boolean",

@@ -5650,9 +5650,9 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(panel.getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   const rows = panel.locator('tbody tr');
   await expect(rows).toHaveText([
-    /^18 minutes ago.*acme\/app#45.*Elevated.*Routine.*resolve the review bot threads.*CommentMark seen/,
-    /acme\/site#7.*Never.*Critical.*merge.*cedarloom\.json.*CommentMark seen/,
-    /acme\/app#89.*Critical.*Elevated.*go on by the usual rules.*tests red.*noneMark seen/,
+    /^18 minutes ago.*acme\/app#45.*humanAt elevated.*Routine.*resolve the review bot threads.*CommentMark seen/,
+    /acme\/site#7.*humanAt never.*Critical.*merge.*cedarloom\.json.*CommentMark seen/,
+    /acme\/app#89.*humanAt critical.*Elevated.*go on by the usual rules.*tests red.*noneMark seen/,
   ]);
   await expect(rows.first().getByRole('link', { name: 'Comment' })).toHaveAttribute(
     'href',
@@ -5663,7 +5663,7 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(rows).toHaveText([/acme\/site#7/]);
   await expect(page).toHaveURL(/[?&]risk=critical/);
   await panel.getByRole('combobox', { name: 'Risk' }).selectOption('Every risk');
-  await panel.getByRole('combobox', { name: 'Level' }).selectOption('Critical');
+  await panel.getByRole('combobox', { name: 'Level' }).selectOption('humanAt critical');
   await expect(rows).toHaveText([/acme\/app#89/]);
   await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 24 hours');
   await expect(panel).toContainText('No choice was made for you in this window that the risk, level and filter keep.');

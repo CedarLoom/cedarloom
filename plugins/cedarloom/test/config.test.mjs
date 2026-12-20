@@ -729,7 +729,7 @@ test('config: humanAt never only global: the user config\'s top level sets it fo
   assert.throws(() => resolved(undefined, { humanAt: 'never' }), /cedarloom\.json: humanAt: "never" is set only/);
   assert.throws(() => resolved({ humanAt: 'bypass' }), /humanAt: the user config takes only "never" here/);
   assert.throws(() => resolved(undefined, { humanAt: 'strict' }), /cedarloom\.json: humanAt: must be one of every, elevated, critical/);
-  assert.throws(() => resolved({ ownerAsk: 'bypass' }), /cedarloom\.json: ownerAsk: unknown key/);
+  assert.throws(() => resolved(undefined, { ownerAsk: 'strict' }), /cedarloom\.json: ownerAsk: not a setting; humanAt sets the level/);
 });
 
 test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {

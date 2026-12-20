@@ -234,7 +234,7 @@ The watcher watches every repository with an entry in `watch` and every reposito
 
 ## Human at
 
-`humanAt` names the risk class from which the watcher asks you in a repository: at `"elevated"`, routine work goes ahead and you are asked from elevated up. It is set like `priority`: on a `watch` owner or repository entry, the repository's own beating its owner's, `"every"` without either. A project `cedarloom.json` may only make it stricter. The user config's top-level `"humanAt": "never"` overrides all of them in every watched repository; `cedarloom config set humanAt never` sets it, and `cedarloom status` and `cedarloom config show` print `humanAt: never` while it is on.
+`humanAt` sets how much the watcher asks you in a repository. It is set like `priority`: on a `watch` owner or repository entry, the repository's own beating its owner's, `"every"` without either. A project `cedarloom.json` may only make it stricter. The user config's top-level `"humanAt": "never"` overrides all of them in every watched repository; `cedarloom config set humanAt never` sets it, and `cedarloom status` and `cedarloom config show` print `humanAt: never` while it is on.
 
 - **`every`.** Every stop below adds `cl:needs-human`.
 - **`elevated` and `critical`.** The watcher takes a recorded default for two stops, in place of `cl:needs-human`, and its workers take one for some questions. Each default posts one comment that names the level and the default taken, and adds one line to `choices.jsonl`, which `cedarloom choices` lists ([Choices](../monitor.md#choices)); add `cl:needs-human` to look first.

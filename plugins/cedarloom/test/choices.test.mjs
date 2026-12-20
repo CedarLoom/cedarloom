@@ -41,6 +41,8 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
   defaulted({ repo: 'o/a', n: 12, kind: 'safety stop', ask: 'never', reason: 'a follow-up left the head at abc' }, () => 'https://github.com/o/a/pull/12#issuecomment-3\n');
   defaulted({ repo: 'o/a', n: 13, kind: 'outside threads', ask: 'never', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them' }, () => '');
   defaulted({ repo: 'o/a', n: 14, kind: 'worker', ask: 'critical', reason: 'a question of its worker', choice: 'Port 8080.' }, () => 'https://github.com/o/a/pull/14#issuecomment-4\n');
+  // A line with a level this version does not name is skipped.
+  appendFileSync(file, '\n{"at":"2026-12-14T09:00:00.000Z","task":"o/a#8","reason":"x","ask":"bypass","asks":"auto","choice":"merge","url":null,"risk":"critical"}');
   // A line a crash cut off is skipped.
   appendFileSync(file, '\n{"at":"2026-12-14T10:00:00.000Z","task":"o/a#9"');
   defaulted({ repo: 'o/a', n: 15, kind: 'worker', ask: 'never', reason: 'a question of its worker', choice: 'Merge the critical fix.' }, () => 'https://github.com/o/a/pull/15#issuecomment-5\n');

@@ -5,10 +5,11 @@ import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { Level, HumanAt } from './order.mts';
+import { HUMAN_AT, type Level, type HumanAt } from './order.mts';
 import { rows, since, tasksFile } from './tasks.mts';
 
-export type Risk = 'routine' | 'elevated' | 'critical';
+const RISKS = ['routine', 'elevated', 'critical'] as const;
+export type Risk = (typeof RISKS)[number];
 // at: when it was taken (UTC); task: owner/repo#n; ask: the level that took it; asks: the loosest level that still asks the owner;
 // url: the link of the comment that says it, null where none was read.
 export type Choice = { at: string; task: string; reason: string; ask: Exclude<HumanAt, 'every'>; asks: Level; choice: string; url: string | null; risk: Risk };
@@ -41,9 +42,10 @@ export function choiceOf(c: Taken, url: string | null, at = new Date().toISOStri
 
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');
 
-// The choices of file; a line that is no choice (a write a crash cut off) is skipped.
+// The choices of file; a line that is no choice (a write a crash cut off, or a level or risk this version does not name) is skipped.
 export const readChoices = (file: string): Choice[] =>
-  rows<Choice>(file).filter((c): c is Choice => typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) && typeof c.task === 'string' && typeof c.choice === 'string');
+  rows<Choice>(file).filter((c): c is Choice => typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) && typeof c.task === 'string' && typeof c.choice === 'string'
+    && Object.hasOwn(WORKER, c.ask ?? '') && (HUMAN_AT as readonly string[]).includes(c.asks ?? '') && (RISKS as readonly string[]).includes(c.risk ?? ''));
 
 // The choices taken at or after --since, newest first.
 function main(args: string[]) {

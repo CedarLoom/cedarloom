@@ -11,7 +11,7 @@ export type Work = (typeof WORK)[number];
 // A repository's priority in the user config's watch, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
-// From which risk class the watcher asks the owner in a repository, the strictest first: every for every stop; elevated and critical take a
+// How much the watcher asks the owner in a repository, the strictest first: every for every stop; elevated and critical take a
 // recorded default for a capped worker's pull request without a red check and a failed build run (one retry).
 export const HUMAN_AT = ['every', 'elevated', 'critical'] as const;
 export type Level = (typeof HUMAN_AT)[number];
