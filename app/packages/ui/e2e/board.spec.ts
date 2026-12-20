@@ -233,6 +233,83 @@ test("the work board shows each running job's tokens against its cap, and a job 
   ]);
 });
 
+const OVERRIDE_STEPS = ['build', 'review', 'verify'];
+// The override texts of the task and of each step, as `cedarloom model choices` lists them.
+const overrideValues = {
+  model: ['fast', 'standard', 'frontier'],
+  effort: ['high', 'xhigh', 'max'],
+  vendor: ['claude', 'codex'],
+};
+const overrideChoices = ['', 'build:', 'review:', 'verify:'].flatMap((scope) =>
+  Object.entries(overrideValues).flatMap(([kind, values]) => values.map((value) => `${kind}:${scope}${value}`)),
+);
+const overrideGrades = {
+  claude: { frontier: ['opus'], fast: ['haiku'] },
+  codex: { frontier: ['gpt-6.2-sol'], fast: ['gpt-6-luna'] },
+};
+
+const overrideAgents = {
+  repo: 'acme/app',
+  agents: ['claude', 'codex'],
+  knownModels: {},
+  grades: overrideGrades,
+  roles: [],
+  verifier: { agent: 'claude', model: 'opus', effort: null },
+};
+
+// The Model control of a queue row: each step of the flow takes a vendor, a model and an effort of its own, set and cleared on its own.
+test('the Queue view sets and clears the override of one step with a vendor, a model and an effort', async ({
+  page,
+}) => {
+  let texts: string[] = [];
+  const overrides = (): [number, unknown] => [
+    200,
+    { overrides: texts.length === 0 ? {} : { 'acme/app#14': { from: 'app', at: '2026-11-19T06:00:00.000Z', texts } } },
+  ];
+  const sent: unknown[] = [];
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/models': overrides,
+      'GET /api/model-choices': () => [200, { risk: 'elevated', steps: OVERRIDE_STEPS, choices: overrideChoices }],
+      'GET /api/agents': () => [200, overrideAgents],
+      'POST /api/models': (request) => {
+        const body: { issue: string; texts: string[] } = request.postDataJSON();
+        sent.push(body);
+        texts = body.texts;
+        return overrides();
+      },
+    },
+    '/board?tab=queue',
+  );
+  await page.getByRole('button', { name: 'Model of acme/app#14: Class default' }).click();
+  const form = page.getByRole('dialog');
+  const build = form.getByRole('group', { name: 'Build' });
+  await build.getByRole('combobox', { name: 'Vendor of Build for acme/app#14' }).click();
+  await build.getByRole('option', { name: 'Codex' }).click();
+  await build.getByRole('combobox', { name: 'Model of Build for acme/app#14' }).click();
+  await build.getByRole('option', { name: 'Frontier (Codex GPT 6.2 Sol)' }).click();
+  await build.getByRole('combobox', { name: 'Effort of Build for acme/app#14' }).click();
+  await build.getByRole('option', { name: 'Max' }).click();
+  const box = await form.boundingBox();
+  await build.getByRole('button', { name: 'Set Build of acme/app#14' }).click();
+  await expect(form).toContainText(
+    'Override Build vendor: Codex, Build: Frontier (Codex GPT 6.2 Sol), Build effort: Max, set in the app',
+  );
+  expect(sent).toEqual([
+    { issue: 'acme/app#14', texts: ['vendor:build:codex', 'model:build:frontier', 'effort:build:max'] },
+  ]);
+  // Setting a step moves nothing: the form keeps its size, and the other steps stay as they were.
+  expect(await form.boundingBox()).toEqual(box);
+  const review = form.getByRole('group', { name: 'Review' });
+  await expect(review.getByRole('button', { name: 'Clear Review of acme/app#14' })).toBeDisabled();
+  await inBothSchemes(page, 'queue-model');
+  await build.getByRole('button', { name: 'Clear Build of acme/app#14' }).click();
+  await expect(form).toContainText('Risk class models');
+  expect(sent.at(-1)).toEqual({ issue: 'acme/app#14', texts: [] });
+});
+
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   const sent: unknown[] = [];
