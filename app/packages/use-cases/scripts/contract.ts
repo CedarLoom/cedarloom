@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import {
   AccountsReport,
   BenchPlan,
+  BenchPromote,
   AttentionMarks,
   Capabilities,
   ChoicesDocument,
@@ -65,6 +66,7 @@ const DOCUMENTS: Record<string, readonly z.ZodType[]> = {
   attention: [AttentionMarks],
   'bench-add-dry-run': [BenchDryRun],
   'bench-list': [BenchList],
+  'bench-promote': [BenchPromote],
   'bench-run-dry-run': [BenchPlan],
   capabilities: [Capabilities],
   choices: [ChoicesDocument],

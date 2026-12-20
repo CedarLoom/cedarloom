@@ -166,6 +166,7 @@ const DOCUMENTS = [
   ['bench-list', () => ['bench', 'list', '--json']],
   ['bench-add-dry-run', () => ['bench', 'add', `${REPO}#1`, '--dry-run', '--json']],
   ['bench-run-dry-run', () => ['bench', 'run', '--dry-run', '--json']],
+  ['bench-promote', () => ['bench', 'promote', '--json']],
   ['ext-list', () => ['ext', 'list', '--json']],
   ['ext-catalog', () => ['ext', 'list', '--catalog', '--json']],
   ['run-list', () => ['run', 'list', '--json']],

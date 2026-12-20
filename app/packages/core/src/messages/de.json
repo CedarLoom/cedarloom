@@ -119,6 +119,13 @@
       "."
     ],
     "attention.watcher-stopped": ["Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."],
+    "bench.no-suggestion": [
+      "Der Bench schlägt die bestätigte Änderung für ",
+      ["risk"],
+      "-Arbeit in der Suite ",
+      ["suite"],
+      " nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
+    ],
     "bench.running": [
       "Die Suite ",
       ["suite"],
