@@ -67,7 +67,7 @@ test('plugin bundle: an installed version that differs from the lockfile, and a 
   }
 });
 
-test('plugin bundle: each bundled dependency of the repository exports the names of its package, and yaml loads by name from a plugin folder', async () => {
+test('plugin bundle: each bundled dependency of the repository exports the names of its package, and yaml and the 2020 build of ajv load by name from a plugin folder', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'plugin-bundle-yaml-'));
   try {
     await bundle({ root: repo, out: join(dir, 'plugin/node_modules') });
@@ -75,6 +75,9 @@ test('plugin bundle: each bundled dependency of the repository exports the names
     writeFileSync(join(dir, 'plugin/read.mts'), "import { parse } from 'yaml';\nconsole.log(JSON.stringify(parse('a: [1, 2]\\nb: x')));\n");
     const run = spawnSync(process.execPath, [join(dir, 'plugin/read.mts')], { encoding: 'utf8' });
     assert.equal(run.stdout.trim(), '{"a":[1,2],"b":"x"}', run.stderr);
+    writeFileSync(join(dir, 'plugin/check.mts'), "import { createRequire } from 'node:module';\nconst Ajv2020 = createRequire(import.meta.url)('ajv/dist/2020.js').default;\nconst check = new Ajv2020({ strict: true, strictTuples: false }).compile({ type: 'array', prefixItems: [{ type: 'string' }], items: false });\nconsole.log(check(['a']), check([1]));\n");
+    const ajv = spawnSync(process.execPath, [join(dir, 'plugin/check.mts')], { encoding: 'utf8' });
+    assert.equal(ajv.stdout.trim(), 'true false', ajv.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
