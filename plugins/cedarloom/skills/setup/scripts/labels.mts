@@ -8,7 +8,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig, type LabelRole } from '../../../core/config.mts';
 import { hosted, hostProgram, runner } from '../../../core/registry.mts';
-import type { Run } from '../../../providers/tracker/repository-contract.mts';
+import type { Run } from '../../../providers/tracker/contract.mts';
 import { help } from '../../../core/help.mts';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label

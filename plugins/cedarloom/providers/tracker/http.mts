@@ -1,10 +1,10 @@
-// Synchronous HTTP transport over Run (providers/tracker/repository-contract.mts) for HTTP-based issue providers.
+// Synchronous HTTP transport over Run (providers/tracker/contract.mts) for HTTP-based issue providers.
 // Secrets stay in stdin (input), never in argv; redirect: 'error' keeps credentials from crossing hosts.
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { keep, watcherEnv } from '../../core/policy.mts';
-import type { Run } from './repository-contract.mts';
+import type { Run } from './contract.mts';
 
 export type HttpResponse = { status: number; headers: Record<string, string>; body: string };
 type Payload = { headers?: Record<string, string>; body?: string };

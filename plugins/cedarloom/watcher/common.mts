@@ -10,7 +10,7 @@ import { startTime } from '../providers/session/plain.mts';
 import { type AccountProviderName } from '../providers/accounts/contract.mts';
 import { type Agent, type Lines } from '../providers/agent/contract.mts';
 import { type SessionLink } from '../providers/session/run.mts';
-import { type Check, type OwnedRepository } from '../providers/tracker/repository-contract.mts';
+import { type Check, type OwnedRepository } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { type Flow, type Risk } from '../core/flow.mts';
 import { type Question } from '../core/question.mts';

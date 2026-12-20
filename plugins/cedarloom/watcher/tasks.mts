@@ -5,7 +5,7 @@
 // wrote in a reason's text.
 // Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
 import { readFileSync, realpathSync } from 'node:fs';
-import type { CiRun, ComparedFile, ReviewComment } from '../providers/tracker/repository-contract.mts';
+import type { CiRun, ComparedFile, ReviewComment } from '../providers/tracker/contract.mts';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';

@@ -1,4 +1,4 @@
-// Issue operations over the configured IssueProvider (issues-contract.mts): view, edit, split, block and claim.
+// Issue operations over the configured IssueProvider (contract.mts): view, edit, split, block and claim.
 // Usage: node issue.mts view <ref> [--json]
 //        node issue.mts edit <ref> [--title <text>] [--body <text> | --body-file <file>] [--add-label <name>]... [--remove-label <name>]... [--milestone <name> | --clear-milestone] [--json]
 //        node issue.mts split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]
@@ -20,7 +20,7 @@ import { ownerLabels } from '../../hooks/guard/github.mts';
 import { quickCategory } from '../../hooks/guard/gitlab.mts';
 import { passingFor, RELAXED } from '../../hooks/guard/categories.mts';
 import { doneItems } from '../../skills/workflow/scripts/text.mts';
-import type { IssueProvider } from './issues-contract.mts';
+import type { IssueProvider } from './contract.mts';
 
 type IssueRef = { repo: string; number: number; keyForm: boolean };
 // session: the label that marks an issue claimed.

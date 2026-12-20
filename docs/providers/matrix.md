@@ -10,7 +10,7 @@ Each cell says how the provider supports the row:
 - **not built**: the host has it and the provider does not use it yet; the notes link the host's documentation and the issue that tracks it.
 - **n/a**: the row does not apply to the provider.
 
-`node .github/scripts/provider-matrix.mjs` writes the tables below from the provider declarations: each provider's operations as the registry makes them, its `supportedEvents`, whether the guard covers it, and its `support` entries in `plugins/cedarloom/providers/tracker/repository-contract.mts` and `plugins/cedarloom/providers/tracker/issues-contract.mts`. A row a provider declares nothing for is native. The check fails on an event a provider neither reports nor declares, on a declaration of a row that does not exist, and on a "not built" cell that names no issue, so the page changes with the code.
+`node .github/scripts/provider-matrix.mjs` writes the tables below from the provider declarations: each provider's operations as the registry makes them, its `supportedEvents`, whether the guard covers it, and its `support` entries in `plugins/cedarloom/providers/tracker/contract.mts` and `plugins/cedarloom/providers/tracker/contract.mts`. A row a provider declares nothing for is native. The check fails on an event a provider neither reports nor declares, on a declaration of a row that does not exist, and on a "not built" cell that names no issue, so the page changes with the code.
 
 <!-- generated:provider-matrix -->
 ## Repository providers

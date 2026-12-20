@@ -2,7 +2,7 @@
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
 import { checkKey, checkStates, FAILED } from '../core/merge.mts';
-import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/tracker/repository-contract.mts';
+import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/tracker/contract.mts';
 import { linkedManifests, ownerOnly, unsafe } from './merge-checks.mts';
 import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from '../core/policy.mts';
 import { authorLogin, trusts } from '../core/precheck.mts';
@@ -15,7 +15,7 @@ import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
-import type { RepositoryLinks } from '../providers/tracker/repository-contract.mts';
+import type { RepositoryLinks } from '../providers/tracker/contract.mts';
 import type { Action, Labels } from '../core/config.mts';
 import type { Standing } from '../core/verdict.mts';
 

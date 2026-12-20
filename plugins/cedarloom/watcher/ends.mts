@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { type Dirent, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LabelHistory } from '../providers/tracker/issues-contract.mts';
+import type { LabelHistory } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { formatQuestion, quote, type Question } from '../core/question.mts';
 import { unguarded } from '../core/registry.mts';

@@ -4,7 +4,7 @@ import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
-import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/tracker/repository-contract.mts';
+import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/tracker/contract.mts';
 import { addedDependencies, isManifest, manifestChanges } from './merge-checks.mts';
 import { FlowValidationError, RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { type Selected } from '../core/flow-select.mts';
