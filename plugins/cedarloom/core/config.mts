@@ -1874,8 +1874,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     return value;
   };
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
-  // A role holds a name when it is the name, or a prefix role (model, effort, risk) holds a prefix of it: the longest prefix would else take its labels.
-  const named = (name: string, prefixed = true) => LABEL_ROLES.some((r) => r !== 'vendor' && typeof labels[r] === 'string' && (labels[r].toLowerCase() === name || (prefixed && ['model', 'effort', 'risk'].includes(r) && name.startsWith(`${labels[r].toLowerCase()}:`))));
+  // A role holds a name when it is the name, or model or effort holds a prefix of it: the vendor's longer prefix would else take the labels that role's prefix took before.
+  const named = (name: string, prefixed = true) => LABEL_ROLES.some((r) => r !== 'vendor' && typeof labels[r] === 'string' && (labels[r].toLowerCase() === name || (prefixed && ['model', 'effort'].includes(r) && name.startsWith(`${labels[r].toLowerCase()}:`))));
   if (named(LABELS.vendor) && !named(VENDOR_YIELDS, false) && lastOf<string | undefined>(owners, ['labels', 'vendor'], undefined) === undefined) labels.vendor = VENDOR_YIELDS;
   const shared = sharedLabels(labels);
   if (shared.length) throw new Refused(shared.map((pair) => `labels: ${pair} share a name over the layers: each role needs its own`).join('\n'), 'user');

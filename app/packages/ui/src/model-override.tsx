@@ -1,6 +1,6 @@
 import { Button, Group, Popover, Select, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { dataOf, Failed, failureOf, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -13,7 +13,7 @@ type Override = Overrides['overrides'][string];
 // Overrides change only by the owner's hand, here or in a terminal.
 const REFRESH_MS = 60_000;
 
-/** The overrides as read: null with no failure while the read runs; failure where it failed. */
+/** The overrides as last read, null until the first read; failure where the latest read failed. */
 export interface OverridesRead {
   overrides: Overrides | null;
   failure: string | null;
@@ -65,8 +65,8 @@ const useModelSend = (client: Api, issue: string) => {
   const queries = useQueryClient();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  // Whether the watcher took the edit.
-  const send = async (texts: string[], expect: string): Promise<boolean> => {
+  // The override's timestamp after the edit ('none' once cleared), or null where the watcher refused it.
+  const send = async (texts: string[], expect: string): Promise<string | null> => {
     setSending(true);
     setFailed(null);
     try {
@@ -75,11 +75,11 @@ const useModelSend = (client: Api, issue: string) => {
         // A refusal may be that the override changed since it was read: it is read again.
         void queries.invalidateQueries({ queryKey: ['models'] });
         setFailed(refusalText(error));
-        return false;
+        return null;
       }
       // A read that started before the edit would answer with the overrides before it: it is cancelled and read again.
       await queries.invalidateQueries({ queryKey: ['models'] });
-      return true;
+      return overrideOf({ overrides: data, failure: null }, issue)?.at ?? 'none';
     } catch (error) {
       setFailed(text('ui.unreachable'));
       throw error;
@@ -93,6 +93,8 @@ const useModelSend = (client: Api, issue: string) => {
 type Kind = 'vendor' | 'model' | 'effort';
 const KINDS: readonly Kind[] = ['vendor', 'model', 'effort'];
 type Picks = Record<Kind, string | null>;
+// A scope's picks as shown, and as stored.
+type Step = { scope: string; picks: Picks; stored: Picks };
 const NONE: Picks = { vendor: null, model: null, effort: null };
 // A scope's unsent picks, with the override timestamp read when its first change was made.
 type Draft = { picks: Picks; at: string };
@@ -126,9 +128,7 @@ const valuesOf = (choices: readonly string[] | null, scope: string, kind: Kind, 
 // Why a step's picks cannot be set, or null: a vendor whose grade table has no model of the picked grade, or a pick the
 // class does not allow, which the choices, once read, list; a pick as stored is never refused, as the choices omit an explicit model.
 const refusalOf = (
-  scope: string,
-  picks: Picks,
-  stored: Picks,
+  { scope, picks, stored }: Step,
   choices: readonly string[] | null,
   grades: Grades,
 ): string | null => {
@@ -140,7 +140,7 @@ const refusalOf = (
   const refused = KINDS.find(
     (kind) =>
       picks[kind] !== null &&
-      picks[kind] !== stored[kind] &&
+      !(picks[kind] === stored[kind] && picks.vendor === stored.vendor) &&
       !valuesOf(choices, scope, kind, null).includes(picks[kind] ?? ''),
   );
   return refused === undefined ? null : text('ui.model.none');
@@ -261,16 +261,10 @@ const StepPickers = ({
 
 // Whether Set has something to send. Until the flow's steps are read nothing is sent: the stored texts of the steps not
 // shown would be dropped.
-const settableOf = (
-  scope: string,
-  picks: Picks,
-  stored: Picks,
-  choices: readonly string[] | string | null,
-  grades: Grades,
-): boolean =>
+const settableOf = (step: Step, choices: readonly string[] | string | null, grades: Grades): boolean =>
   readOf(choices) !== null &&
-  KINDS.some((kind) => picks[kind] !== null) &&
-  refusalOf(scope, picks, stored, readOf(choices), grades) === null;
+  KINDS.some((kind) => step.picks[kind] !== null) &&
+  refusalOf(step, readOf(choices), grades) === null;
 
 // One flow step's row: its vendor, model and effort lists, then Set and Clear for that step alone.
 const StepRow = ({
@@ -297,33 +291,31 @@ const StepRow = ({
   sending: boolean;
   change: (picks: Picks) => void;
   send: (picks: Picks) => void;
-}): ReactNode => {
-  return (
-    <Group gap="xs" wrap="nowrap" role="group" aria-label={scopeName(scope)}>
-      <Text size="sm" w={70} fw={500}>
-        {scopeName(scope)}
-      </Text>
-      <StepPickers
-        scope={scope}
-        issue={issue}
-        choices={choices}
-        picks={picks}
-        grades={grades}
-        vendor={vendor}
-        change={change}
-      />
-      <StepButtons
-        scope={scope}
-        issue={issue}
-        settable={settableOf(scope, picks, storedPicks, choices, grades)}
-        stored={stored && readOf(choices) !== null}
-        sending={sending}
-        send={() => send(picks)}
-        clear={() => send(NONE)}
-      />
-    </Group>
-  );
-};
+}): ReactNode => (
+  <Group gap="xs" wrap="nowrap" role="group" aria-label={scopeName(scope)}>
+    <Text size="sm" w={70} fw={500}>
+      {scopeName(scope)}
+    </Text>
+    <StepPickers
+      scope={scope}
+      issue={issue}
+      choices={choices}
+      picks={picks}
+      grades={grades}
+      vendor={vendor}
+      change={change}
+    />
+    <StepButtons
+      scope={scope}
+      issue={issue}
+      settable={settableOf({ scope, picks, stored: storedPicks }, choices, grades)}
+      stored={stored && readOf(choices) !== null}
+      sending={sending}
+      send={() => send(picks)}
+      clear={() => send(NONE)}
+    />
+  </Group>
+);
 
 // The one line under the steps: why a step cannot be set, why a send failed, or the override as the owner reads it.
 const StatusLine = ({
@@ -359,14 +351,65 @@ const keptTexts = (stored: string[], scope: string, scopes: string[]): string[] 
 
 const firstRefusal = (
   scopes: string[],
-  picksFor: (scope: string) => Picks,
-  storedFor: (scope: string) => Picks,
+  stepFor: (scope: string) => Step,
   choices: ReturnType<typeof readOf>,
   grades: ReturnType<typeof gradesOf>,
 ): string | null =>
-  scopes
-    .map((scope) => refusalOf(scope, picksFor(scope), storedFor(scope), choices, grades))
-    .find((why) => why !== null) ?? null;
+  scopes.map((scope) => refusalOf(stepFor(scope), choices, grades)).find((why) => why !== null) ?? null;
+
+// The drafts after a write of scope: its own goes unless edited meanwhile, and those made from the override it replaced move to the one it made.
+const rebased = (
+  drafts: Record<string, Draft>,
+  { scope, draft, from, to }: { scope: string; draft: Draft | undefined; from: string; to: string },
+): Record<string, Draft> =>
+  Object.fromEntries(
+    Object.entries(drafts).flatMap(([key, d]) =>
+      key === scope && d === draft ? [] : [[key, d.at === from ? { ...d, at: to } : d]],
+    ),
+  );
+
+// The vendor a scope's grades are named for: its own, else the task's for a step.
+const vendorOf = (scope: string, picks: Picks, stored: readonly string[]): string | null =>
+  picks.vendor ?? (scope === 'task' ? null : picksOf(stored, 'task').vendor);
+
+// Drops every unsent pick, so the form starts again from what is stored.
+const DiscardButton = ({ unsent, discard }: { unsent: boolean; discard: () => void }): ReactNode =>
+  unsent && (
+    <Button size="compact-sm" variant="default" onClick={discard}>
+      {text('ui.model.discard')}
+    </Button>
+  );
+
+// Sends a scope's picks as its stored texts' replacement; the texts of other steps stay as stored.
+const useScopeSend = ({
+  client,
+  issue,
+  stored,
+  scopes,
+  at,
+  picked,
+  setPicked,
+}: {
+  client: Api;
+  issue: string;
+  stored: string[];
+  scopes: string[];
+  at: string;
+  picked: Record<string, Draft>;
+  setPicked: (update: (drafts: Record<string, Draft>) => Record<string, Draft>) => void;
+}) => {
+  const { sending, failed, send } = useModelSend(client, issue);
+  const sendScope = (scope: string, picks: Picks): void => {
+    // The edit is refused where the override changed since the read its draft was made from, as another session may have.
+    // The scope's draft goes once the edit is taken, unless it was edited meanwhile; a refused edit keeps it.
+    const draft = picked[scope];
+    const sentAt = draft?.at ?? at;
+    void send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], sentAt).then((now) => {
+      if (now !== null) setPicked((drafts) => rebased(drafts, { scope, draft, from: sentAt, to: now }));
+    });
+  };
+  return { sending, failed, sendScope };
+};
 
 /**
  * A vendor (optional, an active agent), a grade and an effort for each of issue's flow steps and for the whole task, from the
@@ -386,32 +429,13 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
   const [picked, setPicked] = useState<Record<string, Draft>>({});
   const scopes = stepsOf(data);
   const picksFor = (scope: string): Picks => picked[scope]?.picks ?? picksOf(stored, scope);
-  const { sending, failed, send } = useModelSend(client, issue);
-  // The timestamp this form's own last write replaced: the other drafts made from it move to the one the write made.
-  const [settled, setSettled] = useState<string | null>(null);
-  useEffect(() => {
-    if (settled === null || at === settled) return;
-    setPicked((now) =>
-      Object.fromEntries(
-        Object.entries(now).map(([key, draft]) => [key, draft.at === settled ? { ...draft, at } : draft]),
-      ),
-    );
-    setSettled(null);
-  }, [at, settled]);
-  // A step's picks replace its stored texts; the texts of other steps stay as stored.
-  const sendScope = (scope: string, picks: Picks): void => {
-    // The edit is refused where the override changed since the read its draft was made from, as another session may have.
-    // The scope's draft goes once the edit is taken, unless it was edited meanwhile; a refused edit keeps it.
-    const draft = picked[scope];
-    void send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], draft?.at ?? at).then((taken) => {
-      if (!taken) return;
-      setSettled(draft?.at ?? at);
-      setPicked((now) =>
-        now[scope] === draft ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== scope)) : now,
-      );
-    });
-  };
-  const refused = firstRefusal(scopes, picksFor, (scope) => picksOf(stored, scope), readOf(choices), grades);
+  const { sending, failed, sendScope } = useScopeSend({ client, issue, stored, scopes, at, picked, setPicked });
+  const refused = firstRefusal(
+    scopes,
+    (scope) => ({ scope, picks: picksFor(scope), stored: picksOf(stored, scope) }),
+    readOf(choices),
+    grades,
+  );
   return (
     <Stack gap={4}>
       {scopes.map((scope) => (
@@ -422,7 +446,7 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
           choices={choices}
           picks={picksFor(scope)}
           grades={grades}
-          vendor={picksFor(scope).vendor ?? (scope === 'task' ? null : picksOf(stored, 'task').vendor)}
+          vendor={vendorOf(scope, picksFor(scope), stored)}
           stored={textsOf(scope, picksOf(stored, scope)).length > 0}
           storedPicks={picksOf(stored, scope)}
           sending={sending}
@@ -431,11 +455,7 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
         />
       ))}
       <StatusLine refused={refused} failed={failed} read={read} override={override} grades={grades} />
-      {failed !== null && Object.keys(picked).length > 0 && (
-        <Button size="compact-sm" variant="default" onClick={() => setPicked({})}>
-          {text('ui.model.discard')}
-        </Button>
-      )}
+      <DiscardButton unsent={Object.keys(picked).length > 0} discard={() => setPicked({})} />
     </Stack>
   );
 };
@@ -475,7 +495,7 @@ export const ModelCell = ({ client, issue, read }: { client: Api; issue: string;
           w={160}
           title={label}
           aria-label={text('ui.model.open', { issue, label })}
-          disabled={read.failure !== null || override === null}
+          disabled={override === null}
         >
           {label}
         </Button>
