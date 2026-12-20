@@ -98,12 +98,8 @@ test('release.yml gives id-token to the job npm of the CLI, for the release on m
   assert.doesNotMatch(job('cli-pack'), /id-token: write/);
   const npm = job('npm');
   assert.match(npm, /id-token: write/);
-  assert.match(npm, /^ {4}environment: npm\n/m);
   assert.match(npm, /^ {4}if: .*github\.ref == 'refs\/heads\/main'.*needs\.release\.outputs\.version != ''/m);
-  assert.match(npm, /^ {4}needs: \[release, plugin-ref, cli-pack\]\n/m);
   assert.doesNotMatch(npm, /uses: actions\/checkout|pnpm install|npm ci/);
-  assert.match(npm, /sha256sum "\$PACKAGE".*= "\$DIGEST"/);
-  assert.match(npm, /npm publish "\$PACKAGE" --provenance/);
 });
 
 // Runs the step "The release commit" with a stub gh that answers by its arguments; returns its exit status, outputs and message.

@@ -355,6 +355,7 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
+          mkdir "$RUNNER_TEMP/cli-package"
           npm pack ./cli --pack-destination "$RUNNER_TEMP/cli-package"
           [ "$(ls "$RUNNER_TEMP/cli-package")" = "cedarloom-cli-$VERSION.tgz" ] || { echo "::error::the pack is not cedarloom-cli-$VERSION.tgz"; exit 1; }
           echo "digest=$(sha256sum "$RUNNER_TEMP/cli-package/cedarloom-cli-$VERSION.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
@@ -437,7 +438,7 @@ jobs:
   # whose deployment branch policy keeps other branches from publishing (docs/releasing.md#npm).
   app-npm:
     needs: [release, app-pack]
-    if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
+    if: ${{ github.repository == 'CedarLoom/cedarloom' && github.ref == 'refs/heads/main' && needs.release.outputs.version != '' }}
     runs-on: ubuntu-latest
     environment: npm
     timeout-minutes: 10
