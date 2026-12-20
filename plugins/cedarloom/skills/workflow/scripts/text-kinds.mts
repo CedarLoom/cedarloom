@@ -31,8 +31,8 @@ const bullets = (items: string[]) => items.map((item) => entry('- ', item)).join
 const numbered = (items: string[]) => items.map((item, i) => entry(`${i + 1}. `, item)).join('\n');
 // Joins the parts that are not empty with a blank line: an optional field left out leaves no empty heading.
 const blocks = (...parts: (string | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`;
-// The Before / After table of a pull request's Summary: one row per change, a cell on one line with its pipes escaped; none: one line.
-const cell = (value: string | undefined) => (value ?? '').replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|');
+// The Before / After table of a pull request's Summary: one row per change, a cell on one line with its backslashes and pipes escaped; none: one line.
+const cell = (value: string | undefined) => (value ?? '').replace(/\s*\n\s*/g, ' ').replace(/[\\|]/g, '\\$&');
 const beforeAfter = (changes: Record<string, string>[]) => (changes.length ? ['| Before | After |', '| --- | --- |', ...changes.map((row) => `| ${cell(row['before'])} | ${cell(row['after'])} |`)].join('\n') : 'No user-visible change');
 const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${body}`;
 
