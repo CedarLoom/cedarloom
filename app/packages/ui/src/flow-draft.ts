@@ -153,12 +153,24 @@ const withKindDefaults = (step: FlowStep, kind: string): FlowStep => {
   return next;
 };
 
+// The roles a step of these kinds may take, as the format checks them; the other kinds take any role but gate.
+const KIND_ROLES: Record<string, readonly string[]> = {
+  instruction: ['spec', 'build', 'fix', 'triage', 'judge', 'analyze'],
+  script: ['triage', 'judge', 'analyze'],
+  end: ['triage', 'judge', 'analyze'],
+  gate: ['gate'],
+};
+
 const pruneKindFields = (step: FlowStep, kind: string): FlowStep => {
   const allowed = new Set([...REQUIRED_STEP_KEYS, ...(KIND_FIELDS[kind] ?? [])]);
   const next: FlowStep = { id: step.id, kind, writeAccess: step.writeAccess };
   for (const [key, value] of Object.entries(step)) {
     if (!REQUIRED_STEP_KEYS.has(key) && allowed.has(key)) next[key] = value;
   }
+  // A role the new kind refuses goes, so a kind switch leaves no draft only switching back could fix.
+  const role = next['role'];
+  const roles = KIND_ROLES[kind];
+  if (typeof role === 'string' && (roles === undefined ? role === 'gate' : !roles.includes(role))) delete next['role'];
   return withKindDefaults(next, kind);
 };
 

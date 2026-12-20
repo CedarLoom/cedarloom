@@ -192,15 +192,17 @@ describe('flows inspector edits', () => {
     expect(updateStep(t, 'build', { id: '' })).toBe(t);
     expect(updateStep(t, 'build', { id: 'done' })).toBe(t);
 
-    // Changing kind from skill to end drops skill-only fields and transitions.
+    // Changing kind from skill to end drops skill-only fields, transitions and a role an end step refuses.
     const asEnd = updateStep(t, 'build', { kind: 'end' }).steps[0];
     expect(asEnd).toEqual({
       id: 'build',
       kind: 'end',
       writeAccess: 'read-only',
-      role: 'build',
       outcome: 'done',
     });
+    // A review step switched to Instruction drops its role, which an instruction step refuses; a build role stays.
+    expect(updateStep(updateStep(t, 'build', { role: 'review' }), 'build', { kind: 'instruction' }).steps[0]).not.toHaveProperty('role');
+    expect(updateStep(t, 'build', { kind: 'instruction' }).steps[0]).toMatchObject({ role: 'build' });
 
     t = updateStep(
       setTransition(setTransition(addStep(t, 'verify', 'skill'), 'build', 'ok', 'verify'), 'verify', 'ok', 'done'),
