@@ -27,8 +27,11 @@ const SCALAR_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'null'])
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 
+const regex = (pattern: string) => { try { return new RegExp(pattern, 'u'); } catch { return null; } };
+
 type Problem = { path: string; message: string };
-type Check = { (value: unknown): boolean; errors?: { instancePath: string; message?: string; keyword: string; params: Record<string, unknown> }[] | null };
+type Failure = { instancePath?: string; message?: string; keyword: string; params: Record<string, unknown> };
+type Check = { (value: unknown): boolean; errors?: Failure[] | null };
 type Compiled = { check: Check } | { errors: string[] };
 
 // The cleaned copy of a schema: only allowed keywords, with the comment keys (//...) and the ids ($id, $schema, which no reference
@@ -47,6 +50,8 @@ function clean(schema: unknown, path: string, depth: number, state: { nodes: num
     if (key.startsWith('//') || key === '$id' || key === '$schema') continue;
     if (!METADATA_KEYS.has(key) && !VALIDATION_KEYS.has(key)) { problems.push({ path, message: `unsupported JSON Schema keyword ${escaped(key)}` }); continue; }
     const at = `${path}.${key}`;
+    if (key === 'pattern' && typeof value === 'string' && !regex(value)) problems.push({ path: at, message: 'must be a regular expression in Unicode mode' });
+    if (key === 'patternProperties' && isObject(value)) for (const name of Object.keys(value)) if (!regex(name)) problems.push({ path: `${at}.${escaped(name)}`, message: 'must be a regular expression in Unicode mode' });
     if (key === 'prefixItems' || key === 'allOf' || key === 'anyOf' || key === 'oneOf') out.push([key, list(value, at)]);
     else if (key === 'properties' || key === 'patternProperties') out.push([key, map(value, at)]);
     else if (key === 'items' || key === 'additionalProperties') out.push([key, typeof value === 'boolean' ? value : sub(value, at)]);
@@ -85,7 +90,7 @@ function isMultipleOf(value: number, divisor: number): boolean {
   return (v.mantissa * 10n ** BigInt(v.exp - minExp)) % (d.mantissa * 10n ** BigInt(d.exp - minExp)) === 0n;
 }
 
-type Engine = { compile(schema: object): Check; removeKeyword(keyword: string): unknown; addKeyword(definition: object): unknown };
+type Engine = { compile(schema: object): Check; validateSchema(schema: object): unknown; errors?: Failure[] | null; removeKeyword(keyword: string): unknown; addKeyword(definition: object): unknown };
 const load = createRequire(import.meta.url);
 // A fresh instance for each schema: nothing of one schema, by id or otherwise, carries to the next. The options turn off everything that
 // changes a value or reads outside the schema, and own-property checks keep a key such as __proto__ from standing for a present one.
@@ -100,7 +105,7 @@ function engine(): Engine {
   ajv.removeKeyword('multipleOf');
   const multipleOf = (schema: number, data: number) => {
     const ok = isMultipleOf(data, schema);
-    multipleOf.errors = ok ? null : [{ keyword: 'multipleOf', instancePath: '', params: { multipleOf: schema }, message: `must be multiple of ${schema}` }];
+    multipleOf.errors = ok ? null : [{ keyword: 'multipleOf', params: { multipleOf: schema }, message: `must be multiple of ${schema}` }];
     return ok;
   };
   multipleOf.errors = null as Check['errors'];
@@ -115,12 +120,17 @@ function compile(schema: unknown): Compiled {
   const copy = clean(schema, '$', 0, { nodes: 0 }, problems);
   let text = '';
   try { text = JSON.stringify(copy) ?? ''; } catch { problems.push({ path: '$', message: 'schema is too deeply nested to read' }); }
-  if (text.length > MAX_SCHEMA_BYTES) problems.push({ path: '$', message: `schema is larger than ${MAX_SCHEMA_BYTES} bytes` });
+  if (Buffer.byteLength(text) > MAX_SCHEMA_BYTES) problems.push({ path: '$', message: `schema is larger than ${MAX_SCHEMA_BYTES} bytes` });
   if (problems.length) return { errors: problems.map(({ path, message }) => `${path}: ${message}`) };
   const known = compiled.get(text);
   if (known) return known;
   let result: Compiled;
-  try { result = { check: engine().compile(copy as object) }; } catch (error) {
+  try {
+    const ajv = engine();
+    // The schema against the 2020-12 meta-schema first, so each error has its place in the schema.
+    if (ajv.validateSchema(copy as object) !== true) result = { errors: (ajv.errors ?? []).map((e) => `${located(e.instancePath ?? '', copy)}: ${escaped(e.message ?? e.keyword)}`) };
+    else result = { check: ajv.compile(copy as object) };
+  } catch (error) {
     result = { errors: [`$: ${escaped(((error as Error).message || 'schema cannot be compiled').split('\n')[0] ?? '')}`] };
   }
   if (compiled.size >= 64) compiled.clear();

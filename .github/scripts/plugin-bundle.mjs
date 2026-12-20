@@ -51,7 +51,10 @@ export async function bundle({ root, out }) {
   const rootJson = readJson(join(root, 'package.json'));
   const names = Object.keys(rootJson.dependencies ?? {}).sort();
   const entries = rootJson.bundledEntries ?? {};
-  for (const name of Object.keys(entries)) if (!names.includes(name)) throw new Error(`bundledEntries names ${name}, which is no dependency of the root package.json`);
+  for (const [name, list] of Object.entries(entries)) {
+    if (!names.includes(name)) throw new Error(`bundledEntries names ${name}, which is no dependency of the root package.json`);
+    if (!Array.isArray(list) || !list.length || !list.every((path) => typeof path === 'string')) throw new Error(`bundledEntries.${name} must be a list of file paths`);
+  }
   const lock = parse(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'));
   const locked = lock.importers?.['.']?.dependencies ?? {};
   const requireFromRoot = createRequire(join(root, 'package.json'));
