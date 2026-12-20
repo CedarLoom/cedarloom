@@ -1,10 +1,10 @@
-// The Gitea and Forgejo issue provider (contract.mts), over the shared REST API v1 (/api/v1).
+// The Gitea and Forgejo issue provider (../contract.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both provider names (`gitea` and `forgejo`).
-import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from './contract.mts';
-import { trackerEvents } from './tracker-events.mts';
-import { UNKNOWN_EDITOR } from './contract.mts';
-import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from './http.mts';
+import type { Run } from '../contract.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
+import { trackerEvents } from '../issue-events.mts';
+import { UNKNOWN_EDITOR } from '../contract.mts';
+import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '../http.mts';
 
 type GiteaUser = { login?: string; is_admin?: boolean } | null;
 type GiteaLabel = { id: number; name: string; color?: string; description?: string };

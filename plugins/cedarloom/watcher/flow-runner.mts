@@ -35,7 +35,7 @@ import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSki
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
 import { classModels, overrideBelow, type OverrideStep, type RunModels } from '../core/model-override.mts';
-import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
+import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
 import { authorLogin, trusts, writers } from '../core/precheck.mts';
@@ -43,6 +43,7 @@ import { byAgent } from '../core/thread.mts';
 import { replies, type Text, withoutBots } from './watch.mts';
 import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
+import type { Status } from '../providers/session/contract.mts';
 import { refOf } from './queue.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { checkStates } from '../core/merge.mts';

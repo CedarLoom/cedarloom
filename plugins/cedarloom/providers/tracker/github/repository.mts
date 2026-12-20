@@ -1,13 +1,13 @@
-// The GitHub repository provider (contract.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
+// The GitHub repository provider (../contract.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
 // and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
 import { execFileSync } from 'node:child_process';
-import { executable } from '../../core/git.mts';
-import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../core/policy.mts';
-import { validLogin } from '../../core/precheck.mts';
-import { AGENT_LINE } from '../../core/thread.mts';
-import { githubRepositoryEvents } from './github-events.mts';
-import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
+import { executable } from '../../../core/git.mts';
+import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../../core/policy.mts';
+import { validLogin } from '../../../core/precheck.mts';
+import { AGENT_LINE } from '../../../core/thread.mts';
+import { githubRepositoryEvents } from './repository-events.mts';
+import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };
 // gh as an executable file in an absolute folder of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
 export const ghProgram = () => executable('gh');

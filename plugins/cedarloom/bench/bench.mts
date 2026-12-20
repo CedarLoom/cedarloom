@@ -33,7 +33,7 @@ import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../provi
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
-import type { SolvedIssue } from '../providers/issues/contract.mts';
+import type { SolvedIssue } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { escaped } from '../core/policy.mts';
 import { ENTRY } from '../watcher/queue.mts';
@@ -45,7 +45,7 @@ import { redact } from '../core/redact.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { advanceFlowRun, flowWorktree, type FlowHooks, localSteps, startFlowRun } from '../watcher/flow-runner.mts';
 import { readResult } from '../providers/session/plain.mts';
-import type { Status } from '../watcher/common.mts';
+import type { Status } from '../providers/session/contract.mts';
 import { stateFolder } from '../core/state.mts';
 import { benchLines, clears, flowRefusal, isObject, labelOf, MARGIN, modelLabel, report, reportByRisk, reviewerOf, SCORERS, SIGN_TASKS, spent, text, VARIANTS, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from './lines.mts';
 import { withLockAsync } from '../core/lock.mts';

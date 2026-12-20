@@ -1,13 +1,13 @@
 // A GitHub App's short-lived credentials, minted on the host from the App's client ID and RSA private key: an installation token
 // limited to one repository (mintAppToken), for a sandboxed worker of the plain session provider, and the
 // App's bot login (appLogin), which the watcher counts as the owner's workers. The key, the JWT and the token never reach an argument,
-// a variable or an error. Usage: node github-app.mts mint|login, with the input as JSON on stdin; prints the answer as JSON (appSync).
+// a variable or an error. Usage: node app.mts mint|login, with the input as JSON on stdin; prints the answer as JSON (appSync).
 import { execFile, execFileSync } from 'node:child_process';
 import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { assertSafeUrl } from '../issues/http.mts';
-import { watcherEnv } from '../../core/policy.mts';
+import { assertSafeUrl } from '../http.mts';
+import { watcherEnv } from '../../../core/policy.mts';
 
 const SELF = fileURLToPath(import.meta.url);
 const OWNER_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;
@@ -144,7 +144,7 @@ if (isMain()) {
   try {
     const input = JSON.parse(readFileSync(0, 'utf8')) as Parameters<typeof mintAppToken>[0];
     const answer = kind === 'mint' ? await mintAppToken(input) : kind === 'login' ? await appLogin(input) : undefined;
-    if (answer === undefined) throw new Error('usage: github-app.mts mint|login, with the input as JSON on stdin');
+    if (answer === undefined) throw new Error('usage: app.mts mint|login, with the input as JSON on stdin');
     process.stdout.write(JSON.stringify(answer));
   } catch (e) {
     console.error(String((e as Error).message).split('\n')[0]);

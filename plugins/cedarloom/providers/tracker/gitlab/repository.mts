@@ -1,14 +1,14 @@
-// The GitLab repository provider (contract.mts), through glab api, which brings the login and the host: GITLAB_HOST, a host or a base
+// The GitLab repository provider (../contract.mts), through glab api, which brings the login and the host: GITLAB_HOST, a host or a base
 // URL, else gitlab.com. A repository is group/project (PROJECT_NAME): a project in a subgroup is not read. Experimental: it keeps the
 // contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
 // shortcut: REST reads one merge request, pipeline or commit at a time, without conditional requests; move the polled reads to GraphQL before GitLab leaves experimental.
-import { executable } from '../../core/git.mts';
-import { validLogin } from '../../core/precheck.mts';
-import { AGENT_LINE } from '../../core/thread.mts';
-import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
-import { mayBeNamed } from './contract.mts';
-import { repositoryEvents } from './events.mts';
-import { httpError } from '../issues/http.mts';
+import { executable } from '../../../core/git.mts';
+import { validLogin } from '../../../core/precheck.mts';
+import { AGENT_LINE } from '../../../core/thread.mts';
+import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from '../contract.mts';
+import { mayBeNamed } from '../contract.mts';
+import { repositoryEvents } from '../repository-events.mts';
+import { httpError } from '../http.mts';
 
 type User = { id: number; username: string; bot?: boolean };
 type Member = { username: string; state: string; access_level: number };

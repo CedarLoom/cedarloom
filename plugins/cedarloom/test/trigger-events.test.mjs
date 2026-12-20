@@ -3,16 +3,16 @@ import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
 import { hosted } from '../core/registry.mts';
 import { TRIGGER_EVENTS } from '../core/trigger-events.mts';
-import { ISSUE_PROVIDERS } from '../providers/issues/contract.mts';
-import { githubIssues } from '../providers/issues/github.mts';
-import { jiraIssues } from '../providers/issues/jira.mts';
-import { linearIssues } from '../providers/issues/linear.mts';
-import { issueMatch, trackerEvents } from '../providers/issues/tracker-events.mts';
-import { azureRepository } from '../providers/repository/azure.mts';
-import { REPOSITORY_PROVIDERS } from '../providers/repository/contract.mts';
-import { giteaRepository } from '../providers/repository/gitea.mts';
-import { github } from '../providers/repository/github.mts';
-import { gitlab } from '../providers/repository/gitlab.mts';
+import { ISSUE_PROVIDERS } from '../providers/tracker/contract.mts';
+import { githubIssues } from '../providers/tracker/github/issues.mts';
+import { jiraIssues } from '../providers/tracker/jira/issues.mts';
+import { linearIssues } from '../providers/tracker/linear/issues.mts';
+import { issueMatch, trackerEvents } from '../providers/tracker/issue-events.mts';
+import { azureRepository } from '../providers/tracker/azure/repository.mts';
+import { REPOSITORY_PROVIDERS } from '../providers/tracker/contract.mts';
+import { giteaRepository } from '../providers/tracker/gitea/repository.mts';
+import { github } from '../providers/tracker/github/repository.mts';
+import { gitlab } from '../providers/tracker/gitlab/repository.mts';
 
 const SINCE = '2026-12-10T00:00:00Z';
 const OLD = '2026-12-01T00:00:00Z';
@@ -137,7 +137,7 @@ const withEnv = (vars, fn) => {
   set(vars);
   try { return fn(); } finally { set(before); }
 };
-// An HTTP provider's runner (providers/issues/http.mts) answering each request by the first key its URL holds; sent, the requests.
+// An HTTP provider's runner (providers/tracker/http.mts) answering each request by the first key its URL holds; sent, the requests.
 const http = (answers) => {
   const sent = [];
   const run = (args, input) => {
