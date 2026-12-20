@@ -1418,6 +1418,8 @@
     "ui.flows.canvas.undo": ["Undo"],
     "ui.flows.canvas.zoom-in": ["Zoom in"],
     "ui.flows.canvas.zoom-out": ["Zoom out"],
+    "ui.flows.chain-links": ["Flows ", ["chain"], " runs, in order"],
+    "ui.flows.chains-label": ["Flow chains"],
     "ui.flows.check.checking": ["Checking…"],
     "ui.flows.check.idle": ["Unchanged"],
     "ui.flows.check.invalid": [["count", "plural", { "one": ["#", " error"], "other": ["#", " errors"] }]],
@@ -2694,9 +2696,17 @@
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],
+    "ui.task.live.after": ["After flow run ", ["run"]],
     "ui.task.live.assignees": ["Assigned to ", ["assignees"]],
     "ui.task.live.blockers": ["Blocked by"],
     "ui.task.live.blocks": ["Blocks"],
+    "ui.task.live.chain": [
+      [
+        "next",
+        "select",
+        { "none": ["Last flow of chain ", ["chain"]], "other": ["Chain ", ["chain"], ", then ", ["next"]] }
+      ]
+    ],
     "ui.task.live.done": ["Done when"],
     "ui.task.live.flow": [
       [
