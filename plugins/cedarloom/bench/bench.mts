@@ -17,6 +17,7 @@
 //        node bench.mts list [--json]
 //        node bench.mts suggest [--repo <owner/repo>] [--pick <n>]
 //        node bench.mts screen [<suite name or file>]
+//        node bench.mts promote [<suite name or file>] [--json]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -398,10 +399,10 @@ export function report(all: Run[], suite?: string, since?: string) {
   const runs = taken.filter((r) => r.contaminated !== true);
   const byConfiguration = new Map<string, Map<string, { solved: number; k: number }>>();
   // Per configuration: its tokens, and its valid findings over the runs whose diff was reviewed.
-  const sums = new Map<string, { tokens: number; findings: number; reviewed: number }>();
+  const sums = new Map<string, { tokens: number; wallMs: number; findings: number; reviewed: number }>();
   for (const r of runs) {
-    const sum = sums.get(labelOf(r.configuration)) ?? { tokens: 0, findings: 0, reviewed: 0 };
-    sums.set(labelOf(r.configuration), { tokens: sum.tokens + spent(r.tokens), findings: sum.findings + (r.findings ?? 0), reviewed: sum.reviewed + (typeof r.findings === 'number' ? 1 : 0) });
+    const sum = sums.get(labelOf(r.configuration)) ?? { tokens: 0, wallMs: 0, findings: 0, reviewed: 0 };
+    sums.set(labelOf(r.configuration), { tokens: sum.tokens + spent(r.tokens), wallMs: sum.wallMs + r.wallMs, findings: sum.findings + (r.findings ?? 0), reviewed: sum.reviewed + (typeof r.findings === 'number' ? 1 : 0) });
     const tasks = byConfiguration.get(labelOf(r.configuration)) ?? new Map<string, { solved: number; k: number }>();
     // A task is its repository, a line without one that of its title owner/repo#n, else an unknown one; its suite; and its title.
     const task = JSON.stringify([(r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() ?? null, r.suite, r.task]);
@@ -413,8 +414,8 @@ export function report(all: Run[], suite?: string, since?: string) {
   const rates = [...byConfiguration].map(([configuration, tasks]) => {
     const { mean, se, low, high } = estimate([...shares.get(configuration)!.values()]);
     const solved = [...tasks.values()].reduce((n, c) => n + c.solved, 0);
-    const { tokens, findings, reviewed } = sums.get(configuration)!;
-    return { configuration, tasks: tasks.size, runs: [...tasks.values()].reduce((n, c) => n + c.k, 0), solved, rate: mean, se, low, high, tokensPerSolved: solved ? Math.round(tokens / solved) : null, findingsPerRun: reviewed ? findings / reviewed : null };
+    const { tokens, wallMs, findings, reviewed } = sums.get(configuration)!;
+    return { configuration, tasks: tasks.size, runs: [...tasks.values()].reduce((n, c) => n + c.k, 0), solved, rate: mean, se, low, high, tokensPerSolved: solved ? Math.round(tokens / solved) : null, minutesPerSolved: solved ? Math.round(wallMs / solved / 60_000) : null, findingsPerRun: reviewed ? findings / reviewed : null };
   });
   const labels = [...shares.keys()];
   const differences = labels.flatMap((a, i) => labels.slice(i + 1).flatMap((b) => {
@@ -451,7 +452,7 @@ function reportLines(classes: ReturnType<typeof reportByRisk>): string[] {
   const contaminated = classes.reduce((n, c) => n + c.contaminated, 0);
   const n = (x: number | null) => (x === null ? '-' : x.toFixed(3));
   const interval = (low: number | null, high: number | null) => (low === null ? '- (fewer than 2 tasks)' : `${n(low)} to ${n(high)}`);
-  const rows = [['RISK', 'CONFIGURATION', 'TASKS', 'SOLVED', 'SOLVE RATE', 'SE', '95% INTERVAL', 'TOKENS/SOLVED', 'FINDINGS/RUN'], ...rates.map((r) => [r.risk, r.configuration, String(r.tasks), `${r.solved}/${r.runs}`, n(r.rate), n(r.se), interval(r.low, r.high), r.tokensPerSolved === null ? '-' : `${r.tokensPerSolved}t`, r.findingsPerRun === null ? '-' : r.findingsPerRun.toFixed(2)])];
+  const rows = [['RISK', 'CONFIGURATION', 'TASKS', 'SOLVED', 'SOLVE RATE', 'SE', '95% INTERVAL', 'TOKENS/SOLVED', 'MIN/SOLVED', 'FINDINGS/RUN'], ...rates.map((r) => [r.risk, r.configuration, String(r.tasks), `${r.solved}/${r.runs}`, n(r.rate), n(r.se), interval(r.low, r.high), r.tokensPerSolved === null ? '-' : `${r.tokensPerSolved}t`, r.minutesPerSolved === null ? '-' : `${r.minutesPerSolved}m`, r.findingsPerRun === null ? '-' : r.findingsPerRun.toFixed(2)])];
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
   return [
     ...rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()),
@@ -470,7 +471,129 @@ export function withinMargin(runs: Run[], c: Pick<Configuration, 'agent' | 'mode
   const d = report(runs).differences.find((d) => (d.a === a && d.b === b) || (d.a === b && d.b === a));
   if (d === undefined || d.tasks < SIGN_TASKS || d.low === null || d.high === null) return false;
   const [low, mean] = d.a === a ? [d.low, d.difference] : [-d.high, -d.difference];
-  return Math.min(low, mean - 3 / d.tasks) >= -margin;
+  return clears(low, mean, d.tasks, margin);
+}
+
+// Whether a paired difference to the first or best is not significantly worse: its interval's low end and its mean less the rule of
+// three's 3 / tasks both start no lower than -margin.
+const clears = (low: number, mean: number, tasks: number, margin: number) => Math.min(low, mean - 3 / tasks) >= -margin;
+
+// How far below the best configuration's solve rate another's may lie, at the low end of their paired difference (withinMargin), to
+// count as not significantly worse: for bench promote and for critical work's build candidates.
+export const MARGIN = 0.05;
+
+// A configuration as models takes it: agent, model and effort.
+type ModelPick = Pick<Configuration, 'agent' | 'model' | 'effort'>;
+const pickOf = ({ agent, model, effort }: ModelPick): ModelPick => ({ agent, model, ...(effort === undefined ? {} : { effort }) });
+// The roles a bench configuration sets per risk class: its build model, and its reviewer where it names one.
+type Role = 'build' | 'review';
+// A role's current candidates in a risk class, and why a user config change of it would not take: a later layer (owner, local or
+// project) sets it, or the user config sets it as one list or grade for every class, which config set cannot write one class of.
+// more: the role holds more than candidates lists (another reviewer, a command, another candidate of the reviewer).
+// sized: build keeps candidates for issues of one size, which a change of its list would drop.
+export type Current = { candidates: ModelPick[]; held: 'layer' | 'flat' | null; more?: true; sized?: true };
+type Held = 'variant' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
+
+// How a configuration compares with the best of its class: not significantly worse (within MARGIN on SIGN_TASKS tasks or more),
+// significantly worse (the interval of the difference below 0), or undecided, with the k per task that would likely decide it: the
+// interval's half width would shrink with the square root of the runs, so k grows by the square of how much narrower it must be to
+// clear MARGIN or 0, at most 99; a lower bound, as the spread between tasks does not shrink with k. null where more runs per task
+// cannot decide it: fewer than SIGN_TASKS tasks ran both, or the rule of three's 3 / tasks alone keeps it from MARGIN.
+function verdictOf(d: ReturnType<typeof report>['differences'][number] | undefined, label: string, k: number): { verdict: 'as good' | 'worse' | 'undecided'; k: number | null } {
+  if (d === undefined || d.tasks < SIGN_TASKS || d.low === null || d.high === null) return { verdict: 'undecided', k: null };
+  const [low, high, mean] = d.a === label ? [d.low, d.high, d.difference] : [-d.high, -d.low, -d.difference];
+  if (clears(low, mean, d.tasks, MARGIN)) return { verdict: 'as good', k: null };
+  if (high < 0) return { verdict: 'worse', k: null };
+  // The half width that would clear MARGIN (as good) or 0 (worse); the rule of three's 3 / tasks shrinks with tasks alone.
+  const room = Math.max(mean - 3 / d.tasks >= -MARGIN ? mean + MARGIN : 0, -mean);
+  return { verdict: 'undecided', k: room > 0 ? Math.min(99, Math.ceil(k * ((high - low) / 2 / room) ** 2)) : null };
+}
+
+// bench promote: per risk class of suite's held-out runs in repo (the dev split never decides), each configuration's solve rate with
+// its 95% interval, tokens and minutes per solved task, and how it compares with the best (the highest rate of those that solved a task,
+// fewer tokens per solved task on a tie); the pick, the cheapest configuration by tokens per solved task that is the best or not
+// significantly worse, decided when at least two configurations ran, the best on SIGN_TASKS tasks or more, and no undecided
+// configuration is cheaper (undecided says which of these failed); and, for a decided pick of variant full without a version, the
+// models.build change of that class it suggests against current, and the models.review change where the pick names its reviewer, each
+// in held instead where the pick's variant or version, or current, keeps a user config change from taking. models.verify is never
+// suggested: no configuration varies it.
+export function promote(all: Run[], suite: Suite, repo: string | null, current: (risk: Risk, role: Role) => Current) {
+  const heldout = new Set(ofSplit(suite, 'heldout').tasks.map((t) => t.title));
+  const runs = all.filter((r) => r.suite === suite.name && heldout.has(r.task) && (r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() === repo?.toLowerCase());
+  return reportByRisk(runs).map(({ risk, rates, differences }) => {
+    const ranked = rates.filter((r) => r.solved > 0).toSorted((a, b) => b.rate - a.rate || (a.tokensPerSolved ?? Infinity) - (b.tokensPerSolved ?? Infinity));
+    const best = ranked[0];
+    const compared = rates.map((r) => {
+      const d = differences.find((x) => (x.a === r.configuration && x.b === best?.configuration) || (x.b === r.configuration && x.a === best?.configuration));
+      return { ...r, ...(r.configuration === best?.configuration ? { verdict: 'best' as const, k: null } : verdictOf(d, r.configuration, Math.ceil(r.runs / r.tasks))) };
+    });
+    const cost = (r: { tokensPerSolved: number | null }) => r.tokensPerSolved ?? Infinity;
+    const pick = compared.filter((r) => r.verdict === 'best' || r.verdict === 'as good').toSorted((a, b) => cost(a) - cost(b))[0];
+    const open = pick === undefined ? [] : compared.filter((r) => r.verdict === 'undecided' && cost(r) < cost(pick));
+    const undecided = pick === undefined ? null : compared.length < 2 ? 'alone' as const : best!.tasks < SIGN_TASKS ? 'tasks' as const : open.length ? 'cheaper' as const : null;
+    const decided = pick !== undefined && undecided === null;
+    const k = undecided !== 'cheaper' || open.some((r) => r.k === null) ? null : Math.max(...open.map((r) => r.k!));
+    const chosen = decided && risk !== 'unknown' ? runs.find((r) => labelOf(r.configuration) === pick.configuration)!.configuration : undefined;
+    const changes: { scope: 'user'; key: string; current: ModelPick[]; value: ModelPick[] | ModelPick[][] }[] = [];
+    const held: { key: string; reason: Held }[] = [];
+    // The roles whose current value is not already the pick alone.
+    const differing: { key: string; role: Role; pick: ModelPick; was: Current }[] = [];
+    for (const role of chosen === undefined || risk === 'unknown' ? [] : (['build', 'review'] as const)) {
+      const now = role === 'build' ? chosen! : chosen!.review;
+      if (now === undefined) continue;
+      const was = current(risk as Exclude<Risk, 'unknown'>, role);
+      const candidates = was.candidates.map(pickOf);
+      const pick = pickOf(now);
+      if (was.more !== true && candidates.length === 1 && labelOf({ ...candidates[0]!, variant: 'full' }) === labelOf({ ...pick, variant: 'full' })) continue;
+      differing.push({ key: `models.${role}.${risk}`, role, pick, was });
+    }
+    // A build with sized candidates is held, even where its fallback is the pick: the reviewer would pair with a build the sizes keep.
+    if (differing.length > 0 && !differing.some((d) => d.role === 'build') && chosen !== undefined && risk !== 'unknown') {
+      const was = current(risk, 'build');
+      if (was.sized === true) differing.unshift({ key: `models.build.${risk}`, role: 'build', pick: pickOf(chosen), was });
+    }
+    // Only a full configuration without a version measured the models alone; Claude and Codex candidates need the effort the run had.
+    const reasonOf = ({ pick, was }: (typeof differing)[number]): Held | null =>
+      chosen!.variant !== 'full' || chosen!.version !== undefined ? 'variant' : (pick.agent === 'claude' || pick.agent === 'codex') && pick.effort === undefined ? 'effort' : was.sized === true ? 'sized' : was.held;
+    // The roles were measured together: where one is held, the other is too.
+    const reasons = differing.map(reasonOf);
+    const withheld = reasons.some((r) => r !== null);
+    differing.forEach(({ key, role, pick, was }, i) => {
+      const reason = reasons[i] ?? (withheld ? 'pair' : null);
+      // A reviewer is a candidate list, so the review row holds one reviewer of one candidate.
+      if (reason === null) changes.push({ scope: 'user', key, current: was.candidates.map(pickOf), value: role === 'build' ? [pick] : [[pick]] });
+      else held.push({ key, reason });
+    });
+    return { risk, configurations: compared, pick: pick?.configuration ?? null, decided, undecided, k, changes, held };
+  });
+}
+
+// Why a pick is undecided, and why a change is held, as bench promote prints them.
+const UNDECIDED = {
+  alone: (pick: string) => `${pick} is the only configuration that ran: run another to compare`,
+  tasks: (pick: string) => `${pick} ran fewer than ${SIGN_TASKS} tasks: more tasks decide it`,
+  cheaper: (pick: string, k: number | null) => `a cheaper configuration may be as good as ${pick}; ${k === null ? `more tasks decide it (${SIGN_TASKS} or more that both ran)` : `at least k ${k} runs per task would decide it`}`,
+};
+const HELD = {
+  variant: 'the pick is not a full configuration of the installed plugin, so its models alone were not measured',
+  layer: 'an owner, local or project config sets it, which a user config change would not override',
+  flat: 'your user config sets it as one list for every risk class: set it per class to take this change',
+  effort: 'the pick ran without an effort, which a Claude or Codex candidate needs: run it with one',
+  sized: 'build keeps candidates for issues of one size, which a change would drop or pair with the reviewer unmeasured: set it by hand',
+  pair: 'its build model and reviewer were measured together, and the other of them is held',
+};
+
+// bench promote as lines: per risk class its configurations, then its pick or why it is undecided, and the config set command of a
+// suggested change, which it never runs.
+function promoteLines(classes: ReturnType<typeof promote>): string[] {
+  const n = (x: number | null) => (x === null ? '-' : x.toFixed(3));
+  return classes.flatMap((c) => [
+    `${c.risk}:`,
+    ...c.configurations.map((r) => `  ${r.configuration}: solved ${r.solved}/${r.runs} on ${r.tasks} tasks, rate ${n(r.rate)} (95% ${r.low === null ? 'interval needs 2 tasks' : `${n(r.low)} to ${n(r.high)}`}), ${r.tokensPerSolved ?? '-'} tokens and ${r.minutesPerSolved ?? '-'} min per solved task, ${r.verdict}`),
+    c.pick === null ? '  no configuration solved a task' : c.decided ? `  pick: ${c.pick}` : `  undecided: ${UNDECIDED[c.undecided!](c.pick, c.k)}`,
+    ...c.changes.map((x) => `  suggest: cedarloom config set ${x.key} '${JSON.stringify(x.value)}' (now ${x.current.map((y) => labelOf({ ...y, variant: 'full' })).join(', ') || 'none'})`),
+    ...c.held.map((x) => `  no ${x.key} change: ${HELD[x.reason]}`),
+  ]);
 }
 
 // The list under key in the last line of answer that holds a JSON object with one, else undefined.
@@ -1417,9 +1540,9 @@ function init(env: Env = process.env): string[] {
   ];
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], clean or report [<suite>] [--since <time>] [--latest]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], promote [<suite name or file>] [--json], clean or report [<suite>] [--since <time>] [--latest]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'dry-run', 'json'], rescore: ['missing', 'scorer'], clean: [], screen: [], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'dry-run', 'json'], rescore: ['missing', 'scorer'], clean: [], screen: [], promote: ['json'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
 
 // A kept trial folder older than this is removed by bench clean.
 const TRIAL_DAYS = 14;
@@ -1563,6 +1686,25 @@ async function main() {
     const lines = suite.tasks.flatMap((t) => { const gaps = gapsOf(t, process.env); return gaps.length ? [`${t.title}: its prompt does not state: ${gaps.map((g) => escaped(g)).join('; ')}`] : []; });
     console.log(lines.length ? lines.join('\n') : `${suite.name}: each prompt states what its reference tests check`);
     if (lines.length) process.exitCode = 1;
+    return;
+  }
+  if (command === 'promote') {
+    const top = git(process.cwd(), 'rev-parse', '--show-toplevel');
+    const config = resolveConfig({ project: top });
+    const named = given === undefined || SUITE_NAME.test(given);
+    const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
+    const suite = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
+    const later = ['owner', 'local', 'project'];
+    // A role's current candidates: build's, and the first candidate of each reviewer that has candidates; held as Current says.
+    const current = (risk: Exclude<Risk, 'unknown'>, role: Role): Current => {
+      const level = role === 'build' ? [config.models.levels.build[risk]] : config.models.levels.review[risk];
+      const candidates = level.flatMap((r) => ('candidates' in r ? (role === 'build' ? r.candidates : r.candidates.slice(0, 1)) : []));
+      const more = role === 'review' && (level.length !== 1 || level.some((r) => !('candidates' in r) || r.candidates.length !== 1));
+      const held = level.some((r) => later.includes(r.layer) || r.shadowed === true) ? 'layer' : level.some((r) => r.layer === 'user' && r.byRisk !== true) ? 'flat' : null;
+      return { candidates, held, ...(more ? { more: true as const } : {}), ...(role === 'build' && level.some((r) => 'sized' in r) ? { sized: true as const } : {}) };
+    };
+    const classes = promote(benchLines(process.env), suite, originRepo(top) ?? null, current);
+    console.log(values.json ? JSON.stringify({ suite: suite.name, margin: MARGIN, classes }, null, 2) : classes.length ? promoteLines(classes).join('\n') : `no held-out run of the suite ${suite.name} in ${join(stateFolder(), 'bench.jsonl')}`);
     return;
   }
   if (command === 'clean') {

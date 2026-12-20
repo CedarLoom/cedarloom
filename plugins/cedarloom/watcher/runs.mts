@@ -123,17 +123,15 @@ export function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): s
   } catch (e) { return `no draft filed: ${message(e)}`; }
 }
 // Files a done maintain run's drafts in repo as its plan issue, or adds them to its open plan (schedules.mts fileRunPlan), and says
-// what it filed; an added item is the owner's step. A filing that fails files nothing.
+// what it filed; an added item is the owner's step. A filing that fails throws.
 export function filedPlan(repo: string, drafts: unknown[]): string {
-  try {
-    const out = fileRunPlan({ repo, drafts, gh: budget, now: new Date() });
-    // An added item labels the plan issue needs-human (plan.mts).
-    const plan = out.added.length && out.plan ? repositoryOf(repo).parseWebUrl(out.plan) : undefined;
-    if (plan?.kind === 'issue') ownerStep('needs-human', repo, plan.number);
-    else if (out.added.length) log(`${repo}: the plan ${escaped(out.plan ?? '')} names no issue, so no owner step is noticed`, 'warn');
-    const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
-    return [filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
-  } catch (e) { return `plan not filed: ${message(e)}`; }
+  const out = fileRunPlan({ repo, drafts, gh: budget, now: new Date() });
+  // An added item labels the plan issue needs-human (plan.mts).
+  const plan = out.added.length && out.plan ? repositoryOf(repo).parseWebUrl(out.plan) : undefined;
+  if (plan?.kind === 'issue') ownerStep('needs-human', repo, plan.number);
+  else if (out.added.length) log(`${repo}: the plan ${escaped(out.plan ?? '')} names no issue, so no owner step is noticed`, 'warn');
+  const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
+  return [filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
 }
 // A leftover run as leftover.json records it: its kind, the suite and model of a bench run and its process (pid and start time, as
 // plain.mts reads them).

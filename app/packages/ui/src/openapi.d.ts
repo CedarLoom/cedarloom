@@ -5234,6 +5234,103 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/bench/promote': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          repo: string;
+          suite: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchPromote'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['BenchPromoteApplyInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchPromote'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/features': {
     parameters: {
       query?: never;
@@ -6032,6 +6129,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -6314,6 +6412,7 @@ export interface components {
             | 'attention.verdict'
             | 'attention.watcher-restarted'
             | 'attention.watcher-stopped'
+            | 'bench.no-suggestion'
             | 'bench.running'
             | 'bench.state-unreadable'
             | 'bench.truncated'
@@ -6435,6 +6534,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -6553,6 +6653,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -6702,6 +6803,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -6824,6 +6926,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -6945,6 +7048,7 @@ export interface components {
         | 'attention.verdict'
         | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
+        | 'bench.no-suggestion'
         | 'bench.running'
         | 'bench.state-unreadable'
         | 'bench.truncated'
@@ -7063,6 +7167,7 @@ export interface components {
         | 'attention.verdict'
         | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
+        | 'bench.no-suggestion'
         | 'bench.running'
         | 'bench.state-unreadable'
         | 'bench.truncated'
@@ -7291,6 +7396,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -7427,6 +7533,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -7560,6 +7667,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -7831,6 +7939,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -7964,6 +8073,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -8584,6 +8694,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -8809,6 +8920,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -9023,6 +9135,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -9142,6 +9255,99 @@ export interface components {
         unestimated: string[];
       };
     };
+    BenchPromoteInput: {
+      suite: string;
+      margin: number;
+      classes: {
+        /** @enum {string} */
+        risk: 'routine' | 'elevated' | 'critical' | 'unknown';
+        configurations: {
+          configuration: string;
+          tasks: number;
+          runs: number;
+          solved: number;
+          rate: number | null;
+          low: number | null;
+          high: number | null;
+          tokensPerSolved: number | null;
+          minutesPerSolved: number | null;
+          /** @enum {string} */
+          verdict: 'best' | 'as good' | 'worse' | 'undecided';
+          k: number | null;
+        }[];
+        pick: string | null;
+        decided: boolean;
+        k: number | null;
+        undecided: ('alone' | 'tasks' | 'cheaper') | null;
+        changes: {
+          /** @constant */
+          scope: 'user';
+          /** @enum {string} */
+          key:
+            | 'models.build.routine'
+            | 'models.build.elevated'
+            | 'models.build.critical'
+            | 'models.review.routine'
+            | 'models.review.elevated'
+            | 'models.review.critical';
+          current: {
+            agent: string;
+            model: string;
+            effort?: string;
+          }[];
+          value:
+            | {
+                agent: string;
+                model: string;
+                effort?: string;
+              }[]
+            | {
+                agent: string;
+                model: string;
+                effort?: string;
+              }[][];
+        }[];
+        held: {
+          /** @enum {string} */
+          key:
+            | 'models.build.routine'
+            | 'models.build.elevated'
+            | 'models.build.critical'
+            | 'models.review.routine'
+            | 'models.review.elevated'
+            | 'models.review.critical';
+          /** @enum {string} */
+          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
+        }[];
+      }[];
+    };
+    BenchPromoteApplyInput: {
+      repo: string;
+      suite: string;
+      /** @enum {string} */
+      risk: 'routine' | 'elevated' | 'critical';
+      changes: {
+        /** @enum {string} */
+        key:
+          | 'models.build.routine'
+          | 'models.build.elevated'
+          | 'models.build.critical'
+          | 'models.review.routine'
+          | 'models.review.elevated'
+          | 'models.review.critical';
+        value:
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[]
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[][];
+      }[];
+    };
     BenchStartedInput: {
       /** @constant */
       started: true;
@@ -9188,6 +9394,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -9397,6 +9604,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -9703,6 +9911,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -10170,6 +10379,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -10622,6 +10832,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -10861,6 +11072,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -11143,6 +11355,7 @@ export interface components {
             | 'attention.verdict'
             | 'attention.watcher-restarted'
             | 'attention.watcher-stopped'
+            | 'bench.no-suggestion'
             | 'bench.running'
             | 'bench.state-unreadable'
             | 'bench.truncated'
@@ -11264,6 +11477,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -11382,6 +11596,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -11531,6 +11746,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -11653,6 +11869,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -11774,6 +11991,7 @@ export interface components {
         | 'attention.verdict'
         | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
+        | 'bench.no-suggestion'
         | 'bench.running'
         | 'bench.state-unreadable'
         | 'bench.truncated'
@@ -11892,6 +12110,7 @@ export interface components {
         | 'attention.verdict'
         | 'attention.watcher-restarted'
         | 'attention.watcher-stopped'
+        | 'bench.no-suggestion'
         | 'bench.running'
         | 'bench.state-unreadable'
         | 'bench.truncated'
@@ -12120,6 +12339,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -12256,6 +12476,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -12389,6 +12610,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -12660,6 +12882,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -12793,6 +13016,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -13413,6 +13637,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -13638,6 +13863,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -13852,6 +14078,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -13971,6 +14198,99 @@ export interface components {
         unestimated: string[];
       };
     };
+    BenchPromote: {
+      suite: string;
+      margin: number;
+      classes: {
+        /** @enum {string} */
+        risk: 'routine' | 'elevated' | 'critical' | 'unknown';
+        configurations: {
+          configuration: string;
+          tasks: number;
+          runs: number;
+          solved: number;
+          rate: number | null;
+          low: number | null;
+          high: number | null;
+          tokensPerSolved: number | null;
+          minutesPerSolved: number | null;
+          /** @enum {string} */
+          verdict: 'best' | 'as good' | 'worse' | 'undecided';
+          k: number | null;
+        }[];
+        pick: string | null;
+        decided: boolean;
+        k: number | null;
+        undecided: ('alone' | 'tasks' | 'cheaper') | null;
+        changes: {
+          /** @constant */
+          scope: 'user';
+          /** @enum {string} */
+          key:
+            | 'models.build.routine'
+            | 'models.build.elevated'
+            | 'models.build.critical'
+            | 'models.review.routine'
+            | 'models.review.elevated'
+            | 'models.review.critical';
+          current: {
+            agent: string;
+            model: string;
+            effort?: string;
+          }[];
+          value:
+            | {
+                agent: string;
+                model: string;
+                effort?: string;
+              }[]
+            | {
+                agent: string;
+                model: string;
+                effort?: string;
+              }[][];
+        }[];
+        held: {
+          /** @enum {string} */
+          key:
+            | 'models.build.routine'
+            | 'models.build.elevated'
+            | 'models.build.critical'
+            | 'models.review.routine'
+            | 'models.review.elevated'
+            | 'models.review.critical';
+          /** @enum {string} */
+          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
+        }[];
+      }[];
+    };
+    BenchPromoteApply: {
+      repo: string;
+      suite: string;
+      /** @enum {string} */
+      risk: 'routine' | 'elevated' | 'critical';
+      changes: {
+        /** @enum {string} */
+        key:
+          | 'models.build.routine'
+          | 'models.build.elevated'
+          | 'models.build.critical'
+          | 'models.review.routine'
+          | 'models.review.elevated'
+          | 'models.review.critical';
+        value:
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[]
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[][];
+      }[];
+    };
     BenchStarted: {
       /** @constant */
       started: true;
@@ -14017,6 +14337,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -14234,6 +14555,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -14540,6 +14862,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -15007,6 +15330,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
@@ -15459,6 +15783,7 @@ export interface components {
           | 'attention.verdict'
           | 'attention.watcher-restarted'
           | 'attention.watcher-stopped'
+          | 'bench.no-suggestion'
           | 'bench.running'
           | 'bench.state-unreadable'
           | 'bench.truncated'
