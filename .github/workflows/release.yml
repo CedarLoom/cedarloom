@@ -20,6 +20,12 @@ on:
     - cron: '7 6 * * *' # daily 06:07, the release pull request
       timezone: Europe/Berlin
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Finish the release of an existing tag v<x.y.z> whose publish did not complete (a tag on main; the tag stays where it is)'
+        required: false
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -100,11 +106,29 @@ jobs:
       issues: write
     outputs:
       version: ${{ steps.v.outputs.version }}
+      sha: ${{ steps.rel.outputs.sha }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      SHA: ${{ github.sha }}
+      TAG_INPUT: ${{ inputs.tag }}
     steps:
+      # The release commit: the commit of this run, or, for a run that finishes a release whose publish stopped, the commit of the
+      # tag the owner names. That tag is on main already and the run never writes it: it only finishes what the tag's release left undone.
+      - id: rel
+        name: The release commit
+        run: |
+          if [ -z "$TAG_INPUT" ]; then
+            sha=$GITHUB_SHA
+          else
+            [[ "$TAG_INPUT" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag $TAG_INPUT is no v<x.y.z>"; exit 1; }
+            [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::a release is finished from main only"; exit 1; }
+            sha=$(gh api "repos/$REPO/commits/$TAG_INPUT" --jq .sha)
+            [ "$(gh api "repos/$REPO/git/ref/tags/$TAG_INPUT" --jq .object.sha)" = "$sha" ] || { echo "::error::$TAG_INPUT is no lightweight tag of a commit"; exit 1; }
+            state=$(gh api "repos/$REPO/compare/$sha...$GITHUB_SHA" --jq .status)
+            case "$state" in identical|ahead) ;; *) echo "::error::$TAG_INPUT ($sha) is not on main"; exit 1 ;; esac
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "SHA=$sha" >> "$GITHUB_ENV"
       - id: pr
         name: Find the merged release pull request
         run: |
@@ -113,6 +137,7 @@ jobs:
       - if: ${{ steps.pr.outputs.number != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.rel.outputs.sha }}
           persist-credentials: false
       # A full rerun finds the pending label already replaced by the tagged one: the version is then the manifest's at this commit,
       # and only where the tag v<version> is this commit. A later push to main, whose manifest names a tag on an earlier commit, has none.
@@ -128,6 +153,7 @@ jobs:
             tagged=$(gh api "repos/$REPO/git/ref/tags/v$version" --jq .object.sha 2>/dev/null || true)
             [ "$tagged" = "$SHA" ] || version=
           fi
+          [ -z "$TAG_INPUT" ] || [ "$version" = "${TAG_INPUT#v}" ] || { echo "::error::$TAG_INPUT is not the version of its commit ($version)"; exit 1; }
           [ -z "$version" ] || echo "version=$version" >> "$GITHUB_OUTPUT"
       # release-please finds the last release by the tag v<x.y.z>, which the Release creates on the merge commit.
       - if: ${{ steps.pr.outputs.number != '' }}
@@ -162,8 +188,15 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # The build tools are this workflow's commit; the packages are the lockfile of the release commit, which is the same commit
+      # unless the run finishes the release of an earlier tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.sha }}
+          path: release
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -175,7 +208,8 @@ jobs:
       - name: Bundle the packages
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
-          node .github/scripts/plugin-bundle.mjs --out "$RUNNER_TEMP/bundle/node_modules"
+          pnpm --dir release install --frozen-lockfile --ignore-scripts
+          node .github/scripts/plugin-bundle.mjs --root release --out "$RUNNER_TEMP/bundle/node_modules"
           mkdir "$RUNNER_TEMP/bundle-archive"
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP/bundle" -cf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" node_modules
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -214,6 +248,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       SHA: ${{ github.sha }}
+      RELEASE_SHA: ${{ needs.release.outputs.sha }}
       TAG: plugin-v${{ needs.release.outputs.version }}
     steps:
       - id: app-token
@@ -242,13 +277,15 @@ jobs:
             git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
             commit=$(git rev-parse "$TAG^{commit}")
           else
+            # The index holds the release commit's tree, whatever commit this run checked out.
+            git read-tree "$RELEASE_SHA"
             mkdir -p plugins/cedarloom
             tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C plugins/cedarloom
             git add -f plugins/cedarloom/node_modules
             tree=$(git write-tree)
             # Stable already holding this release commit, or a later one, stays: this tag then has no second parent.
-            parents="-p $SHA"
-            git merge-base --is-ancestor "$SHA" origin/stable || parents="$parents -p origin/stable"
+            parents="-p $RELEASE_SHA"
+            git merge-base --is-ancestor "$RELEASE_SHA" origin/stable || parents="$parents -p origin/stable"
             # shellcheck disable=SC2086
             commit=$(GIT_AUTHOR_NAME=cedarloom-release GIT_AUTHOR_EMAIL=noreply@github.com GIT_COMMITTER_NAME=cedarloom-release GIT_COMMITTER_EMAIL=noreply@github.com \
               git commit-tree "$tree" $parents -m "chore: bundle the pinned packages into $TAG")
@@ -259,8 +296,8 @@ jobs:
         env:
           COMMIT: ${{ steps.ref.outputs.commit }}
         run: |
-          [ "$(git rev-parse "$COMMIT^1")" = "$SHA" ] || { echo "::error::$COMMIT does not descend from $SHA"; exit 1; }
-          outside=$(git diff --name-only "$SHA" "$COMMIT" | grep -v '^plugins/cedarloom/node_modules/' || true)
+          [ "$(git rev-parse "$COMMIT^1")" = "$RELEASE_SHA" ] || { echo "::error::$COMMIT does not descend from $RELEASE_SHA"; exit 1; }
+          outside=$(git diff --name-only "$RELEASE_SHA" "$COMMIT" | grep -v '^plugins/cedarloom/node_modules/' || true)
           [ -z "$outside" ] || { echo "::error::$COMMIT changes more than the bundle: $outside"; exit 1; }
           mkdir "$RUNNER_TEMP/committed" "$RUNNER_TEMP/attested"
           git archive "$COMMIT" plugins/cedarloom/node_modules | tar -x -C "$RUNNER_TEMP/committed"
@@ -273,7 +310,7 @@ jobs:
           git push origin "$COMMIT:refs/tags/$TAG"
           # Stable moves forward only: it stays where it holds this release commit, as after a rerun or a newer release.
           git fetch --no-tags origin stable
-          git merge-base --is-ancestor "$SHA" FETCH_HEAD || git push origin "$COMMIT:refs/heads/stable"
+          git merge-base --is-ancestor "$RELEASE_SHA" FETCH_HEAD || git push origin "$COMMIT:refs/heads/stable"
       # The archive of the commit, which anyone can regenerate: git archive --format=tar <ref> (docs/releasing.md#plugin-bundle).
       - name: Archive the generated commit
         env:
@@ -301,6 +338,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.release.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -331,6 +369,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.release.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:

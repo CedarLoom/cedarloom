@@ -92,3 +92,34 @@ test('release.yml pushes refs only in the job plugin-ref, and only after it chec
   assert.ok(at('Make the generated commit') < at('Check the generated commit'));
   assert.ok(at('Check the generated commit') < at('Push the tag and move stable'));
 });
+
+// Runs the step "The release commit" with a stub gh that answers by its arguments; returns its exit status, outputs and message.
+function releaseCommit({ tag, ref = 'refs/heads/main', commit = 'c0ffee', tagObject = commit, compare = 'ahead' }) {
+  const dir = mkdtempSync(join(tmpdir(), 'release-commit-'));
+  try {
+    const stubs = `gh() { case "$2" in
+  repos/o/r/commits/*) echo ${commit} ;;
+  repos/o/r/git/ref/tags/*) echo ${tagObject} ;;
+  repos/o/r/compare/*) echo ${compare} ;;
+esac; }
+`;
+    writeFileSync(join(dir, 'out'), '');
+    writeFileSync(join(dir, 'env'), '');
+    const out = spawnSync('bash', ['-e', '-c', stubs + runBlock(release, 'The release commit')], {
+      cwd: dir, encoding: 'utf8',
+      env: { ...process.env, REPO: 'o/r', TAG_INPUT: tag, GITHUB_SHA: 'aaaa', GITHUB_REF: ref, GITHUB_OUTPUT: join(dir, 'out'), GITHUB_ENV: join(dir, 'env') },
+    });
+    return { status: out.status, output: readFileSync(join(dir, 'out'), 'utf8'), env: readFileSync(join(dir, 'env'), 'utf8'), stdout: out.stdout };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A push releases its own commit; a manual run with a tag finishes the release of that tag's commit, and only a tag of main.
+test('release.yml finishes the release of the commit of a tag on main, and of nothing else', () => {
+  assert.deepEqual(releaseCommit({ tag: '' }), { status: 0, output: 'sha=aaaa\n', env: 'SHA=aaaa\n', stdout: '' });
+  assert.deepEqual(releaseCommit({ tag: 'v0.57.0' }), { status: 0, output: 'sha=c0ffee\n', env: 'SHA=c0ffee\n', stdout: '' });
+  assert.deepEqual(releaseCommit({ tag: 'v0.57.0', compare: 'identical' }).status, 0);
+  for (const bad of [{ tag: 'v0.57' }, { tag: 'main' }, { tag: 'v0.57.0', ref: 'refs/heads/other' }, { tag: 'v0.57.0', compare: 'diverged' }, { tag: 'v0.57.0', compare: 'behind' }, { tag: 'v0.57.0', tagObject: 'beef' }])
+    assert.equal(releaseCommit(bad).status, 1, JSON.stringify(bad));
+});
