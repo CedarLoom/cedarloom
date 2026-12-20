@@ -1,0 +1,107 @@
+// The release build of the plugin's pinned npm packages (docs/releasing.md#plugin-bundle). Every package under `dependencies` of the
+// root package.json is bundled with esbuild into <out>/<package>/index.cjs, with the license text of each package it bundles (the
+// package itself and its dependencies) and one manifest, bundle.json, naming package, version and integrity as pnpm-lock.yaml
+// pins them. The release workflow puts <out> at plugins/cedarloom/node_modules on its own generated ref; the plugin's sources, which
+// import the package by name, are the same on that ref as on the release tag, and main never holds the bundle.
+// Usage: node .github/scripts/plugin-bundle.mjs --out <empty or missing folder> [--root <repository>]
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parse } from 'yaml';
+import { isMain } from './main.mjs';
+
+const PACKAGE_NAME = /^(?:@[a-z0-9~][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/;
+const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:[.-][a-z0-9.-]+)?$/i;
+const manifestName = 'bundle.json';
+
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+// The version a lockfile entry names, without the peer suffix pnpm appends in parentheses.
+const bare = (version) => String(version).replace(/\(.*$/, '');
+
+/** The package a path under a node_modules folder belongs to: its name and folder, null for a path outside any. */
+export function packageOf(path) {
+  const at = path.lastIndexOf('node_modules/');
+  if (at < 0) return null;
+  const parts = path.slice(at + 'node_modules/'.length).split('/');
+  const name = parts[0]?.startsWith('@') ? `${parts[0]}/${parts[1]}` : parts[0];
+  return name === undefined ? null : { name, folder: path.slice(0, at + 'node_modules/'.length) + name };
+}
+
+function licenseFiles(folder) {
+  const found = readdirSync(folder, { withFileTypes: true }).flatMap((e) => (e.isFile() && LICENSE_FILE.test(e.name) ? [e.name] : [])).sort();
+  if (!found.length) throw new Error(`${folder} has no license file: its text must ship with the bundle`);
+  return found;
+}
+
+/** Bundles the dependencies of the repository at root into out; returns the manifest it wrote. */
+export async function bundle({ root, out }) {
+  if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} is not empty`);
+  const { build, version: esbuildVersion } = createRequire(new URL('../tools/package.json', import.meta.url))('esbuild');
+  const names = Object.keys(readJson(join(root, 'package.json')).dependencies ?? {}).sort();
+  const lock = parse(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'));
+  const locked = lock.importers?.['.']?.dependencies ?? {};
+  const requireFromRoot = createRequire(join(root, 'package.json'));
+  const packages = [];
+  for (const name of names) {
+    if (!PACKAGE_NAME.test(name)) throw new Error(`${name} is no package name`);
+    const pinned = locked[name];
+    if (pinned === undefined) throw new Error(`pnpm-lock.yaml pins no ${name} under the root's dependencies`);
+    const installed = readJson(join(root, 'node_modules', name, 'package.json'));
+    if (installed.version !== bare(pinned.version)) throw new Error(`${name}: installed ${installed.version}, lockfile ${bare(pinned.version)}: run pnpm install --frozen-lockfile`);
+    const entry = requireFromRoot.resolve(name);
+    if (!/\.c?js$/.test(entry)) throw new Error(`${name}: its entry ${entry} is no CommonJS file, which the bundle needs`);
+    const folder = join(out, name);
+    const outfile = join(folder, 'index.cjs');
+    const built = await build({
+      entryPoints: [entry], outfile, absWorkingDir: root, bundle: true, platform: 'node', format: 'cjs', target: 'node22',
+      // A package that imports another dependency of the root (ajv-formats and ajv) keeps loading it from its own folder.
+      external: names.flatMap((n) => (n === name ? [] : [n, `${n}/*`])),
+      legalComments: 'none', metafile: true, logLevel: 'silent',
+      banner: { js: `// ${name}@${bare(pinned.version)}, bundled by .github/scripts/plugin-bundle.mjs at release; its license texts are in licenses/.` },
+    });
+    const bundled = new Map();
+    for (const input of Object.keys(built.metafile.inputs)) {
+      const found = packageOf(input.replaceAll('\\', '/'));
+      if (found === null) throw new Error(`${name}: bundled ${input}, which lies in no package`);
+      bundled.set(found.name, found.folder);
+    }
+    for (const [dep, depFolder] of [...bundled].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const meta = readJson(join(root, depFolder, 'package.json'));
+      const entryOfLock = lock.packages?.[`${dep}@${meta.version}`];
+      const integrity = entryOfLock?.resolution?.integrity;
+      if (typeof integrity !== 'string') throw new Error(`${name}: bundled ${dep}@${meta.version}, which pnpm-lock.yaml does not pin`);
+      for (const file of licenseFiles(join(root, depFolder))) {
+        const target = join(folder, 'licenses', `${dep}@${meta.version}`, file);
+        mkdirSync(dirname(target), { recursive: true });
+        copyFileSync(join(root, depFolder, file), target);
+      }
+      packages.push({ name: dep, version: meta.version, integrity, license: meta.license ?? null, bundledIn: name });
+    }
+    writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name, version: installed.version, license: installed.license, main: './index.cjs', exports: { '.': './index.cjs' } }, null, 2)}\n`);
+  }
+  const manifest = { generatedBy: '.github/scripts/plugin-bundle.mjs', esbuild: esbuildVersion, packages };
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, manifestName), `${JSON.stringify(manifest, null, 2)}\n`);
+  await sameExports({ root, out, names });
+  return manifest;
+}
+
+// The bundle gives Node the names the package gives it: the same exports in the namespace of an import of either.
+async function sameExports({ root, out, names }) {
+  for (const name of names) {
+    const source = await import(pathToFileURL(createRequire(join(root, 'package.json')).resolve(name)).href);
+    const built = await import(pathToFileURL(join(realpathSync(out), name, 'index.cjs')).href);
+    const keys = (ns) => Object.keys(ns).sort().join(',');
+    if (keys(source) !== keys(built)) throw new Error(`${name}: the bundle exports ${keys(built)}, the package ${keys(source)}`);
+  }
+}
+
+if (isMain(import.meta.url)) {
+  const { values } = parseArgs({ options: { out: { type: 'string' }, root: { type: 'string' } } });
+  if (values.out === undefined) throw new Error('usage: plugin-bundle.mjs --out <folder> [--root <repository>]');
+  const root = resolve(values.root ?? join(dirname(fileURLToPath(import.meta.url)), '../..'));
+  const manifest = await bundle({ root, out: resolve(values.out) });
+  for (const p of manifest.packages) console.log(`${p.name}@${p.version} ${p.integrity}`);
+}

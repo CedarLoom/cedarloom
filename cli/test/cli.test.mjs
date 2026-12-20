@@ -1567,11 +1567,11 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
     const out = run(agent, 'update');
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.calls, [
-      'claude plugin marketplace add CedarLoom/cedarloom#v9.11.0',
+      'claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0',
       'claude plugin marketplace add CedarLoom/skills#v0.7.0',
       'claude plugin update cedarloom@cedarloom --scope user',
       'claude plugin update cedarloom-skills@cedarloom-skills --scope user',
-      'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
+      'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom',
       'agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0',
       '',
     ].join('\n'));
@@ -1596,12 +1596,12 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   assert.equal(codexUpdate.status, 0, codexUpdate.stderr);
   assert.equal(codexUpdate.calls, [
     'codex plugin marketplace remove cedarloom',
-    'codex plugin marketplace add CedarLoom/cedarloom@v9.11.0',
+    'codex plugin marketplace add CedarLoom/cedarloom@plugin-v9.11.0',
     'codex plugin add cedarloom@cedarloom',
     'codex plugin marketplace remove cedarloom-skills',
     'codex plugin marketplace add CedarLoom/skills@v0.7.0',
     'codex plugin add cedarloom-skills@cedarloom-skills',
-    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom',
     'agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0',
     '',
   ].join('\n'));
@@ -1609,12 +1609,12 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   assert.equal(agyUpdate.status, 0, agyUpdate.stderr);
   assert.equal(agyUpdate.calls, [
     'codex plugin marketplace remove cedarloom',
-    'codex plugin marketplace add CedarLoom/cedarloom@v9.11.0',
+    'codex plugin marketplace add CedarLoom/cedarloom@plugin-v9.11.0',
     'codex plugin add cedarloom@cedarloom',
     'codex plugin marketplace remove cedarloom-skills',
     'codex plugin marketplace add CedarLoom/skills@v0.7.0',
     'codex plugin add cedarloom-skills@cedarloom-skills',
-    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/v9.11.0/plugins/cedarloom',
+    'agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v9.11.0/plugins/cedarloom',
     'agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0',
     '',
   ].join('\n'));
@@ -1743,7 +1743,7 @@ fi
   });
   assert.equal(isolated.status, 0, isolated.stderr);
   const isolatedCalls = readFileSync(calls, 'utf8');
-  assert.match(isolatedCalls, /claude plugin marketplace add CedarLoom\/cedarloom#v9\.11\.0/);
+  assert.match(isolatedCalls, /claude plugin marketplace add CedarLoom\/cedarloom#plugin-v9\.11\.0/);
   assert.doesNotMatch(isolatedCalls, new RegExp(projectDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
 
@@ -1755,19 +1755,19 @@ test('cli: update moves a cedarloom marketplace the user settings declare at an 
   const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
   mkdirSync(marketDir, { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir } }));
-  // The declaration an earlier update left: Claude Code records `marketplace add CedarLoom/cedarloom#v9.10.0` there.
+  // The declaration an earlier update left: Claude Code records `marketplace add CedarLoom/cedarloom#plugin-v9.10.0` there.
   const settingsFile = join(home, 'claude', 'settings.json');
-  writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'v9.10.0' } } } }));
+  writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'plugin-v9.10.0' } } } }));
   writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
-  // Fake claude refuses `marketplace add` at another ref while the settings still declare v9.10.0, as Claude Code does.
+  // Fake claude refuses `marketplace add` at another ref while the settings still declare plugin-v9.10.0, as Claude Code does.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 echo "claude $*" >> '${calls}'
-if [ "$2 $3" = "marketplace add" ] && grep -q v9.10.0 '${settingsFile}'; then exit 1; fi
+if [ "$2 $3" = "marketplace add" ] && grep -q plugin-v9.10.0 '${settingsFile}'; then exit 1; fi
 `, { mode: 0o755 });
   const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
   assert.equal(out.status, 0, out.stderr);
-  assert.ok(readFileSync(calls, 'utf8').startsWith('claude plugin marketplace add CedarLoom/cedarloom#v9.11.0\n'), readFileSync(calls, 'utf8'));
-  assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces.cedarloom, { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'v9.11.0' } });
+  assert.ok(readFileSync(calls, 'utf8').startsWith('claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0\n'), readFileSync(calls, 'utf8'));
+  assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces.cedarloom, { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'plugin-v9.11.0' } });
 });
 
 test('cli: update moves a skills marketplace hand-added at an older tag as a git URL or in another case, keeping the form the settings declare', () => {
@@ -1999,13 +1999,13 @@ esac
   const log = readFileSync(calls, 'utf8').trim().split('\n');
   assert.equal(log[0], 'npm view @cedarloom/cli version');
   assert.ok(log.includes('claude plugin marketplace add CedarLoom/skills#v0.7.0'));
-  assert.ok(log.includes('claude plugin marketplace add CedarLoom/cedarloom#v0.4.0'));
+  assert.ok(log.includes('claude plugin marketplace add CedarLoom/cedarloom#plugin-v0.4.0'));
   assert.ok(log.includes('claude plugin update cedarloom@cedarloom --scope user'));
-  assert.ok(log.includes('codex plugin marketplace add CedarLoom/cedarloom@v0.4.0'));
+  assert.ok(log.includes('codex plugin marketplace add CedarLoom/cedarloom@plugin-v0.4.0'));
   assert.ok(log.includes('codex plugin add cedarloom@cedarloom'));
   assert.ok(log.includes('codex plugin marketplace add CedarLoom/skills@v0.7.0'));
   assert.ok(log.includes('codex plugin add cedarloom-skills@cedarloom-skills'));
-  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/v0.4.0/plugins/cedarloom'));
+  assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/cedarloom/tree/plugin-v0.4.0/plugins/cedarloom'));
   assert.ok(log.includes('agy plugin install https://github.com/CedarLoom/skills/tree/v0.7.0'));
   assert.ok(log.includes('npm install --global @cedarloom/cli@0.4.0'));
   assert.ok(!log.some((l) => l.includes('1.0.0') || l.includes('stable')));

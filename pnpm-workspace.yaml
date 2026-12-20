@@ -41,6 +41,7 @@ catalog:
   vite: 8.4.4
   vitest: 5.1.2
   "@vitest/coverage-v8": 5.1.2
+  yaml: 2.9.1
   zod: 4.6.7
 
 # openapi-typescript builds its output with the TypeScript compiler API, which TypeScript 7 does not have, so in the app's

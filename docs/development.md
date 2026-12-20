@@ -55,6 +55,7 @@ The live sandbox tests in `plugins/cedarloom/test/sandbox.test.mjs` run on macOS
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md), then `plugins/cedarloom/lint.mts`, the instruction lint of `cedarloom lint`, over the repository: an error fails, warnings print,
   - plugin boundary,
+  - the plugin bundle (`plugin-bundle.test.mjs`, which builds the bundle of the pinned packages from the lockfile with the esbuild of `.github/tools`; [Releasing](releasing.md#plugin-bundle)),
   - generated docs and agent files ([Agents](plugins/index.md#agents)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
   - stale docs (`docs-check.mjs`): a repository path in backticks in `README.md`, `cli/README.md`, `docs/`, `site/docs/` or a plugin skill that names no tracked file or folder (a path counts when its first folder is tracked at the root, beside the file or at its plugin's root, and not under `.cedarloom/`, the folder CedarLoom writes in a clone; the script lists the paths the docs name in other repositories), a command of the CLI's usage text that no command heading of `cli/README.md` names, or a heading there for a command the usage text lacks, and a page in `docs/` that no other tracked Markdown page links and the site does not publish (`site/repo-links.ts`).

@@ -5,7 +5,7 @@
 # (TOOLS of plugins/cedarloom/providers/sandbox/container.mts, each with its SHA-256), actionlint and REUSE in ci.yml,
 # node-version in the workflows, the Node and Python images of .devcontainer/Dockerfile, the engine test images in
 # plugins/cedarloom/test/container-engine.test.mjs and devcontainer-engine.test.mjs, and pnpm and the dev container CLI in
-# .github/tools with packageManager in package.json, whose pnpm versions match (check.mjs). Each
+# .github/tools (esbuild, which bundles the plugin's packages at release, too) with packageManager in package.json, whose pnpm versions match (check.mjs). Each
 # version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a
 # version-update pull request. Security updates are not delayed (the cooldown applies to version updates only), so they
 # can name a newer release.

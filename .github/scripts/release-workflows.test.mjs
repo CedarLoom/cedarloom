@@ -79,3 +79,17 @@ test('release.yml creates one Release on the tag v<version>, with the changelog 
 test('release.yml leaves an existing Release alone', () => {
   assert.deepEqual(createRelease(true), [view]);
 });
+
+const job = (name) => release.slice(release.indexOf(`\n  ${name}:\n`) + 1).split(/\n  [a-z-]+:\n/)[0];
+
+// A ref users install from is written by the job plugin-ref alone, after the bundle's attestation and the commit's content check.
+test('release.yml pushes refs only in the job plugin-ref, and only after it checks the attestation and the generated commit', () => {
+  for (const other of ['release', 'plugin-bundle', 'npm', 'finish']) assert.doesNotMatch(job(other), /git push/, other);
+  const steps = job('plugin-ref').split('\n      - ').map((step) => step.match(/name: (.*)/)?.[1]).filter(Boolean);
+  const at = (name) => steps.indexOf(name);
+  assert.ok(at("Check the bundle's attestation") >= 0);
+  assert.ok(at("Check the bundle's attestation") < at('Make the generated commit'));
+  assert.ok(at('Make the generated commit') < at('Check the generated commit'));
+  assert.ok(at('Check the generated commit') < at('Push the tag and move stable'));
+  assert.equal(job('plugin-ref').match(/git push/g).length, 2);
+});

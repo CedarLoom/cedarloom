@@ -720,7 +720,7 @@ async function latestReleaseVersion(): Promise<string | null> {
 }
 
 // Updates every installed host's plugin and this command to the one version `npm view @cedarloom/cli version` reports, from its
-// release tag `v<version>`, then restarts a running watcher from the new folder. A release still waiting on npm is never installed
+// generated release tag `plugin-v<version>`, then restarts a running watcher from the new folder. A release still waiting on npm is never installed
 // anywhere. Its workers keep running: each runs outside the watcher, and the new watcher picks them up from jobs.json. Where the
 // plugin agent replaces the folder in place, the watcher ends before the install.
 async function update() {
@@ -739,7 +739,7 @@ async function update() {
     console.log(`${PACKAGE} waits for npm: nothing installed; run cedarloom update again once npm has it`);
     return;
   }
-  const tag = `v${version}`;
+  const tag = `plugin-v${version}`;
   const active = pluginAgent();
   const installed = (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => installOf(h) !== undefined);
   const hosts = installed.length ? installed : [active];
@@ -812,9 +812,9 @@ async function update() {
           }
           return useUpdate ? extraFile : undefined;
         };
-        // A cedarloom marketplace at a release tag, as an earlier update added it, moves to this release; one that follows a branch
-        // such as the README's #stable stays on it.
-        const extraFile = refreshMarket(MARKETPLACE, REPO_SOURCE, tag, undefined, /^v\d+\.\d+\.\d+$/);
+        // A cedarloom marketplace at a generated release tag, as an earlier update added it, moves to this release; one that follows a
+        // branch such as the README's #stable stays on it.
+        const extraFile = refreshMarket(MARKETPLACE, REPO_SOURCE, tag, undefined, /^plugin-v\d+\.\d+\.\d+$/);
         const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
         const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
         // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's

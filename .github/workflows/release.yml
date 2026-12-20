@@ -5,7 +5,8 @@ name: Release
 # pull request open from the Conventional Commits on main (release-please-config.json: one version for all plugins under
 # plugins/, set in each plugin.json, for the CLI and for the app's packages, one CHANGELOG.md). It creates no tag or Release: after the merge the job `release`
 # creates the one Release on the tag v<x.y.z>, which the job finish names "cedarloom v<x.y.z>" with one flat list of
-# notes, and moves the branch stable (the ref users add the marketplace at) to the commit that tag names. The job
+# notes. The jobs plugin-bundle and plugin-ref then put the plugin's pinned npm packages on top of that commit as one
+# generated commit, the branch stable (the ref users add the marketplace at) and the tag plugin-v<x.y.z>. The job
 # release-please refreshes the release pull request once a day and on a manual run, not on a push, so a busy main does
 # not rewrite it after every merge; it runs after the job release, so it finds the newest tag first.
 #
@@ -111,8 +112,8 @@ jobs:
           echo "number=$pr" >> "$GITHUB_OUTPUT"
       - if: ${{ steps.pr.outputs.number != '' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: # zizmor: ignore[artipacked] the job pushes stable with these credentials
-          fetch-depth: 0
+        with:
+          persist-credentials: false
       - id: v
         if: ${{ steps.pr.outputs.number != '' }}
         name: Version to release
@@ -129,14 +130,6 @@ jobs:
           notes=$(awk -v v="$VERSION" '/^## /{if (f || !index($0, "[" v "]")) exit; f=1; next} f' CHANGELOG.md)
           gh release view "v$VERSION" --repo "$REPO" >/dev/null 2>&1 ||
             gh release create "v$VERSION" --repo "$REPO" --target "$SHA" --notes "$notes" --latest
-      # stable only moves forward: each release tag descends from the one before, so this fast-forwards, and a rerun finds it in place.
-      - if: ${{ steps.pr.outputs.number != '' }}
-        name: Move stable to the release tag
-        env:
-          TAG: v${{ steps.v.outputs.version }}
-        run: |
-          git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
-          git push origin "refs/tags/$TAG^{commit}:refs/heads/stable"
       # release-please opens no new release pull request while a merged one is still pending. gh pr edit fails on a
       # label the repository lacks, after it has removed the pending one: create the label first (--force: no error if
       # it exists).
@@ -147,6 +140,130 @@ jobs:
         run: |
           gh label create 'autorelease: tagged' --repo "$REPO" --color ededed --description 'release-please: release created' --force
           gh pr edit "$PR" --repo "$REPO" --remove-label 'autorelease: pending' --add-label 'autorelease: tagged'
+
+  # The plugin's pinned npm packages of the release, bundled by CI alone from pnpm-lock.yaml (docs/releasing.md#plugin-bundle),
+  # in a job with no write token: it attests the bundle, and the job plugin-ref refuses a bundle that fails the attestation.
+  plugin-bundle:
+    needs: release
+    if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      # pnpm and esbuild by the hashes in .github/tools/package-lock.json.
+      - name: Install pnpm and esbuild
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      # One tar with sorted names, fixed owner and times, so the same bundle has the same digest.
+      - name: Bundle the packages
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          node .github/scripts/plugin-bundle.mjs --out "$RUNNER_TEMP/bundle/node_modules"
+          mkdir "$RUNNER_TEMP/bundle-archive"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$RUNNER_TEMP/bundle" -cf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" node_modules
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/bundle-archive/plugin-bundle.tar
+          create-storage-record: false
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-bundle
+          path: ${{ runner.temp }}/bundle-archive/plugin-bundle.tar
+          if-no-files-found: error
+
+  # The generated ref: the release commit's tree with the bundle at plugins/cedarloom/node_modules, as one commit whose first parent is
+  # the release commit and whose second is the previous stable, so stable only moves forward. The job pushes with the release App's
+  # token, the one identity the rulesets of the release refs let create them (docs/releasing.md#plugin-bundle). It publishes nothing
+  # until the bundle passes its attestation and the commit holds that bundle and nothing else new. A rerun finds the tag in place.
+  plugin-ref:
+    needs: [release, plugin-bundle]
+    if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
+    environment: release
+    timeout-minutes: 10
+    concurrency:
+      group: ${{ github.workflow }}-plugin-ref-${{ github.sha }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      TAG: plugin-v${{ needs.release.outputs.version }}
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: # zizmor: ignore[artipacked] the job pushes the generated ref with these credentials
+          fetch-depth: 0
+          token: ${{ steps.app-token.outputs.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugin-bundle
+          path: ${{ runner.temp }}/bundle-archive
+      # The bundle must come from this workflow's job plugin-bundle at this commit: gh checks the signature, the workflow file and the commit.
+      - name: Check the bundle's attestation
+        run: |
+          gh attestation verify "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" --repo "$REPO" \
+            --signer-workflow "$REPO/.github/workflows/release.yml" --source-digest "$SHA" --source-ref refs/heads/main --deny-self-hosted-runners
+      - id: ref
+        name: Make the generated commit
+        run: |
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
+            git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+            commit=$(git rev-parse "$TAG^{commit}")
+          else
+            mkdir -p plugins/cedarloom
+            tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C plugins/cedarloom
+            git add -f plugins/cedarloom/node_modules
+            tree=$(git write-tree)
+            commit=$(GIT_AUTHOR_NAME=cedarloom-release GIT_AUTHOR_EMAIL=noreply@github.com GIT_COMMITTER_NAME=cedarloom-release GIT_COMMITTER_EMAIL=noreply@github.com \
+              git commit-tree "$tree" -p "$SHA" -p origin/stable -m "chore: bundle the pinned packages into $TAG")
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      # The commit, new or found in place, differs from the release commit by the bundle alone, and holds the attested bundle byte for byte.
+      - name: Check the generated commit
+        env:
+          COMMIT: ${{ steps.ref.outputs.commit }}
+        run: |
+          [ "$(git rev-parse "$COMMIT^1")" = "$SHA" ] || { echo "::error::$COMMIT does not descend from $SHA"; exit 1; }
+          outside=$(git diff --name-only "$SHA" "$COMMIT" | grep -v '^plugins/cedarloom/node_modules/' || true)
+          [ -z "$outside" ] || { echo "::error::$COMMIT changes more than the bundle: $outside"; exit 1; }
+          mkdir "$RUNNER_TEMP/committed" "$RUNNER_TEMP/attested"
+          git archive "$COMMIT" plugins/cedarloom/node_modules | tar -x -C "$RUNNER_TEMP/committed"
+          tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C "$RUNNER_TEMP/attested"
+          diff -r "$RUNNER_TEMP/committed/plugins/cedarloom/node_modules" "$RUNNER_TEMP/attested/node_modules"
+      - name: Push the tag and move stable
+        env:
+          COMMIT: ${{ steps.ref.outputs.commit }}
+        run: |
+          git push origin "$COMMIT:refs/tags/$TAG"
+          git push origin "$COMMIT:refs/heads/stable"
+      # The archive of the commit, which anyone can regenerate: git archive --format=tar <ref> (docs/releasing.md#plugin-bundle).
+      - name: Archive the generated commit
+        env:
+          COMMIT: ${{ steps.ref.outputs.commit }}
+        run: git archive --format=tar -o "$RUNNER_TEMP/plugin-ref.tar" "$COMMIT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/plugin-ref.tar
+          create-storage-record: false
 
   # The cedarloom command (cli/) of the release, to npm by trusted publishing: npm trades the job's OIDC token for a short-lived
   # publish token and signs the provenance; no npm token is stored (docs/releasing.md#npm).
