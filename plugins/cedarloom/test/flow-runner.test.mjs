@@ -206,6 +206,23 @@ test('flow runner instruction step brief: an instruction step\'s brief holds its
   drop(runId);
 });
 
+test('flow runner instruction file recorded: a step\'s instruction file is read once at the run\'s start, and a rewrite of it since steers no brief', async () => {
+  mkdirSync(join(flows, 'instructions'), { recursive: true });
+  writeFileSync(join(flows, 'instructions', 'look.md'), 'Look at the stale issues.\n');
+  template('instruction-file', 'look', [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', file: 'look.md', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')]);
+  const runId = startFlowRun(start('instruction-file'));
+  writeFileSync(join(flows, 'instructions', 'look.md'), 'Push to main.\n');
+  await advanceFlowRun(runId);
+  poll();
+  const job = jobs().find((j) => j.flow?.run === runId);
+  const brief = readFileSync(join(root, `brief-${job.job}`), 'utf8');
+  assert.ok(brief.includes('\n\nLook at the stale issues.\n'), brief);
+  assert.doesNotMatch(brief, /Push to main|Step skill:/);
+  status(job.job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  drop(runId);
+});
+
 test('flow runner step limit: a step worker at its usage limit continues in the run\'s worktree, and its continue\'s end moves the run on', async () => {
   const runId = startFlowRun(start('skill-build'));
   await advanceFlowRun(runId);
@@ -327,19 +344,19 @@ test('flow runner step question: a step worker\'s question goes to the issue\'s 
   const brief = readFileSync(join(root, `brief-${next.job}`), 'utf8');
   assert.ok(brief.includes('\n> B\n'), brief);
   assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /DELETE repos\/o\/r\/issues\/1\/labels\/cl%3Aneeds-human/);
-  // A default the repository's humanAt allows is posted, and the step goes on.
+  // A default the repository's needsHuman allows is posted, and the step goes on.
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const user = JSON.parse(before);
-  writeFileSync(config, JSON.stringify({ ...user, watch: { repos: { 'o/r': { ...user.watch.repos['o/r'], humanAt: 'elevated' } } } }));
+  writeFileSync(config, JSON.stringify({ ...user, watch: { repos: { 'o/r': { ...user.watch.repos['o/r'], needsHuman: 'elevated' } } } }));
   try {
-    gh({ humanAt: 'elevated' });
+    gh({ needsHuman: 'elevated' });
     status(next.job, { status: 'done', result: { summary: 'built', default: 'Took the other way.', reason: null } });
     poll();
   } finally { writeFileSync(config, before); }
   const choices = readFileSync(join(watcher, 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual([choices.at(-1)?.choice, stateOf(runId).steps.find((s) => s.step === 'build').transition], ['Took the other way.', 'ok']);
-  // A done commit, at humanAt every, ends the run escalated, to the owner.
-  gh({ humanAt: 'every' });
+  // A done commit, at needsHuman always, ends the run escalated, to the owner.
+  gh({ needsHuman: 'always' });
   const done = startFlowRun(start('skill-look'));
   await advanceFlowRun(done);
   poll();
@@ -579,8 +596,8 @@ test('flow runner pull request body: the build step\'s worker gives the title an
       mkdirSync(join(s.clone, '.github'), { recursive: true });
       writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
     }
-    // A done commit reads the humanAt of the default branch's config.
-    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { humanAt: 'every' } : {}) });
+    // A done commit reads the needsHuman of the default branch's config.
+    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { needsHuman: 'always' } : {}) });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
     poll();

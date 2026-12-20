@@ -12,7 +12,7 @@ process.env.XDG_CONFIG_HOME = join(root, 'config');
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
 // gh answers a call whose arguments hold a part of gh.json's answers with its output; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
-// comments gh.json sets, gives the default branch, with a cedarloom.json of the humanAt gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
+// comments gh.json sets, gives the default branch, with a cedarloom.json of the needsHuman gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
 // the body it opened with, or an edit gave it, to pr-body.md, and gives its checks.
 export const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
@@ -33,7 +33,7 @@ else if (args[0] === 'api' && args[1] === 'user') out('me');
 else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1') out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/1', number: 1, title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
 else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1/comments') { for (const c of ctl.comments ?? []) out(c); }
 else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) out({ permission: 'read' });
-else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: ctl.humanAt ? { text: JSON.stringify({ humanAt: ctl.humanAt }), isTruncated: false } : null } } });
+else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: ctl.needsHuman ? { text: JSON.stringify({ needsHuman: ctl.needsHuman }), isTruncated: false } : null } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') writeFileSync(file('pr-body.md'), input);

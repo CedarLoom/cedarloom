@@ -476,7 +476,7 @@ async function status(json: boolean) {
   console.log(`log: ${String(s['log'])}`);
   const marks = attentionCounts();
   if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);
-  if (s['humanAt'] === 'never') console.log('humanAt: never');
+  if (s['needsHuman'] === 'never') console.log('needsHuman: never');
   const r = resourcesRead();
   if (r) {
     console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);

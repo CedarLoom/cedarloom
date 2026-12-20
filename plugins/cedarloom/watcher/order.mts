@@ -11,13 +11,17 @@ export type Work = (typeof WORK)[number];
 // A repository's priority in the user config's watch, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
-// How much the watcher asks the owner in a repository, the strictest first: every for every stop; elevated and critical take a
-// recorded default for a capped worker's pull request without a red check and a failed build run (one retry).
-export const HUMAN_AT = ['every', 'elevated', 'critical'] as const;
-export type Level = (typeof HUMAN_AT)[number];
-// The level the watcher applies: a repository's, or never, which only the user config's top-level humanAt sets for every repository:
-// a default in place of every stop the watcher makes on an owner ask (docs/watcher/config.md#human-at).
-export type HumanAt = Level | 'never';
+// How much the watcher asks the owner, the strictest first (docs/watcher/config.md#needs-human): always for every stop; elevated and
+// critical take a recorded default for a capped worker's pull request without a red check and a failed build run (one retry); never,
+// which only the user config's top-level needsHuman sets for every repository, a default in place of every stop on an owner ask.
+// The built-in level at index i asks from the risk class at index i of RISKS up.
+export const NEEDS_HUMAN = ['always', 'elevated', 'critical', 'never'] as const;
+export type NeedsHuman = (typeof NEEDS_HUMAN)[number];
+// A repository's level: any but never.
+export type Level = Exclude<NeedsHuman, 'never'>;
+export const REPO_LEVELS = NEEDS_HUMAN.filter((l): l is Level => l !== 'never');
+// A level's place in NEEDS_HUMAN: the higher, the less it asks.
+export const rankOf = (level: NeedsHuman) => NEEDS_HUMAN.indexOf(level);
 
 // queued: a ready issue's position in the owner's queue; head: it starts the queue's first entry (that issue or one of its blockers);
 // tier: a ready issue's place by its priority label (ready.mts tier), 0 for other work; age: when its pull request or issue was opened
@@ -59,9 +63,9 @@ export type Limits = { maxWorkers: number; maxOpenPullRequests: number };
 // A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
 type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-// humanAt: a level of HUMAN_AT or of the user config's levels; actions: rows over that level's (core/config.mts answersOf).
-type Entry = Partial<Limits> & { path?: string; priority?: Priority; humanAt?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; areas?: Record<string, AreaEntry> };
-export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; humanAt?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+// needsHuman: a level of NEEDS_HUMAN or of the user config's levels; actions: rows over that level's (core/config.mts answersOf).
+type Entry = Partial<Limits> & { path?: string; priority?: Priority; needsHuman?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; areas?: Record<string, AreaEntry> };
+export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; needsHuman?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
@@ -73,10 +77,10 @@ export function priorityOf(watch: Watch, repo: string, committed?: Priority | nu
   const own = named(owner?.repos, repo)?.priority ?? named(watch.repos, repo)?.priority ?? owner?.priority ?? 'normal';
   return committed && PRIORITY.indexOf(committed) > PRIORITY.indexOf(own) ? committed : own;
 }
-// repo's humanAt: its own entry's, under its owner or alone, else its owner's, else every.
-export function humanAtOf(watch: Watch, repo: string): string {
+// repo's needsHuman: its own entry's, under its owner or alone, else its owner's, else always.
+export function needsHumanOf(watch: Watch, repo: string): string {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
-  return named(owner?.repos, repo)?.humanAt ?? named(watch.repos, repo)?.humanAt ?? owner?.humanAt ?? 'every';
+  return named(owner?.repos, repo)?.needsHuman ?? named(watch.repos, repo)?.needsHuman ?? owner?.needsHuman ?? 'always';
 }
 // repo's actions layers, the most general first: its owner's entry's, then its own entry's, under its owner or alone.
 export function actionsOf(watch: Watch, repo: string): (Record<string, unknown> | undefined)[] {

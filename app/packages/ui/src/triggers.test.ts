@@ -258,6 +258,7 @@ it('flows trigger link: each /flows template header links to /triggers?flow=<id>
     planHash: hash,
     extensionChecks: [],
     resolvedSteps: [],
+    resolvedInstructions: [],
     resolveError: null,
     template: {
       schemaVersion: 1,

@@ -5867,7 +5867,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/human-at-never': {
+  '/api/needs-human-never': {
     parameters: {
       query?: never;
       header?: never;
@@ -5889,7 +5889,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['HumanAtNever'];
+            'application/json': components['schemas']['NeedsHumanNever'];
           };
         };
         /** @description Default Response */
@@ -10204,14 +10204,14 @@ export interface components {
         /** @enum {string} */
         ask: 'elevated' | 'critical' | 'never';
         /** @enum {string} */
-        asks: 'every' | 'elevated' | 'critical';
+        asks: 'always' | 'elevated' | 'critical';
         choice: string;
         url: string | null;
         /** @enum {string} */
         risk: 'routine' | 'elevated' | 'critical';
       }[];
     };
-    HumanAtNeverInput: {
+    NeedsHumanNeverInput: {
       never: boolean;
     };
     ExtensionListInput: {
@@ -10773,6 +10773,12 @@ export interface components {
         watcherSafe: boolean;
       }[];
       modelRoles: string[];
+      instructions: {
+        file: string;
+        /** @enum {string} */
+        layer: 'builtin' | 'user' | 'project';
+        sha256: string;
+      }[];
     };
     FlowShowResultInput: {
       id: string;
@@ -10812,6 +10818,16 @@ export interface components {
             skill: string;
             /** @enum {string} */
             layer: 'project' | 'user' | 'external' | 'core';
+            path: string;
+            sha256: string;
+          }[]
+        | null;
+      resolvedInstructions:
+        | {
+            step: string;
+            file: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]
@@ -15167,14 +15183,14 @@ export interface components {
         /** @enum {string} */
         ask: 'elevated' | 'critical' | 'never';
         /** @enum {string} */
-        asks: 'every' | 'elevated' | 'critical';
+        asks: 'always' | 'elevated' | 'critical';
         choice: string;
         url: string | null;
         /** @enum {string} */
         risk: 'routine' | 'elevated' | 'critical';
       }[];
     };
-    HumanAtNever: {
+    NeedsHumanNever: {
       never: boolean;
     };
     ExtensionList: {
@@ -15736,6 +15752,12 @@ export interface components {
         watcherSafe: boolean;
       }[];
       modelRoles: string[];
+      instructions: {
+        file: string;
+        /** @enum {string} */
+        layer: 'builtin' | 'user' | 'project';
+        sha256: string;
+      }[];
     };
     FlowShowResult: {
       id: string;
@@ -15775,6 +15797,16 @@ export interface components {
             skill: string;
             /** @enum {string} */
             layer: 'project' | 'user' | 'external' | 'core';
+            path: string;
+            sha256: string;
+          }[]
+        | null;
+      resolvedInstructions:
+        | {
+            step: string;
+            file: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]

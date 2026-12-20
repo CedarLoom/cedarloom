@@ -28,7 +28,7 @@
       "asks": {
         "type": "string",
         "enum": [
-          "every",
+          "always",
           "elevated",
           "critical"
         ]

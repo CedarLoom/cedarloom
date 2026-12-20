@@ -8,5 +8,14 @@
       "path": "/plugin/skills/workflow/SKILL.md",
       "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     }
+  ],
+  "instructions": [
+    {
+      "step": "triage",
+      "file": "triage.md",
+      "layer": "user",
+      "path": "/home/u/.config/cedarloom/flows/instructions/triage.md",
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
   ]
 }

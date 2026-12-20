@@ -33,7 +33,7 @@ msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} 
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
-msgstr "{level, select, elevated {humanAt elevated} critical {humanAt critical} never {humanAt never} other {Jede Stufe}}"
+msgstr "{level, select, elevated {needsHuman elevated} critical {needsHuman critical} never {needsHuman never} other {Jede Stufe}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.none"
@@ -45,11 +45,11 @@ msgstr "Kommentar"
 
 #. js-lingui-explicit-id
 msgid "ui.never"
-msgstr "humanAt: never"
+msgstr "needsHuman: never"
 
 #. js-lingui-explicit-id
 msgid "ui.never.detail"
-msgstr "humanAt ist never: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Zum Ändern entfernen Sie humanAt aus Ihrer Benutzerkonfiguration mit cedarloom config set humanAt null oder unter Befehle; ein watch-Eintrag setzt die Stufe eines Repositorys. Öffnet die für Sie getroffenen Entscheidungen."
+msgstr "needsHuman ist never: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Zum Ändern entfernen Sie needsHuman aus Ihrer Benutzerkonfiguration mit cedarloom config set needsHuman null oder unter Befehle; ein watch-Eintrag setzt die Stufe eines Repositorys. Öffnet die für Sie getroffenen Entscheidungen."
 
 #. js-lingui-explicit-id
 msgid "ui.logs.level"
@@ -2650,6 +2650,10 @@ msgstr "Ungültig"
 #. js-lingui-explicit-id
 msgid "ui.flows.resolved-skill"
 msgstr "Aufgelöster Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.resolved-instruction"
+msgstr "Anweisungsdatei"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.transitions"

@@ -67,6 +67,9 @@ export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K
 }
 
 export const MAX_FLOW_BYTES = 256 * 1024;
+const MAX_INSTRUCTION_BYTES = 64 * 1024;
+// The bytes a template's instruction files hold together, so a run's record of them (instructions.json) stays far below the artifact cap.
+const MAX_INSTRUCTIONS_BYTES = 512 * 1024;
 export const DEFAULT_FLOW_LOCK_WAIT_MS = 5_000;
 const MAX_FLOW_STEPS = 128;
 const MAX_PARALLEL_BRANCHES = 16;
@@ -198,7 +201,8 @@ type WorkerKeys = {
   transitions: StepTransitions;
 };
 export type SkillFlowStep = WorkerKeys & { kind: 'skill'; skill: string; text?: string | undefined };
-export type InstructionFlowStep = WorkerKeys & { kind: 'instruction'; text: string };
+// An instruction step follows its inline text, or the markdown file it names in its template's layer's flows/instructions folder.
+export type InstructionFlowStep = WorkerKeys & { kind: 'instruction' } & ({ text: string; file?: undefined } | { file: string; text?: undefined });
 // A step a worker runs: a skill or instruction step.
 export type AgentFlowStep = SkillFlowStep | InstructionFlowStep;
 export const isAgentStep = (s: { kind: string }): s is AgentFlowStep => s.kind === 'skill' || s.kind === 'instruction';
@@ -363,7 +367,7 @@ const MERGE_CHECKPOINT_ROLES: ReadonlySet<StepRole> = new Set(['review', 'rechec
 const FINDING_ROLES: readonly StepRole[] = ['review', 'securityReview', 'recheck'];
 const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'steps']);
 const SKILL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions']);
-const INSTRUCTION_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'transitions']);
+const INSTRUCTION_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'transitions']);
 const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'script', 'args', 'transitions']);
 const GATE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'gateKind', 'transitions']);
 const END_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'outcome']);
@@ -489,6 +493,18 @@ function validateAggregateTransitions(raw: unknown, at: string): StepTransitions
   return transitions;
 }
 
+// An instruction file's name: relative plain names below flows/instructions, the last ending in .md; no segment starts with a dot, so
+// no .. and no hidden file.
+const INSTRUCTION_FILE = /^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/){0,7}[A-Za-z0-9_][A-Za-z0-9_.-]*\.md$/;
+
+function validateInstructionName(raw: unknown, at: string): string | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'string' || !isInstructionName(raw)) {
+    throw new FlowValidationError(`${at} must be a relative path of plain names ending in .md, without .. or a leading /`);
+  }
+  return raw;
+}
+
 function validateSkillAndText(raw: Record<string, unknown>, at: string): { skill?: string; text?: string } {
   let skill: string | undefined;
   if (raw['skill'] !== undefined) {
@@ -576,11 +592,15 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       }
       const { skill, text } = validateSkillAndText(raw, at);
       if (kind === 'skill' && skill === undefined) throw new FlowValidationError(`${at}.skill: required for a skill step`);
-      if (kind === 'instruction' && text === undefined) throw new FlowValidationError(`${at}.text: required for an instruction step`);
+      const file = kind === 'instruction' ? validateInstructionName(raw['file'], `${prefix}step ${id}: file`) : undefined;
+      if (kind === 'instruction' && (text === undefined) === (file === undefined)) {
+        throw new FlowValidationError(`${prefix}step ${id}: an instruction step takes exactly one of file and text`);
+      }
       const runsOn = validateStepModel(raw, at);
       const transitions = validateTransitions(raw['transitions'], at);
       const keys = { id, writeAccess: writeAccess as WriteAccess, ...(role !== undefined ? { role } : {}), ...runsOn, transitions };
-      return kind === 'skill' ? { ...keys, kind, skill: skill!, ...(text !== undefined ? { text } : {}) } : { ...keys, kind: 'instruction', text: text! };
+      if (kind === 'skill') return { ...keys, kind, skill: skill!, ...(text !== undefined ? { text } : {}) };
+      return file !== undefined ? { ...keys, kind: 'instruction', file } : { ...keys, kind: 'instruction', text: text! };
     }
     case 'script': {
       rejectUnknownKeys(raw, SCRIPT_KEYS, at);
@@ -1596,7 +1616,7 @@ function assertVerifiedParentUnchanged(
 
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-function readBoundedFlowBytes(file: string): Buffer | null {
+function readBoundedFlowBytes(file: string, limit = MAX_FLOW_BYTES): Buffer | null {
   let fd: number;
   try {
     fd = openSync(file, constants.O_RDONLY | NOFOLLOW | NONBLOCK);
@@ -1607,17 +1627,17 @@ function readBoundedFlowBytes(file: string): Buffer | null {
   try {
     const st = fstatSync(fd);
     if (!st.isFile()) throw new FlowValidationError(`${file}: not a regular file`);
-    if (st.size > MAX_FLOW_BYTES) throw new FlowValidationError(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
+    if (st.size > limit) throw new FlowValidationError(`${file}: exceeds ${limit} byte limit`);
     const chunks: Buffer[] = [];
     let total = 0;
     const chunkSize = 65_536;
     const scratch = Buffer.allocUnsafe(chunkSize);
     for (;;) {
-      const remaining = MAX_FLOW_BYTES + 1 - total;
+      const remaining = limit + 1 - total;
       const n = readSync(fd, scratch, 0, Math.min(chunkSize, remaining), null);
       if (n === 0) break;
       total += n;
-      if (total > MAX_FLOW_BYTES) throw new FlowValidationError(`${file}: exceeds ${MAX_FLOW_BYTES} byte limit`);
+      if (total > limit) throw new FlowValidationError(`${file}: exceeds ${limit} byte limit`);
       chunks.push(Buffer.from(scratch.subarray(0, n)));
     }
     return Buffer.concat(chunks, total);
@@ -1651,6 +1671,57 @@ function formatFlowForDisk(template: FlowTemplate): string {
     throw new FlowValidationError(`flow template serialized size exceeds ${MAX_FLOW_BYTES} byte limit`);
   }
   return formatted;
+}
+
+// An instruction file a template's step names, as read: its text and the sha256 of its bytes.
+export type InstructionFile = { step: string; file: string; path: string; text: string; sha256: string };
+
+// The instruction files a template's steps name, the steps of its parallel branches too, each step by its place: its id, under a
+// parallel step <parallel>/<branch>/<id>, as a step id is unique within its own branch alone.
+export function instructionFilesOf(steps: readonly FlowStep[], prefix = ''): { step: string; file: string }[] {
+  return steps.flatMap((s) => (s.kind === 'parallel' ? s.branches.flatMap((b) => instructionFilesOf(b.steps, `${prefix}${s.id}/${b.id}/`)) : s.kind === 'instruction' && s.file !== undefined ? [{ step: `${prefix}${s.id}`, file: s.file }] : []));
+}
+
+// Reads the instruction files template names from folder's instructions folder: each folder below rootDir a real folder of the user's,
+// the file a regular file of at most MAX_INSTRUCTION_BYTES of UTF-8, opened without following a link, so a template reads no file of
+// another layer. trusted: a builtin template's folder, the plugin's install, which another account may own (a system-wide install); its
+// file is still opened without following a link.
+export type InstructionFolder = { folder: string; rootDir: string; strictGroupWrite: boolean; trusted?: boolean };
+export function readInstructionFiles(template: FlowTemplate, opts: InstructionFolder): InstructionFile[] {
+  // A branch step's error names its place as the template's other errors do: <parallel>/<branch>: step <id>.
+  const label = (step: string) => (step.includes('/') ? `${step.slice(0, step.lastIndexOf('/'))}: step ${step.slice(step.lastIndexOf('/') + 1)}: ` : `step ${step}: `);
+  const read = instructionFilesOf(template.steps).map(({ step, file }) => ({ step, ...readInstructionFile(file, opts, label(step)) }));
+  const bytes = [...new Map(read.map((r) => [r.file, Buffer.byteLength(r.text)])).values()].reduce((a, b) => a + b, 0);
+  if (bytes > MAX_INSTRUCTIONS_BYTES) throw new FlowValidationError(`the instruction files of template ${template.id} hold ${bytes} bytes together, more than ${MAX_INSTRUCTIONS_BYTES}`);
+  return read;
+}
+
+// Whether name is an instruction file's name a step may give.
+// The file-system errors that mean an instruction file cannot be used, as no retry changes them.
+const UNUSABLE_FILE = new Set(['EACCES', 'EPERM', 'ELOOP', 'ENOTDIR', 'EISDIR', 'ENXIO']);
+
+export const isInstructionName = (name: string): boolean => name.length <= 255 && INSTRUCTION_FILE.test(name);
+
+// One instruction file below opts.folder's instructions folder, read as readInstructionFiles reads it; an error names it after label.
+export function readInstructionFile(file: string, opts: InstructionFolder, label = ''): { file: string; path: string; text: string; sha256: string } {
+  const path = join(opts.folder, 'instructions', ...file.split('/'));
+  try {
+    const verified = opts.trusted ? null : resolveVerifiedFlowFile(path, { rootDir: opts.rootDir, create: false, strictGroupWrite: opts.strictGroupWrite });
+    if (!opts.trusted && verified === null) throw new FlowValidationError('does not exist');
+    const bytes = readBoundedFlowBytes(verified?.file ?? path, MAX_INSTRUCTION_BYTES);
+    if (verified !== null) assertVerifiedParentUnchanged(path, verified, { rootDir: opts.rootDir, strictGroupWrite: opts.strictGroupWrite });
+    if (bytes === null) throw new FlowValidationError('does not exist');
+    const text = UTF8_DECODER.decode(bytes);
+    if (!/\S/.test(text)) throw new FlowValidationError('holds no text');
+    return { file, path, text, sha256: createHash('sha256').update(bytes).digest('hex') };
+  } catch (e) {
+    // A file this user may not open, a link, or no file names the step and the file; an error that may clear up (EMFILE, EIO) is thrown
+    // as it is, so the run's start is tried again.
+    if (e instanceof FlowValidationError || e instanceof TypeError || UNUSABLE_FILE.has(String((e as NodeJS.ErrnoException).code))) {
+      throw new FlowValidationError(`${label}instruction file ${file}: ${(e as Error).message}`);
+    }
+    throw e;
+  }
 }
 
 export function loadFlowTemplate(
@@ -1832,7 +1903,7 @@ export type Conflict = { steps: ContainerStep[]; gate: ContainerStep };
 // A step of a point core/point-step.mts runs: run, a program on PATH and its arguments, or ext, an approved extension's check
 // (<extension id>/<check>), with the layer that set it.
 export type PointStep = ({ run: string[] } | { ext: string }) & { layer: PointLayer };
-// A merge.before step's atNever: at humanAt never, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).
+// A merge.before step's atNever: at needsHuman never, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).
 export const AT_NEVER = ['hold', 'merge'] as const;
 export type MergeStep = PointStep & { atNever: (typeof AT_NEVER)[number] };
 // The points as resolved: each step with the layer that set it, the layers in order user, owner, local, project.

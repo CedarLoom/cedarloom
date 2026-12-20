@@ -93,7 +93,7 @@ const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep =
 const REQUIRED_STEP_KEYS = new Set(['id', 'kind', 'writeAccess']);
 const KIND_FIELDS: Record<string, readonly string[]> = {
   skill: ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions'],
-  instruction: ['role', 'modelRole', 'agent', 'model', 'effort', 'text', 'transitions'],
+  instruction: ['role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'transitions'],
   script: ['role', 'script', 'args', 'transitions'],
   gate: ['role', 'gateKind', 'transitions'],
   end: ['role', 'outcome'],
