@@ -6,9 +6,17 @@
   "properties": {
     "overrides": {
       "type": "object",
+      "properties": {},
       "additionalProperties": {
         "type": "object",
         "properties": {
+          "from": {
+            "type": "string",
+            "enum": [
+              "cli",
+              "app"
+            ]
+          },
           "at": {
             "type": "string",
             "format": "date-time"
@@ -21,6 +29,7 @@
           }
         },
         "required": [
+          "from",
           "at",
           "texts"
         ]

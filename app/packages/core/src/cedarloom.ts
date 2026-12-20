@@ -494,6 +494,34 @@ const KeyRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}
 
 /** Moves an entry of the local queue, an `owner/repo#n` or an outside tracker's `PROJ-12`, to its top or its bottom. */
 export const QueueMove = z.strictObject({ issue: z.union([IssueRef, KeyRef]), to: z.enum(['top', 'bottom']) });
+
+// An override text as `cedarloom model choices` offers it: a grade or an effort, of the task or of one step.
+const ModelText = z.string().regex(/^(?:model|effort):(?:(?:build|review|verify):)?[a-z]{2,10}$/);
+
+/** `cedarloom model --json`: the owner's model overrides by task, each from the CLI or the app, when set and its texts. */
+export const ModelOverrides = z.object({
+  // A catchall, not a record, keeps the schema the CLI documented: an override per task key.
+  overrides: z.object({}).catchall(
+    z.object({
+      from: z.enum(['cli', 'app']),
+      at: z.string().meta({ format: 'date-time' }),
+      texts: z.array(z.string()),
+    }),
+  ),
+});
+export type ModelOverrides = z.infer<typeof ModelOverrides>;
+
+/** `cedarloom model choices <issue> --json`: the issue's risk class and the override texts it allows alone. */
+export const ModelChoices = z.object({ risk: ChoiceRisk, choices: z.array(z.string()) });
+export type ModelChoices = z.infer<typeof ModelChoices>;
+
+/** Sets an issue's model override to texts the choices offered (`cedarloom model set --app`), or clears it with none. */
+export const ModelChange = z.strictObject({ issue: z.union([IssueRef, KeyRef]), texts: z.array(ModelText).max(8) });
+export type ModelChange = z.infer<typeof ModelChange>;
+
+/** The issue whose model choices to read. */
+export const ModelChoicesQuery = z.strictObject({ issue: z.union([IssueRef, KeyRef]) });
+export type ModelChoicesQuery = z.infer<typeof ModelChoicesQuery>;
 export type QueueMove = z.infer<typeof QueueMove>;
 
 /** The owner's answer to the open question of an issue or pull request: an option letter, bound to the question's id. */
@@ -1355,6 +1383,10 @@ const RunStep = z.object({
   status: z.string(),
   startedAt: z.iso.datetime(),
   endedAt: z.iso.datetime().nullable(),
+  // The agent, model and effort its worker ran on; none for a step that runs no agent.
+  agent: z.string().optional(),
+  model: z.string().optional(),
+  effort: z.string().optional(),
 });
 
 /**
@@ -1429,6 +1461,23 @@ export type GateDecided = z.infer<typeof GateDecided>;
  * `cedarloom run show <runId> --json`: when the run started, its steps in the order they started, its verdicts, each
  * current at its pull request's head, stale, or null where that head cannot be read, and the files it recorded.
  */
+// Where a step's model override came from: a tracker label, or `cedarloom model set` from the CLI or the app.
+const OverrideFrom = z.enum(['label', 'cli', 'app']);
+// One step's models as a run's override set them: its candidates, their source, the login that added a label, and what asked.
+const StepModels = z.object({
+  candidates: z.array(z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() })),
+  from: OverrideFrom,
+  by: z.string().optional(),
+  asked: z.array(z.string()),
+});
+/** A run's model override per step role, and each override text it ignored with why; null where it ran on its class's models. */
+const RunModels = z.object({
+  build: StepModels.optional(),
+  review: StepModels.optional(),
+  verify: StepModels.optional(),
+  ignored: z.array(z.object({ what: z.string(), why: z.string() })).optional(),
+});
+
 export const RunShow = z.object({
   state: z.object({
     runId: RunId,
@@ -1439,6 +1488,7 @@ export const RunShow = z.object({
     trigger: z.string().nullable(),
     agent: z.string().nullable(),
     headSha: CommitSha.nullable(),
+    models: RunModels.nullable(),
     steps: z.array(RunStep),
     verdicts: z.array(
       z.object({

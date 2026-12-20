@@ -4116,6 +4116,155 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ModelOverrides'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ModelChangeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ModelOverrides'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/model-choices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          issue: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ModelChoices'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/journal': {
     parameters: {
       query?: never;
@@ -8502,6 +8651,9 @@ export interface components {
           /** Format: date-time */
           startedAt: string;
           endedAt: string | null;
+          agent?: string;
+          model?: string;
+          effort?: string;
         }[];
         gates: {
           [key: string]: {
@@ -8666,12 +8818,54 @@ export interface components {
         trigger: string | null;
         agent: string | null;
         headSha: string | null;
+        models: {
+          build?: {
+            candidates: {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[];
+            /** @enum {string} */
+            from: 'label' | 'cli' | 'app';
+            by?: string;
+            asked: string[];
+          };
+          review?: {
+            candidates: {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[];
+            /** @enum {string} */
+            from: 'label' | 'cli' | 'app';
+            by?: string;
+            asked: string[];
+          };
+          verify?: {
+            candidates: {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[];
+            /** @enum {string} */
+            from: 'label' | 'cli' | 'app';
+            by?: string;
+            asked: string[];
+          };
+          ignored?: {
+            what: string;
+            why: string;
+          }[];
+        } | null;
         steps: {
           step: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
           endedAt: string | null;
+          agent?: string;
+          model?: string;
+          effort?: string;
         }[];
         verdicts: {
           step: string;
@@ -9508,6 +9702,26 @@ export interface components {
     HoldChangeInput: {
       issue: string;
       hold: boolean;
+    };
+    ModelOverridesInput: {
+      overrides: {
+        [key: string]: {
+          /** @enum {string} */
+          from: 'cli' | 'app';
+          /** Format: date-time */
+          at: string;
+          texts: string[];
+        };
+      };
+    };
+    ModelChoicesInput: {
+      /** @enum {string} */
+      risk: 'routine' | 'elevated' | 'critical';
+      choices: string[];
+    };
+    ModelChangeInput: {
+      issue: string;
+      texts: string[];
     };
     CliCompatInput: {
       /** @enum {string} */
@@ -13313,6 +13527,9 @@ export interface components {
           /** Format: date-time */
           startedAt: string;
           endedAt: string | null;
+          agent?: string;
+          model?: string;
+          effort?: string;
         }[];
         gates: {
           [key: string]: {
@@ -13477,12 +13694,54 @@ export interface components {
         trigger: string | null;
         agent: string | null;
         headSha: string | null;
+        models: {
+          build?: {
+            candidates: {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[];
+            /** @enum {string} */
+            from: 'label' | 'cli' | 'app';
+            by?: string;
+            asked: string[];
+          };
+          review?: {
+            candidates: {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[];
+            /** @enum {string} */
+            from: 'label' | 'cli' | 'app';
+            by?: string;
+            asked: string[];
+          };
+          verify?: {
+            candidates: {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[];
+            /** @enum {string} */
+            from: 'label' | 'cli' | 'app';
+            by?: string;
+            asked: string[];
+          };
+          ignored?: {
+            what: string;
+            why: string;
+          }[];
+        } | null;
         steps: {
           step: string;
           status: string;
           /** Format: date-time */
           startedAt: string;
           endedAt: string | null;
+          agent?: string;
+          model?: string;
+          effort?: string;
         }[];
         verdicts: {
           step: string;
@@ -14327,6 +14586,26 @@ export interface components {
     HoldChange: {
       issue: string;
       hold: boolean;
+    };
+    ModelOverrides: {
+      overrides: {
+        [key: string]: {
+          /** @enum {string} */
+          from: 'cli' | 'app';
+          /** Format: date-time */
+          at: string;
+          texts: string[];
+        };
+      };
+    };
+    ModelChoices: {
+      /** @enum {string} */
+      risk: 'routine' | 'elevated' | 'critical';
+      choices: string[];
+    };
+    ModelChange: {
+      issue: string;
+      texts: string[];
     };
     CliCompat: {
       /** @enum {string} */

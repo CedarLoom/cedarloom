@@ -96,7 +96,8 @@ const SuiteFields = ({ suites, form, change }: Part): ReactNode => (
     <MultiSelect
       label={text('ui.bench.run.tasks')}
       placeholder={form.tasks.length === 0 ? text('ui.bench.run.all-tasks') : undefined}
-      data={suites.find(({ name }) => name === form.suite)?.tasks ?? []}
+      // A title the command would take for a flag, one starting with a dash or space, is not offered: it cannot be picked by name.
+      data={(suites.find(({ name }) => name === form.suite)?.tasks ?? []).filter((title) => /^[^-\s]/.test(title))}
       value={form.tasks}
       onChange={(tasks) => change({ tasks })}
       searchable
@@ -221,10 +222,17 @@ const PlanLine = ({ client, picks, complete, waits, sent, start }: Plan): ReactN
   );
 };
 
-type Fields = { client: Api; repo: string; suites: Suites; state: BenchState | null };
+type Starting = {
+  sent: Sent;
+  send: ReturnType<typeof useSent>['send'];
+  launching: boolean;
+  launched: (at: number) => void;
+};
+type Fields = { client: Api; repo: string; suites: Suites; state: BenchState | null; starting: Starting };
 
 // The picks of a run, the runs they plan, and Start, which reads the runs again once the run started.
-const RunForm = ({ client, repo, suites, state }: Fields): ReactNode => {
+const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode => {
+  const { sent, send, launching, launched } = starting;
   const queries = useQueryClient();
   const [form, setForm] = useState<Form>({
     suite: suites[0]?.name ?? 'default',
@@ -236,9 +244,6 @@ const RunForm = ({ client, repo, suites, state }: Fields): ReactNode => {
     k: null,
   });
   const change: Change = (patch) => setForm((prev) => ({ ...prev, ...patch }));
-  const { sent, send } = useSent();
-  // When this form last started a run: Start waits until that run's state shows, at most LAUNCH_MS.
-  const [launched, setLaunched] = useState<number | null>(null);
   const picks = picksOf(repo, form);
   const start = async (): Promise<void> => {
     const at = Date.now();
@@ -248,13 +253,9 @@ const RunForm = ({ client, repo, suites, state }: Fields): ReactNode => {
         () => text('ui.bench.run.started'),
       )
     )
-      setLaunched(at);
+      launched(at);
     await queries.invalidateQueries({ queryKey: ['bench'], exact: true });
   };
-  const launching =
-    launched !== null &&
-    Date.now() - launched < LAUNCH_MS &&
-    (state === null || Date.parse(state.started) < launched - 1000);
   return (
     <Stack gap="md">
       <SimpleGrid cols={{ base: 1, md: 3 }}>
@@ -265,7 +266,7 @@ const RunForm = ({ client, repo, suites, state }: Fields): ReactNode => {
         client={client}
         picks={picks}
         complete={completeOf(form)}
-        waits={state?.running === true || launching}
+        waits={state?.running === true || launching || sent === 'sending'}
         sent={sent}
         start={() => void start()}
       />
@@ -278,6 +279,13 @@ const RunForm = ({ client, repo, suites, state }: Fields): ReactNode => {
 const InRepo = ({ client, clones, state }: { client: Api; clones: string[]; state: BenchState | null }): ReactNode => {
   const [picked, setPicked] = useState<string | null>(null);
   const repo = picked ?? clones[0] ?? '';
+  // Kept above the repository-keyed form, so a start of one repository holds Start of another. Start waits until the started
+  // run's state shows, at most LAUNCH_MS.
+  const { sent, send } = useSent();
+  const [at, setAt] = useState<number | null>(null);
+  const launching =
+    at !== null && Date.now() - at < LAUNCH_MS && (state === null || Date.parse(state.started) < at - 1000);
+  const starting = { sent, send, launching, launched: setAt };
   const suites = useAnswer(['bench-suites', repo], () =>
     client.GET('/api/bench/suites', { params: { query: { repo } } }),
   );
@@ -298,7 +306,14 @@ const InRepo = ({ client, clones, state }: { client: Api; clones: string[]; stat
             {listed.suites.length === 0 ? (
               <Text>{text('ui.bench.run.no-suite')}</Text>
             ) : (
-              <RunForm key={repo} client={client} repo={repo} suites={runnable(listed.suites)} state={state} />
+              <RunForm
+                key={repo}
+                client={client}
+                repo={repo}
+                suites={runnable(listed.suites)}
+                state={state}
+                starting={starting}
+              />
             )}
           </WithFindings>
         )}

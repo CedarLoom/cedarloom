@@ -7,6 +7,7 @@ import { StatusBadge } from './badge.tsx';
 import { Choice } from './choice.tsx';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
+import { ModelCell, useModelOverrides } from './model-override.tsx';
 import { dataOf, Failed, focused, Load, type Received, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -149,7 +150,15 @@ const IssueLink = ({ row }: { row: QueueRow }): ReactNode => {
   return row.number === null ? null : <ItemLink item={itemOf(row)}>{`#${String(row.number)}`}</ItemLink>;
 };
 
-const queueRowCells = (row: QueueRow, moves: (issue: string) => ReactNode): [string, ...ReactNode[]] => {
+// The issue a row starts, whose model the owner may set: a queued or ready issue's; null for another start.
+const issueOf = (row: QueueRow): string | null =>
+  row.issue ?? (row.number !== null && (row.source === 'queue' || row.source === 'label') ? itemOf(row) : null);
+
+const queueRowCells = (
+  row: QueueRow,
+  moves: (issue: string) => ReactNode,
+  model: (issue: string) => ReactNode,
+): [string, ...ReactNode[]] => {
   const ref = row.issue ?? itemOf(row);
   return [
     `${ref} ${String(row.position)}`,
@@ -172,6 +181,7 @@ const queueRowCells = (row: QueueRow, moves: (issue: string) => ReactNode): [str
     row.ageMs === null || row.since === null ? null : (
       <span title={timeText(row.since)}>{durationText(row.ageMs)}</span>
     ),
+    issueOf(row) === null ? null : model(issueOf(row) ?? ''),
     row.source === 'queue' ? moves(ref) : null,
   ];
 };
@@ -195,7 +205,8 @@ const UnreachedSection = ({
     </>
   );
 
-const isQueueColumn = (column: QueueColumn | 'move'): column is QueueColumn => column !== 'move';
+const isQueueColumn = (column: QueueColumn | 'model' | 'move'): column is QueueColumn =>
+  column !== 'move' && column !== 'model';
 
 interface ListedProps {
   queue: Queued;
@@ -204,10 +215,11 @@ interface ListedProps {
   keep: (ref: string) => boolean;
   answered: Answered | null;
   moves: (issue: string) => ReactNode;
+  model: (issue: string) => ReactNode;
 }
 
 // The start order table with its repository/state filters and sort controls, plus unreached local queue entries.
-const Listed = ({ queue, overview, tasks, keep, answered, moves }: ListedProps): ReactNode => {
+const Listed = ({ queue, overview, tasks, keep, answered, moves, model }: ListedProps): ReactNode => {
   const now = useNow();
   const [filter, setFilter] = useState<QueueFilter>({ repo: '', state: '' });
   const [sort, setSort] = useState<QueueSort | null>(null);
@@ -231,7 +243,7 @@ const Listed = ({ queue, overview, tasks, keep, answered, moves }: ListedProps):
         </Title>
         {allRows.length > 0 && <QueueFilters repos={repos} filter={activeFilter} onChange={setFilter} />}
         <Listing
-          columns={[...QUEUE_COLUMNS, 'move']}
+          columns={[...QUEUE_COLUMNS, 'model', 'move']}
           numbers={['age']}
           sortable={QUEUE_COLUMNS}
           sort={sort}
@@ -239,7 +251,7 @@ const Listed = ({ queue, overview, tasks, keep, answered, moves }: ListedProps):
             if (isQueueColumn(column)) setSort((current) => nextSort(current, column));
           }}
           empty={allRows.length > 0 && shown.length === 0 ? text('ui.queue.empty') : text('ui.empty')}
-          rows={shown.map((row) => queueRowCells(row, moves))}
+          rows={shown.map((row) => queueRowCells(row, moves, model))}
         />
         <UnreachedSection unreached={queue.unreached.filter(keep)} moves={moves} />
       </Stack>
@@ -262,10 +274,20 @@ const Ordered = ({
   const { answered, moving, move } = useMoves(client);
   const alone = queue.starts.filter(({ source }) => source === 'queue').length + queue.unreached.length === 1;
   const moves = (issue: string): ReactNode => <Moves issue={issue} alone={alone} moving={moving} move={move} />;
+  const overrides = useModelOverrides(client);
+  const model = (issue: string): ReactNode => <ModelCell client={client} issue={issue} read={overrides} />;
   return (
     <Scoped refs={[...queue.starts.map(({ repo }) => repo), ...queue.unreached]}>
       {(keep) => (
-        <Listed queue={queue} overview={overview} tasks={tasks} keep={keep} answered={answered} moves={moves} />
+        <Listed
+          queue={queue}
+          overview={overview}
+          tasks={tasks}
+          keep={keep}
+          answered={answered}
+          moves={moves}
+          model={model}
+        />
       )}
     </Scoped>
   );
