@@ -72,7 +72,7 @@ export const useAnswer = <T,>(
   every?: number,
 ): Renewed<T> => {
   const queries = useQueryClient();
-  const { status, data, refetch } = useQuery({
+  const { status, data, errorUpdatedAt, refetch } = useQuery({
     queryKey,
     // Without a request the query stays off and leaves its function to a view that asks, as Try again then does.
     enabled: request !== null,
@@ -82,7 +82,8 @@ export const useAnswer = <T,>(
     refetchOnWindowFocus: every !== undefined,
   });
   return {
-    answered: status === 'error' ? 'unreachable' : (data ?? null),
+    // A refetch of a query that never had data turns it pending again: the failure stays shown until an answer arrives.
+    answered: status === 'error' || (data === undefined && errorUpdatedAt > 0) ? 'unreachable' : (data ?? null),
     again: () => void queries.resetQueries({ queryKey, exact: true }),
     refresh: refetch,
   };
