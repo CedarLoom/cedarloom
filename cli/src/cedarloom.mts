@@ -659,7 +659,7 @@ async function answer(c: Extract<Command, { name: 'answer' }>) {
   const checked = run(process.execPath, [script, 'answer'], { input: JSON.stringify(payload) });
   if (checked.status !== 0) throw new Error(`${repo}#${n}: not answered: ${printable(checked.stderr) || `exit status ${checked.status}`}`);
   const result = JSON.parse(checked.stdout) as { letter: string; label: string; body: string };
-  const url = await host<string>('issues', read.kind === 'Issue' ? 'comment' : 'commentPullRequest', repo, repo, Number(n), result.body);
+  const url = await (read.kind === 'Issue' ? host<string>('issues', 'comment', repo, repo, Number(n), result.body) : host<string>('repository', 'commentPullRequest', repo, repo, Number(n), result.body));
   console.log(printable(`${repo}#${n}: answered ${result.letter} (${result.label})${url ? ` ${url}` : ''}`));
   wake();
 }

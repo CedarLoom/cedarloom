@@ -3,7 +3,7 @@
 // codeberg.org, FORGEJO_TOKEN). Experimental: tested against documented Gitea/Forgejo REST API v1 responses in test/fixtures/gitea/.
 import { gitProgram, hookFreeGit } from '../../core/git.mts';
 import { AGENT_LINE } from '../../watcher/thread.mts';
-import { httpRunner, isNotFound, json, nextLink, text as httpText } from '../issues/http.mts';
+import { httpError, httpRunner, isNotFound, json, nextLink, text as httpText } from '../issues/http.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from './contract.mts';
 import { mayBeNamed } from './contract.mts';
 import { repositoryEvents } from './events.mts';
@@ -19,7 +19,7 @@ type GtCompare = { total_commits?: number; commits?: GtCommit[]; files?: GtCompa
 type GtTree = { truncated?: boolean; tree: { path: string; type: string; mode: string; sha: string }[] };
 type GtBlob = { content?: string; encoding?: string };
 type GtContent = { name: string; type: string; content?: string; encoding?: string };
-type GtLabel = { name: string };
+type GtLabel = { id: number; name: string };
 type GtPr = {
   number: number; title: string; body?: string | null; state: string; html_url: string; draft?: boolean; merged?: boolean;
   mergeable?: boolean | null; merge_commit_sha?: string | null; created_at: string; updated_at: string; closed_at?: string | null; merged_at?: string | null;
@@ -618,6 +618,20 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
     disableAutoMerge: (repo, n) => {
       send('DELETE', `/repos/${repoPath(repo)}/pulls/${positiveId(n, 'pull request number')}/merge`, undefined, [404]);
     },
+    // A pull request shares the issues' numbers, so its labels (by id, created where repo has none) and comments are the issue API's.
+    addPullRequestLabel: (repo, n, name) => {
+      const rp = repoPath(repo);
+      const label = all<GtLabel>(`/repos/${rp}/labels`).find((l) => l.name.toLowerCase() === name.toLowerCase()) ?? send<GtLabel>('POST', `/repos/${rp}/labels`, { name, color: '#428bca' }).data;
+      send('POST', `/repos/${rp}/issues/${positiveId(n, 'pull request number')}/labels`, { labels: [label.id] });
+    },
+    removePullRequestLabel: (repo, n, name) => {
+      const rp = repoPath(repo);
+      const id = positiveId(n, 'pull request number');
+      const label = get<GtLabel[]>(`/repos/${rp}/issues/${id}/labels`).data.find((l) => l.name.toLowerCase() === name.toLowerCase());
+      if (!label) throw httpError(404, `Label ${name} is not on ${repo}#${id}`);
+      send('DELETE', `/repos/${rp}/issues/${id}/labels/${label.id}`);
+    },
+    commentPullRequest: (repo, n, body) => send<{ html_url: string }>('POST', `/repos/${repoPath(repo)}/issues/${positiveId(n, 'pull request number')}/comments`, { body }).data.html_url,
     pullRequestChecks: (n, repo) => {
       const own = resolveRepo(repo);
       const pr = getPr(own, n);

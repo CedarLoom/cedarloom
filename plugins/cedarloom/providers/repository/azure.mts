@@ -1333,6 +1333,27 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
       });
     },
 
+    // A pull request has labels and threads of its own, apart from the work items of its number.
+    addPullRequestLabel: (repo, n, name) => {
+      reqJson('POST', `${targetOf(repo).gitApi}/pullrequests/${validateId(n, 'pull request')}/labels?api-version=${API_VERSION}`, { body: { name } });
+    },
+    removePullRequestLabel: (repo, n, name) => {
+      const t = targetOf(repo);
+      const id = validateId(n, 'pull request');
+      const on = reqJson<{ value?: { name: string }[] }>('GET', `${t.gitApi}/pullrequests/${id}/labels?api-version=${API_VERSION}`).value ?? [];
+      const label = on.find((l) => l.name.toLowerCase() === name.toLowerCase());
+      if (!label) throw httpError(404, `Label ${name} is not on pull request ${id}`);
+      reqJson('DELETE', `${t.gitApi}/pullrequests/${id}/labels/${encodeURIComponent(label.name)}?api-version=${API_VERSION}`);
+    },
+    commentPullRequest: (repo, n, body) => {
+      const t = targetOf(repo);
+      const id = validateId(n, 'pull request');
+      const thread = reqJson<{ id: number }>('POST', `${t.gitApi}/pullrequests/${id}/threads?api-version=${API_VERSION}`, {
+        body: { comments: [{ parentCommentId: 0, content: body, commentType: 1 }], status: 1 },
+      });
+      return `${t.repoWeb}/pullrequest/${id}?_a=overview&discussionId=${thread.id}`;
+    },
+
     mergeQueue: (repo, n) => {
       targetOf(repo);
       validateId(n, 'pull request');

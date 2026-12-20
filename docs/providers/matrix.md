@@ -17,7 +17,7 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 86 | 73 | 71 | 71 | 70 |
+| native | 89 | 76 | 74 | 74 | 73 |
 | emulated | 0 | 3 | 0 | 0 | 2 |
 | host lacks | 0 | 1 | 4 | 7 | 6 |
 | not built | 1 | 10 | 12 | 9 | 9 |
@@ -28,6 +28,7 @@ Each cell says how the provider supports the row:
 | Operation | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
 | `activeWorkflows` | native | emulated | native | native | native |
+| `addPullRequestLabel` | native | native | native | native | native |
 | `admins` | native | native | native | native | native |
 | `alerts` | native | native | host lacks | host lacks | not built ([#2523](https://github.com/CedarLoom/cedarloom/issues/2523)) |
 | `blobText` | native | native | native | native | native |
@@ -35,6 +36,7 @@ Each cell says how the provider supports the row:
 | `branchRuns` | native | native | native | native | native |
 | `branchTip` | native | native | native | native | native |
 | `closingIssues` | native | native | native | native | native |
+| `commentPullRequest` | native | native | native | native | native |
 | `commit` | native | native | native | native | native |
 | `commitChecks` | native | native | native | native | native |
 | `commitDate` | native | native | native | native | native |
@@ -74,6 +76,7 @@ Each cell says how the provider supports the row:
 | `rateLimits` | native | host lacks | host lacks | host lacks | emulated |
 | `rawFile` | native | native | native | native | native |
 | `recentPullRequestChecks` | native | native | native | native | native |
+| `removePullRequestLabel` | native | native | native | native | native |
 | `replyInThread` | native | native | native | native | native |
 | `repository` | native | native | native | native | native |
 | `requestReviewers` | native | native | native | native | native |
@@ -165,11 +168,11 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | Linear | Jira | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| native | 43 | 39 | 38 | 38 | 38 | 38 | 38 |
+| native | 41 | 39 | 39 | 37 | 36 | 36 | 38 |
 | emulated | 0 | 0 | 1 | 0 | 1 | 1 | 1 |
 | host lacks | 1 | 1 | 0 | 0 | 1 | 1 | 0 |
-| not built | 0 | 3 | 4 | 6 | 4 | 4 | 5 |
-| n/a | 0 | 1 | 1 | 0 | 0 | 0 | 0 |
+| not built | 0 | 2 | 2 | 5 | 4 | 4 | 3 |
+| n/a | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### Issue operations
 
@@ -183,7 +186,6 @@ Each cell says how the provider supports the row:
 | `close` | native | native | native | native | emulated | emulated | native |
 | `closing` | native | native | native | native | native | native | native |
 | `comment` | native | native | native | native | native | native | native |
-| `commentPullRequest` | native | n/a | n/a | native | native | native | native |
 | `comments` | native | native | native | native | native | native | native |
 | `create` | native | native | native | native | native | native | native |
 | `createLabel` | native | native | emulated | native | native | native | emulated |
@@ -192,7 +194,7 @@ Each cell says how the provider supports the row:
 | `id` | native | native | native | native | native | native | native |
 | `inventory` | native | native | native | native | native | native | native |
 | `issue` | native | native | native | native | native | native | native |
-| `labelNames` | native | native | not built ([#2526](https://github.com/CedarLoom/cedarloom/issues/2526)) | native | native | native | not built ([#2526](https://github.com/CedarLoom/cedarloom/issues/2526)) |
+| `labelNames` | native | native | native | native | native | native | native |
 | `labelled` | native | native | native | native | native | native | native |
 | `lastComment` | native | native | native | native | native | native | native |
 | `list` | native | native | native | native | native | native | native |
@@ -208,11 +210,8 @@ Each cell says how the provider supports the row:
 | `view` | native | native | native | native | native | native | native |
 
 - `close` on Gitea, Forgejo: emulated, a duplicate gets the duplicate label and is closed.
-- `commentPullRequest` on Linear, Jira: n/a, the tracker has no pull requests.
 - `createLabel` on Jira: emulated, a label exists once an issue carries it.
 - `createLabel` on Azure DevOps: emulated, a tag exists once a work item carries it.
-- `labelNames` on Jira ([docs](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-labels/)): not built, the labels API lists every label, [#2526](https://github.com/CedarLoom/cedarloom/issues/2526).
-- `labelNames` on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/tags/list?view=azure-devops-rest-7.1)): not built, the tags API lists every tag, [#2526](https://github.com/CedarLoom/cedarloom/issues/2526).
 - `questionRead` on Linear ([docs](https://linear.app/developers/graphql)), Jira ([docs](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/)), GitLab ([docs](https://docs.gitlab.com/api/notes/)), Gitea ([docs](https://gitea.com/swagger.v1.json)), Forgejo ([docs](https://codeberg.org/swagger.v1.json)), Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1-preview)): not built, cedarloom answer reads questions through the GitHub issue provider alone; the host has comments and label history, [#2525](https://github.com/CedarLoom/cedarloom/issues/2525).
 
 ### Issue trigger events
@@ -244,11 +243,7 @@ Each cell says how the provider supports the row:
 | The guard refuses its owner steps, so the watcher starts workers on it | native | native | native | native | native | native | native |
 | A self-hosted instance, through the host variable | native, `GH_HOST` | host lacks | native, `JIRA_URL` | native, `GITLAB_HOST` | native, `GITEA_HOST` | native, `FORGEJO_HOST` | native, `AZURE_DEVOPS_ORG_URL` |
 | cedarloom doctor checks the issue provider's login | native | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) | not built ([#2525](https://github.com/CedarLoom/cedarloom/issues/2525)) |
-| The watcher's labels and comments reach the repository's pull request | native | not built ([#2526](https://github.com/CedarLoom/cedarloom/issues/2526)) | not built ([#2526](https://github.com/CedarLoom/cedarloom/issues/2526)) | not built ([#2526](https://github.com/CedarLoom/cedarloom/issues/2526)) | native | native | not built ([#2526](https://github.com/CedarLoom/cedarloom/issues/2526)) |
 
 - A self-hosted instance, through the host variable on Linear: host lacks, Linear is a cloud service; LINEAR_HOST only moves the API host.
 - cedarloom doctor checks the issue provider's login on Linear ([docs](https://linear.app/developers/graphql)), Jira ([docs](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/)), GitLab, Gitea, Forgejo, Azure DevOps: not built, the issue contract has no login operation; cedarloom doctor checks the repository provider's, [#2525](https://github.com/CedarLoom/cedarloom/issues/2525).
-- The watcher's labels and comments reach the repository's pull request on Linear, Jira: not built, the tracker has no pull requests; the repository's own provider would serve them, [#2526](https://github.com/CedarLoom/cedarloom/issues/2526).
-- The watcher's labels and comments reach the repository's pull request on GitLab ([docs](https://docs.gitlab.com/api/merge_requests/)): not built, addLabel writes the issue of that number; a merge request has its own iid and labels, [#2526](https://github.com/CedarLoom/cedarloom/issues/2526).
-- The watcher's labels and comments reach the repository's pull request on Azure DevOps ([docs](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-labels/create?view=azure-devops-rest-7.1)): not built, addLabel tags the work item of that number; a pull request has labels of its own, [#2526](https://github.com/CedarLoom/cedarloom/issues/2526).
 <!-- /generated:provider-matrix -->
