@@ -235,3 +235,31 @@ test('flow chain stopped: a stopped run starts no chained run, a merged run on i
   fire(cfg, p, T(40), given);
   assert.deepEqual(starts.map((s) => [s.issue, s.chain]), [[25, { parentRunId: 'flow-8-stop0002', depth: 1 }]]);
 });
+
+test('schedule trigger fires: a due schedule starts one flow run of no issue, none again before its next due time, and only the latest of the times it missed', () => {
+  const cfg = configure({ hourly: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/default' } });
+  const p = poll();
+  const { starts, io: given } = io([]);
+  fire(cfg, p, new Date('2026-12-20T10:10:00Z'), given);
+  fire(cfg, p, new Date('2026-12-20T11:05:00Z'), given);
+  fire(cfg, p, new Date('2026-12-20T11:50:00Z'), given);
+  fire(cfg, p, new Date('2026-12-20T14:30:00Z'), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.taskKeys, s.branch === `cedarloom/${s.runId}`, s.trigger.dedupKey, s.body]), [
+    [null, [], true, 'schedule:2026-12-20T11:00:00.000Z', 'Flow trigger hourly fired on schedule: every 1h came due at 2026-12-20T11:00:00.000Z\n'],
+    [null, [], true, 'schedule:2026-12-20T14:00:00.000Z', 'Flow trigger hourly fired on schedule: every 1h came due at 2026-12-20T14:00:00.000Z\n'],
+  ]);
+  assert.equal(triggerCursor('o/r', 'hourly'), '2026-12-20T14:00:00.000Z');
+});
+
+test('subjectless trigger fires: a release.published event starts one flow run of no issue whose body holds the release link, a replay none', () => {
+  const cfg = configure({ released: { enabled: true, trigger: 'release.published', flow: 'builtin/default' } });
+  const p = poll();
+  const release = { key: 'o/r@v1.0.0', at: T(5).toISOString(), subject: { kind: 'release', number: null, title: 'v1.0.0', url: 'https://github.com/o/r/releases/tag/v1.0.0' } };
+  const { starts, io: given } = io([release]);
+  fire(cfg, p, T(0), given);
+  fire(cfg, p, T(10), given);
+  fire(cfg, p, T(20), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.taskKeys, s.branch === `cedarloom/${s.runId}`, s.trigger.dedupKey, s.body]), [
+    [null, [], true, 'o/r@v1.0.0', 'Flow trigger released fired on release.published: https://github.com/o/r/releases/tag/v1.0.0\n'],
+  ]);
+});
