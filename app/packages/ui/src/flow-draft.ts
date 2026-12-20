@@ -153,11 +153,12 @@ const withKindDefaults = (step: FlowStep, kind: string): FlowStep => {
   return next;
 };
 
-// The roles a step of these kinds may take, as the format checks them; the other kinds take any role but gate.
+// The roles a step of these kinds may take, as the format checks them; skill, fanOut and merge steps take any role but gate.
 const KIND_ROLES: Record<string, readonly string[]> = {
   instruction: ['spec', 'build', 'fix', 'triage', 'judge', 'analyze'],
   script: ['triage', 'judge', 'analyze'],
   end: ['triage', 'judge', 'analyze'],
+  parallel: ['triage', 'judge', 'analyze'],
   gate: ['gate'],
 };
 

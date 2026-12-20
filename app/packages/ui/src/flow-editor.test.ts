@@ -203,6 +203,7 @@ describe('flows inspector edits', () => {
     // A review step switched to Instruction drops its role, which an instruction step refuses; a build role stays.
     expect(updateStep(updateStep(t, 'build', { role: 'review' }), 'build', { kind: 'instruction' }).steps[0]).not.toHaveProperty('role');
     expect(updateStep(t, 'build', { kind: 'instruction' }).steps[0]).toMatchObject({ role: 'build' });
+    expect(updateStep(t, 'build', { kind: 'parallel' }).steps[0]).not.toHaveProperty('role');
 
     t = updateStep(
       setTransition(setTransition(addStep(t, 'verify', 'skill'), 'build', 'ok', 'verify'), 'verify', 'ok', 'done'),
