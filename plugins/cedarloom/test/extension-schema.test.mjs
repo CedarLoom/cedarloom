@@ -8,20 +8,20 @@ const paths = (errors) => errors.map((e) => e.split(':')[0]);
 
 test('extension schema: a keyword outside the allowed list is refused on any branch, before ajv sees it', () => {
   for (const keyword of ['$ref', '$data', '$defs', 'format', 'dependentRequired', 'if', 'unevaluatedProperties', 'x-secret', 'contains']) {
-    assert.match(schemaErrors({ anyOf: [{ type: 'string' }, { [keyword]: 'a' }] }).join(), /^\$\.anyOf\[1\]: unsupported JSON Schema keyword/, keyword);
+    assert.deepEqual(schemaErrors({ anyOf: [{ type: 'string' }, { [keyword]: 'a' }] }), [`$.anyOf[1]: unsupported JSON Schema keyword ${keyword}`], keyword);
   }
   assert.deepEqual(schemaErrors({ type: 'object', '// note': 'kept out', $id: 'urn:a', $schema: 'https://json-schema.org/draft/2020-12/schema' }), []);
 });
 
 test('extension schema: nesting, subschema count and size are capped', () => {
   assert.deepEqual(schemaErrors(nested(32)), []);
-  assert.match(schemaErrors(nested(33)).join(), /schema nesting exceeds 32 levels$/);
+  assert.deepEqual(schemaErrors(nested(33)).map((e) => e.slice(e.indexOf(':'))), [': schema nesting exceeds 32 levels']);
   assert.deepEqual(schemaErrors({ allOf: Array.from({ length: 999 }, () => ({ type: 'string' })) }), []);
-  assert.match(schemaErrors({ allOf: Array.from({ length: 1000 }, () => ({ type: 'string' })) }).join(), /^\$\.allOf\[999\]: schema has more than 1000 subschemas$/);
+  assert.deepEqual(schemaErrors({ allOf: Array.from({ length: 1000 }, () => ({ type: 'string' })) }), ['$.allOf[999]: schema has more than 1000 subschemas']);
   assert.deepEqual(schemaErrors({ enum: ['x'.repeat(60_000)] }), []);
-  assert.match(schemaErrors({ enum: ['x'.repeat(70_000)] }).join(), /larger than 65536 bytes/);
+  assert.deepEqual(schemaErrors({ enum: ['x'.repeat(70_000)] }), ['$: schema is larger than 65536 bytes']);
   // The cap is in bytes: 30,000 characters of three bytes each are over it.
-  assert.match(schemaErrors({ enum: ['\u4e2d'.repeat(30_000)] }).join(), /larger than 65536 bytes/);
+  assert.deepEqual(schemaErrors({ enum: ['\u4e2d'.repeat(30_000)] }), ['$: schema is larger than 65536 bytes']);
 });
 
 test('extension schema: a schema that is refused has each error at its place', () => {
@@ -31,10 +31,10 @@ test('extension schema: a schema that is refused has each error at its place', (
 });
 
 test('extension schema: a uniqueItems list needs scalar items or a small maxItems, so no pairwise comparison runs on a large value', () => {
-  const needs = /^\$\.uniqueItems: needs items of a scalar type, or maxItems of at most 256$/;
-  assert.match(schemaErrors({ type: 'array', uniqueItems: true }).join(), needs);
-  assert.match(schemaErrors({ type: 'array', uniqueItems: true, items: { type: 'object' } }).join(), needs);
-  assert.match(schemaErrors({ type: 'array', uniqueItems: true, items: { type: 'object' }, maxItems: 257 }).join(), needs);
+  const needs = ['$.uniqueItems: needs items of a scalar type, or maxItems of at most 256'];
+  assert.deepEqual(schemaErrors({ type: 'array', uniqueItems: true }), needs);
+  assert.deepEqual(schemaErrors({ type: 'array', uniqueItems: true, items: { type: 'object' } }), needs);
+  assert.deepEqual(schemaErrors({ type: 'array', uniqueItems: true, items: { type: 'object' }, maxItems: 257 }), needs);
   assert.deepEqual(schemaErrors({ type: 'array', uniqueItems: true, items: { type: 'object' }, maxItems: 256 }), []);
   assert.deepEqual(schemaErrors({ type: 'array', uniqueItems: true, items: { type: ['string', 'null'] } }), []);
 });
@@ -62,7 +62,7 @@ test('extension schema: multipleOf reads numbers as the decimals they are writte
 
 test('extension schema: uniqueItems does not go with prefixItems, whose items ajv leaves out of its scalar shortcut', () => {
   const schema = { type: 'array', uniqueItems: true, prefixItems: [{ type: 'object' }, { type: 'object' }], items: { type: 'string' }, maxItems: 4 };
-  assert.match(schemaErrors(schema).join(), /^\$\.uniqueItems: cannot go with prefixItems$/);
+  assert.deepEqual(schemaErrors(schema), ['$.uniqueItems: cannot go with prefixItems']);
 });
 
 test('extension schema: a schema edited after its first use is checked again', () => {

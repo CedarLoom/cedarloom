@@ -97,6 +97,7 @@ const load = createRequire(import.meta.url);
 function engine(): Engine {
   const Ajv2020 = (load('ajv/dist/2020.js') as { default: new (options: object) => Engine }).default;
   const ajv = new Ajv2020({
+    // validateSchema is off because compile() below checks the meta-schema first, for each error's place: always call it before compile.
     strict: true, validateSchema: false, strictTypes: false, strictRequired: false, strictTuples: false, allErrors: true, ownProperties: true, validateFormats: false,
     $data: false, useDefaults: false, coerceTypes: false, removeAdditional: false, addUsedSchema: false,
     code: { source: false, optimize: false },
@@ -198,10 +199,10 @@ export function validateSchema(schema: unknown, value: unknown): string[] {
   } catch (error) {
     return [`$: the value could not be checked (${escaped(((error as Error).message || 'failed').split('\n')[0] ?? '')})`];
   }
-  const found = (result.check.errors ?? []).map((e) => {
+  const found = [...new Set((result.check.errors ?? []).map((e) => {
     const extra = e.keyword === 'additionalProperties' && typeof e.params['additionalProperty'] === 'string' ? ` ${escaped(e.params['additionalProperty'])}` : '';
     return `${located(e.instancePath ?? '', value)}: ${escaped(e.message ?? e.keyword)}${extra}`;
-  });
+  }))];
   // A false from ajv with no error object is still a refusal.
   return found.length ? found : ['$: does not match the schema'];
 }
