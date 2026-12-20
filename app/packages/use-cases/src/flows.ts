@@ -143,18 +143,16 @@ const matchesResolved = (shown: FlowShow, resolved: FlowResolve): boolean => {
   );
 };
 
+// The objects of a document's list, anything else left out.
+const records = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null) : [];
+
 // The instruction file each instruction step names, the steps of parallel branches too.
 const instructionFiles = (steps: readonly Record<string, unknown>[]): [string, string][] =>
   steps.flatMap((s) => {
-    const branches = Array.isArray(s['branches']) ? (s['branches'] as Record<string, unknown>[]) : [];
     const own: [string, string][] =
       s['kind'] === 'instruction' && typeof s['file'] === 'string' ? [[String(s['id']), s['file']]] : [];
-    return [
-      ...own,
-      ...branches.flatMap((b) =>
-        Array.isArray(b['steps']) ? instructionFiles(b['steps'] as Record<string, unknown>[]) : [],
-      ),
-    ];
+    return [...own, ...records(s['branches']).flatMap((b) => instructionFiles(records(b['steps'])))];
   });
 
 /** Reads a flow template and its resolved agent skills; a failed or mismatched resolve keeps the template editable. */
