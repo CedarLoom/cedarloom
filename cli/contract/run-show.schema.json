@@ -109,7 +109,8 @@
                       "enum": [
                         "label",
                         "cli",
-                        "app"
+                        "app",
+                        "trigger"
                       ]
                     },
                     "by": {
@@ -157,7 +158,8 @@
                       "enum": [
                         "label",
                         "cli",
-                        "app"
+                        "app",
+                        "trigger"
                       ]
                     },
                     "by": {
@@ -205,7 +207,8 @@
                       "enum": [
                         "label",
                         "cli",
-                        "app"
+                        "app",
+                        "trigger"
                       ]
                     },
                     "by": {

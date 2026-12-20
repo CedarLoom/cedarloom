@@ -1,0 +1,193 @@
+import { expect, test } from '@playwright/test';
+import { appServer } from './app-server.ts';
+import { target, type Answers, changesWith, machine, dashboards, accessibleInBoth, stats } from './fixtures.ts';
+
+const served = appServer();
+test.beforeAll(() => {
+  target.url = served();
+});
+
+const accountUse = (pct: number) => ({ pct, resetsAt: '2026-12-10T15:00:00.000Z' });
+const accountRow = (id: string, active: boolean, disabled: boolean, pct: number) => ({
+  id,
+  name: null,
+  active,
+  disabled,
+  status: 'ok',
+  readAt: '2026-12-10T11:58:00.000Z',
+  fiveHour: accountUse(pct),
+  sevenDay: accountUse(pct / 2),
+  models: {},
+  lines: { fiveHour: 90, weekly: 95, from: 'account' },
+});
+// Antigravity's signed-in account with two models in one quota group and one in another.
+const antigravityAccounts = {
+  agent: 'antigravity',
+  provider: 'signed-in',
+  reader: 'agy usage',
+  vendor: 'google',
+  state: 'read',
+  accounts: [
+    {
+      ...accountRow('signed-in', true, false, 0),
+      fiveHour: null,
+      sevenDay: null,
+      models: {
+        'gemini-a': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'gemini-b': {
+          fiveHour: accountUse(0.9985625743865967),
+          sevenDay: accountUse(94.07892003655434),
+          group: 'Gemini',
+        },
+        'claude-x': { fiveHour: accountUse(0), sevenDay: accountUse(100), group: 'Claude' },
+      },
+    },
+  ],
+};
+const accountsAnswers: Answers = {
+  ...machine,
+  ...dashboards,
+  'GET /api/accounts': () => [
+    200,
+    {
+      agents: [
+        {
+          agent: 'claude',
+          provider: 'cswap',
+          reader: 'cswap',
+          vendor: 'anthropic',
+          state: 'read',
+          accounts: [
+            {
+              ...accountRow('1', true, false, 40),
+              name: 'work',
+              models: { fable: { fiveHour: null, sevenDay: accountUse(4), group: null } },
+            },
+            accountRow('2', false, true, 88),
+          ],
+        },
+        {
+          agent: 'codex',
+          provider: 'signed-in',
+          reader: 'codex-auth',
+          vendor: 'openai',
+          state: 'read',
+          accounts: [
+            {
+              ...accountRow('signed-in', true, false, 10),
+              models: { 'gpt-6': { fiveHour: accountUse(12), sevenDay: null, group: null } },
+            },
+          ],
+        },
+        antigravityAccounts,
+        {
+          agent: 'opencode',
+          provider: 'signed-in',
+          reader: 'opencode',
+          vendor: null,
+          state: 'unknown',
+          why: 'opencode not on PATH',
+          accounts: [],
+        },
+      ],
+    },
+  ],
+  'GET /api/extensions': () => [
+    200,
+    [
+      {
+        id: 'swap',
+        version: '1.0.0',
+        approved: true,
+        views: [
+          { name: 'pool', kind: 'stat', command: 'pool', slot: 'accounts.header' },
+          { name: 'spent', kind: 'stat', command: 'spent', slot: 'accounts.section' },
+        ],
+        actions: [
+          {
+            name: 'use',
+            description: 'Switch to this account.',
+            slot: 'accounts.row',
+            row: 'id',
+            role: 'use',
+            when: { provider: 'cswap' },
+          },
+          {
+            name: 'turn-on',
+            description: 'Switch this account on.',
+            slot: 'accounts.row',
+            row: 'id',
+            role: 'turn-on',
+            when: { provider: 'cswap' },
+          },
+          { name: 'login', description: 'Sign in again.', slot: 'accounts.row', row: 'id', when: { vendor: 'openai' } },
+        ],
+        settings: [
+          {
+            name: 'threshold',
+            description: 'Switch at this use.',
+            schema: { type: 'integer', minimum: 1 },
+            slot: 'accounts.header',
+            value: 95,
+          },
+        ],
+      },
+    ],
+  ],
+  'GET /api/extensions/swap/views/pool': () => stats('Pool', 3),
+  'GET /api/extensions/swap/views/spent': () => stats('Spent today', 41),
+};
+
+test('accounts: a row per account with its name, state, whole-number meters and a meter per quota bucket, the row actions placed by role where their when matches, and the header and section slots', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+  await changesWith(page, accountsAnswers, '/accounts');
+  const main = page.getByRole('main');
+  const claude = main.getByRole('table').first();
+  await expect(claude.getByRole('row', { name: /^work 1 / }).first()).toContainText('Active');
+  await expect(main.getByRole('meter', { name: 'claude account 1 fable: 7-day use' })).toHaveAttribute(
+    'aria-valuenow',
+    '4',
+  );
+  await expect(claude.getByRole('row', { name: /^2 / })).toContainText('Off');
+  await expect(main.getByRole('meter', { name: 'claude account 2: 5-hour use' })).toHaveAttribute(
+    'aria-valuenow',
+    '88',
+  );
+  await expect(main.getByRole('meter', { name: 'codex account signed-in gpt-6: 5-hour use' })).toHaveAttribute(
+    'aria-valuenow',
+    '12',
+  );
+  // The account's buckets share its row; percents show whole; no action matches Antigravity, so it has no Action column.
+  const antigravity = main.getByRole('table').nth(2);
+  await expect(antigravity.getByRole('row')).toHaveCount(2);
+  await expect(antigravity.getByRole('row').nth(1)).toContainText('1%');
+  await expect(antigravity.getByRole('row').nth(1)).toContainText('94%');
+  await expect(antigravity.getByRole('columnheader')).toHaveCount(3);
+  await expect(main.getByText('Not read: opencode not on PATH')).toBeVisible();
+  // use matches cswap's rows, off on the active account and on one that is off; login, with no role, goes to the openai
+  // vendor's menu.
+  await expect(main.getByRole('button', { name: /^use for / })).toHaveText(['use', 'use']);
+  await expect(main.getByRole('button', { name: 'use for 2' })).toHaveAttribute('aria-disabled', 'true');
+  await expect(main.getByRole('switch', { name: 'Account 2 on' })).not.toBeChecked();
+  await main.getByRole('button', { name: 'More actions for signed-in' }).click();
+  await expect(page.getByRole('menuitem', { name: 'login for signed-in' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  const toolbar = main.getByRole('group', { name: 'Extension controls' });
+  await expect(toolbar).toContainText('Pool 3');
+  await expect(main.getByRole('heading', { name: 'spent' })).toBeVisible();
+  await accessibleInBoth(page);
+
+  // The switch of an account that is off asks to run turn-on.
+  await main.getByRole('switch', { name: 'Account 2 on' }).click();
+  await expect(page.getByRole('dialog').getByText(`cedarloom ext run swap turn-on --row '"2"' --json`)).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await toolbar.getByRole('button', { name: 'swap settings' }).click();
+  await expect(page.getByRole('dialog').getByRole('group', { name: 'threshold' })).toBeVisible();
+});

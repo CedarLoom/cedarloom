@@ -39,7 +39,7 @@ import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, label
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, flowHooks, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { fireTriggers } from './trigger-runner.mts';
-import { pollAnalyze, pollSchedules } from './runs.mts';
+import { pollAnalyze } from './runs.mts';
 
 export const ALERT_POLL = 10 * 60_000;
 // The risk class of an alert fix's flow run: a security fix, critical, with its security review.
@@ -709,7 +709,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // config this poll: nothing below reads it.
   const queued = poll.queued.get(repo.toLowerCase()) ?? [];
   const configRead = prs.length > 0 || alertsDue || issuesDue || poll.red.has(repo.toLowerCase()) || queued.length > 0;
-  const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, pushOnly: [], history: [], codeowners: undefined, cfg: { ...poll.cfg, alerts: { enabled: false, fix: false } } };
+  const read = configRead ? repoConfig(repo) : { base: '', defaultHead: null, pushOnly: [], codeowners: undefined, cfg: { ...poll.cfg, alerts: { enabled: false, fix: false } } };
   // Logged once per watcher run: the polls between config reads succeed and would clear a noted line.
   if (!read) {
     if (!poll.empty.has(repo.toLowerCase())) log(`${repo}: no commits yet, skipped`);
@@ -717,7 +717,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     poll.pulls.set(repo.toLowerCase(), { repo, polled: new Date().toISOString(), prs: [] });
     return;
   }
-  const { base, defaultHead, pushOnly, history, codeowners, cfg } = read;
+  const { base, defaultHead, pushOnly, codeowners, cfg } = read;
   if (configRead) poll.configs.set(repo.toLowerCase(), cfg);
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   // Only a config this poll read names the local layer's providers; without one, continueLimited reads them itself.
@@ -1293,11 +1293,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   else if (issuesDue) try { pollPlans(repo, cfg); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Reverts of recent merges, with the ready issues' read.
   if (issuesDue) try { pollAfterMerge(repo, clone, base); } catch (e) { note(poll, `${repo} reverts and fixes after merge`, message(e), 'warn'); }
-  // Scheduled runs, on each poll that read the config.
-  if (configRead) {
-    try { pollSchedules(repo, clone, base, defaultHead?.oid, history, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e), 'error'); }
-    try { pollAnalyze(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} analyze run`, message(e), 'error'); }
-  }
+  // The weekly analysis, on each poll that read the config.
+  if (configRead) try { pollAnalyze(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} analyze run`, message(e), 'error'); }
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in a paused repository too.
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
   if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, cfg, poll, paused);

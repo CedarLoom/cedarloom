@@ -26,7 +26,7 @@ const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(mi
 const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });
 // The I/O of the triggers: the provider gives events whatever the cursor, as a replay would, or with strict those after it, as GitHub's do; the issues and pull requests read as
 // given; start records the run's run.started as startFlowRun does, and each start.
-const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false, history = () => null } = {}) => {
+const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false, history = () => null, room = { fits: true, line: '', room: null } } = {}) => {
   const starts = [];
   return {
     starts,
@@ -36,6 +36,8 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
       pull: (repo, n) => ({ number: n, state: 'OPEN', author: { login: 'watcher' }, body: 'A change.\n', headRefName: `feat/${n}-x`, baseRefName: 'main', isCrossRepository: false, labels: [], ...pull }),
       head: () => head,
       history: () => history(),
+      room: () => room,
+      later: (poll, repo, title, run) => { run(); },
       start: (s) => {
         if (start) start(s);
         starts.push(s);
@@ -44,7 +46,7 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
     },
   };
 };
-const poll = () => ({ seen: new Map(), appBot: null, self: 'watcher', cfg: { sandbox: 'none' }, jobs: [] });
+const poll = () => ({ seen: new Map(), appBot: null, self: 'watcher', cfg: { sandbox: 'none' }, jobs: [], readyWaits: new Map() });
 const writes = (login) => login === 'writer';
 // fireTriggers at now, with the log lines it wrote.
 const fire = (cfg, p, now, given) => {
@@ -339,4 +341,39 @@ test('trigger switch of time events: a trigger moved from one time-cursor event 
   fire(configure({ switched: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } }), p, T(10), given);
   assert.equal(starts.length, 0);
   assert.equal(triggerCursor('o/r', 'switched', 'issue.opened'), T(10).toISOString());
+});
+
+test('trigger models: a default run trigger switched on fires on its schedule, its models the build models of its run', () => {
+  const models = [{ agent: 'claude', model: 'opus', effort: 'high' }];
+  const cfg = configure({ maintain: { enabled: true, at: 'every 1h', timezone: 'UTC', models } });
+  const p = poll();
+  const { starts, io: given } = io([]);
+  fire(cfg, p, new Date('2026-12-20T10:10:00Z'), given);
+  fire(cfg, p, new Date('2026-12-20T11:05:00Z'), given);
+  assert.deepEqual(starts.map((s) => [s.template, s.models]), [['builtin/maintain', { build: { candidates: models, from: 'trigger', by: 'maintain', asked: [] } }]]);
+  appendEvent(starts[0].runId, { event: 'run.ended', outcome: 'done' });
+});
+
+test('background trigger holds: a schedule trigger starts nothing while a ready issue of its repository waits, another schedule or merges trigger\'s run there is open, or its usage room is 30% or less', () => {
+  const daily = { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/default' };
+  const cfg = configure({ first: daily, second: daily });
+  const p = poll();
+  const fires = (now, given) => fire(cfg, p, new Date(now), given);
+  const quiet = io([]);
+  fires('2026-12-20T10:10:00Z', quiet.io);
+  p.readyWaits.set('o/r', true);
+  fires('2026-12-20T11:05:00Z', quiet.io);
+  assert.equal(quiet.starts.length, 0);
+  p.readyWaits.clear();
+  const low = io([], { room: { fits: true, line: '', room: 30 } });
+  fires('2026-12-20T11:06:00Z', low.io);
+  assert.equal(low.starts.length, 0);
+  // With room, one of the two starts; the other waits for its run's end.
+  fires('2026-12-20T11:07:00Z', quiet.io);
+  assert.deepEqual(quiet.starts.map((s) => s.trigger.name), ['first']);
+  fires('2026-12-20T11:08:00Z', quiet.io);
+  assert.equal(quiet.starts.length, 1);
+  appendEvent(quiet.starts[0].runId, { event: 'run.ended', outcome: 'done' });
+  fires('2026-12-20T11:09:00Z', quiet.io);
+  assert.deepEqual(quiet.starts.map((s) => s.trigger.name), ['first', 'second']);
 });

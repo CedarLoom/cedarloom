@@ -28,11 +28,7 @@ export type RoleDraft =
 export const MODEL_GRADES = ['fast', 'standard', 'frontier'] as const;
 
 const isRolePath = (path: readonly string[] | undefined): boolean =>
-  path !== undefined &&
-  ((path[0] === 'models' && path.length === 2) || (path[0] === 'schedules' && path.at(-1) === 'models'));
-
-/** Whether a model role setting accepts a grade string (`models.*`), vs candidates only (`schedules.runs.*.models`). */
-export const roleAllowsGrade = (path: readonly string[]): boolean => path[0] === 'models';
+  path !== undefined && path[0] === 'models' && path.length === 2;
 
 const isReviewPath = (path: readonly string[]): boolean => path[0] === 'models' && path[1] === 'review';
 
@@ -205,7 +201,7 @@ const parseCandidateList = (value: JsonValue): CandidateItem[] | null => {
 /** Initial model role draft from a scope value. */
 export const roleDraftOf = (path: readonly string[], value: JsonValue | undefined): RoleDraft => {
   if (value === undefined) return { mode: 'unset' };
-  if (roleAllowsGrade(path) && typeof value === 'string' && (MODEL_GRADES as readonly string[]).includes(value))
+  if (typeof value === 'string' && (MODEL_GRADES as readonly string[]).includes(value))
     return { mode: 'grade', grade: value };
   const candidateTarget = isReviewPath(path) && Array.isArray(value) && value.length === 1 ? value[0] : value;
   const candidates = candidateTarget === undefined ? null : parseCandidateList(candidateTarget);

@@ -1,13 +1,11 @@
-// Schedule times: the `at` of a schedule trigger and of a scheduled run, the order a project config may only narrow them in, and when
+// Schedule times: the `at` of a schedule trigger, the order a project config may only narrow it in, and when
 // a schedule trigger is next due, in an IANA time zone or the watcher machine's local time.
 
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-// A scheduled run's time: a weekday (Mon 04:00), every 2 weeks on a weekday (2w Tue 04:00) or a day of the month from 1 to 28 (1st 04:00).
-export const AT = /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\d|2[0-3]):([0-5]\d)$/;
-export const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
-// A schedule trigger's time: AT's forms, every N hours from midnight (every 4h, N dividing 24), every day (daily 04:00) or every
-// weekday, Monday to Friday (weekdays 09:00).
+// A schedule trigger's time: a weekday (Mon 04:00), every 2 weeks on a weekday (2w Tue 04:00), a day of the month from 1 to 28 (1st
+// 04:00), every N hours from midnight (every 4h, N dividing 24), every day (daily 04:00) or every weekday, Monday to Friday (weekdays
+// 09:00).
 export const SCHEDULE_AT = /^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\d|2[0-3]):[0-5]\d)$/;
 export const SCHEDULE_AT_RULE = 'must be every N hours from midnight as "every 4h" (1, 2, 3, 4, 6, 8, 12 or 24), every day as "daily 04:00", Monday to Friday as "weekdays 09:00", a weekday as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
 

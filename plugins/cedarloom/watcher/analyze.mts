@@ -1,7 +1,7 @@
 // The watcher's weekly analysis (docs/monitor.md#weekly-analysis), without I/O: whether it is due, the mishap causes it skips, the brief
 // its run gets and the issue drafts the watcher files from its result.
 import { ready } from '../skills/workflow/scripts/text.mts';
-import { due } from './schedules.mts';
+import { nextDue } from '../core/schedule-time.mts';
 import { names, publicProblem } from './plan.mts';
 import { fenced } from './watch.mts';
 
@@ -20,9 +20,9 @@ const MAX_TITLE = 200;
 // repository.
 export const analyzes = (on: boolean, repo: string) => on && repo.toLowerCase() === ANALYZE_REPO.toLowerCase();
 
-// Whether the analysis starts now: switched on for repo (analyzes) and its time due since its last start (schedules.mts due; last as
-// kept gives it, undefined: never seen on, and it waits).
-export const analyzeDue = ({ on, repo, last, now }: { on: boolean; repo: string; last: number | undefined; now: number }) => analyzes(on, repo) && due({ at: ANALYZE_AT, last, now });
+// Whether the analysis starts now: switched on for repo (analyzes) and its time (core/schedule-time.mts nextDue) come since its last
+// start; undefined: never seen on, and it waits.
+export const analyzeDue = ({ on, repo, last, now }: { on: boolean; repo: string; last: number | undefined; now: number }) => analyzes(on, repo) && last !== undefined && nextDue(ANALYZE_AT, undefined, last) <= now;
 
 // A cause of mishap.mts list --json, and an open issue of the analysis repository.
 export type Cause = { slug: string; status: string };

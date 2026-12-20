@@ -1926,7 +1926,17 @@
     "ui.model.reading": ["Reading the override…"],
     "ui.model.set": ["Set"],
     "ui.model.source": [
-      ["from", "select", { "class": ["Risk class"], "label": ["Label by ", ["by"]], "cli": ["CLI"], "other": ["App"] }]
+      [
+        "from",
+        "select",
+        {
+          "class": ["Risk class"],
+          "label": ["Label by ", ["by"]],
+          "cli": ["CLI"],
+          "trigger": ["Trigger ", ["by"]],
+          "other": ["App"]
+        }
+      ]
     ],
     "ui.model.unread": ["Override not read"],
     "ui.nav": ["Views"],
@@ -3010,6 +3020,10 @@
     "ui.triggers.field.flow": ["Flow"],
     "ui.triggers.field.labels": ["Labels"],
     "ui.triggers.field.minutes": ["Window (minutes)"],
+    "ui.triggers.field.models": ["Models"],
+    "ui.triggers.field.models-hint": [
+      "The candidates its runs' build steps run on, in order; with none they run on the build role's."
+    ],
     "ui.triggers.field.name": ["Name"],
     "ui.triggers.field.names-hint": ["Press Enter after each name."],
     "ui.triggers.field.outcomes": ["Outcomes"],
@@ -3043,6 +3057,7 @@
     "ui.triggers.modal.project-hint": [
       "Project scope only narrows or disables an existing trigger. Omitted fields keep their current project override."
     ],
+    "ui.triggers.models.add": ["Add a candidate"],
     "ui.triggers.narrow-time": ["Name a later or rarer time"],
     "ui.triggers.preview.clone": ["Pick a watched repository clone to see what this trigger would match."],
     "ui.triggers.preview.incomplete": ["Complete the event and its fields to see what this trigger would match."],

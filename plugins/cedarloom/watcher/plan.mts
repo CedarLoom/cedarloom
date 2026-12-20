@@ -16,8 +16,8 @@ import { ready } from '../skills/workflow/scripts/text.mts';
 import { PLAN_TITLE } from './watch.mts';
 
 const PREFIX = PLAN_TITLE;
-// The label roles of a plan's source: an automated backlog run's (skills/backlog/references/apply.md, Propose), a scheduled maintain
-// run's, which the watcher files (schedules.mts PLANS), and the kaizen skill's improvement step's. A plan also carries needsHuman.
+// The label roles of a plan's source: an automated backlog run's (skills/backlog/references/apply.md, Propose), a builtin/maintain
+// flow run's, which the watcher files (schedules.mts fileRunPlan), and the kaizen skill's improvement step's. A plan also carries needsHuman.
 export type Source = Extract<LabelRole, 'fromBacklog' | 'fromMaintain' | 'fromImprove'>;
 const SOURCES: Source[] = ['fromBacklog', 'fromMaintain', 'fromImprove'];
 // GitHub takes an issue body of at most 65,536 characters; an item that would pass this waits for a later plan.

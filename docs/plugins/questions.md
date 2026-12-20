@@ -34,7 +34,7 @@ An owner question waits as an issue labeled `cl:needs-decision` in the repositor
 | `cl:needs-triage` | filed through the issue template; read it before adding another label |
 | `cl:removal-ok` | your consent to remove the issue: a session may close it as not planned or a duplicate, or drop Done when items ([Removals need your consent](github.md#removals-need-your-consent)) |
 | `cl:from-backlog` | an automated backlog run's [plan issue](#plan-issues): nothing changed; accept its items, or close it |
-| `cl:from-maintain` | a scheduled maintain run's [plan issue](#plan-issues): nothing changed; accept its items, or close it |
+| `cl:from-maintain` | a maintain run's [plan issue](#plan-issues): nothing changed; accept its items, or close it |
 | `cl:plan-accepted` | you accept a [plan issue](#plan-issues): its accepted items are filed as issues; only you set it |
 | `cl:uncapped` | lifts the usage caps of its task ([Usage cap](../watcher/start-order.md#stall-and-usage-cap)); only you set it |
 | `cl:model:<target>`, `cl:effort:<effort>` | runs its task on other models than its risk class picks ([Model override](../watcher/start-order.md#model-override)); only you set them |
@@ -44,7 +44,7 @@ Rejected work is closed as not planned, with no label. `cedarloom setup` lists t
 
 ### Plan issues
 
-An automated backlog run (the backlog skill as `autonomous` or `recurring`, the watcher's [scheduled run](../watcher/scheduled.md#scheduled-runs) among them), the watcher's scheduled maintain run and the kaizen skill's [improvement step](../monitor.md#improvements) file at most one issue per run: a plan of their proposals. Nothing is built from it until you accept items.
+An automated backlog run (the backlog skill as `autonomous` or `recurring`, the watcher's [backlog run](../watcher/scheduled.md#maintain-and-backlog-runs) among them), the watcher's maintain run and the kaizen skill's [improvement step](../monitor.md#improvements) file at most one issue per run: a plan of their proposals. Nothing is built from it until you accept items.
 
 - **Plan.** Titled `Plan: backlog <date>`, `Plan: maintain <date>` or `Plan: kaizen <date>`, labelled `cl:needs-human` and its source, `cl:from-backlog`, `cl:from-maintain` or `cl:from-improve`. Each proposal is a numbered checklist item with its why, impact and evidence, and the issue it becomes. An item marked removal closes issues or drops Done when items.
 - **One per source.** A run with nothing to propose files nothing. While a plan of the source is open and not yet accepted, a run adds its new items to that plan, keeping the numbers and your ticks, comments which items it added and labels it `cl:needs-human` again. An item an open plan holds is not proposed again, nor one a closed plan dropped: an item you dropped stays dropped. An accepted item may come back in a later plan once the issue it became is closed.

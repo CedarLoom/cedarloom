@@ -83,62 +83,6 @@
       "type": "boolean",
       "enum": [false]
     },
-    "run": {
-      "type": "object",
-      "additionalProperties": false,
-      "patternProperties": {
-        "^//": {}
-      },
-      "properties": {
-        "enabled": {
-          "$ref": "#/$defs/off",
-          "default": false,
-          "description": "false switches this run off here. Your user or local config switches it on."
-        },
-        "time": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "on": {
-              "$ref": "#/$defs/off",
-              "default": true,
-              "description": "false switches the time trigger off; its time stays set."
-            },
-            "at": {
-              "type": "string",
-              "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1[0-9]th|20th|21st|22nd|23rd|2[4-8]th)) ([01][0-9]|2[0-3]):[0-5][0-9]$",
-              "description": "When the run starts, in the time of the machine the watcher runs on: a weekday (\"Mon 04:00\"), every 2 weeks (\"2w Tue 04:00\") or a day of the month from 1st to 28th (\"1st 04:00\"). Defaults: maintain \"Mon 04:00\", backlog \"Thu 04:00\". This file may only name a later time in the same period, or a rarer one (weekly, then every 2 weeks, then monthly), than your user and local config give."
-            }
-          },
-          "description": "The run's time trigger."
-        },
-        "merges": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "on": {
-              "$ref": "#/$defs/off",
-              "default": false,
-              "description": "false switches the merges trigger off; its count stays set."
-            },
-            "count": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 1000,
-              "default": 25,
-              "description": "The merges on the default branch since the run's last start that start it, an app's left out. This file may only raise it above what your user and local config give."
-            }
-          },
-          "description": "The run's merges trigger."
-        }
-      }
-    },
     "containerStep": {
       "title": "{ container }",
       "type": "object",
@@ -744,40 +688,6 @@
       "items": { "type": "string", "minLength": 1 },
       "description": "Extensions this repository requests, each as a catalog id or git URL. CedarLoom never installs or approves them; doctor and setup report the missing or unapproved ones with their Directory ratings.",
       "examples": [["cswap", "https://github.com/example/ext.git"]]
-    },
-    "schedules": {
-      "type": "object",
-      "additionalProperties": false,
-      "patternProperties": {
-        "^//": {}
-      },
-      "properties": {
-        "enabled": {
-          "$ref": "#/$defs/off",
-          "default": true,
-          "description": "false switches every scheduled run off here."
-        },
-        "runs": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "maintain": {
-              "$ref": "#/$defs/run",
-              "description": "The maintain skill as recurring audit-only."
-            },
-            "backlog": {
-              "$ref": "#/$defs/run",
-              "description": "The backlog skill as autonomous: it files its proposals as one plan issue labelled cl:from-backlog and cl:needs-human and applies nothing."
-            }
-          },
-          "description": "Each scheduled run. Each applies nothing and leaves one plan issue labelled cl:needs-human, or adds to the one still open."
-        }
-      },
-      "description": "The watcher's scheduled audit runs. A run starts only where your user or local config switches it on; this file may only switch off, raise a merge count or name a later or rarer time. Off in any config layer wins. minRoom, spacing and a run's models go in your user config. Switch a run off, or move it later, where its plans come too often.",
-      "examples": [{ "runs": { "maintain": { "time": { "at": "2w Mon 05:00" } }, "backlog": { "enabled": false } } }]
     }
   }
 }
