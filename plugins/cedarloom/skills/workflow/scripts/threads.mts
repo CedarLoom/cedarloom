@@ -6,7 +6,7 @@
 // Exit 2 on a usage error or a reply file it cannot read; a failed gh call exits 1 with gh's message.
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { resolveConfig } from '../../../core/config.mts';
+import { resolveProviders } from '../../../core/config.mts';
 import { hosted, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { Run } from '../../../providers/repository/contract.mts';
 import { AGENT_LINE, agentPost } from '../../../watcher/thread.mjs';
@@ -20,7 +20,7 @@ const wrap = (r: Run): Run => Object.assign((args: string[], input?: string) => 
   }
 }, r.of ? { of: (tool: string) => wrap(r.of!(tool)) } : {});
 const run = wrap(runner({ stderr: 'inherit' }));
-const repositoryOf = () => hosted(resolveConfig({ project: process.cwd(), skipProject: true }).providers, run).repository;
+const repositoryOf = () => hosted(resolveProviders({ project: process.cwd(), skipProject: true }), run).repository;
 const NUMBER = /^[1-9]\d*$/;
 // GitHub GraphQL node ids, GitLab discussion thread paths, Gitea/Forgejo thread ids, or Azure DevOps thread ids (no traversal).
 const NODE_ID = /^[\w+/=-]+$/;
