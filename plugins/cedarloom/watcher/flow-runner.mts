@@ -1906,6 +1906,6 @@ export function localSteps(runId: string, cfg: Resolved, hooks: FlowHooks): { st
     clearRun(p.tree);
     recordStart(p);
     const job = { job: `${runId}-${p.step.id}-${p.occurrence}`, flow: { run: runId, step: p.step.id, occurrence: p.occurrence, ...placeFields(p.place) } } as Job & { flow: NonNullable<Job['flow']> };
-    return { step: p.step.id, role: p.step.kind === 'agent' || p.step.kind === 'merge' ? (p.step.role ?? null) : null, tree: p.tree, brief, candidates, end: (s) => flowStepEnded(job, s, hooks) };
+    return { step: p.step.id, role: isAgentStep(p.step) || p.step.kind === 'merge' ? (p.step.role ?? null) : null, tree: p.tree, brief, candidates, end: (s) => flowStepEnded(job, s, hooks) };
   });
 }
