@@ -18,9 +18,11 @@ const BODY_MUTATION = /\bupdateIssue\b/;
 const BODY_FIELD = /\bbody\b/;
 const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest|dismissPullRequestReview)\b/;
 const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\b/;
-type Mutations = { mutation: boolean; merge: boolean; admin: boolean; removal: boolean; body: boolean };
+// Label mutations name labels by id, which the guard cannot resolve to a name: any that adds, sets (labelIds) or renames one may set an owner's label.
+const LABEL_MUTATIONS = /\b(addLabelsToLabelable|updateLabel|labelIds)\b/;
+type Mutations = { mutation: boolean; merge: boolean; admin: boolean; label: boolean; removal: boolean; body: boolean };
 const mutations = (text: string): Mutations => ({
-  mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text),
+  mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text), label: LABEL_MUTATIONS.test(text),
   removal: (CLOSE_MUTATION.test(text) && CLOSE_REASONS.test(text)) || DELETE_MUTATION.test(text), body: BODY_MUTATION.test(text) && BODY_FIELD.test(text),
 });
 // The settings directly below repos/<owner>/<repo>/ that a write changes.
@@ -105,6 +107,7 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
     const mutation = whole.mutation || own.mutation;
     if (mutation && (whole.merge || own.merge)) return MERGE;
     if (mutation && (whole.admin || own.admin)) return ADMIN;
+    if (mutation && (whole.label || own.label)) return LABEL;
     if (!allow && mutation && (whole.removal || own.removal)) return REMOVAL;
     if (!allow && mutation && (whole.body || own.body)) return BODY;
     return unread ? UNREAD : null;
@@ -124,6 +127,8 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
   if (parts[0] !== 'repos') return null;
   const [first, second, third] = parts.slice(3);
+  // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
+  if (first === 'labels' && second !== undefined && (input || ownerLabel(fields.filter((f) => f.startsWith('new_name=')).map((f) => f.slice('new_name='.length))))) return LABEL;
   if ((first === 'pulls' && third === 'merge') || first === 'merges' || (first === 'pulls' && parts.includes('dismissals'))) return MERGE;
   if ((first === 'releases' && second !== 'generate-notes') || first === 'dispatches' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches')) return RELEASE;
   const secrets = ['actions', 'dependabot', 'codespaces'].includes(first ?? '') && ['secrets', 'variables', 'permissions'].includes(second ?? '');
@@ -200,6 +205,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (group === 'issue') return issueCategory(sub, rest, allow);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
+  if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return LABEL;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return ADMIN;

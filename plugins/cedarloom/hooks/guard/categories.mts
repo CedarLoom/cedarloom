@@ -17,6 +17,9 @@ export const CLI_MODEL = "cedarloom model, the owner's model override of a task,
 // A write of the cedarloom command's host call script (providers/call.mts), whose merge, labels and texts come on stdin.
 export const CALL_WRITE = "a write through the cedarloom command's providers/call.mts, which merges, labels or files what the guard cannot read";
 export const CLI_EXT_APPROVE = "cedarloom ext approve or ext grant, the owner's approval of outside extension code or of running one of its actions from the app without asking";
+// The owner's settings (core/config.mts OWNER_SETTINGS) and files (core/state.mts ownerFiles): a session changes neither.
+export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, merge on, watch add or resume)";
+export const OWNER_FILE = "a write of a file only the owner writes (the user config or the watcher's overrides.json)";
 // GitLab's (gitlab.mts): no consent path, so a removal or description edit needs ownerAsk bypass. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
 export const GL_ADMIN = 'a GitLab admin operation';
@@ -56,6 +59,8 @@ export const NEXT: Record<string, string> = {
   [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.',
   [CALL_WRITE]: "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
   [CLI_EXT_APPROVE]: 'The owner runs `cedarloom ext approve <id>` or `cedarloom ext grant <id> <action>` themselves after reviewing the extension.',
+  [CLI_SETTINGS]: 'Ask the owner: they change it in a terminal or the app. A project config change (`--scope project`) goes in a pull request.',
+  [OWNER_FILE]: 'Ask the owner: they change it with `cedarloom config set` or `cedarloom model set` in a terminal, or in the app.',
   [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or the owner sets ownerAsk to bypass in the user config.',
   [GL_BODY]: 'Ask the owner: they edit it on GitLab, or the owner sets ownerAsk to bypass in the user config.',
   [GL_UNREAD]: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.',

@@ -5,10 +5,15 @@
 // CLI's, and the HTTP clients' (http.mts, az rest too) for requests to a provider's API host. It refuses only what it recognizes; a
 // command it cannot read within its budget, and any error of its own, it refuses (agents block on its failure too). A config that
 // cannot load fails closed: the guard runs as if on, lets no dispatch through and says why. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
+import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, relative, resolve } from 'node:path';
 import { hookConfig } from '../hook-config.mts';
+import { ownerSetting } from '../../core/config.mts';
+import { ownerFiles } from '../../core/state.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, REMOVALS, BODY, TOKEN } from './categories.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, REMOVALS, BODY, TOKEN } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
@@ -195,7 +200,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
     } else if (word || quoted) {
       const kept = word.includes(CUT) ? word.slice(0, word.indexOf(CUT)) : word;
       // Only a query field (query=, HTTPie's query:=) or a JSON body's query member ("query") carries the mark: the judges read it there alone.
-      if (!target) words.push(filled && /query:?=|"query"/.test(kept) ? kept + FILLED : kept);
+      if (!target) words.push(filled && (/query:?=|"query"/.test(kept) || words.some((w) => /cedarloom/i.test(w))) ? kept + FILLED : kept);
       else if (delimiter) heredoc(word, strip);
       target = false;
     }
@@ -424,13 +429,13 @@ function guarded(words: string[], depth: number): string[][] {
   if (name === 'pwsh' || name === 'powershell') {
     // pwsh runs every word after -Command as the command.
     const flag = rest.findIndex((w, k) => k > 0 && /^-c(o(m(m(a(n(d)?)?)?)?)?)?$/i.test(w));
-    return flag > 0 ? guardLine(rest.slice(flag + 1).join(' '), depth + 1, false) : [];
+    return flag > 0 ? guardLine(rest.slice(flag + 1).join(' '), depth + 1, false) : [rest];
   }
   if (SHELLS.has(name)) {
     // Letters, then includes: one regex with c between two letter runs backtracks quadratically on a long word.
     const flag = rest.findIndex((w, k) => k > 0 && /^-[A-Za-z]*$/.test(w) && w.includes('c'));
     const script = rest[flag + 1] === '--' ? rest[flag + 2] : rest[flag + 1];
-    return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [];
+    return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [rest];
   }
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
   if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
@@ -501,7 +506,8 @@ function guarded(words: string[], depth: number): string[][] {
     }
     return out;
   }
-  return Object.hasOwn(JUDGES, name) ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
+  // Every call returns, judged or not: the owner's-file check asks whether each one only reads.
+  return [rest, ...(name === 'git' ? aliased(rest, depth) : [])];
 }
 
 // The words of a git alias value as git splits it (split_cmdline): at blanks outside quotes, ' and " grouping, a backslash outside
@@ -581,8 +587,22 @@ function gitCategory(args: string[]) {
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config); cedarloom model
 // set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
 // cedarloom ext approve approves outside extension code and ext grant lets the app run an action without asking (always the owner's step); issue edit and issue split cannot set owner-only labels.
+// config set of an owner setting outside the project scope, merge on, watch add and resume widen what CedarLoom does without the owner;
+// merge off, watch remove and pause only narrow it.
 function cliCategory(args: string[]) {
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
+  if ((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && args[1] === 'add') || args[0] === 'resume') return CLI_SETTINGS;
+  if (args[0] === 'config' && args[1] === 'set') {
+    const rest = args.slice(2);
+    const at = rest.findIndex((a) => a === '--scope' || a.startsWith('--scope='));
+    const scope = at < 0 ? 'user' : rest[at] === '--scope' ? rest[at + 1] : rest[at]?.slice('--scope='.length);
+    const [key = '', value = ''] = rest.filter((_, i) => at < 0 || (i !== at && !(rest[at] === '--scope' && i === at + 1)));
+    let parsed: unknown = value;
+    try { parsed = JSON.parse(value); } catch { /* a plain text value */ }
+    // A scope or key the shell fills in may name any scope or setting.
+    if (scope?.includes(FILLED) || key.includes(FILLED)) return CLI_SETTINGS;
+    if (scope !== 'project' && ownerSetting(key.split('.'), parsed, value.includes(FILLED))) return CLI_SETTINGS;
+  }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
@@ -630,7 +650,7 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
 
 // The refusal for a tool command, or null, and each removal it lets through because allow holds (ownerAsk is bypass). consent: whether
 // the owner consented to the command's removal.
-async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>) {
+async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>, env: NodeJS.ProcessEnv = process.env) {
   const removals = new Set<string>();
   let calls: string[][];
   try {
@@ -638,6 +658,9 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
   } catch (error) {
     if (error !== OVER) throw error;
     return { reason: "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", removals: [] };
+  }
+  if (namesOwnerFile(command, env) && (WRITE_REDIRECT.test(command.replace(QUIET_REDIRECT, '')) || calls.some((words) => !READERS.has(program(words[0] ?? ''))))) {
+    return { reason: `CedarLoom guard refused ${OWNER_FILE}: \`${command.replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[OWNER_FILE]}`, removals: [] };
   }
   for (const words of calls) {
     const judge = JUDGES[program(words[0] ?? '')];
@@ -648,6 +671,32 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
     if (allow && REMOVALS.has(judge?.(words.slice(1), command, false) ?? '')) removals.add(logged(words));
   }
   return { reason: null, removals: [...removals] };
+}
+
+// The owner's files (core/state.mts ownerFiles) as a command may name them: the absolute path, the path below the home folder (which
+// ~/, $HOME/ and a cd to the home folder share), or the folder below the home folder and the file name apart (cd there, then the name).
+const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
+const below = (path: string, env: NodeJS.ProcessEnv) => { const rel = relative(home(env), path); return rel && !rel.startsWith('..') ? rel : null; };
+function namesOwnerFile(text: string, env: NodeJS.ProcessEnv) {
+  return ownerFiles(env).some((file) => {
+    const rel = below(file, env), folder = below(dirname(file), env);
+    return text.includes(file) || (rel !== null && text.includes(rel)) || (folder !== null && text.includes(folder) && text.includes(basename(file)));
+  });
+}
+// A shell command that names an owner's file passes only when every call reads and no output goes to a file: a redirect other than to
+// another descriptor or /dev/null counts as a write.
+const READERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'grep', 'egrep', 'rg', 'wc', 'ls', 'stat', 'file', 'jq', 'diff', 'cmp', 'shasum', 'sha256sum', 'md5', 'md5sum', 'test', '[', 'realpath', 'readlink', 'dirname', 'basename', 'echo', 'printf', 'cd', 'true', 'false']);
+const QUIET_REDIRECT = /\d*>&\d+|\d*>\s*\/dev\/null\b/g;
+const WRITE_REDIRECT = />/;
+// Whether a file-write tool's target (Claude Code's Write, Edit, MultiEdit and NotebookEdit) is an owner's file, by its path from the
+// session's folder and by its folder's real path, so a link does not hide it.
+const same = (a: string, b: string) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
+const real = (path: string) => { try { return resolve(realpathSync(dirname(path)), basename(path)); } catch { return path; } };
+function writesOwnerFile(input: Record<string, unknown>, cwd: string, env: NodeJS.ProcessEnv) {
+  const target = [input['file_path'], input['notebook_path']].find((p): p is string => typeof p === 'string');
+  if (target === undefined) return false;
+  const path = resolve(cwd, target.replace(/^~(?=\/|$)/, home(env)));
+  return ownerFiles(env).some((file) => same(path, file) || same(real(path), real(file)));
 }
 
 export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
@@ -671,11 +720,15 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', options.env ?? process.env))) {
-      const found = await refusal(command, allow, (calls) => (consent ??= consented(command, calls, runGh)));
+      const found = await refusal(command, allow, (calls) => (consent ??= consented(command, calls, runGh)), options.env ?? process.env);
       reason = found.reason;
       // Each removal that passes at bypass goes in the watcher log before it runs; a failed write refuses the command (the catch below).
       const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
       for (const call of found.removals) logRemoval(...removalTarget(call, () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } }), call, options.env);
+    }
+    const tool = input?.tool_input;
+    if (typeof command !== 'string' && tool !== null && typeof tool === 'object' && writesOwnerFile(tool, typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', options.env ?? process.env)) {
+      reason = `CedarLoom guard refused ${OWNER_FILE}. ${NEXT[OWNER_FILE]}`;
     }
   } catch (error) {
     // Fails closed: a call the guard could not check is refused.

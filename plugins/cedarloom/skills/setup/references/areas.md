@@ -16,7 +16,7 @@ What each area of `assets/areas.json` compares in Read only and applies, by the 
 
 ## tracker
 
-`providers.issues` set to the answer. `tracker.trusted`: `trustedAuthors` in the same scope, with the logins named (`only you`: the user's login). The tracker's environment variables and CLI install are the user's steps.
+`providers.issues` set to the answer. `tracker.trusted`: `trustedAuthors` with the logins named (`only you`: the user's login), in the project scope; in another scope the guard refuses it as an owner setting: give the user the `cedarloom config set` command. The tracker's environment variables and CLI install are the user's steps.
 
 ## models
 

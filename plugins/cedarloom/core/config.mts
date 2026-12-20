@@ -2415,6 +2415,27 @@ const EFFECTS: Record<string, Effect[]> = {
   mergeHours: ['merging'],
   watch: ['security', 'merging'],
 };
+// The settings only the owner changes, as dotted paths: what CedarLoom may do without the owner, what it spends and whose work it takes.
+// The guard refuses a session's cedarloom config set of one in the user, owner and local scopes (hooks/guard/guard-core.mts); a project
+// config, a file only the owner merges (watcher/policy.mjs OWNER_ONLY), may tighten them. The watcher notes each change it sees.
+export const OWNER_SETTINGS = ['ownerAsk', 'merge', 'mergeHours', 'trustedAuthors', 'sensitivePaths', 'dispatchWorkflows', 'labels', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'flow.gates', 'flow.points'];
+const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
+// A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
+function settingPath(path: string[]): string[] {
+  const rest = path[0] === 'owners' ? path.slice(2) : path;
+  if (rest[0] !== 'repos') return rest;
+  const at = rest.findIndex((part, i) => i > 0 && REPO_KEYS.includes(part));
+  return at < 0 ? [] : rest.slice(at);
+}
+// Each path config set of value at key writes: key, and each of value's members below it.
+const written = (key: string[], value: unknown): string[][] => [key, ...(isObject(value) ? Object.entries(value).flatMap(([k, v]) => written([...key, k], v)) : [])];
+// Whether config set of key (its dotted segments relative to its scope's section) changes an owner setting: a path it writes starts
+// with one, or unread (a value the shell fills in) it may write one below key. A repository named like a setting refuses more, never less.
+export const ownerSetting = (key: string[], value: unknown, unread = false): boolean =>
+  written(key, value).some((path) => {
+    const at = settingPath(path);
+    return OWNER_PATHS.some((p) => p.every((part, j) => at[j] === part) || (unread && path === key && at.every((part, j) => p[j] === part)));
+  });
 type Schema = Record<string, unknown>;
 const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
   signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',
