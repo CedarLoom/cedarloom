@@ -53,7 +53,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
   });
 
   const owners = { removalOk: ['cl:removal-ok'], planAccepted: ['cl:plan-accepted'], uncapped: ['cl:uncapped'] };
-  const guarded = { guard: true, removals: () => false, owners };
+  const guarded = { guard: true, passes: () => false, owners };
   const linear = makeProvider('linear');
   const dir = mkdtempSync(join(tmpdir(), 'issue-cli-'));
   try {
@@ -71,7 +71,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     assert.equal(calls.length, 0);
     // With actions.removals passing it the same edit passes and is recorded with its repository and issue.
     const removed = [];
-    assert.equal(runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: linear, guardPolicy: { ...guarded, removals: () => true, removed: (...args) => removed.push(args) }, print: () => {} }), 0);
+    assert.equal(runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: linear, guardPolicy: { ...guarded, passes: (action) => action === 'removals', removed: (...args) => removed.push(args) }, print: () => {} }), 0);
     assert.deepEqual(removed.map(([repo, number]) => [repo, number]), [['ENG', 5]]);
 
     // GitHub body edit drops Done when -> refused; keeping Done when -> allowed; cl:removal-ok -> allowed.
@@ -85,7 +85,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
 
     // GitLab quick actions refused on both edit (even with actions.removals passing for owner labels) and split.
     const gitlab = makeProvider('gitlab');
-    assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, removals: () => true, owners } }), BadInput);
+    assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, passes: (action) => action === 'removals', owners } }), BadInput);
     const glDraft = join(dir, 'gl.md');
     writeFileSync(glDraft, '# Split\n\n/duplicate #2\n');
     assert.throws(() => runIssue(['split', 'acme/app#1', glDraft], { provider: gitlab, guardPolicy: guarded }), BadInput);
@@ -130,6 +130,9 @@ test('guard: PreToolUse refuses owner-only labels on cedarloom issue edit and sp
   assert.equal(deniedSplit.hookSpecificOutput?.permissionDecision, 'deny');
   const allowedEdit = runGuard('cedarloom issue edit acme/site#1 --add-label bug');
   assert.equal(allowedEdit.hookSpecificOutput?.permissionDecision, undefined);
+  // A risk label: a session adds critical alone and removes none.
+  for (const command of ['cedarloom issue edit acme/site#1 --add-label cl:risk:routine', 'cedarloom issue edit acme/site#1 --remove-label CL:Risk:Critical']) assert.equal(runGuard(command).hookSpecificOutput?.permissionDecision, 'deny', command);
+  for (const command of ['cedarloom issue edit acme/site#1 --add-label cl:risk:critical', 'cedarloom issue edit acme/site#1 --remove-label bug']) assert.equal(runGuard(command).hookSpecificOutput?.permissionDecision, undefined, command);
 });
 
 // A tracker of issues in memory: each issue its labels and comments in post order, a comment's time the one the test sets.
@@ -153,7 +156,7 @@ const tracker = (issues) => {
     }),
   };
 };
-const guardless = { guard: false, removals: () => false, owners: null };
+const guardless = { guard: false, passes: () => false, owners: null };
 
 test('issue cli: claim heartbeat sets the label and the owner comment, and a second claim posts a newer one', () => {
   const issues = { 7: { labels: [], comments: [] } };

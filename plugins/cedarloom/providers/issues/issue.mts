@@ -12,12 +12,13 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync }
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { claimComment, claimOf, OWNER, releaseComment } from '../../core/claim.mts';
-import { hookSettings, originRepo, overrideLabel, removalOkFor, resolveConfig, type OwnerLabels } from '../../core/config.mts';
+import { hookSettings, originRepo, ownerOnlyLabel, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { hosted, REPO_NAME, runner } from '../../core/registry.mts';
 import { ownerLabels } from '../../hooks/guard/github.mts';
 import { quickCategory } from '../../hooks/guard/gitlab.mts';
+import { passingFor, RELAXED } from '../../hooks/guard/categories.mts';
 import { doneItems } from '../../skills/workflow/scripts/text.mts';
 import type { IssueProvider } from './contract.mts';
 
@@ -28,7 +29,7 @@ type LoadedProvider = { name: string; issues: IssueProvider; session: string };
 // read, so they add no label. removalOk: resolves the target repository's own consent label (never another repository's). removals:
 // whether actions.removals passes removals in every watched repository (core/config.mts hookSettings): there a body edit needs no consent;
 // removed records each one in the watcher log.
-type GuardPolicy = { guard: boolean; removals: () => boolean; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void };
+type GuardPolicy = { guard: boolean; passes: (action: Guarded) => boolean; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void };
 type RunDeps = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
@@ -109,14 +110,17 @@ export function numberFromUrl(url: string, repo: string): number | null {
 }
 
 // Whether a label name in lower case is one only the owner sets: each while the owner's labels are unknown.
-const ownerOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped].includes(name) || overrideLabel(owners, name);
+const ownerOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || ownerOnlyLabel(owners, name);
 
-function checkLabels(labels: string[], isOwners: ((name: string) => boolean) | null): string[] {
+// Whether a label name in lower case is a risk label, which only the owner removes: each while the owner's labels are unknown.
+const riskOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || riskLabel(owners, name);
+
+function checkLabels(labels: string[], isOwners: ((name: string) => boolean) | null, verb = 'set'): string[] {
   return labels.map((label) => {
     const trimmed = label.trim();
     if (!trimmed || INVALID_LABEL_CHAR.test(trimmed)) throw new BadInput(`invalid label name: ${safeLine(label)}`);
     if (isOwners?.(trimmed.toLowerCase())) {
-      throw new BadInput(`owner-only label cannot be set here: ${trimmed}`);
+      throw new BadInput(`owner-only label cannot be ${verb} here: ${trimmed}`);
     }
     return trimmed;
   });
@@ -133,8 +137,8 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
-  if (settings.error) return { guard: true, removals: () => false, owners: null, removalOk: () => null };
-  return { guard: settings.features.guard, removals: settings.removals, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env) };
+  if (settings.error) return { guard: true, passes: () => false, owners: null, removalOk: () => null };
+  return { guard: settings.features.guard, passes: settings.passes, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env) };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -153,14 +157,15 @@ function readInputFile(path: string): string {
 
 function checkGitLabBody(body: string, policy: GuardPolicy) {
   if (!policy.guard) return;
-  const blocked = quickCategory(body, policy.removals());
+  // A tag or pipeline run passes where its action does, as in the guard.
+  const blocked = passingFor((category) => RELAXED[category] !== undefined && policy.passes(RELAXED[category]), () => quickCategory(body, policy.passes('removals')));
   if (blocked) throw new BadInput(`refused by guard: ${blocked}`);
 }
 
 function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, body: string, policy: GuardPolicy) {
   if (!policy.guard) return;
   if (name === 'gitlab') checkGitLabBody(body, policy);
-  if (policy.removals()) {
+  if (policy.passes('removals')) {
     policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
     return;
   }
@@ -254,7 +259,7 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
 
   const target = parseRef(parsed.positionals[0]!);
   const addLabels = checkLabels(values['add-label'] ?? [], ownerOnly(policy.owners));
-  const removeLabels = checkLabels(values['remove-label'] ?? [], null);
+  const removeLabels = checkLabels(values['remove-label'] ?? [], riskOnly(policy.owners), 'removed');
   const body = values['body-file'] !== undefined ? readInputFile(values['body-file']) : values.body;
 
   const change: { title?: string; body?: string; addLabels?: string[]; removeLabels?: string[]; milestone?: string | null } = {};
@@ -309,7 +314,7 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   if (name === 'gitlab') {
     for (const draft of drafts) {
       checkGitLabBody(draft.body, policy);
-      if (policy.guard && policy.removals() && quickCategory(draft.body, false)) policy.removed?.(parent.repo, parent.number, 'cedarloom issue split');
+      if (policy.guard && policy.passes('removals') && quickCategory(draft.body, false)) policy.removed?.(parent.repo, parent.number, 'cedarloom issue split');
     }
   }
   // Confirm the parent issue exists before creating child issues so a typo leaves no orphan issues behind.

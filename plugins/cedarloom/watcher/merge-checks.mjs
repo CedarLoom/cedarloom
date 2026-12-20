@@ -126,3 +126,41 @@ export function manifestChanges(files, read) {
     return changed.length ? [`${path} ${changed.join(' and ')}`] : [];
   });
 }
+// The dependency sections of a package.json, npm's overrides and Yarn's resolutions among them: a name new in one of them, or one whose
+// spec moves to a source other than the registry, is a dependency the merge adds.
+const DEPENDENCIES = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'overrides', 'resolutions'];
+// The specs of a manifest's dependency sections by name, every section's, a nested override's by its path (a>b); a spec other than a
+// string is unread.
+function specs(manifest) {
+  const found = new Map();
+  const walk = (value, path) => {
+    for (const [name, spec] of Object.entries(value)) {
+      const at = path ? `${path}>${name}` : name;
+      if (spec !== null && typeof spec === 'object') walk(spec, at);
+      else found.set(at, [...(found.get(at) ?? []), typeof spec === 'string' ? spec : '']);
+    }
+  };
+  for (const key of DEPENDENCIES) if (manifest[key] !== null && typeof manifest[key] === 'object') walk(manifest[key], '');
+  return found;
+}
+// A spec's source: the registry for a version, range or tag; else the spec itself (an npm: alias, git, github:, a URL, file:, link:,
+// workspace:, an owner/repo shorthand, a tarball or folder by its path), or unread.
+const source = (spec) => (spec !== '' && !/[:/\\]/.test(spec) && !/^\.|\.(tgz|tar|tar\.gz)$/i.test(spec) ? 'registry' : spec);
+// The package.json files among files (a comparison's files) that add a dependency at the head, as "<path> <names>": a name in a
+// dependency section of the head that no dependency section of the base names, or whose spec's source changed to one other than the
+// registry. A file gone at the head adds none, and one that does not parse is manifestChanges's; a renamed one is compared with its old
+// path's base. read(path) gives each side's text, null where that side has no regular file of the path.
+// shortcut: npm manifests only; other ecosystems' manifests (go.mod, Cargo.toml, requirements.txt) add dependencies unnoticed, until a
+// reader for each is worth its parser.
+export function addedDependencies(files, read) {
+  return files.filter((f) => f.status !== 'removed' && isManifest(f.path)).flatMap(({ path, previousPath }) => {
+    // A renamed manifest adds what its old path's base did not name.
+    const [base, head] = [read(previousPath ?? path).base, read(path).head];
+    const [before, after] = [base, head].map(parsed);
+    if (before === null || after === null || head === null) return [];
+    const known = specs(before);
+    const moved = (spec, base) => source(spec) !== 'registry' && !base.some((b) => source(b) === source(spec));
+    const added = [...specs(after)].filter(([name, all]) => !known.has(name) || all.some((spec) => moved(spec, known.get(name)))).map(([name]) => name);
+    return added.length ? [`${path} ${added.join(', ')}`] : [];
+  });
+}

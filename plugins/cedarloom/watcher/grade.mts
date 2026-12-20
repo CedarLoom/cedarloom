@@ -74,7 +74,7 @@ export function mergeRisk(body: string): { grade: Grade; lines: string[] } | { p
   return { grade: highest(grades), lines: section };
 }
 
-// The Risk mentions of an issue body, as `Risk: <class>` and also in Markdown emphasis (as criticalIssue in ready.mts reads them):
+// The Risk mentions of an issue body, as `Risk: <class>` and also in Markdown emphasis (as issueRisk in ready.mts reads them):
 // the highest class, as a grade; null for none.
 const RISK = /\bRisk\W{0,6}(routine|elevated|critical)\b/gi;
 const CLASS: Record<string, Grade> = { routine: 'low', elevated: 'medium', critical: 'high' };
