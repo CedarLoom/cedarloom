@@ -42,8 +42,8 @@ const WRAPPERS = new Map(Object.entries({
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
-// The flows skill's script that saves a template (skills/flows/scripts/save.mts).
-const FLOW_SAVE_FILE = 'save.mts';
+// The flows skill's script that saves a template, by the end of its path: a copy elsewhere is any script, which the guard cannot read.
+const FLOW_SAVE_FILE = /(?:^|\/)skills\/flows\/scripts\/save\.mts$/;
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
 const CALL_FILE = 'call.mts';
 const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
@@ -500,11 +500,12 @@ function guarded(words: string[], depth: number): string[][] {
         pushWithNpmVariants(['cedarloom'], rest.slice(next), npmEnd - next);
         if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], rest.slice(k + 1), npmEnd - (k + 1));
       }
-      // The flows skill's save.mts saves a template as cedarloom flow save does, in the user scope unless it names another; its --select
-      // form sets flow.select through cedarloom config set, which the guard judges in its own call.
-      if (program(w) === FLOW_SAVE_FILE) {
+      // The flows skill's save.mts saves a template as cedarloom flow save does (project unless it names another scope), its words read
+      // as that call's. Its --select form sets flow.select, which is no owner setting, through cedarloom config set.
+      if (FLOW_SAVE_FILE.test(w)) {
         const args = rest.slice(k + 1);
-        if (!args.includes('--select')) out.push(['cedarloom', 'flow', 'save', ...args, ...(args.some((a) => a === '--scope' || a.startsWith('--scope=')) ? [] : ['--scope', 'user'])]);
+        const options = args.includes('--') ? args.slice(0, args.indexOf('--')) : args;
+        if (!options.includes('--select')) out.push(['cedarloom', 'flow', 'save', ...args.map((a) => (/[$`]/.test(a) ? a + FILLED : a))]);
       }
       if (EXT_FILES.has(program(w))) {
         let next = k + 1;
@@ -615,10 +616,10 @@ function cliCategory(args: string[]) {
   }
   // A user template names commands the watcher runs on this machine: only the owner saves or deletes one (project is save's default).
   if (args[0] === 'flow' && (args[1] === 'save' || args[1] === 'delete' || (args[1] ?? '').includes(FILLED))) {
+    // Every --scope counts, as a parser may take any of them (Node's the last).
     const rest = args.slice(2);
-    const at = rest.findIndex((a) => a === '--scope' || a.startsWith('--scope='));
-    const scope = at < 0 ? 'project' : rest[at] === '--scope' ? rest[at + 1] : rest[at]?.slice('--scope='.length);
-    if (scope === undefined || scope === 'user' || scope.includes(FILLED)) return CLI_SETTINGS;
+    const scopes = rest.flatMap((a, i) => (a === '--scope' ? [rest[i + 1]] : a.startsWith('--scope=') ? [a.slice('--scope='.length)] : []));
+    if (scopes.some((scope) => scope === undefined || scope === 'user' || scope.includes(FILLED))) return CLI_SETTINGS;
   }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
