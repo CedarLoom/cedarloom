@@ -20,7 +20,9 @@ const SUB = /^[a-z][a-z0-9-]*$/;
 const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
 const CONTAINER_VALUES = new Set(['-H', '--host', '--context', '-c', '--config', '-l', '--log-level', '-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--project-directory']);
 const KUBE_VALUES = new Set(['-n', '--namespace', '--context', '--kube-context', '--kubeconfig']);
-const VALUES: Record<string, Set<string>> = { git: GIT_VALUES, kubectl: KUBE_VALUES, helm: KUBE_VALUES, ...Object.fromEntries(['docker', 'podman', 'colima', 'limactl', 'multipass', 'vagrant'].map((n) => [n, CONTAINER_VALUES])) };
+// The tracker CLIs' global options that name a repository or host before the noun (gh -R o/r secret set).
+const TRACKER_VALUES = new Set(['-R', '--repo', '--hostname', '-r', '--login', '-l', '--remote', '-H', '--host', '--org', '--organization', '--project', '-p', '--subscription']);
+const VALUES: Record<string, Set<string>> = { git: GIT_VALUES, ...Object.fromEntries(['gh', 'glab', 'tea', 'fj', 'gt', 'az', 'acli'].map((n) => [n, TRACKER_VALUES])), kubectl: KUBE_VALUES, helm: KUBE_VALUES, ...Object.fromEntries(['docker', 'podman', 'colima', 'limactl', 'multipass', 'vagrant'].map((n) => [n, CONTAINER_VALUES])) };
 // The subcommand words of a call, its options skipped (with the next word where the program's option takes it, VALUES), up to
 // the first other word.
 function lead(name: string, args: string[]) {
@@ -172,7 +174,7 @@ export const shapeOf = (command: string, kind: string) => {
   return [program, ...words].join(' ').replace(/…( …)+/g, '…');
 };
 // The kinds whose calls carry a secret as a value: the log keeps their shape alone.
-const SECRET_KINDS = /^(gh (secret|variable) set|glab variable (set|update)|az keyvault secret set|(docker|podman) login)$/;
+const SECRET_KINDS = /^(gh (secret|variable) set|glab variable (set|update)|(tea|fj|gt) (secrets?|variables?) (set|add|create)|az keyvault secret set|(docker|podman) login)$/;
 
 const watcherDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'watcher');
 // The watcher's folder, private to the user as the watcher makes it, also where the guard makes it first.

@@ -59,6 +59,15 @@ test('action log: a secret-setting call leaves only its shape in the log and the
   assert.equal(statSync(watcherDir(home)).mode & 0o777, 0o700);
 });
 
+test('action log: a repository option before the noun keeps the secret mask', async () => {
+  const home = stateHome();
+  const env = { XDG_STATE_HOME: home };
+  await guardCommand('gh -R o/r secret set FOO --body hunter2hunter2', env);
+  await guardCommand('glab -R o/r variable set FOO hunter2hunter2', env);
+  assert.deepEqual(lines(home).map(({ kind }) => kind), ['gh secret set', 'glab variable set']);
+  assert.ok(lines(home).every(({ command }) => !command.includes('hunter2')));
+});
+
 test('action log: pipeline runs are dispatches, and a kind skips the options before and between its subcommand words', () => {
   const cases = ['glab ci run', 'az pipelines run --name x', 'docker compose -f prod.yml down -v', 'git -C repo-a push origin main', 'kubectl -n prod apply -f x.yml'];
   assert.deepEqual(cases.map((c) => actionOf(c.split(' '))), [
