@@ -31,6 +31,57 @@ const bullets = (items: string[]) => items.map((item) => entry('- ', item)).join
 const numbered = (items: string[]) => items.map((item, i) => entry(`${i + 1}. `, item)).join('\n');
 // Joins the parts that are not empty with a blank line: an optional field left out leaves no empty heading.
 const blocks = (...parts: (string | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`;
+// The Before / After table of a pull request's Summary: one row per change, a cell on one line with its pipes escaped; none: one line.
+// Linear scans. A run of whitespace holding a line break becomes one space. A pipe outside a code span takes the backslashes before it doubled plus one, so the table parser removes the one and the text keeps its own; a pipe in a code span takes one backslash, as the code keeps what the table parser leaves.
+const oneLine = (value: string) => {
+  let out = '';
+  for (let i = 0; i < value.length;) {
+    if (!/\s/.test(value[i] as string)) { out += value[i++]; continue; }
+    let end = i;
+    while (end < value.length && /\s/.test(value[end] as string)) end++;
+    const run = value.slice(i, end);
+    out += run.includes('\n') ? ' ' : run;
+    i = end;
+  }
+  return out;
+};
+// The end of the code span that opens with the backtick run at start, or -1 where the run never closes.
+const spanEnd = (value: string, start: number, ticks: number) => {
+  for (let i = start + ticks; i < value.length; i++) {
+    if (value[i] !== '`') continue;
+    let end = i;
+    while (value[end] === '`') end++;
+    if (end - i === ticks) return end;
+    i = end - 1;
+  }
+  return -1;
+};
+const escapePipes = (value: string) => {
+  let out = '';
+  for (let i = 0; i < value.length;) {
+    const char = value[i] as string;
+    if (char === '`') {
+      let ticks = i;
+      while (value[ticks] === '`') ticks++;
+      const end = spanEnd(value, i, ticks - i);
+      if (end !== -1) { out += value.slice(i, end).replaceAll('|', '\\|'); i = end; continue; }
+      out += value.slice(i, ticks);
+      i = ticks;
+    } else if (char === '\\') {
+      let end = i;
+      while (value[end] === '\\') end++;
+      const run = value.slice(i, end);
+      out += value[end] === '|' ? `${run}${run}\\|` : run;
+      i = value[end] === '|' ? end + 1 : end;
+    } else {
+      out += char === '|' ? '\\|' : char;
+      i++;
+    }
+  }
+  return out;
+};
+const cell = (value: string | undefined) => escapePipes(oneLine(value ?? ''));
+const beforeAfter = (changes: Record<string, string>[]) => (changes.length ? ['| Before | After |', '| --- | --- |', ...changes.map((row) => `| ${cell(row['before'])} | ${cell(row['after'])} |`)].join('\n') : 'No user-visible change');
 const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${body}`;
 
 const SUMMARY = (about: string): Field => ({ about, words: 70 });
@@ -86,8 +137,15 @@ export const KINDS: Record<string, Kind> = {
   pr: {
     fields: {
       summary: SUMMARY('the result first, then what changed and why, for a reader new to the work'),
-      before: { about: 'what a user or caller saw before, one point per item', items: [1, 8], words: 40 },
-      after: { about: 'what they see now, one point per item', items: [1, 20], words: 60 },
+      changes: {
+        about: 'one row per behaviour that changes, in user-visible words; left out for a refactor, CI or docs-only change, which renders as No user-visible change',
+        optional: true,
+        items: [1, 25],
+        keys: {
+          before: { about: 'what a user or caller saw or did before, or New for a new view; for a changed view its screenshot as a Markdown image, alt text "<view> before"', words: 40 },
+          after: { about: 'what they see or do now; for a changed view its screenshot, alt text "<view> after"; N/A with the reason, in one row, where a screenshot is due and cannot be taken', words: 40 },
+        },
+      },
       how: { about: 'the mechanism: files, modules and how they do it', items: [1, 10], words: 40 },
       why: { about: 'why this approach', items: [1, 6], words: 50 },
       notTaken: { about: 'options not taken, each with its reason', optional: true, items: [1, 5], words: 40 },
@@ -103,7 +161,6 @@ export const KINDS: Record<string, Kind> = {
           evidence: { about: 'the check and its result, or what is missing', words: 40 },
         },
       },
-      proof: { about: 'one item per changed view with its before and after screenshots; else one item: a preview link, or N/A with the reason and the evidence that it works', items: [1, 25], words: 50 },
       checks: { about: 'each check: the command and passed, failed or not run, with why', items: [1, 12], words: 30 },
       tests: { about: 'the tests added and that each fails without the change, or why none was added', words: 60 },
       review: { about: 'per reviewer: each finding taken or rejected, with its one-line reason', optional: true, items: [1, 100], words: 40 },
@@ -114,13 +171,13 @@ export const KINDS: Record<string, Kind> = {
       steps: { about: 'the migration steps for existing users, in order', optional: true, items: [1, 20], words: 40 },
     },
     render: (v, closingLine) => blocks(
-      part('## Summary', text(v, 'summary')),
-      `## What changed\n\n**Before:**\n${bullets(list(v, 'before'))}\n\n**After:**\n${bullets(list(v, 'after'))}\n\n**How:**\n${bullets(list(v, 'how'))}`,
+      `## Summary\n\n${text(v, 'summary')}\n\n${beforeAfter(rows(v, 'changes'))}`,
+      `## How\n\n${bullets(list(v, 'how'))}`,
       part('## Why', bullets(list(v, 'why'))),
       part('**Not taken:**', bullets(list(v, 'notTaken'))),
       `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => { const [repo = '', n = ''] = ref.split('#'); return closingLine(repo, Number(n)); }), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
       part('## Done when', bullets(rows(v, 'done').map((row) => `**${row['status'] === 'met' ? 'Met' : 'Not met'}:** ${row['item']} ${row['evidence']}`))),
-      `## Evidence\n\n**Proof:**\n${bullets(list(v, 'proof'))}\n\n${bullets(list(v, 'checks'))}\n\n**Tests:** ${text(v, 'tests')}`,
+      `## Evidence\n\n${bullets(list(v, 'checks'))}\n\n**Tests:** ${text(v, 'tests')}`,
       part('**Review findings:**', bullets(list(v, 'review'))),
       part('## Risk and revert', text(v, 'risk')),
       part(`## ${MERGE_RISK}`, bullets(list(v, 'merge'))),
