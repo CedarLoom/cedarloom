@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { addedDependencies, linkedManifests, manifestChanges, ownerOnly, unsafe } from '../watcher/merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../watcher/policy.mjs';
@@ -25,8 +26,8 @@ test('merge checks: by default, what runs code in CI or on the host or changes m
 
 test('merge checks: every file under providers is the owner\'s', () => {
   const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
-  const root = new URL('..', import.meta.url).pathname;
-  const files = readdirSync(`${root}providers`, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `plugins/cedarloom/providers/${relative(`${root}providers`, join(e.parentPath, e.name))}`);
+  const dir = fileURLToPath(new URL('../providers', import.meta.url));
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `plugins/cedarloom/providers/${relative(dir, join(e.parentPath, e.name))}`);
   assert.ok(files.length > 0);
   assert.deepEqual(ownerOnly(policy, files, []), files);
 });
