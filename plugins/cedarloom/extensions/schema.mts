@@ -1,13 +1,20 @@
-// Zero-dependency fail-closed JSON Schema validator for extension output and setting schemas (Draft 7 / 2020-12 core keywords).
-// Validates the entire schema tree first so unsupported keywords (such as $ref) or malformed rules fail closed even on untaken branches.
+// Extension schemas (a manifest's output, input, setting and reply schemas) are checked and applied by the bundled ajv package, Draft
+// 2020-12, in strict mode. Nothing a third party writes reaches ajv's code generation beyond what is allowed here: a keyword list with no
+// $ref, $data, format or custom keyword, a nesting, node and size cap on the schema, and a depth cap on the value. A schema or value
+// over a cap, a keyword outside the list or any failure of ajv is an error, never a pass (fail closed).
+import { createRequire } from 'node:module';
 import { escaped } from '../watcher/policy.mjs';
 
 export const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 const MAX_DEPTH = 32;
-const JSON_TYPES = new Set(['null', 'boolean', 'integer', 'number', 'string', 'array', 'object']);
+const MAX_NODES = 1000;
+const MAX_SCHEMA_BYTES = 64 * 1024;
+const MAX_VALUE_DEPTH = 128;
+// A uniqueItems list is compared pairwise unless its items are scalars, so it holds at most this many items otherwise.
+const MAX_UNIQUE_ITEMS = 256;
 // writeOnly marks a secret: only a long-running action's reply may carry it (manifest.mts), and the app masks its field.
-const METADATA_KEYS = new Set(['$schema', '$id', 'title', 'description', 'default', 'examples', '$comment', 'writeOnly']);
+const METADATA_KEYS = new Set(['title', 'description', 'default', 'examples', '$comment', 'writeOnly']);
 const VALIDATION_KEYS = new Set([
   'type', 'const', 'enum',
   'minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf',
@@ -16,240 +23,82 @@ const VALIDATION_KEYS = new Set([
   'required', 'properties', 'patternProperties', 'additionalProperties', 'minProperties', 'maxProperties',
   'allOf', 'anyOf', 'oneOf', 'not',
 ]);
+const SCALAR_TYPES = new Set(['string', 'number', 'integer', 'boolean', 'null']);
 
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
-const isFiniteNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isNonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 
-function compileRegex(pattern: string): RegExp | null {
-  try {
-    return new RegExp(pattern, 'u');
-  } catch {
-    try {
-      return new RegExp(pattern);
-    } catch {
-      return null;
-    }
-  }
-}
+type Problem = { path: string; message: string };
+type Check = { (value: unknown): boolean; errors?: { instancePath: string; message?: string; keyword: string; params: Record<string, unknown> }[] | null };
+type Compiled = { check: Check } | { errors: string[] };
 
-// JSON Schema value equality with a depth cap: -0 equals 0, arrays compare element-wise, plain objects compare own keys.
-// Returns 'too-deep' when nesting exceeds MAX_DEPTH so callers fail closed without throwing RangeError.
-function jsonEqual(a: unknown, b: unknown, depth = 0): boolean | 'too-deep' {
-  if (depth > MAX_DEPTH) return 'too-deep';
-  if (a === b) return true;
-  if (typeof a !== typeof b || a === null || b === null) return false;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) {
-      const eq = jsonEqual(a[i], b[i], depth + 1);
-      if (eq !== true) return eq;
-    }
-    return true;
+// The cleaned copy of a schema: only allowed keywords, with the comment keys (//...) and the ids ($id, $schema, which no reference
+// reads) left out, or the problems it has. Every subschema is visited, so a keyword on a branch no value takes is refused too.
+function clean(schema: unknown, path: string, depth: number, state: { nodes: number }, problems: Problem[]): unknown {
+  if (depth > MAX_DEPTH) { problems.push({ path, message: `schema nesting exceeds ${MAX_DEPTH} levels` }); return undefined; }
+  if (!isObject(schema)) { problems.push({ path, message: 'schema must be a JSON object' }); return undefined; }
+  if (++state.nodes > MAX_NODES) { if (state.nodes === MAX_NODES + 1) problems.push({ path, message: `schema has more than ${MAX_NODES} subschemas` }); return undefined; }
+  const out: [string, unknown][] = [];
+  const sub = (value: unknown, at: string) => clean(value, at, depth + 1, state, problems);
+  const list = (value: unknown, at: string) => (Array.isArray(value) ? value.map((item, i) => sub(item, `${at}[${i}]`)) : (problems.push({ path: at, message: 'must be an array of schemas' }), undefined));
+  const map = (value: unknown, at: string) => (isObject(value)
+    ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, sub(v, `${at}.${escaped(k)}`)]))
+    : (problems.push({ path: at, message: 'must be an object of schemas' }), undefined));
+  for (const [key, value] of Object.entries(schema)) {
+    if (key.startsWith('//') || key === '$id' || key === '$schema') continue;
+    if (!METADATA_KEYS.has(key) && !VALIDATION_KEYS.has(key)) { problems.push({ path, message: `unsupported JSON Schema keyword ${escaped(key)}` }); continue; }
+    const at = `${path}.${key}`;
+    if (key === 'prefixItems' || key === 'allOf' || key === 'anyOf' || key === 'oneOf') out.push([key, list(value, at)]);
+    else if (key === 'properties' || key === 'patternProperties') out.push([key, map(value, at)]);
+    else if (key === 'items' || key === 'additionalProperties') out.push([key, typeof value === 'boolean' ? value : sub(value, at)]);
+    else if (key === 'not') out.push([key, sub(value, at)]);
+    else out.push([key, value]);
   }
-  if (isObject(a) && isObject(b)) {
-    const keysA = Object.keys(a);
-    const keysB = Object.keys(b);
-    if (keysA.length !== keysB.length) return false;
-    for (const k of keysA) {
-      if (!Object.hasOwn(b, k)) return false;
-      const eq = jsonEqual(a[k], b[k], depth + 1);
-      if (eq !== true) return eq;
-    }
-    return true;
-  }
-  return false;
-}
-
-// Canonical depth-capped serialization for O(n) uniqueItems checks (sorted own keys, -0 normalized to 0).
-function canonicalKey(v: unknown, depth = 0): string | null {
-  if (depth > MAX_DEPTH) return null;
-  if (v === null) return 'null';
-  if (typeof v === 'number') return Number.isFinite(v) ? (Object.is(v, -0) ? '0' : JSON.stringify(v)) : `#${v}`;
-  if (typeof v === 'boolean' || typeof v === 'string') return JSON.stringify(v);
-  if (Array.isArray(v)) {
-    const parts: string[] = [];
-    for (const item of v) {
-      const key = canonicalKey(item, depth + 1);
-      if (key === null) return null;
-      parts.push(key);
-    }
-    return `[${parts.join(',')}]`;
-  }
-  if (isObject(v)) {
-    const keys = Object.keys(v).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    const parts: string[] = [];
-    for (const k of keys) {
-      const key = canonicalKey(v[k], depth + 1);
-      if (key === null) return null;
-      parts.push(`${JSON.stringify(k)}:${key}`);
-    }
-    return `{${parts.join(',')}}`;
-  }
-  return null;
-}
-
-// Exact decimal representation { mantissa, exp } where value === mantissa * 10^exp, for overflow-free exact multipleOf checks.
-function toDecimal(n: number): { mantissa: bigint; exp: number } {
-  const s = Math.abs(n).toExponential();
-  const [coeff = '0', expPart = '0'] = s.split('e');
-  const [intPart = '0', fracPart = ''] = coeff.split('.');
-  const digits = `${intPart}${fracPart}`.replace(/^0+/, '') || '0';
-  const exp = Number(expPart) - fracPart.length;
-  return { mantissa: BigInt(digits), exp };
-}
-
-function isMultipleOf(value: number, divisor: number): boolean {
-  if (!Number.isFinite(value) || !Number.isFinite(divisor) || divisor <= 0) return false;
-  if (value === 0) return true;
-  const v = toDecimal(value);
-  const d = toDecimal(divisor);
-  const minExp = Math.min(v.exp, d.exp);
-  const vShift = v.exp - minExp;
-  const dShift = d.exp - minExp;
-  // Guard against absurd exponent gaps (e.g. 1e308 vs 1e-308 -> 616 digits, which BigInt handles effortlessly; cap at 1000).
-  if (vShift > 1000 || dShift > 1000) return false;
-  const vScaled = v.mantissa * (10n ** BigInt(vShift));
-  const dScaled = d.mantissa * (10n ** BigInt(dShift));
-  return dScaled !== 0n && vScaled % dScaled === 0n;
-}
-
-function matchesType(value: unknown, expected: string): boolean {
-  if (expected === 'null') return value === null;
-  if (expected === 'boolean') return typeof value === 'boolean';
-  if (expected === 'integer') return typeof value === 'number' && Number.isInteger(value);
-  if (expected === 'number') return typeof value === 'number' && Number.isFinite(value);
-  if (expected === 'string') return typeof value === 'string';
-  if (expected === 'array') return Array.isArray(value);
-  if (expected === 'object') return isObject(value);
-  return false;
-}
-
-function checkSchemaNode(schema: unknown, path: string, depth: number, errors: string[]): void {
-  if (depth > MAX_DEPTH) {
-    errors.push(`${path}: schema nesting exceeds ${MAX_DEPTH} levels`);
-    return;
-  }
-  if (!isObject(schema)) {
-    errors.push(`${path}: schema must be a JSON object`);
-    return;
-  }
-  for (const key of Object.keys(schema)) {
-    if (key.startsWith('//') || METADATA_KEYS.has(key) || VALIDATION_KEYS.has(key)) continue;
-    errors.push(`${path}: unsupported JSON Schema keyword ${escaped(key)}`);
-  }
-  const writeOnly = own(schema, 'writeOnly');
-  if (writeOnly !== undefined && typeof writeOnly !== 'boolean') errors.push(`${path}.writeOnly: must be a boolean`);
-
-  const type = own(schema, 'type');
-  if (type !== undefined) {
-    if (typeof type === 'string') {
-      if (!JSON_TYPES.has(type)) errors.push(`${path}.type: invalid type ${escaped(type)}`);
-    } else if (Array.isArray(type) && type.length > 0 && type.every((t) => typeof t === 'string' && JSON_TYPES.has(t))) {
-      // valid type list
-    } else {
-      errors.push(`${path}.type: must be a valid JSON Schema type or non-empty list of types`);
-    }
-  }
-
-  const en = own(schema, 'enum');
-  if (en !== undefined && (!Array.isArray(en) || en.length === 0)) {
-    errors.push(`${path}.enum: must be a non-empty array`);
-  }
-
-  for (const key of ['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum'] as const) {
-    const val = own(schema, key);
-    if (val !== undefined && !isFiniteNumber(val)) errors.push(`${path}.${key}: must be a finite number`);
-  }
-  const mult = own(schema, 'multipleOf');
-  if (mult !== undefined && (!isFiniteNumber(mult) || mult <= 0)) {
-    errors.push(`${path}.multipleOf: must be a positive finite number`);
-  }
-
-  for (const key of ['minLength', 'maxLength', 'minItems', 'maxItems', 'minProperties', 'maxProperties'] as const) {
-    const val = own(schema, key);
-    if (val !== undefined && !isNonNegInt(val)) errors.push(`${path}.${key}: must be a non-negative integer`);
-  }
-
-  const pat = own(schema, 'pattern');
-  if (pat !== undefined && (typeof pat !== 'string' || compileRegex(pat) === null)) {
-    errors.push(`${path}.pattern: must be a valid regular expression string`);
-  }
-
-  const uniqueItems = own(schema, 'uniqueItems');
-  if (uniqueItems !== undefined && typeof uniqueItems !== 'boolean') {
-    errors.push(`${path}.uniqueItems: must be a boolean`);
-  }
-
-  const prefixItems = own(schema, 'prefixItems');
-  if (prefixItems !== undefined) {
-    if (!Array.isArray(prefixItems)) {
-      errors.push(`${path}.prefixItems: must be an array of schemas`);
-    } else {
-      prefixItems.forEach((sub, i) => checkSchemaNode(sub, `${path}.prefixItems[${i}]`, depth + 1, errors));
-    }
-  }
-
+  const unique = own(schema, 'uniqueItems') === true;
   const items = own(schema, 'items');
-  if (items !== undefined && typeof items !== 'boolean') {
-    if (!isObject(items)) errors.push(`${path}.items: must be a schema object or boolean`);
-    else checkSchemaNode(items, `${path}.items`, depth + 1, errors);
+  const scalar = isObject(items) && (typeof items['type'] === 'string' ? SCALAR_TYPES.has(items['type']) : Array.isArray(items['type']) && items['type'].every((t) => typeof t === 'string' && SCALAR_TYPES.has(t)));
+  const maxItems = own(schema, 'maxItems');
+  if (unique && !scalar && !(typeof maxItems === 'number' && maxItems <= MAX_UNIQUE_ITEMS)) {
+    problems.push({ path: `${path}.uniqueItems`, message: `needs items of a scalar type, or maxItems of at most ${MAX_UNIQUE_ITEMS}` });
   }
+  return Object.fromEntries(out);
+}
 
-  const required = own(schema, 'required');
-  if (required !== undefined && (!Array.isArray(required) || !required.every((r) => typeof r === 'string'))) {
-    errors.push(`${path}.required: must be an array of strings`);
-  }
+type Engine = { compile(schema: object): Check };
+const load = createRequire(import.meta.url);
+// A fresh instance for each schema: nothing of one schema, by id or otherwise, carries to the next. The options turn off everything that
+// changes a value or reads outside the schema, and own-property checks keep a key such as __proto__ from standing for a present one.
+function engine(): Engine {
+  const Ajv2020 = (load('ajv/dist/2020.js') as { default: new (options: object) => Engine }).default;
+  return new Ajv2020({
+    strict: true, strictTypes: false, strictRequired: false, strictTuples: false, allErrors: true, ownProperties: true, validateFormats: false,
+    $data: false, useDefaults: false, coerceTypes: false, removeAdditional: false, addUsedSchema: false, multipleOfPrecision: 12,
+    code: { source: false, optimize: false },
+  });
+}
 
-  const properties = own(schema, 'properties');
-  if (properties !== undefined) {
-    if (!isObject(properties)) {
-      errors.push(`${path}.properties: must be an object of schemas`);
-    } else {
-      for (const [k, sub] of Object.entries(properties)) {
-        checkSchemaNode(sub, `${path}.properties.${escaped(k)}`, depth + 1, errors);
-      }
+const compiled = new WeakMap<object, Compiled>();
+function compile(schema: unknown): Compiled {
+  if (isObject(schema)) { const known = compiled.get(schema); if (known) return known; }
+  const problems: Problem[] = [];
+  const copy = clean(schema, '$', 0, { nodes: 0 }, problems);
+  let size = 0;
+  try { size = JSON.stringify(copy)?.length ?? 0; } catch { problems.push({ path: '$', message: 'schema is too deeply nested to read' }); }
+  if (size > MAX_SCHEMA_BYTES) problems.push({ path: '$', message: `schema is larger than ${MAX_SCHEMA_BYTES} bytes` });
+  let result: Compiled;
+  if (problems.length) result = { errors: problems.map(({ path, message }) => `${path}: ${message}`) };
+  else {
+    try { result = { check: engine().compile(copy as object) }; } catch (error) {
+      result = { errors: [`$: ${escaped(((error as Error).message || 'schema cannot be compiled').split('\n')[0] ?? '')}`] };
     }
   }
-
-  const patternProperties = own(schema, 'patternProperties');
-  if (patternProperties !== undefined) {
-    if (!isObject(patternProperties)) {
-      errors.push(`${path}.patternProperties: must be an object of regex to schema`);
-    } else {
-      for (const [p, sub] of Object.entries(patternProperties)) {
-        if (compileRegex(p) === null) errors.push(`${path}.patternProperties.${escaped(p)}: invalid regular expression`);
-        checkSchemaNode(sub, `${path}.patternProperties.${escaped(p)}`, depth + 1, errors);
-      }
-    }
-  }
-
-  const additionalProperties = own(schema, 'additionalProperties');
-  if (additionalProperties !== undefined && typeof additionalProperties !== 'boolean') {
-    if (!isObject(additionalProperties)) errors.push(`${path}.additionalProperties: must be a schema object or boolean`);
-    else checkSchemaNode(additionalProperties, `${path}.additionalProperties`, depth + 1, errors);
-  }
-
-  for (const key of ['allOf', 'anyOf', 'oneOf'] as const) {
-    const list = own(schema, key);
-    if (list !== undefined) {
-      if (!Array.isArray(list) || list.length === 0) {
-        errors.push(`${path}.${key}: must be a non-empty array of schemas`);
-      } else {
-        list.forEach((sub, i) => checkSchemaNode(sub, `${path}.${key}[${i}]`, depth + 1, errors));
-      }
-    }
-  }
-
-  const not = own(schema, 'not');
-  if (not !== undefined) checkSchemaNode(not, `${path}.not`, depth + 1, errors);
+  if (isObject(schema)) compiled.set(schema, result);
+  return result;
 }
 
 // Validates the schema tree itself, returning all structural or unsupported-keyword errors.
 export function schemaErrors(schema: unknown): string[] {
-  const errors: string[] = [];
-  checkSchemaNode(schema, '$', 0, errors);
-  return errors;
+  const result = compile(schema);
+  return 'errors' in result ? result.errors : [];
 }
 
 // Returns true if any node in a JSON Schema tree marks a value as secret (writeOnly, secret, x-secret, or format: password).
@@ -273,194 +122,42 @@ export function hasSecretSchema(schema: unknown, depth = 0): boolean {
   return false;
 }
 
-function validateNode(schema: Record<string, unknown>, value: unknown, path: string, depth: number, errors: string[]): void {
-  if (depth > MAX_DEPTH) {
-    errors.push(`${path}: value nesting exceeds ${MAX_DEPTH} levels`);
-    return;
+// Whether value nests deeper than MAX_VALUE_DEPTH, read without recursion.
+function tooDeep(value: unknown): boolean {
+  const stack: [unknown, number][] = [[value, 1]];
+  while (stack.length) {
+    const [item, depth] = stack.pop() as [unknown, number];
+    if (item === null || typeof item !== 'object') continue;
+    if (depth > MAX_VALUE_DEPTH) return true;
+    for (const child of Object.values(item)) stack.push([child, depth + 1]);
   }
+  return false;
+}
 
-  const type = own(schema, 'type');
-  if (typeof type === 'string') {
-    if (!matchesType(value, type)) errors.push(`${path}: expected ${type}`);
-  } else if (Array.isArray(type)) {
-    const types = type as string[];
-    if (!types.some((t) => matchesType(value, t))) errors.push(`${path}: expected one of ${types.join(', ')}`);
-  }
-
-  if (Object.hasOwn(schema, 'const')) {
-    const eq = jsonEqual(value, schema['const'], depth);
-    if (eq === 'too-deep') errors.push(`${path}: value nesting exceeds ${MAX_DEPTH} levels`);
-    else if (!eq) errors.push(`${path}: must equal const value`);
-  }
-
-  const en = own(schema, 'enum');
-  if (Array.isArray(en)) {
-    let matched = false;
-    let tooDeep = false;
-    for (const item of en) {
-      const eq = jsonEqual(value, item, depth);
-      if (eq === 'too-deep') { tooDeep = true; break; }
-      if (eq) { matched = true; break; }
-    }
-    if (tooDeep) errors.push(`${path}: value nesting exceeds ${MAX_DEPTH} levels`);
-    else if (!matched) errors.push(`${path}: must be one of the allowed enum values`);
-  }
-
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    const min = own(schema, 'minimum');
-    if (isFiniteNumber(min) && value < min) errors.push(`${path}: must be >= ${min}`);
-    const max = own(schema, 'maximum');
-    if (isFiniteNumber(max) && value > max) errors.push(`${path}: must be <= ${max}`);
-    const exMin = own(schema, 'exclusiveMinimum');
-    if (isFiniteNumber(exMin) && value <= exMin) errors.push(`${path}: must be > ${exMin}`);
-    const exMax = own(schema, 'exclusiveMaximum');
-    if (isFiniteNumber(exMax) && value >= exMax) errors.push(`${path}: must be < ${exMax}`);
-    const mult = own(schema, 'multipleOf');
-    if (isFiniteNumber(mult) && !isMultipleOf(value, mult)) errors.push(`${path}: must be a multiple of ${mult}`);
-  }
-
-  if (typeof value === 'string') {
-    const len = Array.from(value).length;
-    const minLen = own(schema, 'minLength');
-    if (isNonNegInt(minLen) && len < minLen) errors.push(`${path}: length must be >= ${minLen}`);
-    const maxLen = own(schema, 'maxLength');
-    if (isNonNegInt(maxLen) && len > maxLen) errors.push(`${path}: length must be <= ${maxLen}`);
-    const pat = own(schema, 'pattern');
-    if (typeof pat === 'string') {
-      const re = compileRegex(pat);
-      if (!re || !re.test(value)) errors.push(`${path}: does not match pattern ${escaped(pat)}`);
-    }
-  }
-
-  if (Array.isArray(value)) {
-    const minItems = own(schema, 'minItems');
-    if (isNonNegInt(minItems) && value.length < minItems) errors.push(`${path}: must have at least ${minItems} items`);
-    const maxItems = own(schema, 'maxItems');
-    if (isNonNegInt(maxItems) && value.length > maxItems) errors.push(`${path}: must have at most ${maxItems} items`);
-    if (own(schema, 'uniqueItems') === true) {
-      const seen = new Set<string>();
-      for (const item of value) {
-        const key = canonicalKey(item, depth + 1);
-        if (key === null) {
-          errors.push(`${path}: value nesting exceeds ${MAX_DEPTH} levels`);
-          break;
-        }
-        if (seen.has(key)) {
-          errors.push(`${path}: items must be unique`);
-          break;
-        }
-        seen.add(key);
-      }
-    }
-    const prefixItems = own(schema, 'prefixItems');
-    const prefixCount = Array.isArray(prefixItems) ? prefixItems.length : 0;
-    if (Array.isArray(prefixItems)) {
-      for (let i = 0; i < Math.min(prefixItems.length, value.length); i++) {
-        validateNode(prefixItems[i] as Record<string, unknown>, value[i], `${path}[${i}]`, depth + 1, errors);
-      }
-    }
-    const items = own(schema, 'items');
-    if (items === false) {
-      if (value.length > prefixCount) errors.push(`${path}: unexpected items after index ${prefixCount - 1}`);
-    } else if (isObject(items)) {
-      for (let i = prefixCount; i < value.length; i++) {
-        validateNode(items, value[i], `${path}[${i}]`, depth + 1, errors);
-      }
-    }
-  }
-
-  if (isObject(value)) {
-    const keys = Object.keys(value);
-    const minProps = own(schema, 'minProperties');
-    if (isNonNegInt(minProps) && keys.length < minProps) errors.push(`${path}: must have at least ${minProps} properties`);
-    const maxProps = own(schema, 'maxProperties');
-    if (isNonNegInt(maxProps) && keys.length > maxProps) errors.push(`${path}: must have at most ${maxProps} properties`);
-
-    const required = own(schema, 'required');
-    if (Array.isArray(required)) {
-      for (const reqKey of required as string[]) {
-        if (!Object.hasOwn(value, reqKey)) errors.push(`${path}: missing required property ${escaped(reqKey)}`);
-      }
-    }
-
-    const properties = own(schema, 'properties');
-    const propsObj = isObject(properties) ? properties : undefined;
-    const patternProperties = own(schema, 'patternProperties');
-    const compiledPatterns: [RegExp, Record<string, unknown>][] = [];
-    if (isObject(patternProperties)) {
-      for (const [p, sub] of Object.entries(patternProperties)) {
-        const re = compileRegex(p);
-        if (re && isObject(sub)) compiledPatterns.push([re, sub]);
-      }
-    }
-    const additionalProperties = own(schema, 'additionalProperties');
-
-    for (const k of keys) {
-      let matched = false;
-      const propSchema = propsObj && Object.hasOwn(propsObj, k) ? propsObj[k] : undefined;
-      if (isObject(propSchema)) {
-        matched = true;
-        validateNode(propSchema, value[k], `${path}.${escaped(k)}`, depth + 1, errors);
-      }
-      for (const [re, sub] of compiledPatterns) {
-        if (re.test(k)) {
-          matched = true;
-          validateNode(sub, value[k], `${path}.${escaped(k)}`, depth + 1, errors);
-        }
-      }
-      if (!matched && additionalProperties !== undefined) {
-        if (additionalProperties === false) {
-          errors.push(`${path}.${escaped(k)}: additional property not allowed`);
-        } else if (isObject(additionalProperties)) {
-          validateNode(additionalProperties, value[k], `${path}.${escaped(k)}`, depth + 1, errors);
-        }
-      }
-    }
-  }
-
-  const allOf = own(schema, 'allOf');
-  if (Array.isArray(allOf)) {
-    for (const sub of allOf as Record<string, unknown>[]) {
-      validateNode(sub, value, path, depth + 1, errors);
-    }
-  }
-
-  const anyOf = own(schema, 'anyOf');
-  if (Array.isArray(anyOf)) {
-    const ok = (anyOf as Record<string, unknown>[]).some((sub) => {
-      const subErrs: string[] = [];
-      validateNode(sub, value, path, depth + 1, subErrs);
-      return subErrs.length === 0;
-    });
-    if (!ok) errors.push(`${path}: did not match any schema in anyOf`);
-  }
-
-  const oneOf = own(schema, 'oneOf');
-  if (Array.isArray(oneOf)) {
-    let hits = 0;
-    for (const sub of oneOf as Record<string, unknown>[]) {
-      const subErrs: string[] = [];
-      validateNode(sub, value, path, depth + 1, subErrs);
-      if (subErrs.length === 0) hits += 1;
-    }
-    if (hits !== 1) errors.push(`${path}: expected exactly one schema in oneOf to match, matched ${hits}`);
-  }
-
-  const not = own(schema, 'not');
-  if (isObject(not)) {
-    const subErrs: string[] = [];
-    validateNode(not, value, path, depth + 1, subErrs);
-    if (subErrs.length === 0) errors.push(`${path}: must not match the schema in not`);
-  }
+// The path of an error as the old validator wrote it: $.name[2].key.
+function located(pointer: string): string {
+  return pointer.split('/').slice(1).reduce((path, part) => {
+    const key = part.replaceAll('~1', '/').replaceAll('~0', '~');
+    return /^\d+$/.test(key) ? `${path}[${key}]` : `${path}.${escaped(key)}`;
+  }, '$');
 }
 
 // Validates schema first (fail-closed) and then checks value against it. Empty list means valid.
 export function validateSchema(schema: unknown, value: unknown): string[] {
-  const sErrors = schemaErrors(schema);
-  if (sErrors.length) return sErrors;
-  const errors: string[] = [];
-  validateNode(schema as Record<string, unknown>, value, '$', 0, errors);
-  return errors;
+  const result = compile(schema);
+  if ('errors' in result) return result.errors;
+  if (tooDeep(value)) return [`$: value nesting exceeds ${MAX_VALUE_DEPTH} levels`];
+  try {
+    if (result.check(value)) return [];
+  } catch (error) {
+    return [`$: the value could not be checked (${escaped(((error as Error).message || 'failed').split('\n')[0] ?? '')})`];
+  }
+  const found = (result.check.errors ?? []).map((e) => {
+    const extra = e.keyword === 'additionalProperties' && typeof e.params['additionalProperty'] === 'string' ? ` ${escaped(e.params['additionalProperty'])}` : '';
+    return `${located(e.instancePath)}: ${escaped(e.message ?? e.keyword)}${extra}`;
+  });
+  // A false from ajv with no error object is still a refusal.
+  return found.length ? found : ['$: does not match the schema'];
 }
 
 // Whether a JSON value holds a number JSON cannot carry (1e999 parses as Infinity), which no schema check refuses.
