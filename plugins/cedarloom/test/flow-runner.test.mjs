@@ -753,9 +753,9 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.equal(refused.outcome, 'failed');
   assert.match(refused.steps.at(-1).reason, /its pull request fields fail the template check/);
   // A repository without a template gets the pr kind, whose fields take lists.
-  const kind = await shipped({ summary: 'Builds it.', before: ['It did not build.'], after: ['It builds.'], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], proof: ['N/A: no view changed; the test passes.'], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
+  const kind = await shipped({ summary: 'Builds it.', changes: [{ before: 'It did not build.', after: 'It builds.' }], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
   assert.deepEqual([kind.status, kind.pr], ['open', 7]);
-  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^- It did not build\.$/m);
+  assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^\| It did not build\. \| It builds\. \|$/m);
 });
 
 test('flow runner checks gate red: a failed check waits for the pull request follow-ups, whose head the run takes and whose green checks approve it, and fails the step once the poll handed the pull request to the owner', async () => {

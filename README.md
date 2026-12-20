@@ -102,7 +102,7 @@ claude plugin marketplace add CedarLoom/cedarloom#stable
 claude plugin install cedarloom@cedarloom
 ```
 
-`#stable` is the branch that moves to each release.
+`#stable` is the generated branch that moves to each release, with the packages the plugin bundles ([Releasing](docs/releasing.md#plugin-bundle)).
 
 CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. Other agents, and what a new agent needs: [Supported agents](docs/stack.md#supported-agents).
 
