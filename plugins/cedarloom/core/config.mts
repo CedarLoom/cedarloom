@@ -2354,6 +2354,25 @@ const EFFECTS: Record<string, Effect[]> = {
   mergeHours: ['merging'],
   watch: ['security', 'merging'],
 };
+// The settings only the owner changes, as dotted paths: what CedarLoom may do without the owner, what it spends, whose work it takes and
+// what steers its sessions; EFFECTS's keys but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
+// config set of one, or of a key above one, in the user, owner and local scopes (hooks/guard/guard-core.mts); a project config, a file
+// only the owner merges (watcher/policy.mjs OWNER_ONLY), may change them only through a pull request. The watcher notes each change.
+export const OWNER_SETTINGS = ['ownerAsk', 'allowRemovals', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
+const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
+// A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
+function settingPath(path: string[]): string[] {
+  const rest = path[0] === 'owners' ? path.slice(2) : path;
+  if (rest[0] !== 'repos') return rest;
+  const at = rest.findIndex((part, i) => i > 0 && REPO_KEYS.includes(part));
+  return at < 0 ? [] : rest.slice(at);
+}
+const startsWith = (path: string[], prefix: string[]) => prefix.every((part, i) => path[i] === part);
+// Whether a config path (its dotted segments relative to its scope's section) is an owner setting or lies inside one.
+export const ownerPath = (path: string[]): boolean => OWNER_PATHS.some((p) => startsWith(settingPath(path), p));
+// Whether config set of key changes an owner setting: key is one or lies inside one, or lies above one, whose value then replaces or
+// deletes it. A repository named like a setting refuses more, never less.
+export const ownerSetting = (key: string[]): boolean => ownerPath(key) || OWNER_PATHS.some((p) => startsWith(p, settingPath(key)));
 type Schema = Record<string, unknown>;
 const SECRET_DESCRIPTIONS: Record<typeof SECRETS[number], string> = {
   signingKey: 'The private SSH key a sandboxed worker signs commits with, without a passphrase.',

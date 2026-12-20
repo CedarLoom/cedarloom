@@ -286,6 +286,10 @@ export const buildPutBody = (
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } =>
   draft.builtin ? builtinBody(draft) : definitionBody(draft);
 
+// The draft's text fields that are not blank, trimmed.
+const textsOf = (draft: TriggerDraft): Partial<Record<(typeof TEXT_FIELDS)[number], string>> =>
+  Object.fromEntries(TEXT_FIELDS.flatMap((key) => (draft[key].trim() === '' ? [] : [[key, draft[key].trim()]])));
+
 const definitionBody = (
   draft: TriggerDraft,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
@@ -302,8 +306,6 @@ const definitionBody = (
   const flow = draft.flow.trim();
   if (flow === '') return { ok: false, errorKey: 'ui.triggers.err.flow' };
   const models = modelsOf(draft);
-  const texts: Partial<Record<(typeof TEXT_FIELDS)[number], string>> = {};
-  for (const key of TEXT_FIELDS) if (draft[key].trim() !== '') texts[key] = draft[key].trim();
   return {
     ok: true,
     body: {
@@ -311,7 +313,7 @@ const definitionBody = (
       enabled: draft.enabled,
       trigger: draft.trigger,
       flow,
-      ...texts,
+      ...textsOf(draft),
       ...(count.value !== undefined ? { count: count.value } : {}),
       ...(filter !== undefined ? { filter } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
