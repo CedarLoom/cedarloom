@@ -2282,8 +2282,9 @@ function modelCommand(args: string[]) {
     if (expect !== undefined && expect !== was) throw new Error(`${task}: its override changed since you read it (${was === 'none' ? 'now none' : `now set at ${was}`}, not ${expect}): read it again`);
     const file = Object.fromEntries(Object.entries(stored).filter(([k]) => k.toLowerCase() !== task.toLowerCase()));
     const next = verb === 'set' ? { ...file, [task]: { from: from as 'cli' | 'app', at: new Date().toISOString(), texts } } : file;
+    const named = withGrades(next);
     writeJson(OVERRIDES, next);
-    return withGrades(next);
+    return named;
   });
 }
 // The overrides with the grades of each task's repository (its config on its default branch): none for a task whose config is not read.

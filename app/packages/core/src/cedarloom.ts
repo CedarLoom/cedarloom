@@ -497,8 +497,8 @@ const KeyRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}
 /** Moves an entry of the local queue, an `owner/repo#n` or an outside tracker's `PROJ-12`, to its top or its bottom. */
 export const QueueMove = z.strictObject({ issue: z.union([IssueRef, KeyRef]), to: z.enum(['top', 'bottom']) });
 
-// An override text as `cedarloom model choices` offers it: a grade, an effort or a vendor, of the task or of one step.
-const ModelText = z.string().regex(/^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z]{2,12}$/);
+// An override text as `cedarloom model choices` offers it: a grade or a target, an effort or a vendor, of the task or of one step.
+const ModelText = z.string().regex(/^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z0-9][a-z0-9._/-]{1,63}$/);
 
 // Each active agent's models per grade, as the grade table of a repository lists them: what names a grade.
 const GradeModels = z.record(z.string(), z.record(z.string(), z.array(z.string())));

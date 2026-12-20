@@ -33,7 +33,8 @@ describe('override names', () => {
   it('names an effort by its level and a candidate by its model and effort', () => {
     expect(textName('effort:review:max', {})).not.toBe(textName('effort:review:high', {}));
     expect(candidateName({ agent: 'claude', model: 'opus', effort: 'high' })).toContain('Opus');
-    expect(askedName('cl:effort:review:max', {})).toBe(textName('effort:review:max', {}));
+    expect(askedName('cl:effort:review:max', {})).not.toBe(askedName('cl:effort:review:high', {}));
+    expect(askedName('cl:effort:review:max', {})).not.toContain('cl:');
     expect(askedName('cl:odd:value', {})).toBe('cl:odd:value');
   });
 

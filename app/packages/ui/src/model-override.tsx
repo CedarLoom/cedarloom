@@ -62,7 +62,8 @@ const useModelSend = (client: Api, issue: string) => {
   const queries = useQueryClient();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const send = async (texts: string[], expect: string): Promise<void> => {
+  // Whether the watcher took the edit.
+  const send = async (texts: string[], expect: string): Promise<boolean> => {
     setSending(true);
     setFailed(null);
     try {
@@ -70,10 +71,12 @@ const useModelSend = (client: Api, issue: string) => {
       if (data === undefined) {
         // A refusal may be that the override changed since it was read: it is read again.
         void queries.invalidateQueries({ queryKey: ['models'] });
-        return setFailed(refusalText(error));
+        setFailed(refusalText(error));
+        return false;
       }
       // A read that started before the edit would answer with the overrides before it: it is cancelled and read again.
       await queries.invalidateQueries({ queryKey: ['models'] });
+      return true;
     } catch (error) {
       setFailed(text('ui.unreachable'));
       throw error;
@@ -81,7 +84,7 @@ const useModelSend = (client: Api, issue: string) => {
       setSending(false);
     }
   };
-  return { sending, failed, send: (texts: string[], expect: string) => void send(texts, expect) };
+  return { sending, failed, send };
 };
 
 type Kind = 'vendor' | 'model' | 'effort';
@@ -362,8 +365,13 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
   // A step's picks replace its stored texts; the texts of other steps stay as stored.
   const sendScope = (scope: string, picks: Picks): void => {
     // The edit is refused where the override changed since this read of it, as another session may have.
-    send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], at);
-    setPicked(Object.fromEntries(Object.entries(picked).filter(([key]) => key !== scope)));
+    // The scope's draft goes once the edit is taken, unless it was edited meanwhile; a refused edit keeps it.
+    void send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], at).then((taken) => {
+      if (taken)
+        setPicked((now) =>
+          now[scope] === picks ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== scope)) : now,
+        );
+    });
   };
   const refused = firstRefusal(scopes, picksFor, readOf(choices), grades);
   return (
@@ -376,7 +384,7 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
           choices={choices}
           picks={picksFor(scope)}
           grades={grades}
-          vendor={picksFor(scope).vendor ?? picksFor('task').vendor}
+          vendor={picksFor(scope).vendor ?? picksOf(stored, 'task').vendor}
           stored={textsOf(scope, picksOf(stored, scope)).length > 0}
           sending={sending}
           change={(picks) => setPicked({ ...picked, [scope]: picks })}
@@ -400,7 +408,7 @@ export const ModelOverride = ({ client, issue }: { client: Api; issue: string })
   const read = useModelOverrides(client);
   const override = overrideOf(read, issue);
   if (override === null) return <OverrideLine read={read} override={override} />;
-  return <ModelForm client={client} issue={issue} read={read} />;
+  return <ModelForm key={issue} client={client} issue={issue} read={read} />;
 };
 
 // A queue cell's label: the override's texts as the owner reads them, the class's models, or that the read runs.
