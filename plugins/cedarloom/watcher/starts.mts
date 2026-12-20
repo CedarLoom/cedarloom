@@ -211,15 +211,15 @@ export function hostRoom(poll: Poll, role: Role) {
     return { limit: 1, fits: true, limitedBy: null, line: 'colab routine candidate eligible', candidate: colabPlan.candidate, colabPlan, room: null, role };
   }
   const hostedCandidates = nonColabCandidates(build.candidates);
-  // An agent that refused a worker's start or work in the last hour gets none (startWorker, continueLimited, cycle).
+  // An agent that refused a worker's start or work gets none while its refusal holds (expireRefusals).
   // Per-risk build lists spread across every listed model of that risk level; a flat list keeps critical on the first candidate or
   // one within MARGIN of it (withinMargin), and a retry keeps the first alone.
   const pool = claude || (!judge && !runs('opencode', cfg.workerPermissionMode)) ? hostedCandidates : withOpen({ ...build, candidates: hostedCandidates }, cfg);
   const usable = pool.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
   const candidates = (retry ? usable.slice(0, 1) : critical && !build.byRisk ? criticalCandidates(usable) : usable).filter((c) => !poll.refused.has(c.agent));
-  const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, { why }]) => `${agent} (${why})`).join(', ')} refused a worker in the last hour` : '';
+  const refused = poll.refused.size ? `, as ${[...poll.refused].map(([agent, { why }]) => `${agent} (${why})`).join(', ')} refused a worker (a refused start holds an hour, refused work until the watcher restarts)` : '';
   // Nothing can start: held before the analysis is marked as run or a clone is made.
-  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `its role names no Claude candidate, and the weekly analysis starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker in the last hour: ${poll.refused.get(usable[0].agent)?.why ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex, Antigravity and OpenCode run in auto and bypassPermissions only${refused}`, candidate: null, room: null, role };
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `its role names no Claude candidate, and the weekly analysis starts on Claude Code${refused}` : alone && usable[0] ? `${retry ? `a retry starts on ${usable[0].agent} alone, which` : `critical work starts on ${usable[0].agent} or a candidate within the bench margin, and those`} refused a worker (a refused start holds an hour, refused work until the watcher restarts): ${poll.refused.get(usable[0].agent)?.why ?? ''}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex, Antigravity and OpenCode run in auto and bypassPermissions only${refused}`, candidate: null, room: null, role };
   // A model override starts on its own candidates or waits for their room: no fallback below it.
   const fallback = !override && cfg.models.fableFallback && cfg.models.fableFallback !== 'wait' && !poll.refused.has(cfg.models.fableFallback.agent) && (claude ? cfg.models.fableFallback.agent === 'claude' : judge || runs(cfg.models.fableFallback.agent, cfg.workerPermissionMode)) ? cfg.models.fableFallback : undefined;
   const agentsToMeasure = [...new Set([...candidates.map((c) => c.agent), ...(fallback ? [fallback.agent] : [])])];
