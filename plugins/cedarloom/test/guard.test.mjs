@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -640,7 +640,7 @@ test('guard: refuses cedarloom merge, however it is run, and lets the other ceda
     'npm exec --package @cedarloom/cli --loglevel silent -- cedarloom merge',
     '/usr/local/lib/node_modules/@cedarloom/cli/dist/cedarloom.mjs merge',
   ]) assert.notEqual(await guard(command), null, command);
-  for (const command of ['cedarloom todo --check merge o/r#1', 'cedarloom merge off o/r', 'cedarloom merge on o/r', 'cedarloom todo --script /tmp/t.sh', 'node build.mjs merge', 'npm exec --package @cedarloom/cli --yes -- cedarloom merge off o/r', 'npx @cedarloom/cli todo --check merge o/r#1', 'npx -p @cedarloom/cli --loglevel silent cedarloom merge off o/r']) assert.equal(await guard(command), null, command);
+  for (const command of ['cedarloom todo --check merge o/r#1', 'cedarloom merge off o/r', 'cedarloom todo --script /tmp/t.sh', 'node build.mjs merge', 'npm exec --package @cedarloom/cli --yes -- cedarloom merge off o/r', 'npx @cedarloom/cli todo --check merge o/r#1', 'npx -p @cedarloom/cli --loglevel silent cedarloom merge off o/r']) assert.equal(await guard(command), null, command);
 });
 
 test('guard: refuses cedarloom model set and clear, also through the watcher script, and lets its list and choices pass', async () => {
@@ -810,4 +810,108 @@ test('guard: requests to the API of gh\'s host, GitHub Enterprise Server or Clou
   assert.match(run('curl -X PUT https://ghe.example/api/v3/repos/o/r/pulls/1/merge', 'ghe.example') ?? '', /refused a merge/);
   assert.match(run('curl -X PUT https://api.acme.ghe.com/repos/o/r/pulls/1/merge', 'acme.ghe.com') ?? '', /refused a merge/);
   assert.equal(run('curl -X PUT https://ghe.example/repos/o/r/pulls/1/merge', 'ghe.example'), null);
+});
+
+test('guard: a session changes no owner setting: config set of one outside the project scope, merge on, watch add and resume are refused', async () => {
+  for (const command of [
+    'cedarloom config set ownerAsk bypass',
+    'cedarloom config set allowRemovals true',
+    'cedarloom config set --scope local merge true',
+    'cedarloom config set --scope=owner workerPermissionMode bypassPermissions',
+    'cedarloom config set repos.o/r.merge true',
+    'cedarloom config set repos.o/r.app.merge true',
+    `cedarloom config set repos.o/r '{"merge":true}'`,
+    'cedarloom config set features.guard false',
+    `cedarloom config set features '{"guard":false}'`,
+    'cedarloom config set watch.repos.o/r.ownerAsk auto',
+    'cedarloom config set flow.gates.critical.review 0',
+    `cedarloom config set trustedAuthors '["someone"]'`,
+    'cedarloom config set repos.o/r "$(cat entry.json)"',
+    'cedarloom config set --scope "$SCOPE" models.light standard',
+    'npx @cedarloom/cli config set ownerAsk bypass',
+    'cedarloom merge on o/r',
+    'cedarloom watch add o/r',
+    'cedarloom resume o/r',
+    'cedarloom watch "$X" o/r',
+    'CEDARLOOM_DEBUG=1 "$HOME/bin/cedarloom" watch add o/r',
+    'GH_REPO=CedarLoom/cedarloom node "$B/cedarloom.mts" config set ownerAsk bypass',
+    'cedarloom config set repos.o/r null',
+    `cedarloom config set repos.o/r '{"models":{"light":"fast"}}'`,
+    'cedarloom config set owners.o null',
+    `cedarloom config set flow '{"triggers":{}}'`,
+    `cedarloom config set reviewBots.logins '["x"]'`,
+    'cedarloom cap o/r#1 unlimited',
+  ]) assert.match(await guard(command) ?? '', /refused a change of the owner's settings/, command);
+  for (const command of [
+    `cedarloom config set --scope project sensitivePaths '["docs/"]'`,
+    'cedarloom config set models.light standard',
+    'cedarloom config set repos.o/r.models.light standard',
+    `cedarloom config set flow.triggers.nightly.filter.labels '["bug"]'`,
+    'cedarloom config set mode away',
+    'cedarloom config show --json',
+    'cedarloom merge off o/r',
+    'cedarloom watch remove o/r',
+    'cedarloom pause o/r',
+  ]) assert.equal(await guard(command), null, command);
+});
+
+test('guard: a session writes neither the user config nor overrides.json, by shell or a file tool; reads pass', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-owner-home-'));
+  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined };
+  const folder = join(home, '.config', 'cedarloom');
+  const config = join(folder, 'cedarloom.json');
+  mkdirSync(folder, { recursive: true });
+  for (const command of [
+    `echo '{}' > ~/.config/cedarloom/cedarloom.json`,
+    'cp entry.json $HOME/.config/cedarloom/cedarloom.json',
+    `cd ~/.config/cedarloom && sed -i '' s/strict/auto/ cedarloom.json`,
+    `python3 -c "open('${config}', 'w').write('{}')"`,
+    'tee ~/.local/state/cedarloom/watcher/overrides.json < overrides.json',
+    `jq '.ownerAsk="auto"' "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json" > c && mv c "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json"`,
+    `printf '{}' > "$XDG_STATE_HOME/cedarloom/watcher/overrides.json"`,
+    `cd ~/.config && jq '.x=1' cedarloom/cedarloom.json > c && mv c cedarloom/cedarloom.json`,
+    `node -e "require('fs').writeFileSync(require('os').homedir() + '/.config/cedarloom/cedarloom.json', '{}')"`,
+    `npx json -I -f ~/.config/cedarloom/cedarloom.json -e "this.merge=true"`,
+  ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
+  const inFolder = (command, cwd) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }), { env });
+  assert.match(await inFolder(`sed -i '' s/strict/auto/ cedarloom.json`, folder) ?? '', /refused a write of a file only the owner writes/);
+  assert.equal(await inFolder(`sed -i '' s/a/b/ cedarloom.json`, home), null);
+  for (const command of [
+    'cat ~/.config/cedarloom/cedarloom.json',
+    'jq .merge ~/.config/cedarloom/cedarloom.json 2>/dev/null',
+    'grep ownerAsk ~/.config/cedarloom/cedarloom.json > /dev/null',
+  ]) assert.equal(await guardCommand(command, env), null, command);
+  const link = join(home, 'link');
+  symlinkSync(folder, link);
+  const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
+  for (const [name, input] of [
+    ['Write', { file_path: config, content: '{}' }],
+    ['Edit', { file_path: '.config/cedarloom/cedarloom.json', old_string: 'a', new_string: 'b' }],
+    ['MultiEdit', { file_path: '~/.local/state/cedarloom/watcher/overrides.json', edits: [] }],
+    ['Write', { file_path: join(link, 'cedarloom.json'), content: '{}' }],
+    ['NotebookEdit', { notebook_path: config, new_source: '' }],
+  ]) assert.match(await tool(name, input) ?? '', /refused a write of a file only the owner writes/, `${name} ${JSON.stringify(input)}`);
+  assert.equal(await tool('Write', { file_path: join(home, 'notes.md'), content: 'x' }), null);
+  // A user config linked to a dotfiles copy: its target is the owner's file too.
+  const dotfiles = join(home, 'dotfiles');
+  mkdirSync(dotfiles);
+  writeFileSync(join(dotfiles, 'cl.json'), '{}');
+  symlinkSync(join(dotfiles, 'cl.json'), config);
+  assert.match(await tool('Edit', { file_path: join(dotfiles, 'cl.json'), old_string: 'a', new_string: 'b' }) ?? '', /refused a write of a file only the owner writes/);
+  assert.match(await guardCommand(`sed -i '' s/a/b/ ${join(dotfiles, 'cl.json')}`, env) ?? '', /refused a write of a file only the owner writes/);
+});
+
+test('guard: a GraphQL label mutation, a REST label rename to an owner label and gh label edit to one are refused', async () => {
+  const query = (body) => `gh api graphql -f query='mutation { ${body} }'`;
+  for (const command of [
+    query('addLabelsToLabelable(input: {labelableId: "I_1", labelIds: ["LA_1"]}) { clientMutationId }'),
+    query('updateIssue(input: {id: "I_1", labelIds: ["LA_1"]}) { issue { id } }'),
+    query('updateLabel(input: {id: "LA_1", name: "x"}) { label { id } }'),
+    'gh api -X PATCH repos/o/r/labels/bug -f new_name=cl:removal-ok',
+    'gh label edit bug --name cl:uncapped',
+  ]) assert.match(await guard(command) ?? '', /refused a change that sets an owner's label/, command);
+  for (const command of [
+    query('addComment(input: {subjectId: "I_1", body: "x"}) { clientMutationId }'),
+    'gh label edit bug --name defect',
+  ]) assert.equal(await guard(command), null, command);
 });
