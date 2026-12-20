@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { gitProgram } from '../core/git.mts';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, branch, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs, agent, merge } from './flow-runner-env.mjs';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mjs';
 
 
 test('flow runner step advance: a script step runs once, a gate waits across polls and restarts, its decision ends the run, and a run can start at a later step', async () => {

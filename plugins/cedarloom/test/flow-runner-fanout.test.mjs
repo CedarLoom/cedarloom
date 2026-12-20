@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { gitProgram } from '../core/git.mts';
 import { installSessionProvider } from './ext-provider.mjs';
-import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, RERUN_ASKED, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, watcher, template, branch, n, clone, start, stateOf, drop, memory, poll, starts, jobs, agent, merge, built, startedIn, queuedTracker } from './flow-runner-env.mjs';
+import { root, gh, calls, status, advanceFlowRun, flowWorktree, openFlowRuns, RERUN_ASKED, startFlowRun, stopFlowRun, resolveConfig, cycle, ruleHashOf, VERDICTS, flowEnded, watcher, n, clone, start, stateOf, drop, memory, poll, starts, jobs, startedIn, queuedTracker } from './flow-runner-env.mjs';
 
 
 test('flow runner parallel: each branch runs at once, a read-only one in a side worktree at the run\'s head, and the side worktrees go with the run', async () => {
