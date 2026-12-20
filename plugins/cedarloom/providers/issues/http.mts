@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { keep, watcherEnv } from '../../watcher/policy.mjs';
+import { keep, watcherEnv } from '../../watcher/policy.mts';
 import type { Run } from '../repository/contract.mts';
 
 export type HttpResponse = { status: number; headers: Record<string, string>; body: string };

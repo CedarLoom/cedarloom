@@ -19,7 +19,7 @@ import { withLock } from '../core/lock.mts';
 import { hosted, REPO_NAME, standalone, type Hosted } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
 import type { Run } from '../providers/repository/contract.mts';
-import { escaped, printableJson } from './policy.mjs';
+import { escaped, printableJson } from './policy.mts';
 
 export const ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
 export type ProposalOrigin = (typeof ORIGINS)[number];

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '../core/registry.mts';
 import { azureLinks, azureRepository } from '../providers/repository/azure.mts';
-import { ownChecks } from '../watcher/merge.mjs';
+import { ownChecks } from '../watcher/merge.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));
 const THREADS_SCRIPT = fileURLToPath(new URL('../skills/workflow/scripts/threads.mts', import.meta.url));
