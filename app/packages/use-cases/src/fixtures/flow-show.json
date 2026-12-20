@@ -1,12 +1,12 @@
 {
-  "id": "builtin/default",
+  "id": "builtin/build",
   "layer": "builtin",
-  "file": "/plugin/skills/workflow/assets/flows/default.flow.json",
+  "file": "/plugin/skills/workflow/assets/flows/build.flow.json",
   "planHash": "1111111111111111111111111111111111111111111111111111111111111111",
   "template": {
     "schemaVersion": 1,
-    "id": "builtin/default",
-    "name": "Default",
+    "id": "builtin/build",
+    "name": "Build",
     "description": "Classify, build, review, gate and merge.",
     "entry": "classify",
     "steps": [

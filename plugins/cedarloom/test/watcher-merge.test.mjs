@@ -543,7 +543,7 @@ test('watcher merge: flow run merge grade: a pull request a critical flow run ho
 test('watcher merge: red fix grade: the pull request of a red fix\'s critical flow run, once the default branch is green again, merges by its merge risk lines, not graded high by its run\'s class', () => {
   holdsMain();
   const runId = 'flow-redgrade-10', head = tip('feat/7-x');
-  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'critical', issue: null, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#5'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch: 'feat/7-x', taskKeys: ['o/a#5'] });
   const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
   writeFileSync(start, JSON.stringify({ red: { oid: MAIN, issue: 5 } }));
   recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
@@ -725,7 +725,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
   // Its pull request is critical work, even where the issue names a lower class.
   const fixRun = (runId, branch, left) => {
     rmSync(runDir(runId), { recursive: true, force: true });
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'critical', issue: null, pr: null, branch, taskKeys: ['o/a#5'] });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch, taskKeys: ['o/a#5'] });
     const start = join(mkdtempSync(join(tmpdir(), 'start-')), 'start.json');
     writeFileSync(start, JSON.stringify({ red: { oid: MAIN, issue: 5 } }));
     recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
@@ -743,7 +743,7 @@ test('watcher merge: on a red main a pull request that passes its failed check m
     held = gate([10], { config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
     fixRun('flow-red-10', 'feat/7-x', [head]);
     unreviewed = gate([10], routine);
-    appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'critical', pr: 10, branch: 'feat/7-x' });
+    appendEvent('vfix', { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'critical', pr: 10, branch: 'feat/7-x' });
     appendEvent('vfix', { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('critical', FLOW.gates.critical) });
     passed = gate([10], routine);
     // A head that descends from one the fix run judged passes too where it changes no sensitive path since (with main merged in it
@@ -988,7 +988,7 @@ const reviewed = (head, cycles = 1, built = true, labels = []) => {
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   if (built) writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'elevated-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'elevated' } }]));
   if (head) {
-    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'elevated', pr: 10, branch: 'feat/7-x' });
+    appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'elevated', pr: 10, branch: 'feat/7-x' });
     appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
     if (!built) judged(runId, head);
   }

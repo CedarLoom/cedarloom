@@ -31,7 +31,7 @@ type Suites = components['schemas']['BenchSuites']['suites'];
 const SOURCES = ['suite', 'grade', 'pick'] as const;
 // How each configuration runs: as the suite sets it, as one session, or as a flow run of a flow.
 const MODES = ['suite', 'replay', 'flow'] as const;
-const FLOWS = ['builtin/default', 'builtin/deliver'] as const;
+const FLOWS = ['builtin/build'] as const;
 // The efforts bench run takes; none ticked keeps each configuration's.
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 // A configuration as bench run --config takes it.
@@ -264,7 +264,7 @@ const firstForm = (suites: Suites): Form => ({
   efforts: [],
   k: null,
   mode: 'suite',
-  flow: 'builtin/default',
+  flow: 'builtin/build',
 });
 
 type Starting = {

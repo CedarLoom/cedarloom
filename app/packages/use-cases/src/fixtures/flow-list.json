@@ -1,10 +1,10 @@
 {
   "templates": [
     {
-      "id": "builtin/default",
-      "name": "Default",
+      "id": "builtin/build",
+      "name": "Build",
       "layer": "builtin",
-      "file": "/plugin/skills/workflow/assets/flows/default.flow.json",
+      "file": "/plugin/skills/workflow/assets/flows/build.flow.json",
       "planHash": "1111111111111111111111111111111111111111111111111111111111111111"
     },
     {

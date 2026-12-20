@@ -5650,9 +5650,7 @@
           },
           "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] },
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
-          "flow": {
-            "anyOf": [{ "type": "string", "enum": ["builtin/default", "builtin/deliver"] }, { "type": "null" }]
-          }
+          "flow": { "anyOf": [{ "type": "string", "enum": ["builtin/build"] }, { "type": "null" }] }
         },
         "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow"],
         "additionalProperties": false
@@ -14760,9 +14758,7 @@
           },
           "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] },
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
-          "flow": {
-            "anyOf": [{ "type": "string", "enum": ["builtin/default", "builtin/deliver"] }, { "type": "null" }]
-          }
+          "flow": { "anyOf": [{ "type": "string", "enum": ["builtin/build"] }, { "type": "null" }] }
         },
         "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow"],
         "additionalProperties": false

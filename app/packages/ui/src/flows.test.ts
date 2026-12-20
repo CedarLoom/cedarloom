@@ -19,10 +19,10 @@ const HASH_2 = '2'.repeat(64);
 const LIST: FlowList = {
   templates: [
     {
-      id: 'builtin/default',
-      name: 'Default',
+      id: 'builtin/build',
+      name: 'Build',
       layer: 'builtin',
-      file: '/p/default.flow.json',
+      file: '/p/build.flow.json',
       planHash: HASH_1,
     },
     { id: 'quick-check', name: 'Quick check', layer: 'user', file: '/u/quick-check.flow.json', planHash: HASH_2 },
@@ -30,14 +30,14 @@ const LIST: FlowList = {
   ],
 };
 const SHOWN: FlowShowResult = {
-  id: 'builtin/default',
+  id: 'builtin/build',
   layer: 'builtin',
-  file: '/p/default.flow.json',
+  file: '/p/build.flow.json',
   planHash: HASH_1,
   template: {
     schemaVersion: 1,
-    id: 'builtin/default',
-    name: 'Default',
+    id: 'builtin/build',
+    name: 'Build',
     description: 'Build, review, gate and merge.',
     entry: 'build',
     steps: [
@@ -83,7 +83,7 @@ const RUNS_INITIAL: RunList = {
       tracker: null,
       issue: 10,
       pr: 11,
-      template: 'builtin/default',
+      template: 'builtin/build',
       risk: 'routine',
       step: 'build',
       status: 'open',
@@ -113,7 +113,7 @@ const RUNS_UPDATED: RunList = {
       tracker: null,
       issue: 20,
       pr: 21,
-      template: 'builtin/default',
+      template: 'builtin/build',
       risk: 'critical',
       step: 'gate',
       status: 'open',
@@ -131,10 +131,10 @@ const WATCHED: WatchedRepos = {
 const renderFlows = (tab?: 'diagram' | 'definition', runs: RunList = RUNS_INITIAL, step?: string) =>
   renderView(
     '/flows',
-    () => createElement(FlowsView, { client: api(), watched: WATCHED, search: { id: 'builtin/default', tab, step } }),
+    () => createElement(FlowsView, { client: api(), watched: WATCHED, search: { id: 'builtin/build', tab, step } }),
     [
       [['flows', 'list', null], okAnswer(LIST)],
-      [['flows', 'show', null, 'builtin/default'], okAnswer(SHOWN)],
+      [['flows', 'show', null, 'builtin/build'], okAnswer(SHOWN)],
       [['journal'], okAnswer(runs)],
     ],
   );
@@ -142,7 +142,7 @@ const renderFlows = (tab?: 'diagram' | 'definition', runs: RunList = RUNS_INITIA
 describe('flows view', () => {
   it('renders the template list (including invalid error), tabs, step cards, and extension check badges', async () => {
     const html = await renderFlows();
-    expect(html).toContain('Default');
+    expect(html).toContain('Build');
     expect(html).toContain('Quick check');
     expect(html).toContain('broken-flow');
     expect(html).toContain('entry step missing');
@@ -178,11 +178,11 @@ describe('flows live', () => {
       await vi.waitFor(() => {
         const fresh = queries.getQueryData<ReturnType<typeof okAnswer<RunList>>>(['journal'])?.answer.data;
         expect(
-          runsByStep(fresh?.runs ?? [], 'builtin/default')
+          runsByStep(fresh?.runs ?? [], 'builtin/build')
             .get('gate')
             ?.map((r) => r.runId),
         ).toEqual(['run-2']);
-        expect(openGateCount(fresh?.runs ?? [], 'builtin/default')).toBe(1);
+        expect(openGateCount(fresh?.runs ?? [], 'builtin/build')).toBe(1);
       });
       const updated = await renderFlows('diagram', RUNS_UPDATED);
       expect(updated).toContain('Step gate (gate), 1 active run, 1 extension check');
@@ -194,7 +194,7 @@ describe('flows live', () => {
             client: api(),
             answered: okAnswer(RUNS_UPDATED),
             keep: () => true,
-            templateId: 'builtin/default',
+            templateId: 'builtin/build',
           }),
         [],
       );
@@ -235,7 +235,7 @@ it('flows needs you: hides an older template gate superseded by a newer gate on 
         client: api(),
         answered: okAnswer(supersededRuns),
         keep: () => true,
-        templateId: 'builtin/default',
+        templateId: 'builtin/build',
       }),
     [],
   );

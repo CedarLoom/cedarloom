@@ -248,7 +248,7 @@ const answer =
   (args[0] === 'model' && (args[1] === 'set' || args[1] === 'clear') && args.at(-1) === '--json' ? answers['model --json'] : undefined) ??
   (args[0] === 'flow' && (args[1] === 'show' || args[1] === 'resolve') && args.length === 4 && args[3] === '--json'
     ? () => {
-        if (args[2] === 'builtin/default' || args[2] === 'quick-check') {
+        if (args[2] === 'builtin/build' || args[2] === 'quick-check') {
           const doc = JSON.parse(recorded(`flow-${args[1]}.json`));
           doc.id = args[2];
           if (args[1] === 'show') {

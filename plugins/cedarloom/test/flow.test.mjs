@@ -52,12 +52,12 @@ function makeDir(t) {
   return root;
 }
 
-// Canonical builtin/default delivery spine matching ADR 0013 and critical.md.
-function canonicalDefaultTemplate(overrides = {}) {
+// Canonical builtin/build delivery spine matching ADR 0013 and critical.md.
+function canonicalBuildTemplate(overrides = {}) {
   return {
     schemaVersion: 1,
-    id: 'builtin/default',
-    name: 'Default flow',
+    id: 'builtin/build',
+    name: 'Build',
     description: 'Build, review, security review, fix, recheck, gate and ship.',
     entry: 'build',
     steps: [
@@ -147,7 +147,7 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
 
   // Every schema gateKind and terminal outcome is accepted by validateFlowTemplate, and arbitrary/mutation scripts are refused.
   for (const gateKind of schema.$defs.gateStep.properties.gateKind.enum) {
-    const g = canonicalDefaultTemplate({ id: `gate-${gateKind}` });
+    const g = canonicalBuildTemplate({ id: `gate-${gateKind}` });
     g.steps[5] = { ...g.steps[5], transitions: { ok: 'other-gate', fail: 'failed' } };
     g.steps.push({ id: 'other-gate', kind: 'gate', writeAccess: 'read-only', gateKind, transitions: { ok: 'done', fail: 'failed' } });
     assert.equal(validateFlowTemplate(g, { layer: 'user' }).steps.at(-1).gateKind, gateKind);
@@ -162,8 +162,8 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
 });
 
 test('flow: validates canonical templates, enforces static script allowlist, args, writeAccess, per-step roles, deferred-key bans and graph invariants', () => {
-  const def = validateFlowTemplate(canonicalDefaultTemplate(), { layer: 'builtin' });
-  assert.equal(def.id, 'builtin/default');
+  const def = validateFlowTemplate(canonicalBuildTemplate(), { layer: 'builtin' });
+  assert.equal(def.id, 'builtin/build');
 
   const ro = validateFlowTemplate(readOnlyTriageTemplate(), { layer: 'user' });
   assert.equal(ro.entry, 'list');
@@ -182,7 +182,7 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
 
   // Deferred runner/session/sandbox keys rejected on ALL 4 step kinds (agent, script, gate, terminal).
   for (const forbiddenKey of ['runner', 'session', 'sandbox']) {
-    const badAgent = canonicalDefaultTemplate();
+    const badAgent = canonicalBuildTemplate();
     badAgent.steps[0] = { ...badAgent.steps[0], [forbiddenKey]: 'host' };
     assert.throws(() => validateFlowTemplate(badAgent, { layer: 'builtin' }), FlowValidationError);
 
@@ -190,11 +190,11 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
     badScript.steps[0] = { ...badScript.steps[0], [forbiddenKey]: 'host' };
     assert.throws(() => validateFlowTemplate(badScript, { layer: 'user' }), FlowValidationError);
 
-    const badGateKey = canonicalDefaultTemplate();
+    const badGateKey = canonicalBuildTemplate();
     badGateKey.steps[5] = { ...badGateKey.steps[5], [forbiddenKey]: 'host' };
     assert.throws(() => validateFlowTemplate(badGateKey, { layer: 'builtin' }), FlowValidationError);
 
-    const badTermKey = canonicalDefaultTemplate();
+    const badTermKey = canonicalBuildTemplate();
     badTermKey.steps[6] = { ...badTermKey.steps[6], [forbiddenKey]: 'host' };
     assert.throws(() => validateFlowTemplate(badTermKey, { layer: 'builtin' }), FlowValidationError);
   }
@@ -258,7 +258,7 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
   fakeAgentGate.steps[1] = { ...fakeAgentGate.steps[1], role: 'gate' };
   assert.throws(() => validateFlowTemplate(fakeAgentGate, { layer: 'user' }), FlowValidationError);
 
-  const fakeGateRole = canonicalDefaultTemplate();
+  const fakeGateRole = canonicalBuildTemplate();
   fakeGateRole.steps[5] = { ...fakeGateRole.steps[5], role: 'review' };
   assert.throws(() => validateFlowTemplate(fakeGateRole, { layer: 'builtin' }), FlowValidationError);
 
@@ -267,11 +267,11 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
   assert.throws(() => validateFlowTemplate(fakeTerminalRole, { layer: 'user' }), FlowValidationError);
 
   // Gate or end step with writeAccess=workspace rejected.
-  const badGate = canonicalDefaultTemplate();
+  const badGate = canonicalBuildTemplate();
   badGate.steps[5] = { ...badGate.steps[5], writeAccess: 'workspace' };
   assert.throws(() => validateFlowTemplate(badGate, { layer: 'builtin' }), FlowValidationError);
 
-  const badTerm = canonicalDefaultTemplate();
+  const badTerm = canonicalBuildTemplate();
   badTerm.steps[6] = { ...badTerm.steps[6], writeAccess: 'workspace' };
   assert.throws(() => validateFlowTemplate(badTerm, { layer: 'builtin' }), FlowValidationError);
 
@@ -301,10 +301,10 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
 test('flow: 0010 post-write dominance rejects review, securityReview, recheck, gate, merged, entry->fix, empty-diff fix and tighter-floor bypasses', () => {
   // While the gate has fix rounds, findings reach the gate only through a fix: a template without one, or a recheck whose findings go on to
   // the gate, would ship them.
-  const unfixed = canonicalDefaultTemplate({ id: 'unfixed-findings' });
+  const unfixed = canonicalBuildTemplate({ id: 'unfixed-findings' });
   unfixed.steps.at(-1).transitions = { ok: 'gate', findings: 'gate' };
   assert.throws(() => validateFlowTemplate(unfixed, { layer: 'project', risk: 'critical' }), /review step review \(findings path\) can reach a shipping end step without a fix step that writes/);
-  const recheckShips = canonicalDefaultTemplate({ id: 'recheck-ships' });
+  const recheckShips = canonicalBuildTemplate({ id: 'recheck-ships' });
   recheckShips.steps[4] = { ...recheckShips.steps[4], transitions: { ok: 'gate', findings: 'gate' } };
   assert.throws(() => validateFlowTemplate(recheckShips, { layer: 'project' }), /recheck step recheck \(findings path\)/);
   // 1. Direct build -> done and build -> merged bypass review, securityReview and gate.
@@ -371,7 +371,7 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   }), FlowValidationError);
 
   // 5. fix -> gate -> done skips recheck.
-  const skipRecheck = canonicalDefaultTemplate({ id: 'skip-recheck' });
+  const skipRecheck = canonicalBuildTemplate({ id: 'skip-recheck' });
   skipRecheck.steps[3] = { ...skipRecheck.steps[3], transitions: { ok: 'gate', fail: 'failed' } };
   skipRecheck.steps = skipRecheck.steps.filter((s) => s.id !== 'recheck');
   assert.throws(() => validateFlowTemplate(skipRecheck, { layer: 'user' }), FlowValidationError);
@@ -396,7 +396,7 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
 
   // 7. Every layer holds a template's gates to the config passed in, else the defaults: a user template may set the user's own fix rounds
   // and more follow-ups, a project template neither.
-  const userCustom = canonicalDefaultTemplate({
+  const userCustom = canonicalBuildTemplate({
     id: 'user-custom',
     followUps: 3,
     gates: { routine: { fixRounds: 2 } },
@@ -406,7 +406,7 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   assert.throws(() => validateFlowTemplate(userCustom, { layer: 'user', baseFloor: FLOW }), /gates\.routine\.fixRounds: 2 differs from 1/);
   assert.throws(() => validateFlowTemplate(userCustom, { layer: 'project', baseFloor: floorWith({ routine: { fixRounds: 2 } }) }), /followUps 3 exceeds floor 2/);
   // Checked for one risk class, a template is still held to the config in every class.
-  assert.throws(() => validateFlowTemplate(canonicalDefaultTemplate({ id: 'mine', gates: { critical: { securityReview: false } } }), { layer: 'user', risk: 'routine' }), /gates\.critical\.securityReview: false is looser than true/);
+  assert.throws(() => validateFlowTemplate(canonicalBuildTemplate({ id: 'mine', gates: { critical: { securityReview: false } } }), { layer: 'user', risk: 'routine' }), /gates\.critical\.securityReview: false is looser than true/);
 
   // 8. Tighter baseFloor enforces routine.securityReview=true even if template explicitly sets gates.routine.securityReview=false.
   const tighterFloor = {
@@ -442,16 +442,16 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   );
 
   // 9. Tighten-only automatically runs on layer: 'project': rejects looser gates, higher followUps, builtin/ prefix, and watcher scripts/args.
-  const looseProject = canonicalDefaultTemplate({
+  const looseProject = canonicalBuildTemplate({
     id: 'project-loose',
     gates: { critical: { securityReview: false } },
   });
   assert.throws(() => validateFlowTemplate(looseProject, { layer: 'project' }), FlowValidationError);
 
-  const highFollowUps = canonicalDefaultTemplate({ id: 'project-followups', followUps: 3 });
+  const highFollowUps = canonicalBuildTemplate({ id: 'project-followups', followUps: 3 });
   assert.throws(() => validateFlowTemplate(highFollowUps, { layer: 'project' }), FlowValidationError);
 
-  const builtinInProject = canonicalDefaultTemplate({ id: 'builtin/override' });
+  const builtinInProject = canonicalBuildTemplate({ id: 'builtin/override' });
   assert.throws(() => validateFlowTemplate(builtinInProject, { layer: 'project' }), FlowValidationError);
 
   const unsafeWatcherScript = readOnlyTriageTemplate({
@@ -518,7 +518,7 @@ test('flow: effectiveGateFor holds every template to the config\'s gates: it may
   assert.throws(() => effectiveGateFor(mine({ routine: { fixRounds: 1 } }), 'routine', floor), /fixRounds: 1 differs from 3/);
   assert.throws(() => effectiveGateFor(mine({ routine: { recheck: 'blocking' } }), 'routine', floor), /recheck: blocking is looser than always/);
   // Without a config, dominance and validation hold a template to the defaults: gates it sets for itself open nothing.
-  const selfLoosened = canonicalDefaultTemplate({ id: 'loose', gates: { routine: { review: 0, recheck: 'never', fixRounds: 0 } } });
+  const selfLoosened = canonicalBuildTemplate({ id: 'loose', gates: { routine: { review: 0, recheck: 'never', fixRounds: 0 } } });
   assert.throws(() => verifyWriteDominance(selfLoosened, { risk: 'routine' }), /gates\.routine\.review: 0 is looser than 1/);
   assert.throws(() => validateFlowTemplate(selfLoosened), /gates\.routine\.review: 0 is looser than 1/);
   assert.throws(() => validateFlowTemplate(selfLoosened, { layer: 'builtin' }), /gates\.routine\.review: 0 is looser than 1/);
@@ -649,7 +649,7 @@ test('flow: instruction file confinement: a step reads its file from its templat
 test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {
   const root = makeDir(t);
   const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
-  for (const id of ['builtin/default', 'builtin/shape', 'builtin/deliver', 'builtin/maintain', 'builtin/backlog']) {
+  for (const id of ['builtin/build', 'builtin/shape', 'builtin/maintain', 'builtin/backlog']) {
     const { template, layer } = loadFlowById(id, { project: null, env });
     assert.deepEqual([template.id, layer], [id, 'builtin']);
   }
@@ -703,9 +703,9 @@ test('flow delete: removes a template only at its planHash, and refuses a missin
   assert.throws(() => deleteFlowTemplate(target, opts(planHash)), (e) => e instanceof FlowPlanHashMismatchError && e.actualPlanHash === null);
   assert.throws(() => deleteFlowTemplate(join(projectRoot, 'none', 'x.flow.json'), opts(planHash)), FlowPlanHashMismatchError);
 
-  const builtin = join(flowsDir, 'default.flow.json');
-  writeFileSync(builtin, JSON.stringify(canonicalDefaultTemplate()), { mode: 0o600 });
-  assert.throws(() => deleteFlowTemplate(builtin, opts(planHashOf(validateFlowTemplate(canonicalDefaultTemplate())))), /builtin flow templates are read-only/);
+  const builtin = join(flowsDir, 'build.flow.json');
+  writeFileSync(builtin, JSON.stringify(canonicalBuildTemplate()), { mode: 0o600 });
+  assert.throws(() => deleteFlowTemplate(builtin, opts(planHashOf(validateFlowTemplate(canonicalBuildTemplate())))), /builtin flow templates are read-only/);
   assert.ok(existsSync(builtin));
 });
 
@@ -748,7 +748,7 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrade
 
   // Saving builtin/* template is refused.
   assert.throws(
-    () => saveFlowTemplate(join(flowsDir, 'default.flow.json'), canonicalDefaultTemplate(), { expectedPlanHash: null, rootDir: projectRoot, layer: 'user' }),
+    () => saveFlowTemplate(join(flowsDir, 'build.flow.json'), canonicalBuildTemplate(), { expectedPlanHash: null, rootDir: projectRoot, layer: 'user' }),
     FlowValidationError,
   );
 
@@ -1502,12 +1502,12 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
 
   // An owner, review or spec gate is no changed-files check: a write behind it alone does not ship.
   for (const gateKind of ['owner', 'review', 'spec']) {
-    const g = canonicalDefaultTemplate({ id: `only-${gateKind}-gate` });
+    const g = canonicalBuildTemplate({ id: `only-${gateKind}-gate` });
     g.steps[5] = { ...g.steps[5], gateKind };
     assert.throws(() => validateFlowTemplate(g, { layer: 'project' }), /without a passing read-only gate step/);
   }
   // A rejecting owner is not overruled by a later checks gate.
-  const overruled = canonicalDefaultTemplate({ id: 'owner-overruled' });
+  const overruled = canonicalBuildTemplate({ id: 'owner-overruled' });
   overruled.steps[2] = { ...overruled.steps[2], transitions: { ok: 'owner', findings: 'fix' } };
   overruled.steps.push({ id: 'owner', kind: 'gate', writeAccess: 'read-only', gateKind: 'owner', transitions: { approved: 'gate', rejected: 'gate' } });
   assert.throws(() => validateFlowTemplate(overruled, { layer: 'project' }), /owner \(rejected path\) can reach a shipping end step without a passing read-only owner gate step/);
