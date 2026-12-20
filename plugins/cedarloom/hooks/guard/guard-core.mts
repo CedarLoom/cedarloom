@@ -620,8 +620,8 @@ const callCategory = ([capability = '', operation = '']: string[]) =>
   (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? CALL_WRITE : null;
 
 // The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the
-// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: allowRemovals, which skips the
-// removal categories (REMOVALS) and nothing else.
+// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: whether actions.removals passes the
+// call's removal, which skips the removal categories (REMOVALS) and nothing else.
 type Judge = (args: string[], command: string, allow: boolean) => string | null;
 const JUDGES: Record<string, Judge> = {
   gh: ghCategory,
@@ -657,7 +657,8 @@ function actions(calls: string[][], command: string, refused: boolean): ActionEn
 }
 
 // The repository and the issue a removal call names, as -R or --repo, a repos/ endpoint or a URL, and the first number or tracker key
-// (ENG-12) show them; the repository else, for a CLI that reads the checkout's remote, its origin; "?" for what it does not show.
+// (ENG-12) show them; the repository else, for a CLI that reads the checkout's remote, its origin; "?" for what it does not show. A guess
+// for the watcher log only: it decides nothing.
 const REMOVAL_REPO = /(?:^|\s)(?:-R|--repo)[ =](\S+)|\brepos\/([\w.-]+\/[\w.-]+)|\/\/[^/\s]+\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:issues|pull)/;
 const REMOVAL_ISSUE = /(?:^|[\s/#=])(\d+|[A-Z][A-Z0-9]*-\d+)(?=$|[\s?/"'])/;
 function removalTarget(call: string, origin: () => string | undefined): [string, string] {
@@ -665,9 +666,10 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
   return [flag ?? endpoint ?? url ?? (/^(?:gh|glab|gt|fj|tea) /.test(call) ? origin() : undefined) ?? '?', REMOVAL_ISSUE.exec(call)?.[1] ?? '?'];
 }
 
-// The refusal for a tool command, or null, and each removal it lets through because allow holds (allowRemovals). consent: whether
-// the owner consented to the command's removal. read: gets the command's calls, for the action log.
-async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
+// The refusal for a tool command, or null, and each removal it lets through because allow holds (actions.removals in every watched
+// repository, core/config.mts hookSettings). consent: whether the owner consented to the command's removal. read: gets the command's
+// calls, for the action log.
+async function refusal(command: string, allow: () => boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
   const removals = new Set<string>();
   let calls: string[][];
   try {
@@ -682,11 +684,13 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
   }
   for (const words of calls) {
     const judge = JUDGES[program(words[0] ?? '')];
-    const found = judge?.(words.slice(1), command, allow) ?? null;
+    const strict = judge?.(words.slice(1), command, false) ?? null;
+    // Only a removal reads actions.removals, which resolves the config; passed, the call is judged again with it.
+    const allowed = REMOVALS.has(strict ?? '') && allow();
+    const found = allowed ? judge?.(words.slice(1), command, true) ?? null : strict;
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
     if (found) return { reason: `CedarLoom guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this themselves.'}`, removals: [] };
-    // What allow let through: the call judged again as without it.
-    if (allow && REMOVALS.has(judge?.(words.slice(1), command, false) ?? '')) removals.add(logged(words));
+    if (allowed) removals.add(logged(words));
   }
   return { reason: null, removals: [...removals] };
 }
@@ -749,17 +753,19 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     const command = input?.tool_input?.command;
     if (typeof command === 'string') line = command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
-    const allow = !('warning' in loaded) && loaded.settings.allowRemovals;
+    const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
+    const origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
+    let removals: boolean | undefined;
+    const allow = () => (removals ??= !('warning' in loaded) && loaded.settings.removals());
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env))) {
-      const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
       const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), calls, env, folder);
       reason = found.reason;
-      // Each removal that passes by allowRemovals goes in the watcher log before it runs; a failed write refuses the command (the catch below).
-      for (const call of found.removals) logRemoval(...removalTarget(call, () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } }), call, options.env);
+      // Each removal that passes by actions.removals goes in the watcher log before it runs; a failed write refuses the command (the catch below).
+      for (const call of found.removals) logRemoval(...removalTarget(call, origin), call, options.env);
     } else if (typeof command === 'string') calls.push(command.trim().split(/ +/));
     const tool = input?.tool_input;
     if (typeof command !== 'string' && tool !== null && typeof tool === 'object' && writesOwnerFile(tool, typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', env)) {
