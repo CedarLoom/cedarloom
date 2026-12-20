@@ -43,6 +43,8 @@ test('fill puts a Before / After table with screenshots in the Summary of a pull
   assert.ok(fill('pr', base).text.includes('The theme changes.\n\nNo user-visible change\n\n## How'));
   const escaped = fill('pr', { ...base, changes: [{ before: 'Ran `C:\\tools\\a.exe` or a|b', after: 'Typed c\\|d' }] });
   assert.ok(escaped.text.includes('| Ran `C:\\tools\\a.exe` or a\\|b | Typed c\\\\\\|d |'));
+  const span = fill('pr', { ...base, changes: [{ before: 'Code `a\\|b` and ``x|y` z``', after: 'Open `a|b' }] });
+  assert.ok(span.text.includes('| Code `a\\\\|b` and ``x\\|y` z`` | Open `a\\|b |'));
 });
 
 test('fill refuses missing, unknown and too many fields', () => {

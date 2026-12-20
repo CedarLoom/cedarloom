@@ -31,8 +31,56 @@ const bullets = (items: string[]) => items.map((item) => entry('- ', item)).join
 const numbered = (items: string[]) => items.map((item, i) => entry(`${i + 1}. `, item)).join('\n');
 // Joins the parts that are not empty with a blank line: an optional field left out leaves no empty heading.
 const blocks = (...parts: (string | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`;
-// The Before / After table of a pull request's Summary: one row per change, a cell on one line with its backslashes and pipes escaped; none: one line.
-const cell = (value: string | undefined) => (value ?? '').replace(/\s*\n\s*/g, ' ').replace(/(\\*)\|/g, '$1$1\\|');
+// The Before / After table of a pull request's Summary: one row per change, a cell on one line with its pipes escaped; none: one line.
+// Linear scans. A run of whitespace holding a line break becomes one space. A pipe outside a code span takes the backslashes before it doubled plus one, so the table parser removes the one and the text keeps its own; a pipe in a code span takes one backslash, as the code keeps what the table parser leaves.
+const oneLine = (value: string) => {
+  let out = '';
+  for (let i = 0; i < value.length;) {
+    if (!/\s/.test(value[i] as string)) { out += value[i++]; continue; }
+    let end = i;
+    while (end < value.length && /\s/.test(value[end] as string)) end++;
+    const run = value.slice(i, end);
+    out += run.includes('\n') ? ' ' : run;
+    i = end;
+  }
+  return out;
+};
+// The end of the code span that opens with the backtick run at start, or -1 where the run never closes.
+const spanEnd = (value: string, start: number, ticks: number) => {
+  for (let i = start + ticks; i < value.length; i++) {
+    if (value[i] !== '`') continue;
+    let end = i;
+    while (value[end] === '`') end++;
+    if (end - i === ticks) return end;
+    i = end - 1;
+  }
+  return -1;
+};
+const escapePipes = (value: string) => {
+  let out = '';
+  for (let i = 0; i < value.length;) {
+    const char = value[i] as string;
+    if (char === '`') {
+      let ticks = i;
+      while (value[ticks] === '`') ticks++;
+      const end = spanEnd(value, i, ticks - i);
+      if (end !== -1) { out += value.slice(i, end).replaceAll('|', '\\|'); i = end; continue; }
+      out += value.slice(i, ticks);
+      i = ticks;
+    } else if (char === '\\') {
+      let end = i;
+      while (value[end] === '\\') end++;
+      const run = value.slice(i, end);
+      out += value[end] === '|' ? `${run}${run}\\|` : run;
+      i = value[end] === '|' ? end + 1 : end;
+    } else {
+      out += char === '|' ? '\\|' : char;
+      i++;
+    }
+  }
+  return out;
+};
+const cell = (value: string | undefined) => escapePipes(oneLine(value ?? ''));
 const beforeAfter = (changes: Record<string, string>[]) => (changes.length ? ['| Before | After |', '| --- | --- |', ...changes.map((row) => `| ${cell(row['before'])} | ${cell(row['after'])} |`)].join('\n') : 'No user-visible change');
 const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${body}`;
 
