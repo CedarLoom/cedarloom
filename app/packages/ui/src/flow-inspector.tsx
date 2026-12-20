@@ -327,6 +327,13 @@ const exitRows = (step: FlowStep): [string, string][] =>
     ? Object.entries(step['exits']).filter((e): e is [string, string] => typeof e[1] === 'string')
     : [];
 
+// A row's remove button, named by the row.
+const RemoveRow = ({ label, onRemove }: { label: string; onRemove: () => void }): ReactNode => (
+  <Button size="compact-xs" variant="subtle" color="red" aria-label={label} onClick={onRemove}>
+    ×
+  </Button>
+);
+
 // A command's argument rows, each with the safe variables it may take, and a button to add one.
 const ArgumentRows = ({
   run,
@@ -355,15 +362,10 @@ const ArgumentRows = ({
             onChange={(e) => set(e.currentTarget.value)}
           />
           <VariableMenu label={label} variables={variables} onInsert={(ph) => set(word + ph)} />
-          <Button
-            size="compact-xs"
-            variant="subtle"
-            color="red"
-            aria-label={text('ui.flows.edit.remove-argument', { n: at })}
-            onClick={() => setRun(run.filter((_, j) => j !== at))}
-          >
-            ×
-          </Button>
+          <RemoveRow
+            label={text('ui.flows.edit.remove-argument', { n: at })}
+            onRemove={() => setRun(run.filter((_, j) => j !== at))}
+          />
         </Group>
       );
     })}
@@ -373,7 +375,6 @@ const ArgumentRows = ({
   </>
 );
 
-// One exit code row: its code, marked where another row has it, its transition, and a button that removes it.
 // Why an exit code row is left out of the step, or null: no code, one core refuses (0 to 255, no leading 0), or another row's.
 const exitProblem = (rows: readonly [string, string][], at: number): keyof MessagePlaceholders | null => {
   const code = rows[at]?.[0] ?? '';
@@ -382,13 +383,7 @@ const exitProblem = (rows: readonly [string, string][], at: number): keyof Messa
   return rows.findIndex(([other]) => other === code) === at ? null : 'ui.flows.edit.exit-taken';
 };
 
-// A row's remove button, named by the row.
-const RemoveRow = ({ label, onRemove }: { label: string; onRemove: () => void }): ReactNode => (
-  <Button size="compact-xs" variant="subtle" color="red" aria-label={label} onClick={onRemove}>
-    ×
-  </Button>
-);
-
+// One exit code row: its code, marked with why the step leaves it out, its transition, and a button that removes it.
 const ExitRow = ({
   at,
   code,
@@ -433,7 +428,7 @@ const ExitRow = ({
           onRemove={() => update(rows.filter((_, j) => j !== at))}
         />
       </Group>
-      <Text id={id} size="xs" c="red" className="flows-reserved">
+      <Text id={id} size="xs" c="red" className="flows-reserved" role="alert">
         {problem === null ? '' : text(problem)}
       </Text>
     </Stack>
@@ -450,7 +445,8 @@ const ExitRows = ({
   setExits: (next: [string, string][]) => void;
 }): ReactNode => {
   const [rows, setRows] = useState(exits);
-  // What the rows last sent: exits that differ from it came from elsewhere (undo, redo), which the rows take.
+  // What the rows last sent, in the order the step gives them back: exits that differ from it came from elsewhere (undo, redo), which the
+  // rows take.
   const [sent, setSent] = useState(exits);
   if (JSON.stringify(exits) !== JSON.stringify(sent)) {
     setRows(exits);
@@ -459,7 +455,7 @@ const ExitRows = ({
   const update = (next: [string, string][]): void => {
     const kept = next.filter((_, i) => exitProblem(next, i) === null);
     setRows(next);
-    setSent(kept);
+    setSent(Object.entries(Object.fromEntries(kept)));
     setExits(kept);
   };
   const free = Array.from({ length: 256 }, (_, i) => String(i)).find((c) => !rows.some(([code]) => code === c)) ?? '0';
