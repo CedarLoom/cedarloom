@@ -412,11 +412,11 @@ jobs:
             app/docs/screenshots
           retention-days: 7
 
-  # The app on Windows, on the release pull request only (its branch starts with release-please--): typecheck, tests, and
-  # the packed tarball installed and run.
+  # The app on Windows, wherever app-changes finds a change that reaches the app, so a Windows break fails the pull request
+  # that makes it: typecheck, tests, and the packed tarball installed and run.
   app-platforms:
     needs: app-changes
-    if: needs.app-changes.outputs.app == 'true' && startsWith(github.head_ref, 'release-please--')
+    if: needs.app-changes.outputs.app == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -436,7 +436,7 @@ jobs:
 
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the app jobs, where app-changes found no change that reaches the app;
-  # app-e2e-firefox, off the release pull request and the pull requests that change the UI; app-platforms and cli-windows, off the release pull request; release-pr, on every other pull request and event.
+  # app-e2e-firefox, off the release pull request and the pull requests that change the UI; cli-windows, off the release pull request; release-pr, on every other pull request and event.
   check:
     if: always()
     needs: [release-pr, gates, contract-title, checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-e2e-firefox, app-platforms]
@@ -453,7 +453,7 @@ jobs:
           skips=release-pr
           [ "$LIGHT" = true ] && skips="$skips,plugin-tests,cli,srt-linux,app,app-e2e"
           [ "$APP" = false ] && skips="$skips,app,app-e2e,app-e2e-firefox,app-platforms"
-          [ "$RELEASE_PR" != true ] && skips="$skips,app-platforms,cli-windows"
+          [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows"
           [ "$RELEASE_PR" != true ] && [ "$UI" != true ] && skips="$skips,app-e2e-firefox"
           echo "list=$skips" >> "$GITHUB_OUTPUT"
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
