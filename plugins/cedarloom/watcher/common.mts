@@ -489,7 +489,7 @@ const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as co
 // handled: the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
-export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[] };
+export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; reviewBots?: string[] };
 export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
 // configs: each repository's config as its default branch sets it, by its name in lower case, read once per poll (committedConfig).

@@ -1230,9 +1230,11 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
 });
 
 test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } }, reviewBots: { logins: ['coderabbitai[bot]'] } }));
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
+  // The watcher's last poll names the review bots its config of o/r lists, cedarloom.json's too.
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({ repos: { 'o/r': { polled: new Date().toISOString(), reviewBots: ['coderabbitai[bot]'] } }, pulls: {} }));
   const job = (fields) => ({ sessionProvider: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([
     job({ job: 'b1', issue: 7 }),

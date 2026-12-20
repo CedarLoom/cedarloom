@@ -71,7 +71,8 @@ const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>, l: Labels) => !labelled
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
 // its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
 // sensitivePaths: those that hold the repository's merges, as the poll wrote them (none where its sensitivePaths row does not ask).
-type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; prs: Pr[] };
+// reviewBots: the review bots' logins of its config (reviewBots.logins).
+type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; reviewBots?: string[]; prs: Pr[] };
 type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
 const isCheck = (c: unknown): c is PrCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
@@ -101,6 +102,7 @@ export function readPolledPulls(): PolledPulls | null {
     const bucket: PolledBucket = { repo, polled: entry['polled'], prs: [] };
     if (typeof entry['merge'] === 'boolean') bucket.merge = entry['merge'];
     if (Array.isArray(entry['sensitivePaths']) && entry['sensitivePaths'].every((s) => typeof s === 'string')) bucket.sensitivePaths = entry['sensitivePaths'];
+    if (Array.isArray(entry['reviewBots']) && entry['reviewBots'].every((s) => typeof s === 'string')) bucket.reviewBots = entry['reviewBots'];
     fresh.set(repo.toLowerCase(), bucket);
   }
   const invalid = new Set<string>();

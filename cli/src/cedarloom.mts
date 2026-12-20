@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import { run, runLine } from './process.mts';
 import { AGENTS, type Command, type Doc, edit, isObject, keyOf, parse, REPO, same, Usage, USAGE } from './command.mts';
-import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, reviewBotsOf, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
+import { agentIn, agentLine, allowMismatch, agySkillsInstall, below, claudeExtraMarketplaceFile, claudeHasKnownMarketplace, claudeLoadErrors, claudeMarketplaceLocation, claudeUserMarketplaceRef, configIn, configsOf, host, hostEach, installedList, installOf, type Labels, labelsFor, labelsOf, loaderPath, MARKETPLACE, onPath, PACKAGE, PLUGIN, PLUGIN_AGENTS, pluginAgent, type PluginAgent, pluginFolder, pluginInstall, readSkillsPin, REPO_SOURCE, repoConfigOf, type Resolved, resolved, type SkillsPin, stateFolder, userFile, VERSION, versionOf, watcher, watcherAsync } from './plugin.mts';
 import { allGreen, cedarloomFile, cedarloomFiles, GOOD, labelled, type Listed, mergeSteps, type Note, openSteps, ownerRepositories, type PrCheck, printable, PUSH, readPolledPulls, releasedTag, todo, warn, watched, watchedRepos, watcherNotes } from './todo.mts';
 import { agySkillsInstalled, codexSkillsInstalled, compare, copilotSkillsInstalled, doctor, extensionFindings, gib, LIMITS, readJson, real } from './doctor.mts';
 function claudeSkillsInstalled(pin: SkillsPin): boolean {
@@ -1176,10 +1176,11 @@ async function overview(since: number) {
   let login = '';
   let repos: string[] = [];
   let names = new Map<string, Labels | Error>();
-  let bots = new Map<string, string[]>();
+  // The watcher's last poll, whose config of each repository names its review bots (none once it is older than two polls).
+  const polled = readPolledPulls();
   try {
-    [login, repos] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, readPolledPulls())]);
-    [names, bots] = await Promise.all([labelsOf(repos), reviewBotsOf(repos)]);
+    [login, repos] = await Promise.all([host<string>('repository', 'login', null), watchedRepos(cfg, polled)]);
+    names = await labelsOf(repos);
     const good: string[] = [];
     for (const repo of repos) {
       const own = names.get(repo);
@@ -1211,13 +1212,14 @@ async function overview(since: number) {
   const pullRequests = mine.map(({ repo, p }, k) => {
     const reason = labelled(p, (names.get(repo) as Labels).needsHuman) ? owned.get(`${repo}#${p.number}`.toLowerCase()) ?? { reason: 'needs-human, reason not logged', cap: null } : null;
     const read = value(comments[k], `${repo}#${p.number}: comments`);
-    const isBot = isBotCheck(bots.get(repo) ?? []);
+    const isBot = isBotCheck(polled?.fresh.get(repo.toLowerCase())?.reviewBots ?? []);
+    const botRuns = p.checks.filter(isBot);
     return {
       repo, number: p.number, title: p.title, url: p.url,
       createdAt: typeof p.createdAt === 'string' && p.createdAt ? p.createdAt : null,
       checks: checksState(p.checks.filter((c) => !isBot(c))), mergeState: p.mergeStateStatus.toLowerCase(),
       // The review bots' checks not green, which the watcher does not wait on.
-      botChecks: [...new Set(p.checks.filter((c) => isBot(c) && !GOOD.includes(c.conclusion ?? '')).map((c) => c.name))].sort(),
+      botChecks: [...new Set(botRuns.map((c) => c.name))].filter((name) => !allGreen(botRuns.filter((c) => c.name === name))).sort(),
       // null where no review is required.
       review: p.reviewDecision ? p.reviewDecision.toLowerCase() : null,
       watcher: current.get(`${repo}#${p.number}`.toLowerCase()) ?? notes.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,

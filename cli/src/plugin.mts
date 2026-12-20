@@ -354,26 +354,22 @@ export function configIn(configs: Map<string, Resolved | Error>, repo: string): 
 export const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 // The label names by role that the CLI reads (labels in the plugin's core/config.mts).
 export type Labels = Record<'ready' | 'session' | 'needsHuman' | 'decision' | 'deferred', string>;
-// Each repository's config as the watcher reads it, for its labels and review bots: the user config sets them, never a cedarloom.json, so
-// one loader process reads those of all repositories without the host. A refused repository returns its Error without failing the
-// others. Read once per run.
-const repoConfigs = new Map<string, Promise<Resolved | Error>>();
-async function userConfigsOf(repos: string[]): Promise<Map<string, Resolved | Error>> {
-  const unread = repos.filter((repo) => !repoConfigs.has(repo));
+// Each repository's labels as the watcher reads them: the user config sets them, never a cedarloom.json, so one loader process reads
+// those of all repositories without the host. A refused repository returns its Error without failing the others. Read once per run.
+const repoLabels = new Map<string, Promise<Labels | Error>>();
+export async function labelsOf(repos: string[]): Promise<Map<string, Labels | Error>> {
+  const unread = repos.filter((repo) => !repoLabels.has(repo));
   if (unread.length) {
     const configs = configsOf(new Map(unread.map((repo) => [repo, null]))).catch((e: Error) => e);
     for (const repo of unread) {
-      repoConfigs.set(repo, configs.then((all) => (all instanceof Error ? all : all.get(repo) ?? new Error(`${repo}: no config printed`))));
+      repoLabels.set(repo, configs.then((all) => {
+        if (all instanceof Error) return all;
+        const own = all.get(repo);
+        return own === undefined ? new Error(`${repo}: no config printed`) : own instanceof Error ? own : own.labels;
+      }));
     }
   }
-  return new Map(await Promise.all(repos.map(async (repo): Promise<[string, Resolved | Error]> => [repo, await repoConfigs.get(repo)!])));
-}
-export async function labelsOf(repos: string[]): Promise<Map<string, Labels | Error>> {
-  return new Map([...(await userConfigsOf(repos))].map(([repo, cfg]) => [repo, cfg instanceof Error ? cfg : cfg.labels]));
-}
-// Each repository's review bot logins (reviewBots.logins), none where its config is refused.
-export async function reviewBotsOf(repos: string[]): Promise<Map<string, string[]>> {
-  return new Map([...(await userConfigsOf(repos))].map(([repo, cfg]) => [repo, cfg instanceof Error ? [] : cfg.reviewBots.logins]));
+  return new Map(await Promise.all(repos.map(async (repo): Promise<[string, Labels | Error]> => [repo, await repoLabels.get(repo)!])));
 }
 export async function labelsFor(repo: string): Promise<Labels> {
   const own = (await labelsOf([repo])).get(repo);
@@ -382,7 +378,7 @@ export async function labelsFor(repo: string): Promise<Labels> {
   return own;
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-export type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; reviewBots: { logins: string[] }; answers: Record<string, Record<string, string>>; flow: { triggers: { ready: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+export type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; answers: Record<string, Record<string, string>>; flow: { triggers: { ready: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 export function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];

@@ -410,12 +410,15 @@ test('watch: a pull request no review bot has reviewed merges once everything el
   assert.equal(decide(pr(), ctx({ ...bots, texts: [minorText] })).action, 'follow-up');
 });
 
-test('watch: review bot check: a review bot\'s pending or failed check holds no merge and starts no follow-up, a person\'s does, and a bot check GitHub requires is named', () => {
+test('watch: review bot check: a review bot\'s pending or failed check holds no merge, also at merge state UNSTABLE, and starts no follow-up, a person\'s does, and a bot check GitHub requires is named', () => {
   const status = (conclusion) => ({ name: 'CodeRabbit', workflow: null, state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:01:00Z', completedAt: '', url: '', by: null });
   const by = (login) => () => [{ ...status(null), by: login }];
   const ready = (conclusion, over = {}) => decide(pr({ checks: [run('checks', 'SUCCESS'), status(conclusion)], ...over }), ctx({ authored: by('app/rabbit'), ...over.c }));
   assert.equal(ready(null).action, 'merge');
   assert.equal(ready('FAILURE').action, 'merge');
+  // GitHub reports a check it does not require that is not green as UNSTABLE.
+  assert.equal(ready('FAILURE', { mergeStateStatus: 'UNSTABLE' }).action, 'merge');
+  assert.deepEqual(decide(pr({ mergeStateStatus: 'UNSTABLE' }), ctx()), { action: 'wait', reason: 'merge state UNSTABLE' });
   assert.deepEqual(decide(pr({ checks: [run('checks', 'SUCCESS'), status(null)] }), ctx({ authored: by('collab') })), { action: 'wait', reason: 'checks not green: CodeRabbit pending' });
   assert.equal(decide(pr({ checks: [run('checks', 'SUCCESS'), status('FAILURE')] }), ctx({ authored: by('collab') })).action, 'follow-up');
   assert.deepEqual(decide(pr({ mergeStateStatus: 'BLOCKED', checks: [run('checks', 'SUCCESS'), status(null)] }), ctx({ authored: by('app/rabbit'), requiredChecks: () => ['CodeRabbit', 'checks'] })), {
