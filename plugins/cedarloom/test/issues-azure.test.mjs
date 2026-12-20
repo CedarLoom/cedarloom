@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted, status } from '../core/registry.mts';
-import { azureIssues } from '../providers/issues/azure.mts';
+import { azureIssues } from '../providers/tracker/azure/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure', import.meta.url));
 const load = (name) => {

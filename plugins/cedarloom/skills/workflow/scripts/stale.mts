@@ -13,7 +13,7 @@ import { resolveConfig } from '../../../core/config.mts';
 import { hookFreeGit } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
 import { hosted, REPO_NAME, standalone } from '../../../core/registry.mts';
-import type { ClosingPullRequest } from '../../../providers/issues/contract.mts';
+import type { ClosingPullRequest } from '../../../providers/tracker/issues-contract.mts';
 
 const ISSUE = new RegExp(`^(${REPO_NAME.source.slice(1, -1)})#([1-9]\\d*)$`);
 // An outside tracker's issue by its key, as Jira's PROJ-12.

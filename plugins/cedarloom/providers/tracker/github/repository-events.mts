@@ -1,12 +1,12 @@
 // GitHub's reader of the repository events of the trigger event catalog (core/trigger-events.mts): pull request, release, CI and push
 // events. Each read is one REST call by a conditional request, which GitHub's rate limit does not count when it answers 304, but for
 // pr.reviewed, one more per pull request updated since the cursor (at most REVIEWED_PRS), and branch.pushed, one per branch. The
-// check and conflict events read the open pull request list in one GraphQL call (providers/repository/events.mts). Each newest-first read takes its first
-// page, as the issue events do (providers/issues/github-events.mts).
-import { after, anyOf, type EventFilter, type EventMatch, type EventReader } from '../../core/trigger-events.mts';
-import { issueEvents, type Read } from '../issues/github-events.mts';
-import type { RepositoryProvider } from './contract.mts';
-import { branchOf, pr, type PullItem, type ReleaseItem, repositoryEvents, type RunItem } from './events.mts';
+// check and conflict events read the open pull request list in one GraphQL call (providers/tracker/repository-events.mts). Each newest-first read takes its first
+// page, as the issue events do (providers/tracker/github/issue-events.mts).
+import { after, anyOf, type EventFilter, type EventMatch, type EventReader } from '../../../core/trigger-events.mts';
+import { issueEvents, type Read } from './issue-events.mts';
+import type { RepositoryProvider } from '../repository-contract.mts';
+import { branchOf, pr, type PullItem, type ReleaseItem, repositoryEvents, type RunItem } from '../repository-events.mts';
 
 type RawPull = PullItem & { updated: string };
 const PULLS = '.[] | {number, title, url: .html_url, base: .base.ref, author: (.user.login // null), labels: [.labels[].name], created: .created_at, updated: .updated_at, closed: .closed_at, merged: .merged_at}';

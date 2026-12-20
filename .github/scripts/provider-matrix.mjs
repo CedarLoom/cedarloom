@@ -9,9 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
 import { hosted, names } from '../../plugins/cedarloom/core/registry.mts';
 import { TRIGGER_EVENTS } from '../../plugins/cedarloom/core/trigger-events.mts';
-import { ISSUE_FEATURES, ISSUE_PROVIDERS } from '../../plugins/cedarloom/providers/issues/contract.mts';
-import { REPOSITORY_FEATURES, REPOSITORY_PROVIDERS } from '../../plugins/cedarloom/providers/repository/contract.mts';
-import { githubLinks } from '../../plugins/cedarloom/providers/repository/github.mts';
+import { ISSUE_FEATURES, ISSUE_PROVIDERS } from '../../plugins/cedarloom/providers/tracker/issues-contract.mts';
+import { REPOSITORY_FEATURES, REPOSITORY_PROVIDERS } from '../../plugins/cedarloom/providers/tracker/repository-contract.mts';
+import { githubLinks } from '../../plugins/cedarloom/providers/tracker/github/repository.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const PAGE = 'docs/providers/matrix.md';

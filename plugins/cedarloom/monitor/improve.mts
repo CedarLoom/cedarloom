@@ -16,7 +16,7 @@ import { byAgent } from '../core/thread.mts';
 import { checkItem, filePlan, items, plans, publicProblem, type Item } from '../watcher/plan.mts';
 import { childEnv } from '../core/policy.mts';
 import { hosted, runner, standalone } from '../core/registry.mts';
-import type { Run } from '../providers/repository/contract.mts';
+import type { Run } from '../providers/tracker/repository-contract.mts';
 import { findings, read, since, type Event } from '../watcher/tasks.mts';
 import type { Text } from '../watcher/watch.mts';
 import { resolveConfig } from '../core/config.mts';

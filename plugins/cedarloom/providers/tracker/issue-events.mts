@@ -4,7 +4,7 @@
 // shortcut: one history or comment read per updated issue, of the UPDATED newest (Gitea and Forgejo by creation, as they list them);
 // read them in bulk where the API offers it (Jira's bulk changelog) once a tracker updates more issues between two polls.
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type TriggerEvent } from '../../core/trigger-events.mts';
-import type { IssueProvider, UpdatedIssue } from './contract.mts';
+import type { IssueProvider, UpdatedIssue } from './issues-contract.mts';
 
 const UPDATED = 30;
 

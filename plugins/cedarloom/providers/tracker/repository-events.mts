@@ -3,7 +3,7 @@
 // API, and from each branch's head. A provider names in supportedEvents only the events whose list it gives.
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type EventSubject, type TriggerEvent } from '../../core/trigger-events.mts';
 import { checkStates, FAILED } from '../../core/merge.mts';
-import type { Check, RepositoryProvider } from './contract.mts';
+import type { Check, RepositoryProvider } from './repository-contract.mts';
 
 // A pull request: base its target branch; closed and merged ISO times, null until then (a merged one has both).
 export type PullItem = { number: number; title: string; url: string; base: string; author: string | null; labels: string[]; created: string; closed: string | null; merged: string | null };

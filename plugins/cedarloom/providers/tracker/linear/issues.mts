@@ -1,10 +1,10 @@
 // The Linear issue provider (contract.mts), over Linear's GraphQL API (https://linear.app/developers/graphql).
 // A repository is a Linear team key (for example ENG); issues are addressed as <TEAM>-<n>.
-import type { Run } from '../repository/contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest, UpdatedIssue } from './contract.mts';
-import { issueMatch, trackerEvents } from './tracker-events.mts';
-import { UNKNOWN_EDITOR, type Editor } from './contract.mts';
-import { firstErrorLine, httpError, httpRunner, json, parseSearch } from './http.mts';
+import type { Run } from '../repository-contract.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest, UpdatedIssue } from '../issues-contract.mts';
+import { issueMatch, trackerEvents } from '../issue-events.mts';
+import { UNKNOWN_EDITOR, type Editor } from '../issues-contract.mts';
+import { firstErrorLine, httpError, httpRunner, json, parseSearch } from '../http.mts';
 
 type LinearUser = { displayName?: string | null; name?: string | null; email?: string | null; admin?: boolean | null } | null;
 type LinearState = { id: string; name: string; type: string };

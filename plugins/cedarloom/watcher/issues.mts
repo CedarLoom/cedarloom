@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { CHAIN_GO_ON, FlowValidationError, RISKS, type Risk, type TerminalOutcome } from '../core/flow.mts';
 import type { Selected } from '../core/flow-select.mts';
 import { runs } from '../providers/agent/contract.mts';
-import type { Editor, Item, LabelHistory, Post } from '../providers/issues/contract.mts';
+import type { Editor, Item, LabelHistory, Post } from '../providers/tracker/issues-contract.mts';
 import { type Usage } from '../shared/account-usage.mts';
 import { authorLogin, trusts } from '../core/precheck.mts';
 import { agentPost, byAgent } from '../core/thread.mts';
@@ -481,7 +481,7 @@ export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'ag
 export const taskRisk = (home: string, inside: boolean, n: number, body: string, labels: string[], poll: Pick<Poll, 'self'>) =>
   labelRisk(issueRisk(body), labels, labelsOf(home).risk, (label) => inside && ownerAdded(home, n, label, poll));
 // Whether the watcher's login added label to issue or pull request n of repo last, the label unchanged since, as a rename to it would
-// change it; a provider that cannot date a label's change never says so (providers/issues/contract.mts LabelHistory).
+// change it; a provider that cannot date a label's change never says so (providers/tracker/issues-contract.mts LabelHistory).
 export function ownerAdded(repo: string, n: number, label: string, poll: Pick<Poll, 'self'>) {
   const last = trackerOf(repo).labelled([{ repo, number: n }])[0]?.added.filter((e) => e.label.toLowerCase() === label.toLowerCase()).at(-1);
   return last !== undefined && Date.parse(last.labelUpdatedAt) <= Date.parse(last.at) && last.actor?.toLowerCase() === (poll.self ||= ownRepository().login()).toLowerCase();

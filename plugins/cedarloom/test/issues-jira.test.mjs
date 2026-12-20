@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted, status } from '../core/registry.mts';
-import { adfToMarkdown, jiraIssues, markdownToAdf } from '../providers/issues/jira.mts';
+import { adfToMarkdown, jiraIssues, markdownToAdf } from '../providers/tracker/jira/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/jira', import.meta.url));
 const load = (name) => {

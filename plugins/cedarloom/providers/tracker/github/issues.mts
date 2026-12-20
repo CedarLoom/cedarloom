@@ -1,11 +1,11 @@
 // The GitHub issue provider (contract.mts), through gh. It owns no runner and no budget: it runs on a runner of
-// providers/repository/github.mts. In the watcher that is the one budget, which counts and gates issue and repository calls alike.
-import { escaped, RATE_LIMIT } from '../../core/policy.mts';
-import { conditional, parsed } from '../repository/github.mts';
-import type { Run } from '../repository/contract.mts';
-import { githubIssueEvents } from './github-events.mts';
-import type { ClosingPullRequest, Editor, Issue, IssueInventory, IssueProvider, Item, ListedIssue, QuestionRead, SolvedIssue, SolvedPullRequest } from './contract.mts';
-import { UNKNOWN_EDITOR } from './contract.mts';
+// providers/tracker/github/repository.mts. In the watcher that is the one budget, which counts and gates issue and repository calls alike.
+import { escaped, RATE_LIMIT } from '../../../core/policy.mts';
+import { conditional, parsed } from './repository.mts';
+import type { Run } from '../repository-contract.mts';
+import { githubIssueEvents } from './issue-events.mts';
+import type { ClosingPullRequest, Editor, Issue, IssueInventory, IssueProvider, Item, ListedIssue, QuestionRead, SolvedIssue, SolvedPullRequest } from '../issues-contract.mts';
+import { UNKNOWN_EDITOR } from '../issues-contract.mts';
 
 // The path of an issue's or pull request's list of comments, events or blockers.
 const LIST = (repo: string, n: number, list: string) => `repos/${repo}/issues/${n}/${list}`;

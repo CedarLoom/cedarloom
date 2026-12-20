@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted, status } from '../core/registry.mts';
-import { gitlabIssues } from '../providers/issues/gitlab.mts';
+import { gitlabIssues } from '../providers/tracker/gitlab/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitlab', import.meta.url));
 const load = (name) => {

@@ -20,7 +20,7 @@ import { ownerLabels } from '../../hooks/guard/github.mts';
 import { quickCategory } from '../../hooks/guard/gitlab.mts';
 import { passingFor, RELAXED } from '../../hooks/guard/categories.mts';
 import { doneItems } from '../../skills/workflow/scripts/text.mts';
-import type { IssueProvider } from './contract.mts';
+import type { IssueProvider } from './issues-contract.mts';
 
 type IssueRef = { repo: string; number: number; keyForm: boolean };
 // session: the label that marks an issue claimed.

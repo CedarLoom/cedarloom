@@ -2,7 +2,7 @@
 // whether issues changed (the triggers count them, trigger-runner.mts), and the plan issue a done builtin/maintain flow run files from
 // its drafts (plan.mts).
 import type { Labels } from '../core/config.mts';
-import type { Run as Runner } from '../providers/repository/contract.mts';
+import type { Run as Runner } from '../providers/tracker/repository-contract.mts';
 import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
 import { isOwnAuthor, PLAN_TITLE } from './watch.mts';
 

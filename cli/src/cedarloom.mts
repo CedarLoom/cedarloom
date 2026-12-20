@@ -1389,7 +1389,7 @@ async function main(c: Command) {
     }
     case 'issue new': return issueNew(c.repo, c.file);
     case 'issue': {
-      const out = run(process.execPath, [join(pluginFolder(), 'providers', 'issues', 'issue.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
+      const out = run(process.execPath, [join(pluginFolder(), 'providers', 'tracker', 'issue.mts'), ...c.args], { stdio: 'inherit', windowsHide: true });
       if (out.stderr) console.error(out.stderr);
       process.exitCode = out.status;
       return;

@@ -5,7 +5,7 @@
 // stderr, on a failed call.
 import type { HostedProvider, ProviderEnv, Support } from '../../core/registry.mts';
 import type { EventReader, TriggerEvent } from '../../core/trigger-events.mts';
-import type { Post } from '../issues/contract.mts';
+import type { Post } from './issues-contract.mts';
 
 // One call of the provider's command line tool by its arguments and stdin: its stdout; a failed call throws with the tool's status,
 // stdout and stderr. GitHub's is gh. of: the runner of another provider's tool by its program name, under the same environment, limits

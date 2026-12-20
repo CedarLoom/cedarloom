@@ -37,7 +37,7 @@ if (realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url
 }
 `);
 // The copy's GitHub issue provider is experimental.
-const contract = join(plugin, 'providers', 'issues', 'contract.mts');
+const contract = join(plugin, 'providers', 'tracker', 'issues-contract.mts');
 writeFileSync(contract, readFileSync(contract, 'utf8').replace('github: { experimental: false, guarded: true,', 'github: { experimental: true, guarded: true,'));
 assert.match(readFileSync(contract, 'utf8'), /experimental: true/);
 const WATCHER = join(plugin, 'watcher', 'cedarloom.mts');

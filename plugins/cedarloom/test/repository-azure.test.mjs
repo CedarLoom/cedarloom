@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted } from '../core/registry.mts';
-import { azureLinks, azureRepository } from '../providers/repository/azure.mts';
+import { azureLinks, azureRepository } from '../providers/tracker/azure/repository.mts';
 import { ownChecks } from '../core/merge.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/azure/', import.meta.url));

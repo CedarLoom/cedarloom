@@ -4,13 +4,13 @@ import { createRequire } from 'node:module';
 import { isExtensionProvider } from '../extensions/manifest.mts';
 import { ACCOUNTS_PROVIDERS } from '../providers/accounts/contract.mts';
 import { AGENTS } from '../providers/agent/contract.mts';
-import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/issues/contract.mts';
-import { githubIssues } from '../providers/issues/github.mts';
-import { azureLinks, azureRepository } from '../providers/repository/azure.mts';
-import { REPOSITORY_PROVIDERS, type RepositoryLinks, type RepositoryProvider, type Run } from '../providers/repository/contract.mts';
-import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../providers/repository/gitea.mts';
-import { budget, ghProgram, github, githubLinks } from '../providers/repository/github.mts';
-import { glabProgram, gitlab, gitlabLinks } from '../providers/repository/gitlab.mts';
+import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/tracker/issues-contract.mts';
+import { githubIssues } from '../providers/tracker/github/issues.mts';
+import { azureLinks, azureRepository } from '../providers/tracker/azure/repository.mts';
+import { REPOSITORY_PROVIDERS, type RepositoryLinks, type RepositoryProvider, type Run } from '../providers/tracker/repository-contract.mts';
+import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../providers/tracker/gitea/repository.mts';
+import { budget, ghProgram, github, githubLinks } from '../providers/tracker/github/repository.mts';
+import { glabProgram, gitlab, gitlabLinks } from '../providers/tracker/gitlab/repository.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
 import { command, PROVIDERS } from '../providers/session/run.mts';
 import type { TriggerEvent } from './trigger-events.mts';
@@ -85,12 +85,12 @@ const HOSTS: { repository: Record<string, (run?: Run) => RepositoryProvider>; is
   },
   issues: {
     github: (run = budget) => githubIssues(run),
-    linear: lazyIssues('../providers/issues/linear.mts', 'linearIssues'),
-    jira: lazyIssues('../providers/issues/jira.mts', 'jiraIssues'),
-    gitlab: lazyIssues('../providers/issues/gitlab.mts', 'gitlabIssues'),
-    gitea: lazyIssues('../providers/issues/gitea.mts', 'giteaIssues'),
-    forgejo: lazyIssues('../providers/issues/gitea.mts', 'forgejoIssues'),
-    azure: lazyIssues('../providers/issues/azure.mts', 'azureIssues'),
+    linear: lazyIssues('../providers/tracker/linear/issues.mts', 'linearIssues'),
+    jira: lazyIssues('../providers/tracker/jira/issues.mts', 'jiraIssues'),
+    gitlab: lazyIssues('../providers/tracker/gitlab/issues.mts', 'gitlabIssues'),
+    gitea: lazyIssues('../providers/tracker/gitea/issues.mts', 'giteaIssues'),
+    forgejo: lazyIssues('../providers/tracker/gitea/issues.mts', 'forgejoIssues'),
+    azure: lazyIssues('../providers/tracker/azure/issues.mts', 'azureIssues'),
   },
 };
 const LINKS: Record<string, RepositoryLinks> = { github: githubLinks, gitlab: gitlabLinks, gitea: giteaLinks, forgejo: forgejoLinks, azure: azureLinks };
@@ -141,4 +141,4 @@ export const hosted = (names: Record<Hosted, string>, run?: Run | Partial<Record
 // The hosted providers' runners: budget, the watcher's API budget that every hosted provider call of its process goes
 // through, paused while a rate limit or a short budget holds calls; calls, its calls this poll by kind; onRateLimit, where its rate
 // limit lines go; runner, a custom runner of the provider's CLI; standalone, the runner of a script run on its own.
-export { budget, calls, onRateLimit, runner, standalone } from '../providers/repository/github.mts';
+export { budget, calls, onRateLimit, runner, standalone } from '../providers/tracker/github/repository.mts';

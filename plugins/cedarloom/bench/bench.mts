@@ -33,7 +33,7 @@ import { agent, runs, AGENTS, workerOf, type Worker, type Agent } from '../provi
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
-import type { SolvedIssue } from '../providers/issues/contract.mts';
+import type { SolvedIssue } from '../providers/tracker/issues-contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { escaped } from '../core/policy.mts';
 import { ENTRY } from '../watcher/queue.mts';

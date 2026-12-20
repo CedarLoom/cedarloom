@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { BadInput, numberFromUrl, parseBlockerRef, parseIssueFile, parseRef, runIssue } from '../providers/issues/issue.mts';
+import { BadInput, numberFromUrl, parseBlockerRef, parseIssueFile, parseRef, runIssue } from '../providers/tracker/issue.mts';
 
 const GUARD = fileURLToPath(new URL('../hooks/guard/guard.mts', import.meta.url));
 

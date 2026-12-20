@@ -9,7 +9,7 @@ import { agentPost, byAgent } from '../core/thread.mts';
 import { ownImages } from '../core/images.mts';
 import { escaped } from '../core/policy.mts';
 import { trusts, writers } from '../core/precheck.mts';
-import type { Run } from '../providers/repository/contract.mts';
+import type { Run } from '../providers/tracker/repository-contract.mts';
 import { resolveConfig, type Labels, type LabelRole } from '../core/config.mts';
 import { hosted, REPO_NAME, standalone } from '../core/registry.mts';
 import { ready } from '../skills/workflow/scripts/text.mts';

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { githubIssues } from '../providers/issues/github.mts';
-import { github, githubLinks } from '../providers/repository/github.mts';
+import { githubIssues } from '../providers/tracker/github/issues.mts';
+import { github, githubLinks } from '../providers/tracker/github/repository.mts';
 import { AGENT_LINE } from '../core/thread.mts';
 
 // Runs fn with GH_HOST set to host, or unset without one.

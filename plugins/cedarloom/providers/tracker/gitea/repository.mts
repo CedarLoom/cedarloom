@@ -1,12 +1,12 @@
 // The Gitea and Forgejo repository provider (contract.mts), over the shared REST API v1 (/api/v1).
 // One implementation serves both names: `gitea` (GITEA_HOST default gitea.com, GITEA_TOKEN) and `forgejo` (FORGEJO_HOST default
 // codeberg.org, FORGEJO_TOKEN). Experimental: tested against documented Gitea/Forgejo REST API v1 responses in test/fixtures/gitea/.
-import { gitProgram, hookFreeGit } from '../../core/git.mts';
-import { AGENT_LINE } from '../../core/thread.mts';
-import { httpRunner, isNotFound, json, nextLink, text as httpText } from '../issues/http.mts';
-import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from './contract.mts';
-import { mayBeNamed } from './contract.mts';
-import { repositoryEvents } from './events.mts';
+import { gitProgram, hookFreeGit } from '../../../core/git.mts';
+import { AGENT_LINE } from '../../../core/thread.mts';
+import { httpRunner, isNotFound, json, nextLink, text as httpText } from '../http.mts';
+import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from '../repository-contract.mts';
+import { mayBeNamed } from '../repository-contract.mts';
+import { repositoryEvents } from '../repository-events.mts';
 
 type Flavor = 'gitea' | 'forgejo';
 type GtUser = { id?: number; login: string; is_admin?: boolean } | null;

@@ -755,7 +755,7 @@ function runArgs(args: string[]): Command {
   if (sub !== 'show' || !id || id.startsWith('-') || rest.length > 1 || (rest.length === 1 && rest[0] !== '--json')) throw new Usage(usage);
   return { name: 'run', args: ['show', id, ...rest] };
 }
-// issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/issues/issue.mts.
+// issue's arguments: new <owner/repo> <file>, or view|edit|split|block forwarded to the plugin's providers/tracker/issue.mts.
 function issueArgs(args: string[]): Command {
   const [sub, ...rest] = args;
   if ((sub === '--help' || sub === '-h') && !rest.length) return { name: 'help' };

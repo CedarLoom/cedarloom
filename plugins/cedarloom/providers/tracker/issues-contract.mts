@@ -7,7 +7,7 @@
 import type { AnswerInput } from '../../core/question.mts';
 import type { HostedProvider, ProviderEnv, Support } from '../../core/registry.mts';
 import type { EventReader, TriggerEvent } from '../../core/trigger-events.mts';
-import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV } from '../repository/contract.mts';
+import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV } from './repository-contract.mts';
 
 export const LINEAR_ENV: ProviderEnv = { token: () => 'LINEAR_API_KEY', host: 'LINEAR_HOST', config: [], repo: [] };
 export const JIRA_ENV: ProviderEnv = { token: () => 'JIRA_API_TOKEN', host: 'JIRA_URL', extra: ['JIRA_EMAIL'], config: [], repo: [] };

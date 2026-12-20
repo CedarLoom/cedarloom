@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { hosted, status } from '../core/registry.mts';
-import { forgejoIssues, giteaIssues } from '../providers/issues/gitea.mts';
+import { forgejoIssues, giteaIssues } from '../providers/tracker/gitea/issues.mts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/gitea', import.meta.url));
 const load = (name) => {
