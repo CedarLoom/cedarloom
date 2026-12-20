@@ -145,7 +145,7 @@ function specs(manifest) {
 }
 // A spec's source: the registry for a version, range or tag; else the spec itself (an npm: alias, git, github:, a URL, file:, link:,
 // workspace:, an owner/repo shorthand, a tarball or folder by its path), or unread.
-const source = (spec) => (spec !== '' && !/[:/\\]/.test(spec) && !/^(?:\.|~[/\\])|\.(tgz|tar|tar\.gz)$/i.test(spec) ? 'registry' : spec);
+const source = (spec) => (spec !== '' && !/[:/\\]/.test(spec) && !/^\.|\.(tgz|tar|tar\.gz)$/i.test(spec) ? 'registry' : spec);
 // The package.json files among files (a comparison's files) that add a dependency at the head, as "<path> <names>": a name in a
 // dependency section of the head that no dependency section of the base names, or whose spec's source changed to one other than the
 // registry. A file gone at the head adds none, and one that does not parse is manifestChanges's; a renamed one is compared with its old
