@@ -6,7 +6,7 @@ The reference pages state every rule, default and failure case:
 
 - [Start order and limits](start-order.md): the order of each poll's starts, the worker cap, the limits per scope, your queue, ready issues, and the usage limit, stall and usage cap of a worker.
 - [Follow-ups and merges](follow-ups.md): which pull requests it handles, follow-ups, review threads, questions, review requests, the merge, a red default branch, trusted text and sensitive paths.
-- [Scheduled work](scheduled.md): scheduled runs, leftover runs, security alerts, the daily cleanup and the machine checks.
+- [Scheduled work](scheduled.md): maintain and backlog runs, leftover runs, security alerts, the daily cleanup and the machine checks.
 - [Config](config.md): every watcher key, which repositories it watches, pause, and its GitHub API cost.
 
 ## How it works
@@ -17,7 +17,7 @@ The watcher polls every 3 minutes, sooner after a change on a pull request it ha
 2. A security alert gets a fix, by a flow run, or an issue for you ([Security alerts](scheduled.md#security-alerts)).
 3. An open pull request with a failed check, a merge conflict or a trusted request for changes gets a follow-up worker on its branch ([Follow-ups](follow-ups.md#follow-ups)).
 4. An issue you mark ready gets a [flow run](#flow-runs) of `builtin/default`, or of the template `flow.select` picks, where the default trigger `ready` is on ([Ready issues](start-order.md#ready-issues)), and one you label `cl:shape` a flow run of `builtin/shape`, where `shape` is on ([Flow runs](#flow-runs)).
-5. An audit that `schedules` switches on runs at its time ([Scheduled runs](scheduled.md#scheduled-runs)).
+5. An audit that the default trigger `maintain` or `backlog` starts runs at its time ([Maintain and backlog runs](scheduled.md#maintain-and-backlog-runs)).
 6. Once nothing else waits, usage room that the next 7-day reset would discard goes to a bench run or a scoring batch, where `bench.auto` with `features.bench` or `scoring.auto` with `features.judge` is on ([Leftover runs](scheduled.md#leftover-runs)).
 
 Each start needs room under the [worker cap](start-order.md#worker-cap) and the [limits per scope](start-order.md#limits-per-scope) that apply to it: only a build worker needs room under `maxOpenPullRequests` and `maxNeedsOwner`. A green pull request merges where `merge` is on ([Merge](follow-ups.md#merge)). A decision that is yours gets the label `cl:needs-human`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](scheduled.md#daily-cleanup)).
@@ -95,7 +95,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
   - `jobs.json` (its workers);
   - `unsandboxed.json` (the newest worker that ran without a sandbox and left `jobs.json`, and when it left, which the [owner gate](follow-ups.md#merge-grade) reads);
   - `alerts.json` (the alerts it handled);
-  - `schedules.json` (per scheduled run its last start, or its latest time while it waits for its first start or is off, the time its last start or skip used up and the default branch's head it counts merges from);
+  - `schedules.json` (the weekly analysis's last start, or when the watcher first saw it on, so it waits for its next time);
   - `queue.json` (your [queue](start-order.md#queue));
   - `outside-closed.json` (the flow runs of an [outside tracker](start-order.md#outside-trackers-experimental)'s issue whose pull request merged or closed, which closes that issue once, for the runs the watcher still keeps);
   - `caps.json` (your [usage cap](start-order.md#stall-and-usage-cap) per task);

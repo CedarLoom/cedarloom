@@ -79,3 +79,53 @@ test('release.yml creates one Release on the tag v<version>, with the changelog 
 test('release.yml leaves an existing Release alone', () => {
   assert.deepEqual(createRelease(true), [view]);
 });
+
+const job = (name) => release.slice(release.indexOf(`\n  ${name}:\n`) + 1).split(/\n  [a-z-]+:\n/)[0];
+
+// A ref users install from is written by the job plugin-ref alone, after the bundle's attestation and the commit's content check.
+test('release.yml pushes refs only in the job plugin-ref, and only after it checks the attestation and the generated commit', () => {
+  for (const other of ['release', 'plugin-bundle', 'npm', 'finish']) assert.doesNotMatch(job(other), /git push/, other);
+  const steps = job('plugin-ref').split('\n      - ').map((step) => step.match(/name: (.*)/)?.[1]).filter(Boolean);
+  const at = (name) => steps.indexOf(name);
+  assert.ok(at("Check the bundle's attestation") >= 0);
+  assert.ok(at("Check the bundle's attestation") < at('Make the generated commit'));
+  assert.ok(at('Make the generated commit') < at('Check the generated commit'));
+  assert.ok(at('Check the generated commit') < at('Push the tag and move stable'));
+});
+
+// Runs the step "The release commit" with a stub gh that answers by its arguments; returns its exit status, outputs and message.
+function releaseCommit({ tag, ref = 'refs/heads/main', commit = 'c0ffee', tagObject = commit, compare = 'ahead' }) {
+  const dir = mkdtempSync(join(tmpdir(), 'release-commit-'));
+  try {
+    const stubs = `gh() { case "$2" in
+  repos/o/r/commits/*) echo ${commit} ;;
+  repos/o/r/git/ref/tags/*) echo ${tagObject} ;;
+  repos/o/r/compare/*) echo ${compare} ;;
+esac; }
+`;
+    writeFileSync(join(dir, 'out'), '');
+    writeFileSync(join(dir, 'env'), '');
+    const out = spawnSync('bash', ['-e', '-c', stubs + runBlock(release, 'The release commit')], {
+      cwd: dir, encoding: 'utf8',
+      env: { ...process.env, REPO: 'o/r', TAG_INPUT: tag, GITHUB_SHA: 'aaaa', GITHUB_REF: ref, GITHUB_OUTPUT: join(dir, 'out'), GITHUB_ENV: join(dir, 'env') },
+    });
+    return { status: out.status, output: readFileSync(join(dir, 'out'), 'utf8'), env: readFileSync(join(dir, 'env'), 'utf8'), stdout: out.stdout };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// A push releases its own commit; a manual run with a tag finishes the release of that tag's commit, and only a tag of main.
+test('release.yml finishes the release of the commit of a tag on main, and of nothing else', () => {
+  assert.deepEqual(releaseCommit({ tag: '' }), { status: 0, output: 'revision=aaaa\n', env: 'SHA=aaaa\n', stdout: '' });
+  assert.deepEqual(releaseCommit({ tag: 'v0.57.0' }), { status: 0, output: 'revision=c0ffee\n', env: 'SHA=c0ffee\n', stdout: '' });
+  assert.deepEqual(releaseCommit({ tag: 'v0.57.0', compare: 'identical' }).status, 0);
+  for (const bad of [{ tag: 'v0.57' }, { tag: 'main' }, { tag: 'v0.57.0', ref: 'refs/heads/other' }, { tag: 'v0.57.0', compare: 'diverged' }, { tag: 'v0.57.0', compare: 'behind' }, { tag: 'v0.57.0', tagObject: 'beef' }])
+    assert.equal(releaseCommit(bad).status, 1, JSON.stringify(bad));
+});
+
+// CodeQL (actions/cache-poisoning): a job that checks out a release commit and holds a write token or an OIDC token restores and saves no cache.
+test('release.yml sets up Node.js without a package cache in every job that checks out the release commit', () => {
+  for (const name of ['release-please', 'plugin-bundle', 'npm', 'app-pack', 'app-smoke'])
+    assert.match(job(name), /actions\/setup-node@\S+ # v[\d.]+\n {8}with:\n {10}node-version: [\d.]+\n {10}package-manager-cache: false\n/, name);
+});

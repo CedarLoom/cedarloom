@@ -1,6 +1,6 @@
 // The watcher (docs/watcher/index.md): polls the open pull requests, security alerts and, where the default trigger ready is on, ready issues of the watched repositories
-// (every repository with a watch entry and every repository of watch.owners it can push to), starts follow-up, fix and build workers and the
-// scheduled runs switched on through the configured session provider, merges on green CI where the config allows it, cleans up daily, and stops
+// (every repository with a watch entry and every repository of watch.owners it can push to), starts follow-up, fix and build workers, flow runs and the
+// weekly analysis through the configured session provider, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
 // it and starts it again after an end no stop asked for (supervisor.mts); the user's service manager runs the supervisor and starts it
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
@@ -37,7 +37,6 @@ import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from './metrics.mts';
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
-import { type Run } from './schedules.mts';
 import { TOOK, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, sensitiveFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
@@ -55,7 +54,7 @@ import { OVERRIDES, readOverrides } from './overrides.mts';
 import { noteOwnerSettings } from './owner-settings.mts';
 import { issueRisk } from './ready.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
-import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
+import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
 
@@ -896,7 +895,8 @@ export function cycle(memory: Memory) {
         ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, end), end);
         job.handled = true;
         writeJobs(jobs);
-        const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : endRun(job as Job & { schedule: Run }, s);
+        // Only the analysis runs as a scheduled job; any other schedule's run (a maintain or backlog run an earlier version started) files nothing.
+        const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : 'nothing filed: this version runs no scheduled job but the analysis';
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${filed}`);
         continue;
       }

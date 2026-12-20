@@ -8,7 +8,7 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { resolveConfig } from '../../../core/config.mts';
+import { resolveProviders } from '../../../core/config.mts';
 import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { Check, RepositoryProvider } from '../../../providers/repository/contract.mts';
 import { escaped } from '../../../watcher/policy.mjs';
@@ -39,7 +39,8 @@ async function main(): Promise<number> {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { repo: { type: 'string', short: 'R' } } });
   const [pr = ''] = positionals;
   if (positionals.length !== 1 || !NUMBER.test(pr) || (values.repo !== undefined && !REPO_NAME.test(values.repo))) throw new Failed(USAGE);
-  const providers = resolveConfig({ project: values.repo === undefined ? process.cwd() : null, ...(values.repo === undefined ? {} : { repo: values.repo }), skipProject: true }).providers;
+  const lookup = { project: values.repo === undefined ? process.cwd() : null, ...(values.repo === undefined ? {} : { repo: values.repo }), skipProject: true };
+  const providers = resolveProviders(lookup);
   const program = hostProgram('repository', providers.repository);
   if (!program) throw new Failed(`${providers.repository} CLI not found on PATH`);
   const repository = hosted(providers, runner({ program, maxBuffer: 16 << 20 })).repository;

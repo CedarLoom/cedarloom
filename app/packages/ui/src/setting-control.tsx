@@ -23,7 +23,6 @@ import {
   type MapSchema,
   mapKeyFits,
   type RoleDraft,
-  roleAllowsGrade,
   stringSuggestions,
 } from './setting-draft.ts';
 
@@ -270,20 +269,18 @@ const RoleCandidatesField = ({
 // Mode and optional grade selectors for a model role setting.
 const RoleModeBar = ({
   keyName,
-  allowsGrade,
   role,
   knownModels,
   disabled,
   edit,
 }: {
   keyName: string;
-  allowsGrade: boolean;
   role: Exclude<RoleDraft, { mode: 'json' }>;
   knownModels: Record<string, readonly string[]>;
   disabled: boolean;
   edit: (next: RoleDraft) => void;
 }): ReactNode => {
-  const modeOptions = allowsGrade ? (['unset', 'grade', 'candidates'] as const) : (['unset', 'candidates'] as const);
+  const modeOptions = ['unset', 'grade', 'candidates'] as const;
   return (
     <Group gap="xs" align="flex-end" wrap="wrap">
       <NativeSelect
@@ -325,14 +322,7 @@ const RoleControl = ({ field, role, knownModels, disabled, edit }: RoleControlPr
     <Stack gap={6}>
       <FieldHeading keyName={keyName} description={field.node.description} />
       {role.mode !== 'json' && (
-        <RoleModeBar
-          keyName={keyName}
-          allowsGrade={roleAllowsGrade(field.path)}
-          role={role}
-          knownModels={knownModels}
-          disabled={disabled}
-          edit={edit}
-        />
+        <RoleModeBar keyName={keyName} role={role} knownModels={knownModels} disabled={disabled} edit={edit} />
       )}
       {role.mode === 'candidates' && (
         <RoleCandidatesField

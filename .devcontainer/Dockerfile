@@ -19,5 +19,7 @@ COPY --from=uv /opt/uv/bin/uv /opt/uv/bin/uvx /usr/local/bin/
 COPY .github/tools/package.json .github/tools/package-lock.json /opt/tools/
 # Linked into /usr/local/bin, which a login shell keeps on PATH too.
 RUN npm ci --prefix /opt/tools --no-audit --no-fund && ln -s /opt/tools/node_modules/.bin/* /usr/local/bin/
+# The esbuild of the plugin bundle (.github/scripts/plugin-bundle.mjs) is a package, not an executable: Node finds it here.
+ENV NODE_PATH=/opt/tools/node_modules
 
 USER node

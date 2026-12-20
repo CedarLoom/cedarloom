@@ -589,7 +589,7 @@ export function flowEnded(state: RunState, again = false) {
     // tracker leaves the end unsettled, so a later poll files again.
     let drafts: unknown[] | null = null;
     try { drafts = runDrafts(state); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so no plan filed: ${message(e)}`, 'warn'); }
-    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, 'maintain', drafts)}`); } catch (e) {
+    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, drafts)}`); } catch (e) {
       log(`${repo} flow run ${state.runId}: its plan not filed, tried again next poll: ${message(e)}`, 'warn');
       if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
       return;

@@ -146,6 +146,40 @@
               }
             ]
           },
+          "models": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "agent": {
+                      "type": "string",
+                      "pattern": "^[a-z]+$"
+                    },
+                    "model": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "effort": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    }
+                  },
+                  "required": [
+                    "agent",
+                    "model"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "nextDue": {
             "type": [
               "string",
@@ -183,6 +217,7 @@
           "activeHours",
           "timezone",
           "maxRunsPerWindow",
+          "models",
           "nextDue",
           "mergesLeft"
         ]
