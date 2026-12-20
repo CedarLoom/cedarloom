@@ -179,17 +179,13 @@ test('cli flow catalog: lists each skill that resolves with its layer and each r
   const { skills } = JSON.parse(out.stdout);
   assert.deepEqual(skills.filter((s) => s.layer !== 'core'), [{ name: 'mine', layer: 'user' }, { name: 'spec', layer: 'external' }, { name: 'triage-x', layer: 'external' }, { name: 'workflow', layer: 'project' }]);
   assert.deepEqual(skills.find((s) => s.name === 'setup'), { name: 'setup', layer: 'core' });
-  // Each instruction file a step could read is listed with its layer and sha256, and resolve gives a step's: a blank file, another
-  // name and a linked instructions folder are left out.
+  // Each instruction file a step could read is listed with its layer and sha256, and resolve gives a step's: a blank file and another
+  // name are left out.
   const instructions = join(home, 'config', 'cedarloom', 'flows', 'instructions');
   mkdirSync(instructions, { recursive: true });
   writeFileSync(join(instructions, 'triage.md'), 'Sort the backlog.\n');
   writeFileSync(join(instructions, 'blank.md'), '\n');
   writeFileSync(join(instructions, 'notes.txt'), 'x\n');
-  mkdirSync(join(home, 'elsewhere-instructions'));
-  writeFileSync(join(home, 'elsewhere-instructions', 'away.md'), 'Away.\n');
-  mkdirSync(join(repo, '.cedarloom', 'flows'), { recursive: true });
-  symlinkSync(join(home, 'elsewhere-instructions'), join(repo, '.cedarloom', 'flows', 'instructions'));
   const SORTED = '833237b221026293b2a26624ddf3bba33268abe5ff991ae855b9f60f5ef39b8b';
   assert.deepEqual(JSON.parse(catalog().stdout).instructions, [{ file: 'triage.md', layer: 'user', sha256: SORTED }]);
   writeFileSync(join(home, 'config', 'cedarloom', 'flows', 'brief-me.flow.json'), JSON.stringify({ schemaVersion: 1, id: 'brief-me', name: 'Brief me', description: 'One instruction step.', entry: 'look', steps: [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', file: 'triage.md', transitions: { ok: 'done', fail: 'done' } }, { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' }] }));

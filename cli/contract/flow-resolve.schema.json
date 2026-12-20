@@ -51,6 +51,7 @@
         "type": "object",
         "properties": {
           "step": {
+            "description": "The step's id; a step in a parallel branch is <parallel step>/<branch>/<step>.",
             "type": "string"
           },
           "file": {

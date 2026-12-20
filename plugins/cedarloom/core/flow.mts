@@ -1688,13 +1688,18 @@ export function instructionFilesOf(steps: readonly FlowStep[], prefix = ''): { s
 // file is still opened without following a link.
 export type InstructionFolder = { folder: string; rootDir: string; strictGroupWrite: boolean; trusted?: boolean };
 export function readInstructionFiles(template: FlowTemplate, opts: InstructionFolder): InstructionFile[] {
-  const read = instructionFilesOf(template.steps).map(({ step, file }) => ({ step, ...readInstructionFile(file, opts, `step ${step}: `) }));
+  // A branch step's error names its place as the template's other errors do: <parallel>/<branch>: step <id>.
+  const label = (step: string) => (step.includes('/') ? `${step.slice(0, step.lastIndexOf('/'))}: step ${step.slice(step.lastIndexOf('/') + 1)}: ` : `step ${step}: `);
+  const read = instructionFilesOf(template.steps).map(({ step, file }) => ({ step, ...readInstructionFile(file, opts, label(step)) }));
   const bytes = [...new Map(read.map((r) => [r.file, Buffer.byteLength(r.text)])).values()].reduce((a, b) => a + b, 0);
   if (bytes > MAX_INSTRUCTIONS_BYTES) throw new FlowValidationError(`the instruction files of template ${template.id} hold ${bytes} bytes together, more than ${MAX_INSTRUCTIONS_BYTES}`);
   return read;
 }
 
 // Whether name is an instruction file's name a step may give.
+// The file-system errors that mean an instruction file cannot be used, as no retry changes them.
+const UNUSABLE_FILE = new Set(['EACCES', 'EPERM', 'ELOOP', 'ENOTDIR', 'EISDIR', 'ENXIO']);
+
 export const isInstructionName = (name: string): boolean => name.length <= 255 && INSTRUCTION_FILE.test(name);
 
 // One instruction file below opts.folder's instructions folder, read as readInstructionFiles reads it; an error names it after label.
@@ -1710,8 +1715,9 @@ export function readInstructionFile(file: string, opts: InstructionFolder, label
     if (!/\S/.test(text)) throw new FlowValidationError('holds no text');
     return { file, path, text, sha256: createHash('sha256').update(bytes).digest('hex') };
   } catch (e) {
-    // A file this user cannot open (EACCES), a link (ELOOP) or any other error of the file system names the step and the file.
-    if (e instanceof FlowValidationError || e instanceof TypeError || typeof (e as NodeJS.ErrnoException).code === 'string') {
+    // A file this user may not open, a link, or no file names the step and the file; an error that may clear up (EMFILE, EIO) is thrown
+    // as it is, so the run's start is tried again.
+    if (e instanceof FlowValidationError || e instanceof TypeError || UNUSABLE_FILE.has(String((e as NodeJS.ErrnoException).code))) {
       throw new FlowValidationError(`${label}instruction file ${file}: ${(e as Error).message}`);
     }
     throw e;
