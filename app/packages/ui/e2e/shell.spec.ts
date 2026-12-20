@@ -1,0 +1,446 @@
+import { expect, type Page, test } from '@playwright/test';
+import { appServer } from './app-server.ts';
+import {
+  target,
+  accessible,
+  viewLink,
+  opened,
+  changesWith,
+  compared,
+  machine,
+  usage,
+  dashboards,
+  accessibleInBoth,
+  stubOpen,
+  boxOf,
+  tasksView,
+  usageAnswer,
+} from './fixtures.ts';
+
+const served = appServer();
+test.beforeAll(() => {
+  target.url = served();
+});
+
+// Claude well under its lines, Codex at its 5-hour line.
+const limitedUsage = {
+  agents: [
+    ...usage.agents,
+    {
+      agent: 'codex',
+      readAt: '2026-11-19T06:05:00.000Z',
+      accounts: [
+        {
+          account: 1,
+          fiveHour: { pct: 97, resetsAt: '2026-11-19T07:30:00.000Z' },
+          sevenDay: { pct: 50, resetsAt: '2026-11-22T06:00:00.000Z' },
+          lines: { fiveHour: 95, weekly: 95 },
+        },
+      ],
+    },
+  ],
+  past: [],
+};
+
+const compatOk = { status: 'ok', version: '0.15.0', app: '0.15.0' };
+
+const checkPinnedSidebar = async (page: Page, width: number, height: number): Promise<void> => {
+  await page.setViewportSize({ width, height });
+  const brand = page.locator('.brand');
+  const footer = page.locator('.side-footer');
+  const brandBefore = await boxOf(brand);
+  const footerBox = await boxOf(footer);
+  const bugBox = await boxOf(footer.getByRole('link', { name: 'Report a bug' }));
+  const themeBox = await boxOf(footer.getByRole('button', { name: /theme$/ }));
+  expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(height);
+  expect(themeBox.y + themeBox.height).toBeLessThanOrEqual(height);
+  expect(Math.abs(bugBox.height - themeBox.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(bugBox.width - themeBox.width)).toBeLessThanOrEqual(1);
+  const overflows = await page.locator('.side-scroll').evaluate((el) => el.scrollHeight > el.clientHeight);
+  expect(overflows).toBe(true);
+  await viewLink(page, 'Settings').scrollIntoViewIfNeeded();
+  const settingsBox = await boxOf(viewLink(page, 'Settings'));
+  expect(settingsBox.y + settingsBox.height).toBeLessThanOrEqual(footerBox.y + 1);
+  expect((await boxOf(brand)).y).toBe(brandBefore.y);
+  expect((await boxOf(footer)).y).toBe(footerBox.y);
+};
+
+// The palette's groups, its search by > and by the letters of each word, a pick under Suggested and a shortcut hint.
+const checkPalette = async (page: Page, bugHref: string): Promise<void> => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const listBefore = await boxOf(palette.locator('.palette-list'));
+  const list = palette.getByRole('listbox', { name: 'Command palette' });
+  const search = palette.getByRole('combobox', { name: 'Search views, actions, pull requests and settings' });
+  await expect(search).toBeFocused();
+  // Without a query each group shows its first four entries and a row for the rest.
+  const viewGroup = list.getByRole('group', { name: 'View' });
+  await expect(viewGroup.getByRole('option')).toHaveCount(5);
+  await viewGroup.getByRole('option', { name: /Show all \(16\)/ }).click();
+  await expect(viewGroup.getByRole('option')).toHaveCount(16);
+  await search.fill('> bug');
+  expect((await boxOf(palette.locator('.palette-list'))).height).toBe(listBefore.height);
+  await expect(list.getByRole('option')).toHaveCount(1);
+  await accessibleInBoth(page);
+  await stubOpen(page);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-opened', bugHref);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  // The letters of each word in order find a view; the pick shows under Suggested next time.
+  await search.fill('brd');
+  await expect(list.getByRole('option').first()).toHaveAccessibleName(/^Board/);
+  await page.keyboard.press('Enter');
+  await expect(palette).toHaveCount(0);
+  await expect(page).toHaveURL(new URL('/board', target.url).href);
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
+  // What needs the owner comes first, then the recent picks.
+  await expect(list.getByRole('group', { name: 'Suggested' }).getByRole('option')).toHaveText([
+    /Inbox$/,
+    /Inbox$/,
+    /Inbox$/,
+    /^Board/,
+    /^Report a bug/,
+  ]);
+  await expect(list.getByRole('option', { name: /(Dark|Light) theme/ })).toHaveAttribute('aria-keyshortcuts', 't');
+};
+
+const DRAWER_LINKS = [
+  'Home',
+  'Inbox',
+  'Board',
+  'Projects',
+  'Changes',
+  'Tasks',
+  'Cost',
+  'Flows',
+  'Triggers',
+  'Metrics',
+  'Bench',
+  'Health',
+  'Kaizen',
+  'Accounts',
+  'Plugins',
+  'Settings',
+  'GitHub',
+  "What's new",
+  'Report a bug',
+];
+
+test('the token in the fragment opens the session, leaves the address and each view renders', async ({ page }) => {
+  // The printed link pasted into a tab that already shows the page without a session.
+  await page.goto(new URL('/', target.url).href);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.goto(target.url);
+  await expect(page).toHaveURL(new URL('/', target.url).href);
+  await expect(viewLink(page, 'Home')).toHaveAttribute('aria-current', 'page');
+  await viewLink(page, 'Changes').click();
+  await expect(page.getByRole('heading', { name: 'Watched clones' })).toBeVisible();
+  await accessible(page);
+  await opened(page, '/bench', 'Bench');
+  await accessible(page);
+  await opened(page, '/changes', 'Changes');
+  // A view's link changes the URL, and Back returns to the view before it.
+  await viewLink(page, 'Bench').click();
+  await expect(page).toHaveURL(new URL('/bench', target.url).href);
+  await page.goBack();
+  await expect(viewLink(page, 'Changes')).toHaveAttribute('aria-current', 'page');
+  // The printed link opened again: its token is spent, the cookie of the first opening holds.
+  const again = await page.context().newPage();
+  await again.goto(target.url);
+  await viewLink(again, 'Changes').click();
+  await expect(again.getByRole('heading', { name: 'Watched clones' })).toBeVisible();
+});
+
+test.describe('with a browser that prefers German', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('the page and the refusal of the server speak German', async ({ page }) => {
+    await page.goto(new URL('/', target.url).href);
+    await expect(page.getByRole('alert')).toContainText('Keine gültige Sitzung.');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+    await accessible(page);
+  });
+});
+
+test('without the token the session is refused and no view renders', async ({ page }) => {
+  await page.goto(new URL('/', target.url).href);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('table')).toHaveCount(0);
+  await accessible(page);
+});
+
+test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
+  await changesWith(page, {});
+  // Wait for the shell and its shared chunks (such as settings-tab-*) to load before aborting the lazy settings chunk.
+  await expect(viewLink(page, 'Settings')).toBeVisible();
+  await page.route('**/assets/settings-*.js', (route) => route.abort());
+  await viewLink(page, 'Settings').click();
+  await expect(page.getByRole('main').getByRole('alert')).toBeFocused();
+  await expect(viewLink(page, 'Settings')).toHaveAttribute('aria-current', 'page');
+});
+
+test.describe('the usage chip in UTC', () => {
+  test.use({ timezoneId: 'UTC' });
+
+  test('the top bar has one usage chip for every agent, whose card meters each account', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+    await changesWith(page, { ...machine, ...dashboards, 'GET /api/usage': () => [200, limitedUsage] }, '/');
+    const bar = page.getByRole('region', { name: 'Status' });
+    // The chip names the most constrained agent; its card meters each account of Claude, its section after Codex's.
+    const usageChip = bar.getByRole('link', { name: /^Codex limited until 7:30 AM/ });
+    await expect(usageChip).toHaveAttribute('href', '/cost?tab=usage');
+    await expect(usageChip).toHaveAttribute('data-tone', 'bad');
+    await usageChip.focus();
+    const card = page.getByRole('tooltip');
+    await expect(card.getByRole('meter', { name: 'claude account 1: 5-hour use' })).toHaveAttribute(
+      'aria-valuenow',
+      '40',
+    );
+    await expect(card.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute(
+      'aria-valuenow',
+      '60',
+    );
+    await expect(card).toContainText(/Claude OK.*Codex limited until 7:30 AM/);
+    await accessibleInBoth(page);
+  });
+});
+
+test.describe('in UTC', () => {
+  test.use({ timezoneId: 'UTC' });
+
+  test('the top bar shows the watcher and what waits for you on every view', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+    await changesWith(
+      page,
+      {
+        ...machine,
+        ...dashboards,
+        'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }],
+        'GET /api/usage': () => [200, limitedUsage],
+      },
+      '/',
+    );
+    const bar = page.getByRole('region', { name: 'Status' });
+    // The failed disk check of the doctor's read turns the watcher amber; the card names it with its reason.
+    const watcher = bar.locator('a[href="/#overview-watcher"]');
+    await expect(watcher).toHaveAttribute('data-tone', 'warn');
+    await expect(watcher).toContainText('disk');
+    await expect(page.locator('#overview-watcher')).toContainText(/disk.*12 GiB.*20 GiB/);
+    const bell = bar.getByRole('button', { name: /^5 / });
+    await expect(bell).toHaveText('5');
+    await expect(page.getByRole('link', { name: 'Inbox 5' })).toBeVisible();
+    await accessibleInBoth(page);
+    await page.getByRole('link', { name: 'Settings' }).click();
+    // Without motion the drawer opens at once, so axe measures settled colors instead of a mid-fade frame.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // The bell opens the Inbox at a glance on any view, passes axe while open, and focuses main when navigating.
+    await bell.click();
+    const glance = page.getByRole('dialog', { name: 'Inbox' });
+    await expect(glance.getByRole('link', { name: 'Ready to merge 1' })).toBeVisible();
+    await accessibleInBoth(page);
+    await glance.getByRole('link', { name: 'Open inbox' }).click();
+    await expect(page).toHaveURL(new URL('/inbox', target.url).href);
+    await expect(glance).toBeHidden();
+    await expect(page.getByRole('main')).toBeFocused();
+    // Opening the drawer on /inbox and clicking Open inbox still closes it.
+    await bell.click();
+    await expect(glance).toBeVisible();
+    await glance.getByRole('link', { name: 'Open inbox' }).click();
+    await expect(glance).toBeHidden();
+    await watcher.click();
+    await expect(page).toHaveURL(new URL('/#overview-watcher', target.url).href);
+  });
+});
+
+test('the sidebar footer stays pinned at short heights and exposes the GitHub link, version notes and privacy-safe bug reports', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/cli/compat': () => [200, compatOk] }, '/');
+  expect((await page.getByRole('heading', { name: 'Factory' }).boundingBox())?.y).toBeLessThan(900);
+  const links = page.getByRole('navigation', { name: 'GitHub' });
+  await expect(links.getByRole('link')).toHaveText(['GitHub', "What's new", 'Report a bug']);
+  await expect(links.getByRole('link', { name: 'GitHub', exact: true })).toBeVisible();
+  await expect(links).toContainText('v0.15.0');
+  await expect(links.getByRole('link', { name: "What's new" })).toHaveAttribute('href', /\/tag\/v0\.15\.0$/);
+  const bugHref = (await links.getByRole('link', { name: 'Report a bug' }).getAttribute('href')) ?? '';
+  const bugBody = new URL(bugHref).searchParams.get('environment') ?? '';
+  expect(bugBody).toMatch(/- App: 0\.15\.0[\s\S]*- CedarLoom: 0\.15\.0[\s\S]*- OS:[\s\S]*- Watcher: paused/);
+  expect(bugBody).not.toContain('acme');
+  await checkPinnedSidebar(page, 780, 700);
+  await checkPinnedSidebar(page, 1280, 600);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await accessibleInBoth(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await checkPalette(page, bugHref);
+});
+
+test('in tables numbers align right, an empty cell reads none and references link to GitHub', async ({ page }) => {
+  const panel = await tasksView(page);
+  const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
+  await expect(listed.getByRole('columnheader', { name: 'Score' })).toHaveCSS('text-align', 'right');
+  const running = listed.getByRole('row', { name: /acme\/app#18/ });
+  await expect(running.getByRole('cell').nth(3)).toHaveCSS('text-align', 'right');
+  await expect(running.getByRole('cell').nth(3)).toHaveCSS('font-variant-numeric', 'tabular-nums');
+  await expect(running.getByRole('cell', { name: 'none', exact: true }).first()).toBeVisible();
+  await accessibleInBoth(page);
+
+  const fixes = {
+    rows: [
+      ...compared.rows,
+      {
+        agent: 'codex',
+        key: 'version',
+        suggested: '0.25.0',
+        actual: '0.24.0',
+        state: 'differs',
+        fix: 'latest release not read: HTTP 403',
+      },
+    ],
+  };
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/config': () => [200, fixes] }, '/config');
+  await expect(
+    page.getByRole('group', { name: 'features.monitor' }).getByRole('button', { name: /Set recommended/ }),
+  ).toBeVisible();
+  await page.getByRole('tablist', { name: 'Agents' }).getByRole('tab', { name: /codex/ }).click();
+  const version = page.getByRole('group', { name: 'version' });
+  await expect(version).toContainText('latest release not read: HTTP 403');
+  await expect(version.getByRole('button', { name: 'Copy' })).toHaveCount(0);
+  await accessibleInBoth(page);
+
+  await opened(page, '/board?tab=queue', 'Board');
+  await expect(page.getByRole('link', { name: '#14' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/14',
+  );
+  await expect(page.getByRole('link', { name: 'acme/site#3' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/issues/3',
+  );
+  await accessibleInBoth(page);
+
+  await opened(page, '/board?tab=steps', 'Board');
+  await expect(page.getByRole('link', { name: 'acme/site#12' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/issues/12',
+  );
+  await accessibleInBoth(page);
+});
+
+test('the folded views lead to the tab that holds them now, a link to the choices with its window and risk', async ({
+  page,
+}) => {
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/report': () => [200, usageAnswer] }, '/queue');
+  // The address the browser shows after `path` opens is the view's path and search values, in any order, with its tab.
+  const leads = async (path: string, address: [string, Record<string, string>], view: string, tab: string) => {
+    await page.goto(new URL(path, target.url).href);
+    await expect
+      .poll(() => {
+        const { pathname, searchParams } = new URL(page.url());
+        return [pathname, Object.fromEntries(searchParams)];
+      })
+      .toEqual(address);
+    await expect(viewLink(page, view)).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText(tab);
+  };
+  await leads('/queue', ['/board', { tab: 'queue' }], 'Board', 'Queue');
+  await leads('/steps', ['/board', { tab: 'steps' }], 'Board', 'Owner steps');
+  await leads('/usage', ['/cost', { tab: 'usage' }], 'Cost', 'Usage report');
+  await leads('/shortcuts', ['/settings', { tab: 'shortcuts' }], 'Settings', 'Shortcuts');
+  const choices = { tab: 'choices', since: '24h', risk: 'critical' };
+  await leads('/choices?since=24h&risk=critical', ['/kaizen', choices], 'Kaizen', 'Choices made for you');
+});
+
+test('at phone width a top bar opens the views in a drawer, and the views read in the dark scheme', async ({
+  page,
+}) => {
+  // Without motion the drawer opens at once: axe would measure the contrast of a half faded one.
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 375, height: 740 });
+  await changesWith(page, machine, '/config');
+  await expect(page.getByRole('group', { name: 'features.monitor' })).toBeVisible();
+  // One band: the views and the filter wait in the drawer.
+  await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Filter' })).toHaveCount(0);
+  await accessible(page);
+  const menu = page.getByRole('button', { name: 'Open the views' });
+  expect((await menu.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await menu.click();
+  const drawer = page.getByRole('dialog', { name: 'CedarLoom' });
+  await expect(drawer.getByRole('link')).toHaveText(DRAWER_LINKS);
+  await expect(drawer.getByRole('group', { name: 'Filter' })).toBeVisible();
+  await accessible(page);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await drawer.getByRole('link', { name: 'Board' }).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(new URL('/board', target.url).href);
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.goto(new URL('/settings?tab=shortcuts', target.url).href);
+  await expect(page.getByRole('button', { name: 'Resume acme/site' })).toBeVisible();
+  await accessible(page);
+  // A link in a table is a control too: at least 44 px tall on a phone.
+  await page.goto(new URL('/board?tab=steps', target.url).href);
+  const box = await page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' }).boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+});
+
+test('the views group into Work, Monitor and Setup, the main content takes the focus, and t switches the theme', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await changesWith(page, dashboards, '/');
+  const nav = page.getByRole('navigation', { name: 'Views' });
+  await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
+    'Home',
+    'Inbox 2',
+    'Board',
+    'Projects',
+    'Changes',
+    'Tasks',
+    'Cost',
+    'Flows',
+    'Triggers',
+    'Metrics',
+    'Bench',
+  ]);
+  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText([
+    'Health',
+    'Kaizen',
+    'Accounts',
+  ]);
+  await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText(['Plugins', 'Settings']);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  await viewLink(page, 'Board').click();
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.keyboard.press('t');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible();
+  await page.getByRole('button', { name: 'Light theme' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByRole('button', { name: 'Dark theme' })).toBeVisible();
+  await accessible(page);
+});
+
+test('never banner: every view shows a compact humanAt badge in the top bar linking to choices; none without it', async ({
+  page,
+}) => {
+  let never = true;
+  await changesWith(page, { 'GET /api/human-at-never': () => [200, { never }] });
+  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'humanAt: never' });
+  await expect(badge).toBeVisible();
+  await accessibleInBoth(page);
+  await badge.click();
+  await expect(page).toHaveURL(new URL('/kaizen?tab=choices', target.url).href);
+  await expect(badge).toBeVisible();
+  never = false;
+  await page.reload();
+  await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText('Choices made for you');
+  await expect(badge).toHaveCount(0);
+});

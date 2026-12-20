@@ -1,0 +1,254 @@
+import { TaskRecords } from '@cedarloom/core';
+import { expect, test } from '@playwright/test';
+import { appServer } from './app-server.ts';
+import {
+  target,
+  accessible,
+  viewLink,
+  type Reply,
+  changesWith,
+  machine,
+  overview,
+  dashboards,
+  accessibleInBoth,
+  inBothSchemes,
+  tasks,
+  homeTasks,
+  tasksView,
+  held,
+} from './fixtures.ts';
+
+const served = appServer();
+test.beforeAll(() => {
+  target.url = served();
+});
+
+// A ready issue the start order holds behind an open blocker: its record holds only its queued time.
+const queuedTask = {
+  ...TaskRecords.parse(tasks)[0],
+  issue: 15,
+  pr: null,
+  outcome: null,
+  start: '2026-11-19T05:00:00.000Z',
+  end: null,
+  phases: {
+    queued: { start: '2026-11-19T05:00:00.000Z', end: null },
+    claimed: null,
+    build: null,
+    push: null,
+    ci: [],
+    review: [],
+    fix: [],
+    owner: [],
+    merge: null,
+  },
+  jobs: [],
+  score: null,
+};
+
+// Copies of the first fixture task, each an issue of its own that started a minute after the one before.
+const manyTasks = (count: number): unknown[] => {
+  const first: unknown = Array.isArray(tasks) ? tasks[0] : null;
+  if (typeof first !== 'object' || first === null) throw new Error('the fixture holds no task');
+  return Array.from({ length: count }, (_, index) => ({
+    ...first,
+    issue: 100 + index,
+    start: new Date(Date.parse('2026-11-23T08:00:00.000Z') + index * 60_000).toISOString(),
+  }));
+};
+const merges = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    repo: 'acme/site',
+    number: 100 + index,
+    title: `Change ${String(index)}`,
+    url: `https://github.com/acme/site/pull/${String(100 + index)}`,
+    mergedAt: '2026-11-19T04:00:00Z',
+  }));
+const blocked = Array.from({ length: 11 }, (_, index) => ({
+  number: 300 + index,
+  title: `Blocked ${String(index)}`,
+  priority: null,
+  size: null,
+  blockers: ['#12'],
+  blocks: 0,
+  blocking: [],
+  labels: null,
+  assignees: null,
+  hold: null,
+  risk: null,
+  goal: null,
+  done: null,
+}));
+// An overview with 12 merged pull requests, 11 held starts and 11 blocked issues.
+const longOverview = {
+  ...overview,
+  merged: merges(12),
+  held,
+  ready: [{ repo: 'acme/app', read: '2026-11-19T05:58:00.000Z', issues: blocked }],
+};
+
+test('the Tasks view sorts and filters the tasks and shows weekly trends', async ({ page }) => {
+  const panel = await tasksView(page);
+  const trends = panel.getByRole('table').first();
+  await expect(trends.locator('tbody tr')).toHaveText([
+    '2026-11-2398100%2M',
+    '2026-11-30450%3.9M',
+    '2026-12-0799100%1M',
+  ]);
+  // Each template's ended runs: its failure rate, mean run time and run count.
+  await expect(panel.getByRole('row', { name: /^default/ })).toContainText('50%20 min2');
+  await expect(panel.getByRole('row', { name: /^quick/ })).toContainText('0%5 min1');
+  await panel.getByRole('button', { name: 'Failure rate' }).click();
+  await expect(panel.getByRole('row', { name: /^(default|quick)/ }).first()).toContainText('quick');
+  await inBothSchemes(page, 'tasks');
+  // The list of tasks; with no finished task shown, the trends hold no table.
+  const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
+  await panel.getByLabel('Sort').selectOption({ label: 'Lowest score first' });
+  await expect(listed.getByRole('button').first()).toHaveText('acme/app#15');
+  await expect(listed.getByRole('row', { name: /acme\/app#15/ })).toContainText('ended failed without a pull request');
+  await panel.getByLabel('Status').selectOption({ label: 'Running' });
+  await expect(listed.getByRole('button')).toHaveText(['acme/app#18']);
+  await panel.getByLabel('Status').selectOption({ label: 'All statuses' });
+  await panel.getByLabel('Model').selectOption('gpt-6');
+  await expect(listed.getByRole('button')).toHaveText(['acme/site#7']);
+});
+
+test('a queued task shows its board card: title, state, blockers, place in the start order and why it has no timeline', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
+  await changesWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [queuedTask] }] },
+    `/tasks/${encodeURIComponent('acme/app 15 null 2026-11-19T05:00:00.000Z')}`,
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('heading', { name: 'Name the files' })).toBeVisible();
+  await expect(panel).toContainText('acme/app#15');
+  await expect(panel).toContainText('Blocked');
+  await expect(panel).toContainText('Size M');
+  await expect(panel).toContainText('Place 1 in the start order');
+  await expect(panel.getByRole('link', { name: '#12', exact: true })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/12',
+  );
+  await expect(panel.getByRole('link', { name: 'Start now' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Hold the start of acme/app#15' })).toBeVisible();
+  await expect(panel).toContainText('Assigned to ada');
+  await expect(panel).toContainText('area:files');
+  await expect(panel).toContainText('Routine');
+  await expect(panel).toContainText('Goal: Each exported file is named after its content.');
+  await expect(panel.getByRole('list', { name: 'Done when' }).getByRole('listitem')).toHaveText([
+    'The export names each file after its title.',
+    'A name clash adds a number.',
+  ]);
+  await expect(panel.getByRole('tabpanel')).toHaveText('No run yet: blocked by #12.');
+  await accessibleInBoth(page);
+});
+
+test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {
+  const panel = await tasksView(page);
+  await panel.getByLabel('Model').selectOption('gpt-6');
+  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%209%20.*\?model=gpt-6$/);
+  await expect(panel.getByRole('tabpanel').getByRole('row')).toHaveText([
+    'PhaseTimeTimeline',
+    'Build1.5 h',
+    'Review1.1 h',
+    'Follow-up and conflict fixes1.5 h',
+    'CI45 min',
+    'Waiting for you5 h',
+    'Merge6.8 h',
+    'Waiting20 hIdle for 20 h',
+  ]);
+  await inBothSchemes(page, 'task');
+  await panel.getByRole('tab', { name: 'Artifacts' }).click();
+  await expect(panel.getByRole('link', { name: 'Issue acme/site#7' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/issues/7',
+  );
+  await expect(panel.getByRole('link', { name: 'Pull request acme/site#9' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/pull/9',
+  );
+  await panel.getByRole('tab', { name: 'Scores' }).click();
+  await expect(panel.getByRole('row', { name: /^Waiting for you/ })).toContainText('16%');
+  await expect(panel.getByRole('row', { name: /^Follow-up and conflict fixes/ })).toContainText('1M');
+  await panel.getByRole('tab', { name: 'Metadata' }).click();
+  await expect(panel.getByRole('tabpanel').locator('tbody tr')).toHaveText([
+    'buildcodexgpt-6–none2.9M',
+    'follow-upcodexgpt-6–none1M',
+  ]);
+  await accessible(page);
+  await panel.getByRole('button', { name: 'All tasks' }).click();
+  await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
+  // The browser's Back returns to the list with its filter as well.
+  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await page.goBack();
+  await expect(panel.getByLabel('Model')).toHaveValue('gpt-6');
+  await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
+});
+
+test('long lists show their first 50 tasks, 10 merged and held rows and 10 done and blocked cards, then Show all', async ({
+  page,
+}) => {
+  const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
+  const listed = panel
+    .getByRole('table')
+    .filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) })
+    .locator('tbody tr');
+  await expect(listed).toHaveCount(50);
+  await expect(listed.first()).toContainText('acme/app#159');
+  await panel.getByRole('button', { name: 'Show all (60)' }).click();
+  await expect(listed).toHaveCount(60);
+  await expect(panel.getByRole('button', { name: /^Show all/ })).toHaveCount(0);
+  await expect(listed.last()).toContainText('acme/app#100');
+  // A task opened past the first 50 shows again on the way back, its button focused.
+  await page.reload();
+  await panel.getByRole('button', { name: 'Show all (60)' }).click();
+  await panel.getByRole('button', { name: 'acme/app#100' }).click();
+  await panel.getByRole('button', { name: 'All tasks' }).click();
+  await expect(panel.getByRole('button', { name: 'acme/app#100' })).toBeFocused();
+
+  await page.clock.setFixedTime(new Date('2026-11-19T06:10:00.000Z'));
+  await changesWith(page, { ...machine, ...dashboards, 'GET /api/overview': () => [200, longOverview] }, '/');
+  const merged = panel.locator('#overview-merged');
+  await expect(merged.locator('tbody tr')).toHaveCount(10);
+  await expect(panel.locator('#overview-held tbody tr')).toHaveCount(10);
+  await merged.getByRole('button', { name: 'Show all (12)' }).click();
+  await expect(merged.locator('tbody tr')).toHaveCount(12);
+  await panel.locator('#overview-held').getByRole('button', { name: 'Show all (11)' }).click();
+  await expect(panel.locator('#overview-held tbody tr')).toHaveCount(11);
+
+  await viewLink(page, 'Board').click();
+  const boardTable = panel.getByRole('table', { name: 'Tasks by repository and state' });
+  const detail = panel.getByRole('complementary');
+  await boardTable.getByRole('button', { name: /acme\/site, Done, 24 h: 12/ }).click();
+  await expect(detail.locator('li')).toHaveCount(10);
+  await detail.getByRole('button', { name: 'Show all (12)' }).click();
+  await expect(detail.locator('li')).toHaveCount(12);
+  await boardTable.getByRole('button', { name: /acme\/app, Ready: 12/ }).click();
+  await expect(detail.locator('li')).toHaveCount(10);
+  await accessible(page);
+  await detail.getByRole('button', { name: 'Show all (12)' }).click();
+  await expect(detail.locator('li')).toHaveCount(12);
+});
+
+test('a link to the tasks per day scrolls there once the tasks answer after the overview', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const tasksHeld = Promise.withResolvers<void>();
+  await changesWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': () => [200, longOverview],
+      'GET /api/tasks': async () => tasksHeld.promise.then((): Reply => [200, { tasks: homeTasks }]),
+    },
+    '/#overview-tasks',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('link', { name: /^Failed tasks in 7 days/ })).toHaveAttribute('href', '#overview-tasks');
+  tasksHeld.resolve();
+  await expect(panel.locator('#overview-tasks')).toBeInViewport();
+});

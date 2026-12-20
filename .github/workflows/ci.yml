@@ -155,7 +155,7 @@ jobs:
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         node: ['26.13.0', '22.18.0']
-        # One file of the plugin tests (flow-runner.test.mjs) runs about 4 minutes, so more shards than 4 add runners and no speed.
+        # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, so more shards add runners and little speed.
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -293,6 +293,7 @@ jobs:
     outputs:
       app: ${{ steps.diff.outputs.app }}
       ui: ${{ steps.diff.outputs.ui }}
+      specs: ${{ steps.diff.outputs.specs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -301,6 +302,7 @@ jobs:
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
         run: |
           if [ "$EVENT" != schedule ] && git diff --quiet HEAD^1 HEAD -- app cli/contract package.json pnpm-workspace.yaml pnpm-lock.yaml \
             .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/ci.yml; then
@@ -313,6 +315,12 @@ jobs:
             echo ui=true >> "$GITHUB_OUTPUT"
           else
             echo ui=false >> "$GITHUB_OUTPUT"
+          fi
+          # The e2e specs the change reaches (e2e-affected.mjs and app/packages/ui/e2e/spec-map.json): all of them off a pull request, on the release pull request and on a change to shared code, none for a change no spec reaches.
+          if [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ]; then
+            echo "specs=$(node .github/scripts/e2e-affected.mjs affected --base HEAD^1)" >> "$GITHUB_OUTPUT"
+          else
+            echo specs=all >> "$GITHUB_OUTPUT"
           fi
 
   # The app's gates (app/scripts/check.sh, through check.mjs --only app), then Schemathesis against the running server and
@@ -349,7 +357,7 @@ jobs:
   # runs on the release pull request and on a pull request that changes the UI (app-e2e-firefox).
   app-e2e:
     needs: [release-pr, app-changes]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' }}
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' && needs.app-changes.outputs.specs != 'none' }}
     # The screenshots' baselines are this image's renders.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -369,7 +377,13 @@ jobs:
         with:
           browser: chromium
       - run: pnpm --dir app run build
-      - run: pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase --shard ${{ matrix.shard }}/3
+      # SPECS holds the spec files the change reaches; `all` runs every spec.
+      - env:
+          SPECS: ${{ needs.app-changes.outputs.specs }}
+        run: |
+          specs=()
+          [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
+          pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase --shard ${{ matrix.shard }}/3 --pass-with-no-tests "${specs[@]}"
       # Playwright writes a missing baseline and passes: a screenshot the run wrote fails the job.
       - name: Refuse new screenshots
         run: |
@@ -397,7 +411,7 @@ jobs:
   # screenshot fails the pull request that makes it stale: a failure holds the release.
   app-e2e-firefox:
     needs: app-changes
-    if: needs.app-changes.outputs.app == 'true' && (startsWith(github.head_ref, 'release-please--') || needs.app-changes.outputs.ui == 'true')
+    if: needs.app-changes.outputs.app == 'true' && needs.app-changes.outputs.specs != 'none' && (startsWith(github.head_ref, 'release-please--') || needs.app-changes.outputs.ui == 'true')
     # The screenshots' baselines are this image's renders.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -416,7 +430,12 @@ jobs:
         with:
           browser: firefox
       - run: pnpm --dir app run build
-      - run: pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/3
+      - env:
+          SPECS: ${{ needs.app-changes.outputs.specs }}
+        run: |
+          specs=()
+          [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
+          pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/3 --pass-with-no-tests "${specs[@]}"
       - name: Refuse new screenshots
         run: |
           git status --porcelain --untracked-files=all -- app/packages/ui/e2e
@@ -487,7 +506,7 @@ jobs:
 
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the app jobs, where app-changes found no change that reaches the app;
-  # app-e2e-firefox, off the release pull request and the pull requests that change the UI; cli-windows, off the release pull request; release-pr, on every other pull request and event.
+  # the e2e jobs, where no spec is reached by the change; app-e2e-firefox, off the release pull request and the pull requests that change the UI; cli-windows, off the release pull request; release-pr, on every other pull request and event.
   check:
     if: always()
     needs: [release-pr, gates, contract-title, checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
@@ -500,6 +519,7 @@ jobs:
           APP: ${{ needs.app-changes.outputs.app }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
           UI: ${{ needs.app-changes.outputs.ui }}
+          SPECS: ${{ needs.app-changes.outputs.specs }}
           E2E: ${{ needs.app-e2e.result }}
           E2E_FIREFOX: ${{ needs.app-e2e-firefox.result }}
         run: |
@@ -508,6 +528,7 @@ jobs:
           [ "$APP" = false ] && skips="$skips,app,app-e2e,app-e2e-firefox,app-platforms"
           [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows"
           [ "$RELEASE_PR" != true ] && [ "$UI" != true ] && skips="$skips,app-e2e-firefox"
+          [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"
           [ "$E2E" = skipped ] && [ "$E2E_FIREFOX" = skipped ] && skips="$skips,app-e2e-report"
           echo "list=$skips" >> "$GITHUB_OUTPUT"
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0

@@ -1,0 +1,345 @@
+import { readFileSync } from 'node:fs';
+import { ResourcesPast } from '@cedarloom/core';
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { appServer } from './app-server.ts';
+import {
+  target,
+  viewLink,
+  type Answers,
+  changesWith,
+  overview,
+  setup,
+  usage,
+  dashboards,
+  accessibleInBoth,
+  inBothSchemes,
+  withLogLines,
+  boxOf,
+} from './fixtures.ts';
+
+const served = appServer();
+test.beforeAll(() => {
+  target.url = served();
+});
+
+// The overview of the health view: a repository at its cap of open pull requests.
+const healthOverview = {
+  ...overview,
+  findings: [],
+  limits: [
+    { name: 'host', workers: 1, open: 2, starting: 0, maxOpenPullRequests: 10 },
+    { name: 'repo acme/site', workers: 1, open: 2, starting: 1, maxWorkers: 2, maxOpenPullRequests: 3 },
+  ],
+  actions: { days: [{ day: '2026-11-19', counts: { unclassified: 3, merge: 1 } }] },
+};
+
+// The usage of the health view: the account near its 5-hour line.
+const account = usage.agents[0]?.accounts[0];
+const nearUsage = {
+  ...usage,
+  agents: [{ ...usage.agents[0], accounts: [{ ...account, fiveHour: { ...account?.fiveHour, pct: 92 } }] }],
+};
+
+// The health view's answers, its overview with `headers` where the server answers from memory.
+const overviewWith = (headers: Record<string, string> = {}): Answers => ({
+  ...dashboards,
+  'GET /api/overview': () => [200, healthOverview, headers],
+});
+
+// What CedarLoom uses on the machine: the sandbox, three workers and the watcher, as cedarloom resources --json prints it.
+const resources = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/resources.json', import.meta.url), 'utf8'),
+) as unknown;
+// The same with the watcher's readings of the 24 hours to 19:30 UTC, one every 20 minutes, none from 05:30 to 08:10.
+const resourcesPast: unknown = Object.assign(
+  {},
+  resources,
+  JSON.parse(readFileSync(new URL('../../use-cases/src/fixtures/resources-past.json', import.meta.url), 'utf8')),
+);
+
+const checkResourceTables = async (panel: ReturnType<Page['getByRole']>) => {
+  const table = (index: number) => panel.getByRole('table').nth(index);
+  await expect(table(0).locator('tbody tr')).toHaveText([
+    /^Sandbox runtime39\.3 GiB81%24%VM of 12 GiB, shared with other containers$/,
+    /^Workers281\.6 GiB14%21%3 jobs$/,
+    /^Watcher60\.5 GiB5%4%supervisor 0 GiB, run 0\.1 GiB, its children 0\.4 GiB$/,
+    /^App server00 GiB0%0%/,
+    /^Other CedarLoom00 GiB0%0%/,
+    /^Total3711\.4 GiB.*48%/,
+  ]);
+  await expect(table(1).locator('tbody tr')).toHaveText([
+    /^acme\/app#20claude · opus6 .*0\.8 GiB19%$/,
+    /^acme\/site#7codex · gpt-6\.2-sol13 .*0\.5 GiB1%$/,
+    /^acme\/app#14claude · opus36 .*0\.3 GiB1%$/,
+    /^Total–none–none1\.6 GiB21%$/,
+  ]);
+  await expect(table(1).getByRole('link', { name: 'acme/app#14' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/14',
+  );
+};
+
+const checkResourceOverview = async (panel: ReturnType<Page['getByRole']>) => {
+  const tiles = panel.getByRole('list', { name: 'Key numbers' }).getByRole('listitem');
+  await expect(tiles).toHaveText([
+    'CedarLoom total11.4 GiB32% of RAM, 50% of used memory',
+    'CPU0.5 of 18 coresLoad 9.7',
+    'Disk12 GiB freeFailedat or below the floor of 20 GiB',
+  ]);
+  const [firstTile, ...restTiles] = await Promise.all([0, 1, 2].map((index) => boxOf(tiles.nth(index))));
+  for (const box of restTiles) expect(Math.abs(box.y - (firstTile?.y ?? 0))).toBeLessThanOrEqual(2);
+  const ring = panel.getByRole('img', { name: /^Machine memory of 36 GiB: / });
+  await expect(ring).toHaveAttribute(
+    'aria-label',
+    'Machine memory of 36 GiB: 22.8 GiB used (63%), 13.2 GiB free, CedarLoom 11.4 GiB (32% of RAM): Sandbox runtime 9.3 GiB, Workers 1.6 GiB, App, watcher and other 0.5 GiB, Other apps 11.4 GiB, Free 13.2 GiB',
+  );
+  await expect(panel).toContainText('63%');
+  await expect(panel).toContainText('22.8 / 36 GiB');
+  await expect(panel).toContainText('normal pressure, 6.2 GiB compressed');
+  const memoryChart = panel.getByRole('img', { name: /^Memory, last 24 hours/ });
+  const ringBox = await boxOf(ring);
+  const chartBox = await boxOf(memoryChart);
+  const breakdownBox = await boxOf(panel.getByRole('table').first());
+  expect(ringBox.x + ringBox.width).toBeLessThan(chartBox.x);
+  expect(breakdownBox.y + breakdownBox.height).toBeLessThanOrEqual(720);
+};
+
+// The Overview of Health, which lists the disk check first.
+const onOverview = async (page: Page, panel: Locator): Promise<void> => {
+  await expect(page).toHaveURL(new URL('/health', target.url).href);
+  await expect(panel.getByRole('row', { name: /^disk/ }).first()).toBeVisible();
+};
+
+test('the health view lists the failing checks first, meters each scope against its caps, ranks the held starts and counts the actions', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const answers: Answers = {
+    'GET /api/overview': () => [200, healthOverview],
+    'GET /api/usage': () => [200, nearUsage],
+  };
+  await changesWith(page, { ...dashboards, ...answers }, '/health');
+  const panel = page.getByRole('main');
+  const table = (index: number) => panel.getByRole('table').nth(index);
+  await expect(panel).toContainText('Running, process 4242');
+  await expect(panel).toContainText('Checks2 of 3 pass1 failed, 0 warnings');
+  await expect(table(0).getByRole('row')).toHaveText([/^Check/, /^disk.*free disk 12 GiB/]);
+  await expect(table(1).locator('tbody tr')).toHaveText([
+    'host1 of an automatic cap2 of 10',
+    'repo acme/site1 of 23 of 3',
+  ]);
+  await expect(panel.getByRole('meter', { name: 'repo acme/site: open pull requests' })).toHaveAttribute(
+    'aria-valuetext',
+    '3 of 3',
+  );
+  await expect(panel.getByRole('meter', { name: 'repo acme/site: workers' })).toHaveAttribute('aria-valuenow', '1');
+  await expect(panel).toContainText('Time down1 h');
+  await expect(panel).toContainText('Restarts1');
+  await expect(panel.getByRole('img', { name: /^Watcher runs of the last 7 days: / })).toHaveAttribute(
+    'aria-label',
+    'Watcher runs of the last 7 days: 167 h running, 1 h down, 1 restart',
+  );
+  const fiveHour = panel.getByRole('meter', { name: 'claude account 1: 5-hour use' });
+  await expect(fiveHour).toHaveAttribute('aria-valuenow', '92');
+  await expect(fiveHour).toHaveAttribute('data-near', 'true');
+  await expect(panel.getByRole('meter', { name: 'claude account 1: 7-day use' })).toHaveAttribute('data-near', 'false');
+  await expect(table(2).locator('tbody tr')).toHaveText([/^claude1.*Resets in 2 hours.*Resets in 3 days/]);
+  await expect(panel.getByRole('img', { name: /^5-hour use, last 24 hours; claude account 1 92%$/ })).toHaveCount(1);
+  await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
+  await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
+  await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
+  await expect(panel.getByText('2 checks passed or gave advice')).toBeVisible();
+  await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
+  await inBothSchemes(page, 'health');
+  await panel.getByText('2 checks passed or gave advice').click();
+  await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
+});
+
+test('the health tiles show the age of a kept overview and the failed read after it, and nothing for a fresh one', async ({
+  page,
+}) => {
+  const failure = encodeURIComponent(JSON.stringify({ code: 'ui.unreachable', params: {} }));
+  await changesWith(page, overviewWith(), '/health');
+  const list = page.getByRole('list', { name: 'Key numbers' }).first();
+  await expect(list).toContainText('Running, process 4242');
+  await expect(list).not.toContainText('From the last read');
+  await changesWith(page, overviewWith({ age: '120' }), '/health');
+  await expect(list).toContainText('From the last read, 2 minutes ago.');
+  await changesWith(page, overviewWith({ age: '120', 'cedarloom-failure': failure }), '/health');
+  await expect(list).toContainText('The newest read failed');
+});
+
+test('health shows planned watcher stops in neutral style with their reason and excludes them from down time and restarts', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const plannedRuns = {
+    running: true,
+    started: '2026-11-16T06:00:00.000Z',
+    runs: [
+      { start: '2026-11-12T06:00:00.000Z', end: '2026-11-15T05:00:00.000Z', cause: 'exit code 1', planned: false },
+      { start: '2026-11-15T06:00:00.000Z', end: '2026-11-16T04:00:00.000Z', cause: 'update', planned: true },
+      { start: '2026-11-16T06:00:00.000Z', end: null, cause: null, planned: null },
+    ],
+    findings: [],
+  };
+  await changesWith(page, { ...dashboards, 'GET /api/watcher/runs': () => [200, plannedRuns] }, '/health');
+  const panel = page.getByRole('main');
+  await expect(panel).toContainText('Time down1 h');
+  await expect(panel).toContainText('Restarts1');
+  await expect(panel.getByRole('img', { name: /^Watcher runs of the last 7 days: / })).toHaveAttribute(
+    'aria-label',
+    'Watcher runs of the last 7 days: 165 h running, 2 h planned, 1 h down, 1 restart',
+  );
+  await expect(panel.getByRole('list', { name: 'Planned stops' })).toContainText('Update (2 h)');
+  await expect(panel.locator('[data-reason="update"]')).toHaveCount(1);
+  await accessibleInBoth(page);
+});
+
+test('health takes over checks: /doctor and /setup land on Health, which lists the app checks beside the CLI checks', async ({
+  page,
+}) => {
+  await changesWith(page, dashboards, '/doctor?repo=acme/app');
+  await expect(page).toHaveURL(/\/health\?repo=acme(%2F|\/)app$/);
+  await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('table').first().getByRole('row')).toHaveText([/^Check/, /^disk/]);
+  await expect(panel).toContainText('2 of 3 pass');
+  await panel.getByText('2 checks passed or gave advice').click();
+  await expect(panel.getByRole('row', { name: /^Node\.js/ })).toBeVisible();
+  const plugin = 'https://cedarloom.github.io/cedarloom/';
+  await expect(panel.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
+  await page.goto(new URL('/setup', target.url).href);
+  await onOverview(page, panel);
+});
+
+test('/logs leads to the Logs tab of Health, which charts, folds, searches and filters the log lines and passes axe in light and dark', async ({
+  page,
+}) => {
+  await withLogLines(page, '/logs?repo=acme/site');
+  await expect(page).toHaveURL(/\/health\?(?=.*tab=logs)(?=.*repo=acme(%2F|\/)site)/);
+  await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
+  const rows = panel.getByRole('table').locator('tbody tr');
+  // The filter keeps the lines of acme/site and the watcher's own.
+  await expect(rows).toHaveText([
+    /^44 minutes ago.*Warning.*machine check: Podman answers failed \(no answer in time\)2$/,
+    /^55 minutes ago.*Warning.*acme\/site.*secret-scanning alerts: not read.*3$/,
+    /^55 minutes ago.*Warning.*acme\/site.*code-scanning alerts: not read.*3$/,
+    /^2 hours ago.*Error.*started1$/,
+  ]);
+  await accessibleInBoth(page);
+  await page.getByRole('button', { name: 'Clear filter' }).first().click();
+  await expect(rows).toHaveCount(8);
+  await expect(
+    panel.getByRole('img', {
+      name: 'Lines per hour, UTC; 2026-12-14 11:00: Error 2, Warning 3; 2026-12-14 13:00: Error 2, Warning 3; 2026-12-14 14:00: Error 1, Warning 3',
+    }),
+  ).toHaveCount(1);
+  await panel.getByRole('searchbox', { name: 'Search' }).fill('ACME/NOTES');
+  await expect(rows).toHaveCount(2);
+  await panel.getByRole('searchbox', { name: 'Search' }).fill('no such line');
+  await expect(panel).toContainText('No log line matches the levels, window, search and filter.');
+  const asked = page.waitForRequest((request) => request.url().endsWith('/api/logs?since=7d&level=info'));
+  await panel.getByRole('combobox', { name: 'Levels' }).selectOption('Info and above');
+  await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 7 days');
+  await asked;
+  await panel.getByRole('tab', { name: 'Overview' }).click();
+  await onOverview(page, panel);
+});
+
+test('the resources tab gives the CedarLoom total, where the machine memory goes and its last 24 hours, each component and each worker', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-15T19:45:00.000Z') });
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/resources': () => [200, resources],
+      'GET /api/resources/past': () => [200, resourcesPast],
+    },
+    '/health',
+  );
+  await page.getByRole('tab', { name: 'Resources' }).click();
+  await expect(page).toHaveURL(new URL('/health?tab=resources', target.url).href);
+  const panel = page.getByRole('main');
+  await checkResourceOverview(panel);
+  const memoryChart = panel.getByRole('img', { name: /^Memory, last 24 hours/ });
+  await expect(memoryChart).toHaveAttribute(
+    'aria-label',
+    'Memory, last 24 hours; Sandbox runtime 9.3 GiB; Workers 1.6 GiB; App, watcher and other 0.5 GiB; Used machine memory 22.8 GiB',
+  );
+  // The gap from 05:30 to 08:10 breaks the used memory's line in two and shades the unrecorded span.
+  await expect(memoryChart.locator('path[fill="none"]')).toHaveCount(2);
+  await expect(memoryChart.locator('rect[data-gap="true"]')).toHaveCount(1);
+  const gateChart = panel.getByRole('img', { name: /^Compressor and free memory, last 24 hours/ });
+  await expect(gateChart).toHaveAttribute(
+    'aria-label',
+    'Compressor and free memory, last 24 hours; Compressor 6.2 GiB; Free memory 1.5 GiB; Compressor hold 9 GiB; Free memory hold 0.1 GiB',
+  );
+  // One dashed rule per hold threshold, two runs per series across the 05:30 to 08:10 gap, and one shaded gap band.
+  await expect(gateChart.locator('line[stroke-dasharray="6 4"]')).toHaveCount(2);
+  await expect(gateChart.locator('path[fill="none"]')).toHaveCount(4);
+  await expect(gateChart.locator('rect[data-gap="true"]')).toHaveCount(1);
+  await expect(panel.getByText(/Recording started .+; shaded spans mark hours without samples\./)).toHaveCount(2);
+  await checkResourceTables(panel);
+  await inBothSchemes(page, 'health-resources');
+});
+
+test('resources charts with one latest reading shade the prior 24 hours as a gap with a recording-start note and draw no false line', async ({
+  page,
+}) => {
+  const parsed = ResourcesPast.parse(resourcesPast);
+  const lone = { ...parsed, past: parsed.past.slice(-1) };
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/resources': () => [200, resources],
+      'GET /api/resources/past': () => [200, lone],
+    },
+    '/health?tab=resources',
+  );
+  const panel = page.getByRole('main');
+  const memoryChart = panel.getByRole('img', { name: /^Memory, last 24 hours/ });
+  await expect(memoryChart.locator('path')).toHaveCount(0);
+  await expect(memoryChart.locator('circle')).toHaveCount(1);
+  await expect(memoryChart.locator('rect[data-gap="true"]')).toHaveCount(1);
+  const gateChart = panel.getByRole('img', { name: /^Compressor and free memory, last 24 hours/ });
+  await expect(gateChart.locator('path[fill="none"]')).toHaveCount(0);
+  await expect(gateChart.locator('circle')).toHaveCount(2);
+  await expect(gateChart.locator('rect[data-gap="true"]')).toHaveCount(1);
+  await expect(panel.getByText(/Recording started .+; shaded spans mark hours without samples\./)).toHaveCount(2);
+  await accessibleInBoth(page);
+});
+
+test('a failed read asks again on Try again, says what it reads while it is slow and shows the data', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-10T12:00:00.000Z') });
+  let asked = 0;
+  const again = Promise.withResolvers<void>();
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/setup': async () => (asked++ === 0 ? [503, {}] : again.promise.then(() => [200, setup])),
+    },
+    '/health',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('alert')).toContainText('The CedarLoom app does not answer.');
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  // The button left with the alert; the focus waits in the main content.
+  await expect(panel).toBeFocused();
+  await expect(panel.getByRole('status')).toHaveCount(1);
+  await expect(panel).not.toContainText('Reading the checks of cedarloom doctor');
+  await page.clock.runFor(2000);
+  await expect(panel).toContainText('Reading the checks of cedarloom doctor');
+  again.resolve();
+  await expect(panel.getByRole('row', { name: /disk/ }).first()).toContainText('free disk 12 GiB');
+  await expect(panel.getByRole('status')).toHaveCount(0);
+});
