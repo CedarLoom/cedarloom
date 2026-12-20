@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
 import { capabilitiesAgent, clearRun, continuedBrief, createdSince, git, inside, otherHolder, realOr, jobContainers, mergeArg, mergeInto, NUDGE, PR_FIELDS, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
-import type { Capabilities, SessionLink } from './run.mts';
+import type { Capabilities, SessionLink } from './contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';

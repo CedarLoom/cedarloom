@@ -31,7 +31,7 @@ import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
-import type { Capabilities, SessionLink } from './run.mts';
+import type { Capabilities, SessionLink } from './contract.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 

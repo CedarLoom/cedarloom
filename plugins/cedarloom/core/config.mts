@@ -20,7 +20,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
 import { escaped } from './policy.mts';
 import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
-import { PROVIDERS } from '../providers/session/run.mts';
+import { PROVIDERS } from '../providers/session/contract.mts';
 import { NETWORK } from '../providers/sandbox/container.mts';
 import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mts';
 import { HOST_NAME } from '../providers/sandbox/srt.mts';

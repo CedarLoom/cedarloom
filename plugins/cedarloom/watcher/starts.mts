@@ -9,7 +9,7 @@ import { pickAccount, type PickedAccount } from '../providers/accounts/contract.
 import { agent, runs, type Agent } from '../providers/agent/contract.mts';
 import { CONTAINER_SANDBOXES } from '../providers/sandbox/contract.mts';
 import { isExtensionProvider } from '../extensions/manifest.mts';
-import { parseCapabilities, type Capabilities } from '../providers/session/run.mts';
+import { parseCapabilities, type Capabilities, type Status } from '../providers/session/contract.mts';
 import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { budget, provider as registered } from '../core/registry.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
@@ -33,7 +33,7 @@ import { benchLines, MARGIN, withinMargin } from '../bench/lines.mts';
 import { CAPPED, hasLabel } from './watch.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '../core/journal.mts';
-import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, type Status, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
+import { type Build, type Candidate, CAPS, commitWaitedOutContinuation, type Config, DIR, exec, type Hold, type Job, key, labelsOf, LIMITS, live, log, message, note, ORDER, type Poll, type Queuing, readJson, record, type Role, SCAN, TASKS, VERSION, writeJobs, writeJson } from './common.mts';
 
 // An agent whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 export const NO_RESULT_ENDS = 3;

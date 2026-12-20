@@ -45,7 +45,7 @@ import { redact } from '../core/redact.mts';
 import { RISKS, type Risk } from '../core/flow.mts';
 import { advanceFlowRun, flowWorktree, type FlowHooks, localSteps, startFlowRun } from '../watcher/flow-runner.mts';
 import { readResult } from '../providers/session/plain.mts';
-import type { Status } from '../watcher/common.mts';
+import type { Status } from '../providers/session/contract.mts';
 import { stateFolder } from '../core/state.mts';
 import { benchLines, clears, flowRefusal, isObject, labelOf, MARGIN, modelLabel, report, reportByRisk, reviewerOf, SCORERS, SIGN_TASKS, spent, text, VARIANTS, VERSION, type Configuration, type Reviewer, type Run, type Scorer, type Tokens, type Variant } from './lines.mts';
 import { withLockAsync } from '../core/lock.mts';

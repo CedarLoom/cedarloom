@@ -21,7 +21,7 @@ import { sandbox, type Command, type SandboxJob } from '../sandbox/contract.mts'
 import { startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import type { Worker } from '../agent/contract.mts';
-import type { Capabilities } from './run.mts';
+import type { Capabilities } from './contract.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns. A sandboxed job's (sandbox, box): its
