@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, anyOf, CHAINED_OUTCOMES, type EventFilter, type EventMatch, type EventSubject, TRIGGER_EVENTS, type TriggerEvent } from '../core/trigger-events.mts';
 import { nextDue } from '../core/schedule-time.mts';
-import { stepEnv } from '../core/point-step.mts';
+import { GROUP_RUN, groupEnd, stepEnv } from '../core/point-step.mts';
 import { program } from '../core/git.mts';
 import type { Item } from '../providers/issues/contract.mts';
 import type { PullRequest } from '../providers/repository/contract.mts';
@@ -67,17 +67,6 @@ const HOLD_HOURS = 24;
 // How long a precheck may run, and how many a trigger runs a poll.
 const PRECHECK_MS = 30_000;
 const MAX_PRECHECKS = 5;
-// Runs its second argument with the rest as arguments in a process group of its own and exits with its status; after its first argument's
-// milliseconds, once the command ends, or once the wrapper is told to stop, it kills that group. It prints why where the command did not
-// end by an exit: timeout, nostart or the signal that ended it.
-const GROUP_RUN = `const { spawn } = require('node:child_process');
-const [ms, file, ...args] = process.argv.slice(1);
-const c = spawn(file, args, { stdio: 'ignore', detached: true, windowsHide: true });
-const end = (code, why) => { try { process.kill(-c.pid, 'SIGKILL'); } catch {} if (why) process.stdout.write(why); process.exit(code); };
-const t = setTimeout(() => end(1, 'timeout'), Number(ms));
-for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => end(1, 'stopped'));
-c.on('error', () => { clearTimeout(t); end(1, 'nostart'); });
-c.on('exit', (code, signal) => { clearTimeout(t); end(code ?? 1, signal ?? ''); });`;
 // Runs a trigger's precheck in cwd, in the flow points' step environment (no token, git without its system or global config, gh with an
 // empty config folder), within PRECHECK_MS: its exit status, or null with why where it did not end by an exit.
 export function runPrecheck(run: string[], cwd: string): { status: number | null; error: string | null } {
@@ -85,13 +74,13 @@ export function runPrecheck(run: string[], cwd: string): { status: number | null
   if (!file) return { status: null, error: `${run[0] ?? ''} not found on PATH` };
   const gh = mkdtempSync(join(tmpdir(), 'cedarloom-precheck-'));
   try {
-    const r = spawnSync(process.execPath, ['-e', GROUP_RUN, String(PRECHECK_MS), file, ...run.slice(1)], { cwd, env: stepEnv(process.env, gh), stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: PRECHECK_MS + 5000, killSignal: 'SIGKILL', windowsHide: true });
+    const r = spawnSync(process.execPath, ['-e', GROUP_RUN, String(PRECHECK_MS), 'drop', file, ...run.slice(1)], { cwd, env: stepEnv(process.env, gh), stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: PRECHECK_MS + 5000, killSignal: 'SIGTERM', windowsHide: true });
     if (r.error) return { status: null, error: r.error.message };
-    const why = r.stdout.trim();
+    const { status, why } = groupEnd(r.stderr);
     if (why === 'timeout') return { status: null, error: `ran past ${PRECHECK_MS / 1000} seconds` };
     if (why === 'nostart') return { status: null, error: 'did not start' };
-    if (why !== '' || r.signal) return { status: null, error: `ended by ${why || r.signal}` };
-    return { status: r.status, error: null };
+    if (status === null) return { status: null, error: `ended by ${why}` };
+    return { status, error: null };
   } finally { rmSync(gh, { recursive: true, force: true }); }
 }
 // The failed runs in a row of trigger name of repo, newest first, back to a run that did not fail or a manual one (cedarloom triggers

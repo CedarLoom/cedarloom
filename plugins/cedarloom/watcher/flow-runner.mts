@@ -25,7 +25,7 @@ import { buildFor, configFacts, gitEnv, Refused, resolveConfig } from '../core/c
 import { PR_FIELDS, sandboxOrigin } from '../providers/session/plain.mts';
 import type { Command } from '../providers/sandbox/contract.mts';
 import { srt, srtStep } from '../providers/sandbox/srt.mts';
-import { MAX_OUTPUT, stepEnv } from '../core/point-step.mts';
+import { GROUP_RUN, groupEnd, MAX_OUTPUT, stepEnv } from '../core/point-step.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, effectiveGateFor, exitsOf, type InstructionFile, variableOf, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep } from '../core/flow.mts';
@@ -454,7 +454,7 @@ function planOf(template: string, project: string, repo: string, risk: Risk, ent
       // A parallel or fanOut step goes on by ok where every branch, or one target, ends well, else by fail.
       const gives: TransitionOutcome[] = step.kind === 'script' ? [...new Set([...Object.values(exitsOf(step)).filter((o): o is TransitionOutcome => o !== undefined), 'fail' as const])] : (isAgentStep(step) || step.kind === 'merge') && REVIEWS.has(step.role ?? '') ? ['approved', 'findings', 'fail'] : step.kind === 'gate' ? [] : ['ok', 'fail'];
       const missing = gives.filter((o) => step.transitions[o] === undefined);
-      if (missing.length) throw new FlowValidationError(`template ${template}: step ${step.id} has no transition for ${missing.join(', ')}, which ${step.kind === 'script' ? `script ${step.script}` : isAgentStep(step) ? 'its worker' : `a ${step.kind} step`} gives`);
+      if (missing.length) throw new FlowValidationError(`template ${template}: step ${step.id} has no transition for ${missing.join(', ')}, which ${step.kind === 'script' ? (step.run !== undefined ? `command ${step.run[0]}` : `script ${step.script}`) : isAgentStep(step) ? 'its worker' : `a ${step.kind} step`} gives`);
     }
   };
   check(plan.steps, false);
@@ -590,16 +590,16 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
 // sandbox, with no network, so it reaches no more than the run's workers. Its exit code's transition by its exits, else fail with the
 // last line it wrote; one that changed the worktree fails, naming the change, as a read-only step (unsupported keeps it read-only).
 async function runCommand(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }> & { run: string[] }, tree: string, place: Place): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
-  let before: WorktreeSnapshot;
-  try { before = snapshotWorktree(tree); } catch (e) { return { outcome: 'fail', output: `the worktree was not read, so the command did not run: ${message(e)}` }; }
-  const file = program(step.run[0] ?? '', process.env['PATH']);
-  if (!file) return { outcome: 'fail', output: `${step.run[0]} not found on PATH` };
   const sandbox = runSandbox(state);
   if (sandbox !== 'none' && sandbox !== 'srt') return { outcome: 'fail', output: `the run's ${sandbox ?? 'unrecorded'} sandbox runs no command step` };
+  let before: WorktreeSnapshot, git: string | null;
+  try { [before, git] = [snapshotWorktree(tree), gitFolderState(tree, sandbox)]; } catch (e) { return { outcome: 'fail', output: `the worktree was not read, so the command did not run: ${message(e)}` }; }
+  const file = program(step.run[0] ?? '', process.env['PATH']);
+  if (!file) return { outcome: 'fail', output: `${step.run[0]} not found on PATH` };
   // The step's own folder: gh's empty config, the files of the outputs its arguments name (in its temp folder, which an srt sandbox lets it
   // read), and in an srt run the sandbox's home and settings.
   const own = mkdtempSync(join(tmpdir(), 'cedarloom-step-'));
-  let status: number | null = 0, said = '', printed = '';
+  let status: number | null = null, said = '', printed = '';
   try {
     let args: string[];
     // Each argument's placeholders are filled before the command starts, each value within that one argument; one that has no value,
@@ -608,20 +608,33 @@ async function runCommand(runId: string, state: RunState, step: Extract<LeafFlow
       if (e instanceof Unfilled) return { outcome: 'fail', output: e.message };
       throw e;
     }
-    let command: Command = { file, args, env: stepEnv(process.env, own) };
+    // The command runs in a process group of its own (GROUP_RUN), killed whole at its end or at SCRIPT_MS, inside the sandbox where there
+    // is one; its runner, not srt, says how it ended. The outer timeout only stops a runner that hangs, whose stop kills the group too.
+    let command: Command = { file: process.execPath, args: ['-e', GROUP_RUN, String(SCRIPT_MS), 'pass', file, ...args], env: stepEnv(process.env, own) };
     if (sandbox === 'srt') command = srtStep(command, { dir: own, worktree: tree });
-    const child = run(command.file, command.args, { cwd: tree, env: command.env, encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: MAX_OUTPUT, windowsHide: true });
+    const child = run(command.file, command.args, { cwd: tree, env: command.env, encoding: 'utf8', timeout: SCRIPT_MS + 30_000, killSignal: 'SIGTERM', maxBuffer: MAX_OUTPUT, windowsHide: true });
     child.child.stdin?.end();
-    printed = (await child).stdout;
+    let out: { stdout: string; stderr: string };
+    try { out = await child; } catch (e) {
+      const x = e as { code?: unknown; stdout?: string; stderr?: string; message: string };
+      if (x.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new Error(`printed more than ${MAX_OUTPUT} bytes`, { cause: e });
+      out = { stdout: x.stdout ?? '', stderr: x.stderr ?? x.message };
+    }
+    printed = out.stdout;
+    const ended = groupEnd(out.stderr);
+    status = ended.status;
+    const last = (ended.said.trim() || out.stdout.trim()).split('\n').at(-1) ?? '';
+    said = ended.why === 'timeout' ? `ran past ${SCRIPT_MS / 60_000} minutes` : ended.why === 'nostart' ? 'did not start' : ended.why ? `ended by ${ended.why}` : last;
   } catch (e) {
-    const x = e as { code?: unknown; signal?: unknown; stdout?: string; stderr?: string; message: string };
-    status = typeof x.code === 'number' ? x.code : null;
-    printed = x.stdout ?? '';
-    said = x.signal ? `ended by ${String(x.signal)}${x.signal === 'SIGKILL' ? `, past ${SCRIPT_MS / 60_000} minutes` : ''}` : (x.stderr || x.stdout || x.message).trim().split('\n').at(-1) ?? '';
+    said = message(e).split('\n')[0] ?? '';
   } finally {
     if (sandbox === 'srt') srt.remove?.(own);
     rmSync(own, { recursive: true, force: true });
   }
+  // A command that changed the git folder of the run's repository ends the run, as a worker that did: no later step could trust it.
+  let after: string | null;
+  try { after = gitFolderState(tree, sandbox); } catch (e) { after = `unreadable: ${message(e)}`; }
+  if (after !== git) throw new Error("its command changed the git folder of the run's repository: its config, hooks or info files");
   try { verifyWriteAccess(tree, 'read-only', before); } catch (e) {
     if (e instanceof FlowAccessError) return { outcome: 'fail', output: e.message };
     throw e;

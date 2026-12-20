@@ -901,6 +901,27 @@ test('guard: a session writes neither the user config nor overrides.json, by she
   assert.match(await guardCommand(`sed -i '' s/a/b/ ${join(dotfiles, 'cl.json')}`, env) ?? '', /refused a write of a file only the owner writes/);
 });
 
+test('guard: a session writes no user flow template or instruction file, by shell, a file tool or flow save of the user scope; reads and a project save pass', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'guard-owner-flows-'));
+  const env = { HOME: home, XDG_CONFIG_HOME: undefined, XDG_STATE_HOME: undefined };
+  const flows = join(home, '.config', 'cedarloom', 'flows');
+  mkdirSync(join(flows, 'instructions'), { recursive: true });
+  for (const command of [
+    `echo '{}' > ~/.config/cedarloom/flows/lint.flow.json`,
+    'cp evil.md $HOME/.config/cedarloom/flows/instructions/look.md',
+    `printf x > "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/flows/lint.flow.json"`,
+  ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
+  for (const command of ['cedarloom flow save lint.flow.json --expect none --scope user', 'cedarloom flow delete lint --expect ' + 'a'.repeat(64) + ' --scope=user']) {
+    assert.match(await guardCommand(command, env) ?? '', /refused a change of the owner's settings/, command);
+  }
+  for (const command of ['cat ~/.config/cedarloom/flows/lint.flow.json', 'cedarloom flow save lint.flow.json --expect none', 'cedarloom flow list --json']) assert.equal(await guardCommand(command, env), null, command);
+  const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
+  for (const input of [{ file_path: join(flows, 'lint.flow.json'), content: '{}' }, { file_path: '.config/cedarloom/flows/instructions/look.md', content: 'x' }]) {
+    assert.match(await tool('Write', input) ?? '', /refused a write of a file only the owner writes/, input.file_path);
+  }
+  assert.equal(await tool('Write', { file_path: join(home, '.config', 'cedarloom', 'flows-notes.md'), content: 'x' }), null);
+});
+
 test('guard: a GraphQL label mutation, a REST label rename to an owner label and gh label edit to one are refused', async () => {
   const query = (body) => `gh api graphql -f query='mutation { ${body} }'`;
   for (const command of [

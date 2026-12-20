@@ -105,7 +105,7 @@ const srtTemp = (dir: string) => (LINUX ? `/tmp/cedarloom-srt-${basename(dir)}` 
 // The job's paths as the settings take them, each a real path: the job folder, its checkout, the host's home folder, srt's package
 // folder, the paths read beside the system's and the job's own (the toolchain, the plugins, the user config). Then the only hosts the
 // worker reaches, or none for the open network through CedarLoom's proxy at port.
-// offline: no host at all, for a flow run's command step (srtStep).
+// offline: a flow run's command step (srtStep): no host at all, and the worktree read only.
 type Layout = { dir: string; worktree: string; hostHome: string; srt: string; read: string[]; domains: string[]; port?: number | undefined; offline?: true };
 
 // The srt settings of a layout. Reads are denied from / down, then allowed where the worker needs them, with the secret folders denied
@@ -114,11 +114,11 @@ type Layout = { dir: string; worktree: string; hostHome: string; srt: string; re
 // network's SOCKS port, where its empty list refuses every host.
 export function srtSettings(l: Layout) {
   const home = join(l.dir, 'home'), tmp = join(l.dir, 'tmp'), signing = join(l.dir, 'signing'), key = join(signing, 'key');
-  const write = [l.worktree, home, tmp];
+  const write = l.offline ? [home, tmp] : [l.worktree, home, tmp];
   // On Linux srt runs its seccomp helper from its package folder inside the sandbox, and its bridge sockets in its temp folder serve
   // the proxy there. The worker reads both; seccomp keeps it from opening a unix socket.
   const own = LINUX ? [srtTemp(l.dir), l.srt] : [];
-  const read = [...write, join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), ...own, ...l.read];
+  const read = [...write, ...(l.offline ? [l.worktree] : []), join(l.dir, 'bin'), join(l.dir, 'job.json'), join(l.dir, 'settings.json'), ...own, ...l.read];
   for (const path of [...SYSTEM, ...read]) if (within(l.hostHome, path) || within(l.dir, path) || within(path, signing)) throw new Error(`srt: ${path} holds the home folder or the job folder, or lies in the signing folder, which no rule opens`);
   const bad = l.domains.find((domain) => !HOST_NAME.test(domain));
   if (bad !== undefined) throw new Error(`srt: sandboxDomains holds ${JSON.stringify(bad)}, which is no host name`);
@@ -132,8 +132,9 @@ export function srtSettings(l: Layout) {
       allowWrite: write,
       denyWrite: [join(l.worktree, BRIEF), join(home, PIN), join(tmp, PIN), signing],
     },
-    // On macOS gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits).
-    ...(LINUX ? {} : { enableWeakerNetworkIsolation: true }),
+    // On macOS gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits); an offline step
+    // reaches no host, so it keeps trustd closed.
+    ...(LINUX || l.offline ? {} : { enableWeakerNetworkIsolation: true }),
   };
 }
 
@@ -356,7 +357,7 @@ function linuxRefusal(root: string) {
 const overlap = (root: string, folders: string[]) => folders.find((folder) => within(root, folder) || within(folder, root));
 
 // A flow run's command step in the run's srt sandbox (watcher/flow-runner.mts runCommand): command runs with no token and no network,
-// writes the worktree and the step's own home and temp folders in dir alone, and reads as a worker reads. dir: a new folder of the step's
+// reads the worktree and writes the step's own home and temp folders in dir alone, and reads as a worker reads otherwise. dir: a new folder of the step's
 // own, which the caller removes. Throws where srt cannot run, as check finds it.
 export function srtStep(command: Command, step: { dir: string; worktree: string }): Command {
   const checked = srt.check([step.worktree, step.dir]);
@@ -367,7 +368,8 @@ export function srtStep(command: Command, step: { dir: string; worktree: string 
   const hostHome = must(homedir());
   const reach = reachOf(command.env, [command.file], hostHome, [dir]);
   writeSettings(dir, srtSettings({ dir, worktree: must(step.worktree), hostHome, srt: dirname(dirname(checked.program)), read: reach.read, domains: [], offline: true }));
-  const env = { ...command.env, ...hostVars(command.env), PATH: [join(dir, 'bin'), ...reach.entries].join(':'), HOME: join(dir, 'home'), TMPDIR: srtTemp(dir), CEDARLOOM_SANDBOX: 'srt' };
+  // srt hands the command CLAUDE_CODE_TMPDIR as its TMPDIR: the step's own temp folder, never srt's shared one.
+  const env = { ...command.env, ...hostVars(command.env), PATH: [join(dir, 'bin'), ...reach.entries].join(':'), HOME: join(dir, 'home'), TMPDIR: srtTemp(dir), CLAUDE_CODE_TMPDIR: join(dir, 'tmp'), CEDARLOOM_SANDBOX: 'srt' };
   return { file: process.execPath, args: [checked.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...command.args], env };
 }
 

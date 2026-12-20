@@ -477,7 +477,7 @@ function commandTools(folder) {
   }
   mkdirSync(bin);
   symlinkSync(join(pkg, 'dist', 'cli.js'), join(bin, 'srt'));
-  for (const [tool, text] of [['socat', 'exit 0'], ['rg', 'exit 0'], ['bwrap', 'exit 0'], ['owncmd', 'printf \'%s\\n\' "${GH_TOKEN:-none}" > "$1"\n[ "$2" = write ] && echo x > touched\nexit 3']]) writeFileSync(join(bin, tool), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  for (const [tool, text] of [['socat', 'exit 0'], ['rg', 'exit 0'], ['bwrap', 'exit 0'], ['owncmd', 'printf \'%s\\n\' "${GH_TOKEN:-none}" > "$1"\n[ "$2" = write ] && echo x > touched\n[ "$2" = git ] && echo x >> "$(git rev-parse --git-dir)/info/exclude"\nexit 3']]) writeFileSync(join(bin, tool), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
   return { bin, log };
 }
 
@@ -500,7 +500,23 @@ test('flow runner owner command sandbox: in an srt run a command step runs under
   await advanceFlowRun(writer);
   const cmd = stateOf(writer).steps.find((s) => s.step === 'cmd');
   assert.deepEqual([cmd.transition, /touched/.test(String(cmd.reason ?? cmd.output ?? ''))], ['fail', true]);
-  drop(runId, writer);
+  // A command that changes the git folder of the run's own repository ends the run.
+  command('own-git', ['owncmd', seen, 'git']);
+  const git = startFlowRun(start('own-git', { sandbox: 'srt', clone: https() }));
+  await advanceFlowRun(git);
+  assert.deepEqual([stateOf(git).status, /changed the git folder/.test(stateOf(git).reason ?? '')], ['ended', true]);
+  drop(runId, writer, git);
+});
+
+test('flow runner owner command group: what a command starts ends with it', async () => {
+  const late = join(root, `late-${n}`);
+  template('own-group', 'cmd', [{ id: 'cmd', kind: 'script', writeAccess: 'read-only', run: ['sh', '-c', `(sleep 1; touch '${late}') & exit 0`], transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')]);
+  const runId = startFlowRun(start('own-group'));
+  await advanceFlowRun(runId);
+  assert.equal(stateOf(runId).steps.find((s) => s.step === 'cmd').transition, 'ok');
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(existsSync(late), false);
+  drop(runId);
 });
 
 test('flow runner placeholder arguments: {{branch}} fills one argument, and a value starting with - fails the step before the command starts', async (t) => {

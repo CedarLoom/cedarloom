@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { hookConfig } from '../hook-config.mts';
 import { ownerSetting } from '../../core/config.mts';
-import { ownerFiles } from '../../core/state.mts';
+import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, REMOVALS, BODY, TOKEN } from './categories.mts';
@@ -605,6 +605,13 @@ function cliCategory(args: string[]) {
     if (scope?.includes(FILLED) || key.includes(FILLED)) return CLI_SETTINGS;
     if (scope !== 'project' && ownerSetting(key.split('.'))) return CLI_SETTINGS;
   }
+  // A user template names commands the watcher runs on this machine: only the owner saves or deletes one (project is save's default).
+  if (args[0] === 'flow' && (args[1] === 'save' || args[1] === 'delete' || (args[1] ?? '').includes(FILLED))) {
+    const rest = args.slice(2);
+    const at = rest.findIndex((a) => a === '--scope' || a.startsWith('--scope='));
+    const scope = at < 0 ? 'project' : rest[at] === '--scope' ? rest[at + 1] : rest[at]?.slice('--scope='.length);
+    if (scope === undefined || scope === 'user' || scope.includes(FILLED)) return CLI_SETTINGS;
+  }
   if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
@@ -681,10 +688,10 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
 // folder (cd to the first part, then the rest).
 const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 const below = (path: string, from: string) => { const rel = relative(from, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
-const XDG_NAMES = [/(?:\.config|XDG_CONFIG_HOME)\}?\/cedarloom\/cedarloom\.json/, /(?:\.local\/state|XDG_STATE_HOME)\}?\/cedarloom\/watcher\/overrides\.json/];
+const XDG_NAMES = [/(?:\.config|XDG_CONFIG_HOME)\}?\/cedarloom\/cedarloom\.json/, /(?:\.config|XDG_CONFIG_HOME)\}?\/cedarloom\/flows(?![\w.-])/, /(?:\.local\/state|XDG_STATE_HOME)\}?\/cedarloom\/watcher\/overrides\.json/];
 function namesOwnerFile(text: string, cwd: string, env: NodeJS.ProcessEnv) {
   if (XDG_NAMES.some((name) => name.test(text))) return true;
-  return ownerFiles(env).some((file) => {
+  return [...ownerFiles(env), ...ownerFolders(env)].some((file) => {
     const rel = below(file, home(env));
     const names = [file, whole(file), target(file), rel, below(file, resolve(home(env), cwd.replace(/^~(?=\/|$)/, home(env))))];
     const parts = rel?.split('/') ?? [];
@@ -710,7 +717,10 @@ function writesOwnerFile(input: Record<string, unknown>, cwd: string, env: NodeJ
   const target = [input['file_path'], input['notebook_path']].find((p): p is string => typeof p === 'string');
   if (target === undefined) return false;
   const path = resolve(cwd, target.replace(/^~(?=\/|$)/, home(env)));
-  return ownerFiles(env).some((file) => same(path, file) || same(whole(path), whole(file)));
+  // As same, case-blind but on Linux.
+  const fold = (p: string) => (process.platform === 'linux' ? p : p.toLowerCase());
+  const inside = (p: string, folder: string) => { const rel = relative(fold(folder), fold(p)); return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel)); };
+  return ownerFiles(env).some((file) => same(path, file) || same(whole(path), whole(file))) || ownerFolders(env).some((folder) => inside(path, folder) || inside(whole(path), whole(folder)));
 }
 
 export type GuardLoaded = Awaited<ReturnType<typeof hookConfig>>;
