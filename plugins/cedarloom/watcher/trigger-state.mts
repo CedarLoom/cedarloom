@@ -222,6 +222,7 @@ export function startTriggered(
     const entry = entryOf(state, repo, trigger);
     settle(entry, repo, trigger, env, { except: dedupKey });
     const prior = entry.seen[dedupKey];
+    // A passed key starts nothing and has no run: its run id is empty.
     if (prior?.state === 'passed') return { started: false, runId: '' };
     if (prior && (prior.state === 'started' || startedFor(prior.runId, repo, trigger, dedupKey, env))) {
       if (prior.state === 'starting') {

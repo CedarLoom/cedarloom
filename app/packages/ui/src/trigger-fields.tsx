@@ -222,10 +222,9 @@ export const PrecheckField = ({ draft, busy, patch }: FieldProps): ReactNode => 
     label={text('ui.triggers.field.precheck')}
     description={text('ui.triggers.field.precheck-hint')}
     value={draft.precheck}
-    // Each tag one argument as typed: repeated flags, commas and case kept.
+    // Each tag one argument as typed: repeated flags and commas kept.
     allowDuplicates
     splitChars={[]}
-    isDuplicate={() => false}
     disabled={busy}
     onChange={(precheck) => patch({ precheck })}
   />

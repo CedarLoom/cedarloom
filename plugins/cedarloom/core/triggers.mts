@@ -42,7 +42,7 @@ const REQUIRED = ['enabled', 'trigger', 'flow'] as const;
 // U+1F468 U+200D U+1F4BB), no space at either end.
 const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
 const MAX_FILTER = 50;
-// A program's name, which the watcher looks up on PATH: a precheck's and a flow point run step's (core/config.mts).
+// A program's name, which git.mts looks up on PATH (no folder, no leading - or .): a precheck's and a flow point run step's (core/config.mts).
 export const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 // The merges a merges trigger counts before it fires: no more than the newest 100 commits of the default branch, which the provider
