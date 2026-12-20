@@ -1094,8 +1094,10 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
     const installed = claude ? installedVersion(env, repo) : null, claudeCode = claude ? claudeVersion(env) : null;
     // The agents whose run ended at their usage limit or signed out: their later runs are skipped, the others' go on.
     const out = new Map<string, string>();
+    // A configuration whose build or review agent is cut off cannot finish a run.
+    const cut = (c: Configuration) => out.has(c.agent) || (c.review !== undefined && out.has(c.review.agent));
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
-      if (refused.has(labelOf(c)) || out.has(c.agent)) continue;
+      if (refused.has(labelOf(c)) || cut(c)) continue;
       const pinned = c.version === undefined ? undefined : plugins.get(c.version);
       const plugin = pinned?.folder;
       const loaded = pinned === undefined ? { version: c.agent === 'claude' ? installed : null } : { version: versionAt(pinned.folder), commit: pinned.commit };
@@ -1169,9 +1171,9 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           if (ran.halt) {
             const limited = ran.halted ?? c.agent;
             out.set(limited, `${task.title} ${labelOf(c)} run ${i}: ${run.error}`);
-            if (suite.configurations.every((o) => refused.has(labelOf(o)) || out.has(o.agent))) return { runs, stopped: [...out.values()].join('; '), refused };
+            if (suite.configurations.every((o) => refused.has(labelOf(o)) || cut(o))) return { runs, stopped: [...out.values()].join('; '), refused };
             log(`${limited}: no further run: ${run.error}`);
-            if (limited === c.agent) break;
+            break;
           }
         } catch (e) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };
