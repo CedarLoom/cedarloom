@@ -677,6 +677,7 @@ export const MESSAGE_IDS = [
   'ui.settings.none',
   'ui.settings.part-description',
   'ui.settings.remove',
+  'ui.settings.resolved',
   'ui.settings.role-grade',
   'ui.settings.role-mode',
   'ui.settings.role-mode-option',
@@ -791,6 +792,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.minutes',
   'ui.triggers.field.name',
   'ui.triggers.field.names-hint',
+  'ui.triggers.field.outcomes',
   'ui.triggers.field.project-disable',
   'ui.triggers.field.query',
   'ui.triggers.field.query-hint',
@@ -802,6 +804,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.statuses',
   'ui.triggers.field.step',
   'ui.triggers.field.step-entry',
+  'ui.triggers.field.templates',
   'ui.triggers.field.time',
   'ui.triggers.field.timezone',
   'ui.triggers.field.timezone-machine',
@@ -1567,6 +1570,7 @@ export interface MessagePlaceholders {
   'ui.settings.none': never;
   'ui.settings.part-description': 'feature';
   'ui.settings.remove': never;
+  'ui.settings.resolved': 'value';
   'ui.settings.role-grade': 'key';
   'ui.settings.role-mode': 'key';
   'ui.settings.role-mode-option': 'mode';
@@ -1681,6 +1685,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.minutes': never;
   'ui.triggers.field.name': never;
   'ui.triggers.field.names-hint': never;
+  'ui.triggers.field.outcomes': never;
   'ui.triggers.field.project-disable': never;
   'ui.triggers.field.query': never;
   'ui.triggers.field.query-hint': never;
@@ -1692,6 +1697,7 @@ export interface MessagePlaceholders {
   'ui.triggers.field.statuses': never;
   'ui.triggers.field.step': never;
   'ui.triggers.field.step-entry': never;
+  'ui.triggers.field.templates': never;
   'ui.triggers.field.time': never;
   'ui.triggers.field.timezone': never;
   'ui.triggers.field.timezone-machine': never;

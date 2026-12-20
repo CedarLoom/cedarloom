@@ -503,9 +503,11 @@ const promoteRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType
     return answer(reply, root.ok ? await benchPromote(machine.execIn(root.value), query.suite) : root);
   });
   const apply = { schema: { body: BODIES.promoteApply, response: { 200: BODIES.promote, ...ERRORS } } };
+  // One Apply at a time, so a request's check and its build and reviewer writes are not interleaved with another's.
+  const serialize = createSerializer();
   routes.post('/api/bench/promote', apply, async ({ body }, reply) => {
     const root = await cloneRoot(lists.write, body.repo);
-    return answer(reply, root.ok ? await benchPromoteApply(machine.execIn(root.value), body) : root);
+    return answer(reply, root.ok ? await serialize(() => benchPromoteApply(machine.execIn(root.value), body)) : root);
   });
 };
 

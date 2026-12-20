@@ -1732,6 +1732,10 @@ msgid "ui.settings.held"
 msgstr "{held, select, set {Set in this config.} hidden {Set in this config; its value is a secret and stays hidden.} other {Not set in this config.}}"
 
 #. js-lingui-explicit-id
+msgid "ui.settings.resolved"
+msgstr "Resolved: {value}."
+
+#. js-lingui-explicit-id
 msgid "ui.settings.decided"
 msgstr "{layer, select, default {No config sets it.} other {Your {layer} config decides it.}}"
 
@@ -3195,6 +3199,14 @@ msgstr "Workflows"
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.conclusions"
 msgstr "Conclusions"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.templates"
+msgstr "Templates"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.outcomes"
+msgstr "Outcomes"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.query"

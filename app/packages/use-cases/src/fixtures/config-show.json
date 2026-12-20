@@ -63,7 +63,8 @@
     "features.judge": "user",
     "features.bench": "default",
     "features.kaizen": "default",
-    "app": "default"
+    "app": "default",
+    "allowRemovals": "default"
   },
   "features": {
     "rules": true,
@@ -114,6 +115,7 @@
     }
   },
   "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
+  "allowRemovals": false,
   "instructions": [],
   "repo": "acme/app"
 }

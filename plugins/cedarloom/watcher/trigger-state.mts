@@ -136,6 +136,28 @@ export function advanceCursor(repo: string, trigger: string, cursor: string, opt
   });
 }
 
+// The keys of a repository's trigger whose run started: marked started, or left starting with their run's run.started written.
+export function startedKeys(repo: string, trigger: string, opts: Options = {}): Set<string> {
+  check(repo, trigger);
+  const env = opts.env ?? process.env;
+  const seen = read(triggerStateFile(env)).repos[repoKey(repo)]?.[trigger]?.seen ?? {};
+  return new Set(Object.entries(seen).filter(([key, s]) => s.state === 'started' || startedFor(s.runId, repo, trigger, key, env)).map(([key]) => key));
+}
+
+// Drops key of a repository's trigger where its start left it starting without its run's run.started, as a start that threw does, so
+// it holds back no other key; the cursor stays. A key whose run started stays.
+export function dropUnstarted(repo: string, trigger: string, key: string, opts: Options = {}): void {
+  check(repo, trigger);
+  const env = opts.env ?? process.env;
+  edit(env, (state) => {
+    const entry = entryOf(state, repo, trigger);
+    const seen = entry.seen[key];
+    if (seen?.state !== 'starting' || startedFor(seen.runId, repo, trigger, key, env)) return;
+    delete entry.seen[key];
+    write(triggerStateFile(env), state);
+  });
+}
+
 // Starts the run of a trigger's event once: start(runId) appends the run's run.started, with this repository, trigger and dedupKey, as
 // its first write, and a start that wrote none throws. A key already started, or left starting with its run's run.started written,
 // starts nothing and gives that run's id; the cursor stays, for the caller to move with advanceCursor. A start that throws leaves the

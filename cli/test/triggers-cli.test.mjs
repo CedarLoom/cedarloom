@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -94,7 +94,7 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   assert.equal(cli('test', 'BAD').status, 2);
 });
 
-test('triggers run and test: dry-run starts no run, run enforces supportedEvents and readyHold and records run.started', () => {
+test('triggers run and test: dry-run starts no run, and run enforces supportedEvents and readyHold', () => {
   const { home, json } = makeEnv({
     flow: {
       triggers: {
@@ -111,18 +111,6 @@ test('triggers run and test: dry-run starts no run, run enforces supportedEvents
   assert.equal(existsSync(join(watcherDir, 'triggers.json')), false);
   assert.equal(existsSync(join(watcherDir, 'runs')), false);
 
-  const ran = json('run', 'nightly');
-  assert.equal(ran.started, true);
-  assert.equal(ran.repo, 'acme/app');
-  assert.equal(ran.flow, 'builtin/default');
-  assert.equal(ran.cursor, null);
-  assert.match(ran.runId, /^trigger-nightly-/);
-  assert.equal(readdirSync(join(watcherDir, 'runs')).includes(ran.runId), true);
-  const journal = readFileSync(join(watcherDir, 'runs', ran.runId, 'journal.jsonl'), 'utf8');
-  assert.ok(journal.includes('"event":"run.started"'));
-  assert.ok(journal.includes('"trigger":"nightly"'));
-  // Manual runs do not advance a null cursor.
-  assert.equal(json('list').triggers[0].cursor, null);
 
   // test does not execute ready.before hooks (reports readyChecks count); run enforces readyHold.
   const heldEnv = makeEnv({

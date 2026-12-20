@@ -625,9 +625,9 @@ Runs the plugin's `bench.mts`, which grades the suite's retained runs again with
 
 Runs the plugin's `bench.mts`, which removes the kept trials of every suite (`bench.retainTrials`, [Retained trials](../docs/plugins/bench.md#retained-trials)) last written more than 14 days ago, and prints how many.
 
-### `cedarloom bench report [<suite>] [--since <t>]`
+### `cedarloom bench report [<suite>] [--since <t>] [--latest]`
 
-Runs the plugin's `bench.mts`, which reads `bench.jsonl` and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
+Runs the plugin's `bench.mts`, which reads `bench.jsonl` (with `--latest`, each suite's newest suite run per repository alone) and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
 
 ### `cedarloom bench promote [<suite>] [--json]`
 
@@ -843,7 +843,7 @@ Prints merged `flow.triggers` entries across the default, user, owner, local and
 
 ### `cedarloom triggers events [--json]`
 
-Prints the trigger event catalog: each event a flow trigger can fire on, with its category, the capability that reports it (`issues`, `repository` or `clock`), a one-line description, whether it is a state event (`state`: it matches what holds now, also before the trigger was switched on, rather than what happens after it), its filter fields (`key`, `required`, `values`: `labels`, `branches`, `logins`, `names` or `query`, one search in the provider's syntax, and for a closed set its `options`), and whether the providers configured for the current folder report it (`supported`, `unsupportedReason`). Inside a clone it also reads the repository's label names for label fields; `--json` prints `{"repo", "providers", "events", "labels", "labelsError"}`, with `labels` null outside a clone, for an issues provider that keeps no label list, and for a failed read, whose error `labelsError` names.
+Prints the trigger event catalog: each event a flow trigger can fire on, with its category, the capability that reports it (`issues`, `repository`, `clock`, or `watcher`, the watcher's own run journals), a one-line description, whether it is a state event (`state`: it matches what holds now, also before the trigger was switched on, rather than what happens after it), its filter fields (`key`, `required`, `values`: `labels`, `branches`, `logins`, `names` or `query`, one search in the provider's syntax, and for a closed set its `options`), and whether the providers configured for the current folder report it (`supported`, `unsupportedReason`). Inside a clone it also reads the repository's label names for label fields; `--json` prints `{"repo", "providers", "events", "labels", "labelsError"}`, with `labels` null outside a clone, for an issues provider that keeps no label list, and for a failed read, whose error `labelsError` names.
 
 ### `cedarloom triggers preview <file|-> [--json]`
 
@@ -863,7 +863,7 @@ Runs a deterministic dry-run check of `<name>` against current repository contex
 
 ### `cedarloom triggers run <name> [--json]`
 
-Fires `<name>` immediately, recording a `run.started` journal entry under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "flow", "step", "cursor"}` (`step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, a default trigger (the watcher starts those), disabled, outside a git repository clone, unsupported, or held by `ready.before`.
+Fires `<name>` immediately: starts its flow as a flow run of no issue, on a branch of its own from the default branch in the watched clone, which the watcher's poll runs, recorded under `triggers.json.lock` (`startTriggered`) without advancing the event cursor, while enforcing `enabled`, `supportedEvents` and `readyHold`. `--json` prints `{"name", "repo", "started", "runId", "flow", "step", "cursor"}` (`runId` a `flow-` id; `step` is the configured entry step; `run.started` records `template`, `trigger` and `dedupKey`). Exits 1 if unknown, a default trigger (the watcher starts those), disabled, outside a git repository clone, unsupported, or held by `ready.before`.
 
 ## Capability list
 

@@ -78,7 +78,7 @@ const EventFilterField = z.object({
 const TriggerEventRow = z.object({
   name: TriggerKind,
   category: z.string(),
-  capability: z.enum(['issues', 'repository', 'clock']),
+  capability: z.enum(['issues', 'repository', 'clock', 'watcher']),
   // Whether the event matches what holds now (an issue carrying a label), also before the trigger was switched on.
   state: z.boolean(),
   description: z.string(),

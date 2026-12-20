@@ -6139,9 +6139,14 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
           },
+          "resolved": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+          },
           "repo": { "type": ["string", "null"] }
         },
-        "required": ["schema", "values", "hidden", "sources", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "repo"],
         "additionalProperties": false
       },
       "SettingSetInput": {
@@ -8021,7 +8026,7 @@
               "properties": {
                 "name": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "category": { "type": "string" },
-                "capability": { "type": "string", "enum": ["issues", "repository", "clock"] },
+                "capability": { "type": "string", "enum": ["issues", "repository", "clock", "watcher"] },
                 "state": { "type": "boolean" },
                 "description": { "type": "string" },
                 "filter": {
@@ -8758,6 +8763,20 @@
                 "type": "object",
                 "propertyNames": { "type": "string" },
                 "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema1" }
+              }
+            ]
+          },
+          "schema2": {
+            "anyOf": [
+              { "type": "string" },
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "null" },
+              { "type": "array", "items": { "$ref": "#/components/schemas/__shared/$defs/schema2" } },
+              {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
               }
             ]
           }
@@ -15052,9 +15071,14 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "string", "enum": ["default", "user", "owner", "local", "project"] }
           },
+          "resolved": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "$ref": "#/components/schemas/__shared/$defs/schema2" }
+          },
           "repo": { "type": ["string", "null"] }
         },
-        "required": ["schema", "values", "hidden", "sources", "repo"],
+        "required": ["schema", "values", "hidden", "sources", "resolved", "repo"],
         "additionalProperties": false
       },
       "SettingSet": {
@@ -16987,7 +17011,7 @@
               "properties": {
                 "name": { "type": "string", "pattern": "^[a-z]+(?:\\.[a-z]+(?:-[a-z]+)*)?$" },
                 "category": { "type": "string" },
-                "capability": { "type": "string", "enum": ["issues", "repository", "clock"] },
+                "capability": { "type": "string", "enum": ["issues", "repository", "clock", "watcher"] },
                 "state": { "type": "boolean" },
                 "description": { "type": "string" },
                 "filter": {

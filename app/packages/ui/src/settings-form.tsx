@@ -78,14 +78,15 @@ const Effects = ({ effects }: { effects: SettingField['effects'] }): ReactNode =
     </StatusBadge>
   ));
 
-// What the scope holds of the setting, the layer that decides it and its default.
+// What the scope holds of the setting, its resolved value where another setting decides its default, the layer that decides it and its default.
 const Held = ({ field }: { field: SettingField }): ReactNode => {
-  const { value, hidden, source, node } = field;
+  const { value, hidden, source, node, resolved } = field;
   let held = value === undefined ? 'none' : 'set';
   if (hidden) held = 'hidden';
   return (
     <Text size="sm" c="dimmed">
       {text('ui.settings.held', { held })}
+      {resolved !== undefined && ` ${text('ui.settings.resolved', { value: JSON.stringify(resolved) })}`}
       {source !== undefined && ` ${text('ui.settings.decided', { layer: source })}`}
       {node.default !== undefined && ` ${text('ui.settings.default', { value: JSON.stringify(node.default) })}`}
     </Text>
