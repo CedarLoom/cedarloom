@@ -28,6 +28,7 @@ const overview = {
     maxWorkers: 'auto',
   },
   limits,
+  actions: null,
   inProgress: [],
   pullRequests: [],
   merged: [],

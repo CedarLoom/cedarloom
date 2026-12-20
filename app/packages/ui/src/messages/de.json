@@ -1714,6 +1714,7 @@
           "limits": ["Grenzen je Bereich"],
           "held": ["Zurückgehaltene Starts nach Grund, letzte 7 Tage"],
           "checks": ["Alle Prüfungen"],
+          "actions": ["Aktionen nach außen je Tag"],
           "other": [["section"]]
         }
       ]
