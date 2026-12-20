@@ -279,7 +279,7 @@ export const TRIGGERS_SCHEMA = {
         enabled: { type: 'boolean', description: 'true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off.' },
         trigger: { enum: [...TRIGGER_KINDS], description: 'The event kind that fires this trigger.' },
         at: { type: 'string', pattern: SCHEDULE_AT.source, description: `Schedule time (${SCHEDULE_AT_RULE}), in timezone.` },
-        count: { type: 'integer', minimum: COUNT[0], maximum: COUNT[1], description: 'For a merges trigger: how many merges to the default branch since its last start fire it, bots\' merges left out.' },
+        count: { type: 'integer', minimum: COUNT[0], maximum: COUNT[1], description: 'For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots\' merges left out.' },
         filter: {
           type: 'object',
           additionalProperties: false,

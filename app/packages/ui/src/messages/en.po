@@ -3154,7 +3154,7 @@ msgstr "Merges"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.count-hint"
-msgstr "How many merges to the default branch since its last start fire it; bots' merges do not count."
+msgstr "How many merges to the default branch since the watcher last fired it fire it; bots' merges do not count."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.templates"

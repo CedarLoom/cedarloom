@@ -169,7 +169,7 @@ export const FilterFields = ({
 }: FieldProps & { event: TriggerEvent; optionsOf: (field: Filter) => readonly string[] | null }): ReactNode =>
   event.filter.map((field) => <FilterField key={field.key} {...fields} field={field} options={optionsOf(field)} />);
 
-/** A merges trigger's count of merges to the default branch since its last start. */
+/** A merges trigger's count of merges to the default branch since the watcher last fired it. */
 export const CountField = ({ draft, busy, patch, error }: FieldProps & { error: string | undefined }): ReactNode => (
   <TextInput
     label={text('ui.triggers.field.count')}

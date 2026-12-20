@@ -2855,7 +2855,7 @@
     "ui.triggers.field.conclusions": ["Conclusions"],
     "ui.triggers.field.count": ["Merges"],
     "ui.triggers.field.count-hint": [
-      "How many merges to the default branch since its last start fire it; bots' merges do not count."
+      "How many merges to the default branch since the watcher last fired it fire it; bots' merges do not count."
     ],
     "ui.triggers.field.day-of-month": ["Day of the month"],
     "ui.triggers.field.enabled": ["Enabled"],

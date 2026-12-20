@@ -124,7 +124,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, spec]): TriggerRow => {
       const support = eventSupport(spec, providers);
-      const cursor = repo === null ? null : triggerCursor(repo, name, { env });
+      const cursor = repo === null ? null : triggerCursor(repo, name, spec.trigger, { env });
       return {
         name,
         layer: layerOf(cfg.sources, name),
@@ -286,7 +286,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   let started: { started: boolean; runId: string };
   try {
     started = startTriggered(
-      { repo, trigger: name, dedupKey, cursor, runId },
+      { repo, trigger: name, event: spec.trigger, dedupKey, cursor, runId },
       (id) => {
         startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'elevated', labels: [], taskKeys: [], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
       },

@@ -3022,7 +3022,7 @@
     "ui.triggers.field.conclusions": ["Ergebnisse"],
     "ui.triggers.field.count": ["Merges"],
     "ui.triggers.field.count-hint": [
-      "Wie viele Merges in den Standardbranch seit seinem letzten Start ihn auslösen; Merges von Bots zählen nicht."
+      "Wie viele Merges in den Standardbranch seit seinem letzten Auslösen durch den Watcher ihn auslösen; Merges von Bots zählen nicht."
     ],
     "ui.triggers.field.day-of-month": ["Tag im Monat"],
     "ui.triggers.field.enabled": ["Aktiviert"],

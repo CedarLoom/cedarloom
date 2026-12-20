@@ -9,7 +9,7 @@ import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerSpec, within
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type FlowStart } from './flow-runner.mts';
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '../core/journal.mts';
 import { mergesSince } from './schedules.mts';
-import { COMMIT, type Config, homeOf, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
+import { type Config, homeOf, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
 import { flowHooks } from './issues.mts';
@@ -52,10 +52,16 @@ function lastDue(spec: TriggerSpec, cursor: string, now: Date): Due[] {
 // the trigger's cursor takes once it passed, where that is no time (a merges trigger's default branch head).
 type Due = Omit<EventMatch, 'subject'> & { subject: EventSubject | null; cursor?: string };
 
+// The newest commits of the default branch the providers read.
+const HISTORY = 100;
+// The hours a schedule or merges trigger's open run holds it: one open longer, waiting on a gate nobody can name, holds it no more.
+const HOLD_HOURS = 24;
 // A merges trigger's event: count merges to the default branch since its cursor, the head at its last start or first sight, bots'
 // merges left out (schedules.mts mergesSince), once per head; branch, the default branch's head and its newest commits.
 function mergesDue(spec: TriggerSpec, cursor: string, branch: { oid: string; history: { oid: string; bot: boolean }[] }, now: Date): Due[] {
-  if (mergesSince(branch.history, cursor) < (spec.count ?? 1)) return [];
+  // A cursor past the newest commits the provider reads, a full page of them, lies more merges back than any count.
+  const past = branch.history.length >= HISTORY && !branch.history.some((c) => c.oid === cursor);
+  if (!past && mergesSince(branch.history, cursor) < (spec.count ?? 1)) return [];
   return [{ key: `merges:${branch.oid}`, at: now.toISOString(), subject: null, cursor: branch.oid }];
 }
 
@@ -98,12 +104,13 @@ const IO: TriggerIo = {
 // ended, one deeper in its chain: on that run's issue of repo, checked as an issue's event is, closed too after a merged run, else on
 // cedarloom/<trigger>-<run ID>; one past MAX_CHAIN_DEPTH starts nothing. A schedule's due time and an event with no issue, pull request
 // or flow run (a release, a CI run, a push) start a run of no issue on cedarloom/<run ID>, its text the trigger and the event's link; a
-// schedule or merges trigger starts none while a run it started is open, as a scheduled run starts none while its last runs. A cursor
-// of another form than the event's (a time, or a merges trigger's head), which a trigger whose event changed left, counts as none.
+// schedule or merges trigger starts none while a run it started in the last HOLD_HOURS is open, as a scheduled run starts none while
+// its last runs. A cursor read for another event, which a trigger whose event changed left, counts as none.
 // writes: whether a login can write to repo.
 export function fireTriggers(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'seen' | 'appBot' | 'self' | 'cfg' | 'jobs'>, now = new Date(), io: TriggerIo = IO) {
   let runs: ReturnType<typeof listRuns>['runs'] | undefined;
-  const startsOf = (name: string) => (runs ??= listRuns({ only: isFlowRun }).runs)
+  const all = () => (runs ??= listRuns({ only: isFlowRun }).runs);
+  const startsOf = (name: string) => all()
     .filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.trigger === name && r.startedAt !== null).map((r) => new Date(r.startedAt!));
   // The default branch, read once for the merges triggers.
   let branch: ReturnType<TriggerIo['history']> | undefined;
@@ -111,11 +118,11 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
     if ((DEFAULT_TRIGGERS as readonly string[]).includes(name) || !spec.enabled) continue;
     const at = `${repo} trigger ${name}`;
     // Logged each poll: the trigger fires again only once it no longer fails.
-    try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), { ...io, history: () => (branch ??= io.history(repo)) }); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); }
+    try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), all, { ...io, history: () => (branch ??= io.history(repo)) }); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); }
   }
 }
 
-function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'seen' | 'appBot' | 'self' | 'cfg' | 'jobs'>, now: Date, startsOf: () => Date[], io: TriggerIo) {
+function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'seen' | 'appBot' | 'self' | 'cfg' | 'jobs'>, now: Date, startsOf: () => Date[], runs: () => RunState[], io: TriggerIo) {
   const at = `${repo} trigger ${name}`;
   const { capability, category, state } = TRIGGER_EVENTS[spec.trigger];
   const subject = SUBJECTS[category];
@@ -124,12 +131,13 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   if (!inActiveHours(spec, now)) return note(poll, at, `held: outside its activeHours ${spec.activeHours ?? ''}`);
   const branch = spec.trigger === 'merges' ? io.history(repo) : null;
   if (spec.trigger === 'merges' && branch === null) return note(poll, at, 'held: the default branch has no commit to count merges from');
-  if ((capability === 'clock' || spec.trigger === 'merges') && openFlowRuns().some((r) => same(r.repo, repo) && r.trigger === name)) return note(poll, at, 'held: a run it started is still open');
-  const stored = triggerCursor(repo, name);
-  const cursor = stored === null || (spec.trigger === 'merges' ? COMMIT.test(stored) : !Number.isNaN(Date.parse(stored))) ? stored : null;
+  if ((capability === 'clock' || spec.trigger === 'merges') && openFlowRuns(runs()).some((r) => same(r.repo, repo) && r.trigger === name && Date.parse(r.startedAt ?? '') > now.getTime() - HOLD_HOURS * 3_600_000)) {
+    return note(poll, at, 'held: a run it started is still open');
+  }
+  const cursor = triggerCursor(repo, name, spec.trigger);
   if (cursor === null && !state) {
     const from = branch?.oid ?? now.toISOString();
-    advanceCursor(repo, name, from);
+    advanceCursor(repo, name, spec.trigger, from);
     return note(poll, at, `fires on its events from ${from}`);
   }
   // From a second before the cursor: an event of the cursor's own second it has not passed yet (one held after another started at that
@@ -185,7 +193,7 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     };
     let run: { started: boolean; runId: string };
     try {
-      run = startTriggered({ repo, trigger: name, dedupKey: m.key, cursor: m.cursor ?? m.at, runId }, (id) => {
+      run = startTriggered({ repo, trigger: name, event: spec.trigger, dedupKey: m.key, cursor: m.cursor ?? m.at, runId }, (id) => {
         io.start({ ...start, runId: id, trigger: { name, dedupKey: m.key } });
       });
     } catch (e) {
@@ -202,7 +210,7 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
       note(poll, where, `flow run ${run.runId} of ${spec.flow} started on ${branch} by ${spec.trigger} (${m.key})${parent === null ? '' : `, after flow run ${parent.runId}, ${depth} deep in its chain`}`);
     }
   }
-  if (last !== null && last !== cursor) advanceCursor(repo, name, last);
+  if (last !== null && last !== cursor) advanceCursor(repo, name, spec.trigger, last);
 }
 
 // What a trigger's run of an event starts from: its subject's text, title and labels, and the branch it continues, if any; else why it

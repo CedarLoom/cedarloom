@@ -141,7 +141,7 @@ export const TRIGGER_EVENTS = {
   },
   merges: {
     category: 'code', capability: 'watcher', state: false,
-    description: 'Its count of merges to the default branch comes since its last start, bots\' merges left out: it fires once, and counts again from there.',
+    description: 'Its count of merges to the default branch comes since the watcher last fired it, bots\' merges left out: it fires once, and counts again from there.',
     filter: [],
   },
   schedule: {
