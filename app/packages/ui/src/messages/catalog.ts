@@ -375,7 +375,10 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.effort',
   'ui.flows.edit.entry',
   'ui.flows.edit.exit-code',
+  'ui.flows.edit.exit-empty',
   'ui.flows.edit.exit-outcome',
+  'ui.flows.edit.exit-range',
+  'ui.flows.edit.exit-taken',
   'ui.flows.edit.exits',
   'ui.flows.edit.fan-target',
   'ui.flows.edit.file',
@@ -1297,7 +1300,10 @@ export interface MessagePlaceholders {
   'ui.flows.edit.effort': never;
   'ui.flows.edit.entry': never;
   'ui.flows.edit.exit-code': 'n';
+  'ui.flows.edit.exit-empty': never;
   'ui.flows.edit.exit-outcome': 'n';
+  'ui.flows.edit.exit-range': never;
+  'ui.flows.edit.exit-taken': never;
   'ui.flows.edit.exits': never;
   'ui.flows.edit.fan-target': 'n';
   'ui.flows.edit.file': never;

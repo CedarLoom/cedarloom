@@ -6360,6 +6360,7 @@ const route = async (page: Page, from: string, outcome: string, target: string):
   await flowCard(page, from).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`step=${from}`));
+  await expect(page.getByRole('textbox', { name: 'Step ID' })).toHaveValue(from);
   const existing = page.getByRole('combobox', { name: outcome, exact: true });
   if ((await existing.count()) > 0) {
     await existing.selectOption(target);
@@ -6431,7 +6432,7 @@ test('flows accessible: the step kind forms, a command with its argument and exi
   await page.keyboard.press('Space');
   await page.getByRole('button', { name: 'Add an argument' }).press('Enter');
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
-  await expect(page.getByRole('textbox', { name: 'Exit code 1' })).toHaveValue('0');
+  await expect(page.getByRole('textbox', { name: 'Exit code of row 1' })).toHaveValue('0');
   await accessible(page);
   await page.getByRole('button', { name: /^Add step Instruction/ }).press('Enter');
   await page

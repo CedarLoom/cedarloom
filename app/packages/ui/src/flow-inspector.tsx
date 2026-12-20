@@ -12,7 +12,7 @@ import {
   TextInput,
 } from '@mantine/core';
 import { ArrowRight, Copy } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import {
   type FlowCatalog,
   type FlowDraft,
@@ -281,7 +281,7 @@ const SkillFields = (p: KindProps): ReactNode => (
 // An instruction step's file or inline text, its form kept while its file is still unpicked: a file of the template's own layer.
 const InstructionFields = (p: KindProps): ReactNode => {
   // The step's own key decides, so undo shows what it restores; a switch whose file is not picked yet waits in pending.
-  const [pending, setPending] = useState<'file' | 'inline'>('inline');
+  const [pending, setPending] = useState<'file' | 'inline'>(p.step['file'] !== undefined ? 'file' : 'inline');
   const has = (key: string): boolean => p.step[key] !== undefined;
   const file = has('file') || (!has('text') && pending === 'file');
   const files = (p.catalog?.instructions ?? []).filter((f) => f.layer === p.scope);
@@ -374,49 +374,71 @@ const ArgumentRows = ({
 );
 
 // One exit code row: its code, marked where another row has it, its transition, and a button that removes it.
+// Why an exit code row is left out of the step, or null: no code, one core refuses (0 to 255, no leading 0), or another row's.
+const exitProblem = (rows: readonly [string, string][], at: number): keyof MessagePlaceholders | null => {
+  const code = rows[at]?.[0] ?? '';
+  if (code === '') return 'ui.flows.edit.exit-empty';
+  if (!/^(?:0|[1-9][0-9]{0,2})$/.test(code) || Number(code) > 255) return 'ui.flows.edit.exit-range';
+  return rows.findIndex(([other]) => other === code) === at ? null : 'ui.flows.edit.exit-taken';
+};
+
+// A row's remove button, named by the row.
+const RemoveRow = ({ label, onRemove }: { label: string; onRemove: () => void }): ReactNode => (
+  <Button size="compact-xs" variant="subtle" color="red" aria-label={label} onClick={onRemove}>
+    ×
+  </Button>
+);
+
 const ExitRow = ({
   at,
   code,
   to,
-  taken,
+  problem,
   rows,
   update,
 }: {
   at: number;
   code: string;
   to: string;
-  taken: boolean;
+  problem: keyof MessagePlaceholders | null;
   rows: [string, string][];
   update: (next: [string, string][]) => void;
-}): ReactNode => (
-  <Group gap="xs" wrap="nowrap" align="center">
-    <TextInput
-      size="xs"
-      style={{ width: 72 }}
-      aria-label={text('ui.flows.edit.exit-code', { n: at + 1 })}
-      value={code}
-      error={taken}
-      onChange={(e) => update(rows.map((x, j) => (j === at ? [e.currentTarget.value.replace(/\D/g, ''), x[1]] : x)))}
-    />
-    <NativeSelect
-      size="xs"
-      style={{ flex: 1 }}
-      aria-label={text('ui.flows.edit.exit-outcome', { n: at + 1 })}
-      value={to}
-      data={[...TRANSITION_OUTCOMES]}
-      onChange={(e) => update(rows.map((x, j) => (j === at ? [x[0], e.currentTarget.value] : x)))}
-    />
-    <Button
-      size="compact-xs"
-      variant="subtle"
-      color="red"
-      aria-label={text('ui.flows.edit.remove-exit', { n: at + 1 })}
-      onClick={() => update(rows.filter((_, j) => j !== at))}
-    >
-      ×
-    </Button>
-  </Group>
-);
+}): ReactNode => {
+  const id = useId();
+  return (
+    <Stack gap={0}>
+      <Group gap="xs" wrap="nowrap" align="center">
+        <TextInput
+          size="xs"
+          style={{ width: 72 }}
+          aria-label={text('ui.flows.edit.exit-code', { n: at + 1 })}
+          aria-invalid={problem !== null}
+          aria-describedby={id}
+          value={code}
+          error={problem !== null}
+          onChange={(e) =>
+            update(rows.map((x, j) => (j === at ? [e.currentTarget.value.replace(/\D/g, ''), x[1]] : x)))
+          }
+        />
+        <NativeSelect
+          size="xs"
+          style={{ flex: 1 }}
+          aria-label={text('ui.flows.edit.exit-outcome', { n: at + 1 })}
+          value={to}
+          data={[...TRANSITION_OUTCOMES]}
+          onChange={(e) => update(rows.map((x, j) => (j === at ? [x[0], e.currentTarget.value] : x)))}
+        />
+        <RemoveRow
+          label={text('ui.flows.edit.remove-exit', { n: at + 1 })}
+          onRemove={() => update(rows.filter((_, j) => j !== at))}
+        />
+      </Group>
+      <Text id={id} size="xs" c="red" className="flows-reserved">
+        {problem === null ? '' : text(problem)}
+      </Text>
+    </Stack>
+  );
+};
 
 // A command's exit codes, each with the transition it takes, and a button to add the first code not named yet. The rows keep the order
 // they were added in while a code is typed (a map orders number keys itself); a code another row has is marked and left out until changed.
@@ -428,9 +450,17 @@ const ExitRows = ({
   setExits: (next: [string, string][]) => void;
 }): ReactNode => {
   const [rows, setRows] = useState(exits);
+  // What the rows last sent: exits that differ from it came from elsewhere (undo, redo), which the rows take.
+  const [sent, setSent] = useState(exits);
+  if (JSON.stringify(exits) !== JSON.stringify(sent)) {
+    setRows(exits);
+    setSent(exits);
+  }
   const update = (next: [string, string][]): void => {
+    const kept = next.filter((_, i) => exitProblem(next, i) === null);
     setRows(next);
-    setExits(next.filter(([code], i) => code !== '' && next.findIndex(([other]) => other === code) === i));
+    setSent(kept);
+    setExits(kept);
   };
   const free = Array.from({ length: 256 }, (_, i) => String(i)).find((c) => !rows.some(([code]) => code === c)) ?? '0';
   return (
@@ -439,15 +469,7 @@ const ExitRows = ({
         {text('ui.flows.edit.exits')}
       </Text>
       {rows.map(([code, to], i) => (
-        <ExitRow
-          key={i}
-          at={i}
-          code={code}
-          to={to}
-          taken={rows.findIndex(([other]) => other === code) !== i}
-          rows={rows}
-          update={update}
-        />
+        <ExitRow key={i} at={i} code={code} to={to} problem={exitProblem(rows, i)} rows={rows} update={update} />
       ))}
       <Button size="compact-xs" variant="default" onClick={() => update([...rows, [free, 'ok']])}>
         {text('ui.flows.edit.add-exit')}

@@ -3578,11 +3578,11 @@ msgstr "Exit-Codes"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.exit-code"
-msgstr "Exit-Code {n}"
+msgstr "Exit-Code der Zeile {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.exit-outcome"
-msgstr "Ausgang von Exit-Code {n}"
+msgstr "Ausgang der Zeile {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.add-exit"
@@ -3590,7 +3590,7 @@ msgstr "Exit-Code hinzufügen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-exit"
-msgstr "Exit-Code {n} entfernen"
+msgstr "Exit-Code-Zeile {n} entfernen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.instruction-mode"
@@ -3619,3 +3619,15 @@ msgstr "Variable einfügen in {field}"
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.as-data"
 msgstr "{name} (als Daten)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-empty"
+msgstr "Exit-Code angeben oder die Zeile entfernen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-range"
+msgstr "Ein Exit-Code ist eine Zahl von 0 bis 255."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-taken"
+msgstr "Eine andere Zeile hat diesen Exit-Code."
