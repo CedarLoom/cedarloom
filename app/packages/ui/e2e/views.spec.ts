@@ -6443,6 +6443,22 @@ test('flows accessible: the step kind forms, a command with its argument and exi
   await accessible(page);
 });
 
+test('flow exit codes: a code typed into a row stays in that row when it sorts after another row', async ({ page }) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, stepKindAnswers({}), '/flows?id=quick');
+  await page.getByRole('button', { name: /^Add step Script/ }).press('Enter');
+  await page
+    .getByRole('radiogroup', { name: 'What the script step runs' })
+    .getByRole('radio', { name: 'Command' })
+    .focus();
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
+  await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
+  await page.getByRole('textbox', { name: 'Exit code of row 1' }).fill('5');
+  await expect(page.getByRole('textbox', { name: 'Exit code of row 1' })).toHaveValue('5');
+  await expect(page.getByRole('textbox', { name: 'Exit code of row 2' })).toHaveValue('1');
+});
+
 test('flows validate: a changed draft is checked after a pause, and the error marks the step it names', async ({
   page,
 }) => {
