@@ -410,6 +410,26 @@ test('watch: a pull request no review bot has reviewed merges once everything el
   assert.equal(decide(pr(), ctx({ ...bots, texts: [minorText] })).action, 'follow-up');
 });
 
+test('watch: review bot check: a review bot\'s pending or failed check holds no merge, also at merge state UNSTABLE, and starts no follow-up, a person\'s does, and a bot check GitHub requires is named', () => {
+  const status = (conclusion) => ({ name: 'CodeRabbit', workflow: null, state: conclusion ? 'completed' : 'pending', conclusion, runId: null, startedAt: '2026-12-01T10:01:00Z', completedAt: '', url: '', by: null });
+  const by = (login) => () => [{ ...status(null), by: login }];
+  const ready = (conclusion, over = {}) => decide(pr({ checks: [run('checks', 'SUCCESS'), status(conclusion)], ...over }), ctx({ authored: by('app/rabbit'), ...over.c }));
+  assert.equal(ready(null).action, 'merge');
+  assert.equal(ready('FAILURE').action, 'merge');
+  // GitHub reports a check it does not require that is not green as UNSTABLE.
+  assert.equal(ready('FAILURE', { mergeStateStatus: 'UNSTABLE' }).action, 'merge');
+  assert.deepEqual(decide(pr({ mergeStateStatus: 'UNSTABLE' }), ctx()), { action: 'wait', reason: 'merge state UNSTABLE' });
+  // There, as at CLEAN, the review bot's open threads are read and fixed before a merge.
+  const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: 'me' };
+  assert.equal(ready(null, { mergeStateStatus: 'UNSTABLE', c: { threads: () => [thread] } }).action, 'follow-up');
+  assert.deepEqual(decide(pr({ checks: [run('checks', 'SUCCESS'), status(null)] }), ctx({ authored: by('collab') })), { action: 'wait', reason: 'checks not green: CodeRabbit pending' });
+  assert.equal(decide(pr({ checks: [run('checks', 'SUCCESS'), status('FAILURE')] }), ctx({ authored: by('collab') })).action, 'follow-up');
+  assert.deepEqual(decide(pr({ mergeStateStatus: 'BLOCKED', checks: [run('checks', 'SUCCESS'), status(null)] }), ctx({ authored: by('app/rabbit'), requiredChecks: () => ['CodeRabbit', 'checks'] })), {
+    action: 'wait',
+    reason: 'merge state BLOCKED: the base branch requires the review bot check(s) CodeRabbit, which CedarLoom does not wait on; take them out of its required checks',
+  });
+});
+
 test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups for its threads and its Minor text, also on a CLEAN pull request, and the watcher resolves none', () => {
   const bots = { trust: { ...trust, trustedAuthors: [] } };
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
