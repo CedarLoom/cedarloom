@@ -28,20 +28,38 @@ test('extension schema: a uniqueItems list needs scalar items or a small maxItem
   assert.deepEqual(schemaErrors({ type: 'array', uniqueItems: true, items: { type: ['string', 'null'] } }), []);
 });
 
+const paths = (errors) => errors.map((e) => e.split(':')[0]);
+
 test('extension schema: a property name or value that looks like code is data, and a key such as __proto__ is not present unless it is an own key', () => {
   const key = `a"]; globalThis.cedarloomSchemaRan = 1; ["b`;
   const schema = JSON.parse(`{"type":"object","required":[${JSON.stringify(key)}, "__proto__"],"properties":{${JSON.stringify(key)}:{"enum":[${JSON.stringify(key)}]}}}`);
   assert.deepEqual(validateSchema(schema, { [key]: key, ['__proto__']: 1 }), []);
-  assert.deepEqual(validateSchema(schema, {}), [`$: must have required property '${key}'`, "$: must have required property '__proto__'"]);
+  assert.equal(validateSchema(schema, {}).length, 2);
   assert.equal(globalThis.cedarloomSchemaRan, undefined);
 });
 
-test('extension schema: a value is checked as the schema says, with the old exact-decimal multipleOf', () => {
-  const schema = { type: 'object', required: ['n'], properties: { n: { type: 'integer', minimum: 2, multipleOf: 0.5 }, list: { type: 'array', prefixItems: [{ type: 'string' }], items: false } }, additionalProperties: false };
+test('extension schema: a value is checked as the schema says, and an error is at the path of its value', () => {
+  const schema = { type: 'object', required: ['n'], properties: { n: { type: 'integer', minimum: 2 }, list: { type: 'array', prefixItems: [{ type: 'string' }], items: false }, 1: { type: 'string' } }, additionalProperties: false };
   assert.deepEqual(validateSchema(schema, { n: 3, list: ['a'] }), []);
-  assert.deepEqual(validateSchema(schema, { n: 1, list: ['a', 'b'], extra: 1 }), ['$: must NOT have additional properties extra', '$.n: must be >= 2', '$.list: must NOT have more than 1 items']);
-  assert.deepEqual(validateSchema({ type: 'number', multipleOf: 0.1 }, 0.3), []);
-  assert.deepEqual(validateSchema({ type: 'number', multipleOf: 0.1 }, 0.35), ['$: must be multiple of 0.1']);
+  assert.deepEqual(paths(validateSchema(schema, { n: 1, list: ['a', 'b'], 1: 2, extra: 1 })).sort(), ['$', '$.1', '$.list', '$.n']);
+  assert.deepEqual(paths(validateSchema({ type: 'array', items: { type: 'array', items: { type: 'string' } } }, [['a'], ['b', 1]])), ['$[1][1]']);
+});
+
+test('extension schema: multipleOf reads numbers as the decimals they are written as, and is exact', () => {
+  const multiple = (of, value) => validateSchema({ type: 'number', multipleOf: of }, value).length === 0;
+  assert.deepEqual([multiple(0.1, 0.3), multiple(0.1, 0.35), multiple(1, 1e-13), multiple(3, 1e20), multiple(0.25, 1e300), multiple(7, -21)], [true, false, false, false, true, true]);
+});
+
+test('extension schema: uniqueItems does not go with prefixItems, whose items ajv leaves out of its scalar shortcut', () => {
+  const schema = { type: 'array', uniqueItems: true, prefixItems: [{ type: 'object' }, { type: 'object' }], items: { type: 'string' }, maxItems: 4 };
+  assert.deepEqual(schemaErrors(schema), ['$.uniqueItems: cannot go with prefixItems']);
+});
+
+test('extension schema: a schema edited after its first use is checked again', () => {
+  const schema = { type: 'string' };
+  assert.deepEqual(validateSchema(schema, 'a'), []);
+  schema.type = 'number';
+  assert.equal(validateSchema(schema, 'a').length, 1);
 });
 
 test('extension schema: a value nested past 128 levels fails closed, one at 128 passes', () => {

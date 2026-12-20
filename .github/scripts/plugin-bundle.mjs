@@ -73,7 +73,7 @@ export async function bundle({ root, out }) {
       const target = path === '.' ? 'index.cjs' : `${path.replace(/\.c?js$/, '')}.cjs`;
       const built = await build({
         entryPoints: [file], outfile: join(folder, target), absWorkingDir: root, bundle: true, platform: 'node', format: 'cjs', target: 'node22',
-        // A package that imports another dependency of the root (ajv-formats and ajv) keeps loading it from its own folder.
+        // A package that imports another dependency of the root keeps loading it from its own folder.
         external: names.flatMap((n) => (n === name ? [] : [n, `${n}/*`])),
         legalComments: 'none', metafile: true, logLevel: 'silent',
         banner: { js: `// ${name}@${bare(pinned.version)}, bundled by .github/scripts/plugin-bundle.mjs at release; its license texts are in licenses/.` },

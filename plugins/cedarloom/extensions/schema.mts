@@ -11,7 +11,7 @@ const MAX_DEPTH = 32;
 const MAX_NODES = 1000;
 const MAX_SCHEMA_BYTES = 64 * 1024;
 const MAX_VALUE_DEPTH = 128;
-// A uniqueItems list is compared pairwise unless its items are scalars, so it holds at most this many items otherwise.
+// A uniqueItems list is compared pairwise unless its items are of a scalar type, so it holds at most this many items otherwise.
 const MAX_UNIQUE_ITEMS = 256;
 // writeOnly marks a secret: only a long-running action's reply may carry it (manifest.mts), and the app masks its field.
 const METADATA_KEYS = new Set(['title', 'description', 'default', 'examples', '$comment', 'writeOnly']);
@@ -57,41 +57,74 @@ function clean(schema: unknown, path: string, depth: number, state: { nodes: num
   const items = own(schema, 'items');
   const scalar = isObject(items) && (typeof items['type'] === 'string' ? SCALAR_TYPES.has(items['type']) : Array.isArray(items['type']) && items['type'].every((t) => typeof t === 'string' && SCALAR_TYPES.has(t)));
   const maxItems = own(schema, 'maxItems');
-  if (unique && !scalar && !(typeof maxItems === 'number' && maxItems <= MAX_UNIQUE_ITEMS)) {
+  // ajv leaves the items that prefixItems covers out of its shortcut for scalar items, so a list that has both is refused.
+  if (unique && Object.hasOwn(schema, 'prefixItems')) problems.push({ path: `${path}.uniqueItems`, message: 'cannot go with prefixItems' });
+  else if (unique && !scalar && !(typeof maxItems === 'number' && maxItems <= MAX_UNIQUE_ITEMS)) {
     problems.push({ path: `${path}.uniqueItems`, message: `needs items of a scalar type, or maxItems of at most ${MAX_UNIQUE_ITEMS}` });
   }
   return Object.fromEntries(out);
 }
 
-type Engine = { compile(schema: object): Check };
+// Exact decimal representation { mantissa, exp } where value === mantissa * 10^exp, for overflow-free exact multipleOf checks.
+function toDecimal(n: number): { mantissa: bigint; exp: number } {
+  const [coeff = '0', expPart = '0'] = Math.abs(n).toExponential().split('e');
+  const [intPart = '0', fracPart = ''] = coeff.split('.');
+  return { mantissa: BigInt(`${intPart}${fracPart}`.replace(/^0+/, '') || '0'), exp: Number(expPart) - fracPart.length };
+}
+
+// Whether value is a multiple of divisor, read as the decimals they are written as: 0.3 is a multiple of 0.1. Floating-point division,
+// which ajv does for multipleOf, accepts 1e-13 for 1 and 1e20 for 3.
+function isMultipleOf(value: number, divisor: number): boolean {
+  if (!Number.isFinite(value) || !Number.isFinite(divisor) || divisor <= 0) return false;
+  if (value === 0) return true;
+  const v = toDecimal(value);
+  const d = toDecimal(divisor);
+  const minExp = Math.min(v.exp, d.exp);
+  // Past this gap the digits no longer fit, and the value is no multiple.
+  if (v.exp - minExp > 1000 || d.exp - minExp > 1000) return false;
+  return (v.mantissa * 10n ** BigInt(v.exp - minExp)) % (d.mantissa * 10n ** BigInt(d.exp - minExp)) === 0n;
+}
+
+type Engine = { compile(schema: object): Check; removeKeyword(keyword: string): unknown; addKeyword(definition: object): unknown };
 const load = createRequire(import.meta.url);
 // A fresh instance for each schema: nothing of one schema, by id or otherwise, carries to the next. The options turn off everything that
 // changes a value or reads outside the schema, and own-property checks keep a key such as __proto__ from standing for a present one.
 function engine(): Engine {
   const Ajv2020 = (load('ajv/dist/2020.js') as { default: new (options: object) => Engine }).default;
-  return new Ajv2020({
+  const ajv = new Ajv2020({
     strict: true, strictTypes: false, strictRequired: false, strictTuples: false, allErrors: true, ownProperties: true, validateFormats: false,
-    $data: false, useDefaults: false, coerceTypes: false, removeAdditional: false, addUsedSchema: false, multipleOfPrecision: 12,
+    $data: false, useDefaults: false, coerceTypes: false, removeAdditional: false, addUsedSchema: false,
     code: { source: false, optimize: false },
   });
+  // The one keyword of ajv that this file replaces: its multipleOf divides floating-point numbers. The schema never supplies code.
+  ajv.removeKeyword('multipleOf');
+  const multipleOf = (schema: number, data: number) => {
+    const ok = isMultipleOf(data, schema);
+    multipleOf.errors = ok ? null : [{ keyword: 'multipleOf', instancePath: '', params: { multipleOf: schema }, message: `must be multiple of ${schema}` }];
+    return ok;
+  };
+  multipleOf.errors = null as Check['errors'];
+  ajv.addKeyword({ keyword: 'multipleOf', type: 'number', schemaType: 'number', errors: true, validate: multipleOf });
+  return ajv;
 }
 
-const compiled = new WeakMap<object, Compiled>();
+// Compiled schemas by their cleaned text, so a schema edited in place compiles anew.
+const compiled = new Map<string, Compiled>();
 function compile(schema: unknown): Compiled {
-  if (isObject(schema)) { const known = compiled.get(schema); if (known) return known; }
   const problems: Problem[] = [];
   const copy = clean(schema, '$', 0, { nodes: 0 }, problems);
-  let size = 0;
-  try { size = JSON.stringify(copy)?.length ?? 0; } catch { problems.push({ path: '$', message: 'schema is too deeply nested to read' }); }
-  if (size > MAX_SCHEMA_BYTES) problems.push({ path: '$', message: `schema is larger than ${MAX_SCHEMA_BYTES} bytes` });
+  let text = '';
+  try { text = JSON.stringify(copy) ?? ''; } catch { problems.push({ path: '$', message: 'schema is too deeply nested to read' }); }
+  if (text.length > MAX_SCHEMA_BYTES) problems.push({ path: '$', message: `schema is larger than ${MAX_SCHEMA_BYTES} bytes` });
+  if (problems.length) return { errors: problems.map(({ path, message }) => `${path}: ${message}`) };
+  const known = compiled.get(text);
+  if (known) return known;
   let result: Compiled;
-  if (problems.length) result = { errors: problems.map(({ path, message }) => `${path}: ${message}`) };
-  else {
-    try { result = { check: engine().compile(copy as object) }; } catch (error) {
-      result = { errors: [`$: ${escaped(((error as Error).message || 'schema cannot be compiled').split('\n')[0] ?? '')}`] };
-    }
+  try { result = { check: engine().compile(copy as object) }; } catch (error) {
+    result = { errors: [`$: ${escaped(((error as Error).message || 'schema cannot be compiled').split('\n')[0] ?? '')}`] };
   }
-  if (isObject(schema)) compiled.set(schema, result);
+  if (compiled.size >= 64) compiled.clear();
+  compiled.set(text, result);
   return result;
 }
 
@@ -134,11 +167,14 @@ function tooDeep(value: unknown): boolean {
   return false;
 }
 
-// The path of an error as the old validator wrote it: $.name[2].key.
-function located(pointer: string): string {
+// The path of an error, $.name[2].key: a step into an array of the value is an index, any other a key.
+function located(pointer: string, value: unknown): string {
+  let at = value;
   return pointer.split('/').slice(1).reduce((path, part) => {
     const key = part.replaceAll('~1', '/').replaceAll('~0', '~');
-    return /^\d+$/.test(key) ? `${path}[${key}]` : `${path}.${escaped(key)}`;
+    const into = Array.isArray(at);
+    at = isObject(at) || into ? (at as Record<string, unknown>)[key] : undefined;
+    return into ? `${path}[${key}]` : `${path}.${escaped(key)}`;
   }, '$');
 }
 
@@ -154,7 +190,7 @@ export function validateSchema(schema: unknown, value: unknown): string[] {
   }
   const found = (result.check.errors ?? []).map((e) => {
     const extra = e.keyword === 'additionalProperties' && typeof e.params['additionalProperty'] === 'string' ? ` ${escaped(e.params['additionalProperty'])}` : '';
-    return `${located(e.instancePath)}: ${escaped(e.message ?? e.keyword)}${extra}`;
+    return `${located(e.instancePath, value)}: ${escaped(e.message ?? e.keyword)}${extra}`;
   });
   // A false from ajv with no error object is still a refusal.
   return found.length ? found : ['$: does not match the schema'];
