@@ -686,6 +686,7 @@
         }
       ]
     ],
+    "ui.checks.bots": [["checks"], ": Bot, nicht abgewartet"],
     "ui.choices.filter": [["filter", "select", { "since": ["Zeitraum"], "risk": ["Risiko"], "other": ["Stufe"] }]],
     "ui.choices.level": [
       [

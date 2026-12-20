@@ -374,7 +374,7 @@ export const giteaRepository = (run: Run = httpRunner(), flavor: Flavor = 'gitea
       const { state, conclusion } = normalizeStatus(s.status ?? s.state);
       return {
         name: s.context || 'status', workflow: null, state, conclusion, runId: null,
-        startedAt: s.created_at ?? '', completedAt: state === 'completed' ? (s.updated_at ?? s.created_at ?? '') : '', url: s.target_url ?? '',
+        startedAt: s.created_at ?? '', completedAt: state === 'completed' ? (s.updated_at ?? s.created_at ?? '') : '', url: s.target_url ?? '', by: null,
       };
     });
   };

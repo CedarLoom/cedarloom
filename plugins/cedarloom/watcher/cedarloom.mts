@@ -38,7 +38,7 @@ import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from './metrics.mts';
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
-import { TOOK, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, sensitiveFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
+import { TOOK, capDefault, withoutBots, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, sensitiveFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
@@ -914,7 +914,8 @@ export function cycle(memory: Memory) {
         const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'routine');
         const ask = level === 'never' || (job.capped !== undefined && !job.requested) ? level : 'always';
         const viewed = ask === 'always' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
-        const view = viewed && { labels: viewed.labels, checks: repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid) };
+        const read = viewed && repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid);
+        const view = viewed && read && { labels: viewed.labels, checks: withoutBots(read, () => repoConfig(job.repo)?.cfg.reviewBots.logins ?? [], () => read).checks };
         if (view && ask !== 'always' && capDefault(ask, view, labelsOf(job.repo).needsHuman)) {
           // cl:session goes first, as for a worker that ended, so held() lets the usual rules go on; a failed call keeps the job for the
           // next poll.

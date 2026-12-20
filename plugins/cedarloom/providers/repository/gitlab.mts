@@ -128,7 +128,7 @@ const ended = (status: string, allowFailure: boolean): string | null => {
 };
 const checkOf = (c: Job | Status, workflow: string | null, runId: number | null, url: string): Check => {
   const conclusion = ended(c.status, c.allow_failure);
-  return { name: c.name, workflow, state: conclusion === null ? 'pending' : 'completed', conclusion, runId, startedAt: c.started_at ?? '', completedAt: c.finished_at ?? '', url };
+  return { name: c.name, workflow, state: conclusion === null ? 'pending' : 'completed', conclusion, runId, startedAt: c.started_at ?? '', completedAt: c.finished_at ?? '', url, by: null };
 };
 // The combined state GitLab gives a commit with pipelines; null for one without.
 const stateOf = (status: string | null | undefined): CheckState => (!status ? null : ['success', 'skipped'].includes(status) ? 'SUCCESS' : ['failed', 'canceled', 'manual'].includes(status) ? 'FAILURE' : 'PENDING');
