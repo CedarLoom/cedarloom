@@ -18,10 +18,10 @@ import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type Fl
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '../core/journal.mts';
 import { CHANGE_PAGE, issueChange, mergesSince } from './schedules.mts';
 import { background, backgroundRun } from './background.mts';
-import { type Config, homeOf, type Job, key, labelsOf, log, message, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf } from './common.mts';
+import { type Config, homeOf, type Job, key, labelsOf, log, message, namesOf, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf } from './common.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
-import { flowHooks } from './issues.mts';
+import { flowHooks, taskRisk } from './issues.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { issueRisk } from './ready.mts';
 import { readyHold } from './start-points.mts';
@@ -304,7 +304,7 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     if ('skip' in found) { pass(m, where, found.skip, depth !== null && depth > MAX_CHAIN_DEPTH ? 'warn' : 'info'); continue; }
     const branch = found.branch ?? triggerBranch(name, n!);
     // A run of no subject takes the default risk class: its text is the watcher's own, with the provider's link in it.
-    const risk = n === null && parent === null && subject === undefined ? 'elevated' : issueRisk(found.body);
+    const risk = n === null ? (parent === null && subject === undefined ? 'elevated' : issueRisk(found.body)) : taskRisk(repo, subject !== 'pull-request' || namesOf(repo).issues === 'github', n, found.body, found.labels, poll);
     // The trigger's models take the build step, which must not run below its floor where floored (critical work).
     const below = spec.models === undefined ? null : overrideBelow('build', spec.models as Candidate[], classModels(cfg.models, risk).floors, risk, cfg.grades);
     if (below !== null) { pass(m, where, `the trigger's models run below the floor: ${below}`, 'warn'); continue; }

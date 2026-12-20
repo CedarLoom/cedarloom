@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
-import { flag, frontMatter } from '../../plugins/cedarloom/lint.mts';
+import { flag, frontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
@@ -44,8 +44,6 @@ const OPENCODE_ASKS = ['shell', 'edit'];
 
 const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
-// A YAML double-quoted scalar as its string; the agent files quote their descriptions.
-const unquote = (v) => (v?.startsWith('"') ? JSON.parse(v) : v ?? '');
 
 // The hook handlers of claude-code.json for an agent: each { event, matcher, tool, script, args, block }; block: Claude Code refuses
 // the call when the script fails.
@@ -110,7 +108,7 @@ function opencodePlugin() {
   }
   const skills = readdirSync(join(plugin, 'skills'), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort().flatMap((name) => {
     const fm = frontMatter(readFileSync(join(plugin, 'skills', name, 'SKILL.md'), 'utf8'));
-    return [{ name, description: unquote(fm.description), autoinvoke: !flag(fm, 'disable-model-invocation') }];
+    return [{ name, description: fm.description ?? '', autoinvoke: !flag(fm, 'disable-model-invocation') }];
   });
   return { hooks, skills };
 }
@@ -125,7 +123,7 @@ function agents() {
     const fm = frontMatter(text);
     const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
     if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`claude-code/agents/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in agent-files.mjs`);
-    return { name, description: unquote(fm.description), tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body, role };
+    return { name, description: fm.description ?? '', tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body, role };
   });
 }
 
@@ -172,7 +170,7 @@ function opencodeAgent({ description, tools, body, role }, models) {
 // every session (https://antigravity.google/docs/build-plugins); the rules hook adds it on Codex and OpenCode.
 function antigravityRule() {
   const text = readFileSync(join(plugin, 'instructions/style.md'), 'utf8');
-  return `---\ntrigger: always_on\ndescription: ${JSON.stringify(unquote(frontMatter(text).description))}\n---\n\n${text.replace(/^---\n[\s\S]*?\n---\n+/, '')}`;
+  return `---\ntrigger: always_on\ndescription: ${JSON.stringify(frontMatter(text).description ?? '')}\n---\n\n${text.replace(/^---\n[\s\S]*?\n---\n+/, '')}`;
 }
 
 // Every committed file: path from the plugin folder, content.

@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { levelAt } from '../core/config.mts';
 import { appBotLogin, configuredApp, jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { PROVIDERS, type SessionLink } from '../providers/session/run.mts';
@@ -48,11 +49,10 @@ import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limit
 import { markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns } from './issues.mts';
+import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns, taskRisk } from './issues.mts';
 import { OVERRIDE_STEPS, storedSources } from '../core/model-override.mts';
 import { OVERRIDES, readOverrides } from './overrides.mts';
 import { noteOwnerSettings } from './owner-settings.mts';
-import { issueRisk } from './ready.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
@@ -811,7 +811,7 @@ export function cycle(memory: Memory) {
           else running.add(live(job));
           continue;
         }
-        const { question, taken } = workerEnd(s, false, () => askOf(job.repo, 'questions'));
+        const { question, taken } = workerEnd(s, false, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'routine'));
         if (question && job.flow.asks) {
           if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
           // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
@@ -838,7 +838,7 @@ export function cycle(memory: Memory) {
         }
         // Once: a poll that fails to record the step's end below does not post it again.
         if (taken && !job.defaultPosted) {
-          defaulted({ repo: homeOf(job), n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, (allow) => allow ? '' : trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(defaultComment(taken.text, taken.ask))));
+          defaulted({ repo: homeOf(job), n, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(defaultComment(taken.text, taken.ask))));
           job.defaultPosted = true;
           writeJobs(jobs);
         }
@@ -911,7 +911,7 @@ export function cycle(memory: Memory) {
         const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${labelsOf(job.repo).uncapped}\`.`;
         // Looser than every, a capped worker's pull request with no red check takes the default: no needs-human, the usual rules. At never
         // every worker out of time does, also with a red check and after answering trusted text.
-        const level = askOf(job.repo, 'cappedStop');
+        const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'routine');
         const ask = level === 'never' || (job.capped !== undefined && !job.requested) ? level : 'every';
         const viewed = ask === 'every' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
         const view = viewed && { labels: viewed.labels, checks: repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid) };
@@ -921,7 +921,7 @@ export function cycle(memory: Memory) {
           dropLabel(job.repo, job.pr, labelsOf(job.repo).session);
           // At never, a stop elevated takes too counts as the usage cap's default.
           const pr = job.pr, kind = ask !== 'never' || (job.capped !== undefined && !job.requested && capDefault('elevated', view, labelsOf(job.repo).needsHuman)) ? 'usage cap' : 'out of time';
-          defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})` }, (allow) => allow ? '' : comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'never' ? `${TOOK} the usual rules instead of asking: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`humanAt\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
+          defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})`, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'never' ? `${TOOK} the usual rules instead of asking: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`humanAt\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
           job.handled = true;
           ended(job, outcomeOf(job, s), s);
           log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}${ask === 'never' ? '' : ', no red check'}: no ${labelsOf(job.repo).needsHuman} by humanAt ${ask}`);
@@ -952,7 +952,7 @@ export function cycle(memory: Memory) {
       }
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
       // its result. `stop` is the owner's: no comment on its pull request.
-      const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => askOf(job.repo, 'questions'));
+      const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'routine'));
       // Its humanAt read can take a while: a take meanwhile holds its label, comments and end.
       if (takeLanded(job)) continue;
       // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
@@ -968,7 +968,7 @@ export function cycle(memory: Memory) {
         comment(job.repo, job.pr, NO_TRY);
       }
       const pr = job.pr;
-      if (taken) defaulted({ repo: job.repo, n: pr, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, (allow) => allow ? '' : comment(job.repo, pr, defaultComment(taken.text, taken.ask)));
+      if (taken) defaulted({ repo: job.repo, n: pr, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, defaultComment(taken.text, taken.ask)));
       const said = `worker ${job.job} ${job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `stopped: its head moved to ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${labelsOf(job.repo).needsHuman}` : taken ? `, its default posted by humanAt ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${labelsOf(job.repo).session} off` : ''}${quick ? ', counts no try' : ''}`;
       if (question) {
         // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
@@ -2229,7 +2229,7 @@ function queueCommand(rest: string[]) {
 
 // The texts a choice list offers: each grade and effort, for the whole task and for each step.
 const CHOICES = ['', ...OVERRIDE_STEPS.map((s) => `${s}:`)].flatMap((scope) => [...['fast', 'standard', 'frontier'].map((g) => `model:${scope}${g}`), ...['medium', 'high', 'xhigh', 'max'].map((e) => `effort:${scope}${e}`)]);
-// A task's risk class, from its issue's Risk line, and its repository's config on its default branch.
+// A task's risk class, from its issue's Risk line and risk labels (taskRisk), and its repository's config on its default branch.
 function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   const mapped = mappedOf(entry.tracker);
   if (entry.key && !mapped) throw new Error(`${entry.tracker} is not in providers.issueMap: map it to a watched repository first`);
@@ -2238,7 +2238,7 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   if (!issue) throw new Error(`${task} is no issue`);
   const cfg = repoConfig(repo)?.cfg;
   if (!cfg) throw new Error(`${repo}: its default branch was not read`);
-  return { cfg, risk: issueRisk(issue.body) };
+  return { cfg, risk: taskRisk(entry.tracker, entry.tracker.toLowerCase() === repo.toLowerCase(), entry.n, issue.body, issue.labels, {}) };
 }
 // `model list | choices <task> | set <task> <cli|app> <text>... | clear <task>`: the cedarloom command's read or edit of overrides.json
 // (overrides.mts), an edit under its lock. set replaces the task's override with texts (model:<value>, effort:<value>, as a label's

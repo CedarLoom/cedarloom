@@ -91,7 +91,8 @@ test('references are one level deep: SKILL.md links each, a reference links only
 test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "Does a. Use when asked."' })).join(), /differs from the folder/));
 test('the name is the folder name as written', () => assert.match(lintSkill(skill('a', { fm: 'name: "a"\ndescription: "Does a. Use when asked."' })).join(), /name must be a as written/));
 test('name charset', () => assert.match(lintSkill(skill('A_b', { fm: 'name: A_b\ndescription: "Does a. Use when asked."' })).join(), /lowercase/));
-test('unquoted description fails', () => assert.match(lintSkill(skill('a', { fm: 'name: a\ndescription: x: y' })).join(), /double quotes/));
+test('an unquoted description fails', () => assert.match(lintSkill(skill('a', { fm: 'name: a\ndescription: x y' })).join(), /double quotes/));
+test('a description with a colon and a space, unquoted, is no YAML', () => assert.match(lintSkill(skill('a', { fm: 'name: a\ndescription: x: y' })).join(), /front matter: Nested mappings/));
 test('long description fails', () => assert.match(lintSkill(skill('a', { fm: `name: a\ndescription: "${'x'.repeat(1025)}"` })).join(), /1024/));
 test('more than 500 lines fails', () => assert.match(lintSkill(skill('a', { body: 'x\n'.repeat(500) })).join(), /500 lines/));
 test('missing openai.yaml fails', () => assert.match(lintSkill(skill('a', { yaml: null })).join(), /openai\.yaml missing/));
@@ -113,11 +114,11 @@ test('a nested, list or block value fails with its key named, in a skill and in 
   writeFileSync(agent, '---\nname: a\ndescription: "Does a. Use when asked."\ntools:\n  - Read\n---\n\nBody.\n');
   assert.match(lintAgent(agent).join(), /front matter tools: nested/);
 });
-test('a skill flag is a bare true or false, read without its trailing blanks', () => {
+test('a skill flag is a YAML boolean, read without its trailing blanks', () => {
   const lint = (flags, yaml) => lintSkill(skill('a', { fm: `name: a\ndescription: "Does a. Use when asked."\n${flags}`, yaml })).join('\n');
   assert.match(lint('disable-model-invocation: true '), /allow_implicit_invocation/);
   assert.match(lint('user-invocable: false \ndisable-model-invocation: true\t', 'policy:\n  allow_implicit_invocation: false\n'), /no way to start/);
-  for (const value of ['"true"', "'true'", 'True', 'yes', 'true # why'])
+  for (const value of ['"true"', "'true'", 'yes'])
     assert.match(lint(`disable-model-invocation: ${value}`), /disable-model-invocation must be a bare true or false/, value);
   assert.match(lint('user-invocable: "false"'), /user-invocable must be a bare true or false/);
 });
@@ -126,14 +127,14 @@ test('the skills table reads the start flags as the lint does', () => {
   assert.equal(entry('disable-model-invocation: true ').start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`, OpenCode `@cedarloom-u`)');
   assert.equal(entry('user-invocable: false\t').start, 'the agent');
   assert.throws(() => entry('disable-model-invocation: "true"'), /disable-model-invocation must be a bare true or false/);
-  assert.throws(() => entry('user-invocable: False'), /user-invocable must be a bare true or false/);
+  assert.throws(() => entry('user-invocable: no'), /user-invocable must be a bare true or false/);
 });
-test('own front matter fields go under metadata as quoted strings of the known keys', () => {
+test('own front matter fields go under metadata as strings of the known keys', () => {
   const lint = (fields) => lintSkill(skill('a', { fm: `name: a\ndescription: "Does a. Use when asked."\n${fields}` })).join();
   assert.equal(lint('metadata:\n  writes: "Nothing."'), '');
   assert.match(lint('writes: "Nothing."'), /writes is no skill front matter key/);
   assert.match(lint('metadata:\n  owner: "x"'), /metadata\.owner is not one of writes/);
-  assert.match(lint('metadata:\n  writes: "Updates "README.md"."'), /metadata\.writes must be one complete double-quoted string/);
+  assert.match(lint('metadata:\n  writes: 5'), /metadata\.writes must be a string/);
   assert.match(lint('metadata: x'), /metadata must be a map/);
 });
 test('a description says what the skill does in the third person, then when to use it', () => {

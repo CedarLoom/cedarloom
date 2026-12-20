@@ -69,8 +69,10 @@ export default {
   id: 'cedarloom',
   async setup(ctx: Context) {
     const folder = ctx.location.directory;
-    // Loaded here so that a module that fails to load costs the portable skills, not the guard's hook.
+    // Loaded here so that a module that fails to load costs the portable skills, not the guard's hook. external-skills.mts loads the
+    // yaml package: a plugin folder without its packages loses the portable skills alone.
     const skills = await import('../core/skills.mts').catch((error: Error) => { warn(`cedarloom: the skills could not load (${error.message.split('\n')[0]}); portable skills were not registered.`); });
+    const external = skills && await import('../core/external-skills.mts').then((m) => m.loadExternalSkills(), (e: Error) => ({ root: null, skills: [], error: e.message.split('\n')[0] }));
     await ctx.skill.transform((editor) => {
       const added = new Set<string>();
       for (const { name, description, autoinvoke } of plugin.skills) {
@@ -80,9 +82,12 @@ export default {
         if (!autoinvoke) editor.update(`cedarloom-${name}`, (skill) => { skill.autoinvoke = false; });
         added.add(name);
       }
-      if (!skills) return;
+      if (!skills || !external) return;
       const pin = skills.skillsVersion();
-      const external = skills.loadExternalSkills();
+      if ('error' in external) {
+        warn(`cedarloom: portable skills (${pin.skills.join(', ')}) were not registered: ${external.error}`);
+        return;
+      }
       if (!external.root) {
         warn(`cedarloom: ${pin.package}@${pin.version} is not installed; portable skills (${pin.skills.join(', ')}) were not registered.`);
         return;

@@ -17,7 +17,8 @@ export type Choice = { at: string; task: string; reason: string; ask: Exclude<Hu
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
 // elevated (usage cap, retry) are routine; a safety stop at never elevated; outside text, sensitive paths, weakened tests
-// and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone.
+// and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone, a dependency merge
+// one past new dependencies alone.
 const KINDS = {
   'usage cap': ['every', 'routine', 'go on by the usual rules without the needs-human label'],
   retry: ['every', 'routine', 'one more build worker'],
@@ -28,6 +29,8 @@ const KINDS = {
   'outside threads': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
   merge: ['critical', 'critical', 'merge'],
   'sensitive merge': ['critical', 'critical', 'merge'],
+  'dependency merge': ['critical', 'critical', 'merge'],
+  'release merge': ['critical', 'critical', 'merge'],
   close: ['critical', 'critical', 'close the issue as completed'],
 } as const satisfies Record<string, readonly [Level, Risk, string]>;
 // A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
@@ -46,15 +49,22 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'outside threads': ['questions', 'critical'],
   merge: ['merge', 'critical'],
   'sensitive merge': ['sensitivePaths', 'critical'],
+  'dependency merge': ['dependencies', 'critical'],
+  'release merge': ['release', 'critical'],
   close: ['closes', 'critical'],
 };
-export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask'>): readonly [Action, Risk] => (c.kind === 'worker' ? ['questions', WORKER[c.ask][1]] : ROWS[c.kind]);
-export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string };
+// The row, read at the higher of the kind's class and its task's (risk), where the task's is known.
+export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk'>): readonly [Action, Risk] => {
+  const [action, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask][1]] as const) : ROWS[c.kind];
+  return [action, RISKS[Math.max(RISKS.indexOf(own), RISKS.indexOf(c.risk ?? 'routine'))]!];
+};
+export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk };
 
 // The line of a default taken: choice, a worker's default text, in place of its kind's.
 export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
   const [asks, risk, choice] = c.kind === 'worker' ? [...WORKER[c.ask], ''] : KINDS[c.kind];
-  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk };
+  // Its class: the kind's, or its task's where that is higher.
+  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && RISKS.indexOf(c.risk) > RISKS.indexOf(risk) ? c.risk : risk };
 }
 
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');

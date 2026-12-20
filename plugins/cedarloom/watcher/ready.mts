@@ -29,9 +29,16 @@ export function issueRisk(body: string): Risk {
   return found.length ? RISKS[Math.max(...found.map((r) => RISKS.indexOf(r)))]! : 'elevated';
 }
 
-// Whether an issue's body names its risk class critical, as `Risk: critical`, also in Markdown emphasis: its worker starts as critical
-// work. A wider match only makes work wait for the first candidate, the safe side.
-export const criticalIssue = (body: string) => issueRisk(body) === 'critical';
+// The class a task's risk labels (<prefix>:<class>, labels.risk, case aside) give it over own, its own class: the highest label's. One
+// above own counts whoever added it; one below counts only where owner(label) says the owner's account added it last, as sessions run
+// as that account too and the guard lets them add only <prefix>:critical.
+export function labelRisk(own: Risk, labels: string[], prefix: string, owner: (label: string) => boolean): Risk {
+  const start = `${prefix.toLowerCase()}:`;
+  const found = labels.map((l) => l.toLowerCase()).filter((l) => l.startsWith(start)).map((l) => RISKS.indexOf(l.slice(start.length) as Risk)).filter((i) => i >= 0);
+  if (!found.length) return own;
+  const top = Math.max(...found);
+  return top >= RISKS.indexOf(own) || owner(`${start}${RISKS[top]}`) ? RISKS[top]! : own;
+}
 
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
 // a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.
