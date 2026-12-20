@@ -6,13 +6,12 @@
 //        node watcher/triggers-cli.mts run <name> [--json]
 //        node watcher/triggers-cli.mts show <name> [--json]
 // Exit 0 ok, 1 unknown trigger, missing repo, unsupported event, a failed read or readyHold refusal, 2 bad input or an invalid draft.
-import { randomBytes } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
 import { loadFlowById } from '../core/flows.mts';
-import { appendEvent, listRuns, TRIGGER_NAME } from '../core/journal.mts';
+import { listRuns, TRIGGER_NAME } from '../core/journal.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { hosted, standalone } from '../core/registry.mts';
 import { type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '../core/trigger-events.mts';
@@ -20,7 +19,10 @@ import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerLayer, type 
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from './policy.mjs';
 import { readyHold } from './start-points.mts';
-import { startTriggered, triggerCursor } from './trigger-state.mts';
+import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mts';
+import { cloneOf, watchEntries } from './common.mts';
+import { newFlowRunId, startFlowRun } from './flow-runner.mts';
+import { flowHooks } from './issues.mts';
 
 const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
 
@@ -139,13 +141,6 @@ function recentStartsOf(repo: string | null, name: string, env: NodeJS.ProcessEn
   return dates;
 }
 
-function makeRunId(name: string, at: string): string {
-  const stamp = at.replace(/[:.]/g, '-');
-  const suffix = randomBytes(4).toString('hex');
-  const prefix = `trigger-${name}`.slice(0, 80);
-  return `${prefix}-${stamp}-${suffix}`.slice(0, 128);
-}
-
 function parse(argv: string[]): { sub: string; name: string | undefined; json: boolean } {
   let values: { json?: boolean };
   let positionals: string[];
@@ -257,22 +252,27 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   });
   if (hold !== null) throw new Error(`trigger ${name}: held by ${hold}`);
   const at = now.toISOString();
-  const runId = makeRunId(name, at);
+  const runId = newFlowRunId();
   const dedupKey = `manual:${runId}`;
   // Manual runs leave the trigger's event cursor untouched (null stays null) so unseen provider events are not skipped.
   const cursor = row.cursor;
-  const started = startTriggered(
-    { repo, trigger: name, dedupKey, cursor, runId },
-    (id) => {
-      // run.started in core/journal.mts records the flow as template, trigger, and dedupKey (no step field).
-      appendEvent(
-        id,
-        { event: 'run.started', repo, template: spec.flow, risk: 'routine', trigger: name, dedupKey },
-        { env, at },
-      );
-    },
-    { env, at },
-  );
+  // A flow run of no issue, on a branch of its own from the default branch, in the watched clone, which the watcher's poll advances.
+  const clone = cloneOf(repo, watchEntries(cfg.watch).get(repo.toLowerCase())?.[1]);
+  const base = hosted({ issues: cfg.providers.issues, repository: cfg.providers.repository }, standalone()).repository.repository(repo).defaultBranch;
+  let started: { started: boolean; runId: string };
+  try {
+    started = startTriggered(
+      { repo, trigger: name, dedupKey, cursor, runId },
+      (id) => {
+        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'routine', labels: [], taskKeys: [], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
+      },
+      { env, at },
+    );
+  } catch (e) {
+    // Its key never comes back as an event: dropped, so it holds back none of the trigger's events.
+    try { dropUnstarted(repo, name, dedupKey, { env }); } catch (f) { throw new Error(`${(e as Error).message}; its key ${dedupKey} was not dropped: ${(f as Error).message}`); }
+    throw e;
+  }
   const payload = {
     name,
     repo,

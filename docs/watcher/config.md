@@ -148,7 +148,16 @@ The watcher's read of labelled issues starts both ([Flow runs](index.md#flow-run
 
 `cedarloom triggers enable ready --scope owner` writes the first in a clone of an `acme` repository.
 
-Your own triggers start runs through `cedarloom triggers run` ([The cedarloom command](../../cli/README.md#cedarloom-triggers-run-name---json)).
+The watcher fires your own triggers, those beside `ready` and `shape`, with its read of each repository's issues, every 10 minutes and on `poll`, while the repository is not paused:
+
+- A trigger fires on each event its provider reports since its cursor, in their order, and starts its `flow` (from its `step` where set) as a flow run of the event's issue or pull request, once per event: the event's key is its `dedupKey`, which a replay finds started. A trigger seen the first time fires on no earlier event; a state event (`issue.labeled`, `issue.matched`) fires on what holds at each read, so one passed fires later if it still holds.
+- An issue's run starts on the branch `cedarloom/<trigger>-<n>` from the default branch, continuing it where a run before pushed it. A pull request's event starts a run only for an open pull request the watcher's login opened into the default branch from another branch, and the run continues that branch: a fork's pull request, another author's (its App's bot's too), or one into another branch starts nothing, as a run pushes to no other.
+- An issue whose text no trusted author wrote (`trustedAuthors`, the repository's owner, a member or collaborator with write access, the App's bot), a closed issue but for `issue.closed`, an issue or pull request with `cl:session` or `cl:needs-human`, a subject an open flow run or a running worker holds, and a start the flow refuses (its template, branch or worktree) start nothing, and the cursor moves past their event; an event of the cursor's own second is judged again on the next read. Another failed start retries the event on the next poll, logged each time.
+- The trigger checks the text of its subject, not who caused the event: anyone's comment or review fires an `issue.commented` or `pr.reviewed` trigger on a trusted subject. Narrow such a trigger with its `authors` filter where its event takes one, or set its `maxRunsPerWindow`.
+- Outside its `activeHours`, at its `maxRunsPerWindow`, under a `ready.before` hold, or with an event its provider does not report, a trigger starts nothing, and the log says why once; the first two and the hold leave the cursor at the event they held, so it fires once they lift. A trigger whose event has no issue or pull request (a release, a run, a push, a schedule) does not fire from the poll.
+- The run's issue keeps its labels: a run that ends otherwise than done, merged or with proposals only says so on the issue once, naming the run. A run's pull request goes to you as an issue run's does.
+
+`cedarloom triggers run` starts one of your triggers' flow at once ([The cedarloom command](../../cli/README.md#cedarloom-triggers-run-name---json)).
 
 ### `labels`
 

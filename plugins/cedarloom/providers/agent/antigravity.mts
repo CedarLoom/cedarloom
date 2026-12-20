@@ -62,13 +62,14 @@ export const antigravity = {
   },
   // Its last JSON object's error names a model it does not offer now: agy's list of models changes by itself, so the next candidate runs.
   unoffered: (output) => /is not recognized as a known model/.test(text(lastJson(output, () => true)?.['error'])),
-  // The error object of its last JSON object, a TerminalQuotaError or "exhausted your capacity", with "reset after 2h30m5s"; a
-  // RetryableQuotaError, a per-minute limit it retries, is none. Only this error record counts, never the model's own text.
+  // The error of its last JSON object: an object, a TerminalQuotaError or "exhausted your capacity", with "reset after 2h30m5s", or a
+  // text, "Individual quota reached", with "Resets in 37h29m20s"; a RetryableQuotaError, a per-minute limit it retries, is none. Only
+  // this error record counts, never the model's own text.
   limitOf: (output, at) => {
     const last = lastJson(output, () => true)?.['error'];
-    const e = typeof last === 'object' && last !== null ? last as Record<string, unknown> : undefined;
-    if (!e || e['type'] === 'RetryableQuotaError' || !(e['type'] === 'TerminalQuotaError' || /exhausted your capacity/i.test(text(e['message'])))) return null;
-    const m = /\breset after (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/.exec(text(e['message']));
+    const e = typeof last === 'object' && last !== null ? last as Record<string, unknown> : typeof last === 'string' ? { message: last } : undefined;
+    if (!e || e['type'] === 'RetryableQuotaError' || !(e['type'] === 'TerminalQuotaError' || /exhausted your capacity|quota reached/i.test(text(e['message'])))) return null;
+    const m = /\breset(?:s)? (?:after|in) (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/i.exec(text(e['message']));
     const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
     return { resetsAt: wait === null ? null : at + wait };
   },
