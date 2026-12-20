@@ -1,6 +1,6 @@
 // The guard's judge of Azure DevOps (guard.mts): of az with its azure-devops extension (az repos, pipelines, boards, artifacts and
 // devops) and the Azure login commands, and of requests to the REST API below _apis from az devops invoke or an HTTP client (http.mts,
-// which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs ownerAsk bypass.
+// which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs allowRemovals.
 import { AZ_ADMIN, AZ_BODY, AZ_REMOVAL, AZ_TOKEN, AZ_UNREAD, FILLED, LABEL, MERGE, RELEASE } from './categories.mts';
 import { ownerLabel, positionals, type ApiRequest } from './github.mts';
 import { decode } from './gitlab.mts';
@@ -66,7 +66,7 @@ const TOKEN_AREAS = new Set(['tokens', 'tokenadmin', 'token']);
 
 // The category of a request to Azure DevOps' REST API, or null. endpoint: the path from _apis on with its query string. fields: a
 // JSON body's members, key=value; own: the body's raw text, read for JSON patches. A work item delete, a state set to Removed and a
-// description edit on an existing work item pass with allow (ownerAsk bypass).
+// description edit on an existing work item pass with allow (allowRemovals).
 export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRequest, _command: string, allow: boolean) {
   const path = endpoint.replaceAll(FILLED, '').split(/[?#]/)[0] ?? '';
   // Split before decoding, so an encoded name stays one part.
