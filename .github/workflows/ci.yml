@@ -155,7 +155,7 @@ jobs:
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         node: ['26.13.0', '22.18.0']
-        # One file of the plugin tests (flow-runner.test.mjs) runs about 4 minutes, so more shards than 4 add runners and no speed.
+        # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, so more shards add runners and little speed.
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 12
