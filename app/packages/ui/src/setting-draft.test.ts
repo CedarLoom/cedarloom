@@ -49,10 +49,6 @@ const schema: SchemaNode = {
       items: { enum: ['claude', 'codex', 'antigravity', 'opencode'] },
       'x-scopes': ['user'],
     },
-    schedules: {
-      'x-scopes': ['user', 'local'],
-      properties: { runs: { properties: { maintain: { properties: { models: { type: 'array' } } } } } },
-    },
     watch: {
       'x-scopes': ['user'],
       properties: { logDays: { type: 'integer', description: 'Days to keep watcher logs.' } },
@@ -192,7 +188,6 @@ describe('all settings typed inputs', () => {
     expect(kindOf('agents')).toBe('list');
     expect(kindOf('models.build')).toBe('role');
     expect(kindOf('models.review')).toBe('role');
-    expect(kindOf('schedules.runs.maintain.models')).toBe('role');
     const nodeOf = (key: string) => fields.get(key)?.node ?? {};
     expect(stringSuggestions(nodeOf('session'))).toEqual(['plain', 'terminal', 'orca']);
     expect(listItemChoices(nodeOf('agents'))).toEqual(['claude', 'codex', 'antigravity', 'opencode']);

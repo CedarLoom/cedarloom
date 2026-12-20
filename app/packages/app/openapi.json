@@ -4892,7 +4892,7 @@
                                 "required": ["agent", "model"]
                               }
                             },
-                            "from": { "type": "string", "enum": ["label", "cli", "app"] },
+                            "from": { "type": "string", "enum": ["label", "cli", "app", "trigger"] },
                             "by": { "type": "string" },
                             "asked": { "type": "array", "items": { "type": "string" } }
                           },
@@ -4913,7 +4913,7 @@
                                 "required": ["agent", "model"]
                               }
                             },
-                            "from": { "type": "string", "enum": ["label", "cli", "app"] },
+                            "from": { "type": "string", "enum": ["label", "cli", "app", "trigger"] },
                             "by": { "type": "string" },
                             "asked": { "type": "array", "items": { "type": "string" } }
                           },
@@ -4934,7 +4934,7 @@
                                 "required": ["agent", "model"]
                               }
                             },
-                            "from": { "type": "string", "enum": ["label", "cli", "app"] },
+                            "from": { "type": "string", "enum": ["label", "cli", "app", "trigger"] },
                             "by": { "type": "string" },
                             "asked": { "type": "array", "items": { "type": "string" } }
                           },
@@ -7750,6 +7750,24 @@
                     { "type": "null" }
                   ]
                 },
+                "models": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": { "type": "string", "pattern": "^[a-z]+$" },
+                          "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+                          "effort": { "type": "string", "minLength": 1, "maxLength": 32 }
+                        },
+                        "required": ["agent", "model"],
+                        "additionalProperties": false
+                      }
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "nextDue": { "type": ["string", "null"] },
                 "mergesLeft": {
                   "anyOf": [
@@ -7776,6 +7794,7 @@
                 "activeHours",
                 "timezone",
                 "maxRunsPerWindow",
+                "models",
                 "nextDue",
                 "mergesLeft"
               ]
@@ -7914,6 +7933,20 @@
             },
             "required": ["runs", "minutes"],
             "additionalProperties": false
+          },
+          "models": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string", "pattern": "^[a-z]+$" },
+                "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "effort": { "type": "string", "minLength": 1, "maxLength": 32 }
+              },
+              "required": ["agent", "model"],
+              "additionalProperties": false
+            }
           }
         },
         "required": ["enabled", "trigger", "flow"],
@@ -8039,6 +8072,20 @@
                 "required": ["runs", "minutes"],
                 "additionalProperties": false
               },
+              "models": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "agent": { "type": "string", "pattern": "^[a-z]+$" },
+                    "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "effort": { "type": "string", "minLength": 1, "maxLength": 32 }
+                  },
+                  "required": ["agent", "model"],
+                  "additionalProperties": false
+                }
+              },
               "scope": { "type": "string", "enum": ["user", "owner", "local"] }
             },
             "required": ["enabled", "trigger", "flow", "scope"],
@@ -8052,6 +8099,35 @@
               "activeHours": {
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "timezone": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_+\\-/]{0,63}$" },
+              "at": {
+                "type": "string",
+                "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"
+              },
+              "count": { "type": "integer", "minimum": 1, "maximum": 100 },
+              "maxRunsPerWindow": {
+                "type": "object",
+                "properties": {
+                  "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+                  "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                },
+                "required": ["runs", "minutes"],
+                "additionalProperties": false
+              },
+              "models": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "agent": { "type": "string", "pattern": "^[a-z]+$" },
+                    "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "effort": { "type": "string", "minLength": 1, "maxLength": 32 }
+                  },
+                  "required": ["agent", "model"],
+                  "additionalProperties": false
+                }
               }
             },
             "required": ["scope", "enabled"],
@@ -13552,7 +13628,7 @@
                                 "additionalProperties": false
                               }
                             },
-                            "from": { "type": "string", "enum": ["label", "cli", "app"] },
+                            "from": { "type": "string", "enum": ["label", "cli", "app", "trigger"] },
                             "by": { "type": "string" },
                             "asked": { "type": "array", "items": { "type": "string" } }
                           },
@@ -13575,7 +13651,7 @@
                                 "additionalProperties": false
                               }
                             },
-                            "from": { "type": "string", "enum": ["label", "cli", "app"] },
+                            "from": { "type": "string", "enum": ["label", "cli", "app", "trigger"] },
                             "by": { "type": "string" },
                             "asked": { "type": "array", "items": { "type": "string" } }
                           },
@@ -13598,7 +13674,7 @@
                                 "additionalProperties": false
                               }
                             },
-                            "from": { "type": "string", "enum": ["label", "cli", "app"] },
+                            "from": { "type": "string", "enum": ["label", "cli", "app", "trigger"] },
                             "by": { "type": "string" },
                             "asked": { "type": "array", "items": { "type": "string" } }
                           },
@@ -16506,6 +16582,24 @@
                     { "type": "null" }
                   ]
                 },
+                "models": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": { "type": "string", "pattern": "^[a-z]+$" },
+                          "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+                          "effort": { "type": "string", "minLength": 1, "maxLength": 32 }
+                        },
+                        "required": ["agent", "model"],
+                        "additionalProperties": false
+                      }
+                    },
+                    { "type": "null" }
+                  ]
+                },
                 "nextDue": { "type": ["string", "null"] },
                 "mergesLeft": {
                   "anyOf": [
@@ -16532,6 +16626,7 @@
                 "activeHours",
                 "timezone",
                 "maxRunsPerWindow",
+                "models",
                 "nextDue",
                 "mergesLeft"
               ],
@@ -16679,6 +16774,20 @@
             },
             "required": ["runs", "minutes"],
             "additionalProperties": false
+          },
+          "models": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agent": { "type": "string", "pattern": "^[a-z]+$" },
+                "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "effort": { "type": "string", "minLength": 1, "maxLength": 32 }
+              },
+              "required": ["agent", "model"],
+              "additionalProperties": false
+            }
           }
         },
         "required": ["enabled", "trigger", "flow"],
@@ -16809,6 +16918,20 @@
                 "required": ["runs", "minutes"],
                 "additionalProperties": false
               },
+              "models": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "agent": { "type": "string", "pattern": "^[a-z]+$" },
+                    "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "effort": { "type": "string", "minLength": 1, "maxLength": 32 }
+                  },
+                  "required": ["agent", "model"],
+                  "additionalProperties": false
+                }
+              },
               "scope": { "type": "string", "enum": ["user", "owner", "local"] }
             },
             "required": ["enabled", "trigger", "flow", "scope"],
@@ -16822,6 +16945,35 @@
               "activeHours": {
                 "type": "string",
                 "pattern": "^([01]\\d|2[0-3]):([0-5]\\d)-([01]\\d|2[0-3]):([0-5]\\d)$"
+              },
+              "timezone": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_+\\-/]{0,63}$" },
+              "at": {
+                "type": "string",
+                "pattern": "^(?:every (?:[1-46]|8|12|24)h|(?:daily|weekdays|(?:2w )?(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)|1st|2nd|3rd|[4-9]th|1\\dth|20th|21st|22nd|23rd|2[4-8]th) (?:[01]\\d|2[0-3]):[0-5]\\d)$"
+              },
+              "count": { "type": "integer", "minimum": 1, "maximum": 100 },
+              "maxRunsPerWindow": {
+                "type": "object",
+                "properties": {
+                  "runs": { "type": "integer", "minimum": 1, "maximum": 100 },
+                  "minutes": { "type": "integer", "minimum": 1, "maximum": 10080 }
+                },
+                "required": ["runs", "minutes"],
+                "additionalProperties": false
+              },
+              "models": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "agent": { "type": "string", "pattern": "^[a-z]+$" },
+                    "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+                    "effort": { "type": "string", "minLength": 1, "maxLength": 32 }
+                  },
+                  "required": ["agent", "model"],
+                  "additionalProperties": false
+                }
               }
             },
             "required": ["scope", "enabled"],

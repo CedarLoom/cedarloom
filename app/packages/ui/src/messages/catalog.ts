@@ -781,6 +781,8 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.flow',
   'ui.triggers.field.labels',
   'ui.triggers.field.minutes',
+  'ui.triggers.field.models',
+  'ui.triggers.field.models-hint',
   'ui.triggers.field.name',
   'ui.triggers.field.names-hint',
   'ui.triggers.field.outcomes',
@@ -810,6 +812,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.modal.cancel',
   'ui.triggers.modal.edit',
   'ui.triggers.modal.project-hint',
+  'ui.triggers.models.add',
   'ui.triggers.narrow-time',
   'ui.triggers.preview.clone',
   'ui.triggers.preview.incomplete',
@@ -1666,6 +1669,8 @@ export interface MessagePlaceholders {
   'ui.triggers.field.flow': never;
   'ui.triggers.field.labels': never;
   'ui.triggers.field.minutes': never;
+  'ui.triggers.field.models': never;
+  'ui.triggers.field.models-hint': never;
   'ui.triggers.field.name': never;
   'ui.triggers.field.names-hint': never;
   'ui.triggers.field.outcomes': never;
@@ -1695,6 +1700,7 @@ export interface MessagePlaceholders {
   'ui.triggers.modal.cancel': never;
   'ui.triggers.modal.edit': never;
   'ui.triggers.modal.project-hint': never;
+  'ui.triggers.models.add': never;
   'ui.triggers.narrow-time': never;
   'ui.triggers.preview.clone': never;
   'ui.triggers.preview.incomplete': never;

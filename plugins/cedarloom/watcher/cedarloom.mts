@@ -37,7 +37,6 @@ import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from './metrics.mts';
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
-import { type Run } from './schedules.mts';
 import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
@@ -54,7 +53,7 @@ import { OVERRIDE_STEPS, storedSources } from '../core/model-override.mts';
 import { OVERRIDES, readOverrides } from './overrides.mts';
 import { issueRisk } from './ready.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
-import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
+import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
 
@@ -894,7 +893,7 @@ export function cycle(memory: Memory) {
         ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, end), end);
         job.handled = true;
         writeJobs(jobs);
-        const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : endRun(job as Job & { schedule: Run }, s);
+        const filed = endAnalysis(job, s, cfg, memory);
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${filed}`);
         continue;
       }

@@ -340,3 +340,13 @@ test('trigger switch of time events: a trigger moved from one time-cursor event 
   assert.equal(starts.length, 0);
   assert.equal(triggerCursor('o/r', 'switched', 'issue.opened'), T(10).toISOString());
 });
+
+test('trigger models: a default run trigger switched on fires on its schedule, its models the build models of its run', () => {
+  const models = [{ agent: 'claude', model: 'opus', effort: 'high' }];
+  const cfg = configure({ maintain: { enabled: true, at: 'every 1h', timezone: 'UTC', models } });
+  const p = poll();
+  const { starts, io: given } = io([]);
+  fire(cfg, p, new Date('2026-12-20T10:10:00Z'), given);
+  fire(cfg, p, new Date('2026-12-20T11:05:00Z'), given);
+  assert.deepEqual(starts.map((s) => [s.template, s.models]), [['builtin/maintain', { build: { candidates: models, from: 'trigger', by: 'maintain', asked: [] } }]]);
+});

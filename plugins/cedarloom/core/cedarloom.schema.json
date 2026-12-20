@@ -737,40 +737,6 @@
       "items": { "type": "string", "minLength": 1 },
       "description": "Extensions this repository requests, each as a catalog id or git URL. CedarLoom never installs or approves them; doctor and setup report the missing or unapproved ones with their Directory ratings.",
       "examples": [["cswap", "https://github.com/example/ext.git"]]
-    },
-    "schedules": {
-      "type": "object",
-      "additionalProperties": false,
-      "patternProperties": {
-        "^//": {}
-      },
-      "properties": {
-        "enabled": {
-          "$ref": "#/$defs/off",
-          "default": true,
-          "description": "false switches every scheduled run off here."
-        },
-        "runs": {
-          "type": "object",
-          "additionalProperties": false,
-          "patternProperties": {
-            "^//": {}
-          },
-          "properties": {
-            "maintain": {
-              "$ref": "#/$defs/run",
-              "description": "The maintain skill as recurring audit-only."
-            },
-            "backlog": {
-              "$ref": "#/$defs/run",
-              "description": "The backlog skill as autonomous: it files its proposals as one plan issue labelled cl:from-backlog and cl:needs-human and applies nothing."
-            }
-          },
-          "description": "Each scheduled run. Each applies nothing and leaves one plan issue labelled cl:needs-human, or adds to the one still open."
-        }
-      },
-      "description": "The watcher's scheduled audit runs. A run starts only where your user or local config switches it on; this file may only switch off, raise a merge count or name a later or rarer time. Off in any config layer wins. minRoom, spacing and a run's models go in your user config. Switch a run off, or move it later, where its plans come too often.",
-      "examples": [{ "runs": { "maintain": { "time": { "at": "2w Mon 05:00" } }, "backlog": { "enabled": false } } }]
     }
   }
 }

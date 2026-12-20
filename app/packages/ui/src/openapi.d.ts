@@ -8715,7 +8715,7 @@ export interface components {
               effort?: string;
             }[];
             /** @enum {string} */
-            from: 'label' | 'cli' | 'app';
+            from: 'label' | 'cli' | 'app' | 'trigger';
             by?: string;
             asked: string[];
           };
@@ -8726,7 +8726,7 @@ export interface components {
               effort?: string;
             }[];
             /** @enum {string} */
-            from: 'label' | 'cli' | 'app';
+            from: 'label' | 'cli' | 'app' | 'trigger';
             by?: string;
             asked: string[];
           };
@@ -8737,7 +8737,7 @@ export interface components {
               effort?: string;
             }[];
             /** @enum {string} */
-            from: 'label' | 'cli' | 'app';
+            from: 'label' | 'cli' | 'app' | 'trigger';
             by?: string;
             asked: string[];
           };
@@ -10311,6 +10311,13 @@ export interface components {
           runs: number;
           minutes: number;
         } | null;
+        models:
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[]
+          | null;
         nextDue: string | null;
         mergesLeft: number | null;
       }[];
@@ -10376,6 +10383,11 @@ export interface components {
         runs: number;
         minutes: number;
       };
+      models?: {
+        agent: string;
+        model: string;
+        effort?: string;
+      }[];
     };
     TriggerEnabledInput: {
       name: string;
@@ -10445,6 +10457,11 @@ export interface components {
             runs: number;
             minutes: number;
           };
+          models?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          }[];
           /** @enum {string} */
           scope: 'user' | 'owner' | 'local';
         }
@@ -10453,6 +10470,18 @@ export interface components {
           scope: 'user' | 'owner' | 'local';
           enabled: boolean;
           activeHours?: string;
+          timezone?: string;
+          at?: string;
+          count?: number;
+          maxRunsPerWindow?: {
+            runs: number;
+            minutes: number;
+          };
+          models?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          }[];
         }
       | {
           /** @constant */
@@ -13495,7 +13524,7 @@ export interface components {
               effort?: string;
             }[];
             /** @enum {string} */
-            from: 'label' | 'cli' | 'app';
+            from: 'label' | 'cli' | 'app' | 'trigger';
             by?: string;
             asked: string[];
           };
@@ -13506,7 +13535,7 @@ export interface components {
               effort?: string;
             }[];
             /** @enum {string} */
-            from: 'label' | 'cli' | 'app';
+            from: 'label' | 'cli' | 'app' | 'trigger';
             by?: string;
             asked: string[];
           };
@@ -13517,7 +13546,7 @@ export interface components {
               effort?: string;
             }[];
             /** @enum {string} */
-            from: 'label' | 'cli' | 'app';
+            from: 'label' | 'cli' | 'app' | 'trigger';
             by?: string;
             asked: string[];
           };
@@ -15099,6 +15128,13 @@ export interface components {
           runs: number;
           minutes: number;
         } | null;
+        models:
+          | {
+              agent: string;
+              model: string;
+              effort?: string;
+            }[]
+          | null;
         nextDue: string | null;
         mergesLeft: number | null;
       }[];
@@ -15164,6 +15200,11 @@ export interface components {
         runs: number;
         minutes: number;
       };
+      models?: {
+        agent: string;
+        model: string;
+        effort?: string;
+      }[];
     };
     TriggerEnabled: {
       name: string;
@@ -15233,6 +15274,11 @@ export interface components {
             runs: number;
             minutes: number;
           };
+          models?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          }[];
           /** @enum {string} */
           scope: 'user' | 'owner' | 'local';
         }
@@ -15241,6 +15287,18 @@ export interface components {
           scope: 'user' | 'owner' | 'local';
           enabled: boolean;
           activeHours?: string;
+          timezone?: string;
+          at?: string;
+          count?: number;
+          maxRunsPerWindow?: {
+            runs: number;
+            minutes: number;
+          };
+          models?: {
+            agent: string;
+            model: string;
+            effort?: string;
+          }[];
         }
       | {
           /** @constant */

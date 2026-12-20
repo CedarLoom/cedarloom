@@ -102,6 +102,7 @@ it('a duplicate is a new trigger with every field of the row, named <name>-copy,
     activeHours: '08:00-20:00',
     timezone: 'Europe/Berlin',
     maxRunsPerWindow: null,
+    models: null,
     nextDue: null,
     mergesLeft: null,
   };
@@ -121,6 +122,7 @@ it('a duplicate is a new trigger with every field of the row, named <name>-copy,
     timezone: 'Europe/Berlin',
     runs: '',
     minutes: '',
+    models: [],
   });
   expect(duplicateDraft({ ...row, name: 'a'.repeat(64) }, 'user').name).toBe(`${'a'.repeat(59)}-copy`);
 });

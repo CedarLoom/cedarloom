@@ -3161,6 +3161,18 @@ msgid "ui.triggers.field.count-hint"
 msgstr "Wie viele Merges in den Standardbranch seit seinem letzten Auslösen durch den Watcher ihn auslösen; Merges von Bots zählen nicht."
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.field.models"
+msgstr "Modelle"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.models-hint"
+msgstr "Die Kandidaten, auf denen die Build-Schritte seiner Läufe laufen, in Reihenfolge; ohne laufen sie auf denen der Build-Rolle."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.models.add"
+msgstr "Kandidat hinzufügen"
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.templates"
 msgstr "Vorlagen"
 
@@ -3454,7 +3466,7 @@ msgstr "Klassenstandard"
 
 #. js-lingui-explicit-id
 msgid "ui.model.source"
-msgstr "{from, select, class {Risikoklasse} label {Label von {by}} cli {CLI} other {App}}"
+msgstr "{from, select, class {Risikoklasse} label {Label von {by}} cli {CLI} trigger {Trigger {by}} other {App}}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.ignored"

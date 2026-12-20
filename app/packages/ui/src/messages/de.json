@@ -1918,7 +1918,13 @@
       [
         "from",
         "select",
-        { "class": ["Risikoklasse"], "label": ["Label von ", ["by"]], "cli": ["CLI"], "other": ["App"] }
+        {
+          "class": ["Risikoklasse"],
+          "label": ["Label von ", ["by"]],
+          "cli": ["CLI"],
+          "trigger": ["Trigger ", ["by"]],
+          "other": ["App"]
+        }
       ]
     ],
     "ui.model.unread": ["Vorgabe nicht gelesen"],
@@ -3066,6 +3072,10 @@
     "ui.triggers.field.flow": ["Flow"],
     "ui.triggers.field.labels": ["Labels"],
     "ui.triggers.field.minutes": ["Fenster (Minuten)"],
+    "ui.triggers.field.models": ["Modelle"],
+    "ui.triggers.field.models-hint": [
+      "Die Kandidaten, auf denen die Build-Schritte seiner Läufe laufen, in Reihenfolge; ohne laufen sie auf denen der Build-Rolle."
+    ],
     "ui.triggers.field.name": ["Name"],
     "ui.triggers.field.names-hint": ["Nach jedem Namen Enter drücken."],
     "ui.triggers.field.outcomes": ["Ausgänge"],
@@ -3099,6 +3109,7 @@
     "ui.triggers.modal.project-hint": [
       "Die Projektebene schränkt bestehende Auslöser nur ein oder schaltet sie aus. Weggelassene Felder behalten ihre bisherige Projektüberschreibung."
     ],
+    "ui.triggers.models.add": ["Kandidat hinzufügen"],
     "ui.triggers.narrow-time": ["Eine spätere oder seltenere Zeit wählen"],
     "ui.triggers.preview.clone": [
       "Wählen Sie einen überwachten Repository-Klon, um zu sehen, was dieser Auslöser träfe."

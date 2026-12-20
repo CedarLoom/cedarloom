@@ -1383,7 +1383,7 @@ export type GateDecided = z.infer<typeof GateDecided>;
  * current at its pull request's head, stale, or null where that head cannot be read, and the files it recorded.
  */
 // Where a step's model override came from: a tracker label, or `cedarloom model set` from the CLI or the app.
-const OverrideFrom = z.enum(['label', 'cli', 'app']);
+const OverrideFrom = z.enum(['label', 'cli', 'app', 'trigger']);
 // One step's models as a run's override set them: its candidates, their source, the login that added a label, and what asked.
 const StepModels = z.object({
   candidates: z.array(z.object({ agent: z.string(), model: z.string(), effort: z.string().optional() })),

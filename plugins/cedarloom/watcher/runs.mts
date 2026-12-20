@@ -1,5 +1,5 @@
-// The watcher's own runs beside workers: the scheduled runs (pollSchedules), the weekly analysis (pollAnalyze), the leftover runs on
-// usage a reset would discard (pollLeftover), and the end of each.
+// The watcher's own runs beside workers: the weekly analysis (pollAnalyze), the leftover runs on usage a reset would discard
+// (pollLeftover), and the end of each; and the plan a done builtin/maintain flow run files (filedPlan).
 import { spawn } from 'node:child_process';
 import { closeSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { running as workerRuns, startTime } from '../providers/session/plain.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import { budget } from '../core/registry.mts';
-import { resolveSkillFile, skillsVersion } from '../core/skills.mts';
 import { burn, parseUsageSamples } from './account-usage.mts';
 import { HARD_MAX, measure, readings as hostReadings } from './capacity.mts';
 import { escaped } from './policy.mjs';
@@ -16,77 +15,31 @@ import { accountsMap, hookSettings } from '../core/config.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from '../bench/bench.mts';
 import { CHILD_ARGS, judges as judgesOf } from '../monitor/score.mts';
-import { CHANGE_PAGE, fileRunPlan, issueChange, kept, mergesSince, PLANS, runBrief, RUNS, scheduled, spacingHold, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
+import { fileRunPlan, kept, spacingHold } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
 import { PAUSED } from './watch.mts';
-import { type Build, type Candidate, cloneOf, COMMIT, type Config, DIR, exec, isPaused, type Job, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, type Status, trackerOf, watched, writeJson } from './common.mts';
+import { type Build, type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, type Status, trackerOf, watched, writeJson } from './common.mts';
 import { admitted, queue, scopeHeld, startWorker } from './starts.mts';
 
-// Each scheduled run that is switched on and whose trigger fires (schedules.mts trigger) starts as one job, on its models or else
-// models.build, after the ready issues, as queueRun holds it. schedules.json keeps per run what kept gives, the time its last start or
-// skip used up and the default branch's head (head, newest commits in history) at its last start, so a restart starts nothing twice, a
-// run switched on waits for its next time and counts merges from then, and a backlog run counts issue changes from its last start. A
-// start that fails is logged and counts as that trigger's run.
-export function pollSchedules(repo: string, clone: () => string, base: string, head: string | undefined, history: { oid: string; bot: boolean }[], cfg: Config, poll: Poll) {
-  const stored = readJson<Record<string, unknown>>(SCHEDULES, {});
-  const now = Date.now();
-  // A value that is no time or commit (a hand edit) counts as never seen.
-  const time = (v: unknown) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? Date.parse(v) : undefined);
-  const stamp = (t: number | undefined) => (t === undefined ? undefined : new Date(t).toISOString());
-  const save = (k: string, value: Kept) => {
-    // Read again: other starts wrote schedules.json since this repository's read.
-    const all = readJson<Record<string, unknown>>(SCHEDULES, {});
-    all[k] = { last: stamp(value.last), slot: stamp(value.slot), head: value.head };
-    writeJson(SCHEDULES, all);
-  };
-  for (const run of Object.keys(RUNS) as Run[]) {
-    const at = `${repo} ${run} run`;
-    const k = `${repo.toLowerCase()} ${run}`;
-    const r = cfg.schedules.runs[run];
-    const on = scheduled(cfg.schedules, run);
-    const s = stored[k] !== null && typeof stored[k] === 'object' ? stored[k] as Record<string, unknown> : {};
-    const was: Kept = { last: time(s['last']), slot: time(s['slot']), head: typeof s['head'] === 'string' && COMMIT.test(s['head']) ? s['head'] : undefined };
-    // First seen on, the head is the default branch's; while off, none.
-    const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on ? was.head ?? head : undefined };
-    if (JSON.stringify(keep) !== JSON.stringify(was)) save(k, keep);
-    // Changes count from its last start, those made while it ran too; its own plan issues count as none (issueChange).
-    const fired = on ? trigger({ run, r, last: was.last, used: was.slot, merges: mergesSince(history, keep.head), issues: () => issueChanged(repo, was.last ?? 0, poll.self ?? '', cfg.providers.issues === 'github' ? poll.appBot ?? null : null), now }) : null;
-    if (!fired) continue;
-    if (fired.by === 'skip') {
-      save(k, { ...keep, slot: fired.slot });
-      note(poll, at, `skipped its time ${new Date(fired.slot).toISOString()}: no merge since its last start${run === 'backlog' ? ', no issue change since its last run' : ''}`);
-      continue;
-    }
-    // A run held by a pause starts once on the first poll after the resume.
-    if (isPaused(cfg, repo)) { noteHeld(poll, at, `due, held: ${PAUSED}`); continue; }
-    const skill = resolveSkillFile(run);
-    if (!skill) {
-      const pin = skillsVersion();
-      noteHeld(poll, at, `due, held: ${run} skill not found (install ${pin.package}@${pin.version} or ${pin.bundle}@${pin.marketplace})`);
-      continue;
-    }
-    queueRun(poll, { repo, run, at, clone, base, build: r.models ? { candidates: r.models } : cfg.models.build, schedules: cfg.schedules, by: `its ${fired.by} trigger` }, () => {
-      save(k, { last: now, slot: fired.slot, head: head ?? keep.head });
-      return runBrief({ repo, run, skill });
-    });
-  }
-}
-// Queues the start of a scheduled run of repo (pollSchedules, pollAnalyze), after the ready issues: while no pickable ready issue of
-// repo waits (readyWaits), no other scheduled run of it runs, no scheduled run of the machine started this poll or less than spacing
-// minutes ago, build's Claude candidates have room under the cap, the candidate's usage room is above minRoom (unknown room counts as
-// room) and its scope's limits have room. Then mark records the start and gives the brief, or null when the run has nothing to do; a
+// The usage room in percent the analysis needs, and the minutes between two of the machine's scheduled starts.
+const MIN_ROOM = 30;
+const SPACING = 10;
+// Queues the start of the analysis of repo (pollAnalyze), after the ready issues: while no pickable ready issue of repo waits
+// (readyWaits), no other scheduled run of it runs, no scheduled run of the machine started this poll or less than SPACING minutes ago,
+// build's Claude candidates have room under the cap, the candidate's usage room is above MIN_ROOM (unknown room counts as room) and its
+// scope's limits have room. Then mark records the start and gives the brief, or null when the run has nothing to do; a
 // start that fails, or a brief that cannot be made, runs again on its next trigger, and one a take check holds on the next poll.
-function queueRun(poll: Poll, { repo, run, at, clone, base, build, schedules: { minRoom, spacing }, by }: { repo: string; run: Run | 'analyze'; at: string; clone: () => string; base: string; build: Build; schedules: Pick<Schedules, 'minRoom' | 'spacing'>; by: string }, mark: () => string | null) {
+function queueRun(poll: Poll, { repo, run, at, clone, base, build, by }: { repo: string; run: 'analyze'; at: string; clone: () => string; base: string; build: Build; by: string }, mark: () => string | null) {
   queue(poll, { repo, work: 'scheduled', at, title: `${run} run` }, (hold) => {
     if (poll.readyWaits.has(repo.toLowerCase())) return hold('held: a ready issue waits');
     const other = poll.jobs.find((j) => j.schedule !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
     if (other) return hold(`held: the ${other.schedule} run ${other.job} runs`);
-    const spaced = spacingHold(poll.jobs, { spacing, now: Date.now(), begun: poll.begun });
+    const spaced = spacingHold(poll.jobs, { spacing: SPACING, now: Date.now(), begun: poll.begun });
     if (spaced) return hold(spaced);
     const room = admitted(poll, { build, claude: true });
     if (!room.fits) return hold(`held: ${room.line}`);
-    if (room.room !== null && room.room <= minRoom) return hold(`held: the usage room of ${room.candidate?.agent} is not above minRoom ${minRoom}%`);
+    if (room.room !== null && room.room <= MIN_ROOM) return hold(`held: the usage room of ${room.candidate?.agent} is not above ${MIN_ROOM}%`);
     const limit = scopeHeld(poll, repo, false);
     if (limit) return hold(`held: ${limit}`);
     const marked = readJson<Record<string, unknown>>(SCHEDULES, {});
@@ -121,13 +74,11 @@ export function pollAnalyze(repo: string, clone: () => string, base: string, cfg
   if (!analyzeDue({ on, repo, last, now })) return;
   const at = `${repo} analyze run`;
   if (isPaused(cfg, repo)) return noteHeld(poll, at, `due, held: ${PAUSED}`);
-  queueRun(poll, { repo, run: 'analyze', at, clone, base, build: cfg.models.analyze, schedules: cfg.schedules, by: `its time ${ANALYZE_AT}` }, () => {
+  queueRun(poll, { repo, run: 'analyze', at, clone, base, build: cfg.models.analyze, by: `its time ${ANALYZE_AT}` }, () => {
     save(now);
     return analysisBrief(repo);
   });
 }
-// Whether an issue or pull request of repo other than self's or appBot's run plans changed after t (ms), by GitHub's updated time (issueChange).
-const issueChanged = (repo: string, t: number, self: string, appBot?: string | null) => issueChange(trackerOf(repo).updatedSince(repo, new Date(t).toISOString(), CHANGE_PAGE), self, labelsOf(repo), appBot);
 // The open issues of repo, for skipped(): shortcut: the newest 1000.
 const openIssues = (repo: string) => trackerOf(repo).list(repo, { state: 'open', limit: 1000 });
 const mishapCauses = () => (JSON.parse(exec(process.execPath, [MISHAP, 'list', '--json'])) as { schema_version: number; causes: Cause[] });
@@ -170,22 +121,11 @@ export function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): s
     return out.length ? out.join('; ') : `no draft${s.result.summary ? `: ${s.result.summary.slice(0, 300)}` : ''}`;
   } catch (e) { return `no draft filed: ${message(e)}`; }
 }
-// The end of a scheduled run: a done one's drafts go to the owner as its plan issue, or added to its open plan (schedules.mts
-// fileRunPlan); a run that files its own plan (no PLANS label) logs its summary's first line. Any other end, and a filing that fails,
-// files nothing; the run runs again on its next trigger.
-export function endRun(job: Job & { schedule: Run }, s: Status): string {
-  const summary = s.result?.summary;
-  const reason = s.result?.reason || s.reason;
-  if (job.stopped || s.status !== 'done' || !summary) return `no plan filed${reason ? `: ${reason}` : ''}`;
-  const first = summary.split('\n')[0]!.slice(0, 300);
-  if (!PLANS[job.schedule]) return `done, its plan issue is its report: ${first}`;
-  return `${first}; ${filedPlan(job.repo, job.schedule, s.result?.drafts ?? [])}`;
-}
-// Files run's drafts in repo as its plan issue, or adds them to its open plan (schedules.mts fileRunPlan), and says what it filed; an
-// added item is the owner's step. A filing that fails files nothing.
-export function filedPlan(repo: string, run: Run, drafts: unknown[]): string {
+// Files a done maintain run's drafts in repo as its plan issue, or adds them to its open plan (schedules.mts fileRunPlan), and says
+// what it filed; an added item is the owner's step. A filing that fails files nothing.
+export function filedPlan(repo: string, drafts: unknown[]): string {
   try {
-    const out = fileRunPlan({ repo, run, drafts, gh: budget, now: new Date() });
+    const out = fileRunPlan({ repo, drafts, gh: budget, now: new Date() });
     // An added item labels the plan issue needs-human (plan.mts).
     const plan = out.added.length && out.plan ? repositoryOf(repo).parseWebUrl(out.plan) : undefined;
     if (plan?.kind === 'issue') ownerStep('needs-human', repo, plan.number);

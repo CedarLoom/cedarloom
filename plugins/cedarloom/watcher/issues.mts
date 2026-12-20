@@ -585,7 +585,7 @@ export function flowEnded(state: RunState, again = false) {
   // A done builtin/maintain run's drafts go to the owner as its plan issue, as a scheduled maintain run's do; filed again, an item its
   // open plan holds is skipped.
   if (state.template === 'builtin/maintain' && state.outcome === 'done') {
-    try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, 'maintain', runDrafts(state))}`); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so no plan filed: ${message(e)}`, 'warn'); }
+    try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, runDrafts(state))}`); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so no plan filed: ${message(e)}`, 'warn'); }
   }
   if (issue === null && state.trigger !== null) return triggerRunEnded(state, null, again);
   if (issue === null) {

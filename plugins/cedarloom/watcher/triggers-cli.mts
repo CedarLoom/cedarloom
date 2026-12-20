@@ -15,7 +15,8 @@ import { listRuns, TRIGGER_NAME } from '../core/journal.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { hosted, standalone } from '../core/registry.mts';
 import { type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '../core/trigger-events.mts';
-import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, validateTrigger, withinRunWindow } from '../core/triggers.mts';
+import { DEFAULT_TRIGGERS, eventSupport, LABEL_TRIGGERS, inActiveHours, type TriggerLayer, type TriggerSpec, validateTrigger, withinRunWindow } from '../core/triggers.mts';
+import type { Candidate } from './account-usage.mts';
 import { mergesSince } from './schedules.mts';
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from './policy.mjs';
@@ -50,6 +51,7 @@ type TriggerRow = {
   activeHours: string | null;
   timezone: string | null;
   maxRunsPerWindow: { runs: number; minutes: number } | null;
+  models: TriggerSpec['models'] | null;
   nextDue: string | null;
   // A merges trigger's merges to the default branch still to come before it fires, null for another or where the branch was not read.
   mergesLeft: number | null;
@@ -146,6 +148,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         activeHours: spec.activeHours ?? null,
         timezone: spec.timezone ?? null,
         maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
+        models: spec.models ?? null,
         // The poll fires the first time after the cursor, at its first read once that time came: a past one is due now.
         nextDue: spec.at === undefined ? null : new Date(nextDue(spec.at, spec.timezone, Math.min(Date.parse(cursor ?? '') || now.getTime(), now.getTime()))).toISOString(),
         mergesLeft: mergesLeft(spec, cursor),
@@ -266,7 +269,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
 
   // sub === 'run': check cheap guards before invoking ready.before hooks.
   if (repo === null) throw new Error(`trigger ${name}: no repository found here; run inside a git repository clone`);
-  if (row.builtin) throw new Error(`trigger ${name}: a default trigger; the watcher's read of labelled issues starts it for each labelled issue`);
+  if ((LABEL_TRIGGERS as readonly string[]).includes(name)) throw new Error(`trigger ${name}: a label trigger; the watcher's read of labelled issues starts it for each labelled issue`);
   if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
   if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
   const runId = newFlowRunId();
@@ -291,7 +294,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     started = startTriggered(
       { repo, trigger: name, event: spec.trigger, dedupKey, runId },
       (id) => {
-        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'elevated', labels: [], taskKeys: [], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
+        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'elevated', labels: [], taskKeys: [], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
       },
       { env, at },
     );

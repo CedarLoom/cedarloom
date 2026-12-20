@@ -5,7 +5,8 @@ import { after, anyOf, CHAINED_OUTCOMES, type EventFilter, type EventMatch, type
 import { nextDue } from '../core/schedule-time.mts';
 import type { Item } from '../providers/issues/contract.mts';
 import type { PullRequest } from '../providers/repository/contract.mts';
-import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
+import { eventSupport, inActiveHours, LABEL_TRIGGERS, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
+import type { Candidate } from './account-usage.mts';
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type FlowStart } from './flow-runner.mts';
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '../core/journal.mts';
 import { mergesSince } from './schedules.mts';
@@ -115,7 +116,7 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
   // The default branch, read once for the merges triggers.
   let branch: ReturnType<TriggerIo['history']> | undefined;
   for (const [name, spec] of Object.entries(cfg.flow.triggers).sort(([a], [b]) => a.localeCompare(b))) {
-    if ((DEFAULT_TRIGGERS as readonly string[]).includes(name) || !spec.enabled) continue;
+    if ((LABEL_TRIGGERS as readonly string[]).includes(name) || !spec.enabled) continue;
     const at = `${repo} trigger ${name}`;
     // Logged each poll: the trigger fires again only once it no longer fails.
     try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), all, { ...io, history: () => (branch ??= io.history(repo)) }); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); }
@@ -190,7 +191,7 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     if (hold !== null) { note(poll, at, `held: ${hold}`); break; }
     const start: FlowStart = {
       repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, body: found.body, risk, labels: found.labels,
-      taskKeys: n === null ? [] : [key(repo, n)], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,
+      taskKeys: n === null ? [] : [key(repo, n)], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,
       continues: io.head(repo, branch) !== null, ...(parent === null ? {} : { chain: { parentRunId: parent.runId, depth: depth! } }),
     };
     let run: { started: boolean; runId: string };

@@ -3,6 +3,7 @@ import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
 import { refusalText } from './load.tsx';
 import type { components } from './openapi.d.ts';
+import type { CandidateItem } from './role-candidates.tsx';
 
 export type TriggerList = components['schemas']['TriggerList'];
 export type TriggerRow = TriggerList['triggers'][number];
@@ -33,6 +34,8 @@ export interface TriggerDraft {
   timezone: string;
   runs: string;
   minutes: string;
+  // The candidates its runs' build steps run on, in order; none: the build role's.
+  models: CandidateItem[];
 }
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
@@ -54,6 +57,7 @@ export const emptyDraft = (flow = 'builtin/default', scope: ConfigScope = 'user'
   timezone: '',
   runs: '',
   minutes: '',
+  models: [],
 });
 
 /** Validation error message keys returned by `buildPutBody`. */
@@ -100,6 +104,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     timezone: row.timezone ?? '',
     runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
     minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
+    models: (row.models ?? []).map((m) => ({ agent: m.agent, model: m.model, effort: m.effort ?? null })),
   };
   return scope === 'project'
     ? {
@@ -113,6 +118,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
         timezone: '',
         runs: '',
         minutes: '',
+        models: [],
       }
     : full;
 };
@@ -226,15 +232,51 @@ const buildProjectBody = (
 // The optional text fields of a full definition, each written only when set.
 const TEXT_FIELDS = ['step', 'at', 'activeHours', 'timezone'] as const;
 
-// A default trigger's override: its switch and active hours alone, which is all a layer may set on it.
+/** Whether the draft is a default run trigger (maintain, backlog and their merges twins): one a layer sets more of than its switch. */
+export const isRunDefault = (draft: Pick<TriggerDraft, 'builtin' | 'trigger'>): boolean =>
+  draft.builtin && (draft.trigger === 'schedule' || draft.trigger === 'merges');
+
+// The draft's models as a trigger takes them; undefined for none.
+const modelsOf = (draft: TriggerDraft) =>
+  draft.models.length === 0
+    ? undefined
+    : draft.models.map((c) => ({ agent: c.agent, model: c.model, ...(c.effort ? { effort: c.effort } : {}) }));
+
+// A default trigger's override: a label trigger's switch and active hours alone, a run trigger's also its time or count, zone, run
+// limit and models.
 const builtinBody = (
   draft: TriggerDraft,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
-  if (draft.scope === 'project') return buildProjectBody(draft, undefined, undefined);
+  const win = parseWindow(draft.runs, draft.minutes);
+  if (!win.ok) return win;
+  const count = parseCount(draft.count);
+  if (!count.ok) return count;
+  const run = isRunDefault(draft);
+  if (draft.scope === 'project')
+    return run
+      ? buildProjectBody(draft, undefined, win.value, count.value)
+      : buildProjectBody(draft, undefined, undefined);
   const activeHours = draft.activeHours.trim();
+  if (!run)
+    return {
+      ok: true,
+      body: { scope: draft.scope, enabled: draft.enabled, ...(activeHours !== '' ? { activeHours } : {}) },
+    };
+  const at = draft.at.trim();
+  const timezone = draft.timezone.trim();
+  const models = modelsOf(draft);
   return {
     ok: true,
-    body: { scope: draft.scope, enabled: draft.enabled, ...(activeHours !== '' ? { activeHours } : {}) },
+    body: {
+      scope: draft.scope,
+      enabled: draft.enabled,
+      ...(activeHours !== '' ? { activeHours } : {}),
+      ...(timezone !== '' ? { timezone } : {}),
+      ...(at !== '' ? { at } : {}),
+      ...(count.value !== undefined ? { count: count.value } : {}),
+      ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
+      ...(models !== undefined ? { models } : {}),
+    },
   };
 };
 
@@ -259,6 +301,7 @@ const definitionBody = (
   if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value, count.value);
   const flow = draft.flow.trim();
   if (flow === '') return { ok: false, errorKey: 'ui.triggers.err.flow' };
+  const models = modelsOf(draft);
   const texts: Partial<Record<(typeof TEXT_FIELDS)[number], string>> = {};
   for (const key of TEXT_FIELDS) if (draft[key].trim() !== '') texts[key] = draft[key].trim();
   return {
@@ -272,6 +315,7 @@ const definitionBody = (
       ...(count.value !== undefined ? { count: count.value } : {}),
       ...(filter !== undefined ? { filter } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
+      ...(models !== undefined ? { models } : {}),
     },
   };
 };

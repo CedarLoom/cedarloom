@@ -24,9 +24,6 @@
     "daysKept": "default",
     "dispatchWorkflows": "default",
     "scoring": "default",
-    "schedules.enabled": "user",
-    "schedules.minRoom": "default",
-    "schedules.runs": "user",
     "agents": "default",
     "grades": "default",
     "pluginAgent": "default",
@@ -324,34 +321,6 @@
   "resumeOnReply": true,
   "priority": null,
   "ownerAsk": "autonomous",
-  "schedules": {
-    "enabled": true,
-    "minRoom": 30,
-    "runs": {
-      "maintain": {
-        "enabled": true,
-        "time": {
-          "on": true,
-          "at": "Mon 04:00"
-        },
-        "merges": {
-          "on": false,
-          "count": 25
-        }
-      },
-      "backlog": {
-        "enabled": true,
-        "time": {
-          "on": true,
-          "at": "Thu 04:00"
-        },
-        "merges": {
-          "on": false,
-          "count": 25
-        }
-      }
-    }
-  },
   "scoring": {
     "sample": 20,
     "scorers": null

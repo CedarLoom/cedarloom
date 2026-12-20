@@ -14,7 +14,6 @@ import { SPEC } from './spec.mjs';
 import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
 import { workerBrief } from '../watcher/ready.mts';
-import { issueChange, PLANS } from '../watcher/schedules.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { claimOf, staleClaim } from '../core/claim.mts';
 import { LABELS } from '../core/config.mts';
@@ -1378,7 +1377,7 @@ console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: args[1
   assert.deepEqual(late.gh.filter((c) => c.includes('cl%3Asession')), []);
 });
 
-test('app bot counts as the owner: decide, red-main fixes, precheck issue trust and backlog issueChange treat the configured App bot like the owner while keeping control comments, replies, overrules and plans restricted, and rejecting other bots', () => {
+test('app bot counts as the owner: decide, red-main fixes and precheck issue trust treat the configured App bot like the owner while keeping control comments, replies, overrules and plans restricted, and rejecting other bots', () => {
   const bot = 'cedar-app[bot]';
   const appPr = (over = {}) => pr({ author: { login: 'app/cedar-app' }, ...over });
   const otherPr = (over = {}) => pr({ author: { login: 'app/other-app' }, ...over });
@@ -1402,11 +1401,6 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   assert.equal(trusted({ author: 'Cedar-App[bot]', association: 'NONE' }), true);
   assert.equal(trusted({ author: 'app/cedar-app', association: 'NONE' }), true);
   assert.equal(trusted({ author: 'other-app[bot]', association: 'NONE' }), false);
-
-  // Backlog issueChange: ignores the configured App bot's own plan issue, triggers on another bot's.
-  const plan = (login) => ({ title: 'Plan: maintain', user: { login }, labels: [LABELS[PLANS.maintain]] });
-  assert.equal(issueChange([plan('cedar-app[bot]')], 'me', LABELS, bot), false);
-  assert.equal(issueChange([plan('other-app[bot]')], 'me', LABELS, bot), true);
 
   // Security invariants on PRs (appBot is NOT in decide's trust.trustedAuthors and NOT self):
   // 1) appBot cannot forge COUNT, CONFLICT, or NO_TRY comments (the same text posted by self does take effect).
@@ -1465,7 +1459,7 @@ test('app bot counts as the owner: decide, red-main fixes, precheck issue trust 
   // 5) acceptPlan refuses the planAccepted label added by appBot.
   const planGh = (args) => {
     const joined = args.join(' ');
-    if (joined.startsWith('issue view ')) return JSON.stringify({ number: 12, state: 'OPEN', title: 'Plan: maintain', body: '- [x] Item 1', labels: [{ name: LABELS[PLANS.maintain] }, { name: LABELS.planAccepted }], createdAt: '2026-12-01T09:00:00Z' });
+    if (joined.startsWith('issue view ')) return JSON.stringify({ number: 12, state: 'OPEN', title: 'Plan: maintain', body: '- [x] Item 1', labels: [{ name: LABELS.fromMaintain }, { name: LABELS.planAccepted }], createdAt: '2026-12-01T09:00:00Z' });
     if (joined.includes('/issues/12/events')) return `${JSON.stringify({ event: 'labeled', label: LABELS.planAccepted, actor: bot, at: '2026-12-01T10:00:00Z' })}\n`;
     return '';
   };

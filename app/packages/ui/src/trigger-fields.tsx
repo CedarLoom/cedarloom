@@ -1,7 +1,9 @@
+import { addCandidate } from '@cedarloom/core';
 import { Button, Collapse, Group, MultiSelect, Select, Stack, TagsInput, Text, TextInput } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import { language, text } from './message.ts';
 import type { MessagePlaceholders } from './messages/catalog.ts';
+import { CandidateList } from './role-candidates.tsx';
 import type { TriggerDraft, TriggerEvent } from './trigger-draft.ts';
 import {
   HOUR_STEPS,
@@ -180,6 +182,38 @@ export const CountField = ({ draft, busy, patch, error }: FieldProps & { error: 
     error={error}
     onChange={(e) => patch({ count: e.currentTarget.value })}
   />
+);
+
+const AGENTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
+
+/** The candidates a trigger's runs' build steps run on, in order; none runs them on the build role's. */
+export const ModelsField = ({ draft, busy, patch }: FieldProps): ReactNode => (
+  <Stack gap={4}>
+    <Text size="sm" fw={500}>
+      {text('ui.triggers.field.models')}
+    </Text>
+    <Text size="xs" c="dimmed">
+      {text('ui.triggers.field.models-hint')}
+    </Text>
+    <CandidateList
+      idPrefix="trigger-models"
+      candidates={draft.models}
+      agents={AGENTS}
+      knownModels={{}}
+      disabled={busy}
+      onChange={(models) => patch({ models })}
+    />
+    <Group>
+      <Button
+        size="xs"
+        variant="default"
+        disabled={busy}
+        onClick={() => patch({ models: addCandidate(draft.models, AGENTS, {}) })}
+      >
+        {text('ui.triggers.models.add')}
+      </Button>
+    </Group>
+  </Stack>
 );
 
 /** The hours a trigger may fire in, the one field a default trigger takes beside its switch. */

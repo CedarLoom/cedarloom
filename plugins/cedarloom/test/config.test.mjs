@@ -269,7 +269,7 @@ test('config get: --get prints one resolved value as plain text, a list one item
     assert.equal(run.status, 0, run.stderr);
     assert.equal(run.stdout, out, key);
   }
-  for (const key of ['nope', 'schedules.nope', 'trustedAuthors.0', 'labels.ready.length', 'constructor', '']) {
+  for (const key of ['nope', 'alerts.nope', 'trustedAuthors.0', 'labels.ready.length', 'constructor', '']) {
     const run = get(key);
     assert.equal(run.status, 2, key);
     assert.equal(run.stdout, '');
@@ -315,13 +315,11 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
     trustedAuthors: ['bob'],
     features: { rules: true, newSwitch: true, 'a\u001bb': false },
     limits: { future: 1 },
-    schedules: { future: 1, runs: { weekly: { enabled: true }, maintain: { future: 1, time: { future: 1, at: 'Sun 04:00' } } } },
     models: { depth: {}, review: [[{ ...candidate('claude', 'opus', 'high'), future: 1 }]], light: [{ ...candidate('claude', 'opus', 'high'), future: 1 }] },
   } });
   const resolved = resolveConfig(at);
-  assert.deepEqual(resolved.ignored, ['futureKey', 'limits.future', 'features.newSwitch', 'features.a?b', 'schedules.future', 'schedules.runs.weekly', 'schedules.runs.maintain.future', 'schedules.runs.maintain.time.future', 'models.depth', 'models.review[0][0].future', 'models.light[0].future']);
+  assert.deepEqual(resolved.ignored, ['futureKey', 'limits.future', 'features.newSwitch', 'features.a?b', 'models.depth', 'models.review[0][0].future', 'models.light[0].future']);
   assert.deepEqual(resolved.trustedAuthors, ['bob']);
-  assert.equal(resolved.schedules.runs.maintain.time.at, 'Sun 04:00');
   const hook = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
   assert.ok(systemMessage.includes(join(at.project, 'cedarloom.json')) && systemMessage.includes('futureKey') && systemMessage.includes('features.newSwitch'), systemMessage);
@@ -333,7 +331,6 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
     [{ features: { newSwitch: true, rules: false } }, /features\.rules: a project config may only turn a feature on/],
     [{ limits: { future: 1, maxWorkers: 0 } }, /limits\.maxWorkers: must be a whole number from 1 to 64/],
     [{ models: { light: [{ ...candidate('claude', 'sonnet', 'low'), future: 1 }] } }, /models\.light\[0\]\.effort: must be one of/],
-    [{ schedules: { runs: { maintain: { future: 1, enabled: true } } } }, /schedules\.runs\.maintain\.enabled: a project config may only switch off/],
   ]) assert.throws(() => resolveConfig(setup({ project })), message);
 });
 
@@ -531,6 +528,10 @@ test('config: default triggers: ready and shape come from the default layer, off
   assert.deepEqual(none.flow.triggers, {
     ready: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/default' },
     shape: { enabled: false, trigger: 'issue.labeled', filter: { labels: ['cl:shape'] }, flow: 'builtin/shape' },
+    maintain: { enabled: false, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/maintain' },
+    'maintain-merges': { enabled: false, trigger: 'merges', count: 25, flow: 'builtin/maintain' },
+    backlog: { enabled: false, trigger: 'schedule', at: 'Thu 04:00', flow: 'builtin/backlog' },
+    'backlog-merges': { enabled: false, trigger: 'merges', count: 25, flow: 'builtin/backlog' },
   });
   assert.equal(none.sources['flow.triggers.ready'], 'default');
   const at = setup({});
@@ -548,15 +549,15 @@ test('config: default triggers: ready and shape come from the default layer, off
   assert.deepEqual([on.sources['flow.triggers.ready'], on.flow.triggers.shape.enabled], ['user', false]);
   // Comment keys (//) are no trigger and no field, at any depth.
   const commented = resolved({ flow: { triggers: { '// why': 'labels start work', ready: { '// note': 'on here', enabled: true } } } }).flow.triggers;
-  assert.deepEqual(Object.keys(commented), ['ready', 'shape']);
+  assert.deepEqual(Object.keys(commented), ['ready', 'shape', 'maintain', 'maintain-merges', 'backlog', 'backlog-merges']);
   assert.deepEqual(commented.ready, { enabled: true, trigger: 'issue.labeled', filter: { labels: ['cl:ready-for-agent'] }, flow: 'builtin/default' });
   assert.throws(() => resolved(undefined, ready(true)), /cedarloom\.json: flow\.triggers\.ready\.enabled: a project config may only switch a trigger off/);
   assert.equal(resolved(local(ready(true)), ready(false)).flow.triggers.ready.enabled, false);
   // Their label and flow follow labels and flow.default; a layer sets only their switch and activeHours.
   const renamed = resolved({ labels: { ready: 'go', shape: 'plan it' }, flow: { default: 'builtin/deliver', triggers: { ready: { activeHours: '22:00-06:00' } } } }).flow.triggers;
   assert.deepEqual([renamed.ready.filter, renamed.ready.flow, renamed.ready.activeHours, renamed.ready.enabled, renamed.shape.filter], [{ labels: ['go'] }, 'builtin/deliver', '22:00-06:00', false, { labels: ['plan it'] }]);
-  assert.throws(() => resolved({ flow: { triggers: { ready: { filter: { labels: ['go'] } } } } }), /flow\.triggers\.ready\.filter: a default trigger takes only enabled and activeHours; its filter comes from labels\.ready/);
-  assert.throws(() => resolved({ flow: { triggers: { shape: { flow: 'builtin/deliver' } } } }), /flow\.triggers\.shape\.flow: a default trigger takes only enabled and activeHours/);
+  assert.throws(() => resolved({ flow: { triggers: { ready: { filter: { labels: ['go'] } } } } }), /flow\.triggers\.ready\.filter: the default trigger ready takes only enabled, activeHours; its filter comes from labels\.ready/);
+  assert.throws(() => resolved({ flow: { triggers: { shape: { flow: 'builtin/deliver' } } } }), /flow\.triggers\.shape\.flow: the default trigger shape takes only enabled, activeHours;/);
 });
 
 test('config: readyIssues refused in every layer, its message naming the switch of the default trigger ready', () => {
@@ -595,17 +596,27 @@ test('config: owner section refused: a key no repos section takes, a key that is
   ]) assert.throws(() => resolveConfig({ ...setup({ user: { owners } }), repo: 'owner/repo' }), rule, JSON.stringify(owners));
 });
 
-test('config: schedules switch on only in the user or local config, off in any layer wins, values come from the last layer', () => {
+test('config: schedule triggers default: the four default run triggers start off, a layer switches one on and sets its time, count and models', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
-  const local = (settings) => ({ repos: { 'owner/repo': settings } });
-  const run = (at) => ({ enabled: false, time: { on: true, at }, merges: { on: false, count: 25 } });
-  assert.deepEqual(resolved(undefined, undefined).schedules, { enabled: true, minRoom: 30, spacing: 10, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } });
-  // A run switched on locally, its time trigger switched off by the project config: the time stays.
-  const maintain = { enabled: true, time: { on: true, at: 'Tue 05:00' }, merges: { on: true, count: 10 }, models: pair('opus', 'high') };
-  const on = resolved({ schedules: { minRoom: 50 }, ...local({ schedules: { spacing: 0, runs: { maintain } } }) }, { schedules: { runs: { maintain: { time: { on: false }, merges: { count: 12 } } } } }).schedules;
-  assert.deepEqual(on, { enabled: true, minRoom: 50, spacing: 0, runs: { maintain: { enabled: true, time: { on: false, at: 'Tue 05:00' }, merges: { on: true, count: 12 }, models: pair('opus', 'high') }, backlog: run('Thu 04:00') } });
-  assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { enabled: false } }).schedules.enabled, false);
-  assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { runs: { maintain: { enabled: false } } } }).schedules.runs.maintain.enabled, false);
+  const t = resolved(undefined, undefined).flow.triggers;
+  assert.deepEqual(['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((n) => [n, t[n].enabled, t[n].trigger, t[n].at ?? t[n].count, t[n].flow]), [
+    ['maintain', false, 'schedule', 'Mon 04:00', 'builtin/maintain'],
+    ['backlog', false, 'schedule', 'Thu 04:00', 'builtin/backlog'],
+    ['maintain-merges', false, 'merges', 25, 'builtin/maintain'],
+    ['backlog-merges', false, 'merges', 25, 'builtin/backlog'],
+  ]);
+  assert.equal('schedules' in resolved(undefined, undefined), false);
+  const on = resolved({ flow: { triggers: { maintain: { enabled: true, at: 'Tue 05:00', models: pair('opus', 'high') }, 'backlog-merges': { enabled: true, count: 10 } } } }).flow.triggers;
+  assert.deepEqual([on.maintain.enabled, on.maintain.at, on.maintain.models, on['backlog-merges'].enabled, on['backlog-merges'].count], [true, 'Tue 05:00', pair('opus', 'high'), true, 10]);
+  assert.throws(() => resolved({ flow: { triggers: { maintain: { flow: 'builtin/default' } } } }), /flow\.triggers\.maintain\.flow: the default trigger maintain takes only enabled, activeHours, timezone, maxRunsPerWindow, models, at/);
+  assert.throws(() => resolved({ flow: { triggers: { maintain: { models: pair('opus', 'huge') } } } }), /flow\.triggers\.maintain\.models\[0\]\.effort: must be one of/);
+  assert.throws(() => resolved(undefined, { flow: { triggers: { maintain: { models: pair('opus', 'high') } } } }), /flow\.triggers\.maintain\.models: a project config may not set it/);
+});
+
+test('config: schedules refused: a config that sets schedules is refused, naming the default triggers that replace it', () => {
+  for (const files of [{ user: { schedules: { enabled: true } } }, { project: { schedules: {} } }, { user: { repos: { 'owner/repo': { schedules: {} } } } }]) {
+    assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), /schedules: not a setting; the default triggers .*flow\.triggers\.maintain, .*flow\.triggers\.backlog-merges start the maintain and backlog runs/);
+  }
 });
 
 test('config: labels by role: the user config renames a role, a repository section renames it there, the others keep their defaults', () => {
@@ -622,15 +633,8 @@ test('config: project labels refused: a cedarloom.json that sets labels is refus
   assert.throws(() => resolveConfig({ ...setup({ project: { labels: { needsHuman: 'ok-to-merge' } } }), repo: 'owner/repo' }), /cedarloom\.json: labels: set it in the user or local config/);
 });
 
-test('config: a malformed schedules is refused', () => {
+test('config: a malformed scheduleHours, limit or label is refused', () => {
   for (const [files, message] of [
-    [{ user: { schedules: { runs: { security: { enabled: true } } } } }, /schedules\.runs\.security: unknown key, expected one of maintain, backlog/],
-    [{ user: { schedules: ['Mon 04:00'] } }, /schedules: must be an object/],
-    ...[-1, 101, 2.5, '30'].map((room) => [{ user: { schedules: { minRoom: room } } }, /schedules\.minRoom: must be a whole number from 0 to 100/]),
-    ...[-1, 1441, 2.5, '10'].map((spacing) => [{ user: { schedules: { spacing } } }, /schedules\.spacing: must be a whole number from 0 to 1440/]),
-    ...[0, 1001, 2.5].map((count) => [{ user: { schedules: { runs: { maintain: { merges: { count } } } } } }, /merges\.count: must be a whole number from 1 to 1000/]),
-    [{ user: { schedules: { runs: { maintain: { models: [candidate('codex', 'gpt-x', 'high')] } } } } }, /schedules\.runs\.maintain\.models: must name a Claude candidate/],
-    [{ user: { schedules: { runs: { maintain: { models: pair('opus', 'huge') } } } } }, /schedules\.runs\.maintain\.models\[0\]\.effort: must be one of/],
     [{ project: { scheduleHours: 4 } }, /cedarloom\.json: scheduleHours: user-only/],
     [{ user: { scheduleHours: 4, repos: { 'owner/repo': { scheduleHours: 4 } } } }, /repos\["owner\/repo"\]\.scheduleHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ user: { scheduleHours: hours } }, /scheduleHours: must be a whole number from 1 to 168/]),
@@ -643,43 +647,6 @@ test('config: a malformed schedules is refused', () => {
     [{ user: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ user: { labels: { ready: label } } }, /labels\.ready: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
-});
-
-test('config: a run time takes a weekday, every 2 weeks or a day of the month from 1st to 28th', () => {
-  const at = (when) => resolveConfig({ ...setup({ user: { schedules: { runs: { backlog: { time: { at: when } } } } } }), repo: 'owner/repo' }).schedules.runs.backlog.time.at;
-  for (const when of ['Sun 23:59', '2w Tue 04:00', '1st 00:00', '2nd 04:00', '3rd 04:00', '4th 04:00', '11th 04:00', '12th 04:00', '13th 04:00', '21st 04:00', '22nd 04:00', '23rd 04:00', '28th 04:00']) assert.equal(at(when), when);
-  for (const when of ['Mon 4:00', 'mon 04:00', 'Monday 04:00', 'Mon 24:00', 'Mon 04:60', 'Mon  04:00', '29th 04:00', '31st 04:00', '1th 04:00', '11st 04:00', '12nd 04:00', '13rd 04:00', '2w 1st 04:00', '3w Mon 04:00', '', true, 7]) {
-    assert.throws(() => at(when), /schedules\.runs\.backlog\.time\.at: must be a weekday and time as "Mon 04:00"/, String(when));
-  }
-});
-
-test('config: a project config may only switch off, raise merges.count or name a later or rarer time', () => {
-  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).schedules.runs.maintain;
-  const time = (when) => ({ schedules: { runs: { maintain: { time: { at: when } } } } });
-  const count = (n) => ({ schedules: { runs: { maintain: { merges: { count: n } } } } });
-  const local = (settings) => ({ repos: { 'owner/repo': settings } });
-  for (const [path, value] of [
-    ['schedules.enabled', { schedules: { enabled: true } }],
-    ['schedules.runs.maintain.enabled', { schedules: { runs: { maintain: { enabled: true } } } }],
-    ['schedules.runs.maintain.time.on', { schedules: { runs: { maintain: { time: { on: true } } } } }],
-    ['schedules.runs.maintain.merges.on', { schedules: { runs: { maintain: { merges: { on: true } } } } }],
-  ]) assert.throws(() => resolved(undefined, value), new RegExp(`cedarloom\\.json: ${path.replaceAll('.', '\\.')}: a project config may only switch off`));
-  for (const [path, value] of [
-    ['schedules.minRoom', { schedules: { minRoom: 80 } }],
-    ['schedules.spacing', { schedules: { spacing: 0 } }],
-    ['schedules.runs.maintain.models', { schedules: { runs: { maintain: { models: pair('fable', 'max') } } } }],
-  ]) assert.throws(() => resolved(undefined, value), new RegExp(`cedarloom\\.json: ${path.replaceAll('.', '\\.')}: set it in the user or local config`));
-  // Later in the period or rarer than the time before it, from the default or the local layer.
-  for (const [before, after] of [[undefined, 'Mon 04:00'], [undefined, 'Mon 05:00'], [undefined, 'Sun 00:00'], [undefined, '2w Mon 03:00'], [undefined, '1st 00:00'], ['Wed 04:00', 'Wed 04:00'], ['2w Tue 04:00', '2w Fri 04:00'], ['2w Sun 04:00', '3rd 04:00'], ['10th 04:00', '11th 01:00']]) {
-    assert.equal(resolved(before && local(time(before)), time(after)).time.at, after, `${before} to ${after}`);
-  }
-  for (const [before, after] of [[undefined, 'Mon 03:59'], ['Wed 04:00', 'Tue 23:00'], ['2w Mon 04:00', 'Sun 04:00'], ['1st 04:00', 'Sun 04:00'], ['1st 04:00', '2w Sun 04:00'], ['10th 04:00', '9th 23:00']]) {
-    assert.throws(() => resolved(before && local(time(before)), time(after)), /cedarloom\.json: schedules\.runs\.maintain\.time\.at: .* a project config may only name a later or rarer time/, `${before} to ${after}`);
-  }
-  assert.equal(resolved(undefined, count(25)).merges.count, 25);
-  assert.equal(resolved(local(count(10)), count(11)).merges.count, 11);
-  assert.throws(() => resolved(undefined, count(24)), /cedarloom\.json: schedules\.runs\.maintain\.merges\.count: 24 is below 25 .* a project config may only raise it/);
-  assert.throws(() => resolved(local(count(40)), count(30)), /merges\.count: 30 is below 40/);
 });
 
 test('config: a repository\'s limits come from its watch entry, else its priority, and a project value counts only below them', () => {
@@ -753,7 +720,7 @@ test('config: --json names the files by the layer names default, user, local and
 test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
     user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: { enabled: false }, bench: { auto: true }, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, labels: { ready: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
-    project: { features: { rules: true }, trustedAuthors: [], alerts: { fix: false }, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
+    project: { features: { rules: true }, trustedAuthors: [], alerts: { fix: false }, merge: true, limits: { maxWorkers: 1 } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
@@ -768,8 +735,8 @@ test('config: --json gives sources per key: the layer that decides each feature 
     kaizen: { value: false, default: false, layer: 'default', model: true, parts: [] },
   });
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts.enabled', 'alerts.fix', 'merge', 'flow.triggers.ready', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', 'alerts.enabled': 'user', 'alerts.fix': 'project', merge: 'local', 'flow.triggers.ready': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
+    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts.enabled', 'alerts.fix', 'merge', 'flow.triggers.ready', 'labels.ready', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', 'alerts.enabled': 'user', 'alerts.fix': 'project', merge: 'local', 'flow.triggers.ready': 'default', 'labels.ready': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user' },
   );
 });
 
