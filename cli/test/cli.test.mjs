@@ -8,7 +8,9 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { edit, parse } from '../src/command.mts';
 import { inProgress } from '../src/cedarloom.mts';
-import { mergeRun } from '../src/todo.mts';
+import { mergeRun, WATCHER_CODE } from '../src/todo.mts';
+import { ownerOnly } from '../../plugins/cedarloom/watcher/merge-checks.mts';
+import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../../plugins/cedarloom/watcher/policy.mts';
 import { fakeHost, released, setup } from './fixtures.mjs';
 import { linkBundled } from '../../plugins/cedarloom/test/bundled.mjs';
 
@@ -965,6 +967,13 @@ test('cli: merge command merges in order and stops: the watcher\'s own code last
   let reads = 0;
   assert.deepEqual(await run('2', { 'o/r#3': () => ({ unknown: (reads += 1) < 3 }) }), { done: true, merges: ['o/r#3 h-o/r#3'] });
   assert.deepEqual(await run('2', { 'o/r#3': () => ({ unknown: true, why: null }) }), { done: false, merges: [] });
+});
+
+test('cli: the folders a merge restarts the watcher for, besides its own, are owner-only', () => {
+  const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
+  const files = WATCHER_CODE.filter((folder) => folder !== 'plugins/cedarloom/watcher/').map((folder) => `${folder}x.mts`);
+  assert.equal(files.length, WATCHER_CODE.length - 1);
+  assert.deepEqual(ownerOnly(policy, files, []), files);
 });
 
 test('cli: merge refuses without a terminal before any read of GitHub', () => {

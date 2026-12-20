@@ -24,7 +24,7 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
-import { alertsOf, isFlowRun, issueHome, mergeHead, openFlowRuns, pickTemplate, redOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, isFlowRun, issueHome, mergeHead, openFlowRuns, pickAt, pickTemplate, redOf, startFlowRun } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
@@ -516,7 +516,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
         if (limit) return hold(`fix held: ${limit}`);
         const branch = `cedarloom/${first.kind}-${first.number}`, alerts = group.map((a) => a.key), files = first.fix ? [first.fix.manifest] : [];
         let picked: Selected;
-        try { picked = pickTemplate(cfg.flow, { risk: ALERT_RISK, repo, paths: files, labels: [] }); } catch (e) {
+        try { picked = pickTemplate(cfg.flow, { risk: ALERT_RISK, repo, paths: files, labels: [] }, pickAt(clone(), base, repo)); } catch (e) {
           if (e instanceof FlowValidationError) return hold(`fix held: ${e.message}`);
           throw e;
         }
