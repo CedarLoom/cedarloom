@@ -144,7 +144,7 @@ if (n === 1) {
   writeFileSync('done', 'done\n');
   execFileSync('git', ['add', 'done']);
   execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'add done']);
-  writeFileSync('.cedarloom/pull-request.json', JSON.stringify({ title: 'Add done', fields: { summary: 'Adds done.', before: ['No done.'], after: ['done.'], how: ['One file.'], why: ['The task.'], closes: ['none'], done: [{ status: 'met', item: 'done', evidence: 'test -f done' }], proof: ['N/A: no view.'], checks: ['test -f done: passed'], tests: 'None.', risk: 'Low: one file.', merge: ['Alignment: low - as asked.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - the check fails.'] } }));
+  writeFileSync('.cedarloom/pull-request.json', JSON.stringify({ title: 'Add done', fields: { summary: 'Adds done.', changes: [{ before: 'No done.', after: 'done.' }], how: ['One file.'], why: ['The task.'], closes: ['none'], done: [{ status: 'met', item: 'done', evidence: 'test -f done' }], checks: ['test -f done: passed'], tests: 'None.', risk: 'Low: one file.', merge: ['Alignment: low - as asked.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - the check fails.'] } }));
 } else if (n !== 3) {
   const found = n === 2 ? '0,1,0' : '0,0,0';
   execFileSync(process.execPath, [process.env.REVIEW_MTS, 'verdict', 'origin/main', '--risk', 'elevated', '--reviewer', 'fake', '--findings', found, '--raised', found]);
