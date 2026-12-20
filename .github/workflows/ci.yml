@@ -98,6 +98,9 @@ jobs:
       # pnpm by the hash in .github/tools/package-lock.json.
       - name: Install pnpm
         run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
+      - name: Install
+        run: pnpm install --frozen-lockfile --ignore-scripts
       # The steps that need no container: forbidden characters, Claude Code version, TypeScript and the .github/scripts checks.
       - name: Core checks
         run: node .github/scripts/check.mjs --only core
@@ -171,6 +174,9 @@ jobs:
       # pnpm by the hash in .github/tools/package-lock.json.
       - name: Install pnpm
         run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
+      - name: Install
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Plugin tests
         run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/4
 
@@ -193,11 +199,13 @@ jobs:
       # pnpm by the hash in .github/tools/package-lock.json.
       - name: Install pnpm
         run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
+      - name: Install
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Tests
         run: node .github/scripts/check.mjs --only cli
       - name: Pack, install and run
         run: | # zizmor: ignore[adhoc-packages] the package just packed
-          pnpm install --frozen-lockfile --ignore-scripts
           npm pack ./cli --pack-destination "$RUNNER_TEMP"
           npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cedarloom-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/cedarloom" --help
@@ -239,6 +247,9 @@ jobs:
       # pnpm by the hash in .github/tools/package-lock.json.
       - name: Install pnpm
         run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
+      # check.mjs and the plugin load yaml, which the release bundles: no install scripts.
+      - name: Install
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Contract
         run: node .github/scripts/check.mjs --only contract --changed HEAD^1
 
