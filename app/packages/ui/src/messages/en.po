@@ -33,7 +33,7 @@ msgstr "{risk, select, routine {Routine} elevated {Elevated} critical {Critical}
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
-msgstr "{level, select, elevated {humanAt elevated} critical {humanAt critical} never {humanAt never} other {Every level}}"
+msgstr "{level, select, elevated {needsHuman elevated} critical {needsHuman critical} never {needsHuman never} other {Every level}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.none"
@@ -45,11 +45,11 @@ msgstr "Comment"
 
 #. js-lingui-explicit-id
 msgid "ui.never"
-msgstr "humanAt: never"
+msgstr "needsHuman: never"
 
 #. js-lingui-explicit-id
 msgid "ui.never.detail"
-msgstr "humanAt is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove humanAt from your user config with cedarloom config set humanAt null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
+msgstr "needsHuman is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove needsHuman from your user config with cedarloom config set needsHuman null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
 
 #. js-lingui-explicit-id
 msgid "ui.logs.level"

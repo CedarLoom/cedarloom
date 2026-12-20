@@ -25,7 +25,7 @@ import { agentPost } from './thread.mjs';
 import { levelFor, type Action, type Answers, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '../core/config.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
-import { enabledOf, type Limits, type HumanAt, type Priority, type Scope, type Source, type Start, type Watch } from './order.mts';
+import { enabledOf, type Limits, type NeedsHuman, type Priority, type Scope, type Source, type Start, type Watch } from './order.mts';
 import { type Caps } from './caps.mts';
 import { type AnyCandidate, type ColabPoolState } from './colab-routing.mts';
 import { type FableFallback } from './model-pick.mts';
@@ -53,7 +53,7 @@ import { processCwds } from './resources.mts';
 // owner's cap of its task applied to it, which its ended event marks; continued: the next run on its pull request took over its worktree and job folder
 // (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names; requested: a follow-up
 // that answers trusted text or a reply to a question, or a run that continues such a capped follow-up (cappedRun), whose cap stop
-// never takes humanAt's default; version: the CedarLoom version of the watcher that started it, which its ended event names;
+// never takes needsHuman's default; version: the CedarLoom version of the watcher that started it, which its ended event names;
 // waitedOut: the watcher set it aside past the wait limit (setAside), holding no slot until it continues in its worktree; hours: the
 // scheduleHours that stopped a scheduled run out of time (late); stall: a worker's active minutes without progress after which it
 // stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
@@ -83,7 +83,7 @@ export type Build = { grade?: string; candidates: AnyCandidate[]; sized?: (AnyCa
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its agent.
 // override: build's candidates are a task's model override (model-override.mts), which start on no other candidate: no fableFallback.
 export type Role = { build: Build; risk?: Risk; session?: string; disallowColab?: true; claude?: true; fix?: true; critical?: true; retry?: true; judge?: true; leftover?: true; override?: true };
-export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[]; auto: boolean }; scoring: { auto: boolean }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean; fix: boolean }; resumeOnReply: boolean; labels: Labels; priority: Priority | null; humanAt: string | null; answers: Answers; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
+export type Config = { files: { user?: string }; agents: Agent[]; grades: Grades; bench: { suites: string[]; auto: boolean }; scoring: { auto: boolean }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build; review: ConfigReviewer[]; levels?: { build: Record<Risk, Build>; review: Record<Risk, ConfigReviewer[]>; verify: Record<Risk, Build> }; fableFallback?: FableFallback }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; reviewBots: { logins: string[]; fix: Record<Risk, boolean> }; flow: Flow; providers: Record<Hosted, string>; issueMap: Record<string, TrackerEntry>; experimental: Hosted[]; alerts: { enabled: boolean; fix: boolean }; resumeOnReply: boolean; labels: Labels; priority: Priority | null; needsHuman: string | null; answers: Answers; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false; progress: boolean }; daysKept: number; accounts?: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>; usage: { lines: Record<Agent, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; maxNeedsOwner: number; mergeHours: string; limits: Limits | null; workerPermissionMode: string; session: string; sandbox: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number } };
 // A paused repository stays watched, but nothing new starts or merges there.
 export const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
 export const HOUR = 60 * 60_000;
@@ -567,10 +567,10 @@ const ignoredLogged = new Set<string>();
 export const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
 // The built-in level repo's row of action reaches (core/config.mts levelFor) by the config its default branch holds; every when that
 // config cannot be read.
-export function askOf(repo: string, action: Action): HumanAt {
-  try { const cfg = repoConfig(repo)?.cfg; return cfg ? levelFor(cfg.answers, action) : 'every'; } catch (e) {
-    log(`${repo}: humanAt not read, every: ${message(e)}`, 'warn');
-    return 'every';
+export function askOf(repo: string, action: Action): NeedsHuman {
+  try { const cfg = repoConfig(repo)?.cfg; return cfg ? levelFor(cfg.answers, action) : 'always'; } catch (e) {
+    log(`${repo}: needsHuman not read, always: ${message(e)}`, 'warn');
+    return 'always';
   }
 }
 // The default branch, its newest commit (defaultHead), its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's

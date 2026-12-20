@@ -359,7 +359,7 @@ const BellDrawer = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** The bar above every view: the watcher's state, humanAt never, command palette trigger, usage and bell. */
+/** The bar above every view: the watcher's state, needsHuman never, command palette trigger, usage and bell. */
 export const TopBar = ({
   client,
   watched,

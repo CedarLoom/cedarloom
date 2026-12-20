@@ -190,12 +190,12 @@ test('watch: on a red default branch a pull request whose checks pass every chec
   // and a weakened test still hold.
   const file = (path, over = {}) => ({ path, previousPath: null, status: 'modified', additions: 1, patch: '@@ -1 +1 @@\n+x', ...over });
   const owned = [file('.github/CODEOWNERS'), file('src/billing/pay.ts')];
-  assert.deepEqual(mergeHold(owned, [], [], ['src/billing'], { sensitive: 'every', merge: 'every' }, true), { owner: null, taken: null, passed: 'sensitive paths .github/CODEOWNERS, src/billing/pay.ts', took: [] });
-  assert.deepEqual(mergeHold(owned, [], [], ['src/billing'], { sensitive: 'every', merge: 'every' }), { owner: 'sensitive paths .github/CODEOWNERS, src/billing/pay.ts', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([...owned, file("src/it's.ts")], [], [], [], { sensitive: 'every', merge: 'every' }, true), { owner: "sensitive paths .github/CODEOWNERS, src/it's.ts", taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([...owned, file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'every', merge: 'every' }, true), { owner: 'sensitive paths .github/CODEOWNERS, .github/workflows/ci.yml', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([...owned, file('app/.devcontainer/Dockerfile')], [], [], [], { sensitive: 'every', merge: 'every' }, true), { owner: 'sensitive paths .github/CODEOWNERS, app/.devcontainer/Dockerfile', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([...owned, file('test/a.test.mjs', { status: 'removed', additions: 0 })], [], [], [], { sensitive: 'every', merge: 'every' }, true), { owner: 'weakened tests test/a.test.mjs deleted', taken: null, passed: 'sensitive paths .github/CODEOWNERS', took: [] });
+  assert.deepEqual(mergeHold(owned, [], [], ['src/billing'], { sensitive: 'always', merge: 'always' }, true), { owner: null, taken: null, passed: 'sensitive paths .github/CODEOWNERS, src/billing/pay.ts', took: [] });
+  assert.deepEqual(mergeHold(owned, [], [], ['src/billing'], { sensitive: 'always', merge: 'always' }), { owner: 'sensitive paths .github/CODEOWNERS, src/billing/pay.ts', taken: null, passed: null, took: [] });
+  assert.deepEqual(mergeHold([...owned, file("src/it's.ts")], [], [], [], { sensitive: 'always', merge: 'always' }, true), { owner: "sensitive paths .github/CODEOWNERS, src/it's.ts", taken: null, passed: null, took: [] });
+  assert.deepEqual(mergeHold([...owned, file('.github/workflows/ci.yml')], [], [], [], { sensitive: 'always', merge: 'always' }, true), { owner: 'sensitive paths .github/CODEOWNERS, .github/workflows/ci.yml', taken: null, passed: null, took: [] });
+  assert.deepEqual(mergeHold([...owned, file('app/.devcontainer/Dockerfile')], [], [], [], { sensitive: 'always', merge: 'always' }, true), { owner: 'sensitive paths .github/CODEOWNERS, app/.devcontainer/Dockerfile', taken: null, passed: null, took: [] });
+  assert.deepEqual(mergeHold([...owned, file('test/a.test.mjs', { status: 'removed', additions: 0 })], [], [], [], { sensitive: 'always', merge: 'always' }, true), { owner: 'weakened tests test/a.test.mjs deleted', taken: null, passed: 'sensitive paths .github/CODEOWNERS', took: [] });
 });
 
 test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
@@ -278,28 +278,28 @@ test('watch: a cl:needs-human pull request gets a review bot thread follow-up, u
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
 });
 
-test('watch: humanAt elevated takes the default for a capped worker\'s pull request; every asks the owner', () => {
-  // A worker stopped at its usage cap: cl:needs-human at every, none at elevated and critical while no check is red.
+test('watch: needsHuman elevated takes the default for a capped worker\'s pull request; every asks the owner', () => {
+  // A worker stopped at its usage cap: cl:needs-human at always, none at elevated and critical while no check is red.
   const pending = { checks: [run('checks', null)] };
-  assert.equal(capDefault('every', pr(), LABELS.needsHuman), false);
+  assert.equal(capDefault('always', pr(), LABELS.needsHuman), false);
   for (const ask of ['elevated', 'critical']) {
     for (const over of [{}, pending, { mergeStateStatus: 'BLOCKED' }]) assert.equal(capDefault(ask, pr(over), LABELS.needsHuman), true, JSON.stringify({ ask, over }));
     for (const over of [red, { labels: [{ name: 'cl:needs-human' }] }]) assert.equal(capDefault(ask, pr(over), LABELS.needsHuman), false, JSON.stringify({ ask, over }));
   }
 });
 
-test('watch: humanAt never takes one more follow-up at a safety stop, then leaves the pull request open; owner-only work keeps cl:needs-human', () => {
+test('watch: needsHuman never takes one more follow-up at a safety stop, then leaves the pull request open; owner-only work keeps cl:needs-human', () => {
   const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
   const six = [1, 2, 3, 4, 5, 6].map(count);
-  const never = { humanAt: 'never' };
+  const never = { needsHuman: 'never' };
   const more = decide(pr(red), ctx({ texts: six, ...never }));
-  assert.deepEqual([more.action, more.n, more.reasons], ['follow-up', 7, ['CI red: checks', 'CedarLoom took (humanAt never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
-  const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom took (humanAt never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
+  assert.deepEqual([more.action, more.n, more.reasons], ['follow-up', 7, ['CI red: checks', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
+  const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom took (needsHuman never): one more follow-up instead of asking (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
   // Its count comment records the default with why (choices.jsonl); one without it records none.
   assert.deepEqual([moreOf(seventh.body), moreOf(six.at(-1).body)], ['the same checks failed after two follow-ups in a row', null]);
   const left = decide(pr(red), ctx({ texts: [...six, seventh], ...never }));
   assert.equal(left.action, 'wait');
-  assert.ok(left.comment.startsWith(`CedarLoom took (humanAt never): leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
+  assert.ok(left.comment.startsWith(`CedarLoom took (needsHuman never): leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
   // Said once per head.
   const said = say('me', 'OWNER', `${left.comment}${AGENT}`, '2026-12-01T18:00:00Z');
   assert.deepEqual([decide(pr(red), ctx({ texts: [...six, seventh, said], ...never })).action, decide(pr(red), ctx({ texts: [...six, seventh, said], ...never })).comment], ['wait', undefined]);
@@ -308,8 +308,8 @@ test('watch: humanAt never takes one more follow-up at a safety stop, then leave
   const at = { defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } };
   const conflict = (more = '') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main${more}. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
   const again = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict()], ...at, ...never }));
-  assert.deepEqual([again.action, again.conflict, again.reasons], ['follow-up', `main ${'b'.repeat(40)}`, [`a merge conflict with main on the green head ${HEAD}`, `CedarLoom took (humanAt never): one more follow-up instead of asking (a conflict follow-up ran at main ${'b'.repeat(40)} and still a merge conflict with main)`]]);
-  assert.equal(decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict(), conflict('; CedarLoom took (humanAt never): one more follow-up instead of asking (x)')], ...at, ...never })).action, 'wait');
+  assert.deepEqual([again.action, again.conflict, again.reasons], ['follow-up', `main ${'b'.repeat(40)}`, [`a merge conflict with main on the green head ${HEAD}`, `CedarLoom took (needsHuman never): one more follow-up instead of asking (a conflict follow-up ran at main ${'b'.repeat(40)} and still a merge conflict with main)`]]);
+  assert.equal(decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict(), conflict('; CedarLoom took (needsHuman never): one more follow-up instead of asking (x)')], ...at, ...never })).action, 'wait');
   // Review threads by a person stay open, unread by any worker, with no cl:needs-human.
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const person = { id: 'PRRT_2', comment: '42', bot: false, author: 'collab', path: 'src/a.ts', line: 1, outdated: false, url: 'https://github.com/o/r/pull/7#discussion_r2', body: 'why?', answeredBy: null };
@@ -317,10 +317,10 @@ test('watch: humanAt never takes one more follow-up at a safety stop, then leave
   assert.deepEqual([kept.action, kept.took?.kind], ['wait', 'outside threads']);
   // A default of another kind at that head gets its own comment, which records it, once: the left-open comment says another default.
   const outside = decide(blocked, ctx({ texts: [said], threads: () => [person], ...never }));
-  assert.ok(outside.comment?.startsWith(`CedarLoom took (humanAt never): leaving it open instead of asking at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
+  assert.ok(outside.comment?.startsWith(`CedarLoom took (needsHuman never): leaving it open instead of asking at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
   const saidOutside = say('me', 'OWNER', `${outside.comment}${AGENT}`, '2026-12-01T19:00:00Z');
-  assert.deepEqual([decide(blocked, ctx({ texts: [said, saidOutside], threads: () => [person], ...never })).comment, decide(pr(red), ctx({ texts: [...six, seventh, saidOutside], ...never })).comment?.slice(0, 20)], [undefined, 'CedarLoom took (huma']);
-  assert.equal(decide(blocked, ctx({ threads: () => [person], humanAt: 'critical' })).action, 'needs-human');
+  assert.deepEqual([decide(blocked, ctx({ texts: [said, saidOutside], threads: () => [person], ...never })).comment, decide(pr(red), ctx({ texts: [...six, seventh, saidOutside], ...never })).comment?.slice(0, 20)], [undefined, 'CedarLoom took (need']);
+  assert.equal(decide(blocked, ctx({ threads: () => [person], needsHuman: 'critical' })).action, 'needs-human');
   // A follow-up that carried a person's request and ran out of time (redo, its start head's date): the request goes to the next
   // follow-up, not to the merge, also when it was the first and its push moved the head past the request.
   const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2)];
@@ -347,7 +347,7 @@ test('watch: humanAt never takes one more follow-up at a safety stop, then leave
   // New dependencies by the dependencies row: the owner's where it asks, taken past alone where it does not.
   const deps = ['package.json left-pad'];
   assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'never', merge: 'never', dependencies: 'critical' }, false, deps), { owner: 'new dependencies package.json left-pad', taken: null, passed: null, took: [] });
-  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'every', merge: 'every', dependencies: 'never' }, false, deps), { owner: null, taken: 'new dependencies package.json left-pad', passed: null, took: ['dependencies'] });
+  assert.deepEqual(mergeHold([file('package.json')], [], [], [], { sensitive: 'always', merge: 'always', dependencies: 'never' }, false, deps), { owner: null, taken: 'new dependencies package.json left-pad', passed: null, took: ['dependencies'] });
   // A release pull request, and one with cl:needs-human, stay the owner's.
   assert.equal(decide(pr({ headRefName: 'release-please--branches--main', labels: [{ name: 'cl:needs-human' }] }), ctx(never)).action, 'skip');
   assert.equal(decide(pr({ ...red, labels: [{ name: 'cl:needs-human' }] }), ctx({ texts: six, ...never })).action, 'skip');
@@ -425,7 +425,7 @@ test('watch: bot threads fixed: a review bot in reviewBots alone gets follow-ups
   assert.equal(decide(pr(), ctx({ texts: [say('collab', 'COLLABORATOR', 'add a test', '2026-12-01T10:01:00Z', 'review comment')], fixBots: () => { throw new Error('asked'); } })).action, 'follow-up');
   // Still open after the follow-up answered it at this head: the owner's at every level, never resolved.
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
-  for (const humanAt of ['every', 'elevated', 'critical']) assert.equal(decide(blocked, ctx({ ...bots, texts: [count], threads: () => [thread], humanAt })).action, 'needs-human', humanAt);
+  for (const needsHuman of ['always', 'elevated', 'critical']) assert.equal(decide(blocked, ctx({ ...bots, texts: [count], threads: () => [thread], needsHuman })).action, 'needs-human', needsHuman);
 });
 
 test('watch: bot threads not fixed: with fix off for the pull request\'s risk class, or a bot outside reviewBots, its threads go to the owner and its text once per head, also where trustedAuthors lists it', () => {
@@ -435,7 +435,7 @@ test('watch: bot threads not fixed: with fix off for the pull request\'s risk cl
   assert.equal(decide(blocked, ctx({ ...off, threads: () => [thread('rabbit[bot]')] })).action, 'needs-human');
   // Also once a newer head (another follow-up's push) came after the text.
   for (const headDate of ['2026-12-01T09:00:00Z', '2026-12-01T11:00:00Z']) assert.equal(decide(pr(), ctx({ ...off, texts: [minorText], headDate })).action, 'needs-human', headDate);
-  const atNever = decide(pr(), ctx({ ...off, texts: [minorText], humanAt: 'never' }));
+  const atNever = decide(pr(), ctx({ ...off, texts: [minorText], needsHuman: 'never' }));
   assert.deepEqual([atNever.action, atNever.took?.kind], ['wait', 'outside threads']);
   const notice = (body, at = '2026-12-01T10:05:00Z') => say('me', 'OWNER', `CedarLoom leaves these review bot findings to you at ${HEAD}: ${body}\n\n- ${minorText.url}${AGENT}`, at);
   const said = notice('see below.');
@@ -447,7 +447,7 @@ test('watch: bot threads not fixed: with fix off for the pull request\'s risk cl
   const late = { ...say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:04:59Z', 'review'), state: 'COMMENTED', url: 'https://github.com/o/r/pull/7#pullrequestreview-2' };
   assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, late, said], ...removed })).action, 'needs-human');
   // One said at never sets no label, and none follows once the level is stricter.
-  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, notice('see below. At `humanAt` never it gets no owner label.')] })).action, 'merge');
+  assert.equal(decide(pr(), ctx({ ...off, texts: [minorText, notice('see below. At `needsHuman` never it gets no owner label.')] })).action, 'merge');
   assert.equal(decide(blocked, ctx({ trust: { ...trust, trustedAuthors: [] }, threads: () => [thread('linter[bot]')] })).action, 'needs-human');
   // fix by risk class: critical for work built as critical, else the build issue's class, else the first body line that starts with
   // Risk, else critical; issue and body are read only where the classes differ.
@@ -589,16 +589,16 @@ test('watch: conflict cap of 3: a fourth conflict worker is not started, and a m
   const regenerated = conflict('f', 'The watcher merged the base in, took its side of the generated files that conflicted (`pnpm-lock.yaml`), regenerated them in the repository\'s dev container and pushed the merge once its gate passed.');
   assert.equal(decide(conflicting, ctx({ texts: [...three.slice(0, 2), code, regenerated], ...at('d') })).action, 'follow-up');
   // At never one more past the cap, then left open.
-  const never = { humanAt: 'never' };
+  const never = { needsHuman: 'never' };
   assert.equal(decide(conflicting, ctx({ texts: three, ...at('d'), ...never })).action, 'follow-up');
-  const more = conflict('d', 'CedarLoom took (humanAt never): one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  const more = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (3 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more], ...at('e'), ...never })).action, 'wait');
   // Taken with any count of workers: one more comment saying a worker is on it makes its reason name 4, not a second one more.
-  const more4 = conflict('d', 'CedarLoom took (humanAt never): one more follow-up instead of asking (4 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
+  const more4 = conflict('d', 'CedarLoom took (needsHuman never): one more follow-up instead of asking (4 conflict follow-up workers ran and still a merge conflict with main). A worker is on it.');
   assert.equal(decide(conflicting, ctx({ texts: [...three, more4], ...at('f'), ...never })).action, 'wait');
   // Two workers, the second the one more at this head of the default branch, after a merge in code there: left open. A comment that
   // says a worker is on it, reaching the cap, cannot trade that spent one more for the cap's.
-  const atD = [conflict('a'), conflict('d', `The watcher merged the base in and pushed ${head('9')}: the merge applied cleanly.`), conflict('d', `CedarLoom took (humanAt never): one more follow-up instead of asking (a conflict follow-up ran at main ${head('d')} and still a merge conflict with main). A worker is on it.`)];
+  const atD = [conflict('a'), conflict('d', `The watcher merged the base in and pushed ${head('9')}: the merge applied cleanly.`), conflict('d', `CedarLoom took (needsHuman never): one more follow-up instead of asking (a conflict follow-up ran at main ${head('d')} and still a merge conflict with main). A worker is on it.`)];
   assert.equal(decide(conflicting, ctx({ texts: atD, ...at('d'), ...never })).action, 'wait');
   assert.equal(decide(conflicting, ctx({ texts: [...atD, conflict('x')], ...at('d'), ...never })).action, 'wait');
 });
@@ -790,19 +790,19 @@ test('watch: the owner\'s change request before a conflict follow-up still count
 test('watch: at elevated a default taken holds the merge for 2 hours; a reply after the watcher\'s default post starts a follow-up whose brief quotes it', () => {
   const taken = say('me', 'OWNER', `${defaultComment('Port 8080.', 'elevated')}${AGENT}`, '2026-12-01T10:00:00Z');
   const now = (time) => Date.parse(`2026-12-01T${time}Z`);
-  assert.equal(decide(pr(), ctx({ texts: [taken], humanAt: 'elevated', now: now('11:59:00') })).action, 'wait');
-  assert.equal(decide(pr(), ctx({ texts: [taken], humanAt: 'elevated', now: now('12:00:01') })).action, 'merge');
-  for (const humanAt of ['critical', 'never']) assert.equal(decide(pr(), ctx({ texts: [taken], humanAt, now: now('10:01:00') })).action, 'merge', humanAt);
+  assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman: 'elevated', now: now('11:59:00') })).action, 'wait');
+  assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman: 'elevated', now: now('12:00:01') })).action, 'merge');
+  for (const needsHuman of ['critical', 'never']) assert.equal(decide(pr(), ctx({ texts: [taken], needsHuman, now: now('10:01:00') })).action, 'merge', needsHuman);
 
   const reply = say('collab', 'COLLABORATOR', 'Use port 9090.', '2026-12-01T10:30:00Z');
-  const followUp = decide(pr(), ctx({ texts: [taken, reply], humanAt: 'elevated', now: now('10:31:00') }));
+  const followUp = decide(pr(), ctx({ texts: [taken, reply], needsHuman: 'elevated', now: now('10:31:00') }));
   assert.equal(followUp.action, 'follow-up');
   assert.equal(followUp.overrules, taken);
   assert.match(brief({ repo: 'o/r', labels: LABELS, pr: pr(), facts, ...followUp }), /## Default taken\n[^#]*Port 8080\./);
   // A default post by another login, or a reply before the post, overrules nothing.
   const forged = { ...taken, author: 'collab', association: 'COLLABORATOR' };
-  assert.equal(decide(pr(), ctx({ texts: [forged, reply], humanAt: 'elevated' })).overrules, undefined);
-  assert.equal(decide(pr(), ctx({ texts: [{ ...reply, at: '2026-12-01T09:30:00Z' }, taken], humanAt: 'elevated', now: now('10:31:00') })).overrules, undefined);
+  assert.equal(decide(pr(), ctx({ texts: [forged, reply], needsHuman: 'elevated' })).overrules, undefined);
+  assert.equal(decide(pr(), ctx({ texts: [{ ...reply, at: '2026-12-01T09:30:00Z' }, taken], needsHuman: 'elevated', now: now('10:31:00') })).overrules, undefined);
 });
 
 test('watch: lettered question posts under CedarLoom follow-up question as a lettered list marking the recommendation and refuses string result.question', () => {
@@ -848,7 +848,7 @@ test('watch: lettered question posts under CedarLoom follow-up question as a let
   assert.throws(() => workerEnd({ status: 'done', result: { question: '' } }, false, () => 'critical'), /question must be an object/);
 });
 
-test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it; a default is taken looser than every and asked at every', () => {
+test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it; a default is taken looser than always and asked at always', () => {
   const q = { text: 'Which name?', options: { A: { label: 'Use foo' }, B: { label: 'Use bar' } }, recommended: 'B', why: 'Matches the CLI.' };
   const asked = { question: q };
   const chose = { question: null, default: ' Port 8080. ' };
@@ -861,7 +861,7 @@ test('watch: a worker that ended loses cl:session, also after its question or st
     [{ status: 'needs-you', result: null, reason: 'Merge it?' }, true, 'critical', { question: null, taken: null, ended: true }],
     [{ status: 'done', result: chose }, false, 'elevated', { question: null, taken: { text: 'Port 8080.', ask: 'elevated' }, ended: true }],
     [{ status: 'done', result: chose }, false, 'never', { question: null, taken: { text: 'Port 8080.', ask: 'never' }, ended: true }],
-    [{ status: 'done', result: chose }, false, 'every', { question: 'Port 8080.', taken: null, ended: true }],
+    [{ status: 'done', result: chose }, false, 'always', { question: 'Port 8080.', taken: null, ended: true }],
     [{ status: 'done', result: { ...chose, question: q } }, false, 'critical', { question: q, taken: null, ended: true }],
     [{ status: 'stopped', result: chose }, true, 'critical', { question: null, taken: null, ended: true }],
   ]) assert.deepEqual(workerEnd(s, stopped, () => ask), end, JSON.stringify({ s, stopped, ask }));
@@ -1460,7 +1460,7 @@ test('app bot counts as the owner: decide, red-main fixes and precheck issue tru
   assert.equal(answeredQ.resume?.author, 'me');
   // Forged DEFAULT by appBot does not hold merge; genuine DEFAULT holds merge against botReply and starts follow-up on humanReply.
   const defaultBody = `${defaultComment('Port 8080.', 'elevated')}${AGENT}`;
-  const defaultCtx = (texts) => ctx({ trust: noTrust, appBot: bot, humanAt: 'elevated', now: Date.parse('2026-12-01T10:10:00Z'), texts });
+  const defaultCtx = (texts) => ctx({ trust: noTrust, appBot: bot, needsHuman: 'elevated', now: Date.parse('2026-12-01T10:10:00Z'), texts });
   assert.equal(decide(appPr(), defaultCtx([say(bot, 'NONE', defaultBody, '2026-12-01T10:00:00Z')])).action, 'merge');
   assert.equal(decide(appPr(), defaultCtx([say('me', 'OWNER', defaultBody, '2026-12-01T10:00:00Z'), botReply])).action, 'wait');
   assert.equal(decide(appPr(), defaultCtx([say('me', 'OWNER', defaultBody, '2026-12-01T10:00:00Z'), humanReply])).action, 'follow-up');
@@ -1531,7 +1531,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
     appendEvent('a.take', { event: 'claim.taken', generation }, { env: journalEnv });
     releaseClaim('a.take', { holder: 'owner', reason: 'handback', ...handback }, { env: journalEnv });
   }
-  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, ...(reviewed ? {} : { flow: { gates: { critical: { review: 0 } } } }), models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { humanAt: 'elevated' } : {}) } } } }));
+  writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, merge: true, caps: { progress: false }, ...(reviewed ? {} : { flow: { gates: { critical: { review: 0 } } } }), models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone, ...(noPr ? { needsHuman: 'elevated' } : {}) } } } }));
   const take = join(root, 'take.mjs');
   writeFileSync(take, `import { existsSync, writeFileSync } from 'node:fs';
 import { acquireClaim } from ${JSON.stringify(new URL('../core/journal.mts', import.meta.url).href)};

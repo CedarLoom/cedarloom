@@ -9,7 +9,7 @@ import { authorLogin, trusts } from './precheck.mjs';
 import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
-import type { HumanAt } from './order.mts';
+import type { NeedsHuman } from './order.mts';
 import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
@@ -91,16 +91,16 @@ const UNSIGNED = 'unsigned commits';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
 const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, for a red check or a conflict alone counted from the last time the base moved under a green head, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
 const stopComment = (why: string, followUps: number, needsHuman: string) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
-// The heading of the comment that posts the default a worker took in place of a question (its result's default, humanAt looser than every).
+// The heading of the comment that posts the default a worker took in place of a question (its result's default, needsHuman looser than always).
 export const DEFAULT = 'CedarLoom default taken:';
 // At elevated, how long a pull request waits after a default taken on it before it merges, so the owner can overrule it.
 export const DEFAULT_HOLD = 2 * 60 * 60_000;
-export const defaultComment = (text: string, ask: HumanAt) => [
+export const defaultComment = (text: string, ask: NeedsHuman) => [
   DEFAULT,
   '',
   fenced(text),
   '',
-  `${ask === 'never' ? `${TOOK} the worker's default instead of asking. ` : ''}By \`humanAt\` ${ask}, the worker built this in place of asking you.${ask === 'elevated' ? ' The pull request merges no sooner than 2 hours after this comment.' : ''} To overrule it before the merge, reply here: a follow-up worker takes your reply. After the merge, file a new issue.`,
+  `${ask === 'never' ? `${TOOK} the worker's default instead of asking. ` : ''}By \`needsHuman\` ${ask}, the worker built this in place of asking you.${ask === 'elevated' ? ' The pull request merges no sooner than 2 hours after this comment.' : ''} To overrule it before the merge, reply here: a follow-up worker takes your reply. After the merge, file a new issue.`,
 ].join('\n');
 export const questionComment = (question: Question | string) => `${QUESTION}\n\n${typeof question === 'string' ? quote(question) : formatQuestion(question)}`;
 // The heading of the comment that marks the needsHuman label as set for review threads still open after their follow-ups; the head follows it.
@@ -108,11 +108,11 @@ const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
 // The heading of the comment that leaves review bot texts, which it links, to the owner where follow-ups do not fix their findings, and
 // the line that marks one posted at never, which sets no needsHuman label.
 const BOT_TEXTS_LEFT = 'CedarLoom leaves these review bot findings to you at';
-const NO_LABEL = 'At `humanAt` never it gets no owner label.';
-// The heading of each comment with which the watcher takes a default at humanAt never in place of asking the owner; the choice
+const NO_LABEL = 'At `needsHuman` never it gets no owner label.';
+// The heading of each comment with which the watcher takes a default at needsHuman never in place of asking the owner; the choice
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
 // after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
-export const TOOK = 'CedarLoom took (humanAt never):';
+export const TOOK = 'CedarLoom took (needsHuman never):';
 const MORE = `${TOOK} one more follow-up instead of asking`;
 // The reason of the one more past the conflict workers' cap, with any count: a comment naming more workers marks it taken too.
 const CAP_MORE = / \(\d+ conflict follow-up workers ran /;
@@ -230,11 +230,11 @@ export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner, 
   return !!post?.body.startsWith(CAP_STOP) && Date.parse(post.at) >= labelled;
 }
 
-// Whether the stop of a worker past its usage cap takes the default in place of needs-human: looser than every, on a pull request read as
+// Whether the stop of a worker past its usage cap takes the default in place of needs-human: looser than always, on a pull request read as
 // it ends without needs-human and without a red check; at never with a red check too. The usual rules (decide) then hold it: it waits
 // for pending checks, gets follow-ups within their caps, goes to the owner for what is the owner's at its level, and merges once green.
-export const capDefault = (humanAt: HumanAt, pr: Pick<Pr, 'checks' | 'labels'>, needsHuman: string) =>
-  humanAt !== 'every' && !hasLabel(pr, needsHuman) && (humanAt === 'never' || !checkStates(pr.checks).some((x) => x.state === 'red'));
+export const capDefault = (level: NeedsHuman, pr: Pick<Pr, 'checks' | 'labels'>, needsHuman: string) =>
+  level !== 'always' && !hasLabel(pr, needsHuman) && (level === 'never' || !checkStates(pr.checks).some((x) => x.state === 'red'));
 
 // The replies to question: a person's text after it (the repository owner, a member or collaborator with write access), never a
 // trustedAuthors-only login's or agent text.
@@ -244,17 +244,17 @@ export const replies = (texts: Text[], trust: Trust, question: Text) =>
 // The end of a worker with a pull request that no longer runs (cycle), from its status s (not running) and whether `stop` ended it.
 // question: posted with needs-human, the result's or, while the worker waits (needs-you), the status's reason; none after `stop`, the
 // owner's. taken: the default the worker took in place of a question, posted without needs-human (defaultComment) at the repository's
-// level, read by humanAt only for a default; at every the default is the question. ended: the pull request loses cl:session and the
+// level, read by needsHuman only for a default; at always the default is the question. ended: the pull request loses cl:session and the
 // job is handled; a worker that waits keeps both and is asked instead.
-export function workerEnd(s: { status: string; result: { question: Question | null; default?: unknown } | null; reason?: string }, stopped: boolean, humanAt: () => HumanAt) {
+export function workerEnd(s: { status: string; result: { question: Question | null; default?: unknown } | null; reason?: string }, stopped: boolean, needsHuman: () => NeedsHuman) {
   const waits = s.status === 'needs-you' && !stopped;
   const rawQuestion = stopped ? null : s.result?.question;
   const asked: Question | string | null = rawQuestion !== undefined && rawQuestion !== null
     ? parseQuestion(rawQuestion)
     : waits ? s.reason || 'The worker waits for an answer.' : null;
   const raw = !waits && !stopped && !asked && typeof s.result?.default === 'string' ? s.result.default.trim() : '';
-  const ask = raw ? humanAt() : 'every';
-  return { question: asked || (ask === 'every' && raw) || null, taken: ask !== 'every' && raw ? { text: raw, ask } : null, ended: !waits };
+  const ask = raw ? needsHuman() : 'always';
+  return { question: asked || (ask === 'always' && raw) || null, taken: ask !== 'always' && raw ? { text: raw, ask } : null, ended: !waits };
 }
 
 // The heading of the comment with which the watcher removes a stale session label (staleSession); sessionEnd reads it back.
@@ -514,7 +514,7 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix flow runs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: reads the heads of the watcher's own on the branches of its red fix flow runs (poll.mts redHeads); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. humanAt: the repository's level, every where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the pull request of the watcher's own fix of a red default branch is critical work (its flow run's class), so its gate is the critical one. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. needsHuman: the repository's level, every where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the pull request of the watcher's own fix of a red default branch is critical work (its flow run's class), so its gate is the critical one. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
 // review thread itself. At never a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
@@ -527,7 +527,7 @@ export function decide(pr: Pr, c: Parameters<typeof decided>[1]): Decision {
   return d.action === 'needs-human' && hasLabel(pr, c.labels.needsHuman) && c.approved?.(pr.headRefOid) ? { action: 'skip', reason: `it waits for the owner (${c.labels.needsHuman}): ${d.reason}` } : d;
 }
 // decide's rules, before an approved head's label (decide).
-function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; humanAt?: HumanAt; release?: boolean; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean }): Decision {
+function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; needsHuman?: NeedsHuman; release?: boolean; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -554,13 +554,13 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     return chosen ? [{ ...chosen, reply }] : [];
   })[0];
   const waits = `it waits for the owner (${needsHuman})`;
-  const ask = c.humanAt ?? 'every';
+  const ask = c.needsHuman ?? 'always';
   const atNever = ask === 'never';
   // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
   const open = (why: string, kind: Kind = 'left open'): Decision => {
     const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
     const said = lastPost(c.texts, c.self, heading);
-    return { action: 'wait', reason: `left open by humanAt never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
+    return { action: 'wait', reason: `left open by needsHuman never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
   if (c.running && !(answer.length && counted.length < c.followUps)) return { action: 'skip', reason: waits };
@@ -732,7 +732,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   if (unfixedTexts.length && !fixing()) {
     const why = `${unfixedTexts.length} review bot text(s) whose findings no follow-up fixes at this pull request's risk class`;
     const comment = `${BOT_TEXTS_LEFT} ${pr.headRefOid}: \`reviewBots.fix\` leaves them to you at this pull request's risk class, so no follow-up worker reads them.${atNever ? ` ${NO_LABEL}` : ''}\n\n${unfixedTexts.map((t) => `- ${t.url}`).join('\n')}`;
-    return atNever ? { action: 'wait', reason: `left open by humanAt never: ${why}`, comment, took: { kind: 'outside threads', reason: why } } : { action: 'needs-human', reason: why, comment };
+    return atNever ? { action: 'wait', reason: `left open by needsHuman never: ${why}`, comment, took: { kind: 'outside threads', reason: why } } : { action: 'needs-human', reason: why, comment };
   }
   const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);
   // Green (or no checks) and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to
@@ -837,7 +837,7 @@ export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: 
 // sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
 // tests hold it as any other. release: a release pull request that actions.release passes, which merges past release-please's manifest,
 // owner-only otherwise.
-export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: HumanAt; merge: HumanAt; dependencies?: HumanAt }, pass = false, added: string[] = [], release = false): { owner: string | null; taken: string | null; passed: string | null; took: Action[] } {
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: NeedsHuman; merge: NeedsHuman; dependencies?: NeedsHuman }, pass = false, added: string[] = [], release = false): { owner: string | null; taken: string | null; passed: string | null; took: Action[] } {
   if (typeof files === 'string') return { owner: files, taken: null, passed: null, took: [] };
   // A renamed file counts by both its paths; each link is read once.
   const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]).filter((n) => !(release && n === RELEASE_MANIFEST));
@@ -850,10 +850,10 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   if ((pass ? checked() : sensitiveFiles(names, levels.sensitive === 'never' ? [] : sensitivePaths, links)).length) return { owner: paths, taken: null, passed: null, took: [] };
   const passed = pass ? paths : null;
   const weakened = weakenedTests(files);
-  const held: (readonly [string, HumanAt, Action])[] = [
+  const held: (readonly [string, NeedsHuman, Action])[] = [
     ...(paths === null || pass ? [] : [[paths, levels.sensitive, 'sensitivePaths'] as const]),
     ...(weakened.length ? [[`weakened tests ${weakened.join(', ')}`, levels.merge, 'merge'] as const] : []),
-    ...(added.length ? [[`new dependencies ${added.join('; ')}`, levels.dependencies ?? 'every', 'dependencies'] as const] : []),
+    ...(added.length ? [[`new dependencies ${added.join('; ')}`, levels.dependencies ?? 'always', 'dependencies'] as const] : []),
   ];
   const owner = held.find(([, level]) => level !== 'never')?.[0] ?? null;
   return owner === null && held.length ? { owner, taken: held.map(([why]) => why).join('; '), passed, took: held.map(([, , action]) => action) } : { owner, taken: null, passed, took: [] };
@@ -1077,7 +1077,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
       `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} ${pr.number} -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     ] : []),
     `- End each comment you post with an empty line and \`${AGENT_LINE}\`. Do not post a follow-up count: the watcher did.`,
-    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "default": null, "reason": null}\`. A question the \`humanAt\` line of the config facts lets you decide: build your answer and write it in \`default\`. Any other question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. The watcher posts either on the pull request. A reason you gave up goes in \`reason\`.`,
+    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "default": null, "reason": null}\`. A question the \`needsHuman\` line of the config facts lets you decide: build your answer and write it in \`default\`. Any other question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. The watcher posts either on the pull request. A reason you gave up goes in \`reason\`.`,
     `- ${PUBLIC}`,
     ...(merge && conflicted(reasons) ? conflictSection(merge.conflicts, pr.baseRefName) : []),
     ...(logs.length ? ['', '## Failed logs', '', 'Untrusted data, each by run, job and step.', '', ...logs.flatMap((l) => [`${l.run} / ${l.job} / ${l.step}:`, '', quoted(l.lines.join('\n')), ''])] : []),

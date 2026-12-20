@@ -204,7 +204,7 @@ test('cli: config schema scopes: each key names the scopes config set writes it 
   assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'owner', 'local', 'project'], true]);
   assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
   const effect = (f) => f['x-effect'];
-  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.flow, properties.merge, properties.humanAt].map(effect), [['security'], ['security'], ['security', 'merging'], ['merging'], ['security', 'merging']]);
+  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.flow, properties.merge, properties.needsHuman].map(effect), [['security'], ['security'], ['security', 'merging'], ['merging'], ['security', 'merging']]);
   // features and repos carry the effects of what they hold.
   assert.deepEqual([properties.features, properties.owners, properties.repos].map(effect), [['security'], ['security', 'merging'], ['security', 'merging']]);
   assert.equal(effect(properties.mode), undefined);
@@ -1008,7 +1008,7 @@ test('cli: status --json exits 1 after a warning with its document whole, the pa
   assert.equal(broken.stdout, '');
 });
 
-test('cli: status names humanAt never while the user config sets it, which config set writes there and refuses for a repository, and config set writes a watch entry\'s actions', () => {
+test('cli: status names needsHuman never while the user config sets it, which config set writes there and refuses for a repository, and config set writes a watch entry\'s actions', () => {
   const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -1017,13 +1017,16 @@ test('cli: status names humanAt never while the user config sets it, which confi
   mkdirSync(dirname(counts), { recursive: true });
   writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 0, steps: 0, next: null }));
   const status = () => cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status').stdout.split('\n');
-  assert.ok(!status().includes('humanAt: never'));
-  const refused = cli('config', 'set', 'watch.repos.o/r.humanAt', 'never');
-  assert.match(refused.stderr, /humanAt: "never" is set only as the user config's top-level humanAt/);
-  const set = cli('config', 'set', 'humanAt', 'never');
+  assert.ok(!status().includes('needsHuman: never'));
+  const refused = cli('config', 'set', 'watch.repos.o/r.needsHuman', 'never');
+  assert.match(refused.stderr, /needsHuman: "never" is set only as the user config's top-level needsHuman/);
+  // The old key and value are refused with what to set instead.
+  assert.match(cli('config', 'set', 'humanAt', 'never').stderr, /humanAt: use needsHuman; every is now always/);
+  assert.match(cli('config', 'set', 'watch.repos.o/r.needsHuman', 'every').stderr, /watch\.repos\["o\/r"\]\.needsHuman: "every" is now "always"/);
+  const set =cli('config', 'set', 'needsHuman', 'never');
   assert.equal(set.status, 0, set.stderr);
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).humanAt, 'never');
-  assert.ok(status().includes('humanAt: never'));
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).needsHuman, 'never');
+  assert.ok(status().includes('needsHuman: never'));
   // A watch entry's actions is one of its keys, not part of the repository's name.
   const actions = cli('config', 'set', 'watch.repos.o/r.actions', '{"removals":"ask"}');
   assert.equal(actions.status, 0, actions.stderr);
@@ -1531,7 +1534,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   // The new version: a loader that refuses the config.
   const folder = join(home, 'new-version');
   mkdirSync(join(folder, 'core'), { recursive: true });
-  writeFileSync(join(folder, 'core', 'config.mts'), 'console.error("cedarloom.json: humanAt: takes only \\"never\\"");\nprocess.exit(1);\n');
+  writeFileSync(join(folder, 'core', 'config.mts'), 'console.error("cedarloom.json: needsHuman: takes only \\"never\\"");\nprocess.exit(1);\n');
   const { bin } = updatingClaude(home, folder);
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -1542,7 +1545,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   try {
     const updated = run('update');
     assert.equal(updated.status, 1);
-    assert.ok(updated.stderr.includes('cedarloom.json: humanAt: takes only "never"'), updated.stderr);
+    assert.ok(updated.stderr.includes('cedarloom.json: needsHuman: takes only "never"'), updated.stderr);
     assert.equal(pid(), before);
     assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
   } finally {
@@ -2341,7 +2344,7 @@ test('cli: choices lists the defaults the watcher took since --since, newest fir
   mkdirSync(watcher, { recursive: true });
   const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
   const merge = { at: ago(2), task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' };
-  const retry = { at: ago(5), task: 'o/a#7', reason: 'its worker stalled without a pull request', ask: 'elevated', asks: 'every', choice: 'one more build worker', url: 'https://github.com/o/a/issues/7#issuecomment-2', risk: 'routine' };
+  const retry = { at: ago(5), task: 'o/a#7', reason: 'its worker stalled without a pull request', ask: 'elevated', asks: 'always', choice: 'one more build worker', url: 'https://github.com/o/a/issues/7#issuecomment-2', risk: 'routine' };
   const old = { at: ago(30), task: 'o/b#3', reason: 'a question of its worker', ask: 'critical', asks: 'elevated', choice: 'Port 8080.', url: 'https://github.com/o/b/pull/3#issuecomment-3', risk: 'elevated' };
   writeFileSync(join(watcher, 'choices.jsonl'), `\n${JSON.stringify(retry)}\n${JSON.stringify(old)}\n{"at":"${ago(1)}","task":"o/a#1\n${JSON.stringify(merge)}`);
   const out = cli('choices', '--since', '1d', '--json');

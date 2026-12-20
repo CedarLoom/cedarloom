@@ -665,38 +665,47 @@ test('config: a project config may set priority to high, normal or low, and noth
   assert.throws(() => priority({ priority: 'urgent' }), /cedarloom\.json: priority: must be one of high, normal, low/);
 });
 
-test('config: humanAt only tightens: the watch entry sets it, else its owner, else every, and a project config only makes it stricter', () => {
-  const ask = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).humanAt;
+test('config: needsHuman only tightens: the watch entry sets it, else its owner, else always, and a project config only makes it stricter', () => {
+  const ask = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).needsHuman;
   const owner = (o, r) => ({ watch: { owners: { owner: { ...o, repos: { 'owner/repo': r } } } } });
-  assert.equal(ask(undefined, undefined), 'every');
-  assert.equal(ask(undefined, { humanAt: 'critical' }), 'every');
-  assert.equal(ask(owner({ humanAt: 'elevated' }, {}), undefined), 'elevated');
-  assert.equal(ask(owner({ humanAt: 'every' }, { humanAt: 'critical' }), { humanAt: 'elevated' }), 'elevated');
-  assert.equal(ask(owner({}, { humanAt: 'elevated' }), { humanAt: 'critical' }), 'elevated');
-  assert.equal(ask(owner({}, { humanAt: 'elevated' }), { humanAt: 'every' }), 'every');
-  assert.equal(resolveConfig(setup({ project: { humanAt: 'every' } })).humanAt, null);
-  assert.throws(() => ask(undefined, { humanAt: 'loose' }), /cedarloom\.json: humanAt: must be one of every, elevated, critical/);
-  assert.throws(() => ask({ watch: { repos: { 'owner/repo': { humanAt: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.humanAt: must be one of every, elevated, critical/);
+  assert.equal(ask(undefined, undefined), 'always');
+  assert.equal(ask(undefined, { needsHuman: 'critical' }), 'always');
+  assert.equal(ask(owner({ needsHuman: 'elevated' }, {}), undefined), 'elevated');
+  assert.equal(ask(owner({ needsHuman: 'always' }, { needsHuman: 'critical' }), { needsHuman: 'elevated' }), 'elevated');
+  assert.equal(ask(owner({}, { needsHuman: 'elevated' }), { needsHuman: 'critical' }), 'elevated');
+  assert.equal(ask(owner({}, { needsHuman: 'elevated' }), { needsHuman: 'always' }), 'always');
+  assert.equal(resolveConfig(setup({ project: { needsHuman: 'always' } })).needsHuman, null);
+  assert.throws(() => ask(undefined, { needsHuman: 'loose' }), /cedarloom\.json: needsHuman: must be one of always, elevated, critical/);
+  assert.throws(() => ask({ watch: { repos: { 'owner/repo': { needsHuman: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: must be one of always, elevated, critical/);
 });
 
-test('config: humanAt never only global: the user config\'s top level sets it for every repository, any other place refuses it; config facts name the level', () => {
+test('config: needsHuman never only global: the user config\'s top level sets it for every repository, any other place refuses it; config facts name the level', () => {
   const resolved = (user, project, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), ...(repo ? { repo } : {}) });
-  const on = resolved({ humanAt: 'never', watch: { repos: { 'owner/repo': { humanAt: 'every' } } } }, { humanAt: 'every' });
-  assert.deepEqual([on.humanAt, on.sources.humanAt], ['never', 'user']);
-  assert.equal(resolved({ humanAt: 'never' }, undefined, null).humanAt, 'never');
-  // A worker's brief names the resolved level, every without one.
+  const on = resolved({ needsHuman: 'never', watch: { repos: { 'owner/repo': { needsHuman: 'always' } } } }, { needsHuman: 'always' });
+  assert.deepEqual([on.needsHuman, on.sources.needsHuman], ['never', 'user']);
+  assert.equal(resolved({ needsHuman: 'never' }, undefined, null).needsHuman, 'never');
+  // A worker's brief names the resolved level, always without one.
   const facts = (config) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' });
-  assert.match(facts(on), /^- humanAt: never: /m);
-  assert.match(facts(resolved({ watch: { repos: { 'owner/repo': { humanAt: 'critical' } } } })), /^- humanAt: critical: /m);
-  assert.match(facts(resolved(undefined, undefined, null)), /^- humanAt: every: /m);
-  assert.throws(() => resolved({ humanAt: 'elevated' }), /humanAt: the user config takes only "never" or a level of levels here/);
-  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { humanAt: 'never' } } } }), /watch\.repos\["owner\/repo"\]\.humanAt: "never" is set only as the user config's top-level humanAt/);
-  assert.throws(() => resolved({ watch: { owners: { owner: { humanAt: 'never' } } } }), /watch\.owners\["owner"\]\.humanAt: "never" is set only/);
-  assert.throws(() => resolved({ repos: { 'owner/repo': { humanAt: 'never' } } }), /repos\["owner\/repo"\]\.humanAt: unknown key/);
-  assert.throws(() => resolved(undefined, { humanAt: 'never' }), /cedarloom\.json: humanAt: "never" is set only/);
-  assert.throws(() => resolved({ humanAt: 'bypass' }), /humanAt: the user config takes only "never" or a level of levels here/);
-  assert.throws(() => resolved(undefined, { humanAt: 'strict' }), /cedarloom\.json: humanAt: must be one of every, elevated, critical/);
-  assert.throws(() => resolved(undefined, { ownerAsk: 'strict' }), /cedarloom\.json: ownerAsk: not a setting; humanAt sets the level/);
+  assert.match(facts(on), /^- needsHuman: never: /m);
+  assert.match(facts(resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } })), /^- needsHuman: critical: /m);
+  assert.match(facts(resolved(undefined, undefined, null)), /^- needsHuman: always: /m);
+  assert.throws(() => resolved({ needsHuman: 'elevated' }), /needsHuman: the user config takes only "never" or a level of levels here/);
+  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'never' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: "never" is set only as the user config's top-level needsHuman/);
+  assert.throws(() => resolved({ watch: { owners: { owner: { needsHuman: 'never' } } } }), /watch\.owners\["owner"\]\.needsHuman: "never" is set only/);
+  assert.throws(() => resolved({ repos: { 'owner/repo': { needsHuman: 'never' } } }), /repos\["owner\/repo"\]\.needsHuman: unknown key/);
+  assert.throws(() => resolved(undefined, { needsHuman: 'never' }), /cedarloom\.json: needsHuman: "never" is set only/);
+  assert.throws(() => resolved({ needsHuman: 'bypass' }), /needsHuman: the user config takes only "never" or a level of levels here/);
+  assert.throws(() => resolved(undefined, { needsHuman: 'strict' }), /cedarloom\.json: needsHuman: must be one of always, elevated, critical/);
+  assert.throws(() => resolved(undefined, { ownerAsk: 'strict' }), /cedarloom\.json: ownerAsk: not a setting; needsHuman sets the level/);
+  // The old key humanAt is refused in every layer and on every watch entry, and the old value every, each with what to set instead.
+  for (const [user, project, at] of [[{ humanAt: 'never' }, undefined, ''], [{ repos: { 'owner/repo': { humanAt: 'every' } } }, undefined, 'repos\\["owner/repo"\\]\\.'],
+    [{ owners: { owner: { humanAt: 'every' } } }, undefined, 'owners\\["owner"\\]\\.'], [{ watch: { owners: { owner: { humanAt: 'every' } } } }, undefined, 'watch\\.owners\\["owner"\\]\\.'],
+    [{ watch: { owners: { owner: { repos: { 'owner/repo': { humanAt: 'every' } } } } } }, undefined, 'watch\\.owners\\["owner"\\]\\.repos\\["owner/repo"\\]\\.'],
+    [{ watch: { repos: { 'owner/repo': { humanAt: 'critical' } } } }, undefined, 'watch\\.repos\\["owner/repo"\\]\\.'], [undefined, { humanAt: 'every' }, 'cedarloom\\.json: ']]) {
+    assert.throws(() => resolved(user, project), new RegExp(`${at}humanAt: use needsHuman; every is now always`), at);
+  }
+  assert.throws(() => resolved(undefined, { needsHuman: 'every' }), /cedarloom\.json: needsHuman: "every" is now "always"/);
+  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { needsHuman: 'every' } } } }), /watch\.repos\["owner\/repo"\]\.needsHuman: "every" is now "always"/);
 });
 
 test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
@@ -835,38 +844,38 @@ test('config: the project config from stdin at a commit, so a working-tree edit 
 test('config: answers: a built-in level asks from its class up and notifies below, levels name tables, actions override rows by layer, and a project config only tightens', () => {
   const answers = (user, project, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), repo }).answers;
   const row = (routine, elevated, critical) => ({ routine, elevated, critical });
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { humanAt: 'elevated' } } } }).merge, row('notify', 'ask', 'ask'));
-  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { humanAt: 'critical' } } } }).removals, row('notify', 'notify', 'ask'));
-  assert.deepEqual(answers({ humanAt: 'never' }).closes, row('notify', 'notify', 'notify'));
+  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { needsHuman: 'elevated' } } } }).merge, row('notify', 'ask', 'ask'));
+  assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical' } } } }).removals, row('notify', 'notify', 'ask'));
+  assert.deepEqual(answers({ needsHuman: 'never' }).closes, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers(undefined).questions, row('ask', 'ask', 'ask'));
-  // A level of levels: its cells, the missing ones every's; a watch entry names it as well as the top level.
+  // A level of levels: its cells, the missing ones always's; a watch entry names it as well as the top level.
   const levels = { careful: { merge: { routine: 'allow' }, removals: 'notify' } };
-  const named = answers({ levels, watch: { repos: { 'owner/repo': { humanAt: 'careful' } } } });
+  const named = answers({ levels, watch: { repos: { 'owner/repo': { needsHuman: 'careful' } } } });
   assert.deepEqual([named.merge, named.removals, named.closes], [row('allow', 'ask', 'ask'), row('notify', 'notify', 'notify'), row('ask', 'ask', 'ask')]);
-  assert.equal(resolveConfig({ ...setup({ user: { levels, humanAt: 'careful' } }), repo: 'owner/repo' }).humanAt, 'careful');
+  assert.equal(resolveConfig({ ...setup({ user: { levels, needsHuman: 'careful' } }), repo: 'owner/repo' }).needsHuman, 'careful');
   // actions: the top level's, then the owner's entry's, then the repository's, each a row over the one before.
-  const layered = answers({ humanAt: 'never', actions: { merge: 'ask', closes: { critical: 'ask' } }, watch: { owners: { owner: { actions: { merge: 'allow' }, repos: { 'owner/repo': { actions: { merge: { critical: 'ask' } } } } } } } });
+  const layered = answers({ needsHuman: 'never', actions: { merge: 'ask', closes: { critical: 'ask' } }, watch: { owners: { owner: { actions: { merge: 'allow' }, repos: { 'owner/repo': { actions: { merge: { critical: 'ask' } } } } } } } });
   assert.deepEqual([layered.merge, layered.closes, layered.sensitivePaths], [row('allow', 'allow', 'ask'), row('notify', 'notify', 'ask'), row('notify', 'notify', 'notify')]);
-  // The project config's humanAt and actions only move cells toward ask; its humanAt counts only below a top-level level.
-  const tightened = answers({ watch: { repos: { 'owner/repo': { humanAt: 'critical', actions: { merge: 'allow' } } } } }, { humanAt: 'elevated', actions: { merge: { critical: 'ask' }, closes: 'allow' } });
+  // The project config's needsHuman and actions only move cells toward ask; its needsHuman counts only below a top-level level.
+  const tightened = answers({ watch: { repos: { 'owner/repo': { needsHuman: 'critical', actions: { merge: 'allow' } } } } }, { needsHuman: 'elevated', actions: { merge: { critical: 'ask' }, closes: 'allow' } });
   assert.deepEqual([tightened.merge, tightened.closes], [row('notify', 'ask', 'ask'), row('notify', 'ask', 'ask')]);
-  assert.deepEqual(answers({ humanAt: 'never' }, { humanAt: 'every' }).merge, row('notify', 'notify', 'notify'));
+  assert.deepEqual(answers({ needsHuman: 'never' }, { needsHuman: 'always' }).merge, row('notify', 'notify', 'notify'));
   assert.deepEqual(answers({ watch: { repos: { 'owner/repo': { actions: { merge: 'allow' } } } } }, { actions: { merge: { routine: 'notify' } } }).merge, row('notify', 'notify', 'notify'));
   // The brief says removals are on only where the guard passes them: no watch entry asks, whatever this repository answers.
   const brief = (user) => configFacts(resolveConfig({ ...setup({ user }), repo: 'owner/repo' }), 'claude', { state: 'off', why: 'not read in this test' }).split('\n').find((l) => l.startsWith('- actions.removals: '));
-  assert.match(brief({ humanAt: 'never', watch: { repos: { 'owner/repo': {} } } }), /^- actions\.removals: on: /);
-  assert.match(brief({ humanAt: 'never', watch: { repos: { 'owner/repo': {}, 'o/x': { actions: { removals: 'ask' } } } } }), /^- actions\.removals: off: /);
+  assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {} } } }), /^- actions\.removals: on: /);
+  assert.match(brief({ needsHuman: 'never', watch: { repos: { 'owner/repo': {}, 'o/x': { actions: { removals: 'ask' } } } } }), /^- actions\.removals: off: /);
   for (const [files, message] of [
     [{ user: { actions: { merge: 'maybe' } } }, /actions\.merge: must be one of allow, notify, ask/],
     [{ user: { actions: { deploy: 'ask' } } }, /actions\.deploy: unknown key/],
     [{ user: { actions: { merge: { routine: 'ask', critical: 'allow' } } } }, /actions\.merge: a higher risk class may not answer looser than a lower one/],
     [{ user: { actions: { merge: { critical: 'notify' } } } }, /actions\.merge: resolves to routine ask, elevated ask, critical notify, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { humanAt: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } }, /levels\.mine\.merge: resolves to routine ask, elevated ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
-    [{ user: { humanAt: 'never', watch: { repos: { 'owner/repo': { actions: { removals: { routine: 'ask' } } } } } } }, /watch\.repos\["owner\/repo"\]\.actions\.removals: resolves to routine ask, elevated notify, critical notify/],
+    [{ user: { needsHuman: 'mine', levels: { mine: { merge: { critical: 'allow' } } } } }, /levels\.mine\.merge: resolves to routine ask, elevated ask, critical allow, a higher risk class looser than a lower one; set the lower classes too/],
+    [{ user: { needsHuman: 'never', watch: { repos: { 'owner/repo': { actions: { removals: { routine: 'ask' } } } } } } }, /watch\.repos\["owner\/repo"\]\.actions\.removals: resolves to routine ask, elevated notify, critical notify/],
     [{ user: { levels: { never: { merge: 'ask' } } } }, /levels\["never"\]: must be a name/],
-    [{ user: { humanAt: 'careful' } }, /humanAt: the user config takes only "never" or a level of levels here/],
-    [{ user: { watch: { repos: { 'owner/repo': { humanAt: 'careful' } } } } }, /watch\.repos\["owner\/repo"\]\.humanAt: must be one of every, elevated, critical/],
-    [{ project: { humanAt: 'careful' } }, /cedarloom\.json: humanAt: must be one of every, elevated, critical/],
+    [{ user: { needsHuman: 'careful' } }, /needsHuman: the user config takes only "never" or a level of levels here/],
+    [{ user: { watch: { repos: { 'owner/repo': { needsHuman: 'careful' } } } } }, /watch\.repos\["owner\/repo"\]\.needsHuman: must be one of always, elevated, critical/],
+    [{ project: { needsHuman: 'careful' } }, /cedarloom\.json: needsHuman: must be one of always, elevated, critical/],
     [{ project: { levels } }, /cedarloom\.json: levels: user-only/],
     [{ user: { repos: { 'owner/repo': { actions: { merge: 'ask' } } } } }, /repos\["owner\/repo"\]\.actions: unknown key/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
@@ -1370,11 +1379,11 @@ test('config: bench.retainTrials user only: the user config sets it, a project c
 
 test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {
   assert.equal(levelAt('elevated', 'routine'), 'elevated');
-  assert.equal(levelAt('elevated', 'elevated'), 'every');
+  assert.equal(levelAt('elevated', 'elevated'), 'always');
   assert.equal(levelAt('critical', 'elevated'), 'critical');
-  assert.equal(levelAt('critical', 'critical'), 'every');
+  assert.equal(levelAt('critical', 'critical'), 'always');
   assert.equal(levelAt('never', 'critical'), 'never');
-  assert.equal(levelAt('every', 'routine'), 'every');
+  assert.equal(levelAt('always', 'routine'), 'always');
 });
 
 test('resolveProviders warns on a refused user config and applies the default providers, and a refused project config still throws', () => {

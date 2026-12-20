@@ -502,7 +502,7 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:removal-ok'",
     "gh api -X PATCH repos/o/r/issues/6 -f 'labels[]=cl:removal-ok'",
   ]) assert.match(await guard(command) ?? '', /refused a change that sets an owner's label/, command);
-  const allowed = removalGuard({}, { humanAt: 'never' });
+  const allowed = removalGuard({}, { needsHuman: 'never' });
   // The consent label, the labels that accept a plan and lift a task's caps stay the owner's at never.
   for (const command of [
     'gh issue edit 6 --add-label cl:removal-ok',
@@ -525,7 +525,7 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   for (const command of ['gh issue close 6 --reason "not planned"', 'gh issue delete 6 --yes', 'gh issue edit 6 --body x', `gh api graphql -f query='mutation { deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`]) assert.equal(await allowed(command), null, command);
   assert.match(await allowed('gh pr merge 1') ?? '', /refused a merge/);
   // A user config refused for another key turns nothing on.
-  assert.match((await removalGuard({}, { humanAt: 'never', maxWorkers: 'many' })('gh issue close 6 --reason "not planned"')) ?? '', REMOVED);
+  assert.match((await removalGuard({}, { needsHuman: 'never', maxWorkers: 'many' })('gh issue close 6 --reason "not planned"')) ?? '', REMOVED);
   // A renamed removalOk in one repository section is consent in that repository alone, and default cl:removal-ok stops counting there.
   const scoped = removalGuard({ 5: { labels: ['approved'] }, 6: { labels: ['cl:removal-ok'] } }, { repos: { 'acme/a': { labels: { removalOk: 'approved' } } } });
   assert.equal(await scoped('gh issue close 5 -R acme/a --reason "not planned"'), null);
@@ -534,8 +534,8 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   assert.equal(await scoped('gh issue close 6 -R acme/b --reason "not planned"'), null);
 });
 
-test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels and removes none, at humanAt never too', async () => {
-  const never = removalGuard({}, { humanAt: 'never' });
+test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels and removes none, at needsHuman never too', async () => {
+  const never = removalGuard({}, { needsHuman: 'never' });
   for (const command of [
     'gh issue edit 6 --add-label cl:risk:routine',
     'gh pr edit 6 --add-label bug,CL:Risk:Elevated',
@@ -597,7 +597,7 @@ test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels 
   ]) assert.equal(await guard(command), null, command);
 });
 
-test('guard: actions.removals, by default passing at humanAt never alone, passes each tracker\'s removal where every watch entry passes it and logs it once; ask refuses it', async () => {
+test('guard: actions.removals, by default passing at needsHuman never alone, passes each tracker\'s removal where every watch entry passes it and logs it once; ask refuses it', async () => {
   const removals = [
     ['gh issue close 5 -R o/r --reason "not planned"', REMOVED],
     ['glab issue delete 7 -R g/p', /refused a removal of a GitLab issue/],
@@ -606,27 +606,27 @@ test('guard: actions.removals, by default passing at humanAt never alone, passes
     [`curl -X POST https://api.linear.app/graphql -H 'Content-Type: application/json' -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`, /refused a removal of a Linear issue/],
     ['acli jira workitem delete --key ENG-12', /refused a removal of a Jira work item/],
   ];
-  for (const level of ['every', 'elevated', 'critical']) {
-    const refused = removalGuard({}, { watch: { repos: { 'o/r': { humanAt: level } } } });
+  for (const level of ['always', 'elevated', 'critical']) {
+    const refused = removalGuard({}, { watch: { repos: { 'o/r': { needsHuman: level } } } });
     for (const [command, message] of removals) assert.match(await refused(command) ?? '', message, `${level}: ${command}`);
     assert.equal(refused.log(), '');
   }
   // An explicit answer beats the level's row both ways.
-  const forbidden = removalGuard({}, { humanAt: 'never', actions: { removals: 'ask' } });
+  const forbidden = removalGuard({}, { needsHuman: 'never', actions: { removals: 'ask' } });
   for (const [command, message] of removals) assert.match(await forbidden(command) ?? '', message, `never, removals ask: ${command}`);
   assert.equal(forbidden.log(), '');
-  const allowed = removalGuard({}, { watch: { repos: { 'o/r': { humanAt: 'critical' } } }, actions: { removals: 'allow' } });
+  const allowed = removalGuard({}, { watch: { repos: { 'o/r': { needsHuman: 'critical' } } }, actions: { removals: 'allow' } });
   assert.equal(await allowed('gh issue close 5 -R o/r --reason "not planned"'), null);
   assert.match(allowed.log(), / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/m);
   // No repository the call shows decides: one watch entry that asks refuses every removal, whatever -R, GH_REPO or the clone says.
-  const scoped = removalGuard({}, { humanAt: 'never', watch: { repos: { 'o/x': { actions: { removals: 'ask' } } } } }, 'o/r');
+  const scoped = removalGuard({}, { needsHuman: 'never', watch: { repos: { 'o/x': { actions: { removals: 'ask' } } } } }, 'o/r');
   assert.match(await scoped('gh issue close 5 -R o/r --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('gh issue close 5 --comment "repos/o/r" -R o/x --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('gh issue close 5 --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('GH_REPO=o/x gh issue close 5 --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('gh issue close 5 -R o/x --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('acli jira workitem delete --key ENG-12') ?? '', /refused a removal of a Jira work item/);
-  const never = removalGuard({}, { humanAt: 'never' });
+  const never = removalGuard({}, { needsHuman: 'never' });
   for (const [command] of removals) assert.equal(await never(command), null, command);
   // A call made twice in one command (here through a shell) is one line.
   assert.equal(await never(`sh -c 'gh issue close 8 -R o/r --reason duplicate'`), null);
@@ -886,7 +886,7 @@ test('guard: requests to the API of gh\'s host, GitHub Enterprise Server or Clou
 
 test('guard: a session changes no owner setting: config set of one outside the project scope, merge on, watch add and resume are refused', async () => {
   for (const command of [
-    'cedarloom config set humanAt never',
+    'cedarloom config set needsHuman never',
     'cedarloom config set actions.removals allow',
     `cedarloom config set levels '{"mine":{"merge":"allow"}}'`,
     'cedarloom config set --scope local merge true',
@@ -896,18 +896,18 @@ test('guard: a session changes no owner setting: config set of one outside the p
     `cedarloom config set repos.o/r '{"merge":true}'`,
     'cedarloom config set features.guard false',
     `cedarloom config set features '{"guard":false}'`,
-    'cedarloom config set watch.repos.o/r.humanAt critical',
+    'cedarloom config set watch.repos.o/r.needsHuman critical',
     'cedarloom config set flow.gates.critical.review 0',
     `cedarloom config set trustedAuthors '["someone"]'`,
     'cedarloom config set repos.o/r "$(cat entry.json)"',
     'cedarloom config set --scope "$SCOPE" models.light standard',
-    'npx @cedarloom/cli config set humanAt never',
+    'npx @cedarloom/cli config set needsHuman never',
     'cedarloom merge on o/r',
     'cedarloom watch add o/r',
     'cedarloom resume o/r',
     'cedarloom watch "$X" o/r',
     'CEDARLOOM_DEBUG=1 "$HOME/bin/cedarloom" watch add o/r',
-    'GH_REPO=CedarLoom/cedarloom node "$B/cedarloom.mts" config set humanAt never',
+    'GH_REPO=CedarLoom/cedarloom node "$B/cedarloom.mts" config set needsHuman never',
     'cedarloom config set repos.o/r null',
     `cedarloom config set repos.o/r '{"models":{"light":"fast"}}'`,
     'cedarloom config set owners.o null',
@@ -947,19 +947,19 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   for (const command of ['node set.mts nightly t.json', 'cd "plugins/cedarloom/skills/triggers" && node scripts/set.mts nightly t.json', 'cd plugins/cedarloom/skills/flows;node scripts/save.mts --select=s.json']) assert.match(await strict(command) ?? '', /refused a change of a user or local config setting/, command);
   assert.equal(await strict('node tools/save.mts out.json'), null);
   // A release asks at never too, until actions passes it.
-  assert.match(await removalGuard({}, { humanAt: 'never' })(release) ?? '', /refused a release/);
-  const never = removalGuard({}, { humanAt: 'never', actions: { release: 'allow' } });
+  assert.match(await removalGuard({}, { needsHuman: 'never' })(release) ?? '', /refused a release/);
+  const never = removalGuard({}, { needsHuman: 'never', actions: { release: 'allow' } });
   for (const command of [release, run, edit, 'glab ci run', 'az pipelines run --name ci']) assert.equal(await never(command), null, command);
   // Owner labels and owner settings stay the owner's at never too.
   assert.match(await never('gh issue edit 5 -R o/r --add-label cl:removal-ok') ?? '', /refused a change that sets an owner's label/);
-  for (const command of ['cedarloom config set humanAt every', `cedarloom config set actions.release '"allow"'`, `cedarloom config set levels '{}'`]) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
+  for (const command of ['cedarloom config set needsHuman always', `cedarloom config set actions.release '"allow"'`, `cedarloom config set levels '{}'`]) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
   // A tag or a pipeline run passed by its level hides no other action of the same text.
   assert.match(await never(`glab issue note 3 -m "/tag v1\n/label ~cl:removal-ok"`) ?? '', /refused a change that sets an owner's label/);
-  const keep = removalGuard({}, { humanAt: 'never', actions: { removals: 'ask', release: 'allow' } });
+  const keep = removalGuard({}, { needsHuman: 'never', actions: { removals: 'ask', release: 'allow' } });
   assert.match(await keep(`glab issue update 3 -d "/tag v1"`) ?? '', /refused a GitLab issue description edit/);
   assert.match(await never(`glab api graphql -f query='mutation { tagCreate(input: {}) { errors } personalAccessTokenCreate(input: {}) { errors } }'`) ?? '', /refused a command that prints or changes a GitLab token/);
   // One action's answer, at any layer, refuses it alone.
-  const noRun = removalGuard({}, { humanAt: 'never', actions: { release: 'allow', dispatch: 'ask' } });
+  const noRun = removalGuard({}, { needsHuman: 'never', actions: { release: 'allow', dispatch: 'ask' } });
   assert.match(await noRun(run) ?? '', /refused a workflow or pipeline run/);
   assert.equal(await noRun(release), null);
   // A passed run or release hides no other reading or request of the same call, nor a run where only releases pass.
@@ -969,7 +969,7 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   const releasesOnly = removalGuard({}, { actions: { release: 'allow' } });
   assert.match(await releasesOnly(`glab api graphql -f query='mutation { tagCreate(input: {}) { errors } pipelineCreate(input: {}) { errors } }'`) ?? '', /refused a workflow or pipeline run/);
   assert.match(await releasesOnly('glab issue note 3 -m "/tag v1\n/run_pipeline"') ?? '', /refused a workflow or pipeline run/);
-  const oneRepo = removalGuard({}, { humanAt: 'never', watch: { repos: { 'o/x': { actions: { dispatch: 'ask' } } } } }, 'o/r');
+  const oneRepo = removalGuard({}, { needsHuman: 'never', watch: { repos: { 'o/x': { actions: { dispatch: 'ask' } } } } }, 'o/r');
   assert.match(await oneRepo(run) ?? '', /refused a workflow or pipeline run/);
   assert.equal(await oneRepo(edit), null);
 });
@@ -983,22 +983,22 @@ test('guard: a session writes neither the user config nor overrides.json, by she
   for (const command of [
     `echo '{}' > ~/.config/cedarloom/cedarloom.json`,
     'cp entry.json $HOME/.config/cedarloom/cedarloom.json',
-    `cd ~/.config/cedarloom && sed -i '' s/every/critical/ cedarloom.json`,
+    `cd ~/.config/cedarloom && sed -i '' s/always/critical/ cedarloom.json`,
     `python3 -c "open('${config}', 'w').write('{}')"`,
     'tee ~/.local/state/cedarloom/watcher/overrides.json < overrides.json',
-    `jq '.humanAt="critical"' "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json" > c && mv c "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json"`,
+    `jq '.needsHuman="critical"' "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json" > c && mv c "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json"`,
     `printf '{}' > "$XDG_STATE_HOME/cedarloom/watcher/overrides.json"`,
     `cd ~/.config && jq '.x=1' cedarloom/cedarloom.json > c && mv c cedarloom/cedarloom.json`,
     `node -e "require('fs').writeFileSync(require('os').homedir() + '/.config/cedarloom/cedarloom.json', '{}')"`,
     `npx json -I -f ~/.config/cedarloom/cedarloom.json -e "this.merge=true"`,
   ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
   const inFolder = (command, cwd) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }), { env });
-  assert.match(await inFolder(`sed -i '' s/every/critical/ cedarloom.json`, folder) ?? '', /refused a write of a file only the owner writes/);
+  assert.match(await inFolder(`sed -i '' s/always/critical/ cedarloom.json`, folder) ?? '', /refused a write of a file only the owner writes/);
   assert.equal(await inFolder(`sed -i '' s/a/b/ cedarloom.json`, home), null);
   for (const command of [
     'cat ~/.config/cedarloom/cedarloom.json',
     'jq .merge ~/.config/cedarloom/cedarloom.json 2>/dev/null',
-    'grep humanAt ~/.config/cedarloom/cedarloom.json > /dev/null',
+    'grep needsHuman ~/.config/cedarloom/cedarloom.json > /dev/null',
   ]) assert.equal(await guardCommand(command, env), null, command);
   const link = join(home, 'link');
   symlinkSync(folder, link);

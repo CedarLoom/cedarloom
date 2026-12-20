@@ -269,11 +269,11 @@ Proposals, at `/kaizen?tab=proposals`, from `cedarloom proposals list --status a
 
 Review the defaults CedarLoom took in place of asking you.
 
-At `/choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the humanAt level that took it (elevated, critical or never), its risk (routine, elevated or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
+At `/choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the needsHuman level that took it (elevated, critical or never), its risk (routine, elevated or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
 
 Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. Home's choices rows count only the choices that are new.
 
-While `cedarloom config show` gives `humanAt` `never`, every view shows a banner that says the watcher asks you nothing, with a link here.
+While `cedarloom config show` gives `needsHuman` `never`, every view shows a banner that says the watcher asks you nothing, with a link here.
 
 ### Accounts
 
