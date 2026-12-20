@@ -70,6 +70,18 @@ export const MESSAGE_IDS = [
   'ui.bench.new-name',
   'ui.bench.new-suite',
   'ui.bench.progress',
+  'ui.bench.promote.about',
+  'ui.bench.promote.applied',
+  'ui.bench.promote.apply',
+  'ui.bench.promote.change',
+  'ui.bench.promote.column',
+  'ui.bench.promote.empty',
+  'ui.bench.promote.held',
+  'ui.bench.promote.pick',
+  'ui.bench.promote.rate',
+  'ui.bench.promote.risk',
+  'ui.bench.promote.solved',
+  'ui.bench.promote.verdict',
   'ui.bench.reason',
   'ui.bench.result',
   'ui.bench.run.about',
@@ -961,6 +973,18 @@ export interface MessagePlaceholders {
   'ui.bench.new-name': never;
   'ui.bench.new-suite': never;
   'ui.bench.progress': 'error' | 'planned' | 'recorded' | 'started' | 'status';
+  'ui.bench.promote.about': 'margin';
+  'ui.bench.promote.applied': 'risk';
+  'ui.bench.promote.apply': 'part';
+  'ui.bench.promote.change': 'current' | 'key' | 'suggested';
+  'ui.bench.promote.column': 'column';
+  'ui.bench.promote.empty': never;
+  'ui.bench.promote.held': 'key' | 'reason';
+  'ui.bench.promote.pick': 'k' | 'part' | 'pick';
+  'ui.bench.promote.rate': 'high' | 'low' | 'rate';
+  'ui.bench.promote.risk': 'risk';
+  'ui.bench.promote.solved': 'runs' | 'solved' | 'tasks';
+  'ui.bench.promote.verdict': 'verdict';
   'ui.bench.reason': 'reason';
   'ui.bench.result': 'result';
   'ui.bench.run.about': never;

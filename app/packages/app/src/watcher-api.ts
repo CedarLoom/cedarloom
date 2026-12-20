@@ -8,6 +8,9 @@ import {
   type AppRestart,
   BenchCandidate,
   BenchPlan,
+  BenchPromote,
+  BenchPromoteApply,
+  BenchPromotePicks,
   BenchRunPicks,
   BenchRuns,
   BenchSuites,
@@ -127,6 +130,8 @@ import {
   inventory,
   benchAdd,
   benchPlan,
+  benchPromote,
+  benchPromoteApply,
   benchStart,
   benchCandidate,
   benchRuns,
@@ -302,6 +307,8 @@ const BODIES = {
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   benchPicks: BenchRunPicks.meta({ id: 'BenchRunPicks' }),
   benchPlan: BenchPlan.meta({ id: 'BenchPlan' }),
+  promote: BenchPromote.meta({ id: 'BenchPromote' }),
+  promoteApply: BenchPromoteApply.meta({ id: 'BenchPromoteApply' }),
   benchStarted: z.strictObject({ started: z.literal(true) }).meta({ id: 'BenchStarted' }),
   suites: BenchSuites.meta({ id: 'BenchSuites' }),
   candidate: BenchCandidate.meta({ id: 'BenchCandidate' }),
@@ -485,6 +492,25 @@ const flowRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<ty
 // GET /api/bench: the bench's recorded runs. GET /api/bench/suites: the suites of the user suite folder and of the
 // project's in the clone of the repository `repo`, without one the user's alone. GET /api/bench/candidate: what adding the
 // task of an issue to a suite of a scope would add. POST /api/bench/add: adds it. Both run where benchIn says.
+// GET /api/bench/promote: the comparison of a suite's held-out runs in the clone of its repository. POST: applies the models changes
+// it suggests now for one risk class, only where they are the ones the client confirmed.
+const promoteRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
+  const { answer } = replies(machine.version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const compare = { schema: { querystring: BenchPromotePicks, response: { 200: BODIES.promote, ...ERRORS } } };
+  routes.get('/api/bench/promote', compare, async ({ query }, reply) => {
+    const root = await cloneRoot(lists.read, query.repo);
+    return answer(reply, root.ok ? await benchPromote(machine.execIn(root.value), query.suite) : root);
+  });
+  const apply = { schema: { body: BODIES.promoteApply, response: { 200: BODIES.promote, ...ERRORS } } };
+  // One Apply at a time, so a request's check and its build and reviewer writes are not interleaved with another's.
+  const serialize = createSerializer();
+  routes.post('/api/bench/promote', apply, async ({ body }, reply) => {
+    const root = await cloneRoot(lists.write, body.repo);
+    return answer(reply, root.ok ? await serialize(() => benchPromoteApply(machine.execIn(root.value), body)) : root);
+  });
+};
+
 // POST /api/bench/plan: the runs a bench run of the picks would start. POST /api/bench/run: starts it. Both run in the clone of
 // the picks' repository, which bench run needs.
 const benchRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<typeof watchLists>): void => {
@@ -1371,6 +1397,7 @@ export const watcherRoutes = (
   journalRoutes(app, machine);
   flowRoutes(app, machine, lists);
   benchRoutes(app, machine, lists);
+  promoteRoutes(app, machine, lists);
   featureRoutes(app, machine, clones);
   settingsRoutes(app, machine, clones);
   usageRoutes(app, machine);
