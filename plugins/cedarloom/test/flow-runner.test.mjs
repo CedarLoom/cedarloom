@@ -5,6 +5,7 @@ import { delimiter, join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { gitProgram } from '../core/git.mts';
+import { installSessionProvider } from './ext-provider.mjs';
 import { root, gh, calls, status, advanceFlowRun, flowWorktree, startFlowRun, stopFlowRun, acquireClaim, appendEvent, readJournal, recordArtifact, releaseClaim, QUESTION, ruleHashOf, AGENT_LINE, flowEnded, watcher, flows, template, end, skillStep, n, clone, https, start, stateOf, startsOf, drop, watched, poll, starts, jobs } from './flow-runner-env.mjs';
 
 
