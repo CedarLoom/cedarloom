@@ -631,6 +631,7 @@ test('config: labels by role: the user config renames a role, a repository secti
   const taken = resolved({ labels: { model: 'cl:vendor' } });
   assert.deepEqual([taken.model, taken.vendor], ['cl:vendor', 'cl:vendor-pick']);
   assert.throws(() => resolved({ labels: { model: 'cl:vendor', vendor: 'cl:vendor' } }), /labels: model and vendor share a name/);
+  assert.throws(() => resolved({ labels: { model: 'cl:vendor' }, repos: { 'owner/repo': { labels: { vendor: 'cl:vendor' } } } }), /labels: model and vendor share a name over the layers/);
 });
 
 test('config: project labels refused: a cedarloom.json that sets labels is refused', () => {
