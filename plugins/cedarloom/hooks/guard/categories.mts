@@ -18,7 +18,7 @@ export const CLI_MODEL = "cedarloom model, the owner's model override of a task,
 export const CALL_WRITE = "a write through the cedarloom command's providers/call.mts, which merges, labels or files what the guard cannot read";
 export const CLI_EXT_APPROVE = "cedarloom ext approve or ext grant, the owner's approval of outside extension code or of running one of its actions from the app without asking";
 // The owner's settings (core/config.mts OWNER_SETTINGS) and files (core/state.mts ownerFiles): a session changes neither.
-export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, merge on, watch add or resume)";
+export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, merge on, watch add, resume or cap)";
 export const OWNER_FILE = "a write of a file only the owner writes (the user config or the watcher's overrides.json)";
 // GitLab's (gitlab.mts): no consent path, so a removal or description edit needs ownerAsk bypass. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.

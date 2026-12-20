@@ -1,9 +1,9 @@
-// The owner's settings as the watcher last saw them (docs/plugins/github.md#owner-settings): each owner setting of the user config
+// The owner's settings as the watcher last saw them (docs/plugins/github.md#guard): each owner setting of the user config
 // (core/config.mts OWNER_SETTINGS) and overrides.json, in owner-settings.json in the watcher's state folder. The guard refuses a session's
 // change of them that it reads; this notes any change, its own included, so one through a route the guard cannot read reaches the owner.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ownerSetting } from '../core/config.mts';
+import { ownerPath } from '../core/config.mts';
 import { ownerFiles } from '../core/state.mts';
 import { DIR, log, readJson, writeJson } from './common.mts';
 
@@ -13,7 +13,7 @@ const SEEN = join(DIR, 'owner-settings.json');
 const textOf = (file: string) => { try { return readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; } };
 // Each owner setting of a config document, by its dotted path, as JSON text.
 function settingsOf(doc: unknown, path: string[] = []): Record<string, string> {
-  if (path.length && ownerSetting(path, undefined)) return { [path.join('.')]: JSON.stringify(doc) };
+  if (path.length && ownerPath(path)) return { [path.join('.')]: JSON.stringify(doc) };
   if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return {};
   return Object.assign({}, ...Object.entries(doc).map(([k, v]) => settingsOf(v, [...path, k])));
 }

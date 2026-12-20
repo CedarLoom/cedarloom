@@ -62,7 +62,7 @@ test('guard gitlab: curl, wget and HTTPie requests to GitLab\'s API are judged a
   await refuses(['curl -H "PRIVATE-TOKEN: $T" https://gitlab.com/api/v4/projects/1/variables']);
   await refuses(['curl -X PUT https://gitlab.example.com/gitlab/api/v4/projects/1/merge_requests/2/merge', 'curl -X PUT https://code.example.org/api/v4/projects/1/merge_requests/2/merge']);
   await passes(['curl https://gitlab.com/api/v4/projects/1/issues', 'curl -X PUT https://example.org/v4/projects/1/merge_requests/2/merge', 'curl -X POST https://gitlab.com/api/graphql --json \'{"query":"query { currentUser { username } }"}\'']);
-  // A host that serves GitHub's API is judged by GitHub's rules alone, which read no label ids.
+  // A host that serves GitHub's API is judged by GitHub's rules alone.
   await passes(['curl -X POST https://ghe.example/api/graphql --json \'{"query":"mutation { addComment(input: {subjectId: \\"x\\", body: \\"y\\"}) { clientMutationId } }"}\''], { GH_HOST: 'ghe.example' });
   await refuses(['curl -X POST https://gitlab.example.com/api/graphql --json \'{"query":"mutation { mergeRequestSetLabels(input: {projectPath: \\"g/p\\", iid: \\"2\\", labelIds: [\\"y\\"]}) { errors } }"}\''], { GH_HOST: 'ghe.example' });
 });
