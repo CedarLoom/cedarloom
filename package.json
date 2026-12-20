@@ -4,7 +4,7 @@
   "description": "The workspace root: the TypeScript toolchain for the plugin scripts and the JSON Schema validator of the CLI contract check, for development and CI only, the packages the plugin imports (dependencies, which the release bundles into its generated ref, docs/releasing.md#plugin-bundle), and the app's packages in app/.",
   "packageManager": "pnpm@12.28.0",
   "dependencies": {
-    "yaml": "catalog:"
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@cedarloom/skills": "0.7.0",
