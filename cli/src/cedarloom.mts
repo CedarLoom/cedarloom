@@ -812,9 +812,9 @@ async function update() {
           }
           return useUpdate ? extraFile : undefined;
         };
-        // A cedarloom marketplace at a generated release tag, as an earlier update added it, moves to this release; one that follows a
-        // branch such as the README's #stable stays on it.
-        const extraFile = refreshMarket(MARKETPLACE, REPO_SOURCE, tag, undefined, /^plugin-v\d+\.\d+\.\d+$/);
+        // A cedarloom marketplace at a release tag, a source tag v<x.y.z> or a generated plugin-v<x.y.z>, moves to this release; one
+        // that follows a branch such as the README's #stable stays on it.
+        const extraFile = refreshMarket(MARKETPLACE, REPO_SOURCE, tag, undefined, /^(?:plugin-)?v\d+\.\d+\.\d+$/);
         const marketLoc = claudeMarketplaceLocation(MARKETPLACE);
         const targetPin = readSkillsPin(marketLoc ? join(marketLoc, 'plugins', PLUGIN) : installOf('claude')?.folder);
         // The skills marketplace moves to the release the plugin requires: one that follows another ref, such as the README's

@@ -154,6 +154,8 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
   const declared = String(source['source'] === 'github' ? source['repo'] : source['url']);
   if (source['ref'] === ref) return declared;
   if (from && !(typeof source['ref'] === 'string' && from.test(source['ref']))) return undefined;
+  // A source tag v<x.y.z> has no bundled packages: the declaration moves to the generated plugin ref once.
+  if (from && typeof source['ref'] === 'string' && /^v\d/.test(source['ref'])) console.error(`${market} in ${file} moved from ${source['ref']} to ${ref}, which holds the bundled packages`);
   source['ref'] = ref;
   // Written beside the file a link names and renamed over it, so a failed write never leaves the user's settings half written
   // and a settings file linked from elsewhere stays linked.

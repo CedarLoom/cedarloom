@@ -1755,19 +1755,20 @@ test('cli: update moves a cedarloom marketplace the user settings declare at an 
   const marketDir = join(home, 'claude', 'plugins', 'marketplaces', 'cedarloom');
   mkdirSync(marketDir, { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'known_marketplaces.json'), JSON.stringify({ cedarloom: { installLocation: marketDir } }));
-  // The declaration an earlier update left: Claude Code records `marketplace add CedarLoom/cedarloom#plugin-v9.10.0` there.
+  // The declaration an earlier update left: Claude Code records `marketplace add CedarLoom/cedarloom#v9.10.0` there.
   const settingsFile = join(home, 'claude', 'settings.json');
-  writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'plugin-v9.10.0' } } } }));
+  writeFileSync(settingsFile, JSON.stringify({ extraKnownMarketplaces: { cedarloom: { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'v9.10.0' } } } }));
   writeFileSync(join(bin, 'npm'), '#!/bin/sh\nif [ "$1" = view ]; then echo "9.11.0"; fi\n', { mode: 0o755 });
-  // Fake claude refuses `marketplace add` at another ref while the settings still declare plugin-v9.10.0, as Claude Code does.
+  // Fake claude refuses `marketplace add` at another ref while the settings still declare v9.10.0, as Claude Code does.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 echo "claude $*" >> '${calls}'
-if [ "$2 $3" = "marketplace add" ] && grep -q plugin-v9.10.0 '${settingsFile}'; then exit 1; fi
+if [ "$2 $3" = "marketplace add" ] && grep -q v9.10.0 '${settingsFile}'; then exit 1; fi
 `, { mode: 0o755 });
   const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('update');
   assert.equal(out.status, 0, out.stderr);
   assert.ok(readFileSync(calls, 'utf8').startsWith('claude plugin marketplace add CedarLoom/cedarloom#plugin-v9.11.0\n'), readFileSync(calls, 'utf8'));
   assert.deepEqual(JSON.parse(readFileSync(settingsFile, 'utf8')).extraKnownMarketplaces.cedarloom, { source: { source: 'github', repo: 'CedarLoom/cedarloom', ref: 'plugin-v9.11.0' } });
+  assert.match(out.stderr, /cedarloom in .*settings\.json moved from v9\.10\.0 to plugin-v9\.11\.0, which holds the bundled packages/);
 });
 
 test('cli: update moves a skills marketplace hand-added at an older tag as a git URL or in another case, keeping the form the settings declare', () => {
