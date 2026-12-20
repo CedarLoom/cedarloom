@@ -17,7 +17,7 @@ const FIXED = {
   benchState: BENCH_STATE,
   watcher: '/state/cedarloom/watcher',
   spawn: () => null,
-  alive: (pid: number) => pid === 42,
+  alive: async (pid: number) => pid === 42,
 };
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
@@ -1864,7 +1864,12 @@ const SETTINGS_SCHEMA = readFileSync(
 );
 const PROJECT = '/work/acme/app/cedarloom.json';
 const shownFiles = (files: object) =>
-  JSON.stringify({ files, repo: 'acme/app', sources: { merge: 'user' }, allowRemovals: false });
+  JSON.stringify({
+    files,
+    repo: 'acme/app',
+    sources: { merge: 'user' },
+    answers: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } },
+  });
 const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
   [USER]: JSON.stringify({
@@ -1925,7 +1930,7 @@ describe('settings apply', () => {
       },
       hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
       sources: { merge: 'user' },
-      resolved: { allowRemovals: false },
+      resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
       repo: 'acme/app',
     });
     expect(Object.keys(body.values.user)).toEqual(['merge', 'watch']);

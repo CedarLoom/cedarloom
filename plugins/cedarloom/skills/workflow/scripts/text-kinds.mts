@@ -32,7 +32,7 @@ const numbered = (items: string[]) => items.map((item, i) => entry(`${i + 1}. `,
 // Joins the parts that are not empty with a blank line: an optional field left out leaves no empty heading.
 const blocks = (...parts: (string | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`;
 // The Before / After table of a pull request's Summary: one row per change, a cell on one line with its backslashes and pipes escaped; none: one line.
-const cell = (value: string | undefined) => (value ?? '').replace(/\s*\n\s*/g, ' ').replace(/[\\|]/g, '\\$&');
+const cell = (value: string | undefined) => (value ?? '').replace(/\s*\n\s*/g, ' ').replace(/(\\*)\|/g, '$1$1\\|');
 const beforeAfter = (changes: Record<string, string>[]) => (changes.length ? ['| Before | After |', '| --- | --- |', ...changes.map((row) => `| ${cell(row['before'])} | ${cell(row['after'])} |`)].join('\n') : 'No user-visible change');
 const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${body}`;
 
@@ -94,7 +94,7 @@ export const KINDS: Record<string, Kind> = {
         optional: true,
         items: [1, 25],
         keys: {
-          before: { about: 'what a user or caller saw or did before; for a changed view its screenshot as a Markdown image, alt text "<view> before"', words: 40 },
+          before: { about: 'what a user or caller saw or did before, or New for a new view; for a changed view its screenshot as a Markdown image, alt text "<view> before"', words: 40 },
           after: { about: 'what they see or do now; for a changed view its screenshot, alt text "<view> after"; N/A with the reason, in one row, where a screenshot is due and cannot be taken', words: 40 },
         },
       },

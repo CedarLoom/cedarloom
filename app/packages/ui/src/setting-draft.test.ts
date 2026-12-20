@@ -79,7 +79,7 @@ const read: SettingsRead = {
   },
   hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'user' },
-  resolved: { allowRemovals: false },
+  resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
   repo: 'acme/app',
 };
 

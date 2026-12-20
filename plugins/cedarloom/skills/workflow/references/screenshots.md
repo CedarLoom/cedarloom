@@ -1,6 +1,6 @@
 # Screenshots
 
-Screenshots are due where `gate.mts` prints `Screenshots: required`: the branch changes a UI file. The pull request carries a before and an after screenshot of each changed view; a new view has an after image only.
+Screenshots are due where `gate.mts` prints `Screenshots: required`: the branch changes a UI file. The pull request carries a before and an after screenshot of each changed view; a new view has an after image only, and its Before cell says New.
 
 1. **Capture.** Drive the app with the project's run skill or visual test setup. Use sample data, no secrets, real accounts or personal data, and capture the app's view alone: no desktop, other windows or local paths. Look at each image before the upload.
 2. **Before.** On a clean tree, note the head commit, then `git switch --detach origin/<default branch>` for the before images. Switch back to the head commit before the pull request. Add no worktree and use no stash.

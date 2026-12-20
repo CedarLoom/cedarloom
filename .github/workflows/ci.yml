@@ -155,6 +155,8 @@ jobs:
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
         node: ['26.13.0', '22.18.0']
+        # check.mjs splits the sorted test files over the shards; the slowest file runs about 2 minutes, so more shards add runners and little speed.
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -167,7 +169,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - name: Plugin tests
-        run: node .github/scripts/check.mjs --only plugin
+        run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/4
 
   # The cedarloom command (cli/): its tests, then the package as npm installs it: packed (prepack builds the JavaScript), installed
   # into an empty prefix and run.
@@ -291,6 +293,7 @@ jobs:
     outputs:
       app: ${{ steps.diff.outputs.app }}
       ui: ${{ steps.diff.outputs.ui }}
+      specs: ${{ steps.diff.outputs.specs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -299,6 +302,7 @@ jobs:
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
         run: |
           if [ "$EVENT" != schedule ] && git diff --quiet HEAD^1 HEAD -- app cli/contract package.json pnpm-workspace.yaml pnpm-lock.yaml \
             .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/ci.yml; then
@@ -311,6 +315,12 @@ jobs:
             echo ui=true >> "$GITHUB_OUTPUT"
           else
             echo ui=false >> "$GITHUB_OUTPUT"
+          fi
+          # The e2e specs the change reaches (e2e-affected.mjs and app/packages/ui/e2e/spec-map.json): all of them off a pull request, on the release pull request and on a change to shared code, none for a change no spec reaches.
+          if [ "$EVENT" = pull_request ] && [ "$RELEASE_PR" != true ]; then
+            echo "specs=$(node .github/scripts/e2e-affected.mjs affected --base HEAD^1)" >> "$GITHUB_OUTPUT"
+          else
+            echo specs=all >> "$GITHUB_OUTPUT"
           fi
 
   # The app's gates (app/scripts/check.sh, through check.mjs --only app), then Schemathesis against the running server and
@@ -347,10 +357,15 @@ jobs:
   # runs on the release pull request and on a pull request that changes the UI (app-e2e-firefox).
   app-e2e:
     needs: [release-pr, app-changes]
-    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' }}
+    if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' && needs.app-changes.outputs.specs != 'none' }}
     # The screenshots' baselines are this image's renders.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Playwright's --shard splits the tests; app-e2e-report merges the shards' blobs into one report.
+        shard: [1, 2, 3]
     permissions:
       contents: read
     steps:
@@ -358,20 +373,33 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
-      # The browser builds of the installed @playwright/test, with the system libraries they need.
-      - run: pnpm --filter @cedarloom/ui exec playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+        with:
+          browser: chromium
       - run: pnpm --dir app run build
-      - run: pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase
+      # SPECS holds the spec files the change reaches; `all` runs every spec.
+      - env:
+          SPECS: ${{ needs.app-changes.outputs.specs }}
+        run: |
+          specs=()
+          [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
+          pnpm --filter @cedarloom/ui exec playwright test --project chromium --project showcase --shard ${{ matrix.shard }}/3 --pass-with-no-tests "${specs[@]}"
       # Playwright writes a missing baseline and passes: a screenshot the run wrote fails the job.
       - name: Refuse new screenshots
         run: |
           git status --porcelain --untracked-files=all -- app/packages/ui/e2e app/docs/screenshots
           test -z "$(git status --porcelain --untracked-files=all -- app/packages/ui/e2e app/docs/screenshots)"
-      # A changed or new screenshot fails the job: the artifact holds the new ones, which become the committed baselines.
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blob-report-chromium-${{ matrix.shard }}
+          path: app/packages/ui/blob-report
+          retention-days: 1
+      # A changed or new screenshot fails the job: the artifacts (one per shard) hold the new ones, which become the committed baselines.
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-screenshots
+          name: e2e-screenshots-${{ matrix.shard }}
           path: |
             app/packages/ui/test-results
             app/packages/ui/e2e/*-snapshots
@@ -383,10 +411,14 @@ jobs:
   # screenshot fails the pull request that makes it stale: a failure holds the release.
   app-e2e-firefox:
     needs: app-changes
-    if: needs.app-changes.outputs.app == 'true' && (startsWith(github.head_ref, 'release-please--') || needs.app-changes.outputs.ui == 'true')
+    if: needs.app-changes.outputs.app == 'true' && needs.app-changes.outputs.specs != 'none' && (startsWith(github.head_ref, 'release-please--') || needs.app-changes.outputs.ui == 'true')
     # The screenshots' baselines are this image's renders.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     permissions:
       contents: read
     steps:
@@ -394,17 +426,30 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
-      - run: pnpm --filter @cedarloom/ui exec playwright install --with-deps firefox
+      - uses: ./.github/actions/playwright-browser # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+        with:
+          browser: firefox
       - run: pnpm --dir app run build
-      - run: pnpm --filter @cedarloom/ui exec playwright test --project firefox
+      - env:
+          SPECS: ${{ needs.app-changes.outputs.specs }}
+        run: |
+          specs=()
+          [ "$SPECS" = all ] || read -ra specs <<< "$SPECS"
+          pnpm --filter @cedarloom/ui exec playwright test --project firefox --shard ${{ matrix.shard }}/3 --pass-with-no-tests "${specs[@]}"
       - name: Refuse new screenshots
         run: |
           git status --porcelain --untracked-files=all -- app/packages/ui/e2e
           test -z "$(git status --porcelain --untracked-files=all -- app/packages/ui/e2e)"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blob-report-firefox-${{ matrix.shard }}
+          path: app/packages/ui/blob-report
+          retention-days: 1
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-screenshots-firefox
+          name: e2e-screenshots-firefox-${{ matrix.shard }}
           # app/docs/screenshots roots the artifact at app/, as e2e-screenshots, so scripts/screenshots.ts finds its files.
           path: |
             app/packages/ui/test-results
@@ -412,11 +457,36 @@ jobs:
             app/docs/screenshots
           retention-days: 7
 
-  # The app on Windows, on the release pull request only (its branch starts with release-please--): typecheck, tests, and
-  # the packed tarball installed and run.
+  # One report of the shards of app-e2e and app-e2e-firefox, from their blobs: a failed shard fails its own job, a missing report fails this one.
+  app-e2e-report:
+    needs: [app-e2e, app-e2e-firefox]
+    if: ${{ !cancelled() && (needs.app-e2e.result != 'skipped' || needs.app-e2e-firefox.result != 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/app-setup # zizmor: ignore[self-repository] actionlint does not read the `$/` form yet
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: blob-report-*
+          path: app/packages/ui/all-blob-reports
+          merge-multiple: true
+      - run: pnpm --filter @cedarloom/ui exec playwright merge-reports --reporter html ./all-blob-reports
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: app/packages/ui/playwright-report
+          retention-days: 7
+
+  # The app on Windows, wherever app-changes finds a change that reaches the app, so a Windows break fails the pull request
+  # that makes it: typecheck, tests, and the packed tarball installed and run.
   app-platforms:
     needs: app-changes
-    if: needs.app-changes.outputs.app == 'true' && startsWith(github.head_ref, 'release-please--')
+    if: needs.app-changes.outputs.app == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -436,10 +506,10 @@ jobs:
 
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the app jobs, where app-changes found no change that reaches the app;
-  # app-e2e-firefox, off the release pull request and the pull requests that change the UI; app-platforms and cli-windows, off the release pull request; release-pr, on every other pull request and event.
+  # the e2e jobs, where no spec is reached by the change; app-e2e-firefox, off the release pull request and the pull requests that change the UI; cli-windows, off the release pull request; release-pr, on every other pull request and event.
   check:
     if: always()
-    needs: [release-pr, gates, contract-title, checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-e2e-firefox, app-platforms]
+    needs: [release-pr, gates, contract-title, checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-e2e-firefox, app-e2e-report, app-platforms]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -449,12 +519,17 @@ jobs:
           APP: ${{ needs.app-changes.outputs.app }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
           UI: ${{ needs.app-changes.outputs.ui }}
+          SPECS: ${{ needs.app-changes.outputs.specs }}
+          E2E: ${{ needs.app-e2e.result }}
+          E2E_FIREFOX: ${{ needs.app-e2e-firefox.result }}
         run: |
           skips=release-pr
           [ "$LIGHT" = true ] && skips="$skips,plugin-tests,cli,srt-linux,app,app-e2e"
           [ "$APP" = false ] && skips="$skips,app,app-e2e,app-e2e-firefox,app-platforms"
-          [ "$RELEASE_PR" != true ] && skips="$skips,app-platforms,cli-windows"
+          [ "$RELEASE_PR" != true ] && skips="$skips,cli-windows"
           [ "$RELEASE_PR" != true ] && [ "$UI" != true ] && skips="$skips,app-e2e-firefox"
+          [ "$SPECS" = none ] && skips="$skips,app-e2e,app-e2e-firefox"
+          [ "$E2E" = skipped ] && [ "$E2E_FIREFOX" = skipped ] && skips="$skips,app-e2e-report"
           echo "list=$skips" >> "$GITHUB_OUTPUT"
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:

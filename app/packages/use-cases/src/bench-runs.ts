@@ -52,7 +52,7 @@ const stateFileOf = (text: string): z.infer<typeof StateFile> | null => {
 const benchState = async (
   path: string,
   read: (path: string) => Promise<string>,
-  alive: (pid: number, started: string) => boolean,
+  alive: (pid: number, started: string) => Promise<boolean>,
 ): Promise<BenchState | null | 'unreadable'> => {
   let text: string;
   try {
@@ -65,7 +65,7 @@ const benchState = async (
   if (state === null) return 'unreadable';
   const { suite, started, pid, ended, stopped } = state;
   if (ended !== undefined) return { suite, started, running: false, stopped: stopped ?? null };
-  return alive(pid, started)
+  return (await alive(pid, started))
     ? { suite, started, running: true, stopped: null }
     : { suite, started, running: false, stopped: 'interrupted' };
 };
@@ -74,7 +74,7 @@ const benchState = async (
 export const stateOf = async (
   path: string,
   read: (path: string) => Promise<string>,
-  alive: (pid: number, started: string) => boolean,
+  alive: (pid: number, started: string) => Promise<boolean>,
 ): Promise<{ state: BenchState | null; findings: Finding[] }> => {
   const state = await benchState(path, read, alive);
   return state === 'unreadable'
@@ -90,7 +90,7 @@ export const stateOf = async (
 export const benchRuns = async (
   { path, statePath }: { path: string; statePath: string },
   read: (path: string) => Promise<string>,
-  alive: (pid: number, started: string) => boolean,
+  alive: (pid: number, started: string) => Promise<boolean>,
 ): Promise<Opened<BenchRuns>> => {
   const { state, findings } = await stateOf(statePath, read, alive);
   let text: string;

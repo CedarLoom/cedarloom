@@ -1,8 +1,9 @@
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { closeSync, constants, accessSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, posix, win32 } from 'node:path';
+import { promisify } from 'node:util';
 
 /** What a finished command printed, and its exit code. */
 export interface Executed {
@@ -227,18 +228,41 @@ const exists = (pid: number): boolean => {
   }
 };
 
-/** When the process pid began, in ms, from `ps`; null where `ps` is not there to say. */
-const beganAt = (pid: number): number | null => {
-  const ps = onPath('ps', process.env['PATH'], process.platform, runnable);
-  if (ps === null) return null;
+const execFileAsync = promisify(execFile);
+
+// The command that prints when the process pid began: `ps` on Linux and macOS, PowerShell's Get-Process in Unix ms on Windows.
+const startCommand = (pid: number): [string, string[]] =>
+  process.platform === 'win32'
+    ? [
+        'powershell',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `[DateTimeOffset]::new((Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds()`,
+        ],
+      ]
+    : ['ps', ['-o', 'lstart=', '-p', String(pid)]];
+
+/** When the process pid began, in ms; null where no command is there to say, or it says nothing readable. */
+const beganAt = async (pid: number): Promise<number | null> => {
+  const [command, args] = startCommand(pid);
+  const file = onPath(command, process.env['PATH'], process.platform, runnable);
+  if (file === null) return null;
   try {
-    const out = execFileSync(ps, ['-o', 'lstart=', '-p', String(pid)], {
-      env: { TZ: 'UTC', LC_ALL: 'C' },
+    const ran = execFileAsync(file, args, {
+      // PowerShell needs the user's environment; ps prints its time in UTC and English with this one.
+      env: process.platform === 'win32' ? process.env : { TZ: 'UTC', LC_ALL: 'C' },
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
       timeout: 10_000,
+      windowsHide: true,
     });
-    const at = Date.parse(`${out.trim()} UTC`);
+    // Nothing to read: an open stdin can hold PowerShell past its command.
+    ran.child.stdin?.end();
+    const { stdout } = await ran;
+    const out = stdout.trim();
+    if (process.platform === 'win32') return /^\d+$/.test(out) ? Number(out) : null;
+    const at = Date.parse(`${out} UTC`);
     return Number.isNaN(at) ? null : at;
   } catch {
     return null;
@@ -250,12 +274,13 @@ const START_SLACK_MS = 5000;
 
 /**
  * Whether the process pid is the one that began no later than `started`: a process of that id that began after is another one, which
- * took the id once the first ended. Without `ps` to say when it began, the id's existence decides.
+ * took the id once the first ended. Without a start time to prove it is the run's, it is not: a pid that may be another process
+ * never counts as the run.
  */
-export const alive = (pid: number, started: string): boolean => {
+export const alive = async (pid: number, started: string): Promise<boolean> => {
   if (!exists(pid)) return false;
-  const began = beganAt(pid);
-  return began === null || began <= Date.parse(started) + START_SLACK_MS;
+  const began = await beganAt(pid);
+  return began !== null && began <= Date.parse(started) + START_SLACK_MS;
 };
 
 // The most of a spawned command's stderr kept, for the refusal of a run that failed.

@@ -41,6 +41,8 @@ test('fill puts a Before / After table with screenshots in the Summary of a pull
   assert.deepEqual(pr.problems, []);
   assert.ok(pr.text.includes('## Summary\n\nThe theme changes.\n\n| Before | After |\n| --- | --- |\n| ![Login before](./login-before.png) | ![Login after](./login-after.png) |\n| ![Settings page before](./settings-page-before.png) | ![Settings page after](./settings-page-after.png) |\n\n## How'));
   assert.ok(fill('pr', base).text.includes('The theme changes.\n\nNo user-visible change\n\n## How'));
+  const escaped = fill('pr', { ...base, changes: [{ before: 'Ran `C:\\tools\\a.exe` or a|b', after: 'Typed c\\|d' }] });
+  assert.ok(escaped.text.includes('| Ran `C:\\tools\\a.exe` or a\\|b | Typed c\\\\\\|d |'));
 });
 
 test('fill refuses missing, unknown and too many fields', () => {
