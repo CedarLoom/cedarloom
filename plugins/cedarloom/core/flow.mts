@@ -1523,6 +1523,7 @@ export function validateFlowTemplate(raw: unknown, opts: ValidateFlowOptions = {
   }
 
   verifyWriteDominance(template, { risk: opts.risk, baseFloor: effectiveFloor });
+  verifyPlaceholders(template.steps, template.entry, '', new Set());
   return template;
 }
 
@@ -1730,6 +1731,62 @@ function formatFlowForDisk(template: FlowTemplate): string {
   return formatted;
 }
 
+// The variables a step takes as {{name}} (docs/workflow.md, Variables): the run's own, each checked against its pattern when filled,
+// and those of an earlier step: its outcome, the file of its output, and its summary, the one-line text its worker wrote, untrusted.
+export const RUN_VARIABLES = ['repo', 'issue', 'branch', 'base', 'risk', 'run'] as const;
+export const STEP_VARIABLE_FIELDS = ['outcome', 'output', 'summary'] as const;
+export type Variable = { name: string; step?: string; field?: (typeof STEP_VARIABLE_FIELDS)[number]; untrusted: boolean };
+const PLACEHOLDER = /\{\{([^{}]*)\}\}/g;
+const STEP_VARIABLE = /^steps\.([a-z][a-z0-9-]{0,63})\.(outcome|output|summary)$/;
+
+// The variable a placeholder names, or null for no variable.
+export function variableOf(name: string): Variable | null {
+  if ((RUN_VARIABLES as readonly string[]).includes(name)) return { name, untrusted: false };
+  const m = STEP_VARIABLE.exec(name);
+  return m ? { name, step: m[1]!, field: m[2] as NonNullable<Variable['field']>, untrusted: m[2] === 'summary' } : null;
+}
+
+// The names inside each {{...}} of text, in order.
+export const placeholdersOf = (text: string): string[] => [...text.matchAll(PLACEHOLDER)].map((m) => m[1] ?? '');
+
+// Whether step x runs before step y on every path from entry to y: y cannot be reached without passing x.
+const alwaysBefore = (byId: ReadonlyMap<string, FlowStep>, entry: string, x: string, y: string): boolean =>
+  x !== y && !canReachInclusive(byId, entry, (s) => s.id === y, (s) => s.id === x);
+
+// The strings of step that take placeholders, each with where it sits: a worker step's text, a run step's arguments, a registered
+// script's args.
+function placeholderTexts(step: FlowStep): [where: 'text' | 'run' | 'args', text: string][] {
+  if ((isAgentStep(step) || step.kind === 'fanOut' || step.kind === 'merge') && step.text !== undefined) return [['text', step.text]];
+  if (step.kind === 'script') return step.run !== undefined ? step.run.slice(1).map((a) => ['run', a]) : (step.args ?? []).map((a) => ['args', a]);
+  return [];
+}
+
+// Checks the placeholders of steps, a template's or a parallel branch's from entry: each names a variable; a registered script's args take
+// none; an untrusted one sits in a worker step's text alone; an output is a file a command step reads, which no worker reads yet
+// (CedarLoom/cedarloom#2452); and a step variable names a step that always runs before, in its own graph or, under a parallel step,
+// one that always runs before that step (outer). files: an instruction file's text by its step's place, checked as its step's text.
+// place: the steps' place as instructionFilesOf names it, <parallel>/<branch>/ under a parallel step.
+export function verifyPlaceholders(steps: readonly FlowStep[], entry: string, prefix: string, outer: ReadonlySet<string>, files: ReadonlyMap<string, string> = new Map(), place = ''): void {
+  const byId = new Map(steps.map((s) => [s.id, s]));
+  for (const step of steps) {
+    const earlier = new Set([...outer, ...steps.filter((x) => alwaysBefore(byId, entry, x.id, step.id)).map((x) => x.id)]);
+    const file = step.kind === 'instruction' && step.file !== undefined ? files.get(`${place}${step.id}`) : undefined;
+    const texts: [string, string][] = [...placeholderTexts(step), ...(file === undefined ? [] : [['text', file] as [string, string]])];
+    for (const [where, text] of texts) {
+      for (const name of placeholdersOf(text)) {
+        const at = `${prefix}step ${step.id}: {{${name}}}`;
+        const v = variableOf(name);
+        if (!v) throw new FlowValidationError(`${at} names no variable: one of ${RUN_VARIABLES.join(', ')}, or steps.<id>.${STEP_VARIABLE_FIELDS.join('|')}`);
+        if (where === 'args') throw new FlowValidationError(`${at}: a registered script's args take no placeholder`);
+        if (v.untrusted && where !== 'text') throw new FlowValidationError(`${at} is untrusted: only a worker step's text takes it, as data`);
+        if (v.field === 'output' && where === 'text') throw new FlowValidationError(`${at} is a file a command step reads: no worker step reads one yet (CedarLoom/cedarloom#2452)`);
+        if (v.step !== undefined && !earlier.has(v.step)) throw new FlowValidationError(`${at} names step ${v.step}, which does not always run before it`);
+      }
+    }
+    if (step.kind === 'parallel') for (const b of step.branches) verifyPlaceholders(b.steps, b.entry, `${prefix}${step.id}/${b.id}: `, earlier, files, `${place}${step.id}/${b.id}/`);
+  }
+}
+
 // An instruction file a template's step names, as read: its text and the sha256 of its bytes.
 export type InstructionFile = { step: string; file: string; path: string; text: string; sha256: string };
 
@@ -1750,6 +1807,8 @@ export function readInstructionFiles(template: FlowTemplate, opts: InstructionFo
   const read = instructionFilesOf(template.steps).map(({ step, file }) => ({ step, ...readInstructionFile(file, opts, label(step)) }));
   const bytes = [...new Map(read.map((r) => [r.file, Buffer.byteLength(r.text)])).values()].reduce((a, b) => a + b, 0);
   if (bytes > MAX_INSTRUCTIONS_BYTES) throw new FlowValidationError(`the instruction files of template ${template.id} hold ${bytes} bytes together, more than ${MAX_INSTRUCTIONS_BYTES}`);
+  // A file's placeholders are its step's text's.
+  verifyPlaceholders(template.steps, template.entry, '', new Set(), new Map(read.map((r) => [r.step, r.text])));
   return read;
 }
 

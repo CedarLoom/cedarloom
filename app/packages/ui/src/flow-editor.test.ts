@@ -72,6 +72,7 @@ const CATALOG = {
   scripts: [{ id: 'stale-check', writeAccess: 'read-only' as const, watcherSafe: true }],
   modelRoles: ['build', 'review'],
   instructions: [],
+  variables: [{ name: 'repo', class: 'safe' as const }],
 };
 
 const renderInspector = (shown: FlowShowResult) => {

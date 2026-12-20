@@ -77,6 +77,26 @@ A script step runs a registered script (`script`, with its `args`), or, in a bui
 
 The watcher runs it as a point's run step: only the variables `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR` and `TZ`, no token, its input closed, for at most 5 minutes and 64 KiB of output. In a run under the srt sandbox it runs in that sandbox with no network, so it reaches no more than the run's workers; a run under a container sandbox refuses a template with a command step, and so does any run for a command that may write the workspace. A read-only command that changes the worktree fails its step.
 
+### Variables
+
+A step's text, an instruction file and a command's arguments take `{{name}}` placeholders, one syntax with no expressions. Each variable has a trust class:
+
+| Placeholder | Value | Class |
+|---|---|---|
+| `{{repo}}` | `owner/name` | safe |
+| `{{issue}}` | the issue number | safe |
+| `{{branch}}`, `{{base}}` | the run's branch and base branch | safe |
+| `{{risk}}` | `routine`, `elevated` or `critical` | safe |
+| `{{run}}` | the run's id | safe |
+| `{{steps.<id>.outcome}}` | the transition an earlier step took | safe |
+| `{{steps.<id>.output}}` | the path of a file holding an earlier script or command step's output | safe |
+| `{{steps.<id>.summary}}` | the summary an earlier worker wrote | untrusted |
+
+- A safe value is checked against its pattern when filled, and none starts with `-`. A command's argument takes safe variables only, each inside that one argument, as no shell splits it; a registered script's `args` take none.
+- A worker step's text and instruction file take every variable but `output`, which only a command reads until CedarLoom/cedarloom#2452 lets workers read it; an untrusted value goes in a fenced block headed as data, never instructions.
+- Issue and pull request text is no variable: workers get it only through their brief's trusted thread.
+- Validation refuses an unknown placeholder, a step variable of a step that does not always run before, and an untrusted variable outside text, naming the step. A value missing at run time, or one its pattern refuses, fails the step before it runs. `cedarloom flow catalog` lists the variables with their class.
+
 ## Size
 
 Every flow builds the best known design. A change too big for one pull request splits into several, data first, then view. A stopgap or a deferred asked-for part needs the owner's yes; a worker builds nothing and puts the split into its `question`. A reviewer ranks one without that yes Blocking ([Findings](review-loop.md#findings)).

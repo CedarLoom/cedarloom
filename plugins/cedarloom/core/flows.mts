@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from './config.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowLayer, type FlowTemplate, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder } from './flow.mts';
+import { type AgentFlowStep, type MergeFlowStep, type FlowLayer, type FlowTemplate, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, RUN_VARIABLES, STEP_VARIABLE_FIELDS, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
@@ -225,7 +225,10 @@ function main(argv: string[], out: (text: string) => void): number {
       const instructions = flowFolders(w).flatMap(({ layer, folder }) => instructionNames(folder).flatMap((file) => {
         try { return [{ file, layer, sha256: readInstructionFile(file, instructionFolder(layer, folder, w)).sha256 }]; } catch (e) { if (e instanceof FlowValidationError) return []; throw e; }
       }));
-      print({ skills, scripts, modelRoles: MODEL_ROLES, instructions }, [...skills.map((s) => `skill ${s.name} (${s.layer})`), ...scripts.map((s) => `script ${s.id} (${s.writeAccess}${s.watcherSafe ? ', watcher-safe' : ''})`), ...instructions.map((i) => `instruction ${i.file} (${i.layer})`), `model roles: ${MODEL_ROLES.join(', ')}`]);
+      // Each variable a step's placeholders may name, with its class: a safe one is checked against its pattern when filled; an untrusted
+      // one reaches a worker's text only as data.
+      const variables = [...RUN_VARIABLES, ...STEP_VARIABLE_FIELDS.map((f) => `steps.<id>.${f}`)].map((name) => ({ name, class: name.endsWith('.summary') ? 'untrusted' : 'safe' }));
+      print({ skills, scripts, modelRoles: MODEL_ROLES, instructions, variables }, [...skills.map((s) => `skill ${s.name} (${s.layer})`), ...scripts.map((s) => `script ${s.id} (${s.writeAccess}${s.watcherSafe ? ', watcher-safe' : ''})`), ...instructions.map((i) => `instruction ${i.file} (${i.layer})`), `model roles: ${MODEL_ROLES.join(', ')}`, `variables: ${variables.map((v) => `{{${v.name}}}${v.class === 'untrusted' ? ' (untrusted)' : ''}`).join(', ')}`]);
       return 0;
     }
     case 'show': {

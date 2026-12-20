@@ -6046,7 +6046,7 @@ const flowAnswers: Answers = {
   ],
   'GET /api/flows/show?id=builtin/deliver': () => [200, flowShown('builtin/deliver', 'Deliver', 'builtin')],
   'GET /api/flows/show?id=quick': () => [200, flowShown('quick', 'Quick', 'user')],
-  'GET /api/flows/catalog': () => [200, { skills: [], scripts: [], modelRoles: [], instructions: [] }],
+  'GET /api/flows/catalog': () => [200, { skills: [], scripts: [], modelRoles: [], instructions: [], variables: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
 };
 

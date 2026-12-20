@@ -8268,9 +8268,20 @@
               },
               "required": ["file", "layer", "sha256"]
             }
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "class": { "type": "string", "enum": ["safe", "untrusted"] }
+              },
+              "required": ["name", "class"]
+            }
           }
         },
-        "required": ["skills", "scripts", "modelRoles", "instructions"]
+        "required": ["skills", "scripts", "modelRoles", "instructions", "variables"]
       },
       "FlowShowResultInput": {
         "type": "object",
@@ -17181,9 +17192,21 @@
               "required": ["file", "layer", "sha256"],
               "additionalProperties": false
             }
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "class": { "type": "string", "enum": ["safe", "untrusted"] }
+              },
+              "required": ["name", "class"],
+              "additionalProperties": false
+            }
           }
         },
-        "required": ["skills", "scripts", "modelRoles", "instructions"],
+        "required": ["skills", "scripts", "modelRoles", "instructions", "variables"],
         "additionalProperties": false
       },
       "FlowShowResult": {

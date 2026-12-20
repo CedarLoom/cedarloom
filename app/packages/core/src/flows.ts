@@ -60,6 +60,8 @@ export const FlowCatalog = z.object({
   modelRoles: z.array(z.string()),
   /** The instruction files below each layer's `flows/instructions` folder an instruction step may name. */
   instructions: z.array(z.object({ file: z.string(), layer: FlowLayer, sha256: PlanHash })),
+  /** Each variable a step's placeholders may name: a safe one is checked when filled, an untrusted one reaches a worker as data. */
+  variables: z.array(z.object({ name: z.string(), class: z.enum(['safe', 'untrusted']) })),
 });
 export type FlowCatalog = z.infer<typeof FlowCatalog>;
 

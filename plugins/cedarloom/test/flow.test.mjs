@@ -609,6 +609,26 @@ test('flow: the shape template stays valid without its optional split step', (t)
   assert.equal(validateFlowTemplate(bare, { layer: 'user' }).id, 'shape-without-split');
 });
 
+test('flow: placeholder validation: an unknown placeholder, a step not always earlier and an untrusted variable outside text each fail naming the step', () => {
+  // look runs first; then either fix or check, so neither always runs before done-check.
+  const template = (steps) => ({ schemaVersion: 1, id: 'vars', name: 'Vars', description: 'Placeholders.', entry: 'look', steps: [...steps, { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' }, { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' }] });
+  const look = { id: 'look', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'lint', fail: 'check' } };
+  const check = { id: 'check', kind: 'instruction', writeAccess: 'read-only', text: 'Check.', transitions: { ok: 'lint', fail: 'failed' } };
+  const lint = (run, more = {}) => ({ id: 'lint', kind: 'script', writeAccess: 'read-only', run, transitions: { ok: 'report', fail: 'failed' }, ...more });
+  const report = (text) => ({ id: 'report', kind: 'instruction', writeAccess: 'read-only', text, transitions: { ok: 'done', fail: 'failed' } });
+  const valid = (steps) => validateFlowTemplate(template(steps), { layer: 'user' });
+  // Each variable where it may sit: run variables and earlier steps' outcomes and outputs in arguments, a summary in text.
+  valid([look, check, lint(['make', '--branch={{branch}}', '{{steps.look.outcome}}', '{{repo}}#{{issue}}']), report('Report on {{repo}}: {{steps.look.summary}}, then {{steps.lint.outcome}}.')]);
+  for (const [steps, why] of [
+    [[look, check, lint(['make']), report('Report {{owner}}.')], /step report: \{\{owner\}\} names no variable/],
+    [[look, check, lint(['make', '{{ repo }}']), report('Done.')], /step lint: \{\{ repo \}\} names no variable/],
+    [[look, check, lint(['make', '{{steps.check.outcome}}']), report('Done.')], /step lint: \{\{steps\.check\.outcome\}\} names step check, which does not always run before it/],
+    [[look, check, lint(['make']), report('{{steps.report.summary}}')], /step report: \{\{steps\.report\.summary\}\} names step report, which does not always run before it/],
+    [[look, check, lint(['make', '{{steps.look.summary}}']), report('Done.')], /step lint: \{\{steps\.look\.summary\}\} is untrusted/],
+    [[look, check, lint(['make']), report('Read {{steps.lint.output}}.')], /step report: \{\{steps\.lint\.output\}\} is a file a command step reads: no worker step reads one yet \(CedarLoom\/cedarloom#2452\)/],
+  ]) assert.throws(() => valid(steps), why);
+});
+
 test('flow: owner command script: a user template\'s run step maps its exit codes to transitions, by default 0 ok, and a project template\'s run step fails validation', () => {
   const steps = readOnlyTriageTemplate().steps;
   const withRun = (step) => readOnlyTriageTemplate({ id: 'own-command', steps: [{ id: 'list', kind: 'script', writeAccess: 'read-only', transitions: { ok: 'triage', fail: 'failed' }, ...step }, ...steps.slice(1)] });
