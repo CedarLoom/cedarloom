@@ -8,6 +8,8 @@ import {
   type BenchAdd,
   type BenchCandidate,
   BenchPlan,
+  BenchPromote,
+  type BenchPromoteApply,
   BenchRun,
   type BenchRunPicks,
   type BenchState,
@@ -1306,6 +1308,33 @@ const benchRunArgs = ({ suite, tasks, configs, grade, efforts, k }: BenchRunPick
 /** The runs a bench run of the picks would start, from `cedarloom bench run --dry-run --json`, which starts none. */
 export const benchPlan = (exec: Exec, picks: BenchRunPicks): Promise<Opened<BenchPlan>> =>
   whole(exec, 'cedarloom', [...benchRunArgs(picks), '--dry-run', '--json'], BenchPlan);
+
+/** The comparison `cedarloom bench promote --json` gives of a suite's held-out runs; it applies nothing. */
+export const benchPromote = (exec: Exec, suite: string): Promise<Opened<BenchPromote>> =>
+  whole(exec, 'cedarloom', ['bench', 'promote', suite, '--json'], BenchPromote);
+
+/**
+ * Applies each models change `cedarloom bench promote` suggests now for the risk class with `cedarloom config set`, so only a
+ * change the bench decided reaches the config; refused where its changes now differ from the ones the owner confirmed, as after
+ * new runs. Answers the comparison after the change.
+ */
+export const benchPromoteApply = async (
+  exec: Exec,
+  { suite, risk, changes: confirmed }: Pick<BenchPromoteApply, 'suite' | 'risk' | 'changes'>,
+): Promise<Opened<BenchPromote>> => {
+  const now = await benchPromote(exec, suite);
+  if (!now.ok) return now;
+  const changes = now.value.classes.find((c) => c.risk === risk)?.changes ?? [];
+  const shown = JSON.stringify(changes.map(({ key, value }) => ({ key, value })));
+  if (changes.length === 0 || shown !== JSON.stringify(confirmed))
+    return { ok: false, refusal: { code: 'bench.no-suggestion', params: { suite, risk } } };
+  for (const { scope, key, value } of changes) {
+    // oxlint-disable-next-line no-await-in-loop -- each config set writes the same file, so they run one after another
+    const done = await configSet(exec, scope, key, JSON.stringify(value));
+    if (!done.ok) return done;
+  }
+  return benchPromote(exec, suite);
+};
 
 // What the bench run lock's refusal says when another suite run holds it.
 const LOCK_HELD = /bench-run\.lock: held by PID/;
