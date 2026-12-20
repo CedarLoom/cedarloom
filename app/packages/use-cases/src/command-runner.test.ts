@@ -117,6 +117,16 @@ describe('startIn', () => {
     vi.stubEnv('PATH', bin);
     expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toEqual({ exitCode: 1, stderr: 'no task X\n' });
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'answers started once a command runs past the first moments',
+    async () => {
+      const { bin } = withCedarloom('#!/bin/sh\n/bin/sleep 4\necho "late" >&2\nexit 1\n');
+      vi.stubEnv('PATH', bin);
+      expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toBe('started');
+    },
+    10_000,
+  );
 });
 
 describe('alive', () => {
