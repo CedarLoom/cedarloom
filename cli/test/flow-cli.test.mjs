@@ -85,7 +85,7 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   const listed = json('list').templates.filter((t) => t.id === 'triage-proposals');
   assert.deepEqual(listed.map((t) => t.layer), ['user', 'project']);
   const shown = json('show', 'triage-proposals');
-  assert.deepEqual([shown.layer, shown.template.description, shown.planHash], ['project', 'Triage the backlog into local proposals.', HASH2]);
+  assert.deepEqual([shown.layer, shown.template.description, shown.planHash], ['user', 'Triage the backlog into local proposals.', HASH2]);
   const resolved = json('resolve', 'triage-proposals');
   assert.deepEqual(resolved.steps.map((s) => [s.step, s.skill, s.layer]), [['triage', 'workflow', 'core']]);
 
@@ -148,7 +148,9 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'preview', file, '--scope', 'user'], { cwd: other, env, encoding: 'utf8' }).status, 0);
   mkdirSync(join(outside, 'flows'), { mode: 0o700 });
   writeFileSync(join(outside, 'flows', 'triage-proposals.flow.json'), JSON.stringify(template()), { mode: 0o600 });
-  for (const args of [['list'], ['show', 'triage-proposals']]) assert.equal(spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: other, env, encoding: 'utf8' }).status, 1, args.join(' '));
+  // A user template of the id is found first, and the project's folder is not read.
+  assert.equal(spawnSync(process.execPath, [CLI, 'flow', 'show', 'triage-proposals'], { cwd: other, env, encoding: 'utf8' }).status, 0);
+  for (const args of [['list'], ['show', 'only-the-repository-has']]) assert.equal(spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: other, env, encoding: 'utf8' }).status, 1, args.join(' '));
 });
 
 test('cli flow catalog: lists each skill that resolves with its layer and each readable instruction file; a linked skill fails it', () => {
