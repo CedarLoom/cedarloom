@@ -9,7 +9,7 @@ import { devNull, tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { program } from '../core/git.mts';
 import { stateFolder } from '../core/state.mts';
-import { escaped } from '../watcher/policy.mjs';
+import { escaped } from '../watcher/policy.mts';
 import { FULL_SHA, ID, inFolder, isObject, manifestErrors, NAME, parseExtensionProvider, parseUrl } from './manifest.mts';
 import { hasNonFiniteNumber, hasSecretSchema, schemaErrors, validateSchema } from './schema.mts';
 import { gitStderr, readRegularJsonFile, type VerifiedExtension, verifyApprovedFolder, verifyStoreDir } from './verify.mts';

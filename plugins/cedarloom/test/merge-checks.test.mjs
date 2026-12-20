@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { addedDependencies, linkedManifests, manifestChanges, ownerOnly, unsafe } from '../watcher/merge-checks.mjs';
-import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../watcher/policy.mjs';
+import { addedDependencies, linkedManifests, manifestChanges, ownerOnly, unsafe } from '../watcher/merge-checks.mts';
+import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../watcher/policy.mts';
 
 // By code point, so that no editor or tool recomposes them: e with acute in one character, the combining acute, the long s, Escape and the line separator.
 const [E_ACUTE, ACUTE, LONG_S, ESC, LINE_SEPARATOR] = [0xe9, 0x301, 0x17f, 0x1b, 0x2028].map((code) => String.fromCodePoint(code));
@@ -16,9 +19,17 @@ test('merge checks: an owner-only file is one under a path entry or with a name 
 
 test('merge checks: by default, what runs code in CI or on the host or changes merging is the owner\'s, and agent text, product code, the rest of .github and other plugin manifests are not', () => {
   const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
-  const owners = ['orca.yaml', '.claude/settings.json', '.claude/skills/x/SKILL.md', 'pkg/.CLAUDE/agents/a.md', '.github/agents/a.agent.md', '.devcontainer/devcontainer.json', '.devcontainer.json', 'web/.devcontainer.json', '.vscode/tasks.json', '.husky/pre-commit', '.githooks/pre-push', 'pkg/.pre-commit-config.yaml', 'lefthook.yml', '.config/lefthook-local.toml', '.lefthook.jsonc', '.codex/config.toml', '.opencode/plugin/x.ts', 'pkg/opencode.json', '.gemini/settings.json', 'renovate.json', 'renovate.jsonc', '.renovaterc', '.mergify.yml', '.mergify.yaml', '.agents/hooks.json', 'plugins/cedarloom/core/extension-catalog.json', 'plugins/cedarloom/extensions/ext.mts', 'plugins/cedarloom/skills/workflow/scripts/threads.mts', 'plugins/cedarloom/skills/workflow/scripts/text.mts', '.mergify/config.yml', '.kodiak.toml', '.cursor/rules/x.mdc', '.github/workflows/x.yml', '.github/CODEOWNERS', '.gitlab-ci.yml', '.gitlab/CODEOWNERS', '.gitea/workflows/ci.yml', '.gitea/CODEOWNERS', '.forgejo/workflows/ci.yml', '.forgejo/CODEOWNERS', 'azure-pipelines.yml', 'azure-pipelines.yaml', '.azuredevops/pull_request_template.md', 'plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/hooks/guard/guard.mts', 'plugins/cedarloom/hooks/claude-code.json', 'plugins/cedarloom/.claude-plugin/plugin.json', 'plugins/cedarloom/providers/accounts/cswap.mts', 'plugins/cedarloom/providers/sandbox/srt.mts', 'plugins/cedarloom/providers/session/plain.mts', 'Dockerfile', 'docker/Dockerfile.dev', 'app.containerfile', 'compose.yaml', 'docker-compose.override.yml', '.env.local', '.envrc', '.cedarloom/result.json', 'work/.cedarloom/runs/r1/plan.md'];
+  const owners = ['orca.yaml', '.claude/settings.json', '.claude/skills/x/SKILL.md', 'pkg/.CLAUDE/agents/a.md', '.github/agents/a.agent.md', '.devcontainer/devcontainer.json', '.devcontainer.json', 'web/.devcontainer.json', '.vscode/tasks.json', '.husky/pre-commit', '.githooks/pre-push', 'pkg/.pre-commit-config.yaml', 'lefthook.yml', '.config/lefthook-local.toml', '.lefthook.jsonc', '.codex/config.toml', '.opencode/plugin/x.ts', 'pkg/opencode.json', '.gemini/settings.json', 'renovate.json', 'renovate.jsonc', '.renovaterc', '.mergify.yml', '.mergify.yaml', '.agents/hooks.json', 'plugins/cedarloom/core/extension-catalog.json', 'plugins/cedarloom/extensions/ext.mts', 'plugins/cedarloom/skills/workflow/scripts/threads.mts', 'plugins/cedarloom/skills/workflow/scripts/text.mts', '.mergify/config.yml', '.kodiak.toml', '.cursor/rules/x.mdc', '.github/workflows/x.yml', '.github/CODEOWNERS', '.gitlab-ci.yml', '.gitlab/CODEOWNERS', '.gitea/workflows/ci.yml', '.gitea/CODEOWNERS', '.forgejo/workflows/ci.yml', '.forgejo/CODEOWNERS', 'azure-pipelines.yml', 'azure-pipelines.yaml', '.azuredevops/pull_request_template.md', 'plugins/cedarloom/watcher/policy.mts', 'plugins/cedarloom/hooks/guard/guard.mts', 'plugins/cedarloom/hooks/claude-code.json', 'plugins/cedarloom/.claude-plugin/plugin.json', 'plugins/cedarloom/providers/accounts/cswap.mts', 'plugins/cedarloom/providers/sandbox/srt.mts', 'plugins/cedarloom/providers/session/plain.mts', 'Dockerfile', 'docker/Dockerfile.dev', 'app.containerfile', 'compose.yaml', 'docker-compose.override.yml', '.env.local', '.envrc', '.cedarloom/result.json', 'work/.cedarloom/runs/r1/plan.md'];
   const others = ['README.md', 'AGENTS.md', 'pkg/CLAUDE.md', 'docs/agents/x.md', '.github/copilot-instructions.md', '.github/instructions/a.instructions.md', '.github/prompts/p.prompt.md', 'packages/core/src/index.ts', '.github/scripts/x.mjs', '.github/dependabot.yml', '.github/dependabot.yaml', '.claude-plugin/plugin.json', 'src/compose.ts', 'docs/compose.md', 'src/environment.ts', 'docs/agentsx.md', 'docs/AGENTS-guide.md', 'docs/lefthook.md', 'pkg/renovate.json', 'docs/kodiak.toml.md'];
   assert.deepEqual(ownerOnly(policy, [...others, ...owners], []), owners);
+});
+
+test('merge checks: every file under providers is the owner\'s', () => {
+  const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
+  const dir = fileURLToPath(new URL('../providers', import.meta.url));
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => `plugins/cedarloom/providers/${relative(dir, join(e.parentPath, e.name))}`);
+  assert.ok(files.length > 0);
+  assert.deepEqual(ownerOnly(policy, files, []), files);
 });
 
 test('merge checks: paths are compared as a file system that ignores case and form opens them', () => {

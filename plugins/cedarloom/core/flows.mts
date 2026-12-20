@@ -25,15 +25,16 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from './config.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowLayer, type FlowTemplate, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder } from './flow.mts';
+import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowLayer, type FlowTemplate, validateChain, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
 import { userFolder } from './state.mts';
-import { escaped, printableJson } from '../watcher/policy.mjs';
+import { escaped, printableJson } from '../watcher/policy.mts';
 
 const BUILTIN_FLOWS = fileURLToPath(new URL('../skills/workflow/assets/flows', import.meta.url));
 const SUFFIX = '.flow.json';
+const CHAIN_SUFFIX = '.chain.json';
 const USAGE = 'usage: node core/flows.mts list|catalog|show <id>|validate <file|->|resolve <id>|preview <file|->|save <file|-> --expect <planHash|none> [--scope user|project] [--json]|delete <id> --expect <planHash> [--scope user|project] [--json]';
 
 class BadInput extends Error {}
@@ -65,17 +66,20 @@ function flowFolders(w: Where): { layer: FlowLayer; folder: string }[] {
 // The folder core/flow.mts checks each segment from: the repository top for a project template, so .cedarloom is checked too.
 const rootOf = (f: Found, w: Where) => (f.layer === 'project' ? (w.project as string) : f.folder);
 
-// The template id a file name in a layer's folder stands for.
-const idOf = (layer: FlowLayer, name: string) => (layer === 'builtin' ? `builtin/${name.slice(0, -SUFFIX.length)}` : name.slice(0, -SUFFIX.length));
+// The template or chain id a file name in a layer's folder stands for.
+const idOf = (layer: FlowLayer, name: string, suffix: string) => (layer === 'builtin' ? `builtin/${name.slice(0, -suffix.length)}` : name.slice(0, -suffix.length));
 
-// Every template file of every layer, the project's last; a missing folder holds none.
-function templateFiles(w: Where): Found[] {
+// Every file of suffix in every layer's folder, the project's last; a missing folder holds none.
+function filesOf(w: Where, suffix: string): Found[] {
   return flowFolders(w).flatMap(({ layer, folder }) => {
     let names: string[];
-    try { names = readdirSync(folder).filter((n) => n.endsWith(SUFFIX)).sort(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
-    return names.map((n) => ({ id: idOf(layer, n), layer, file: join(folder, n), folder }));
+    try { names = readdirSync(folder).filter((n) => n.endsWith(suffix)).sort(); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+    return names.map((n) => ({ id: idOf(layer, n, suffix), layer, file: join(folder, n), folder }));
   });
 }
+const templateFiles = (w: Where) => filesOf(w, SUFFIX);
+// The chain files of the builtin and user layers: a repository's flows folder holds no chain, as no run follows a project's.
+const chainFiles = (w: Where) => filesOf(w, CHAIN_SUFFIX).filter((f) => f.layer !== 'project');
 
 // The config a template of layer is held to, as a run takes it: the user config's for a user template, read without a repository, and
 // the user, local and project config's for a project template.
@@ -137,6 +141,27 @@ export function loadFlowById(id: string, opts: { project: string | null; env?: N
   const found = findFlow(id, w, opts.owner);
   const loaded = load(found, w);
   return { ...loaded, layer: found.layer, instructions: opts.instructions ? readInstructionFiles(loaded.template, instructionFolder(found.layer, found.folder, w)) : [] };
+}
+
+// A chain file loaded and checked: its id the one its file name gives and no template's, and each link a builtin or user template that
+// loads, no chain.
+function loadChain(f: Found, w: Where): FlowChain {
+  const chain = validateChain(readTemplateFile(f.file, f.layer === 'builtin'), f.layer);
+  if (chain.id !== f.id) throw new Error(`${f.file}: its id ${chain.id} is not ${f.id}, the id its file name gives`);
+  if (templateFiles(w).some((t) => t.id === chain.id)) throw new FlowValidationError(`flow chain ${chain.id}: a flow template has its id too`);
+  const chains = new Set(chainFiles(w).map((c) => c.id));
+  for (const link of chain.chain) {
+    if (chains.has(link)) throw new FlowValidationError(`flow chain ${chain.id}: ${link} is a chain, which no chain names`);
+    load(findFlow(link, w, true), w);
+  }
+  return chain;
+}
+
+// The chain of id, checked as loadChain checks it, or null where no chain has it.
+export function loadChainById(id: string, opts: { project: string | null; env?: NodeJS.ProcessEnv | undefined }): { chain: FlowChain; layer: FlowLayer; file: string } | null {
+  const w = { project: opts.project, env: opts.env ?? process.env };
+  const found = chainFiles(w).filter((f) => f.id === id).at(-1);
+  return found === undefined ? null : { chain: loadChain(found, w), layer: found.layer, file: found.file };
 }
 
 // The file of id in scope's folder, where save writes it.
@@ -215,8 +240,11 @@ function main(argv: string[], out: (text: string) => void): number {
       const listed = templateFiles(w).map((f) => {
         try { const { template, planHash } = load(f, w); return { id: f.id, name: template.name, layer: f.layer, file: f.file, planHash }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
       });
-      print({ templates: listed }, listed.length ? listed.map((t) => `${t.id} (${t.layer})${'error' in t ? `: invalid: ${t.error}` : `: ${t.name}`}`) : ['no flow templates']);
-      return listed.some((t) => 'error' in t) ? 1 : 0;
+      const chains = chainFiles(w).map((f) => {
+        try { const c = loadChain(f, w); return { id: f.id, name: c.name, layer: f.layer, file: f.file, chain: c.chain }; } catch (e) { return { id: f.id, layer: f.layer, file: f.file, error: (e as Error).message }; }
+      });
+      print({ templates: listed, chains }, listed.length || chains.length ? [...listed, ...chains].map((t) => `${t.id} (${t.layer})${'error' in t ? `: invalid: ${t.error}` : `: ${t.name}${'chain' in t ? `, chain of ${t.chain.join(', then ')}` : ''}`}`) : ['no flow templates']);
+      return [...listed, ...chains].some((t) => 'error' in t) ? 1 : 0;
     }
     case 'catalog': {
       const skills = resolvableSkills({ ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env });

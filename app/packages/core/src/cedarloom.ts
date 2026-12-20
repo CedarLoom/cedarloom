@@ -1438,6 +1438,11 @@ export const RunList = z.object({
       endedAt: z.iso.datetime().nullable().optional(),
       /** The flow trigger that started the run, null for one it did not start. */
       trigger: z.string().nullable().optional(),
+      /** The run this one follows in a chain, null for none. */
+      parentRunId: RunId.nullable().optional(),
+      /** The flow chain the run is a link of, and the flows it still runs after this one. */
+      chainOf: z.string().nullable().optional(),
+      next: z.array(z.string()).optional(),
       /** The agent that works the run. */
       agent: z.string().nullable().optional(),
       /** The head commit of the run's pull request as the watcher last saw it. */

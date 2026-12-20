@@ -355,6 +355,8 @@ export const MESSAGE_IDS = [
   'ui.flows.canvas.undo',
   'ui.flows.canvas.zoom-in',
   'ui.flows.canvas.zoom-out',
+  'ui.flows.chain-links',
+  'ui.flows.chains-label',
   'ui.flows.check.checking',
   'ui.flows.check.idle',
   'ui.flows.check.invalid',
@@ -720,9 +722,11 @@ export const MESSAGE_IDS = [
   'ui.steps.option',
   'ui.steps.options',
   'ui.steps.script',
+  'ui.task.live.after',
   'ui.task.live.assignees',
   'ui.task.live.blockers',
   'ui.task.live.blocks',
+  'ui.task.live.chain',
   'ui.task.live.done',
   'ui.task.live.flow',
   'ui.task.live.goal',
@@ -1263,6 +1267,8 @@ export interface MessagePlaceholders {
   'ui.flows.canvas.undo': never;
   'ui.flows.canvas.zoom-in': never;
   'ui.flows.canvas.zoom-out': never;
+  'ui.flows.chain-links': 'chain';
+  'ui.flows.chains-label': never;
   'ui.flows.check.checking': never;
   'ui.flows.check.idle': never;
   'ui.flows.check.invalid': 'count';
@@ -1628,9 +1634,11 @@ export interface MessagePlaceholders {
   'ui.steps.option': 'label' | 'letter' | 'recommended';
   'ui.steps.options': 'target';
   'ui.steps.script': never;
+  'ui.task.live.after': 'run';
   'ui.task.live.assignees': 'assignees';
   'ui.task.live.blockers': never;
   'ui.task.live.blocks': never;
+  'ui.task.live.chain': 'chain' | 'next';
   'ui.task.live.done': never;
   'ui.task.live.flow': 'flow' | 'step';
   'ui.task.live.goal': 'goal';

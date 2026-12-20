@@ -2608,6 +2608,22 @@ msgid "ui.projects.empty"
 msgstr "The watcher watches no repository yet."
 
 #. js-lingui-explicit-id
+msgid "ui.flows.chains-label"
+msgstr "Flow chains"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain-links"
+msgstr "Flows {chain} runs, in order"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.chain"
+msgstr "{next, select, none {Last flow of chain {chain}} other {Chain {chain}, then {next}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.after"
+msgstr "After flow run {run}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.empty"
 msgstr "No flow templates found."
 
