@@ -1,6 +1,7 @@
 // The release build of the plugin's pinned npm packages (docs/releasing.md#plugin-bundle). Every package under `dependencies` of the
-// root package.json is bundled with esbuild into <out>/<package>/index.cjs, with the license text of each package it bundles (the
-// package itself and its dependencies) and one manifest, bundle.json, naming package, version and integrity as pnpm-lock.yaml
+// root package.json is bundled with esbuild into <out>/<package>/index.cjs, or, for the files of the package that the root
+// package.json's bundledEntries names, into <out>/<package>/<file>.cjs each, which the plugin imports by that path. Each has the
+// license text of each package it bundles (the package itself and its dependencies), and the folder has one manifest, bundle.json, naming package, version and integrity as pnpm-lock.yaml
 // pins them. The release workflow puts <out> at plugins/cedarloom/node_modules on its own generated ref; the plugin's sources, which
 // import the package by name, are the same on that ref as on the release tag, and main never holds the bundle.
 // Usage: node .github/scripts/plugin-bundle.mjs --out <empty or missing folder> [--root <repository>]
@@ -15,6 +16,8 @@ import { isMain } from './main.mjs';
 const PACKAGE_NAME = /^(?:@[a-z0-9~][a-z0-9._~-]*\/)?[a-z0-9~][a-z0-9._~-]*$/;
 const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:[.-][a-z0-9.-]+)?$/i;
 const manifestName = 'bundle.json';
+// A file of a package, relative to its folder, that bundledEntries may name.
+const ENTRY_FILE = /^(?:(?!\.{1,2}\/)[\w.-]+\/)*[\w-]+(?:\.[\w-]+)*\.c?js$/;
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 // The version a lockfile entry names, without the peer suffix pnpm appends in parentheses.
@@ -45,7 +48,13 @@ export async function bundle({ root, out }) {
     throw new Error(`esbuild is not installed: run npm ci --prefix .github/tools (${error.message})`);
   }
   const { build, version: esbuildVersion } = esbuild;
-  const names = Object.keys(readJson(join(root, 'package.json')).dependencies ?? {}).sort();
+  const rootJson = readJson(join(root, 'package.json'));
+  const names = Object.keys(rootJson.dependencies ?? {}).sort();
+  const entries = rootJson.bundledEntries ?? {};
+  for (const [name, list] of Object.entries(entries)) {
+    if (!names.includes(name)) throw new Error(`bundledEntries names ${name}, which is no dependency of the root package.json`);
+    if (!Array.isArray(list) || !list.length || !list.every((path) => typeof path === 'string')) throw new Error(`bundledEntries.${name} must be a list of file paths`);
+  }
   const lock = parse(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'));
   const locked = lock.importers?.['.']?.dependencies ?? {};
   const requireFromRoot = createRequire(join(root, 'package.json'));
@@ -56,22 +65,28 @@ export async function bundle({ root, out }) {
     if (pinned === undefined) throw new Error(`pnpm-lock.yaml pins no ${name} under the root's dependencies`);
     const installed = readJson(join(root, 'node_modules', name, 'package.json'));
     if (installed.version !== bare(pinned.version)) throw new Error(`${name}: installed ${installed.version}, lockfile ${bare(pinned.version)}: run pnpm install --frozen-lockfile`);
-    const entry = requireFromRoot.resolve(name);
-    if (!/\.c?js$/.test(entry)) throw new Error(`${name}: its entry ${entry} is no CommonJS file, which the bundle needs`);
+    const paths = entries[name] ?? ['.'];
     const folder = join(out, name);
-    const outfile = join(folder, 'index.cjs');
-    const built = await build({
-      entryPoints: [entry], outfile, absWorkingDir: root, bundle: true, platform: 'node', format: 'cjs', target: 'node22',
-      // A package that imports another dependency of the root (ajv-formats and ajv) keeps loading it from its own folder.
-      external: names.flatMap((n) => (n === name ? [] : [n, `${n}/*`])),
-      legalComments: 'none', metafile: true, logLevel: 'silent',
-      banner: { js: `// ${name}@${bare(pinned.version)}, bundled by .github/scripts/plugin-bundle.mjs at release; its license texts are in licenses/.` },
-    });
     const bundled = new Map();
-    for (const input of Object.keys(built.metafile.inputs)) {
-      const found = packageOf(input.replaceAll('\\', '/'));
-      if (found === null) throw new Error(`${name}: bundled ${input}, which lies in no package`);
-      bundled.set(found.folder, found.name);
+    const exported = {};
+    for (const path of paths) {
+      const file = path === '.' ? requireFromRoot.resolve(name) : join(root, 'node_modules', name, path);
+      if (path !== '.' && (!ENTRY_FILE.test(path) || !existsSync(file))) throw new Error(`${name}: bundledEntries names ${path}, which is no .js or .cjs file of the package`);
+      if (!/\.c?js$/.test(file)) throw new Error(`${name}: its entry ${file} is no CommonJS file, which the bundle needs`);
+      const target = path === '.' ? 'index.cjs' : `${path.replace(/\.c?js$/, '')}.cjs`;
+      const built = await build({
+        entryPoints: [file], outfile: join(folder, target), absWorkingDir: root, bundle: true, platform: 'node', format: 'cjs', target: 'node22',
+        // A package that imports another dependency of the root keeps loading it from its own folder.
+        external: names.flatMap((n) => (n === name ? [] : [n, `${n}/*`])),
+        legalComments: 'none', metafile: true, logLevel: 'silent',
+        banner: { js: `// ${name}@${bare(pinned.version)}, bundled by .github/scripts/plugin-bundle.mjs at release; its license texts are in licenses/.` },
+      });
+      exported[path === '.' ? '.' : `./${path}`] = `./${target}`;
+      for (const input of Object.keys(built.metafile.inputs)) {
+        const found = packageOf(input.replaceAll('\\', '/'));
+        if (found === null) throw new Error(`${name}: bundled ${input}, which lies in no package`);
+        bundled.set(found.folder, found.name);
+      }
     }
     for (const [depFolder, dep] of [...bundled].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const meta = readJson(join(root, depFolder, 'package.json'));
@@ -85,7 +100,7 @@ export async function bundle({ root, out }) {
       }
       packages.push({ name: dep, version: meta.version, integrity, license: meta.license ?? null, bundledIn: name });
     }
-    writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name, version: installed.version, license: installed.license, main: './index.cjs', exports: { '.': './index.cjs' } }, null, 2)}\n`);
+    writeFileSync(join(folder, 'package.json'), `${JSON.stringify({ name, version: installed.version, license: installed.license, ...(exported['.'] ? { main: exported['.'] } : {}), exports: exported }, null, 2)}\n`);
   }
   const manifest = { generatedBy: '.github/scripts/plugin-bundle.mjs', esbuild: esbuildVersion, packages };
   mkdirSync(out, { recursive: true });
@@ -96,11 +111,16 @@ export async function bundle({ root, out }) {
 // The bundle gives Node the names the package gives it: the same exports in the namespace of an import of either. It runs the code
 // of each package, so the tests run it and the release job, which holds the attestation token, does not.
 export async function sameExports({ root, out }) {
-  for (const name of Object.keys(readJson(join(root, 'package.json')).dependencies ?? {})) {
-    const source = await import(pathToFileURL(createRequire(join(root, 'package.json')).resolve(name)).href);
-    const built = await import(pathToFileURL(join(realpathSync(out), name, 'index.cjs')).href);
-    const keys = (ns) => Object.keys(ns).sort().join(',');
-    if (keys(source) !== keys(built)) throw new Error(`${name}: the bundle exports ${keys(built)}, the package ${keys(source)}`);
+  const rootJson = readJson(join(root, 'package.json'));
+  for (const name of Object.keys(rootJson.dependencies ?? {})) {
+    for (const path of rootJson.bundledEntries?.[name] ?? ['.']) {
+      const specifier = path === '.' ? name : `${name}/${path}`;
+      const target = path === '.' ? 'index.cjs' : `${path.replace(/\.c?js$/, '')}.cjs`;
+      const source = await import(pathToFileURL(createRequire(join(root, 'package.json')).resolve(specifier)).href);
+      const built = await import(pathToFileURL(join(realpathSync(out), name, target)).href);
+      const keys = (ns) => Object.keys(ns).sort().join(',');
+      if (keys(source) !== keys(built)) throw new Error(`${specifier}: the bundle exports ${keys(built)}, the package ${keys(source)}`);
+    }
   }
 }
 
