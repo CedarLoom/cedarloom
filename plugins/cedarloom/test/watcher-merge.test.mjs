@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -394,6 +394,15 @@ test('watcher merge: at humanAt never a sensitivePaths file merges with a commen
   const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1));
   assert.ok(Date.parse(at) > 0, at);
   assert.deepEqual(recorded, { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' });
+  // The sensitivePaths row alone, at the default level, lets the merge pass.
+  const row = gate([10], { files, config: { sensitivePaths: ['a.txt'], actions: { sensitivePaths: 'notify' } } });
+  assert.ok(row.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; actions took the merge past sensitive paths a.txt')), row.lines.join('\n'));
+  // At allow, read by the sensitivePaths row though the merge row asks, the merge posts no comment and lists no choice.
+  const listed = readFileSync(join(dir, 'choices.jsonl'), 'utf8');
+  const quiet = gate([10], { files, config: { sensitivePaths: ['a.txt'], actions: { sensitivePaths: 'allow' } } });
+  assert.ok(quiet.lines.some((l) => l.startsWith('o/a#10: merged ')), quiet.lines.join('\n'));
+  assert.deepEqual(quiet.gh.filter((c) => c.startsWith('pr comment 10 ')), []);
+  assert.equal(readFileSync(join(dir, 'choices.jsonl'), 'utf8'), listed);
   const workflow = gate([10], { config: { humanAt: 'never' } });
   assert.ok(workflow.lines.includes('o/a#10: not merged, labelled cl:needs-human: sensitive paths .github/workflows/ci.yml'), workflow.lines.join('\n'));
   assert.deepEqual(workflow.gh.filter((c) => c.startsWith('pr merge')), []);
@@ -829,11 +838,16 @@ const roomy = (n, config, prs) => {
     repoAnswer(null);
   }
 };
+// Whether process pid is gone or a zombie, which nothing reaps in a container.
+const ended = (pid) => (spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim()[0] ?? 'Z') === 'Z';
 // The regenerate job a cycle started for pull request n, from jobs.json, once its script wrote its result (a deadline of a minute).
 const regenerated = async (n) => {
   const job = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).find((j) => j.pr === n && j.regenerate);
   assert.ok(job, `no regenerate job for #${n}`);
   for (const end = Date.now() + 60_000; !existsSync(join(plainJobs, job.job, '.cedarloom', 'result.json')) && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
+  // The script writes its result before it exits: a cycle that finds it alive reads the pull request, which the gh fake does not answer.
+  const { pid } = JSON.parse(readFileSync(join(plainJobs, job.job, 'job.json'), 'utf8'));
+  for (const end = Date.now() + 60_000; !ended(pid) && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
   return { job, result: JSON.parse(readFileSync(join(plainJobs, job.job, '.cedarloom', 'result.json'), 'utf8')), log: readFileSync(join(plainJobs, job.job, 'regenerate.log'), 'utf8') };
 };
 // The worker start a conflict follow-up tries: no claude on PATH, so the plain provider's start fails with that line.
@@ -923,7 +937,7 @@ test('watcher merge: merge.before atNever per step: at humanAt never a step set 
   assert.ok(said >= 0 && first.gh[said + 1].startsWith(`input: CedarLoom merge.before held ${head}: run never-hold (user): not yet.`), first.gh.join('\n'));
   assert.equal(first.gh.filter((c) => c.startsWith('pr comment')).length, 1, first.gh.join('\n'));
   // The next poll of the same head reads that comment and posts none.
-  const body = `CedarLoom merge.before held ${head}: run never-hold (user): not yet. It stays open while these steps hold, also at humanAt never.\n\n<!-- cedarloom: agent -->`;
+  const body = `CedarLoom merge.before held ${head}: run never-hold (user): not yet. It stays open while these steps hold, also where nobody is asked.\n\n<!-- cedarloom: agent -->`;
   writeFileSync(issueComments, `1\n${JSON.stringify({ author: 'me', association: 'OWNER', body, at: new Date().toISOString(), url: 'https://github.com/o/a/pull/10#issuecomment-1' })}\n`);
   try {
     const again = gate([10], { files: A_TXT, config });
