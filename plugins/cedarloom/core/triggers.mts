@@ -86,7 +86,7 @@ function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
 // Whether the configured providers report spec.trigger, as the catalog names its capability; the clock's events come from the watcher.
 export function eventSupport(spec: Pick<TriggerSpec, 'trigger'>, providers: EventProviders): { supported: boolean; reason: string | null } {
   const { capability } = TRIGGER_EVENTS[spec.trigger];
-  if (capability === 'clock') return { supported: true, reason: null };
+  if (capability === 'clock' || capability === 'watcher') return { supported: true, reason: null };
   if (supportsEvent(capability, providers[capability], spec.trigger)) return { supported: true, reason: null };
   return { supported: false, reason: `the ${capability} provider ${providers[capability]} does not report ${spec.trigger}` };
 }

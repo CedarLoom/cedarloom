@@ -31,8 +31,8 @@ function inTemp(point: PointName, step: PointStep, input: unknown): StepVerdict 
 }
 
 // What a ready.before step sees of the start: the repository it builds in, the issue (of tracker, the outside tracker that holds it,
-// where one does), its labels and risk class, and the branch its worker would start on.
-export type ReadyInput = { repo: string; tracker?: string; issue: number; title: string; labels: string[]; risk: Risk; branch: string };
+// where one does; null for a trigger's run of no issue), its labels and risk class, and the branch its worker would start on.
+export type ReadyInput = { repo: string; tracker?: string; issue: number | null; title: string; labels: string[]; risk: Risk; branch: string };
 
 // The hold of the first step that does not pass, a crash or a time-out too, as one line; null when each passes.
 export function readyHold(steps: PointStep[], input: ReadyInput): string | null {

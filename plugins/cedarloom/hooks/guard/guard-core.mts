@@ -597,7 +597,7 @@ const callCategory = ([capability = '', operation = '']: string[]) =>
   (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? CALL_WRITE : null;
 
 // The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the
-// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: ownerAsk is bypass, which skips the
+// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: allowRemovals, which skips the
 // removal categories (REMOVALS) and nothing else.
 type Judge = (args: string[], command: string, allow: boolean) => string | null;
 const JUDGES: Record<string, Judge> = {
@@ -628,7 +628,7 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
   return [flag ?? endpoint ?? url ?? (/^(?:gh|glab|gt|fj|tea) /.test(call) ? origin() : undefined) ?? '?', REMOVAL_ISSUE.exec(call)?.[1] ?? '?'];
 }
 
-// The refusal for a tool command, or null, and each removal it lets through because allow holds (ownerAsk is bypass). consent: whether
+// The refusal for a tool command, or null, and each removal it lets through because allow holds (allowRemovals). consent: whether
 // the owner consented to the command's removal.
 async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>) {
   const removals = new Set<string>();
@@ -665,7 +665,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
     const command = input?.tool_input?.command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
-    const allow = !('warning' in loaded) && loaded.settings.bypass;
+    const allow = !('warning' in loaded) && loaded.settings.allowRemovals;
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     // The consent lookup runs once per command, and only for a removal it would refuse.
@@ -673,7 +673,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', options.env ?? process.env))) {
       const found = await refusal(command, allow, (calls) => (consent ??= consented(command, calls, runGh)));
       reason = found.reason;
-      // Each removal that passes at bypass goes in the watcher log before it runs; a failed write refuses the command (the catch below).
+      // Each removal that passes by allowRemovals goes in the watcher log before it runs; a failed write refuses the command (the catch below).
       const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
       for (const call of found.removals) logRemoval(...removalTarget(call, () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } }), call, options.env);
     }
