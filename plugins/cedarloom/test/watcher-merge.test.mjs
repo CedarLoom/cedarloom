@@ -983,7 +983,7 @@ test('watcher merge: step env scrubbed: a merge.before step runs without GH_TOKE
 
 // One cycle of #10 built as elevated work, by a build job, else by flow run flow-v10 alone where built is false, with a pass by opus
 // recorded on head's tree and base in that run, of class elevated, when head is given.
-const reviewed = (head, cycles = 1, built = true) => {
+const reviewed = (head, cycles = 1, built = true, labels = []) => {
   const runId = built ? 'v10' : 'flow-v10';
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
   if (built) writeFileSync(jobsFile, JSON.stringify([...JSON.parse(before), { job: 'elevated-10', sessionProvider: providerScript, repo: 'o/a', pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true, role: { build: { candidates: [] }, risk: 'elevated' } }]));
@@ -992,7 +992,7 @@ const reviewed = (head, cycles = 1, built = true) => {
     appendEvent(runId, { event: 'verdict.recorded', step: 'build', reviewer: 'opus', verdict: 'pass', treeSha: git(origin, 'rev-parse', `${head}^{tree}`), baseSha: git(origin, 'merge-base', head, MAIN), headSha: head, ruleHash: ruleHashOf('elevated', FLOW.gates.elevated) });
     if (!built) judged(runId, head);
   }
-  try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT, built })); } finally {
+  try { return Array.from({ length: cycles }, () => gate([10], { files: A_TXT, built, labels })); } finally {
     writeFileSync(jobsFile, before);
     rmSync(runDir(runId), { recursive: true, force: true });
   }
@@ -1013,6 +1013,14 @@ test('watcher merge: valid verdicts merge an elevated pull request of the watche
   assert.deepEqual(none.gh.filter((c) => c.startsWith('pr merge') || c.includes('--add-label')), []);
   const [valid] = reviewed(head);
   assert.ok(valid.lines.some((l) => l.startsWith('o/a#10: merged ')), valid.lines.join('\n'));
+});
+
+test('watcher merge: a risk label raises the class a pull request is judged at, so its elevated verdicts no longer merge it under cl:risk:critical', () => {
+  holdsMain();
+  const head = tip('feat/7-x');
+  const [raised] = reviewed(head, 1, true, [{ name: 'CL:Risk:Critical' }]);
+  assert.ok(raised.lines.some((l) => l.startsWith(`o/a#10: wait: no valid verdicts at ${head}`)), raised.lines.join('\n'));
+  assert.deepEqual(raised.gh.filter((c) => c.startsWith('pr merge')), []);
 });
 
 test('watcher merge: carried verdicts merge a head the watcher merged the default branch into, with no new review', () => {

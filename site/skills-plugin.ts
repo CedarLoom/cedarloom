@@ -14,7 +14,7 @@ export type Skill = {
 
 type Entry = {name: string; plugin: string; purpose: string};
 type SkillsDoc = {sources: () => Entry[]};
-type Lint = {frontMatter: (text: string) => Record<string, string | Record<string, string>>};
+type Lint = {frontMatter: (text: string) => Record<string, unknown>};
 
 // Reads the skills with the parser that writes docs/skills.md, so the page and that table name the same skills.
 export default function skillsPlugin(context: LoadContext): Plugin<Skill[]> {
@@ -24,11 +24,11 @@ export default function skillsPlugin(context: LoadContext): Plugin<Skill[]> {
     name: 'cedarloom-skills',
     async loadContent() {
       const {sources} = (await import(script('skills-doc.mjs'))) as SkillsDoc;
-      const {frontMatter} = (await import(pathToFileURL(join(root, 'plugins/cedarloom/lint.mts')).href)) as Lint;
+      const {frontMatter} = (await import(pathToFileURL(join(root, 'plugins/cedarloom/core/front-matter.mts')).href)) as Lint;
       return sources().map(({name, plugin, purpose}) => {
         const fm = frontMatter(readFileSync(join(root, 'plugins', plugin, 'skills', name, 'SKILL.md'), 'utf8'));
         const startedBy: StartedBy =
-          fm['disable-model-invocation'] === 'true' ? 'you' : fm['user-invocable'] === 'false' ? 'agent' : 'both';
+          fm['disable-model-invocation'] === true ? 'you' : fm['user-invocable'] === false ? 'agent' : 'both';
         return {name, plugin, purpose, startedBy};
       });
     },

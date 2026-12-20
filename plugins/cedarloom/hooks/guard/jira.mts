@@ -2,7 +2,7 @@
 // Data Center's /rest/api/2. Jira has no consent label, so a removal or description edit needs actions.removals to pass it; a transition's target the
 // guard cannot read (a REST transition id) counts as one that may close the work item as Won't Do.
 import { FILLED, JR_ADMIN, JR_BODY, JR_REMOVAL, JR_TOKEN, LABEL } from './categories.mts';
-import { holdsOwnerLabel, optionValues, ownerLabel, positionals, type ApiRequest } from './github.mts';
+import { holdsOwnerLabel, optionValues, ownerLabel, positionals, riskLabelIn, type ApiRequest } from './github.mts';
 import { decode } from './gitlab.mts';
 
 // Whether a value is one the guard cannot read: filled in by the shell.
@@ -12,6 +12,20 @@ const unread = (value: string) => /[$`]/.test(value) || value.includes(FILLED);
 const closing = (values: string[]) => values.some((v) => unread(v) || ['wontdo', 'duplicate', 'duplicates', 'isduplicatedby'].includes(v.toLowerCase().replace(/[^a-z]/g, '')));
 // Whether a Jira REST body may write labels: unparsed text, or a JSON/form labels field.
 const setsLabels = (text: string, parsed: boolean) => !parsed || /"labels"\s*:|"labelsfields"\s*:|"fieldid"\s*:\s*"labels"|\blabels\s*[=:]/.test(text);
+
+// Whether a parsed body keeps an existing work item's risk labels: no fields.labels (which replaces them), each update.labels operation
+// an add or a remove of a label other than a risk label (a set may drop one).
+function keepsRisk(body: unknown) {
+  if (!body || typeof body !== 'object') return false;
+  const { fields, update } = body as { fields?: { labels?: unknown }; update?: { labels?: unknown } };
+  const ops = update?.labels;
+  return fields?.labels === undefined && (ops === undefined || (Array.isArray(ops) && ops.every((op: unknown) => op !== null && typeof op === 'object' && Object.entries(op).every(([k, v]) => k === 'add' || (k === 'remove' && typeof v === 'string' && !riskLabelIn([v]))))));
+}
+// Whether a bulk edit only adds labels: each labelsFields option ADD (REMOVE, REPLACE and REMOVE_ALL may drop a risk label).
+const bulkAdds = (text: string) => {
+  const options = [...text.matchAll(/"bulkeditmultiselectfieldoption"\s*:\s*"([^"]*)"/g)].map((m) => m[1]);
+  return options.length > 0 && options.every((o) => o === 'add');
+};
 
 // The string values of a parsed JSON value, nested ones too.
 const strings = (value: unknown): string[] => typeof value === 'string' ? [value] : Array.isArray(value) ? value.flatMap(strings) : value !== null && typeof value === 'object' ? Object.values(value).flatMap(strings) : [];
@@ -38,8 +52,11 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
   const decoded = `${text} ${strings(body).join(' ')}`.toLowerCase();
   if (resource === 'issue') {
     const itself = key !== '' && !['bulk', 'archive', 'unarchive'].includes(key) && parts.length === 2;
-    // A work item write (create, bulk create, edit) sets labels from its body.
-    if ((itself || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded)))) return LABEL;
+    // A work item write (create, bulk create, edit, a transition's fields) sets labels from its body; on an existing one, a label set
+    // or a risk label's removal may take a risk label off.
+    const existing = (itself || sub === 'transitions') && method !== 'DELETE';
+    if ((existing || key === '' || key === 'bulk') && method !== 'DELETE' && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded)))) return LABEL;
+    if (existing && setsLabels(text, body !== undefined) && !keepsRisk(body)) return LABEL;
     if (allow) return null;
     if ((itself && method === 'DELETE') || key === 'archive' || sub === 'transitions') return JR_REMOVAL;
     if (itself && /"description"\s*:/.test(text)) return JR_BODY;
@@ -48,7 +65,7 @@ export function jiraApiCategory({ method, endpoint, fields, input, own }: ApiReq
   // Cloud's bulk operations: an edit or move sets labels and descriptions, a delete or transition removes; any other but a watch counts
   // as a removal.
   if (resource === 'bulk' && key === 'issues') {
-    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && holdsOwnerLabel(decoded)))) return LABEL;
+    if (['fields', 'move'].includes(sub) && (input || (setsLabels(text, body !== undefined) && (holdsOwnerLabel(decoded) || !bulkAdds(text))))) return LABEL;
     if (allow || ['watch', 'unwatch'].includes(sub)) return null;
     // A bulk edit names the description as a field id.
     return ['fields', 'move'].includes(sub) ? (/"description"\s*:|"fieldid"\s*:\s*"description"/.test(text) ? JR_BODY : null) : JR_REMOVAL;
@@ -89,7 +106,7 @@ function acliJudge({ words, help, rest }: ReturnType<typeof positionals>, _comma
     // A work item definition from a file may carry labels; --generate-json only writes a template.
     if (sub === 'create' && (labelsRefused(values('l', 'label')) || values('', 'from-json').length)) return LABEL;
     if (sub === 'create-bulk' && (values('', 'from-json').length || values('', 'from-csv').length)) return LABEL;
-    if (sub === 'edit' && (labelsRefused(values('l', 'labels')) || values('', 'from-json').length)) return LABEL;
+    if (sub === 'edit' && (labelsRefused(values('l', 'labels')) || riskLabelIn(values('', 'remove-labels')) || values('', 'from-json').length)) return LABEL;
     if (allow) return null;
     if (['delete', 'archive'].includes(sub) || (sub === 'transition' && closing(values('s', 'status')))) return JR_REMOVAL;
     if (sub === 'link' && fourth === 'create' && (closing(values('', 'type')) || values('', 'from-json').length || values('', 'from-csv').length)) return JR_REMOVAL;

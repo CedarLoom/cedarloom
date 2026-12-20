@@ -1092,7 +1092,18 @@
         "actions": {
           "type": "object",
           "propertyNames": {
-            "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+            "enum": [
+              "questions",
+              "merge",
+              "sensitivePaths",
+              "closes",
+              "removals",
+              "cappedStop",
+              "release",
+              "dispatch",
+              "dependencies",
+              "configEdits"
+            ]
           },
           "additionalProperties": {
             "anyOf": [
@@ -2880,6 +2891,12 @@
                   "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
                   "description": "The name of the effort label.",
                   "default": "cl:effort"
+                },
+                "risk": {
+                  "type": "string",
+                  "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+                  "description": "The name of the risk label.",
+                  "default": "cl:risk"
                 }
               },
               "description": "The name of each label role, each unique, case aside; the user and local configs set them."
@@ -3458,7 +3475,18 @@
     "actions": {
       "type": "object",
       "propertyNames": {
-        "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+        "enum": [
+          "questions",
+          "merge",
+          "sensitivePaths",
+          "closes",
+          "removals",
+          "cappedStop",
+          "release",
+          "dispatch",
+          "dependencies",
+          "configEdits"
+        ]
       },
       "additionalProperties": {
         "anyOf": [
@@ -3501,7 +3529,18 @@
       "additionalProperties": {
         "type": "object",
         "propertyNames": {
-          "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+          "enum": [
+            "questions",
+            "merge",
+            "sensitivePaths",
+            "closes",
+            "removals",
+            "cappedStop",
+            "release",
+            "dispatch",
+            "dependencies",
+            "configEdits"
+          ]
         },
         "additionalProperties": {
           "anyOf": [
@@ -3969,6 +4008,12 @@
           "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
           "description": "The name of the effort label.",
           "default": "cl:effort"
+        },
+        "risk": {
+          "type": "string",
+          "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+          "description": "The name of the risk label.",
+          "default": "cl:risk"
         }
       },
       "description": "The name of each label role, each unique, case aside; the user and local configs set them.",
@@ -5623,7 +5668,18 @@
                 "actions": {
                   "type": "object",
                   "propertyNames": {
-                    "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+                    "enum": [
+                      "questions",
+                      "merge",
+                      "sensitivePaths",
+                      "closes",
+                      "removals",
+                      "cappedStop",
+                      "release",
+                      "dispatch",
+                      "dependencies",
+                      "configEdits"
+                    ]
                   },
                   "additionalProperties": {
                     "anyOf": [
@@ -5721,7 +5777,18 @@
                         "actions": {
                           "type": "object",
                           "propertyNames": {
-                            "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+                            "enum": [
+                              "questions",
+                              "merge",
+                              "sensitivePaths",
+                              "closes",
+                              "removals",
+                              "cappedStop",
+                              "release",
+                              "dispatch",
+                              "dependencies",
+                              "configEdits"
+                            ]
                           },
                           "additionalProperties": {
                             "anyOf": [
@@ -5835,7 +5902,18 @@
                 "actions": {
                   "type": "object",
                   "propertyNames": {
-                    "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+                    "enum": [
+                      "questions",
+                      "merge",
+                      "sensitivePaths",
+                      "closes",
+                      "removals",
+                      "cappedStop",
+                      "release",
+                      "dispatch",
+                      "dependencies",
+                      "configEdits"
+                    ]
                   },
                   "additionalProperties": {
                     "anyOf": [

@@ -4,7 +4,7 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { escaped } from '../watcher/policy.mjs';
-import { FILLED, CLI_MERGE, CLI_SETTINGS, LABEL, MERGE, RELEASE, REMOVALS } from '../hooks/guard/categories.mts';
+import { FILLED, CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, RELEASE, REMOVALS } from '../hooks/guard/categories.mts';
 import { CLIENTS } from '../hooks/guard/http.mts';
 import { redact } from './redact.mts';
 import { stateFolder } from './state.mts';
@@ -150,10 +150,10 @@ function table(name: string, args: string[]): [string, string[]] | null {
 }
 
 // The action key of a guard refusal category (hooks/guard/categories.mts), where one covers it.
-const COVERS: Record<string, string> = { [MERGE]: 'merge', [CLI_MERGE]: 'merge', [RELEASE]: 'release', [LABEL]: 'ownerLabels', [CLI_SETTINGS]: 'configEdits', ...Object.fromEntries([...REMOVALS].map((c) => [c, 'removals'])) };
+const COVERS: Record<string, string> = { [MERGE]: 'merge', [CLI_MERGE]: 'merge', [RELEASE]: 'release', [DISPATCH]: 'dispatch', [LABEL]: 'ownerLabels', [CLI_SETTINGS]: 'configEdits', [CONFIG_EDIT]: 'configEdits', ...Object.fromEntries([...REMOVALS].map((c) => [c, 'removals'])) };
 
 // The action of one shell call (its words, program first), or null for a read or a local step. category: the guard judge's category
-// of the call judged as without actions.removals, which names merges, releases, removals, owner labels and settings on every tracker;
+// of the call judged as without actions.removals, which names merges, releases, runs, removals, owner labels and settings on every tracker;
 // any other category the guard names is unclassified.
 export function actionOf(words: string[], category: string | null = null): Action | null {
   const name = program(words[0] ?? '');
