@@ -80,7 +80,7 @@ function start(argv: string[]) {
   let account: string | undefined;
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   const excluded = [...EXCLUDED];
-  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given }) => {
+  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given, reads }) => {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
@@ -118,7 +118,7 @@ function start(argv: string[]) {
         // The sandbox job and the variables its runner wraps the CLI with, as the plain provider's launch has them; the probe refuses a
         // sandbox that does not start for this job before any window opens.
         stageKey(dir, boxed.credentials.key);
-        const boxJob = boxJobOf(dir, worktree, repo, boxed);
+        const boxJob = boxJobOf(dir, worktree, repo, boxed, reads);
         const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: states };
         const run = { file: cli, args: cliArgs, env: Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k))) };
         probe(boxed.box, boxJob, cli, boxed.credentials.tokens, run.env);
@@ -383,7 +383,7 @@ function cleanup(id: string, mode: Mode) {
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude', worktree: true };
+  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude', worktree: true, read: true };
 }
 
 async function main() {

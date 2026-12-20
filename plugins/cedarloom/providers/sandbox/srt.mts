@@ -428,7 +428,7 @@ export const srt: SandboxProvider = {
     if (app) writeAppGh(dir, gh, PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined));
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
-    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
+    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...(job.outputs ?? []).map(must), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
     writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), hostHome, srt: dirname(dirname(job.program)), read, domains: job.domains, port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
     const git = gitEnv(helper, host, key, job.git, join(dir, 'home'));

@@ -1787,8 +1787,7 @@ function placeholderTexts(step: FlowStep): [where: 'text' | 'run' | 'args', text
 }
 
 // Checks the placeholders of steps, a template's or a parallel branch's from entry: each names a variable; a registered script's args take
-// none; an untrusted one sits in a worker step's text alone; an output is a file a command step reads, which no worker reads yet
-// (CedarLoom/cedarloom#2452); and a step variable names a step that always runs before, in its own graph or, under a parallel step,
+// none; an untrusted one sits in a worker step's text alone; and a step variable names a step that always runs before, in its own graph or, under a parallel step,
 // one that always runs before that step (outer). files: an instruction file's text by its step's place, checked as its step's text.
 // place: the steps' place as instructionFilesOf names it, <parallel>/<branch>/ under a parallel step. outer: the kind of each step that
 // always runs before, by id. A run checks its compiled plan from its own entry again (watcher/flow-runner.mts planOf), as risk drops steps.
@@ -1805,7 +1804,6 @@ export function verifyPlaceholders(steps: readonly FlowStep[], entry: string, pr
         if (!v) throw new FlowValidationError(`${at} names no variable: one of ${RUN_VARIABLES.join(', ')}, or steps.<id>.${STEP_VARIABLE_FIELDS.join('|')}`);
         if (where === 'args') throw new FlowValidationError(`${at}: a registered script's args take no placeholder`);
         if (v.untrusted && where !== 'text') throw new FlowValidationError(`${at} is untrusted: only a worker step's text takes it, as data`);
-        if (v.field === 'output' && where === 'text') throw new FlowValidationError(`${at} is a file a command step reads: no worker step reads one yet (CedarLoom/cedarloom#2452)`);
         if (v.step !== undefined && !earlier.has(v.step)) throw new FlowValidationError(`${at} names step ${v.step}, which does not always run before it`);
         const kind = v.step === undefined ? undefined : earlier.get(v.step);
         if (kind !== undefined && v.field !== undefined && !FIELD_KINDS[v.field].includes(kind)) throw new FlowValidationError(`${at} names step ${v.step}, a ${kind} step, which records no ${v.field}`);

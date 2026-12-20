@@ -421,12 +421,13 @@ it('flows step kind forms: project scope offers no Command, and argument menus l
     { name: 'issue', untrusted: false },
     { name: 'steps.look.outcome', untrusted: false },
   ]);
-  // A worker's text takes the summary too, marked untrusted, and no output file, which no worker reads yet.
+  // A worker's text takes the summary too, marked untrusted, and an earlier command's output file.
   expect(variablesAt(template, 'report', catalog, 'text')).toEqual([
     { name: 'issue', untrusted: false },
     { name: 'steps.look.outcome', untrusted: false },
     { name: 'steps.look.summary', untrusted: true },
     { name: 'steps.lint.outcome', untrusted: false },
+    { name: 'steps.lint.output', untrusted: false },
   ]);
   const command = { ...template, steps: [lint, look, report, done] };
   const user = await renderInspector({ ...USER_SHOWN, template: command });

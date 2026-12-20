@@ -38,7 +38,8 @@ import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 // app: the owner/repo a GitHub App's token was minted for at the start, which a continue mints for alone.
 // given: the worktree is its caller's (start --worktree), which cleanup keeps: when the job took it (ISO), as the containers its worker
 // started there are those created since.
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string } & ({ agent: Agent; sandbox: string; account?: string; app?: string } | { script: true });
+// reads: the folders of earlier flow steps' outputs its worker reads (start --read), which continue gives it again.
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string } & ({ agent: Agent; sandbox: string; account?: string; app?: string; reads?: string[] } | { script: true });
 // rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or the plan items of a scheduled maintain run or a builtin/maintain flow
 // run's step (schedules.mts fileRunPlan), only where the file holds them.
@@ -334,7 +335,8 @@ export function workerSettings(worktree: string, extraEnabled: string[] = [], ms
 
 // What a provider's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
 // and the brief's text.
-export type Started = { job: string; dir: string; worktree: string; gitDir: string; repo: string; branch: string; worker: Worker; brief: string; values: Record<string, string | undefined>; given: string | undefined };
+// reads: the folders start --read names, each a real folder: the outputs of earlier flow steps, which the worker reads and never writes.
+export type Started = { job: string; dir: string; worktree: string; gitDir: string; repo: string; branch: string; worker: Worker; brief: string; values: Record<string, string | undefined>; given: string | undefined; reads: string[] };
 
 // A provider's start: checks the arguments, refuses a Codex worker that could run hooks unreviewed, and prepares the job (prepareJob,
 // or adoptJob for a worktree its caller made, --worktree) with launch, which starts the worker and writes job.json.
@@ -342,8 +344,9 @@ export type Started = { job: string; dir: string; worktree: string; gitDir: stri
 // answers whether the job gets a clone of its own ({ clone: true, provider }) or a linked worktree (false).
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = [], refuse: (worker: Worker, values: Record<string, string | undefined>) => false | { clone: true; provider: string } = () => false) {
   const strings = Object.fromEntries(['repo', 'branch', 'base', 'merge', 'worktree', 'brief-file', 'agent', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
-  const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
-  const { 'worktrees-beside-clone': beside, ...rest } = parsed;
+  const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' }, read: { type: 'string', multiple: true } }, strict: true });
+  const { 'worktrees-beside-clone': beside, read: reads = [], ...rest } = parsed;
+  for (const folder of reads) if (!isAbsolute(folder) || !lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`usage: --read ${folder}: must be the absolute path of a folder, no link`);
   const values = rest as Record<string, string | undefined>;
   const { repo, branch, base, merge, worktree: given, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
@@ -362,7 +365,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   const brief = readBrief(briefFile);
   const started = (job: string, dir: string, worktree: string, gitDir: string) => {
     agent(worker.agent).refuseBranchHooks(worktree, mainCheckout(repo));
-    launch({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given: given === undefined ? undefined : new Date().toISOString() });
+    launch({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given: given === undefined ? undefined : new Date().toISOString(), reads });
   };
   const { job, worktree } = given === undefined ? prepareJob({ repo, from, merge, beside, root, excluded, clone }, started) : adoptJob({ repo, worktree: given, root, excluded, clone }, started);
   return { job, worktree, branch };
@@ -1204,19 +1207,19 @@ async function endLingering(dir: string, hidden: string[]) {
 }
 
 // The sandbox job of a job in folder dir, its worktree and clone (repo), with what sandboxOf gave for it. It holds no token.
-export const boxJobOf = (dir: string, worktree: string, repo: string, { dirs, credentials, program: boxProgram }: Pick<ReturnType<typeof sandboxOf>, 'dirs' | 'credentials' | 'program'>): SandboxJob =>
-  ({ dir, worktree, repo, plugin: PLUGIN, plugins: dirs, read: [process.execPath], configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) });
+export const boxJobOf = (dir: string, worktree: string, repo: string, { dirs, credentials, program: boxProgram }: Pick<ReturnType<typeof sandboxOf>, 'dirs' | 'credentials' | 'program'>, reads: string[] = []): SandboxJob =>
+  ({ dir, worktree, repo, plugin: PLUGIN, plugins: dirs, read: [process.execPath], ...(reads.length ? { outputs: reads } : {}), configHome: configHome(process.env), domains: credentials?.domains ?? [], ...(credentials?.network ? { network: credentials.network } : {}), ...(boxProgram ? { program: boxProgram } : {}), ...(credentials ? { git: credentials.git } : {}) });
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
 // with workerSettings in the job's settings.json, inside box (sandboxOf) with its credentials, and writes job.json. The signing key is
 // staged first. A sandboxed run starts in the job folder with the variables runEnv takes and no Node.js options, and gets the tokens,
 // and a GitHub App's renewal input, on its stdin, never in its argv or env. A sandbox that does not start for this job (probe) refuses
 // the start.
-function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: string | undefined, given: string | undefined) {
+function launch(job: string, dir: string, worktree: string, gitDir: string, repo: string, branch: string, worker: Worker, { box, dirs, credentials, program: boxProgram }: ReturnType<typeof sandboxOf>, account: string | undefined, given: string | undefined, reads: string[]) {
   const cli = program(agent(worker.agent).program);
   if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, [], credentials ? PLUGINS_MS : undefined, account), null, 2)}\n`);
   if (credentials) stageKey(dir, credentials.key);
-  const boxJob = boxJobOf(dir, worktree, repo, { dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) });
+  const boxJob = boxJobOf(dir, worktree, repo, { dirs, credentials, ...(boxProgram ? { program: boxProgram } : {}) }, reads);
   mkdirSync(tempOf(job), { recursive: true, mode: 0o700 });
   const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) };
   const boxEnv = Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k)));
@@ -1240,7 +1243,7 @@ function launch(job: string, dir: string, worktree: string, gitDir: string, repo
   child.unref();
   try {
     // A worker that already ended has no start time and reads as ended, which status reports.
-    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, ...(given ? { given } : {}), agent: worker.agent, sandbox: box.name, ...(account ? { account } : {}), ...(credentials?.app ? { app: credentials.app.repo } : {}) } satisfies Job);
+    writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, gitDir, branch, ...(given ? { given } : {}), agent: worker.agent, sandbox: box.name, ...(account ? { account } : {}), ...(credentials?.app ? { app: credentials.app.repo } : {}), ...(reads.length ? { reads } : {}) } satisfies Job);
   } catch (e) {
     signalGroup(pid, 'SIGKILL');
     throw e;
@@ -1251,14 +1254,14 @@ function start(argv: string[]) {
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   let account: string | undefined;
   const excluded = [...EXCLUDED];
-  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, given }) => {
+  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, given, reads }) => {
     refuseOldClaude(program(agent(worker.agent).program), worker, dir, boxed?.credentials ? VERSION_MS : undefined);
     refuseFallback(program(agent(worker.agent).program), inBox(worker, boxed?.box), dir);
     writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     try {
-      launch(job, dir, worktree, gitDir, repo, branch, worker, boxed as ReturnType<typeof sandboxOf>, account, given);
+      launch(job, dir, worktree, gitDir, repo, branch, worker, boxed as ReturnType<typeof sandboxOf>, account, given, reads);
     } catch (e) {
       // The probe's wrap may have made what the sandbox keeps outside the job folder; the launch's error is the one thrown.
       try { boxed?.box.remove?.(dir); } catch { /* the launch's error says more */ }
@@ -1397,7 +1400,7 @@ function continueJob(id: string, argv: string[]) {
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
     // A linked worktree's git folder is the clone's, which job.json names; a clone of its own holds its own.
-    launch(job, dir, worktree, clone ? join(worktree, '.git') : old.gitDir, old.repo, old.branch, worker, boxed, account, old.given);
+    launch(job, dir, worktree, clone ? join(worktree, '.git') : old.gitDir, old.repo, old.branch, worker, boxed, account, old.given, old.reads ?? []);
   } catch (e) {
     // The staged key goes first, whatever the restore below does; the launch's error is the one thrown.
     try { rmSync(join(dir, 'signing'), { recursive: true, force: true }); } catch { /* the folder's removal below tries again */ }
@@ -1808,7 +1811,7 @@ export function capabilitiesAgent(argv: string[]): Agent {
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: a !== 'antigravity', account: a === 'claude', worktree: true };
+  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: a !== 'antigravity', account: a === 'claude', worktree: true, read: true };
 }
 
 function main() {

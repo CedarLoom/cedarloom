@@ -186,6 +186,7 @@ function provider(engine: string): SandboxProvider {
         at(home, false), at(tmp, false), ...(app ? [at(app, true)] : []),
         ...[key, join(worktree, '.cedarloom', 'brief.md')].map((p) => at(p, true)), ...own.mounts,
         ...configFiles(job.configHome).map((f) => bind(f.real, f.at, true)),
+        ...(job.outputs ?? []).map((p) => at(p, true)),
       ];
       // gh's path in the container is known only with its processor: git's helper finds it on PATH, which the runner sets.
       const git = gitEnv('gh', host, key, job.git, home, 'ssh-keygen');

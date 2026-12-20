@@ -385,8 +385,9 @@ const experimentalSandboxLogged = new Set<string>();
 // origin, while the capped run keeps its worktree; a flow run's step worker's throws, as its run's worktree is the capped run's. merge: the commit of origin's base branch that the provider's start merges into the
 // new worktree (--merge); a continued run merges it in itself. A flow run's step (job.flow) starts in job.worktree, the run's worktree
 // (--worktree), on a provider with the worktree capability, else it throws; a hand-off step (job.flow.handOff) starts on its branch on
-// origin instead, in a worktree its provider makes.
-export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, colabSession }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
+// origin instead, in a worktree its provider makes. reads: the folders of earlier flow steps' outputs the worker reads (--read), on a
+// provider with the read capability, else it throws.
+export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role, usage, colabSession, reads = [] }: { candidate: AnyCandidate | null; role: Role; usage?: Usage; colabSession?: string; reads?: string[] }, poll: Poll, capped: Job | null = null, merge?: { base: string; commit: string }): Job {
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
@@ -446,11 +447,13 @@ export function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 
       const handOff = job.flow?.handOff;
       const given = job.flow && !handOff ? job.worktree : undefined;
       if (job.flow && !handOff && (given === undefined || !caps.worktree)) throw new Error(`session provider ${escaped(sessionProvider)} cannot start a worker in the worktree its caller made (no worktree capability)`);
+      if (reads.length && !caps.read) throw new Error(`session provider ${escaped(sessionProvider)} cannot give a worker an earlier step's output to read (no read capability)`);
       fence();
       picked = pickedAccountOf(poll, candidate, usage, caps);
       started = provider(sessionProvider, 'start', '--repo', clone, '--branch', handOff?.branch ?? job.branch, ...(base === undefined ? [] : ['--base', base]), ...(merge === undefined ? [] : ['--merge', merge.commit]), ...(given === undefined ? [] : ['--worktree', given]), '--brief-file', file, ...workerArgs(candidate, poll.cfg.workerPermissionMode, caps),
         ...(caps.terminalCommand && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
         ...(caps.worktreesBesideClone && worktreesBesideClone && given === undefined ? ['--worktrees-beside-clone'] : []),
+        ...reads.flatMap((folder) => ['--read', folder]),
         ...pluginArgs(caps), ...accountArgs(picked), ...sandboxArgs(sessionProvider, poll.cfg.sandbox)) as { job: string; worktree?: unknown };
     }
     if (sessionProvider === 'plain' && CONTAINER_SANDBOXES.includes(poll.cfg.sandbox) && agent(candidate.agent).token?.experimental) {

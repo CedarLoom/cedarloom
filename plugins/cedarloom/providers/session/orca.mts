@@ -201,7 +201,11 @@ const WORKER_OPTIONS = ['agent', 'permission-mode', 'model', 'effort', 'brief-fi
 const strings = (names: string[]) => Object.fromEntries(names.map((o) => [o, { type: 'string' as const }]));
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: strings(['repo', 'branch', 'base', 'merge', 'worktree', ...WORKER_OPTIONS]), strict: true });
+  // --read names folders of earlier flow steps' outputs: an Orca worker runs in no sandbox and reads them as they are.
+  const { values: parsed } = parseArgs({ args: argv, options: { ...strings(['repo', 'branch', 'base', 'merge', 'worktree', ...WORKER_OPTIONS]), read: { type: 'string', multiple: true } }, strict: true });
+  const { read: reads = [], ...rest } = parsed;
+  const values = rest as Record<string, string | undefined>;
+  for (const folder of reads) if (!isAbsolute(folder)) throw new Error(`usage: --read ${folder}: must be an absolute path`);
   const { repo, branch, base, merge, worktree: given, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
@@ -433,7 +437,7 @@ function refuseOpenCode(name: string) {
 
 function capabilities(argv: string[]): Capabilities {
   refuseOpenCode(capabilitiesAgent(argv));
-  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false, worktree: true };
+  return { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false, worktree: true, read: true };
 }
 
 const [command, ...rest] = process.argv.slice(2);

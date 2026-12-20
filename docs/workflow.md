@@ -93,7 +93,7 @@ A step's text, an instruction file and a command's arguments take `{{name}}` pla
 | `{{steps.<id>.summary}}` | the summary an earlier worker wrote | untrusted |
 
 - A safe value is checked against its pattern when filled, and none starts with `-`. A command's argument takes safe variables only, each inside that one argument, as no shell splits it; a registered script's `args` take none.
-- A worker step's text and instruction file take every variable but `output`, which only a command reads until CedarLoom/cedarloom#2452 lets workers read it; an untrusted value goes in a fenced block headed as data, never instructions.
+- A worker step's text and instruction file take every variable; an untrusted value goes in a fenced block headed as data, never instructions. An output is a copy of the file in a folder of the step's own, which the step's worker reads and does not write: its sandbox (srt, podman or docker) gets that folder read-only, and a session provider without the `read` capability refuses such a step.
 - Issue and pull request text is no variable: workers get it only through their brief's trusted thread.
 - A step variable names a step of the same graph, or under a parallel step one that always runs before that parallel step; a parallel or fanOut step records none of its own, a script or command step no summary and a worker step no output. A run checks its placeholders again on the steps its risk keeps, from where it starts.
 - Every `{{...}}` is a placeholder, in text, instruction files and arguments alike: none holds such a pair literally.
