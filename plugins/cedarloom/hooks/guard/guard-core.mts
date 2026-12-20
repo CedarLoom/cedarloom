@@ -12,6 +12,7 @@ import { hookConfig } from '../hook-config.mts';
 import { ownerSetting } from '../../core/config.mts';
 import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { logRemoval } from '../../core/removal-log.mts';
+import { actionOf, type ActionEntry, logActions } from '../../core/action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, REMOVALS, BODY, TOKEN } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, runGh } from './github.mts';
@@ -657,6 +658,20 @@ const JUDGES: Record<string, Judge> = {
 const SECRET_OPTION = /^(?:-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer))$/;
 const logged = (words: string[]) => words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer)=).+/s, '$1[redacted]'))).join(' ').replaceAll(FILLED, '');
 
+// The action log's entries of a command's calls (core/action-log.mts), once each: every shell reading gives the calls again.
+function actions(calls: string[][], command: string, refused: boolean): ActionEntry[] {
+  const seen = new Set<string>();
+  const entries: ActionEntry[] = [];
+  for (const words of calls) {
+    const text = logged(words);
+    if (seen.has(text)) continue;
+    seen.add(text);
+    const found = actionOf(words, JUDGES[program(words[0] ?? '')]?.(words.slice(1), command, false) ?? null);
+    if (found) entries.push({ ...found, refused, command: text });
+  }
+  return entries;
+}
+
 // The repository and the issue a removal call names, as -R or --repo, a repos/ endpoint or a URL, and the first number or tracker key
 // (ENG-12) show them; the repository else, for a CLI that reads the checkout's remote, its origin; "?" for what it does not show.
 const REMOVAL_REPO = /(?:^|\s)(?:-R|--repo)[ =](\S+)|\brepos\/([\w.-]+\/[\w.-]+)|\/\/[^/\s]+\/([\w.-]+\/[\w.-]+)\/(?:-\/)?(?:issues|pull)/;
@@ -667,12 +682,13 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
 }
 
 // The refusal for a tool command, or null, and each removal it lets through because allow holds (allowRemovals). consent: whether
-// the owner consented to the command's removal.
-async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>, env: NodeJS.ProcessEnv = process.env, cwd = '.') {
+// the owner consented to the command's removal. read: gets the command's calls, for the action log.
+async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
   const removals = new Set<string>();
   let calls: string[][];
   try {
     calls = guardLine(command, 0, true);
+    read.push(...calls);
   } catch (error) {
     if (error !== OVER) throw error;
     return { reason: "CedarLoom guard refused a command too long or nested too deep for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.", removals: [] };
@@ -750,30 +766,37 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
   const unseen = !['claude', 'opencode'].includes(argv.includes('--agent') ? (argv[argv.indexOf('--agent') + 1] ?? '') : 'claude');
   if (!('warning' in loaded || loaded.settings.features.guard)) return { stdout: '', stderr };
   let reason = null;
+  const env = options.env ?? process.env;
+  // The calls of the command, for the action log; a dispatch the settings allow is its one call.
+  const calls: string[][] = [];
+  let line: string | null = null;
   try {
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
     const command = input?.tool_input?.command;
+    if (typeof command === 'string') line = command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const allow = !('warning' in loaded) && loaded.settings.allowRemovals;
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     // The consent lookup runs once per command, and only for a removal it would refuse.
     let consent: Promise<boolean> | undefined;
-    if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', options.env ?? process.env))) {
+    if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', env))) {
       const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
-      const found = await refusal(command, allow, (calls) => (consent ??= consented(command, calls, runGh)), options.env ?? process.env, folder);
+      const found = await refusal(command, allow, (read) => (consent ??= consented(command, read, runGh)), calls, env, folder);
       reason = found.reason;
       // Each removal that passes by allowRemovals goes in the watcher log before it runs; a failed write refuses the command (the catch below).
       for (const call of found.removals) logRemoval(...removalTarget(call, () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } }), call, options.env);
-    }
+    } else if (typeof command === 'string') calls.push(command.trim().split(/ +/));
     const tool = input?.tool_input;
-    if (typeof command !== 'string' && tool !== null && typeof tool === 'object' && writesOwnerFile(tool, typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', options.env ?? process.env)) {
+    if (typeof command !== 'string' && tool !== null && typeof tool === 'object' && writesOwnerFile(tool, typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.', env)) {
       reason = `CedarLoom guard refused ${OWNER_FILE}. ${NEXT[OWNER_FILE]}`;
     }
   } catch (error) {
     // Fails closed: a call the guard could not check is refused.
     reason = `CedarLoom guard could not check this command (${(error as Error).message}), so it is refused.`;
   }
+  // The action log only observes: a call it cannot classify changes no decision.
+  try { if (line !== null) logActions(actions(calls, line, reason !== null), env); } catch { /* not logged */ }
   // The model gets the fixed notice, the user the warning with the error.
   const warned = 'warning' in loaded ? { systemMessage: loaded.warning } : {};
   const denied = reason ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'warning' in loaded ? `${reason} ${loaded.notice}` : reason } } : {};

@@ -1591,6 +1591,7 @@
           "limits": ["Limits per scope"],
           "held": ["Held starts by reason, last 7 days"],
           "checks": ["All checks"],
+          "actions": ["Outward actions per day"],
           "other": [["section"]]
         }
       ]
