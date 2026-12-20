@@ -162,14 +162,14 @@ const CardTitle = ({ id, row }: { id: string; row: TriggerRow }): ReactNode => (
   </Group>
 );
 
-// Test and Run now, which need the clone the trigger runs in; a label trigger runs only on its labelled issues.
+// Test and Run now, which need the clone the trigger runs in; a label trigger runs only on its labeled issues.
 const DryRunButtons = ({
   hasClone,
-  labelled,
+  labeled,
   actions,
 }: {
   hasClone: boolean;
-  labelled: boolean;
+  labeled: boolean;
   actions: ReturnType<typeof useCardActions>;
 }): ReactNode => (
   <>
@@ -182,7 +182,7 @@ const DryRunButtons = ({
     >
       {text('ui.triggers.action.test')}
     </Button>
-    {!labelled && (
+    {!labeled && (
       <Button
         size="compact-xs"
         variant="default"
@@ -221,7 +221,7 @@ const CardControls = ({
         disabled={!canToggle}
         onChange={(e) => void runToggle(e.currentTarget.checked)}
       />
-      <DryRunButtons hasClone={hasClone} labelled={row.builtin && row.trigger === 'issue.labeled'} actions={actions} />
+      <DryRunButtons hasClone={hasClone} labeled={row.builtin && row.trigger === 'issue.labeled'} actions={actions} />
       <Button size="compact-xs" variant="default" disabled={busy !== null} onClick={() => onEdit(row)}>
         {text('ui.triggers.action.edit')}
       </Button>
