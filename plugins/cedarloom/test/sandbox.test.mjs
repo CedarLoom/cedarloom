@@ -24,7 +24,7 @@ const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.met
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const { runEnv } = await import('../providers/session/plain.mts');
 const { srt, srtSettings, configFiles } = await import('../providers/sandbox/srt.mts');
-const { podman } = await import('../providers/sandbox/container.mts');
+const { docker, podman } = await import('../providers/sandbox/container.mts');
 const { startProxy } = await import('../providers/sandbox/proxy.mts');
 const MAC = process.platform === 'darwin';
 // The test tokens, which no file, argv or error of the provider may hold.
@@ -200,6 +200,42 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
     assert.equal(continued.stderr, `refused start: srt: ${reason}\n`, what);
     assert.deepEqual([existsSync(marker), jobs(), existsSync(worktree), temps()], [false, [id], true, before], what);
   }
+});
+
+test('step output paths: plain start and continue --sandbox srt give srt each --read folder to read, and refuse one that holds a secret folder', (t) => {
+  const { root, clone, bin, brief, plain } = setup();
+  t.after(() => removeRoot(root));
+  const state = join(root, 'state');
+  // An srt whose probe keeps the settings file it was given, then fails, so the start ends there.
+  const fake = fakeSrt(join(root, 'kept'), '0.0.83');
+  const kept = join(root, 'kept.json');
+  writeFileSync(fake.cli, `import { copyFileSync } from 'node:fs';\nif (process.argv[2] === '--version') { console.log('0.0.83'); process.exit(0); }\ncopyFileSync(process.argv[process.argv.indexOf('--settings') + 1], ${JSON.stringify(kept)});\nprocess.exit(71);\n`, { mode: 0o755 });
+  const tools = join(root, 'tools');
+  mkdirSync(tools);
+  for (const tool of ['socat', 'rg', 'bwrap']) writeFileSync(join(tools, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  symlinkSync(installed('git'), join(tools, 'git'));
+  const PATH = [fake.bin, bin, tools].join(delimiter);
+  const outputs = join(root, 'run.out', 'look');
+  mkdirSync(outputs, { recursive: true });
+  const read = () => { const { filesystem } = JSON.parse(readFileSync(kept, 'utf8')); rmSync(kept); return filesystem; };
+  const started = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--read', outputs], { PATH });
+  assert.equal(started.status, 3, started.stderr);
+  const first = read();
+  assert.deepEqual([first.allowRead.includes(outputs), first.allowWrite.some((p) => outputs.startsWith(p))], [true, false]);
+  // A continue gives the folders its job recorded again.
+  const { id } = cloneJob(state, clone);
+  const job = join(state, 'cedarloom', 'session', 'plain', id, 'job.json');
+  writeFileSync(job, JSON.stringify({ ...JSON.parse(readFileSync(job, 'utf8')), reads: [outputs] }));
+  const continued = plain(['continue', id, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--brief-file', brief], { PATH });
+  assert.equal(continued.status, 3, continued.stderr);
+  assert.ok(read().allowRead.includes(outputs));
+  // A folder that holds a secret folder of the home folder starts nothing.
+  const secret = join(root, 'home', '.ssh');
+  mkdirSync(secret, { recursive: true });
+  const refused = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--read', secret], { PATH, HOME: join(root, 'home') });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /or a secret folder, which no worker reads/);
+  assert.equal(existsSync(kept), false);
 });
 
 test('start worktree sandbox: under srt a linked worktree of the clone, and the clone itself, are refused before anything starts, and a repository of its own goes on to the sandbox and stays after its failed start', () => {
@@ -799,6 +835,27 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   symlinkSync(elsewhere, srtTemp);
   srt.remove(dir);
   assert.deepEqual(readdirSync(elsewhere), ['kept']);
+});
+
+test('step output read srt: a worker reads the folders of earlier steps\' outputs and writes none of them', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
+  const { id, dir, worktree } = cloneJob(join(root, 'state'), clonedRepo(root));
+  if (!MAC) t.after(() => rmSync(srtTempOf(id), { recursive: true, force: true }));
+  mkdirSync(join(dir, 'signing'));
+  writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  const fake = fakeSrt(join(root, 'srt'), '0.0.83');
+  mkdirSync(join(root, 'tools'));
+  const gh = join(root, 'tools', 'gh'), cli = join(root, 'tools', 'claude');
+  for (const file of [gh, cli]) writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
+  const outputs = join(root, 'run.out', 'review');
+  mkdirSync(outputs, { recursive: true });
+  const job = { dir, worktree, plugin: PLUGIN, plugins: [], read: [], configHome: join(root, 'config'), outputs: [outputs], domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
+  srt.wrap({ file: cli, args: [], env: { PATH: join(root, 'tools') } }, job, WRAP_TOKENS);
+  const { filesystem } = settingsFile(join(dir, 'srt.json'))[1];
+  assert.ok(filesystem.allowRead.includes(outputs), JSON.stringify(filesystem.allowRead));
+  assert.equal(filesystem.allowWrite.some((p) => outputs.startsWith(p) || p.startsWith(outputs)), false, JSON.stringify(filesystem.allowWrite));
+  // A folder that does not resolve starts nothing.
+  assert.throws(() => srt.wrap({ file: cli, args: [], env: { PATH: join(root, 'tools') } }, { ...job, outputs: [join(root, 'gone')] }, WRAP_TOKENS), /does not resolve/);
 });
 
 test('sandbox: Jira worker identity forwards JIRA_EMAIL alongside JIRA_URL and configured JIRA_API_TOKEN while dropping host tokens and local config directories', (t) => {
@@ -1547,6 +1604,30 @@ test('sandbox: a container sandbox worker with a GitHub App token runs the job\'
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(readFileSync(join(root, 'gh.txt'), 'utf8'), `${join(dir, 'app', 'gh')}\n`);
   assert.match(readFileSync(join(dir, 'app', 'gh'), 'utf8'), /\nexec '\/cedarloom-tools\/gh-2\.107\.0-x64\/bin\/gh' "\$@"\n$/);
+});
+
+test('step output read container: a worker\'s container binds the folders of earlier steps\' outputs read-only, on podman and docker', (t) => {
+  const { root, bin, configHome } = setup();
+  t.after(() => removeRoot(root));
+  const dir = join(root, 'job'), worktree = join(root, 'worktree'), outputs = join(root, 'run.out', 'review');
+  for (const folder of [join(dir, 'signing'), join(worktree, '.cedarloom'), outputs]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
+  writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
+  for (const [name, box] of [['podman', podman], ['docker', docker]]) {
+    fakeEngine(bin, join(root, `${name}.log`), name);
+    const job = { dir, worktree, repo: root, plugin: PLUGIN, plugins: [], read: [], configHome, outputs: [outputs], domains: [], program: realpathSync(join(bin, name)), git: { gh: 'gh', name: 't', email: 't@example.com' } };
+    const spec = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, job, WRAP_TOKENS).args.at(-1));
+    assert.deepEqual(spec.mounts.filter((m) => m.includes(outputs)), [`type=bind,source=${outputs},target=${outputs},readonly`], name);
+    // A folder named through a link is mounted at the name the worker's text gives.
+    const named = join(root, 'named');
+    if (!existsSync(named)) symlinkSync(outputs, named);
+    const linked = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [named] }, WRAP_TOKENS).args.at(-1));
+    assert.ok(linked.mounts.includes(`type=bind,source=${outputs},target=${named},readonly`), name);
+    // A folder that holds the home folder, or lies in the worktree, is bound nowhere.
+    for (const folder of [dirname(realpathSync(homedir())), join(worktree, '.cedarloom')]) assert.throws(() => box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [folder] }, WRAP_TOKENS), /which no worker reads/, `${name} ${folder}`);
+  }
 });
 
 test('sandbox: container sandbox agents: a Codex worker is refused without workers.codexToken, and with it runs its pinned CLI on its key by name, without its own sandbox, with CedarLoom in its CODEX_HOME, and commits', async (t) => {

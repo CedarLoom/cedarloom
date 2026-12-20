@@ -88,12 +88,35 @@
           "sha256"
         ]
       }
+    },
+    "variables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "safe",
+              "untrusted"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "class"
+        ]
+      }
     }
   },
   "required": [
     "skills",
     "scripts",
     "modelRoles",
-    "instructions"
+    "instructions",
+    "variables"
   ]
 }

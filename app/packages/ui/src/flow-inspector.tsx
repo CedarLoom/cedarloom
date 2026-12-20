@@ -1,12 +1,26 @@
 import { EFFORT_LEVELS } from '@cedarloom/core';
-import { ActionIcon, Button, Group, NativeSelect, Stack, Text, Textarea, TextInput } from '@mantine/core';
+import {
+  ActionIcon,
+  Button,
+  Group,
+  Menu,
+  NativeSelect,
+  SegmentedControl,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+} from '@mantine/core';
 import { ArrowRight, Copy } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import {
   type FlowCatalog,
   type FlowDraft,
   type FlowShowResult,
+  type FlowTemplate,
   GATE_KINDS,
+  instructionMode,
+  kindLabel,
   isRecord,
   type KnownModels,
   LIST_BOUNDS,
@@ -15,10 +29,21 @@ import {
   patchItem,
   RISK_CLASSES,
   STEP_KINDS,
+  type StepVariable,
+  scriptMode,
   TERMINAL_OUTCOMES,
+  variablesAt,
   WRITE_ACCESS,
 } from './flow-draft.ts';
-import { checksForStep, type FlowRun, type FlowStep, stepField, transitionsOf } from './flow-layout.ts';
+import {
+  checksForStep,
+  type FlowRun,
+  type FlowStep,
+  freeOutcomes,
+  stepField,
+  TRANSITION_OUTCOMES,
+  transitionsOf,
+} from './flow-layout.ts';
 import { ExtensionChecks } from './flow-panels.tsx';
 import { Failed, refusalText } from './load.tsx';
 import { text } from './message.ts';
@@ -50,9 +75,10 @@ const Select = ({
   label,
   value,
   options,
+  labels = {},
   disabled = false,
   onChange,
-}: FieldProps & { options: readonly string[] }): ReactNode => {
+}: FieldProps & { options: readonly string[]; labels?: Readonly<Record<string, string>> }): ReactNode => {
   const list = value !== '' && !options.includes(value) ? [...options, value] : options;
   return (
     <NativeSelect
@@ -60,7 +86,7 @@ const Select = ({
       size="xs"
       value={value}
       disabled={disabled}
-      data={list.map((v) => ({ value: v, label: v === '' ? text('ui.settings.none') : v }))}
+      data={list.map((v) => ({ value: v, label: v === '' ? text('ui.settings.none') : (labels[v] ?? v) }))}
       onChange={(e) => onChange(e.currentTarget.value)}
     />
   );
@@ -117,6 +143,9 @@ const IdField = ({
 
 interface KindProps {
   step: FlowStep;
+  /** The draft's template, whose earlier steps a placeholder may name, and the scope it saves to. */
+  template: FlowTemplate;
+  scope: 'user' | 'project';
   catalog: FlowCatalog | null;
   knownModels: KnownModels;
   /** The draft's fanOut steps, which a merge step can merge. */
@@ -170,19 +199,63 @@ const SkillField = ({ step, catalog, onPatch }: Pick<KindProps, 'step' | 'catalo
       'workflow',
       ...(catalog?.skills.map((s) => s.name).filter((n) => n !== 'workflow') ?? []),
     ]}
+    labels={Object.fromEntries((catalog?.skills ?? []).map((s) => [s.name, `${s.name} (${s.layer})`]))}
     onChange={(v) => onPatch({ skill: v })}
   />
 );
 
-const TextField = ({ step, onPatch }: Pick<KindProps, 'step' | 'onPatch'>): ReactNode => (
-  <Textarea
-    label={text('ui.flows.edit.text')}
-    size="xs"
-    minRows={2}
-    value={stepField(step, 'text') ?? ''}
-    onChange={(e) => onPatch({ text: e.currentTarget.value })}
-  />
+// The variables a placeholder of the field may name, to insert at its end: an untrusted one marked, as it reaches a worker as data.
+const VariableMenu = ({
+  label,
+  variables,
+  onInsert,
+}: {
+  label: string;
+  variables: readonly StepVariable[];
+  onInsert: (placeholder: string) => void;
+}): ReactNode => (
+  <Menu position="bottom-end">
+    <Menu.Target>
+      <Button
+        size="compact-xs"
+        variant="subtle"
+        disabled={variables.length === 0}
+        aria-label={text('ui.flows.edit.insert-variable-into', { field: label })}
+      >
+        {text('ui.flows.edit.insert-variable')}
+      </Button>
+    </Menu.Target>
+    <Menu.Dropdown>
+      {variables.map((v) => (
+        <Menu.Item key={v.name} onClick={() => onInsert(`{{${v.name}}}`)}>
+          {v.untrusted ? text('ui.flows.edit.as-data', { name: `{{${v.name}}}` }) : `{{${v.name}}}`}
+        </Menu.Item>
+      ))}
+    </Menu.Dropdown>
+  </Menu>
 );
+
+const TextField = (p: Pick<KindProps, 'step' | 'onPatch' | 'template' | 'catalog'>): ReactNode => {
+  const value = stepField(p.step, 'text') ?? '';
+  return (
+    <Stack gap={2}>
+      <Textarea
+        label={text('ui.flows.edit.text')}
+        size="xs"
+        minRows={2}
+        value={value}
+        onChange={(e) => p.onPatch({ text: e.currentTarget.value })}
+      />
+      <Group justify="flex-end">
+        <VariableMenu
+          label={text('ui.flows.edit.text')}
+          variables={variablesAt(p.template, p.step.id, p.catalog, 'text')}
+          onInsert={(placeholder) => p.onPatch({ text: value + placeholder })}
+        />
+      </Group>
+    </Stack>
+  );
+};
 
 // What a skill, instruction or merge step runs on: a model role of the catalog, and its own agent, model and effort, which win over it.
 const RunsOnFields = (p: KindProps): ReactNode => (
@@ -205,12 +278,258 @@ const SkillFields = (p: KindProps): ReactNode => (
   </>
 );
 
-const InstructionFields = (p: KindProps): ReactNode => (
+// An instruction step's file or inline text, its form kept while its file is still unpicked: a file of the template's own layer.
+const InstructionFields = (p: KindProps): ReactNode => {
+  // The step's own key decides, so undo shows what it restores; a switch whose file is not picked yet waits in pending.
+  const [pending, setPending] = useState<'file' | 'inline'>(p.step['file'] !== undefined ? 'file' : 'inline');
+  const has = (key: string): boolean => p.step[key] !== undefined;
+  const file = has('file') || (!has('text') && pending === 'file');
+  const files = (p.catalog?.instructions ?? []).filter((f) => f.layer === p.scope);
+  return (
+    <>
+      <SegmentedControl
+        size="xs"
+        fullWidth
+        aria-label={text('ui.flows.edit.instruction-mode')}
+        value={file ? 'file' : 'inline'}
+        data={[
+          { value: 'file', label: text('ui.flows.edit.instruction-file') },
+          { value: 'inline', label: text('ui.flows.edit.instruction-inline') },
+        ]}
+        onChange={(v) => {
+          setPending(v === 'file' ? 'file' : 'inline');
+          p.onPatch(instructionMode(v === 'file'));
+        }}
+      />
+      <div className="flows-switched" data-form="instruction">
+        {file ? (
+          <Select
+            label={text('ui.flows.edit.file')}
+            value={stepField(p.step, 'file') ?? ''}
+            options={['', ...files.map((f) => f.file)]}
+            labels={Object.fromEntries(files.map((f) => [f.file, `${f.file} · ${f.sha256.slice(0, 12)}`]))}
+            onChange={(v) => p.onPatch({ file: v })}
+          />
+        ) : (
+          <TextField {...p} />
+        )}
+      </div>
+      <RunsOnFields {...p} />
+    </>
+  );
+};
+
+// A command's words: the program, then its arguments.
+const commandWords = (step: FlowStep): string[] =>
+  Array.isArray(step['run']) ? step['run'].map((w) => (typeof w === 'string' ? w : '')) : [''];
+const exitRows = (step: FlowStep): [string, string][] =>
+  isRecord(step['exits'])
+    ? Object.entries(step['exits']).filter((e): e is [string, string] => typeof e[1] === 'string')
+    : [];
+
+// A row's remove button, named by the row.
+const RemoveRow = ({ label, onRemove }: { label: string; onRemove: () => void }): ReactNode => (
+  <Button size="compact-xs" variant="subtle" color="red" aria-label={label} onClick={onRemove}>
+    ×
+  </Button>
+);
+
+// A command's argument rows, each with the safe variables it may take, and a button to add one.
+const ArgumentRows = ({
+  run,
+  variables,
+  setRun,
+}: {
+  run: string[];
+  variables: readonly StepVariable[];
+  setRun: (next: string[]) => void;
+}): ReactNode => (
   <>
-    <RunsOnFields {...p} />
-    <TextField {...p} />
+    <Text size="xs" fw={600}>
+      {text('ui.flows.edit.arguments')}
+    </Text>
+    {run.slice(1).map((word, i) => {
+      const at = i + 1;
+      const label = text('ui.flows.edit.argument', { n: at });
+      const set = (value: string): void => setRun(run.map((w, j) => (j === at ? value : w)));
+      return (
+        <Group key={at} gap="xs" wrap="nowrap" align="center">
+          <TextInput
+            size="xs"
+            style={{ flex: 1 }}
+            aria-label={label}
+            value={word}
+            onChange={(e) => set(e.currentTarget.value)}
+          />
+          <VariableMenu label={label} variables={variables} onInsert={(ph) => set(word + ph)} />
+          <RemoveRow
+            label={text('ui.flows.edit.remove-argument', { n: at })}
+            onRemove={() => setRun(run.filter((_, j) => j !== at))}
+          />
+        </Group>
+      );
+    })}
+    <Button size="compact-xs" variant="default" onClick={() => setRun([...run, ''])}>
+      {text('ui.flows.edit.add-argument')}
+    </Button>
   </>
 );
+
+// Why an exit code row is left out of the step, or null: no code, one core refuses (0 to 255, no leading 0), or another row's.
+const exitProblem = (rows: readonly [string, string][], at: number): keyof MessagePlaceholders | null => {
+  const code = rows[at]?.[0] ?? '';
+  if (code === '') return 'ui.flows.edit.exit-empty';
+  if (!/^(?:0|[1-9][0-9]{0,2})$/.test(code) || Number(code) > 255) return 'ui.flows.edit.exit-range';
+  return rows.findIndex(([other]) => other === code) === at ? null : 'ui.flows.edit.exit-taken';
+};
+
+// One exit code row: its code, marked with why the step leaves it out, its transition, and a button that removes it.
+const ExitRow = ({
+  at,
+  code,
+  to,
+  problem,
+  rows,
+  update,
+}: {
+  at: number;
+  code: string;
+  to: string;
+  problem: keyof MessagePlaceholders | null;
+  rows: [string, string][];
+  update: (next: [string, string][]) => void;
+}): ReactNode => {
+  const id = useId();
+  return (
+    <Stack gap={0}>
+      <Group gap="xs" wrap="nowrap" align="center">
+        <TextInput
+          size="xs"
+          style={{ width: 72 }}
+          aria-label={text('ui.flows.edit.exit-code', { n: at + 1 })}
+          aria-invalid={problem !== null}
+          aria-describedby={id}
+          value={code}
+          error={problem !== null}
+          onChange={(e) =>
+            update(rows.map((x, j) => (j === at ? [e.currentTarget.value.replace(/\D/g, ''), x[1]] : x)))
+          }
+        />
+        <NativeSelect
+          size="xs"
+          style={{ flex: 1 }}
+          aria-label={text('ui.flows.edit.exit-outcome', { n: at + 1 })}
+          value={to}
+          data={[...TRANSITION_OUTCOMES]}
+          onChange={(e) => update(rows.map((x, j) => (j === at ? [x[0], e.currentTarget.value] : x)))}
+        />
+        <RemoveRow
+          label={text('ui.flows.edit.remove-exit', { n: at + 1 })}
+          onRemove={() => update(rows.filter((_, j) => j !== at))}
+        />
+      </Group>
+      <Text id={id} size="xs" c="red" className="flows-reserved" role="alert">
+        {problem === null ? '' : text(problem)}
+      </Text>
+    </Stack>
+  );
+};
+
+// A command's exit codes, each with the transition it takes, and a button to add the first code not named yet. The rows keep the order
+// they were added in while a code is typed (a map orders number keys itself); a code another row has is marked and left out until changed.
+const ExitRows = ({
+  exits,
+  setExits,
+}: {
+  exits: [string, string][];
+  setExits: (next: [string, string][]) => void;
+}): ReactNode => {
+  const [rows, setRows] = useState(exits);
+  // What the rows last sent, in the order the step gives them back: exits that differ from it came from elsewhere (undo, redo), which the
+  // rows take.
+  const [sent, setSent] = useState(exits);
+  if (JSON.stringify(exits) !== JSON.stringify(sent)) {
+    setRows(exits);
+    setSent(exits);
+  }
+  const update = (next: [string, string][]): void => {
+    const kept = next.filter((_, i) => exitProblem(next, i) === null);
+    setRows(next);
+    setSent(Object.entries(Object.fromEntries(kept)));
+    setExits(kept);
+  };
+  const free = Array.from({ length: 256 }, (_, i) => String(i)).find((c) => !rows.some(([code]) => code === c)) ?? '0';
+  return (
+    <>
+      <Text size="xs" fw={600}>
+        {text('ui.flows.edit.exits')}
+      </Text>
+      {rows.map(([code, to], i) => (
+        <ExitRow key={i} at={i} code={code} to={to} problem={exitProblem(rows, i)} rows={rows} update={update} />
+      ))}
+      <Button size="compact-xs" variant="default" onClick={() => update([...rows, [free, 'ok']])}>
+        {text('ui.flows.edit.add-exit')}
+      </Button>
+    </>
+  );
+};
+
+// The owner's command: its program, its argument rows and its exit codes.
+const CommandFields = (p: KindProps): ReactNode => {
+  const run = commandWords(p.step);
+  const setRun = (next: string[]): void => p.onPatch({ run: next });
+  return (
+    <>
+      <Field
+        label={text('ui.flows.edit.program')}
+        value={run[0] ?? ''}
+        onChange={(v) => setRun([v, ...run.slice(1)])}
+      />
+      <ArgumentRows run={run} variables={variablesAt(p.template, p.step.id, p.catalog, 'run')} setRun={setRun} />
+      <ExitRows
+        exits={exitRows(p.step)}
+        setExits={(next) => p.onPatch({ exits: next.length > 0 ? Object.fromEntries(next) : undefined })}
+      />
+    </>
+  );
+};
+
+// A script step: a registered CedarLoom script, or in a builtin or user template the owner's command, which a project template refuses.
+const ScriptFields = (p: KindProps): ReactNode => {
+  const command = Array.isArray(p.step['run']);
+  const project = p.scope === 'project';
+  return (
+    <>
+      <SegmentedControl
+        size="xs"
+        fullWidth
+        aria-label={text('ui.flows.edit.script-mode')}
+        aria-describedby={project ? `${p.step.id}-command-reason` : undefined}
+        value={command ? 'command' : 'script'}
+        data={[
+          { value: 'script', label: text('ui.flows.edit.script-cedarloom') },
+          { value: 'command', label: text('ui.flows.edit.script-command'), disabled: project },
+        ]}
+        onChange={(v) => p.onPatch(scriptMode(v === 'command'))}
+      />
+      <Text id={`${p.step.id}-command-reason`} size="xs" c="dimmed" className="flows-reserved">
+        {project ? text('ui.flows.edit.command-project') : ''}
+      </Text>
+      <div className="flows-switched" data-form="script">
+        {command ? (
+          <CommandFields {...p} />
+        ) : (
+          <Select
+            label={text('ui.flows.edit.script')}
+            value={stepField(p.step, 'script') ?? ''}
+            options={['', ...(p.catalog?.scripts.map((s) => s.id) ?? [])]}
+            onChange={(script) => p.onPatch({ script })}
+          />
+        )}
+      </div>
+    </>
+  );
+};
 
 const records = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.filter(isRecord) : []);
 
@@ -366,6 +685,7 @@ const MergeFields = (p: KindProps): ReactNode => (
 );
 
 const KIND_FIELDS: Record<string, (p: KindProps) => ReactNode> = {
+  script: ScriptFields,
   skill: SkillFields,
   instruction: InstructionFields,
   parallel: ParallelFields,
@@ -373,12 +693,11 @@ const KIND_FIELDS: Record<string, (p: KindProps) => ReactNode> = {
   merge: MergeFields,
 };
 
-// The single field a script, gate or end step adds to the fields every step has.
+// The single field a gate or end step adds to the fields every step has.
 const ONE_FIELD: Record<
   string,
   { key: string; label: keyof MessagePlaceholders; options: (c: FlowCatalog | null) => readonly string[] }
 > = {
-  script: { key: 'script', label: 'ui.flows.edit.script', options: (c) => c?.scripts.map((s) => s.id) ?? [] },
   gate: { key: 'gateKind', label: 'ui.flows.edit.gate-kind', options: () => GATE_KINDS },
   end: { key: 'outcome', label: 'ui.flows.edit.outcome', options: () => TERMINAL_OUTCOMES },
 };
@@ -398,23 +717,30 @@ const KindFields = (p: KindProps): ReactNode => {
   );
 };
 
+// A new transition: an outcome the step may still route (freeOutcomes: ok and fail alone for a parallel or fanOut step), and its target.
 const AddTransition = ({
   stepIds,
+  free,
   onAdd,
 }: {
   stepIds: readonly string[];
+  free: readonly string[];
   onAdd: (o: string, t: string) => void;
 }): ReactNode => {
-  const [outcome, setOutcome] = useState('');
+  const [picked, setOutcome] = useState('');
+  const outcome = free.includes(picked) ? picked : '';
   const [target, setTarget] = useState(stepIds[0] ?? '');
   const selected = target === '' || stepIds.includes(target) ? target : (stepIds[0] ?? '');
   return (
     <Group gap="xs" align="flex-end" wrap="nowrap">
-      <TextInput
+      <NativeSelect
         size="xs"
-        placeholder={text('ui.flows.edit.outcome-placeholder')}
-        style={{ width: 92 }}
+        style={{ width: 104 }}
         value={outcome}
+        data={[
+          { value: '', label: text('ui.flows.edit.outcome-placeholder') },
+          ...free.map((o) => ({ value: o, label: o })),
+        ]}
         onChange={(e) => setOutcome(e.currentTarget.value)}
         aria-label={text('ui.flows.edit.outcome')}
       />
@@ -494,7 +820,7 @@ const TransitionsEditor = ({
         </Button>
       </Group>
     ))}
-    <AddTransition stepIds={stepIds} onAdd={onSet} />
+    <AddTransition key={step.id} stepIds={stepIds} free={freeOutcomes(step)} onAdd={onSet} />
   </Stack>
 );
 
@@ -630,9 +956,25 @@ const READ_KEYS = [
   'text',
   'file',
   'script',
+  'run',
+  'exits',
   'gateKind',
   'outcome',
 ];
+
+// A step field as a read row shows it: text as it is, a command's words joined, an exit code map as code → transition.
+const readValue = (step: FlowStep, key: string): string | undefined => {
+  const value = step[key];
+  if (Array.isArray(value)) return value.filter((w): w is string => typeof w === 'string').join(' ') || undefined;
+  if (value !== null && typeof value === 'object') {
+    return (
+      Object.entries(value)
+        .map(([code, to]) => `${code} → ${String(to)}`)
+        .join(', ') || undefined
+    );
+  }
+  return stepField(step, key);
+};
 
 // The skill file a step resolves to, or the instruction file it names, as `cedarloom flow resolve` reads them.
 const ResolvedRows = ({ shown, step }: { shown: InspectorProps['shown']; step: FlowStep }): ReactNode => {
@@ -685,7 +1027,7 @@ const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
       <dl className="flows-panel-rows">
         <Row label={text('ui.flows.edit.write-access')} value={step.writeAccess} />
         {READ_KEYS.flatMap((key) => {
-          const value = stepField(step, key);
+          const value = readValue(step, key);
           return value === undefined ? [] : [<Row key={key} label={key} value={value} />];
         })}
       </dl>
@@ -711,6 +1053,17 @@ const RemoveStep = ({ onRemove }: { onRemove: () => void }): ReactNode => (
   </Button>
 );
 
+// What a step's kind fields take of the inspector: the step, the draft's template and scope, and what its fields offer.
+const kindPropsOf = (p: InspectorProps & { step: FlowStep }, onPatch: KindProps['onPatch']): KindProps => ({
+  step: p.step,
+  template: p.draft.template,
+  scope: p.draft.scope,
+  catalog: p.catalog,
+  knownModels: p.knownModels,
+  fanOuts: p.draft.template.steps.filter((s) => s.kind === 'fanOut').map((s) => s.id),
+  onPatch,
+});
+
 const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   const { step } = p;
   const stepIds = p.draft.template.steps.map((s) => s.id);
@@ -729,6 +1082,7 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
         label={text('ui.flows.edit.kind')}
         value={step.kind}
         options={STEP_KINDS}
+        labels={Object.fromEntries(STEP_KINDS.map((k) => [k, kindLabel(k)]))}
         onChange={(kind) => onPatch({ kind })}
       />
       {!FIXED_ACCESS.has(step.kind) && (
@@ -739,13 +1093,7 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
           onChange={(writeAccess) => onPatch({ writeAccess })}
         />
       )}
-      <KindFields
-        step={step}
-        catalog={p.catalog}
-        knownModels={p.knownModels}
-        fanOuts={p.draft.template.steps.filter((s) => s.kind === 'fanOut').map((s) => s.id)}
-        onPatch={onPatch}
-      />
+      <KindFields key={step.id} {...kindPropsOf(p, onPatch)} />
       {step.kind !== 'end' && (
         <TransitionsEditor
           step={step}
@@ -767,7 +1115,7 @@ const PanelHead = ({ title, kind }: { title: string; kind: string | undefined })
     </Text>
     {kind !== undefined && (
       <span className="badge" data-tone="neutral">
-        {kind}
+        {kindLabel(kind)}
       </span>
     )}
   </Group>

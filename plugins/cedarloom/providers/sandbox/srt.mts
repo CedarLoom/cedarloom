@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { posix } from 'node:path';
 import { executable } from '../../core/git.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mts';
-import type { SandboxJob, SandboxProvider, Tokens } from './contract.mts';
+import type { Command, SandboxJob, SandboxProvider, Tokens } from './contract.mts';
 
 const { basename, dirname, isAbsolute, join, normalize } = posix;
 
@@ -105,7 +105,26 @@ const srtTemp = (dir: string) => (LINUX ? `/tmp/cedarloom-srt-${basename(dir)}` 
 // The job's paths as the settings take them, each a real path: the job folder, its checkout, the host's home folder, srt's package
 // folder, the paths read beside the system's and the job's own (the toolchain, the plugins, the user config). Then the only hosts the
 // worker reaches, or none for the open network through CedarLoom's proxy at port.
-type Layout = { dir: string; worktree: string; hostHome: string; srt: string; read: string[]; domains: string[]; port?: number | undefined };
+// offline: a flow run's command step (srtStep): no host at all.
+type Layout = { dir: string; worktree: string; hostHome: string; srt: string; read: string[]; domains: string[]; port?: number | undefined; offline?: true };
+
+// The folders of earlier steps' outputs a worker reads (SandboxJob.outputs), each by its real path and the path given, which the worker's
+// text names: refused where it holds the home folder, or holds or lies in the job folder, the worktree or a secret folder. The sandbox
+// opens each to the worker at the path given.
+export function outputReads({ outputs = [], dir, worktree }: Pick<SandboxJob, 'outputs' | 'dir' | 'worktree'>): { real: string; at: string }[] {
+  const resolved = (path: string) => {
+    const found = real(path);
+    if (!found) throw new Error(`sandbox: ${path} does not resolve`);
+    return found;
+  };
+  const hostHome = resolved(homedir());
+  const closed = [resolved(dir), resolved(worktree), ...SECRET_HOME.map((name) => join(hostHome, name)), ...SECRET_PATHS];
+  return outputs.map((at) => {
+    const found = resolved(at);
+    if (within(hostHome, found) || closed.some((c) => within(found, c) || within(c, found))) throw new Error(`sandbox: ${at} holds the home folder, or holds or lies in the job folder, the worktree or a secret folder, which no worker reads`);
+    return { real: found, at };
+  });
+}
 
 // The srt settings of a layout. Reads are denied from / down, then allowed where the worker needs them, with the secret folders denied
 // again. In srt an allow beats a broader deny, so this throws on an allow that holds the home folder or the job folder, one in the
@@ -121,7 +140,7 @@ export function srtSettings(l: Layout) {
   for (const path of [...SYSTEM, ...read]) if (within(l.hostHome, path) || within(l.dir, path) || within(path, signing)) throw new Error(`srt: ${path} holds the home folder or the job folder, or lies in the signing folder, which no rule opens`);
   const bad = l.domains.find((domain) => !HOST_NAME.test(domain));
   if (bad !== undefined) throw new Error(`srt: sandboxDomains holds ${JSON.stringify(bad)}, which is no host name`);
-  const open = l.domains.length === 0;
+  const open = l.domains.length === 0 && !l.offline;
   if (open && !(Number.isInteger(l.port) && l.port! > 0 && l.port! < 65536)) throw new Error('srt: the open network needs the port of CedarLoom\'s proxy');
   return {
     network: open ? { allowedDomains: [], deniedDomains: [], httpProxyPort: l.port } : { allowedDomains: [...new Set(l.domains)], deniedDomains: [], strictAllowlist: true },
@@ -131,8 +150,9 @@ export function srtSettings(l: Layout) {
       allowWrite: write,
       denyWrite: [join(l.worktree, BRIEF), join(home, PIN), join(tmp, PIN), signing],
     },
-    // On macOS gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits).
-    ...(LINUX ? {} : { enableWeakerNetworkIsolation: true }),
+    // On macOS gh checks TLS certificates through trustd, which srt closes without it (docs/providers/sandbox.md, Limits); an offline step
+    // reaches no host, so it keeps trustd closed.
+    ...(LINUX || l.offline ? {} : { enableWeakerNetworkIsolation: true }),
   };
 }
 
@@ -354,6 +374,24 @@ function linuxRefusal(root: string) {
 // Where root lies in or holds one of folders, the first such folder.
 const overlap = (root: string, folders: string[]) => folders.find((folder) => within(root, folder) || within(folder, root));
 
+// A flow run's command step in the run's srt sandbox (watcher/flow-runner.mts runCommand): command runs with no token and no network,
+// writes the worktree, which the runner then checks as a read-only step's, and the step's own home and temp folders in dir, and reads as
+// a worker reads; programs: the files it runs besides command's own, whose install folders it reads too. dir: a new folder of the step's
+// own, which the caller removes. Throws where srt cannot run, as check finds it.
+export function srtStep(command: Command, step: { dir: string; worktree: string; programs?: string[] }): Command {
+  const checked = srt.check([step.worktree, step.dir]);
+  if ('refused' in checked) throw new Error(`srt: ${checked.refused}`);
+  if (!checked.program) throw new Error('srt: no program');
+  const dir = must(step.dir);
+  prepare(dir);
+  const hostHome = must(homedir());
+  const reach = reachOf(command.env, [command.file, ...(step.programs ?? [])], hostHome, [dir]);
+  writeSettings(dir, srtSettings({ dir, worktree: must(step.worktree), hostHome, srt: dirname(dirname(checked.program)), read: reach.read, domains: [], offline: true }));
+  // srt hands the command CLAUDE_CODE_TMPDIR as its TMPDIR: the step's own temp folder, never srt's shared one.
+  const env = { ...command.env, ...hostVars(command.env), PATH: [join(dir, 'bin'), ...reach.entries].join(':'), HOME: join(dir, 'home'), TMPDIR: srtTemp(dir), CLAUDE_CODE_TMPDIR: join(dir, 'tmp'), CEDARLOOM_SANDBOX: 'srt' };
+  return { file: process.execPath, args: [checked.program, '--settings', join(dir, 'srt.json'), '--', must(command.file), ...command.args], env };
+}
+
 export const srt: SandboxProvider = {
   name: 'srt',
   excluded: PROTECTED,
@@ -408,7 +446,7 @@ export const srt: SandboxProvider = {
     if (app) writeAppGh(dir, gh, PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined));
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
-    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
+    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...outputReads(job).map((o) => o.real), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
     writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), hostHome, srt: dirname(dirname(job.program)), read, domains: job.domains, port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
     const git = gitEnv(helper, host, key, job.git, join(dir, 'home'));
