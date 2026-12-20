@@ -7407,7 +7407,7 @@
                 "task": { "type": "string" },
                 "reason": { "type": "string" },
                 "ask": { "type": "string", "enum": ["elevated", "critical", "never"] },
-                "asks": { "type": "string", "enum": ["every", "elevated", "critical"] },
+                "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
                 "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] }
@@ -7419,7 +7419,7 @@
         "required": ["choices"],
         "additionalProperties": false
       },
-      "HumanAtNeverInput": {
+      "NeedsHumanNeverInput": {
         "type": "object",
         "properties": { "never": { "type": "boolean" } },
         "required": ["never"],
@@ -16588,7 +16588,7 @@
                 "task": { "type": "string" },
                 "reason": { "type": "string" },
                 "ask": { "type": "string", "enum": ["elevated", "critical", "never"] },
-                "asks": { "type": "string", "enum": ["every", "elevated", "critical"] },
+                "asks": { "type": "string", "enum": ["always", "elevated", "critical"] },
                 "choice": { "type": "string" },
                 "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
                 "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] }
@@ -16601,7 +16601,7 @@
         "required": ["choices"],
         "additionalProperties": false
       },
-      "HumanAtNever": {
+      "NeedsHumanNever": {
         "type": "object",
         "properties": { "never": { "type": "boolean" } },
         "required": ["never"],
@@ -21084,12 +21084,12 @@
         }
       }
     },
-    "/api/human-at-never": {
+    "/api/needs-human-never": {
       "get": {
         "responses": {
           "200": {
             "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HumanAtNever" } } }
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/NeedsHumanNever" } } }
           },
           "4XX": {
             "description": "Default Response",

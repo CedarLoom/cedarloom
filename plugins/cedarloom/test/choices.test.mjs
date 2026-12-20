@@ -41,6 +41,8 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
   defaulted({ repo: 'o/a', n: 12, kind: 'safety stop', ask: 'never', reason: 'a follow-up left the head at abc' }, () => 'https://github.com/o/a/pull/12#issuecomment-3\n');
   defaulted({ repo: 'o/a', n: 13, kind: 'outside threads', ask: 'never', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them' }, () => '');
   defaulted({ repo: 'o/a', n: 14, kind: 'worker', ask: 'critical', reason: 'a question of its worker', choice: 'Port 8080.' }, () => 'https://github.com/o/a/pull/14#issuecomment-4\n');
+  // A line written while the level always was named every reads as always.
+  appendFileSync(file, '\n{"at":"2026-12-14T08:00:00.000Z","task":"o/a#7","reason":"y","ask":"elevated","asks":"every","choice":"one more build worker","url":null,"risk":"routine"}');
   // A line with a level this version does not name is skipped.
   appendFileSync(file, '\n{"at":"2026-12-14T09:00:00.000Z","task":"o/a#8","reason":"x","ask":"bypass","asks":"auto","choice":"merge","url":null,"risk":"critical"}');
   // A line a crash cut off is skipped.
@@ -54,10 +56,11 @@ test('choices record: a defaulted sensitive-path pull request writes a line with
   assert.equal(failed.length, 1);
   assert.deepEqual(lines(), [
     { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: link, risk: 'critical' },
-    { task: 'o/a#11', reason: 'its worker ran out of time (its usage cap of 1000 tokens)', ask: 'elevated', asks: 'every', choice: 'go on by the usual rules without the needs-human label', url: 'https://github.com/o/a/pull/11#issuecomment-2', risk: 'routine' },
+    { task: 'o/a#11', reason: 'its worker ran out of time (its usage cap of 1000 tokens)', ask: 'elevated', asks: 'always', choice: 'go on by the usual rules without the needs-human label', url: 'https://github.com/o/a/pull/11#issuecomment-2', risk: 'routine' },
     { task: 'o/a#12', reason: 'a follow-up left the head at abc', ask: 'never', asks: 'critical', choice: 'one more follow-up', url: 'https://github.com/o/a/pull/12#issuecomment-3', risk: 'elevated' },
     { task: 'o/a#13', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them', ask: 'never', asks: 'critical', choice: 'leave the pull request open without the needs-human label', url: null, risk: 'critical' },
     { task: 'o/a#14', reason: 'a question of its worker', ask: 'critical', asks: 'elevated', choice: 'Port 8080.', url: 'https://github.com/o/a/pull/14#issuecomment-4', risk: 'elevated' },
+    { task: 'o/a#7', reason: 'y', ask: 'elevated', asks: 'always', choice: 'one more build worker', url: null, risk: 'routine' },
     { task: 'o/a#15', reason: 'a question of its worker', ask: 'never', asks: 'critical', choice: 'Merge the critical fix.', url: 'https://github.com/o/a/pull/15#issuecomment-5', risk: 'critical' },
     { task: 'o/a#20', reason: 'sensitive paths b.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/20#issuecomment-6', risk: 'critical' },
     { task: 'o/a#21', reason: 'sensitive paths b.txt', ask: 'never', asks: 'critical', choice: 'merge', url: null, risk: 'critical' },

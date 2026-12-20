@@ -692,9 +692,9 @@
         "level",
         "select",
         {
-          "elevated": ["humanAt elevated"],
-          "critical": ["humanAt critical"],
-          "never": ["humanAt never"],
+          "elevated": ["needsHuman elevated"],
+          "critical": ["needsHuman critical"],
+          "never": ["needsHuman never"],
           "other": ["Jede Stufe"]
         }
       ]
@@ -2078,9 +2078,9 @@
       ]
     ],
     "ui.nav.open": ["Ansichten öffnen"],
-    "ui.never": ["humanAt: never"],
+    "ui.never": ["needsHuman: never"],
     "ui.never.detail": [
-      "humanAt ist never: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Zum Ändern entfernen Sie humanAt aus Ihrer Benutzerkonfiguration mit cedarloom config set humanAt null oder unter Befehle; ein watch-Eintrag setzt die Stufe eines Repositorys. Öffnet die für Sie getroffenen Entscheidungen."
+      "needsHuman ist never: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Zum Ändern entfernen Sie needsHuman aus Ihrer Benutzerkonfiguration mit cedarloom config set needsHuman null oder unter Befehle; ein watch-Eintrag setzt die Stufe eines Repositorys. Öffnet die für Sie getroffenen Entscheidungen."
     ],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Anlegen"], "replace": ["Ersetzen"], "delete": ["Löschen"], "other": [["kind"]] }]

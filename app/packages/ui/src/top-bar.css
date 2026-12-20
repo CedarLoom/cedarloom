@@ -176,7 +176,7 @@
   outline-offset: 2px;
 }
 
-/* On a phone the watcher, humanAt never chip, Start and palette buttons keep their mark and drop their text from view. */
+/* On a phone the watcher, needsHuman never chip, Start and palette buttons keep their mark and drop their text from view. */
 @media (max-width: 30em) {
   .top-bar {
     gap: var(--cl-space-xs);
