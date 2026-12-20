@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, anyOf, CHAINED_OUTCOMES, type EventFilter, type EventMatch, type EventSubject, TRIGGER_EVENTS, type TriggerEvent } from '../core/trigger-events.mts';
 import { nextDue } from '../core/schedule-time.mts';
-import { GROUP_RUN, groupEnd, stepEnv } from '../core/point-step.mts';
+import { GROUP_RUN, groupEnd, groupNonce, stepEnv } from '../core/point-step.mts';
 import { program } from '../core/git.mts';
 import type { Item } from '../providers/issues/contract.mts';
 import type { PullRequest } from '../providers/repository/contract.mts';
@@ -74,12 +74,13 @@ export function runPrecheck(run: string[], cwd: string): { status: number | null
   if (!file) return { status: null, error: `${run[0] ?? ''} not found on PATH` };
   const gh = mkdtempSync(join(tmpdir(), 'cedarloom-precheck-'));
   try {
-    const r = spawnSync(process.execPath, ['-e', GROUP_RUN, String(PRECHECK_MS), 'drop', file, ...run.slice(1)], { cwd, env: stepEnv(process.env, gh), stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8', timeout: PRECHECK_MS + 5000, killSignal: 'SIGTERM', windowsHide: true });
+    const nonce = groupNonce();
+    const r = spawnSync(process.execPath, ['-e', GROUP_RUN, String(PRECHECK_MS), 'drop', file, ...run.slice(1)], { cwd, env: stepEnv(process.env, gh), input: nonce, stdio: ['pipe', 'ignore', 'pipe'], encoding: 'utf8', timeout: PRECHECK_MS + 5000, killSignal: 'SIGTERM', windowsHide: true });
     if (r.error) return { status: null, error: r.error.message };
-    const { status, why } = groupEnd(r.stderr);
+    const { status, why, said } = groupEnd(r.stderr, nonce);
     if (why === 'timeout') return { status: null, error: `ran past ${PRECHECK_MS / 1000} seconds` };
     if (why === 'nostart') return { status: null, error: 'did not start' };
-    if (status === null) return { status: null, error: `ended by ${why}` };
+    if (status === null) return { status: null, error: why ? `ended by ${why}` : (said.trim().split('\n').at(-1) ?? '') || 'ended without saying how' };
     return { status, error: null };
   } finally { rmSync(gh, { recursive: true, force: true }); }
 }

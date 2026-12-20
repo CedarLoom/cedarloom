@@ -911,9 +911,20 @@ test('guard: a session writes no user flow template or instruction file, by shel
     'cp evil.md $HOME/.config/cedarloom/flows/instructions/look.md',
     `printf x > "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/flows/lint.flow.json"`,
   ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
-  for (const command of ['cedarloom flow save lint.flow.json --expect none --scope user', 'cedarloom flow delete lint --expect ' + 'a'.repeat(64) + ' --scope=user']) {
+  // A disk that ignores case takes another spelling of the folder as the same.
+  if (process.platform !== 'linux') assert.match(await guardCommand('echo x > ~/.Config/CedarLoom/Flows/a.flow.json', env) ?? '', /refused a write of a file only the owner writes/);
+  // Inside the folder, any relative name is one of its files.
+  assert.match(await decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: flows, tool_input: { command: 'echo x > a.flow.json' } }), { env }) ?? '', /refused a write of a file only the owner writes/);
+  for (const command of [
+    'cedarloom flow save lint.flow.json --expect none --scope user',
+    'cedarloom flow delete lint --expect ' + 'a'.repeat(64) + ' --scope=user',
+    // The flows skill's save script saves to the user scope unless it names another.
+    'node /plugin/skills/flows/scripts/save.mts evil.flow.json --expect none',
+    'node /plugin/skills/flows/scripts/save.mts evil.flow.json --expect none --scope user',
+  ]) {
     assert.match(await guardCommand(command, env) ?? '', /refused a change of the owner's settings/, command);
   }
+  assert.equal(await guardCommand('node /plugin/skills/flows/scripts/save.mts lint.flow.json --expect none --scope project', env), null);
   for (const command of ['cat ~/.config/cedarloom/flows/lint.flow.json', 'cedarloom flow save lint.flow.json --expect none', 'cedarloom flow list --json']) assert.equal(await guardCommand(command, env), null, command);
   const tool = (tool_name, tool_input) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, cwd: home, tool_input }), { env });
   for (const input of [{ file_path: join(flows, 'lint.flow.json'), content: '{}' }, { file_path: '.config/cedarloom/flows/instructions/look.md', content: 'x' }]) {

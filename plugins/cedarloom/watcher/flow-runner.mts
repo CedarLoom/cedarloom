@@ -25,7 +25,7 @@ import { buildFor, configFacts, gitEnv, Refused, resolveConfig } from '../core/c
 import { PR_FIELDS, sandboxOrigin } from '../providers/session/plain.mts';
 import type { Command } from '../providers/sandbox/contract.mts';
 import { srt, srtStep } from '../providers/sandbox/srt.mts';
-import { GROUP_RUN, groupEnd, MAX_OUTPUT, stepEnv } from '../core/point-step.mts';
+import { GROUP_RUN, groupEnd, groupNonce, MAX_OUTPUT, stepEnv } from '../core/point-step.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, effectiveGateFor, exitsOf, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep } from '../core/flow.mts';
@@ -596,16 +596,17 @@ async function runCommand(state: RunState, step: Extract<LeafFlowStep, { kind: '
     // The command runs in a process group of its own (GROUP_RUN), killed whole at its end or at SCRIPT_MS, inside the sandbox where there
     // is one; its runner, not srt, says how it ended. The outer timeout only stops a runner that hangs, whose stop kills the group too.
     let command: Command = { file: process.execPath, args: ['-e', GROUP_RUN, String(SCRIPT_MS), 'pass', file, ...step.run.slice(1)], env: stepEnv(process.env, own) };
-    if (sandbox === 'srt') command = srtStep(command, { dir: own, worktree: tree });
+    if (sandbox === 'srt') command = srtStep(command, { dir: own, worktree: tree, programs: [file] });
+    const nonce = groupNonce();
     const child = run(command.file, command.args, { cwd: tree, env: command.env, encoding: 'utf8', timeout: SCRIPT_MS + 30_000, killSignal: 'SIGTERM', maxBuffer: MAX_OUTPUT, windowsHide: true });
-    child.child.stdin?.end();
+    child.child.stdin?.end(nonce);
     let out: { stdout: string; stderr: string };
     try { out = await child; } catch (e) {
       const x = e as { code?: unknown; stdout?: string; stderr?: string; message: string };
       if (x.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new Error(`printed more than ${MAX_OUTPUT} bytes`, { cause: e });
       out = { stdout: x.stdout ?? '', stderr: x.stderr ?? x.message };
     }
-    const ended = groupEnd(out.stderr);
+    const ended = groupEnd(out.stderr, nonce);
     status = ended.status;
     const last = (ended.said.trim() || out.stdout.trim()).split('\n').at(-1) ?? '';
     said = ended.why === 'timeout' ? `ran past ${SCRIPT_MS / 60_000} minutes` : ended.why === 'nostart' ? 'did not start' : ended.why ? `ended by ${ended.why}` : last;
