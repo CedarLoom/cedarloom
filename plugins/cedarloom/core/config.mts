@@ -91,6 +91,8 @@ export const LABELS = {
   vendor: 'cl:vendor',
   risk: 'cl:risk',
 } as const;
+// The vendor role's name while another role's explicit name takes its default: an explicit setting wins over a default.
+const VENDOR_YIELDS = 'cl:vendor-pick';
 export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
@@ -1872,6 +1874,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     return value;
   };
   const labels = Object.fromEntries(LABEL_ROLES.map((r) => [r, lastOf<string>(owners, ['labels', r], LABELS[r])])) as Labels;
+  const taken = LABEL_ROLES.some((r) => r !== 'vendor' && typeof labels[r] === 'string' && labels[r].toLowerCase() === LABELS.vendor.toLowerCase());
+  if (taken && lastOf<string | undefined>(owners, ['labels', 'vendor'], undefined) === undefined) labels.vendor = VENDOR_YIELDS;
   const shared = sharedLabels(labels);
   if (shared.length) throw new Refused(shared.map((pair) => `labels: ${pair} share a name over the layers: each role needs its own`).join('\n'), 'user');
   const defaultFlow = lastOf(owners, ['flow', 'default'], FLOW.default);
@@ -2244,7 +2248,7 @@ function ownersOf(env: Env): OwnerLabels {
   const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; owners?: Sections; repos?: Sections };
   const sections = [doc.labels, ...[...Object.values(doc.owners ?? {}), ...Object.values(doc.repos ?? {})].map((entry) => entry?.labels)];
   const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
-  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), model: names('model'), effort: names('effort'), vendor: names('vendor'), risk: names('risk') };
+  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), model: names('model'), effort: names('effort'), vendor: [...names('vendor'), VENDOR_YIELDS], risk: names('risk') };
 }
 
 // The removalOk label name for repo alone (user and local layers, never project config), in lower case, or null if the user config is refused.
