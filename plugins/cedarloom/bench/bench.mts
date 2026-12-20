@@ -482,8 +482,9 @@ type Role = 'build' | 'review';
 // A role's current candidates in a risk class, and why a user config change of it would not take: a later layer (owner, local or
 // project) sets it, or the user config sets it as one list or grade for every class, which config set cannot write one class of.
 // more: the role holds more than candidates lists (another reviewer, a command, another candidate of the reviewer).
-export type Current = { candidates: ModelPick[]; held: 'layer' | 'flat' | null; more?: true };
-type Held = 'variant' | 'layer' | 'flat' | 'effort' | 'pair';
+// sized: build keeps candidates for issues of one size, which a change of its list would drop.
+export type Current = { candidates: ModelPick[]; held: 'layer' | 'flat' | null; more?: true; sized?: true };
+type Held = 'variant' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
 
 // How a configuration compares with the best of its class: not significantly worse (within MARGIN on SIGN_TASKS tasks or more),
 // significantly worse (the interval of the difference below 0), or undecided, with the k per task that would likely decide it: the
@@ -538,9 +539,14 @@ export function promote(all: Run[], suite: Suite, repo: string | null, current: 
       if (was.more !== true && candidates.length === 1 && labelOf({ ...candidates[0]!, variant: 'full' }) === labelOf({ ...pick, variant: 'full' })) continue;
       differing.push({ key: `models.${role}.${risk}`, role, pick, was });
     }
+    // A build with sized candidates is held, even where its fallback is the pick: the reviewer would pair with a build the sizes keep.
+    if (differing.length > 0 && !differing.some((d) => d.role === 'build') && chosen !== undefined && risk !== 'unknown') {
+      const was = current(risk as Exclude<Risk, 'unknown'>, 'build');
+      if (was.sized === true) differing.unshift({ key: `models.build.${risk}`, role: 'build', pick: pickOf(chosen), was });
+    }
     // Only a full configuration without a version measured the models alone; Claude and Codex candidates need the effort the run had.
     const reasonOf = ({ pick, was }: (typeof differing)[number]): Held | null =>
-      chosen!.variant !== 'full' || chosen!.version !== undefined ? 'variant' : (pick.agent === 'claude' || pick.agent === 'codex') && pick.effort === undefined ? 'effort' : was.held;
+      chosen!.variant !== 'full' || chosen!.version !== undefined ? 'variant' : (pick.agent === 'claude' || pick.agent === 'codex') && pick.effort === undefined ? 'effort' : was.sized === true ? 'sized' : was.held;
     // The roles were measured together: where one is held, the other is too.
     const reasons = differing.map(reasonOf);
     const withheld = reasons.some((r) => r !== null);
@@ -565,6 +571,7 @@ const HELD = {
   layer: 'an owner, local or project config sets it, which a user config change would not override',
   flat: 'your user config sets it as one list for every risk class: set it per class to take this change',
   effort: 'the pick ran without an effort, which a Claude or Codex candidate needs: run it with one',
+  sized: 'build keeps candidates for issues of one size, which a change would drop or pair with the reviewer unmeasured: set it by hand',
   pair: 'its build model and reviewer were measured together, and the other of them is held',
 };
 
@@ -1670,7 +1677,7 @@ async function main() {
       const candidates = level.flatMap((r) => ('candidates' in r ? (role === 'build' ? r.candidates : r.candidates.slice(0, 1)) : []));
       const more = role === 'review' && (level.length !== 1 || level.some((r) => !('candidates' in r) || r.candidates.length !== 1));
       const held = level.some((r) => later.includes(r.layer) || r.shadowed === true) ? 'layer' : level.some((r) => r.layer === 'user' && r.byRisk !== true) ? 'flat' : null;
-      return { candidates, held, ...(more ? { more: true as const } : {}) };
+      return { candidates, held, ...(more ? { more: true as const } : {}), ...(role === 'build' && level.some((r) => r.sized !== undefined) ? { sized: true as const } : {}) };
     };
     const classes = promote(benchLines(process.env), suite, originRepo(top) ?? null, current);
     console.log(values.json ? JSON.stringify({ suite: suite.name, margin: MARGIN, classes }, null, 2) : classes.length ? promoteLines(classes).join('\n') : `no held-out run of the suite ${suite.name} in ${join(stateFolder(), 'bench.jsonl')}`);

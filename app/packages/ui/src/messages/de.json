@@ -293,6 +293,9 @@
           "effort": [
             "die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen."
           ],
+          "sized": [
+            "der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand."
+          ],
           "other": ["Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt."]
         }
       ]

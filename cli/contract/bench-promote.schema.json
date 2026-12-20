@@ -272,6 +272,7 @@
                     "layer",
                     "flat",
                     "effort",
+                    "sized",
                     "pair"
                   ]
                 }

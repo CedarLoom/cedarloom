@@ -85,8 +85,9 @@ const Changes = ({
   sending: boolean;
   apply: (entry: Class) => Promise<boolean>;
 }): ReactNode => {
-  const [asked, setAsked] = useState(false);
-  const { changes, risk } = entry;
+  // The suggestion the owner opened Apply on: a poll may replace entry while the confirmation shows.
+  const [asked, setAsked] = useState<Class | null>(null);
+  const { changes, risk } = asked ?? entry;
   if (changes.length === 0 || risk === 'unknown') return null;
   const lines = changes.map(({ key, current, value }) =>
     text('ui.bench.promote.change', { key, current: listText(current), suggested: listText(value) }),
@@ -107,8 +108,8 @@ const Changes = ({
           prompt={text('ui.bench.promote.apply', { part: 'prompt' })}
           sending={sending}
           confirmLabel={text('ui.bench.promote.apply', { part: 'confirm' })}
-          onConfirm={() => void apply(entry).then((done) => done && setAsked(false))}
-          onCancel={() => setAsked(false)}
+          onConfirm={() => void apply(asked).then((done) => done && setAsked(null))}
+          onCancel={() => setAsked(null)}
         >
           {lines.map((line) => (
             <Text key={line} size="sm" style={{ overflowWrap: 'anywhere' }}>
@@ -117,7 +118,7 @@ const Changes = ({
           ))}
         </ConfirmBox>
       ) : (
-        <Button size="xs" variant="default" onClick={() => setAsked(true)}>
+        <Button size="xs" variant="default" onClick={() => setAsked(entry)}>
           {text('ui.bench.promote.apply', { part: 'label' })}
         </Button>
       )}

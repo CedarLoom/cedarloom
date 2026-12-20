@@ -1393,7 +1393,7 @@ msgstr "{part, select, none {Keine Konfiguration hat eine Aufgabe gelöst.} deci
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.held"
-msgstr "Keine Änderung an {key}: {reason, select, variant {die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen.} layer {eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen.} effort {die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen.} other {Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt.}}"
+msgstr "Keine Änderung an {key}: {reason, select, variant {die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen.} layer {eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen.} effort {die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen.} sized {der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand.} other {Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.change"

@@ -277,6 +277,9 @@
           "layer": ["an owner, local or project config sets it, which a user config change would not override."],
           "flat": ["your user config sets it as one list for every risk class. Set it per class to take this change."],
           "effort": ["the pick ran without an effort, which a Claude or Codex candidate needs. Run it with one."],
+          "sized": [
+            "build keeps candidates for issues of one size, which a change would drop or pair with the reviewer unmeasured. Set it by hand."
+          ],
           "other": ["its build model and reviewer were measured together, and the other of them is held."]
         }
       ]

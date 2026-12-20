@@ -1015,6 +1015,9 @@ test('bench promote: a change already applied is not suggested again, and the bu
   // A held reviewer holds the build change too, as the pair was measured together.
   const [pair] = promote(runs, promoteSuite(8), 'acme/widget', at(CLAUDE, { candidates: [CLAUDE], held: 'layer' }));
   assert.deepEqual([pair.changes, pair.held], [[], [{ key: 'models.build.elevated', reason: 'pair' }, { key: 'models.review.elevated', reason: 'layer' }]]);
+  // A build with candidates for one size is held, though its fallback is the pick: the reviewer alone would pair with the sized build.
+  const [sized] = promote(runs, promoteSuite(8), 'acme/widget', (risk, role) => (role === 'build' ? { candidates: [{ agent: 'claude', model: 'sonnet', effort: 'high' }], held: null, sized: true } : { candidates: [CLAUDE], held: null }));
+  assert.deepEqual([sized.changes, sized.held], [[], [{ key: 'models.build.elevated', reason: 'sized' }, { key: 'models.review.elevated', reason: 'pair' }]]);
   // A pick that ran without an effort is no config candidate.
   const bare = { agent: 'claude', model: 'sonnet', variant: 'full' };
   const [effort] = promote([...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(bare, Array(8).fill(1), { tokens: 1000 })], promoteSuite(8), 'acme/widget', () => ({ candidates: [CLAUDE], held: null }));
