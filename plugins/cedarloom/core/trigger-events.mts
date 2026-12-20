@@ -20,6 +20,8 @@ export type EventDeclaration = {
   filter: readonly FilterField[];
 };
 
+// The outcomes a run.ended trigger fires on: each but stopped, so a run stopped (cedarloom cancel, a stop step) ends its chain.
+export const CHAINED_OUTCOMES = TERMINAL_OUTCOMES.filter((o) => o !== 'stopped');
 const LABELS: FilterField = { key: 'labels', required: false, values: 'labels' };
 const BRANCHES: FilterField = { key: 'branches', required: false, values: 'branches' };
 const AUTHORS: FilterField = { key: 'authors', required: false, values: 'logins' };
@@ -134,8 +136,8 @@ export const TRIGGER_EVENTS = {
   },
   'run.ended': {
     category: 'runs', capability: 'watcher', state: false,
-    description: 'A flow run of the repository ends, of one of the templates and with one of the outcomes where they are set: the run it starts follows it, at most 3 runs after the run that started the chain. A stopped run is one only where outcomes names stopped.',
-    filter: [{ key: 'templates', required: false, values: 'names' }, { key: 'outcomes', required: false, values: 'names', options: TERMINAL_OUTCOMES }],
+    description: 'A flow run of the repository ends, of one of the templates and with one of the outcomes where they are set: the run it starts follows it, at most 3 runs after the run that started the chain. A stopped run starts none.',
+    filter: [{ key: 'templates', required: false, values: 'names' }, { key: 'outcomes', required: false, values: 'names', options: CHAINED_OUTCOMES }],
   },
   schedule: {
     category: 'schedule', capability: 'clock', state: false,
