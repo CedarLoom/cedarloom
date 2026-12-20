@@ -212,7 +212,7 @@ Each name is 1 to 50 characters, without a comma, a control character, a leading
 - `paused`: repositories, each once, where nothing starts or merges ([Pause](#pause)).
 - `cleanupTime` is the local time of the daily cleanup, `00:00` to `23:59`.
 - `logLevel`: `"error"`, `"warn"`, `"info"`, `"debug"` or `"off"`, the lines `watcher.log` holds ([Log](index.md#log)).
-- `logDays`: 7 to 365, how long the daily cleanup keeps the log's parts, the lines of `sessions.jsonl`, the task records of `tasks.jsonl` and the [salvage folders](scheduled.md#salvage) ([Log](index.md#log)).
+- `logDays`: 7 to 365, how long the daily cleanup keeps the log's parts, the lines of `sessions.jsonl`, the [action logs](../monitor.md#action-log), the task records of `tasks.jsonl` and the [salvage folders](scheduled.md#salvage) ([Log](index.md#log)).
 
 ## Which repositories
 

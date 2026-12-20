@@ -7839,6 +7839,14 @@ export interface components {
         open: number;
         starting: number;
       }[];
+      actions: {
+        days: {
+          day: string;
+          counts: {
+            [key: string]: number;
+          };
+        }[];
+      } | null;
       inProgress: {
         kind: string;
         repo: string;
@@ -12762,6 +12770,14 @@ export interface components {
         open: number;
         starting: number;
       }[];
+      actions: {
+        days: {
+          day: string;
+          counts: {
+            [key: string]: number;
+          };
+        }[];
+      } | null;
       inProgress: {
         kind: string;
         repo: string;
