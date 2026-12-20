@@ -3,9 +3,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -1366,4 +1366,15 @@ test('config: bench.retainTrials user only: the user config sets it, a project c
     [{ project: { bench: { retainTrials: 2 } } }, /cedarloom\.json: bench: set it in the user or local config/],
     [{ user: { bench: { retainTrials: -1 } } }, /bench\.retainTrials: must be a whole number from 0 to 1000/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('resolveProviders warns on a refused user config and applies the default providers, and a refused project config still throws', () => {
+  const lines = [];
+  mock.method(console, 'error', (line) => lines.push(line));
+  try {
+    const refused = { providers: { repository: 'gitlab' }, ownerAsk: true };
+    assert.equal(resolveProviders(setup({ user: refused })).repository, 'github');
+    assert.match(lines.join('\n'), /^warning: user config refused, the default providers apply: .*cedarloom\.json: ownerAsk: not a setting/);
+    assert.throws(() => resolveProviders(setup({ project: { ownerAsk: true } })), /cedarloom\.json: ownerAsk/);
+  } finally { mock.restoreAll(); }
 });
