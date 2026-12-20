@@ -263,6 +263,12 @@
               "checks": {
                 "type": "string"
               },
+              "botChecks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "mergeState": {
                 "type": "string"
               },
@@ -306,6 +312,7 @@
               "title",
               "url",
               "checks",
+              "botChecks",
               "mergeState",
               "review",
               "watcher",

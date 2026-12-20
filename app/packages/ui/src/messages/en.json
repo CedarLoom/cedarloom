@@ -644,6 +644,7 @@
         }
       ]
     ],
+    "ui.checks.bots": [["checks"], ": bot, not waited on"],
     "ui.choices.filter": [["filter", "select", { "since": ["Window"], "risk": ["Risk"], "other": ["Level"] }]],
     "ui.choices.level": [
       [

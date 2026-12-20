@@ -141,18 +141,18 @@ const UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(
 const RESOLVE = 'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }';
 // A check context of the GraphQL API: a check run, or a commit status (context), and that check in the contract's shape. A status is
 // pending while PENDING or EXPECTED, else completed with its state as conclusion (SUCCESS, FAILURE, ERROR).
-type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { workflowRun: { databaseId: number; workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null };
-const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { databaseId workflow { name } } } } ... on StatusContext { context state createdAt targetUrl }';
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { app?: { slug: string } | null; workflowRun: { databaseId: number; workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null; creator?: { kind: string; login: string } | null };
+const CONTEXT = '... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { app { slug } workflowRun { databaseId workflow { name } } } } ... on StatusContext { context state createdAt targetUrl creator { kind: __typename login } }';
 const checkOf = (c: Context): Check => {
   if (c.context !== undefined) {
     const pending = ['PENDING', 'EXPECTED'].includes(c.state ?? '');
-    return { name: c.context, workflow: null, state: pending ? 'pending' : 'completed', conclusion: pending ? null : c.state ?? null, runId: null, startedAt: c.createdAt ?? '', completedAt: '', url: c.targetUrl ?? '' };
+    return { name: c.context, workflow: null, state: pending ? 'pending' : 'completed', conclusion: pending ? null : c.state ?? null, runId: null, startedAt: c.createdAt ?? '', completedAt: '', url: c.targetUrl ?? '', by: !c.creator ? null : c.creator.kind === 'Bot' ? `app/${c.creator.login}` : c.creator.login };
   }
   const done = c.status === 'COMPLETED';
   const run = c.checkSuite?.workflowRun;
   // databaseId may be null: the run's id then comes from its details URL, so ownChecks still asks which repository's head it ran on.
   const link = githubLinks.parseWebUrl(c.detailsUrl ?? '');
-  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? (link?.kind === 'run' ? link.number : null), startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '' };
+  return { name: c.name ?? '', workflow: run?.workflow.name ?? '', state: done ? 'completed' : 'pending', conclusion: done ? c.conclusion ?? null : null, runId: run?.databaseId ?? (link?.kind === 'run' ? link.number : null), startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', url: c.detailsUrl ?? '', by: c.checkSuite?.app ? `app/${c.checkSuite.app.slug}` : null };
 };
 const CONTEXTS = `query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ${CONTEXT} } pageInfo { hasNextPage endCursor } } } } } } }`;
 // shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
@@ -366,6 +366,10 @@ export const github = (run: Run): RepositoryProvider => {
     editPullRequestBody: (repo, n, body) => { run(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], body); },
     mergePullRequest: (repo, n, head) => { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); },
     disableAutoMerge: (repo, n) => { gh('pr', 'merge', String(n), '-R', repo, '--disable-auto'); },
+    // A pull request is an issue to the labels API, which creates a label repo lacks.
+    addPullRequestLabel: (repo, n, name) => { gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`); },
+    removePullRequestLabel: (repo, n, name) => { gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`); },
+    commentPullRequest: (repo, n, body) => run(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     mergeQueue: (repo, n) => {
       const [required, queued, entries] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.mergeQueue.entries.totalCount // 0)' }).split('\n');
       return { required: required === 'true', queued: queued === 'true', entries: Number(entries) || 0 };
@@ -391,7 +395,7 @@ export const github = (run: Run): RepositoryProvider => {
       return checks.map((c) => {
         const pending = c.bucket === 'pending' && !ENDED.has(c.state);
         const run = githubLinks.parseWebUrl(c.link);
-        return { name: c.name, workflow: c.workflow, state: pending ? 'pending' : 'completed', conclusion: pending ? null : c.state || (BUCKETS[c.bucket] ?? 'FAILURE'), runId: run?.kind === 'run' ? run.number : null, startedAt: '', completedAt: '', url: c.link };
+        return { name: c.name, workflow: c.workflow, state: pending ? 'pending' : 'completed', conclusion: pending ? null : c.state || (BUCKETS[c.bucket] ?? 'FAILURE'), runId: run?.kind === 'run' ? run.number : null, startedAt: '', completedAt: '', url: c.link, by: null };
       });
     },
 

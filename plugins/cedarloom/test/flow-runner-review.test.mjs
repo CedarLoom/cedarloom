@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { gitProgram } from '../core/git.mts';
-import { root, status, advanceFlowRun, flowWorktree, pickTemplate, startFlowRun, resolveConfig, ruleHashOf, VERDICTS, flows, clone, start, poll, jobs } from './flow-runner-env.mjs';
+import { root, status, advanceFlowRun, flowWorktree, pickAt, pickTemplate, startFlowRun, resolveConfig, ruleHashOf, VERDICTS, clone, start, poll, jobs } from './flow-runner-env.mjs';
 
 
 test('flow runner review standing: a review step ends by the standing of the run\'s verdicts, which it records: its own verdict under another rule or on a base the worktree\'s ref moved to fails it, a fail gives findings; the build before it runs the gate and no review', async () => {
@@ -106,15 +106,13 @@ test('flow runner forged blob: a review step whose worktree gives a blob of the 
   }
 });
 
-test('flow runner template pick: a project rule is held to the owner\'s pick by the user template of its id, which the run follows, never by the repository\'s own', () => {
+test('flow runner template pick: a project rule is held to the owner\'s pick by the template its id gives, as the run follows it', () => {
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   writeFileSync(config, JSON.stringify({ ...JSON.parse(before), flow: { select: [{ when: {}, template: 'guarded-strict' }] } }));
-  // The repository's own guarded asks for the security review at routine, as guarded-strict does; the user's guarded does not.
+  // The user's guarded does not ask for the security review at routine, as guarded-strict does.
   const project = clone();
-  mkdirSync(join(project, '.cedarloom', 'flows'), { recursive: true });
-  writeFileSync(join(project, '.cedarloom', 'flows', 'guarded.flow.json'), readFileSync(join(flows, 'guarded-strict.flow.json'), 'utf8').replaceAll('guarded-strict', 'guarded'));
   writeFileSync(join(project, 'cedarloom.json'), JSON.stringify({ flow: { select: [{ when: {}, template: 'guarded' }] } }));
   try {
-    assert.throws(() => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }), /the project rule picking guarded: gates\.routine\.securityReview: false is looser/);
+    assert.throws(() => pickTemplate(resolveConfig({ project, repo: 'o/r' }).flow, { risk: 'routine', repo: 'o/r', paths: [], labels: [] }, pickAt(project, 'main', 'o/r')), /the project rule picking guarded: gates\.routine\.securityReview: false is looser/);
   } finally { writeFileSync(config, before); }
 });
