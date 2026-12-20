@@ -79,13 +79,13 @@ const GROUPS = {
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
     ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
-  // The plugin's scripts and hooks, and bundled extensions, under Node.js with the packages the release bundles (yaml): no app.
-  plugin: [['Plugin tests', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], tests(
+  // The plugin's scripts and hooks, and bundled extensions, under Node.js with the root packages installed (yaml, which the release bundles): no app.
+  plugin: [['Plugin tests', [tests(
     ...readdirSync(join(root, 'plugins')).flatMap(p => [`plugins/${p}/test`, `plugins/${p}/core`, `plugins/${p}/watcher`]),
     ...(existsSync(join(root, 'extensions')) ? readdirSync(join(root, 'extensions')).map(e => `extensions/${e}/test`) : []),
   )]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
-  cli: [['CLI tests', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], tests('cli/test')]]],
+  cli: [['CLI tests', [tests('cli/test')]]],
   // The CLI's JSON contract (cli/README.md#json-contract): each document on a test state fits its schema, and contract.json moves only
   // as the release derives it.
   contract: [['CLI contract', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node(...testEnv, '--test-reporter=spec', '.github/scripts/contract.test.mjs'), node('--test', '.github/scripts/contract-bump.test.mjs'), node('.github/scripts/contract-bump.mjs', values.changed ?? 'origin/main')]]],
