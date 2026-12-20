@@ -11,10 +11,9 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../../core/git.mts';
-import { AGENTS, agent, type Agent } from '../../../providers/agent/contract.mts';
+import { AGENTS, agent, rank, type Agent } from '../../../providers/agent/contract.mts';
 import { cswapRoom } from '../../../providers/accounts/cswap.mts';
 import { GRADES, listedModels, resolveConfig } from '../../../core/config.mts';
-import { rank } from '../../../providers/agent/claude.mts';
 import { help } from '../../../core/help.mts';
 
 // size and bench: a build candidate for the issues of one size, with the bench run that chose it.

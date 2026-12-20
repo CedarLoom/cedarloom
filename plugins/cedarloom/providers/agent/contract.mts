@@ -3,13 +3,26 @@
 // --permission-mode, --model and --effort here (docs/providers/session.md#command). run.mts runs the model lists.
 import type { SECRETS } from '../../core/config.mts';
 import { antigravity } from './antigravity.mts';
-import { claude, EFFORTS, MODELS, WORKER_MODES } from './claude.mts';
-import { codex, CODEX_EFFORTS } from './codex.mts';
-import { opencode, OPENCODE_MODEL } from './opencode.mts';
+import { claude } from './claude.mts';
+import { codex } from './codex.mts';
+import { opencode } from './opencode.mts';
 
 // The agents a candidate names, and the provider of each: the watcher starts workers on each, and each has a usage reader.
 export const AGENTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
 export type Agent = (typeof AGENTS)[number];
+
+// Claude Code's models and efforts. Rank for "never lower": the model first, then the effort. An effort below medium is refused on every agent.
+export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
+export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
+export const rank = (c: { model: string; effort?: string | undefined }) => MODELS.indexOf(c.model) * EFFORTS.length + EFFORTS.indexOf(c.effort ?? '');
+// Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
+// session providers accept the same list.
+export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
+
+// The efforts Codex takes.
+export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
+// An OpenCode model is provider/model; its variant goes in effort.
+export const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 
 export type Window = { pct: number; resetsAt: number | null };
 export type Windows = { five: Window | null; seven: Window | null };

@@ -26,8 +26,6 @@ export const DEV_CONFIGS = ['.devcontainer/devcontainer.json', '.devcontainer.js
 export const ENGINE_VARS = new Set(['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'COMPOSE_PROJECT_NAME', 'DOCKER_HOST', 'DOCKER_CONTEXT', 'DOCKER_CONFIG', 'DOCKER_CERT_PATH', 'DOCKER_TLS_VERIFY', 'CONTAINER_HOST', 'CONTAINER_CONNECTION', 'CONTAINERS_CONF', 'CONTAINERS_STORAGE_CONF', 'XDG_RUNTIME_DIR', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'SSL_CERT_FILE', 'NODE_EXTRA_CA_CERTS']);
 export const engineEnv = (env: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(env).filter(([k]) => ENGINE_VARS.has(k)));
 
-// An engine network's name, as sandboxNetwork takes it.
-export const NETWORK = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 // The engine's volume of pinned tools, where the container mounts it read-only. Each mount is nocopy: the engine would otherwise fill
 // the empty volume with what an image holds at that path.
 const TOOLS_VOLUME = 'cedarloom-tools';
