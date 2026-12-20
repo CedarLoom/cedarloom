@@ -139,16 +139,18 @@ jobs:
         with:
           ref: ${{ steps.rel.outputs.sha }}
           persist-credentials: false
-      # A full rerun finds the pending label already replaced by the tagged one: the version is then the manifest's at this commit,
-      # and only where the tag v<version> is this commit. A later push to main, whose manifest names a tag on an earlier commit, has none.
+      # A full rerun of a push finds the pending label already replaced by the tagged one: the version is then the manifest's at this
+      # commit, and only where the tag v<version> is this commit. A later push to main, whose manifest names a tag on an earlier commit,
+      # has none, and neither has the daily or a manual run on the release commit while no release pull request is merged.
       - id: v
         name: Version to release
         env:
           PR: ${{ steps.pr.outputs.number }}
         run: |
+          version=
           if [ -n "$PR" ]; then
             version=$(jq -er '."."' .release-please-manifest.json)
-          else
+          elif [ "$GITHUB_EVENT_NAME" = push ] || [ -n "$TAG_INPUT" ]; then
             version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$SHA" --jq .content | base64 -d | jq -er '."."')
             tagged=$(gh api "repos/$REPO/git/ref/tags/v$version" --jq .object.sha 2>/dev/null || true)
             [ "$tagged" = "$SHA" ] || version=
