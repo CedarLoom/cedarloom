@@ -1,6 +1,7 @@
 import { Handle, type Node, type NodeProps, Position } from '@xyflow/react';
 import type { ReactNode } from 'react';
-import { type OutcomeRow, type PlacedStep, type StepLane, stepField } from './flow-layout.ts';
+import { kindLabel } from './flow-draft.ts';
+import { type FlowStep, type OutcomeRow, type PlacedStep, type StepLane, stepField } from './flow-layout.ts';
 import { text } from './message.ts';
 
 /** What a step card shows besides its placed step: live runs, extension checks and whether it may be edited. */
@@ -24,19 +25,25 @@ export const SIDE_HANDLE = 'side';
 /** The handle id of a card's new-outcome row; a connection from it asks which outcome to add. */
 export const ADD_HANDLE = '+';
 
-const subtitleOf = (placed: PlacedStep): string => {
-  const { step } = placed;
-  const sub =
-    stepField(step, 'skill') ??
+// The one detail line of a step: its command or script id, its skill, its instruction file or first line, or what else it is.
+const DETAILS: Record<string, (step: FlowStep) => string | undefined> = {
+  script: (step) =>
     stepField(step, 'script') ??
-    (Array.isArray(step['run'])
-      ? step['run'].filter((w): w is string => typeof w === 'string').join(' ')
-      : undefined) ??
-    stepField(step, 'gateKind') ??
-    stepField(step, 'outcome') ??
-    step.writeAccess;
-  return `${step.kind} · ${sub}`;
+    (Array.isArray(step['run']) ? step['run'].filter((w): w is string => typeof w === 'string').join(' ') : undefined),
+  skill: (step) => stepField(step, 'skill'),
+  instruction: (step) =>
+    stepField(step, 'file') ??
+    stepField(step, 'text')
+      ?.split('\n')
+      .find((line) => line.trim() !== ''),
+  fanOut: (step) => stepField(step, 'skill'),
+  merge: (step) => stepField(step, 'skill'),
 };
+const otherDetail = (step: FlowStep): string =>
+  stepField(step, 'gateKind') ?? stepField(step, 'outcome') ?? step.writeAccess;
+const detailOf = (step: FlowStep): string => (DETAILS[step.kind] ?? otherDetail)(step) ?? '';
+
+const subtitleOf = (placed: PlacedStep): string => `${kindLabel(placed.step.kind)} · ${detailOf(placed.step)}`;
 
 const laneText = (lane: StepLane): string =>
   'steps' in lane ? text('ui.flows.canvas.branch-steps', { count: lane.steps }) : lane.model;

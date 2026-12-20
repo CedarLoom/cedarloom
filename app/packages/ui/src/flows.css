@@ -596,6 +596,32 @@
   flex-wrap: wrap;
   gap: var(--cl-space-2xs);
 }
+.flows-palette-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-2xs);
+}
+.flows-palette-heading {
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-ui-small-font-size);
+}
+/* The region a form switch swaps, as tall as its taller form, so the fields below it stay put. */
+.flows-switched {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
+.flows-switched[data-form="script"] {
+  min-height: 13rem;
+}
+.flows-switched[data-form="instruction"] {
+  min-height: 7.5rem;
+}
+/* A line kept for a reason or an error, empty or not, so a switch shifts nothing below it. */
+.flows-reserved {
+  min-height: 1.5em;
+}
 .flows-palette-entry {
   display: inline-flex;
   align-items: center;

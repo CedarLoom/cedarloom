@@ -12,7 +12,7 @@ import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import type { SandboxProvider } from './contract.mts';
-import { appGh, configFiles, configReads, gitEnv, hostVars, tokenEnv, writeAppGh } from './srt.mts';
+import { appGh, configFiles, configReads, gitEnv, hostVars, outputReads, tokenEnv, writeAppGh } from './srt.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 
 const { dirname, join } = posix;
@@ -186,6 +186,7 @@ function provider(engine: string): SandboxProvider {
         at(home, false), at(tmp, false), ...(app ? [at(app, true)] : []),
         ...[key, join(worktree, '.cedarloom', 'brief.md')].map((p) => at(p, true)), ...own.mounts,
         ...configFiles(job.configHome).map((f) => bind(f.real, f.at, true)),
+        ...outputReads(job).map((o) => bind(o.real, o.at, true)),
       ];
       // gh's path in the container is known only with its processor: git's helper finds it on PATH, which the runner sets.
       const git = gitEnv('gh', host, key, job.git, home, 'ssh-keygen');

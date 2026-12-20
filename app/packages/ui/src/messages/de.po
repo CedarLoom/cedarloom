@@ -3559,3 +3559,139 @@ msgstr "{action, select, hold {Start von {task} anhalten} other {Start von {task
 #. js-lingui-explicit-id
 msgid "ui.task.live.assignees"
 msgstr "Zugewiesen an {assignees}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.steps"
+msgstr "Schritte"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.control"
+msgstr "Steuerung"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.script"
+msgstr "Skript"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.skill"
+msgstr "Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.instruction"
+msgstr "Anweisung"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.gate"
+msgstr "Freigabe"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.parallel"
+msgstr "Parallel"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.fanOut"
+msgstr "Auffächern"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.merge"
+msgstr "Zusammenführen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.end"
+msgstr "Ende"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.script-mode"
+msgstr "Was der Skriptschritt ausführt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.script-cedarloom"
+msgstr "CedarLoom-Skript"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.script-command"
+msgstr "Befehl"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.command-project"
+msgstr "Eine Projektvorlage führt keinen Befehl aus: ein geklontes Repository würde ihn wählen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.program"
+msgstr "Programm"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.arguments"
+msgstr "Argumente"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.argument"
+msgstr "Argument {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-argument"
+msgstr "Argument hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-argument"
+msgstr "Argument {n} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exits"
+msgstr "Exit-Codes"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-code"
+msgstr "Exit-Code der Zeile {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-outcome"
+msgstr "Ausgang der Zeile {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-exit"
+msgstr "Exit-Code hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-exit"
+msgstr "Exit-Code-Zeile {n} entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.instruction-mode"
+msgstr "Woher die Anweisung kommt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.instruction-file"
+msgstr "Datei"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.instruction-inline"
+msgstr "Direkt"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.file"
+msgstr "Anweisungsdatei"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.insert-variable"
+msgstr "Variable einfügen"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.insert-variable-into"
+msgstr "Variable einfügen in {field}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.as-data"
+msgstr "{name} (als Daten)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-empty"
+msgstr "Exit-Code angeben oder die Zeile entfernen."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-range"
+msgstr "Ein Exit-Code ist eine Zahl von 0 bis 255."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-taken"
+msgstr "Eine andere Zeile hat diesen Exit-Code."
