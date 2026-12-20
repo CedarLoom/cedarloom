@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -10,7 +10,7 @@ import { codexHome } from './codex-home.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
-const { boxJobOf, cloneOriginUrl, pluginDirs, readResult, startTime } = await import(SCRIPT);
+const { boxJobOf, cloneOriginUrl, pluginDirs, readResult, running, startTime } = await import(SCRIPT);
 
 // A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
@@ -31,6 +31,22 @@ printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/resu
 `;
 
 const CODEX_HOME = codexHome();
+
+test('plain provider: a leader that exited counts as ended while nothing reaps it', async (t) => {
+  // sh forks a child that exits at once, then becomes sleep, which never reaps it: the child stays a zombie.
+  const parent = spawn('sh', ['-c', 'sleep 0 & echo $!; exec sleep 30'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  t.after(() => parent.kill('SIGKILL'));
+  const pid = Number(await new Promise((resolve) => parent.stdout.once('data', resolve)));
+  let state = '';
+  for (let i = 0; i < 100 && !state.startsWith('Z'); i++) {
+    await sleep(50);
+    state = execFileSync('ps', ['-o', 'state=', '-p', String(pid)], { encoding: 'utf8' }).trim();
+  }
+  assert.match(state, /^Z/);
+  const started = startTime(pid);
+  assert.ok(started);
+  assert.equal(running({ pid, started }), false);
+});
 
 test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', () => {
   const worktree = mkdtempSync(join(tmpdir(), 'result-'));

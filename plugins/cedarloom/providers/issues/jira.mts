@@ -750,14 +750,20 @@ export const jiraIssues = (run: Run = httpRunner()): IssueProvider => {
         return issueMatch(`issue:${n}`, i.fields.updated ?? '', n, i.fields.summary ?? '', `${base}/browse/${i.key}`);
       });
     })(...ask),
-    commentPullRequest: () => {
-      throw new Error('Jira has no pull requests to comment on');
-    },
 
     events: (repo, n, cached) => readChangelog(repo, n, cached),
     timeline: (repo, n) => readChangelog(repo, n, false),
 
-    labelNames: () => null,
+    // Cloud lists every label by page; Data Center's REST API lists none, so there a label exists once an issue carries it.
+    labelNames: () => {
+      if (!config().cloud) return null;
+      const names: string[] = [];
+      for (;;) {
+        const page = getJson<{ values?: string[]; isLast?: boolean }>(`/label?startAt=${names.length}&maxResults=1000`);
+        names.push(...(page.values ?? []));
+        if (page.isLast !== false || !page.values?.length) return names;
+      }
+    },
     blockers: (repo, n, cached) => {
       const i = getJson<JiraIssue>(`/issue/${encodeURIComponent(issueKey(repo, n))}?fields=issuelinks`, cached);
       return (i.fields.issuelinks ?? [])

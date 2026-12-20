@@ -7871,6 +7871,7 @@ export interface components {
         /** Format: uri */
         url: string;
         checks: string;
+        botChecks: string[];
         mergeState: string;
         review: string | null;
         watcher: string | null;
@@ -12853,6 +12854,7 @@ export interface components {
         /** Format: uri */
         url: string;
         checks: string;
+        botChecks: string[];
         mergeState: string;
         review: string | null;
         watcher: string | null;

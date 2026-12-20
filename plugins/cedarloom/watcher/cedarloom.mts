@@ -38,7 +38,7 @@ import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from './metrics.mts';
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
-import { TOOK, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, sensitiveFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
+import { TOOK, capDefault, withoutBots, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, sensitiveFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
@@ -534,7 +534,7 @@ export function cycle(memory: Memory) {
       // stopped at its usage limit does (limitEnd), its wait limit included. A flow run's step worker that waited for its owner (its
       // question, its usage cap) takes the handback as the answer: needs-human goes from its issue.
       if (job.stage === 'build' && !job.limited && !job.stopped && !job.closed) {
-        if (job.flow && (job.asked || job.capped !== undefined) && job.issue !== undefined) ownerLift(homeOf(job), job.issue);
+        if (job.flow && (job.asked || job.capped !== undefined) && job.issue !== undefined) ownerLift(homeOf(job), job.issue, 'issue');
         ended(job, 'taken', null);
         job.limited = true;
         wait(job, 'limit', Date.now());
@@ -701,7 +701,7 @@ export function cycle(memory: Memory) {
           memory.self ||= ownRepository().login();
           const last = labelTimes(job.repo, job.pr);
           if (labelComment(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', labelsOf(job.repo).needsHuman), unlabelled: last('unlabeled', labelsOf(job.repo).needsHuman) }, QUESTION)) {
-            ownerLift(job.repo, job.pr);
+            ownerLift(job.repo, job.pr, 'pull request');
             log(`${job.repo}#${job.pr}: worker ${job.job} was answered where it runs and is ${s.status}, ${labelsOf(job.repo).needsHuman} removed`);
           }
         }
@@ -756,7 +756,7 @@ export function cycle(memory: Memory) {
         const stop = job.waited?.find((w) => w.cause === 'owner' && w.to === undefined)?.from;
         if (!open) {
           if (stop !== undefined) {
-            ownerLift(homeOf(job), job.issue);
+            ownerLift(homeOf(job), job.issue, 'issue');
             endWaits(job, now);
             job.handled = true;
             writeJobs(jobs);
@@ -765,14 +765,14 @@ export function cycle(memory: Memory) {
           }
         } else {
           if (stop === undefined) {
-            ownerLabel(homeOf(job), job.issue, `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
+            ownerLabel(homeOf(job), job.issue, 'issue', `${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}`, job.capped.metric);
             trackerOf(homeOf(job)).comment(homeOf(job), job.issue, agentPost(`The CedarLoom worker of step \`${job.flow.step}\` of flow run ${job.flow.run} on this issue ran out of time (${limitOf(job)}) and was stopped, so its run waits for you. To go on with a higher cap or none: \`cedarloom cap ${refOf(homeOf(job), job.issue, job.key === true)} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`));
             ended(job, outcomeOf(job, s), s);
             wait(job, 'owner', now);
             writeJobs(jobs);
             log(`${job.repo}#${job.issue}: ${what} ${job.job} of flow run ${job.flow.run} stopped after ${limitOf(job)}, labelled ${labelsOf(job.repo).needsHuman}`);
           } else if (owner !== null && Date.parse(owner.at) > Date.parse(stop)) {
-            ownerLift(homeOf(job), job.issue);
+            ownerLift(homeOf(job), job.issue, 'issue');
             job.limited = true;
             wait(job, 'limit', now);
             writeJobs(jobs);
@@ -799,7 +799,7 @@ export function cycle(memory: Memory) {
             continue;
           }
           if (!open) {
-            ownerLift(homeOf(job), n);
+            ownerLift(homeOf(job), n, 'issue');
             endWaits(job, now);
             job.handled = true;
             writeJobs(jobs);
@@ -815,7 +815,7 @@ export function cycle(memory: Memory) {
         if (question && job.flow.asks) {
           if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
           // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
-          ownerLabel(homeOf(job), n, `${what} ${job.job} of flow run ${run} asked a question`);
+          ownerLabel(homeOf(job), n, 'issue', `${what} ${job.job} of flow run ${run} asked a question`);
           trackerOf(homeOf(job)).comment(homeOf(job), n, agentPost(questionComment(question)));
           ended(job, 'question', s);
           job.asked = true;
@@ -914,11 +914,12 @@ export function cycle(memory: Memory) {
         const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'routine');
         const ask = level === 'never' || (job.capped !== undefined && !job.requested) ? level : 'always';
         const viewed = ask === 'always' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
-        const view = viewed && { labels: viewed.labels, checks: repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid) };
+        const read = viewed && repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid);
+        const view = viewed && read && { labels: viewed.labels, checks: withoutBots(read, () => repoConfig(job.repo)?.cfg.reviewBots.logins ?? [], () => read).checks };
         if (view && ask !== 'always' && capDefault(ask, view, labelsOf(job.repo).needsHuman)) {
           // cl:session goes first, as for a worker that ended, so held() lets the usual rules go on; a failed call keeps the job for the
           // next poll.
-          dropLabel(job.repo, job.pr, labelsOf(job.repo).session);
+          dropLabel(job.repo, job.pr, 'pull request', labelsOf(job.repo).session);
           // At never, a stop elevated takes too counts as the usage cap's default.
           const pr = job.pr, kind = ask !== 'never' || (job.capped !== undefined && !job.requested && capDefault('elevated', view, labelsOf(job.repo).needsHuman)) ? 'usage cap' : 'out of time';
           defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})`, ...(job.role ? { risk: job.role.risk } : {}) }, (allow) => allow ? '' : comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'never' ? `${TOOK} the usual rules instead of asking: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`needsHuman\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
@@ -929,7 +930,7 @@ export function cycle(memory: Memory) {
         }
         // The label first: a failed comment is posted again next poll, a posted one never twice.
         const stopped = `worker ${job.job} stopped after ${limitOf(job)}, labelled ${labelsOf(job.repo).needsHuman}`;
-        ownerLabel(job.repo, job.pr, stopped, job.capped?.metric ?? null);
+        ownerLabel(job.repo, job.pr, 'pull request', stopped, job.capped?.metric ?? null);
         // A capped one names the command that sets its cap again, removes this needs-human and lets a follow-up go on (capCommand).
         comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.${raise}`);
         job.handled = true;
@@ -962,7 +963,7 @@ export function cycle(memory: Memory) {
       // next poll.
       if (end && job.followUp && crashed(job, s)) job.quick ??= before - Date.parse(job.started) < QUICK_MINUTES * 60_000;
       const quick = end && job.quick === true;
-      if (end) dropLabel(job.repo, job.pr, labelsOf(job.repo).session);
+      if (end) dropLabel(job.repo, job.pr, 'pull request', labelsOf(job.repo).session);
       if (quick) {
         if (job.counted) noTried(job.repo, job.pr, job.job, job.counted);
         comment(job.repo, job.pr, NO_TRY);
@@ -973,7 +974,7 @@ export function cycle(memory: Memory) {
       if (question) {
         // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
         comment(job.repo, job.pr, questionComment(question));
-        ownerLabel(job.repo, job.pr, said);
+        ownerLabel(job.repo, job.pr, 'pull request', said);
       }
       if (end) {
         job.handled = true;
@@ -1901,7 +1902,7 @@ function capCommand(target: string, value: string) {
     const self = ownRepository().login();
     const last = labelTimes(job.repo, job.pr);
     if (!capStopped(texts(job.repo, job.pr), self, { labelled: last('labeled', labelsOf(job.repo).needsHuman), unlabelled: last('unlabeled', labelsOf(job.repo).needsHuman) }, job.started)) return { ...out, needsOwner: 'kept: it is off, or a reason other than the cap stop set it' };
-    unlabel(job.repo, job.pr);
+    unlabel(job.repo, job.pr, 'pull request');
     return { ...out, needsOwner: 'removed' };
   } catch (e) {
     process.exitCode = 1;

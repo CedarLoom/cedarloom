@@ -38,12 +38,12 @@ import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSki
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
 import { classModels, overrideBelow, type OverrideStep, type RunModels } from '../core/model-override.mts';
-import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, type Role, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
+import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
 import { authorLogin, trusts, writers } from './precheck.mts';
 import { byAgent } from './thread.mts';
-import { replies, type Text } from './watch.mts';
+import { replies, type Text, withoutBots } from './watch.mts';
 import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import { refOf } from './queue.mts';
@@ -1085,9 +1085,13 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   }
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
-    const checks = read(`the checks of ${push.headSha}`, () => checkStates(headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha))));
-    const missing = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '').checks).filter((name) => !checks.some((c) => c.name === name));
-    if (!checks.length || missing.length) {
+    // A review bot's check holds no run once reported (withoutBots).
+    const { reported, checks } = read(`the checks of ${push.headSha}`, () => {
+      const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
+      return { reported: all.map((c) => c.name), checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
+    });
+    const missing = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '').checks).filter((name) => !reported.includes(name));
+    if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
     }
@@ -1869,7 +1873,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
           writeJobs(poll.jobs);
         }
         if (asked && state.issue !== null) {
-          try { ownerLift(issueHome(state), state.issue); } catch (e) { note(poll, at, `${labelsOf(repo).needsHuman} not removed: ${message(e)}`, 'warn'); }
+          try { ownerLift(issueHome(state), state.issue, 'issue'); } catch (e) { note(poll, at, `${labelsOf(repo).needsHuman} not removed: ${message(e)}`, 'warn'); }
         }
         note(poll, at, `${what} ${asked ? `continued worker ${asked.job}, answered, as` : 'started worker'} ${job.job}`);
       } catch (e) {
