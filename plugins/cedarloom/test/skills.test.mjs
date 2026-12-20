@@ -105,3 +105,15 @@ test('loadExternalSkills reads a quoted description with a colon and the flag th
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('loadExternalSkills keeps the body of a skill with empty front matter up to its own rule', () => {
+  const root = mkdtempSync(join(tmpdir(), 'external-skills-'));
+  try {
+    writeFileSync(join(root, 'package.json'), '{}');
+    mkdirSync(join(root, 'skills', 'c'), { recursive: true });
+    writeFileSync(join(root, 'skills', 'c', 'SKILL.md'), '---\n---\nBefore.\n\n---\n\nAfter.\n');
+    assert.equal(loadExternalSkills({ skillsDir: root }).skills[0].content, 'Before.\n\n---\n\nAfter.\n');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

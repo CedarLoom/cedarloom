@@ -6,7 +6,7 @@ Commands run on the host. The dev container in `.devcontainer/` is an option for
 
 The plugin (in `plugins/cedarloom/`, after `pnpm install`): `node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/*.test.mjs`.
 
-The CLI (in `cli/`): `node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mjs`.
+The CLI (in `cli/`, after `pnpm install`): `node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mjs`.
 
 The changed-files check: `node .github/scripts/check.mjs --changed origin/main`. It runs the `checks-core` steps that need no container, the TypeScript check, and the plugin, CLI and app tests where the change touches their area ([Checks](docs/development.md#checks)); without `--changed` it runs all of them. It needs the pnpm version `package.json` pins.
 

@@ -83,7 +83,10 @@ jobs:
       # pnpm by the hash in .github/tools/package-lock.json.
       - name: Install pnpm
         run: npm ci --prefix next/.github/tools --no-audit --no-fund && echo "$PWD/next/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
-      # No install scripts: the site needs none.
+      # No install scripts: the site needs none. The root install gives the plugin code that the site's skills page loads its packages (yaml).
+      - name: Install the plugin's packages
+        working-directory: next
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Install
         working-directory: next/site
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -104,6 +107,10 @@ jobs:
         name: Accessibility
         working-directory: next/site
         run: pnpm run a11y
+      - if: env.DEPLOY == 'true'
+        name: Install the release's plugin packages
+        working-directory: release
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - if: env.DEPLOY == 'true'
         name: Install the release
         working-directory: release/site

@@ -142,7 +142,7 @@ export function lintSkill(dir) {
   const fm = readFrontMatter(text);
   if ('error' in fm) return errors;
   errors.push(...nested(skillFile, fm), ...metadataKeys(skillFile, fm.data.metadata));
-  // skills-doc.mjs and the site read the name as written: the folder name, without quotes or a comment.
+  // CedarLoom's own skills write the name as a plain value, the folder name: a text search for it finds the skill.
   if (fm.data.name !== basename(dir) || fm.written.name !== 'PLAIN') errors.push(`${skillFile}: name must be ${basename(dir)} as written, the folder name`);
   if (fm.written.description !== 'QUOTE_DOUBLE') errors.push(`${skillFile}: description must be in double quotes`);
   else errors.push(...descriptionErrors(skillFile, fm.data.description));

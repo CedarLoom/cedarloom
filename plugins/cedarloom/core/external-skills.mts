@@ -1,7 +1,7 @@
 // The skills of the @cedarloom/skills package for a host that registers them itself (OpenCode). It reads front matter with the bundled
 // `yaml` package, so no file of the guard's imports may import this one (.github/scripts/plugin-boundary.mjs).
 import { join } from 'node:path';
-import { readFrontMatter } from './front-matter.mts';
+import { FRONT_MATTER, readFrontMatter } from './front-matter.mts';
 import { listDirs, readText, resolveSkillsPackageRoot, SKILL_NAME, type ResolveOptions } from './skills.mts';
 
 export type ExternalSkill = {
@@ -12,13 +12,11 @@ export type ExternalSkill = {
   content: string;
 };
 
-const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n*/;
-
 // A skill without readable front matter has no description and starts on its own.
 function parseSkill(text: string): { description: string; autoinvoke: boolean; body: string } {
   const fm = readFrontMatter(text);
   const { description, 'disable-model-invocation': off } = 'error' in fm ? ({} as Record<string, unknown>) : fm.data;
-  return { description: typeof description === 'string' ? description : '', autoinvoke: off !== true, body: text.replace(FRONT_MATTER, '') };
+  return { description: typeof description === 'string' ? description : '', autoinvoke: off !== true, body: text.replace(/\r\n/g, '\n').replace(FRONT_MATTER, '').replace(/^\n+/, '') };
 }
 
 // Loads every skill from @cedarloom/skills's skills/ folder for host registration (such as OpenCode).

@@ -129,7 +129,7 @@ export function scorerOf(file: string, text: string): { scorer?: Scorer; finding
   const out = frontMatterFindings(file, fm, [...SCORER_KEYS, ...Object.keys(fm.data).filter((k) => k.startsWith('x-'))], 'scorer-key', 'scorer');
   const name = fieldText(fm, 'name')?.trim();
   if (!name) out.push(bad('name', 'name missing'));
-  if ('description' in fm.data && fieldText(fm, 'description') === undefined) out.push(bad('description', 'description must be a string'));
+  if (fm.data['description'] != null && fieldText(fm, 'description') === undefined) out.push(bad('description', 'description must be a string'));
   const targets = ['workers', 'stages', 'scopeMode'].filter((k) => k in fm.data);
   if (targets.length !== 1) out.push(bad(targets[1] ?? 'name', 'name exactly one of workers, stages and scopeMode'));
   if ('scopeMode' in fm.data && fieldText(fm, 'scopeMode') !== 'task') out.push(bad('scopeMode', 'scopeMode must be task'));

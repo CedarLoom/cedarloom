@@ -2,7 +2,8 @@
 // It loads the bundled `yaml` package, so no file of the guard's imports may import this one (.github/scripts/plugin-boundary.mjs).
 import { isMap, isNode, isScalar, isSeq, LineCounter, parseDocument, visit } from 'yaml';
 
-export const FRONT_MATTER = /^---\n(?:([\s\S]*?)\n)?---(?:\n|$)/;
+// Empty front matter first: else its closing line would pass for text, and the body's first rule for the end.
+export const FRONT_MATTER = /^---\n(?:---(?:\n|$)|([\s\S]*?)\n---(?:\n|$))/;
 // How a value is written: a scalar by its style (PLAIN, QUOTE_DOUBLE, QUOTE_SINGLE, BLOCK_FOLDED, BLOCK_LITERAL), else MAP or SEQ.
 export type FrontMatterError = { error: string; line: number | null };
 export type FrontMatter = { data: Record<string, unknown>; lines: Record<string, number>; written: Record<string, string> };
