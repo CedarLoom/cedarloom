@@ -78,6 +78,12 @@ test('merge checks: manifest scripts or pnpm settings changed, or a manifest tha
   assert.deepEqual(addedDependencies([{ path: 'new/package.json', previousPath: null, status: 'added' }], () => ({ base: null, head: JSON.stringify({ dependencies: { y: '1' }, peerDependencies: { w: '2' } }) })), ['new/package.json y, w']);
   const moved = JSON.stringify({ devDependencies: { y: '^1.0.0', z: '1.0.0' } });
   assert.deepEqual(addedDependencies([{ path: 'b/package.json', previousPath: 'a/package.json', status: 'renamed' }], (path) => (path === 'a/package.json' ? { base: JSON.stringify({ dependencies: { y: '^1.0.0' } }), head: null } : { base: null, head: moved })), ['b/package.json z']);
+  // A spec moved off the registry, and an override or resolution, add a dependency too; a new version of the same source does not.
+  const swapped = (base, head) => addedDependencies([{ path: 'package.json', previousPath: null, status: 'modified' }], () => ({ base: JSON.stringify(base), head: JSON.stringify(head) }));
+  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: 'npm:evil@1.0.0' } }), ['package.json y']);
+  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: 'github:a/y' } }), ['package.json y']);
+  assert.deepEqual(swapped({ dependencies: { y: '^1.0.0' } }, { dependencies: { y: '^2.0.0' }, overrides: { z: { q: 'npm:evil@1' } }, resolutions: { w: '1.0.0' } }), ['package.json z>q, w']);
+  assert.deepEqual(swapped({ dependencies: { y: 'github:a/y' } }, { dependencies: { y: 'github:a/y' } }), []);
   // A file a base link named package.json opens is that manifest, and a changed base link may name another manifest or folder.
   assert.deepEqual(linkedManifests(['pkg/base.json', 'pkg/other.js'], [['pkg/package.json', () => 'base.json']]), ['pkg/base.json']);
   assert.deepEqual(linkedManifests(['pkg/package.json', 'web', 'docs/a.md'], [['pkg/package.json', () => 'base.json'], ['web', () => 'apps/web']]), ['pkg/package.json', 'web']);

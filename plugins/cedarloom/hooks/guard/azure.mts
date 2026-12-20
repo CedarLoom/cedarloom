@@ -1,7 +1,7 @@
 // The guard's judge of Azure DevOps (guard.mts): of az with its azure-devops extension (az repos, pipelines, boards, artifacts and
 // devops) and the Azure login commands, and of requests to the REST API below _apis from az devops invoke or an HTTP client (http.mts,
 // which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs actions.removals to pass it.
-import { AZ_ADMIN, AZ_BODY, AZ_REMOVAL, AZ_TOKEN, AZ_UNREAD, DISPATCH, FILLED, LABEL, MERGE, RELEASE } from './categories.mts';
+import { AZ_ADMIN, AZ_BODY, AZ_REMOVAL, AZ_TOKEN, AZ_UNREAD, DISPATCH, FILLED, LABEL, MERGE, RELEASE, held } from './categories.mts';
 import { ownerLabel, positionals, type ApiRequest } from './github.mts';
 import { decode } from './gitlab.mts';
 
@@ -96,8 +96,8 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
     return fieldsCategory(patches(body), resource === '$batch' || !(parts[2] ?? '').startsWith('$'), allow);
   }
   if (area === 'wit' && resource === 'tags' && tagsRefused(named('name'))) return LABEL;
-  if ((area === 'pipelines' && resource === 'approvals') || area === 'release' || area === 'packaging') return RELEASE;
-  if ((area === 'pipelines' && parts[2] === 'runs') || (area === 'build' && resource === 'builds' && method === 'POST')) return DISPATCH;
+  if (((area === 'pipelines' && resource === 'approvals') || area === 'release' || area === 'packaging') && held(RELEASE)) return RELEASE;
+  if (((area === 'pipelines' && parts[2] === 'runs') || (area === 'build' && resource === 'builds' && method === 'POST')) && held(DISPATCH)) return DISPATCH;
   if (repository && (parts.length <= 3 || (parts[3] === 'refs' && method === 'PATCH'))) return AZ_ADMIN;
   return ADMIN_AREAS.has(area) || (area === 'git' && resource === 'recyclebin') || (area === 'pipelines' && ['pipelinepermissions', 'checks'].includes(resource)) ? AZ_ADMIN : null;
 }
@@ -128,8 +128,8 @@ function invokeCategory(rest: string[], allow: boolean) {
   // resources (threads, statuses, reviewers) pass, as their REST requests do.
   if (area === 'git' && resource === 'pullrequests') return MERGE;
   if (area === 'git' && resource === 'pullrequestlabels') return LABEL;
-  if (['release', 'packaging'].includes(area) || (area === 'pipelines' && resource === 'approvals')) return RELEASE;
-  if ((area === 'pipelines' && resource === 'runs') || (area === 'build' && resource === 'builds' && method === 'POST')) return DISPATCH;
+  if ((['release', 'packaging'].includes(area) || (area === 'pipelines' && resource === 'approvals')) && held(RELEASE)) return RELEASE;
+  if (((area === 'pipelines' && resource === 'runs') || (area === 'build' && resource === 'builds' && method === 'POST')) && held(DISPATCH)) return DISPATCH;
   // A ref update with PATCH locks or unlocks a branch; POST creates and deletes branches, as git push does.
   return INVOKE_ADMIN.has(area) || (area === 'git' && (resource === 'repositories' || (resource === 'refs' && method === 'PATCH'))) ? AZ_ADMIN : null;
 }
@@ -169,7 +169,7 @@ function azJudge({ words, help, rest }: ReturnType<typeof positionals>, _command
     const found = fieldsCategory([...fields, ...state, ...description], update, allow);
     if (found) return found;
   }
-  return COMMANDS.find(([, commands]) => commands.some(at))?.[0] ?? null;
+  return COMMANDS.find(([category, commands]) => held(category) && commands.some(at))?.[0] ?? null;
 }
 
 // The category of one az call (its words after az), or null. It refuses what either reading of the positionals refuses, as gh's

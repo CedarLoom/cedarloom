@@ -1,7 +1,7 @@
 // The guard's judge of Gitea and Forgejo (guard.mts): of the CLIs gt (Gitea's), fj (forgejo-cli) and tea, and of requests to the
 // REST API below /api/v1 from gt api, tea api or an HTTP client (http.mts). Neither host runs quick actions, so a comment's text is not
 // read; a label or issue body the guard cannot read is refused where it is set.
-import { DISPATCH, FILLED, GT_ADMIN, GT_BODY, GT_REMOVAL, GT_TOKEN, LABEL, MERGE, RELEASE } from './categories.mts';
+import { DISPATCH, FILLED, GT_ADMIN, GT_BODY, GT_REMOVAL, GT_TOKEN, LABEL, MERGE, RELEASE, held } from './categories.mts';
 import { optionValues, ownerLabel, positionals, type ApiRequest } from './github.mts';
 import { decode } from './gitlab.mts';
 
@@ -58,8 +58,8 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   if (first === undefined) return GT_ADMIN;
   const number = /^\d+$/.test(second ?? '');
   if (first === 'pulls' && number && (third === 'merge' || (third === 'reviews' && ['dismissals', 'undismissals'].includes(parts[7] ?? '')))) return MERGE;
-  if (first === 'releases' || first === 'tags' || (first === 'actions' && second === 'runs' && parts.at(-1) === 'approve')) return RELEASE;
-  if (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches') return DISPATCH;
+  if ((first === 'releases' || first === 'tags' || (first === 'actions' && second === 'runs' && parts.at(-1) === 'approve')) && held(RELEASE)) return RELEASE;
+  if ((first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches') && held(DISPATCH)) return DISPATCH;
   if (first === 'issues' || first === 'pulls') {
     const itself = number && parts.length === 5;
     if (!allow && first === 'issues' && itself && method === 'DELETE') return GT_REMOVAL;
@@ -151,8 +151,8 @@ function gtJudge({ words, help, rest }: ReturnType<typeof positionals>, command:
   if (rest.some((a) => /^--sudo(=|$)/.test(a))) return GT_ADMIN;
   if (group === 'api') return apiCategory(rest, GT_API, command, allow);
   if (group === 'pr' && (sub === 'merge' || (sub === 'review' && ['dismiss', 'undismiss'].includes(third)))) return MERGE;
-  if ((group === 'release' && (sub === 'asset' ? ['upload', 'edit', 'delete'].includes(third) : !['', 'list', 'ls', 'view', 'download'].includes(sub))) || (group === 'tag' && ['create', 'delete'].includes(sub))) return RELEASE;
-  if (group === 'workflow' && sub === 'run') return DISPATCH;
+  if (((group === 'release' && (sub === 'asset' ? ['upload', 'edit', 'delete'].includes(third) : !['', 'list', 'ls', 'view', 'download'].includes(sub))) || (group === 'tag' && ['create', 'delete'].includes(sub))) && held(RELEASE)) return RELEASE;
+  if ((group === 'workflow' && sub === 'run') && held(DISPATCH)) return DISPATCH;
   if ((group === 'auth' && !['', 'status'].includes(sub)) || (group === 'runner' && sub === 'token')) return GT_TOKEN;
   if (!allow && ['issue', 'pr'].includes(group) && sub === 'delete') return GT_REMOVAL;
   if (['issue', 'pr'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'l', 'label', GT_BOOLS))) || (sub === 'edit' && labelsRefused([...optionValues(rest, '', 'add-label'), ...optionValues(rest, '', 'set-labels')])))) return LABEL;
@@ -185,8 +185,8 @@ function fjJudge({ words, help, rest }: ReturnType<typeof positionals>, _command
   const later = (...names: string[]) => words.slice(2).some((w) => names.includes(w));
   if (help.size) return null;
   if (group === 'pr' && sub === 'merge') return MERGE;
-  if ((group === 'release' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'asset' && later('create', 'delete')))) || (group === 'tag' && ['create', 'delete'].includes(sub))) return RELEASE;
-  if (group === 'actions' && sub === 'dispatch') return DISPATCH;
+  if (((group === 'release' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'asset' && later('create', 'delete')))) || (group === 'tag' && ['create', 'delete'].includes(sub))) && held(RELEASE)) return RELEASE;
+  if ((group === 'actions' && sub === 'dispatch') && held(DISPATCH)) return DISPATCH;
   if (group === 'auth' && !['', 'list'].includes(sub)) return GT_TOKEN;
   if (['issue', 'pr'].includes(group) && sub === 'edit' && later('labels') && labelsRefused(optionValues(rest, 'a', 'add'))) return LABEL;
   if (group === 'repo' && ['labels', 'label'].includes(sub) && later('edit') && labelsRefused(optionValues(rest, 'n', 'name'))) return LABEL;
@@ -221,8 +221,8 @@ function teaJudge({ words, help, rest }: ReturnType<typeof positionals>, command
   if (help.size) return null;
   if (group === 'api') return apiCategory(rest, TEA_API, command, allow);
   if (group === 'pulls' && sub === 'merge') return MERGE;
-  if ((group === 'releases' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'assets' && ['create', 'delete'].includes(third))))) return RELEASE;
-  if (group === 'actions' && sub === 'workflows' && third === 'dispatch') return DISPATCH;
+  if (((group === 'releases' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'assets' && ['create', 'delete'].includes(third))))) && held(RELEASE)) return RELEASE;
+  if ((group === 'actions' && sub === 'workflows' && third === 'dispatch') && held(DISPATCH)) return DISPATCH;
   if ((group === 'logins' && ['create', 'edit', 'delete', 'default', 'oauth-refresh', 'helper'].includes(sub)) || group === 'logout') return GT_TOKEN;
   if (['issues', 'pulls'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'L', 'labels'))) || (sub === 'edit' && labelsRefused(optionValues(rest, 'L', 'add-labels'))))) return LABEL;
   if (group === 'labels' && sub === 'edit' && labelsRefused(optionValues(rest, '', 'name'))) return LABEL;

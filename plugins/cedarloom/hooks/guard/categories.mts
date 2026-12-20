@@ -22,7 +22,7 @@ export const CLI_EXT_APPROVE = "cedarloom ext approve or ext grant, the owner's 
 // The owner's settings (core/config.mts OWNER_SETTINGS) and files (core/state.mts ownerFiles): a session changes neither.
 export const CLI_SETTINGS = "a change of the owner's settings (cedarloom config set of an owner setting, merge on, watch add, resume or cap)";
 // Any other setting a session writes in the user or local config: actions.configEdits passes it.
-export const CONFIG_EDIT = 'a change of a user or local config setting (cedarloom config set outside the project scope)';
+export const CONFIG_EDIT = 'a change of a user or local config setting (cedarloom config set, or triggers enable, disable or remove, outside the project scope)';
 export const OWNER_FILE = "a write of a file only the owner writes (the user config or the watcher's overrides.json)";
 // GitLab's (gitlab.mts): no consent path, so a removal or description edit needs actions.removals to pass it. GL_UNREAD: a text GitLab may run quick
 // actions from (a description or note) or a request body that may set labels, which the guard cannot read.
@@ -54,13 +54,18 @@ export const JR_REMOVAL = "a removal of a Jira work item without the owner's con
 export const JR_BODY = 'a Jira work item description edit that may drop Done when items';
 // Each category of a removal or of a body edit that may drop Done when items, on every tracker: what actions.removals lets a session do.
 export const REMOVALS = new Set([REMOVAL, BODY, GL_REMOVAL, GL_BODY, GT_REMOVAL, GT_BODY, AZ_REMOVAL, AZ_BODY, LN_REMOVAL, LN_BODY, JR_REMOVAL, JR_BODY]);
-// The action (core/config.mts GUARDED) that passes each category a level may relax; every other category stays refused at every level.
-export const RELAXED: Record<string, 'removals' | 'release' | 'dispatch' | 'configEdits'> = {
-  ...Object.fromEntries([...REMOVALS].map((c) => [c, 'removals' as const])),
-  [RELEASE]: 'release',
-  [DISPATCH]: 'dispatch',
-  [CONFIG_EDIT]: 'configEdits',
-};
+// The action (core/config.mts GUARDED) that passes each category a level may relax besides the removals (REMOVALS, which a judge's allow
+// passes); every other category stays refused at every level.
+export const RELAXED: Record<string, 'release' | 'dispatch' | 'configEdits'> = { [RELEASE]: 'release', [DISPATCH]: 'dispatch', [CONFIG_EDIT]: 'configEdits' };
+// The RELAXED categories the judging under way lets through: guard-core.mts refusal sets it around one judge call (passingFor). A judge
+// names such a category only where held, and else goes on judging the rest of the call, so a passed release or run hides nothing else.
+let passing: (category: string) => boolean = () => false;
+export const held = (category: string) => !passing(category);
+export function passingFor<T>(pass: (category: string) => boolean, judge: () => T): T {
+  const was = passing;
+  passing = pass;
+  try { return judge(); } finally { passing = was; }
+}
 // What a session does instead of a refused call, by category.
 export const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,

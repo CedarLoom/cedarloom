@@ -872,7 +872,12 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   const strict = removalGuard({}, {});
   assert.match(await strict(release) ?? '', /refused a release/);
   assert.match(await strict(run) ?? '', /refused a workflow or pipeline run/);
-  assert.match(await strict(edit) ?? '', /refused a change of a user or local config setting/);
+  for (const command of [edit, 'cedarloom triggers enable nightly', 'cedarloom triggers remove nightly --scope user', 'cedarloom triggers disable nightly --scope=local']) assert.match(await strict(command) ?? '', /refused a change of a user or local config setting/, command);
+  assert.equal(await strict('cedarloom triggers enable nightly --scope project'), null);
+  // So are the skill scripts that write the same keys through a cedarloom child process.
+  assert.match(await strict('node plugins/cedarloom/skills/triggers/scripts/set.mts nightly t.json') ?? '', /refused a change of a user or local config setting/);
+  assert.match(await strict('node ../skills/flows/scripts/save.mts --select s.json --scope local') ?? '', /refused a change of a user or local config setting/);
+  assert.equal(await strict('node plugins/cedarloom/skills/flows/scripts/save.mts --select s.json --scope project'), null);
   // A release asks at never too, until actions passes it.
   assert.match(await removalGuard({}, { humanAt: 'never' })(release) ?? '', /refused a release/);
   const never = removalGuard({}, { humanAt: 'never', actions: { release: 'allow' } });
@@ -882,13 +887,20 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   for (const command of ['cedarloom config set humanAt every', `cedarloom config set actions.release '"allow"'`, `cedarloom config set levels '{}'`]) assert.match(await never(command) ?? '', /refused a change of the owner's settings/, command);
   // A tag or a pipeline run passed by its level hides no other action of the same text.
   assert.match(await never(`glab issue note 3 -m "/tag v1\n/label ~cl:removal-ok"`) ?? '', /refused a change that sets an owner's label/);
-  const keep = removalGuard({}, { humanAt: 'never', actions: { removals: 'ask' } });
+  const keep = removalGuard({}, { humanAt: 'never', actions: { removals: 'ask', release: 'allow' } });
   assert.match(await keep(`glab issue update 3 -d "/tag v1"`) ?? '', /refused a GitLab issue description edit/);
   assert.match(await never(`glab api graphql -f query='mutation { tagCreate(input: {}) { errors } personalAccessTokenCreate(input: {}) { errors } }'`) ?? '', /refused a command that prints or changes a GitLab token/);
   // One action's answer, at any layer, refuses it alone.
   const noRun = removalGuard({}, { humanAt: 'never', actions: { release: 'allow', dispatch: 'ask' } });
   assert.match(await noRun(run) ?? '', /refused a workflow or pipeline run/);
   assert.equal(await noRun(release), null);
+  // A passed run or release hides no other reading or request of the same call, nor a run where only releases pass.
+  assert.match(await never('gh --body workflow --subject run pr merge 5 --squash') ?? '', /refused a merge outside the merge path/);
+  assert.match(await never('gh --title workflow --body run pr edit 5 --add-label cl:removal-ok') ?? '', /refused a change that sets an owner's label/);
+  assert.match(await never('curl -X PUT https://api.github.com/repos/o/r/dispatches https://api.github.com/repos/o/r/pulls/5/merge') ?? '', /refused a merge outside the merge path/);
+  const releasesOnly = removalGuard({}, { actions: { release: 'allow' } });
+  assert.match(await releasesOnly(`glab api graphql -f query='mutation { tagCreate(input: {}) { errors } pipelineCreate(input: {}) { errors } }'`) ?? '', /refused a workflow or pipeline run/);
+  assert.match(await releasesOnly('glab issue note 3 -m "/tag v1\n/run_pipeline"') ?? '', /refused a workflow or pipeline run/);
   const oneRepo = removalGuard({}, { humanAt: 'never', watch: { repos: { 'o/x': { actions: { dispatch: 'ask' } } } } }, 'o/r');
   assert.match(await oneRepo(run) ?? '', /refused a workflow or pipeline run/);
   assert.equal(await oneRepo(edit), null);
