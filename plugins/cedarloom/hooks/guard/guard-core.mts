@@ -42,6 +42,8 @@ const WRAPPERS = new Map(Object.entries({
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
+// The flows skill's script that saves a template (skills/flows/scripts/save.mts).
+const FLOW_SAVE_FILE = 'save.mts';
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
 const CALL_FILE = 'call.mts';
 const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
@@ -498,6 +500,12 @@ function guarded(words: string[], depth: number): string[][] {
         pushWithNpmVariants(['cedarloom'], rest.slice(next), npmEnd - next);
         if (npmLike && k < npmEnd && next > k + 1) pushWithNpmVariants(['cedarloom'], rest.slice(k + 1), npmEnd - (k + 1));
       }
+      // The flows skill's save.mts saves a template as cedarloom flow save does, in the user scope unless it names another; its --select
+      // form sets flow.select through cedarloom config set, which the guard judges in its own call.
+      if (program(w) === FLOW_SAVE_FILE) {
+        const args = rest.slice(k + 1);
+        if (!args.includes('--select')) out.push(['cedarloom', 'flow', 'save', ...args, ...(args.some((a) => a === '--scope' || a.startsWith('--scope=')) ? [] : ['--scope', 'user'])]);
+      }
       if (EXT_FILES.has(program(w))) {
         let next = k + 1;
         while (rest[next]?.startsWith('-')) next += 1;
@@ -688,14 +696,21 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
 // folder (cd to the first part, then the rest).
 const home = (env: NodeJS.ProcessEnv) => env['HOME'] || homedir();
 const below = (path: string, from: string) => { const rel = relative(from, path); return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : null; };
-const XDG_NAMES = [/(?:\.config|XDG_CONFIG_HOME)\}?\/cedarloom\/cedarloom\.json/, /(?:\.config|XDG_CONFIG_HOME)\}?\/cedarloom\/flows(?![\w.-])/, /(?:\.local\/state|XDG_STATE_HOME)\}?\/cedarloom\/watcher\/overrides\.json/];
+// Matched against the command folded as fold folds it.
+const XDG_NAMES = [/(?:\.config|xdg_config_home)\}?\/cedarloom\/cedarloom\.json/i, /(?:\.config|xdg_config_home)\}?\/cedarloom\/flows(?![\w.-])/i, /(?:\.local\/state|xdg_state_home)\}?\/cedarloom\/watcher\/overrides\.json/i];
+// A path as the disk compares it: case-blind but on Linux, as macOS's and Windows' disks are by default.
+const fold = (path: string) => (process.platform === 'linux' ? path : path.toLowerCase());
 function namesOwnerFile(text: string, cwd: string, env: NodeJS.ProcessEnv) {
-  if (XDG_NAMES.some((name) => name.test(text))) return true;
+  const seen = fold(text);
+  if (XDG_NAMES.some((name) => name.test(seen))) return true;
+  // A command run inside an owner's folder names its files by any relative name.
+  const at = resolve(home(env), cwd.replace(/^~(?=\/|$)/, home(env)));
+  if (ownerFolders(env).some((folder) => below(fold(at), fold(folder)) !== null || fold(at) === fold(folder))) return true;
   return [...ownerFiles(env), ...ownerFolders(env)].some((file) => {
     const rel = below(file, home(env));
-    const names = [file, whole(file), target(file), rel, below(file, resolve(home(env), cwd.replace(/^~(?=\/|$)/, home(env))))];
-    const parts = rel?.split('/') ?? [];
-    return names.some((name) => name !== null && text.includes(name)) || parts.slice(1).some((_, i) => text.includes(parts.slice(0, i + 1).join('/')) && text.includes(parts.slice(i + 1).join('/')));
+    const names = [file, whole(file), target(file), rel, below(file, at)].map((name) => (name === null ? null : fold(name)));
+    const parts = rel === null ? [] : fold(rel).split('/');
+    return names.some((name) => name !== null && seen.includes(name)) || parts.slice(1).some((_, i) => seen.includes(parts.slice(0, i + 1).join('/')) && seen.includes(parts.slice(i + 1).join('/')));
   });
 }
 // A shell command that names an owner's file passes only when every call reads and no output goes to a file: a redirect other than to
