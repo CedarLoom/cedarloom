@@ -9255,7 +9255,7 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: ('builtin/default' | 'builtin/deliver') | null;
+      flow: 'builtin/build' | null;
     };
     BenchPlanInput: {
       suite: string;
@@ -14213,7 +14213,7 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: ('builtin/default' | 'builtin/deliver') | null;
+      flow: 'builtin/build' | null;
     };
     BenchPlan: {
       suite: string;

@@ -1151,7 +1151,7 @@ ${providerBody}
     workerPermissionMode: 'auto',
     worktreesBesideClone: true,
     terminalCommand: ['my-term', '-e'],
-    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { ready: { enabled: true } } },
+    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { build: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     watch: { repos: { 'o/r': { path: clone } } },
     ...configOver,
@@ -1270,7 +1270,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     maxWorkers: 4,
     session: defaultProvider,
-    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { ready: { enabled: true } } },
+    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { build: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     watch: {
       owners: {

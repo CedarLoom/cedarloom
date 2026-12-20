@@ -49,7 +49,7 @@ A configuration is one way to run a task: an agent, a model and a harness varian
 | `effort` | as the agent needs | An effort, as a build candidate names it on that agent. |
 | `variant` | no | `full` (the default), `no-plugins`, `no-rules`, `no-review` or `no-recheck`. Codex and Antigravity take `full`, `no-review` and `no-recheck`. |
 | `review` | no | The one reviewer of the review and fix rounds of its runs: `agent`, `model` and `effort`, as `models.review` takes them. Not with `no-review`. |
-| `flow` | no | Runs it as a flow run of this built-in flow, `builtin/default` or `builtin/deliver`, through the watcher's flow runner. With the `full` variant and no `version`. |
+| `flow` | no | Runs it as a flow run of this built-in flow, `builtin/build`, through the watcher's flow runner. With the `full` variant and no `version`. |
 | `version` | no | The CedarLoom version its workers run: a release tag, a branch, a full commit id or `pull/<n>` of CedarLoom/cedarloom. Claude Code only. |
 
 Its label, `<agent>/<model>[/<effort>]/<variant>`, then `+review:<agent>/<model>[/<effort>]` with a `review`, `+flow:<flow>` with a `flow` and `@<version>` with a `version`, names it in the matrix and `bench report`.

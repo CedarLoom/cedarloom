@@ -549,9 +549,10 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
     try { listed = treeOf(tree, base); } catch (e) { return { outcome: 'fail', output: `the base commit was not read in the worktree, so the script did not run: ${message(e)}` }; }
     if (listed !== baseTree) return { outcome: 'fail', output: "the worktree's objects give the base commit another tree than the watcher's clone, so the script did not run" };
   }
-  // A script that reads the run's issue has none to read in a run without one, an alert fix's (alertTask): it goes on by its exit 0, as for
-  // an issue it holds nothing against.
-  if (desc.context === 'issue' && state.issue === null) return { outcome: desc.exits[0] ?? 'fail', output: 'the run has no issue to read' };
+  // A script that reads the run's issue or its body has none to read in a run without one (an alert or red fix's run, a trigger's run
+  // without an issue): it goes on by its exit 0, as for an issue it holds nothing against. A ready check so passes such a run: it has no
+  // ticket to check.
+  if ((desc.context === 'issue' || desc.context === 'issue-body') && state.issue === null) return { outcome: desc.exits[0] ?? 'fail', output: 'the run has no issue to read' };
   const { args, tmp } = contextArgs(runId, state, desc.context);
   // In a sandboxed run's repository of its own, whose git folder its workers wrote, the script's git fetches over HTTPS alone
   // (GIT_ALLOW_PROTOCOL wins over any config): an origin set to a path or another transport, also after the check of the git folder,

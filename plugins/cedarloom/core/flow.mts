@@ -44,7 +44,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
-  default: 'builtin/default',
+  default: 'builtin/build',
   select: [],
   triggers: {},
 };
@@ -356,7 +356,7 @@ export class FlowPlanHashMismatchError extends Error {
 
 // The shipped flow templates flow.default may name (skills/workflow/assets/flows/<name>.flow.json): not builtin/maintain or
 // builtin/backlog, which build nothing for an issue.
-export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default', 'builtin/shape', 'builtin/deliver'];
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/build', 'builtin/shape'];
 export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;

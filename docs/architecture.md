@@ -95,7 +95,7 @@ flowchart TD
 
 Each step names the part that takes it.
 
-1. **Ready.** You label an issue `cl:ready-for-agent` in a repository where the default trigger `ready` is on ([`flow.triggers`](watcher/config.md#flowtriggers)). The watcher picks it when the labeler has write access, its body passes the ready check, no open issue blocks it, and each item of its Starts after line has passed or merged ([Ready issues](watcher/start-order.md#ready-issues)).
+1. **Ready.** You label an issue `cl:ready-for-agent` in a repository where the default trigger `build` is on ([`flow.triggers`](watcher/config.md#flowtriggers)). The watcher picks it when the labeler has write access, its body passes the ready check, no open issue blocks it, and each item of its Starts after line has passed or merged ([Ready issues](watcher/start-order.md#ready-issues)).
 2. **Order and room.** The watcher puts every start of the poll in one [start order](watcher/start-order.md#start-order): red default branch fixes, alert fixes and follow-ups go before ready issues. Each start needs room under the [worker cap](watcher/start-order.md#worker-cap) and the [limits per scope](watcher/start-order.md#limits-per-scope).
 3. **Brief.** The watcher reads the issue's trusted text and fills the [worker brief](../plugins/cedarloom/instructions/worker.md) in code (`plugins/cedarloom/watcher/ready.mts`). An issue whose body's author is not trusted starts nothing.
 4. **Worker.** The watcher starts one build worker per issue with the session provider's `start` and claims the issue with `cl:session`. The provider creates a worktree on a new branch and runs the agent's CLI with the prompt to read `.cedarloom/brief.md`.

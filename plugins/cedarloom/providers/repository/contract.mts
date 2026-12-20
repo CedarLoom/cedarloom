@@ -3,7 +3,7 @@
 // file beside this one, github.mts or gitlab.mts, which REPOSITORY_PROVIDERS lists for the registry. A repository is a path
 // the provider names and parses (parseRepository): the caller keeps it as it is. Each operation throws the runner's error, with gh's
 // stderr, on a failed call.
-import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
+import type { HostedProvider, ProviderEnv, Support } from '../../core/registry.mts';
 import type { EventReader, TriggerEvent } from '../../core/trigger-events.mts';
 import type { Post } from '../issues/contract.mts';
 
@@ -39,14 +39,87 @@ const GITLAB_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted',
 const GITEA_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'release.published'];
 const AZURE_EVENTS: readonly TriggerEvent[] = [...PULL_EVENTS, 'pr.conflicted', 'workflow.completed'];
 
+// The matrix rows of a repository provider beside its operations and events (docs/providers/matrix.md), each by its description.
+export const REPOSITORY_FEATURES = {
+  selfHosted: 'A self-hosted instance, through the host variable',
+  stacks: 'Stacked pull requests merge in order',
+  reviewBots: "A review bot's threads and comments are told apart",
+  sandboxPush: 'A worker in the srt sandbox pushes its branch',
+} as const;
+export type RepositoryRow = Exclude<keyof RepositoryProvider, keyof RepositoryLinks> | TriggerEvent | keyof typeof REPOSITORY_FEATURES;
+
+const GITLAB_DOCS = 'https://docs.gitlab.com/api/';
+const GITEA_API = 'https://gitea.com/swagger.v1.json';
+const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
+const AZURE_GIT = 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/';
+const PER_PULL = 'the host has it; the provider reads one list per kind, and this event takes a read per pull request';
+const STACKS = { level: 'unbuilt', note: 'no stack is recognized or merged in order', issue: 2519 } as const;
+const SANDBOX_PUSH = { level: 'unbuilt', note: "the srt sandbox sets git's credential helper for GitHub alone", issue: 2524 } as const;
+// The per-pull-request events each other host has, by the API page that shows it.
+const perPull = (pages: { ready: string; reviews: string; checks: string }): Partial<Record<RepositoryRow, Support>> => ({
+  'pr.ready': { level: 'unbuilt', note: PER_PULL, source: pages.ready, issue: 2521 },
+  'pr.review-requested': { level: 'unbuilt', note: PER_PULL, source: pages.reviews, issue: 2521 },
+  'pr.reviewed': { level: 'unbuilt', note: PER_PULL, source: pages.reviews, issue: 2521 },
+  'pr.checks-failed': { level: 'unbuilt', note: PER_PULL, source: pages.checks, issue: 2521 },
+  'pr.checks-passed': { level: 'unbuilt', note: PER_PULL, source: pages.checks, issue: 2521 },
+});
+const GITEA_SUPPORT = (api: string): Partial<Record<RepositoryRow, Support>> => ({
+  ...perPull({ ready: api, reviews: api, checks: api }),
+  'pr.conflicted': { level: 'unbuilt', note: "the list's mergeable is false for a draft or a pending check too; a read per pull request tells them apart", source: api, issue: 2521 },
+  'workflow.completed': { level: 'unbuilt', note: 'the host lists Actions runs (/actions/runs), which headRuns already reads', source: api, issue: 2521 },
+  requiredReviewers: { level: 'host', note: 'CODEOWNERS requests reviews and requires none', source: 'https://docs.gitea.com/usage/code-owners' },
+  testMerge: { level: 'host', note: 'no test merge commit of an open pull request (unverified)' },
+  rateLimits: { level: 'host', note: 'no rate limit endpoint; a 429 answer holds the calls' },
+  alerts: { level: 'host', note: 'no security alert API', source: api },
+  stacks: STACKS,
+  sandboxPush: SANDBOX_PUSH,
+});
+
 // The repository providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables
-// of its CLI and the trigger events it reports.
-export const REPOSITORY_PROVIDERS: Record<string, HostedProvider> = {
-  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_EVENTS },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: GITEA_EVENTS },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: GITEA_EVENTS },
-  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS },
+// of its CLI, the trigger events it reports and the matrix rows it does not support natively.
+export const REPOSITORY_PROVIDERS: Record<string, HostedProvider<RepositoryRow>> = {
+  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_EVENTS, support: {
+    stacks: { ...STACKS, source: 'https://docs.github.com/en/pull-requests/get-started/about-stacked-prs' },
+  } },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: GITLAB_EVENTS, support: {
+    ...perPull({ ready: `${GITLAB_DOCS}merge_requests/`, reviews: `${GITLAB_DOCS}merge_request_approvals/`, checks: `${GITLAB_DOCS}pipelines/` }),
+    mergeQueue: { level: 'emulated', note: 'reads whether the project has merge trains; one that has them gets no merge from the watcher' },
+    enqueuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) take a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
+    dequeuePullRequest: { level: 'unbuilt', note: 'merge trains (Premium) drop a merge request by API', source: `${GITLAB_DOCS}merge_trains/`, issue: 2519 },
+    requiredReviewers: { level: 'unbuilt', note: 'Code Owners approval on a protected branch (Premium)', source: 'https://docs.gitlab.com/user/project/codeowners/', issue: 2522 },
+    pullRequestRules: { level: 'emulated', note: 'a required pipeline shows in the merge state, not as named checks' },
+    rateLimits: { level: 'host', note: 'limits come in response headers alone; a 429 answer holds the calls' },
+    activeWorkflows: { level: 'emulated', note: "a project's pipeline counts as its one workflow" },
+    stacks: { ...STACKS, source: 'https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/' },
+    sandboxPush: SANDBOX_PUSH,
+  } },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: GITEA_EVENTS, support: {
+    ...GITEA_SUPPORT(GITEA_API),
+    enqueuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
+    dequeuePullRequest: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
+    mergeQueue: { level: 'unbuilt', note: 'Gitea 29.0 (unreleased) adds a merge queue API', source: GITEA_API, issue: 2519 },
+  } },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: GITEA_EVENTS, support: {
+    ...GITEA_SUPPORT(FORGEJO_API),
+    mergeQueue: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
+    enqueuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
+    dequeuePullRequest: { level: 'host', note: 'no merge queue', source: FORGEJO_API },
+  } },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: AZURE_EVENTS, support: {
+    ...perPull({ ready: `${AZURE_GIT}pull-requests/get-pull-requests?view=azure-devops-rest-7.1`, reviews: `${AZURE_GIT}pull-request-reviewers/list?view=azure-devops-rest-7.1`, checks: `${AZURE_GIT}pull-request-statuses/list?view=azure-devops-rest-7.1` }),
+    'release.published': { level: 'host', note: 'Azure Repos has no releases' },
+    latestRelease: { level: 'host', note: 'Azure Repos has no releases' },
+    mergeQueue: { level: 'host', note: 'no merge queue' },
+    enqueuePullRequest: { level: 'host', note: 'no merge queue' },
+    dequeuePullRequest: { level: 'host', note: 'no merge queue' },
+    requiredReviewers: { level: 'unbuilt', note: 'the automatically included reviewers policy takes path filters', source: 'https://learn.microsoft.com/en-us/azure/devops/repos/git/branch-policies?view=azure-devops', issue: 2522 },
+    commitVerifications: { level: 'host', note: 'no commit signature verification; each commit reads unverified (unverified)' },
+    alerts: { level: 'unbuilt', note: 'Advanced Security (an add-on) lists alerts', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/advancedsecurity/alerts/list?view=azure-devops-rest-7.2', issue: 2523 },
+    rateLimits: { level: 'emulated', note: 'from the rate limit headers of earlier answers' },
+    teamSlug: { level: 'emulated', note: "a team's id stands for its slug" },
+    stacks: STACKS,
+    sandboxPush: SANDBOX_PUSH,
+  } },
 };
 
 // A web page of a repository: an issue, a pull request, a CI run, a commit, the checks of a commit, or a security alert by its kind

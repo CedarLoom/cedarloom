@@ -43,8 +43,8 @@ const LIST: TriggerList = {
       unsupportedReason: null,
       cursor: null,
       trigger: 'schedule',
-      flow: 'builtin/default',
-      flowName: 'Default',
+      flow: 'builtin/build',
+      flowName: 'Build',
       step: null,
       at: 'Mon 04:00',
       count: null,
@@ -80,7 +80,7 @@ const LIST: TriggerList = {
       nextDue: null,
       mergesLeft: null,
     },
-    ...(['ready', 'shape'] as const).map((name) => ({
+    ...(['build', 'shape'] as const).map((name) => ({
       name,
       layer: 'default' as const,
       builtin: true,
@@ -89,12 +89,12 @@ const LIST: TriggerList = {
       unsupportedReason: null,
       cursor: null,
       trigger: 'issue.labeled' as const,
-      flow: name === 'ready' ? 'builtin/default' : 'builtin/shape',
-      flowName: name === 'ready' ? 'Default' : 'Shape',
+      flow: name === 'build' ? 'builtin/build' : 'builtin/shape',
+      flowName: name === 'build' ? 'Build' : 'Shape',
       step: null,
       at: null,
       count: null,
-      filter: { labels: [name === 'ready' ? 'cl:ready-for-agent' : 'cl:shape'] },
+      filter: { labels: [name === 'build' ? 'cl:ready-for-agent' : 'cl:shape'] },
       activeHours: null,
       timezone: null,
       maxRunsPerWindow: null,
@@ -123,7 +123,7 @@ const TEST_OK = {
   reasons: [],
   readyChecks: 0,
   trigger: 'schedule',
-  flow: 'builtin/default',
+  flow: 'builtin/build',
   step: null,
   cursor: null,
   supported: true,
@@ -135,7 +135,7 @@ const RUN_OK = {
   repo: 'acme/app',
   started: true,
   runId: 'r-1',
-  flow: 'builtin/default',
+  flow: 'builtin/build',
   step: null,
   cursor: null,
 };
@@ -170,7 +170,7 @@ it('triggers view: renders fields, back link, and shows each flow by name and id
 });
 
 it('triggers view: a default trigger saves only its switch and active hours at user or local scope', () => {
-  const ready = LIST.triggers.find((row) => row.name === 'ready');
+  const ready = LIST.triggers.find((row) => row.name === 'build');
   expect(ready?.builtin).toBe(true);
   if (ready === undefined) return;
   expect(buildPutBody({ ...draftFromRow(ready, 'local'), enabled: true, activeHours: '08:00-20:00' })).toEqual({
@@ -181,7 +181,7 @@ it('triggers view: a default trigger saves only its switch and active hours at u
 
 it('triggers view: builds user and project drafts and delegates enable, disable, test, run and edit', async () => {
   const builtUser = buildPutBody({
-    ...emptyDraft('builtin/default', 'user'),
+    ...emptyDraft('builtin/build', 'user'),
     name: 'nightly',
     filter: { labels: ['ready, urgent', ' prio '], branches: [] },
   });
@@ -191,7 +191,7 @@ it('triggers view: builds user and project drafts and delegates enable, disable,
       scope: 'user',
       enabled: true,
       trigger: 'schedule',
-      flow: 'builtin/default',
+      flow: 'builtin/build',
       at: 'Mon 04:00',
       filter: { labels: ['ready, urgent', 'prio'] },
     },
@@ -249,10 +249,10 @@ it('removeTrigger posts the layer to delete from to /api/triggers/:name/remove',
 it('flows trigger link: each /flows template header links to /triggers?flow=<id>', async () => {
   const hash = '1'.repeat(64);
   const flowList: components['schemas']['FlowList'] = {
-    templates: [{ id: 'builtin/default', name: 'Default', layer: 'builtin', file: '/d.json', planHash: hash }],
+    templates: [{ id: 'builtin/build', name: 'Build', layer: 'builtin', file: '/d.json', planHash: hash }],
   };
   const shown: components['schemas']['FlowShowResult'] = {
-    id: 'builtin/default',
+    id: 'builtin/build',
     layer: 'builtin',
     file: '/d.json',
     planHash: hash,
@@ -262,8 +262,8 @@ it('flows trigger link: each /flows template header links to /triggers?flow=<id>
     resolveError: null,
     template: {
       schemaVersion: 1,
-      id: 'builtin/default',
-      name: 'Default',
+      id: 'builtin/build',
+      name: 'Build',
       description: 'Desc',
       entry: 'done',
       steps: [{ id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'merged' }],
@@ -276,15 +276,15 @@ it('flows trigger link: each /flows template header links to /triggers?flow=<id>
       createElement(FlowsView, {
         client: api(),
         watched: WATCHED,
-        search: { id: 'builtin/default', clone: 'acme/app' },
+        search: { id: 'builtin/build', clone: 'acme/app' },
       }),
     [
       [['flows', 'list', 'acme/app'], okAnswer(flowList)],
-      [['flows', 'show', 'acme/app', 'builtin/default'], okAnswer(shown)],
+      [['flows', 'show', 'acme/app', 'builtin/build'], okAnswer(shown)],
       [['journal'], okAnswer(runs)],
     ],
   );
-  expect(html).toContain('href="/triggers?flow=builtin%2Fdefault&amp;clone=acme%2Fapp"');
+  expect(html).toContain('href="/triggers?flow=builtin%2Fbuild&amp;clone=acme%2Fapp"');
 });
 
 it('editing a trigger keeps a timezone the form does not show', () => {
