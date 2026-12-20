@@ -30,8 +30,10 @@ export function packageOf(path) {
 }
 
 function licenseFiles(folder) {
-  const found = readdirSync(folder, { withFileTypes: true }).flatMap((e) => (e.isFile() && LICENSE_FILE.test(e.name) ? [e.name] : [])).sort();
-  if (!found.length) throw new Error(`${folder} has no license file: its text must ship with the bundle`);
+  const found = readdirSync(folder, { withFileTypes: true })
+    .flatMap((e) => (e.isFile() && LICENSE_FILE.test(e.name) && readFileSync(join(folder, e.name), 'utf8').trim() !== '' ? [e.name] : []))
+    .sort();
+  if (!found.length) throw new Error(`${folder} has no license text: it must ship with the bundle`);
   return found;
 }
 

@@ -114,12 +114,21 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # A full rerun finds the pending label already replaced by the tagged one: the version is then the manifest's at this commit,
+      # and only where the tag v<version> is this commit. A later push to main, whose manifest names a tag on an earlier commit, has none.
       - id: v
-        if: ${{ steps.pr.outputs.number != '' }}
         name: Version to release
+        env:
+          PR: ${{ steps.pr.outputs.number }}
         run: |
-          version=$(jq -er '."."' .release-please-manifest.json)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ -n "$PR" ]; then
+            version=$(jq -er '."."' .release-please-manifest.json)
+          else
+            version=$(gh api "repos/$REPO/contents/.release-please-manifest.json?ref=$SHA" --jq .content | base64 -d | jq -er '."."')
+            tagged=$(gh api "repos/$REPO/git/ref/tags/v$version" --jq .object.sha 2>/dev/null || true)
+            [ "$tagged" = "$SHA" ] || version=
+          fi
+          [ -z "$version" ] || echo "version=$version" >> "$GITHUB_OUTPUT"
       # release-please finds the last release by the tag v<x.y.z>, which the Release creates on the merge commit.
       - if: ${{ steps.pr.outputs.number != '' }}
         name: Tag and create the GitHub Release
@@ -190,8 +199,9 @@ jobs:
     # The App's private key is a secret of this environment, which only runs on main (docs/releasing.md).
     environment: release
     timeout-minutes: 10
+    # One group for every release: the job builds its commit on the current stable and moves stable, so two releases never overlap.
     concurrency:
-      group: ${{ github.workflow }}-plugin-ref-${{ github.sha }}
+      group: ${{ github.workflow }}-plugin-ref
       cancel-in-progress: false
     permissions:
       contents: read
@@ -233,8 +243,12 @@ jobs:
             tar -xf "$RUNNER_TEMP/bundle-archive/plugin-bundle.tar" -C plugins/cedarloom
             git add -f plugins/cedarloom/node_modules
             tree=$(git write-tree)
+            # Stable already holding this release commit, or a later one, stays: this tag then has no second parent.
+            parents="-p $SHA"
+            git merge-base --is-ancestor "$SHA" origin/stable || parents="$parents -p origin/stable"
+            # shellcheck disable=SC2086
             commit=$(GIT_AUTHOR_NAME=cedarloom-release GIT_AUTHOR_EMAIL=noreply@github.com GIT_COMMITTER_NAME=cedarloom-release GIT_COMMITTER_EMAIL=noreply@github.com \
-              git commit-tree "$tree" -p "$SHA" -p origin/stable -m "chore: bundle the pinned packages into $TAG")
+              git commit-tree "$tree" $parents -m "chore: bundle the pinned packages into $TAG")
           fi
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       # The commit, new or found in place, differs from the release commit by the bundle alone, and holds the attested bundle byte for byte.
@@ -254,9 +268,9 @@ jobs:
           COMMIT: ${{ steps.ref.outputs.commit }}
         run: |
           git push origin "$COMMIT:refs/tags/$TAG"
-          # A rerun after a newer release moved stable finds this commit in it.
+          # Stable moves forward only: it stays where it holds this release commit, as after a rerun or a newer release.
           git fetch --no-tags origin stable
-          git merge-base --is-ancestor "$COMMIT" FETCH_HEAD || git push origin "$COMMIT:refs/heads/stable"
+          git merge-base --is-ancestor "$SHA" FETCH_HEAD || git push origin "$COMMIT:refs/heads/stable"
       # The archive of the commit, which anyone can regenerate: git archive --format=tar <ref> (docs/releasing.md#plugin-bundle).
       - name: Archive the generated commit
         env:
