@@ -3326,7 +3326,7 @@ msgstr "Das Ratenlimit erfordert positive ganze Zahlen für Läufe und Minuten."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.count"
-msgstr "Merges müssen eine ganze Zahl von 1 bis 1000 sein."
+msgstr "Merges müssen eine ganze Zahl von 1 bis 100 sein."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.project-empty"

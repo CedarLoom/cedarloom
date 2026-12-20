@@ -38,8 +38,9 @@ const REQUIRED = ['enabled', 'trigger', 'flow'] as const;
 const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
 const MAX_FILTER = 50;
 const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
-// The merges a merges trigger counts before it fires.
-const COUNT = [1, 1000] as const;
+// The merges a merges trigger counts before it fires: no more than the newest 100 commits of the default branch, which the provider
+// reads, can show.
+const COUNT = [1, 100] as const;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isWhole = (v: unknown, [min, max]: readonly [number, number]) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;

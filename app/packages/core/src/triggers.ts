@@ -25,7 +25,7 @@ const ActiveHours = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3])
 const FilterEntry = z.string().regex(/^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]{0,253}[^\s\x00-\x1f\x7f])?$/);
 
 // The merges to the default branch since its last start that fire a merges trigger.
-const MergeCount = z.int().min(1).max(1000);
+const MergeCount = z.int().min(1).max(100);
 
 const RunWindow = z.strictObject({
   runs: z.int().min(1).max(100),

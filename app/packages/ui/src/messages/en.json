@@ -2838,7 +2838,7 @@
       " config."
     ],
     "ui.triggers.empty": ["No flow triggers match."],
-    "ui.triggers.err.count": ["Merges must be a whole number from 1 to 1000."],
+    "ui.triggers.err.count": ["Merges must be a whole number from 1 to 100."],
     "ui.triggers.err.duplicate": [
       "A trigger named ",
       ["name"],

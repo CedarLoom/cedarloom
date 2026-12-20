@@ -3326,7 +3326,7 @@ msgstr "Rate limit requires positive whole numbers for both runs and minutes."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.count"
-msgstr "Merges must be a whole number from 1 to 1000."
+msgstr "Merges must be a whole number from 1 to 100."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.project-empty"

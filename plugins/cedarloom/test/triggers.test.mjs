@@ -251,10 +251,11 @@ test('triggers run starts a flow run: cedarloom triggers run starts the trigger\
   assert.ok(existsSync(join(root, 'state', 'cedarloom', 'watcher', 'flow-worktrees', ran.runId)));
 });
 
-test('merges trigger count: a merges trigger without count, or with 0, is refused at config load, another event takes none, and a project config may only raise it', () => {
+test('merges trigger count: a merges trigger without count, or with 0 or 101, is refused at config load, another event takes none, and a project config may only raise it', () => {
   const merges = { enabled: true, trigger: 'merges', flow: 'builtin/maintain' };
   assert.deepEqual(validateTrigger(merges, 'flow.triggers.m', GITHUB), ['flow.triggers.m.count: required for a trigger on merges']);
-  assert.deepEqual(validateTrigger({ ...merges, count: 0 }, 'flow.triggers.m', GITHUB), ['flow.triggers.m.count: must be a whole number from 1 to 1000']);
+  assert.deepEqual(validateTrigger({ ...merges, count: 0 }, 'flow.triggers.m', GITHUB), ['flow.triggers.m.count: must be a whole number from 1 to 100']);
+  assert.deepEqual(validateTrigger({ ...merges, count: 101 }, 'flow.triggers.m', GITHUB), ['flow.triggers.m.count: must be a whole number from 1 to 100']);
   assert.deepEqual(validateTrigger({ ...merges, count: 20 }, 'flow.triggers.m', GITHUB), []);
   assert.deepEqual(validateTrigger({ ...merged, count: 20 }, 'flow.triggers.m', GITHUB), ['flow.triggers.m.count: only for a merges trigger']);
   const user = mergeTriggers({}, { audit: { ...merges, count: 20 } }, 'user').triggers;

@@ -3005,7 +3005,7 @@
       "Konfiguration gelöscht."
     ],
     "ui.triggers.empty": ["Keine passenden Flow-Auslöser."],
-    "ui.triggers.err.count": ["Merges müssen eine ganze Zahl von 1 bis 1000 sein."],
+    "ui.triggers.err.count": ["Merges müssen eine ganze Zahl von 1 bis 100 sein."],
     "ui.triggers.err.duplicate": [
       "Ein Auslöser namens ",
       ["name"],

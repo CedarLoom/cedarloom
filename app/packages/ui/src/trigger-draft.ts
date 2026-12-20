@@ -179,12 +179,12 @@ const parseWindow = (
   return { ok: true, value: { runs, minutes } };
 };
 
-// A merges trigger's count, 1 to 1000; undefined when empty.
+// A merges trigger's count, 1 to 100; undefined when empty.
 const parseCount = (raw: string): { ok: true; value: number | undefined } | { ok: false; errorKey: DraftErrorKey } => {
   const c = raw.trim();
   if (c === '') return { ok: true, value: undefined };
   const count = Number(c);
-  return Number.isInteger(count) && count >= 1 && count <= 1000
+  return Number.isInteger(count) && count >= 1 && count <= 100
     ? { ok: true, value: count }
     : { ok: false, errorKey: 'ui.triggers.err.count' };
 };

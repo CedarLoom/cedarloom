@@ -11,7 +11,7 @@ metadata:
 
 Arguments: $ARGUMENTS, what the user wants started; without them, ask. Run every command from the repository's folder.
 
-A trigger is one `flow.triggers` entry, named with 2 to 64 lowercase letters, digits and `-`: `{ enabled, trigger, flow, step?, at?, filter?, activeHours?, timezone?, maxRunsPerWindow? }`.
+A trigger is one `flow.triggers` entry, named with 2 to 64 lowercase letters, digits and `-`: `{ enabled, trigger, flow, step?, at?, count?, filter?, activeHours?, timezone?, maxRunsPerWindow? }`: `at` for a `schedule`, `count` (1 to 100 merges) for `merges`.
 
 1. Read what this repository offers. `cedarloom triggers events --json` lists each event with its filter fields, whether the providers here report it (`supported`) and the labels here. `cedarloom flow list --json` lists the flows, and `cedarloom triggers list --json` the triggers already set. Pick an event with `supported: true` and only the filter fields it declares.
 2. Draft the entry in your scratch folder. `flow` is the id of a flow of layer `builtin` or `user`, the only ones a run follows, `builtin/default` when the user names none. `schedule` takes `at`: `every 4h`, `daily 04:00`, `weekdays 09:00`, `Mon 04:00`, `2w Tue 04:00` or `1st 04:00`. `timezone`, an IANA name such as `Europe/Berlin`, holds for `at` and `activeHours`. `enabled` is true only when the user asks for it on.

@@ -9,7 +9,7 @@ import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerSpec, within
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type FlowStart } from './flow-runner.mts';
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '../core/journal.mts';
 import { mergesSince } from './schedules.mts';
-import { type Config, homeOf, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
+import { COMMIT, type Config, homeOf, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
 import { flowHooks } from './issues.mts';
@@ -97,17 +97,21 @@ const IO: TriggerIo = {
 // next poll. An event that started its run passes first, read again or replayed. A run.ended event starts its run after the run that
 // ended, one deeper in its chain: on that run's issue of repo, checked as an issue's event is, closed too after a merged run, else on
 // cedarloom/<trigger>-<run ID>; one past MAX_CHAIN_DEPTH starts nothing. A schedule's due time and an event with no issue, pull request
-// or flow run (a release, a CI run, a push) start a run of no issue on cedarloom/<run ID>, its text the trigger and the event's link.
+// or flow run (a release, a CI run, a push) start a run of no issue on cedarloom/<run ID>, its text the trigger and the event's link; a
+// schedule or merges trigger starts none while a run it started is open, as a scheduled run starts none while its last runs. A cursor
+// of another form than the event's (a time, or a merges trigger's head), which a trigger whose event changed left, counts as none.
 // writes: whether a login can write to repo.
 export function fireTriggers(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'seen' | 'appBot' | 'self' | 'cfg' | 'jobs'>, now = new Date(), io: TriggerIo = IO) {
   let runs: ReturnType<typeof listRuns>['runs'] | undefined;
   const startsOf = (name: string) => (runs ??= listRuns({ only: isFlowRun }).runs)
     .filter((r) => r.repo?.toLowerCase() === repo.toLowerCase() && r.trigger === name && r.startedAt !== null).map((r) => new Date(r.startedAt!));
+  // The default branch, read once for the merges triggers.
+  let branch: ReturnType<TriggerIo['history']> | undefined;
   for (const [name, spec] of Object.entries(cfg.flow.triggers).sort(([a], [b]) => a.localeCompare(b))) {
     if ((DEFAULT_TRIGGERS as readonly string[]).includes(name) || !spec.enabled) continue;
     const at = `${repo} trigger ${name}`;
     // Logged each poll: the trigger fires again only once it no longer fails.
-    try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), io); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); }
+    try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), { ...io, history: () => (branch ??= io.history(repo)) }); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); }
   }
 }
 
@@ -120,7 +124,9 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   if (!inActiveHours(spec, now)) return note(poll, at, `held: outside its activeHours ${spec.activeHours ?? ''}`);
   const branch = spec.trigger === 'merges' ? io.history(repo) : null;
   if (spec.trigger === 'merges' && branch === null) return note(poll, at, 'held: the default branch has no commit to count merges from');
-  const cursor = triggerCursor(repo, name);
+  if ((capability === 'clock' || spec.trigger === 'merges') && openFlowRuns().some((r) => same(r.repo, repo) && r.trigger === name)) return note(poll, at, 'held: a run it started is still open');
+  const stored = triggerCursor(repo, name);
+  const cursor = stored === null || (spec.trigger === 'merges' ? COMMIT.test(stored) : !Number.isNaN(Date.parse(stored))) ? stored : null;
   if (cursor === null && !state) {
     const from = branch?.oid ?? now.toISOString();
     advanceCursor(repo, name, from);
