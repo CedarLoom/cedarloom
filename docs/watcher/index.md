@@ -95,7 +95,7 @@ It runs the plugin's watcher script, [`cedarloom.mts`](../../plugins/cedarloom/w
   - `jobs.json` (its workers);
   - `unsandboxed.json` (the newest worker that ran without a sandbox and left `jobs.json`, and when it left, which the [owner gate](follow-ups.md#merge-grade) reads);
   - `alerts.json` (the alerts it handled);
-  - `schedules.json` (the weekly analysis's last start, or its latest time while it waits for its first start or is off);
+  - `schedules.json` (the weekly analysis's last start, or when the watcher first saw it on, so it waits for its next time);
   - `queue.json` (your [queue](start-order.md#queue));
   - `outside-closed.json` (the flow runs of an [outside tracker](start-order.md#outside-trackers-experimental)'s issue whose pull request merged or closed, which closes that issue once, for the runs the watcher still keeps);
   - `caps.json` (your [usage cap](start-order.md#stall-and-usage-cap) per task);

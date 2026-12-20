@@ -37,6 +37,7 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
       head: () => head,
       history: () => history(),
       room: () => room,
+      later: (poll, repo, title, run) => run(),
       start: (s) => {
         if (start) start(s);
         starts.push(s);
