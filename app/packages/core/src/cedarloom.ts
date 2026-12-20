@@ -215,6 +215,8 @@ export const WatcherOverview = z.object({
       starting: z.int(),
     }),
   ),
+  // The guard's action log, per day newest first: the calls of each action key or unclassified; null where it was not read.
+  actions: z.object({ days: z.array(z.object({ day: z.string(), counts: z.record(z.string(), z.int()) })) }).nullable(),
   inProgress: z.array(
     z.object({
       kind: z.string(),

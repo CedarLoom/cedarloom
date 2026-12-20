@@ -290,6 +290,7 @@ jobs:
       contents: read
     outputs:
       app: ${{ steps.diff.outputs.app }}
+      ui: ${{ steps.diff.outputs.ui }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -304,6 +305,12 @@ jobs:
             echo app=false >> "$GITHUB_OUTPUT"
           else
             echo app=true >> "$GITHUB_OUTPUT"
+          fi
+          # The UI and its screenshot specs and baselines (app/packages/ui/e2e), which the Firefox job renders.
+          if [ "$EVENT" = pull_request ] && ! git diff --quiet HEAD^1 HEAD -- app/packages/ui .github/workflows/ci.yml; then
+            echo ui=true >> "$GITHUB_OUTPUT"
+          else
+            echo ui=false >> "$GITHUB_OUTPUT"
           fi
 
   # The app's gates (app/scripts/check.sh, through check.mjs --only app), then Schemathesis against the running server and
@@ -337,7 +344,7 @@ jobs:
           node app/packages/app/scripts/schemathesis.ts
 
   # The app's UI: Playwright and axe tests in Chromium, and the showcase screenshots, against the built app. Firefox
-  # runs on the release pull request only (app-e2e-firefox).
+  # runs on the release pull request and on a pull request that changes the UI (app-e2e-firefox).
   app-e2e:
     needs: [release-pr, app-changes]
     if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' && needs.app-changes.outputs.app == 'true' }}
@@ -371,11 +378,12 @@ jobs:
             app/docs/screenshots
           retention-days: 7
 
-  # The UI's Playwright and axe tests in Firefox, on the release pull request only (its branch starts with
-  # release-please--), also when it is light: a failure holds the release.
+  # The UI's Playwright and axe tests in Firefox, on the release pull request (its branch starts with release-please--),
+  # also when it is light, and on a pull request that changes app/packages/ui or this workflow, so a stale Firefox
+  # screenshot fails the pull request that makes it stale: a failure holds the release.
   app-e2e-firefox:
     needs: app-changes
-    if: needs.app-changes.outputs.app == 'true' && startsWith(github.head_ref, 'release-please--')
+    if: needs.app-changes.outputs.app == 'true' && (startsWith(github.head_ref, 'release-please--') || needs.app-changes.outputs.ui == 'true')
     # The screenshots' baselines are this image's renders.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -428,7 +436,7 @@ jobs:
 
   # Required check: passes when every needed job passed. A skipped job passes only where its gate says so: the jobs release-pr
   # gates, on a light release pull request; the app jobs, where app-changes found no change that reaches the app;
-  # app-e2e-firefox, app-platforms and cli-windows, off the release pull request; release-pr, on every other pull request and event.
+  # app-e2e-firefox, off the release pull request and the pull requests that change the UI; app-platforms and cli-windows, off the release pull request; release-pr, on every other pull request and event.
   check:
     if: always()
     needs: [release-pr, gates, contract-title, checks-core, plugin-checks, plugin-tests, cli, cli-windows, contract, srt-linux, app-changes, app, app-e2e, app-e2e-firefox, app-platforms]
@@ -440,11 +448,13 @@ jobs:
           LIGHT: ${{ needs.release-pr.outputs.light }}
           APP: ${{ needs.app-changes.outputs.app }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
+          UI: ${{ needs.app-changes.outputs.ui }}
         run: |
           skips=release-pr
           [ "$LIGHT" = true ] && skips="$skips,plugin-tests,cli,srt-linux,app,app-e2e"
           [ "$APP" = false ] && skips="$skips,app,app-e2e,app-e2e-firefox,app-platforms"
-          [ "$RELEASE_PR" != true ] && skips="$skips,app-e2e-firefox,app-platforms,cli-windows"
+          [ "$RELEASE_PR" != true ] && skips="$skips,app-platforms,cli-windows"
+          [ "$RELEASE_PR" != true ] && [ "$UI" != true ] && skips="$skips,app-e2e-firefox"
           echo "list=$skips" >> "$GITHUB_OUTPUT"
       - uses: re-actors/alls-green@b5b5b37504aa4183270bd3d855c52a67f212be35 # v1.3.0
         with:
