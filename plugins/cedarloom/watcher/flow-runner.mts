@@ -339,6 +339,8 @@ export type FlowStart = {
   // it and the key of the event it fired on (trigger-runner.mts), which its run.started records.
   runId?: string | undefined;
   trigger?: { name: string; dedupKey: string } | undefined;
+  // The run this one follows, where a run.ended trigger chains it (trigger-runner.mts), and its depth in the chain, from 1.
+  chain?: { parentRunId: string; depth: number } | undefined;
   taskKeys: string[];
   // The template's id, picked by the owner's config, and the step to start at instead of its entry.
   template: string;
@@ -452,7 +454,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   }
   // A start the journal refuses leaves no worktree behind.
   try {
-    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
+    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey }), ...(start.chain === undefined ? {} : { parentRunId: start.chain.parentRunId, chainDepth: start.chain.depth }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
   } catch (e) {
     removeWorktree(tree);
     throw e;

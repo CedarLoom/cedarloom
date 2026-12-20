@@ -3062,6 +3062,7 @@
     "ui.triggers.field.minutes": ["Fenster (Minuten)"],
     "ui.triggers.field.name": ["Name"],
     "ui.triggers.field.names-hint": ["Nach jedem Namen Enter drücken."],
+    "ui.triggers.field.outcomes": ["Ausgänge"],
     "ui.triggers.field.project-disable": ["In Projektkonfiguration deaktivieren"],
     "ui.triggers.field.query": ["Suche"],
     "ui.triggers.field.query-hint": [
@@ -3075,6 +3076,7 @@
     "ui.triggers.field.statuses": ["Status"],
     "ui.triggers.field.step": ["Schritt"],
     "ui.triggers.field.step-entry": ["Der erste Schritt des Flows"],
+    "ui.triggers.field.templates": ["Vorlagen"],
     "ui.triggers.field.time": ["Uhrzeit"],
     "ui.triggers.field.timezone": ["Zeitzone"],
     "ui.triggers.field.timezone-machine": ["Zeit des Rechners mit dem Watcher"],
