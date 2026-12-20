@@ -19,7 +19,7 @@ import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, re
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveConfig } from '../../../core/config.mts';
+import { resolveProviders } from '../../../core/config.mts';
 import { hookFreeGit, program } from '../../../core/git.mts';
 import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from '../../../core/question.mts';
 import { hosted, hostProgram, links, REPO_NAME, runner } from '../../../core/registry.mts';
@@ -29,7 +29,7 @@ import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../watcher/grade.m
 import { ownImages } from '../../../core/images.mts';
 import { help } from '../../../core/help.mts';
 
-const providersOf = (folder = '.') => resolveConfig({ project: folder, skipProject: true }).providers;
+const providersOf = (folder = '.') => resolveProviders({ project: folder, skipProject: true });
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
 const SAME_WORDS = 6;
