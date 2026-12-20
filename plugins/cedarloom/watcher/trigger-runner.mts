@@ -10,13 +10,14 @@ import type { Candidate } from './account-usage.mts';
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type FlowStart } from './flow-runner.mts';
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '../core/journal.mts';
 import { mergesSince } from './schedules.mts';
-import { type Config, homeOf, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
+import { type Build, type Config, homeOf, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
 import { flowHooks } from './issues.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { issueRisk } from './ready.mts';
 import { readyHold } from './start-points.mts';
+import { admitted } from './starts.mts';
 import { advanceCursor, dropUnread, dropUnstarted, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './watch.mts';
 
@@ -55,8 +56,23 @@ type Due = Omit<EventMatch, 'subject'> & { subject: EventSubject | null; cursor?
 
 // The newest commits of the default branch the providers read.
 const HISTORY = 100;
-// The hours a schedule or merges trigger's open run holds it: one open longer, waiting on a gate nobody can name, holds it no more.
+// The hours a schedule or merges trigger's open run holds them: one open longer, waiting on a gate nobody can name, holds them no more.
 const HOLD_HOURS = 24;
+// The usage room in percent a schedule or merges trigger's run needs.
+const MIN_ROOM = 30;
+// A schedule or merges trigger: background work, which waits for the repository's ready issues and runs one at a time there.
+const background = (spec: TriggerSpec) => TRIGGER_EVENTS[spec.trigger].capability === 'clock' || spec.trigger === 'merges';
+// Why a background trigger of repo starts no run now, or null: a ready issue of repo that could be picked waits, a background
+// trigger's run of repo started in the last HOLD_HOURS is open, or the candidates it would run on (room) have no room under the worker
+// cap or no more than MIN_ROOM percent usage room left (unknown room counts as room).
+function backgroundHold(repo: string, cfg: Config, poll: Pick<Poll, 'readyWaits'>, now: Date, runs: RunState[], room: { fits: boolean; line: string; room: number | null }): string | null {
+  if (poll.readyWaits.has(repo.toLowerCase())) return 'a ready issue of the repository waits';
+  const names = new Set(Object.entries(cfg.flow.triggers).filter(([, t]) => background(t)).map(([n]) => n));
+  const open = openFlowRuns(runs).find((r) => same(r.repo, repo) && r.trigger !== null && names.has(r.trigger) && Math.abs(now.getTime() - Date.parse(r.startedAt ?? '')) < HOLD_HOURS * 3_600_000);
+  if (open) return `the run ${open.runId} of trigger ${open.trigger ?? ''} is still open`;
+  if (!room.fits) return room.line;
+  return room.room !== null && room.room <= MIN_ROOM ? `the usage room is not above ${MIN_ROOM}%` : null;
+}
 // A merges trigger's event: count merges to the default branch since its cursor, the head the watcher last fired it at or first saw, bots'
 // merges left out (schedules.mts mergesSince), once per head; branch, the default branch's head and its newest commits.
 function mergesDue(spec: TriggerSpec, cursor: string, branch: { oid: string; history: { oid: string; bot: boolean }[] }, now: Date): Due[] {
@@ -83,6 +99,8 @@ export type TriggerIo = {
   start: (start: FlowStart) => void;
   // The default branch's head and its newest commits; null for a branch with no commit.
   history: (repo: string) => { oid: string; history: { oid: string; bot: boolean }[] } | null;
+  // The room of build's candidates under the worker cap and their usage room (starts.mts admitted).
+  room: (poll: Poll, build: Build) => { fits: boolean; line: string; room: number | null };
 };
 const IO: TriggerIo = {
   events: (capability, repo, ...ask) => (capability === 'issues' ? trackerOf(repo) : repositoryOf(repo)).triggerEvents(repo, ...ask),
@@ -91,6 +109,7 @@ const IO: TriggerIo = {
   head: (repo, branch) => headOf({ repo, branch }),
   start: (start) => { startFlowRun(start, flowHooks); },
   history: (repo) => repositoryOf(repo).defaultBranch(repo, [])?.head ?? null,
+  room: (poll, build) => admitted(poll, { build }),
 };
 
 // Fires the user triggers of repo (cfg its config, base its default branch, clone its watched clone), as the poll reads issues. Each
@@ -108,7 +127,8 @@ const IO: TriggerIo = {
 // schedule or merges trigger starts none while a run it started in the last HOLD_HOURS is open, as a scheduled run starts none while
 // its last runs. A cursor read for another event, which a trigger whose event changed left, counts as none.
 // writes: whether a login can write to repo.
-export function fireTriggers(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'seen' | 'appBot' | 'self' | 'cfg' | 'jobs'>, now = new Date(), io: TriggerIo = IO) {
+export function fireTriggers(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, now = new Date(), io: TriggerIo = IO) {
+  // The flow runs, read once and again after each start, which a later trigger's holds count.
   let runs: ReturnType<typeof listRuns>['runs'] | undefined;
   const all = () => (runs ??= listRuns({ only: isFlowRun }).runs);
   const startsOf = (name: string) => all()
@@ -119,11 +139,11 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
     if ((LABEL_TRIGGERS as readonly string[]).includes(name) || !spec.enabled) continue;
     const at = `${repo} trigger ${name}`;
     // Logged each poll: the trigger fires again only once it no longer fails.
-    try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), all, { ...io, history: () => (branch ??= io.history(repo)) }); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); }
+    try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), all, { ...io, history: () => (branch ??= io.history(repo)), start: (start) => { io.start(start); runs = undefined; } }); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); }
   }
 }
 
-function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Pick<Poll, 'seen' | 'appBot' | 'self' | 'cfg' | 'jobs'>, now: Date, startsOf: () => Date[], runs: () => RunState[], io: TriggerIo) {
+function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, now: Date, startsOf: () => Date[], runs: () => RunState[], io: TriggerIo) {
   const at = `${repo} trigger ${name}`;
   const { capability, category, state } = TRIGGER_EVENTS[spec.trigger];
   const subject = SUBJECTS[category];
@@ -132,8 +152,9 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   if (!inActiveHours(spec, now)) return note(poll, at, `held: outside its activeHours ${spec.activeHours ?? ''}`);
   const branch = spec.trigger === 'merges' ? io.history(repo) : null;
   if (spec.trigger === 'merges' && branch === null) return note(poll, at, 'held: the default branch has no commit to count merges from');
-  if ((capability === 'clock' || spec.trigger === 'merges') && openFlowRuns(runs()).some((r) => same(r.repo, repo) && r.trigger === name && Math.abs(now.getTime() - Date.parse(r.startedAt ?? '')) < HOLD_HOURS * 3_600_000)) {
-    return note(poll, at, 'held: a run it started is still open');
+  if (background(spec)) {
+    const held = backgroundHold(repo, cfg, poll, now, runs(), io.room(poll, spec.models ? { candidates: spec.models as Candidate[] } : cfg.models.build));
+    if (held !== null) return note(poll, at, `held: ${held}`);
   }
   const cursor = triggerCursor(repo, name, spec.trigger);
   if (cursor === null && !state) {

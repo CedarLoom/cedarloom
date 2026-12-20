@@ -238,7 +238,7 @@ export const whole = async <T>(
 export const configCompare = (exec: Exec): Promise<Opened<ConfigCompare>> =>
   whole(exec, 'cedarloom', ['config', 'compare'], ConfigCompare);
 
-/** Each model role and scheduled run, from `cedarloom config show --json`. */
+/** Each model role, from `cedarloom config show --json`. */
 export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
   const read = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
   return read.ok ? { ok: true, value: agentSetupOf(read.value) } : read;
@@ -1071,7 +1071,7 @@ const SearchedPulls = z.array(
 const WATCHER_STATE = { status: ['status'], logs: ['logs', '-n', '20'], list: ['list'] } as const;
 
 /**
- * The watcher's status, its last 20 log lines or its workers and scheduled runs (`cedarloom list`), as cedarloom printed
+ * The watcher's status, its last 20 log lines or its workers and its weekly analysis (`cedarloom list`), as cedarloom printed
  * it; a status that warned shows with its warning.
  */
 export const watcherState = async (exec: Exec, part: keyof typeof WATCHER_STATE): Promise<Opened<CommandOutput>> => {

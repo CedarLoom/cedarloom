@@ -4117,7 +4117,7 @@ test('the Config tab applies structured set targets with null resets and scopes 
   ]);
 });
 
-// Model roles with a command reviewer and derived verifier, and two scheduled runs.
+// Model roles with a command reviewer and derived verifier.
 const agents = {
   repo: 'acme/app',
   agents: ['claude', 'codex', 'antigravity', 'opencode'],

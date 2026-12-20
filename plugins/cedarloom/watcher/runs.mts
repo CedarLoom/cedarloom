@@ -15,7 +15,7 @@ import { accountsMap, hookSettings } from '../core/config.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from '../bench/bench.mts';
 import { CHILD_ARGS, judges as judgesOf } from '../monitor/score.mts';
-import { fileRunPlan, kept, spacingHold } from './schedules.mts';
+import { fileRunPlan, spacingHold } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
 import { PAUSED } from './watch.mts';
@@ -58,8 +58,8 @@ function queueRun(poll: Poll, { repo, run, at, clone, base, build, by }: { repo:
   });
 }
 // The weekly analysis (analyze.mts) of ANALYZE_REPO: while monitor.analyze is on, one run on models.analyze's Claude candidates at
-// ANALYZE_AT, started as a scheduled run (queueRun). schedules.json keeps its last start under "<repo> analyze", as kept gives it, so
-// a switch turned on waits for its next time and a restart starts nothing twice.
+// ANALYZE_AT, started as a scheduled run (queueRun). schedules.json keeps its last start under "<repo> analyze", so a switch turned
+// on waits for its next time and a restart starts nothing twice.
 export function pollAnalyze(repo: string, clone: () => string, base: string, cfg: Config, poll: Poll) {
   const k = `${repo.toLowerCase()} analyze`;
   const on = analyzes(cfg.monitor.analyze, repo);
@@ -68,7 +68,8 @@ export function pollAnalyze(repo: string, clone: () => string, base: string, cfg
   const was = typeof stored === 'string' ? Date.parse(stored) : NaN;
   const last = Number.isNaN(was) ? undefined : was;
   const now = Date.now();
-  const keep = kept({ on, last, at: ANALYZE_AT, now });
+  // First seen on, its last start is now, so it waits for its next time; while off, none, so switched on again it waits too.
+  const keep = on ? last ?? now : undefined;
   const save = (t: number | undefined) => writeJson(SCHEDULES, { ...readJson<Record<string, unknown>>(SCHEDULES, {}), [k]: { last: t === undefined ? undefined : new Date(t).toISOString() } });
   if (keep !== last) save(keep);
   if (!analyzeDue({ on, repo, last, now })) return;
