@@ -3,9 +3,9 @@
 import { isDeepStrictEqual } from 'node:util';
 
 // [path, read] pairs of a tree's links, read() giving the link's target.
-export type Tree = [path: string, read: () => string][];
-export type ChangedFile = { path: string; previousPath: string | null; status: string };
-export type Sides = (path: string) => { base: string | null; head: string | null };
+type Tree = [path: string, read: () => string][];
+type ChangedFile = { path: string; previousPath: string | null; status: string };
+type Sides = (path: string) => { base: string | null; head: string | null };
 type Manifest = Record<string, unknown>;
 
 // A path entry covers the file or folder it names and everything below it.

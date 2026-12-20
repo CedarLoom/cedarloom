@@ -4,14 +4,14 @@ import type { Check, CiRun } from '../providers/repository/contract.mts';
 const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 // The conclusions of a check that failed; a cancelled, stale or action-required one is red too, but leaves nothing to fix.
 export const FAILED: string[] = ['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'];
+type CheckColor = 'green' | 'red' | 'pending';
 // { name, state, conclusion } of each check of a head (providers/repository/contract.mts Check), state 'green', 'red' or 'pending'.
 // The checks list every run of a check; as gh pr checks does, only the newest of each (by checkKey) counts.
-export type CheckState = 'green' | 'red' | 'pending';
-export function checkStates(checks: Check[]): { name: string; state: CheckState; conclusion: string }[] {
+export function checkStates(checks: Check[]): { name: string; state: CheckColor; conclusion: string }[] {
   // A missing time may come as the zero time. A skipped run has an end but no start; a run that has not started has neither and is newer than every other.
   const startOf = (c: Check): number => [c.startedAt, c.completedAt].map(Date.parse).find((at) => at > 0) ?? Infinity;
-  const stateOf = (c: Check): CheckState => (c.state === 'pending' ? 'pending' : GOOD.includes(c.conclusion ?? '') ? 'green' : 'red');
-  const RANK: Record<CheckState, number> = { green: 0, pending: 1, red: 2 };
+  const stateOf = (c: Check): CheckColor => (c.state === 'pending' ? 'pending' : GOOD.includes(c.conclusion ?? '') ? 'green' : 'red');
+  const RANK: Record<CheckColor, number> = { green: 0, pending: 1, red: 2 };
   const rank = (c: Check): number => (stateOf(c) === 'red' && FAILED.includes(c.conclusion ?? '') ? 3 : RANK[stateOf(c)]);
   const newest = new Map<string, Check>();
   for (const c of checks) {

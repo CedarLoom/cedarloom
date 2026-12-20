@@ -145,7 +145,7 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 | 6 (done) | orchestration remaining watcher script: `delete-branch`, now `hookFreeGit` in `core/git.mts` | 1 | 34 | not counted |
 | 7 | workflow remaining: `ask/ask` | 1 | 147 | not counted |
 | 8 | repository: `audit/token-budget`, `maintain/knowledge` | 2 | 953 | not counted |
-| 9 | rules: `working-rules`; the unconverted list emptied | 1 | 27 | 4 |
+| 9 | rules: `working-rules` | 1 | 27 | 4 |
 | 10 onward | The tests, one pull request per plugin | 0 | 9,461 | not counted |
 | Later series | `.github/scripts/` and `site/` (see [Later series](#later-series)); the last one replaces this file with a section in Development | 17 in `.github/scripts/` | not counted | not counted |
 

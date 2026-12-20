@@ -63,12 +63,9 @@ export function sh(cwd: string, cmd: string, args: string[], timeout = 120_000, 
 }
 
 // -z prints the scope, then the key, a line break and the value of each setting: [scope, key, value] each.
-export type Setting = [scope: string, key: string, value?: string];
-export const settings = (output: string): Setting[] => output.split('\0').flatMap((entry, i, all): Setting[] => {
-  if (!(i % 2)) return [];
-  const [key = '', value] = entry.split(/\n(.*)/s);
-  return [value === undefined ? [all[i - 1] ?? '', key] : [all[i - 1] ?? '', key, value]];
-});
+// The split keeps its trailing empty string, [scope, key, value, ''], as flow-run state stored on disk compares it.
+type Setting = [scope: string, key: string, ...rest: string[]];
+export const settings = (output: string): Setting[] => output.split('\0').flatMap((entry, i, all): Setting[] => (i % 2 ? [[all[i - 1] ?? '', ...(entry.split(/\n(.*)/s) as [string, ...string[]])]] : []));
 export const OWN: string[] = ['local', 'worktree'];
 // A subsection can hold a URL with a token in it, so only the section and the name are shown.
 export const redacted = (key: string): string => escaped(key.replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2'));
