@@ -4,8 +4,8 @@ import { z } from 'zod';
 export const ChoiceRisk = z.enum(['routine', 'elevated', 'critical']);
 export type ChoiceRisk = z.infer<typeof ChoiceRisk>;
 
-/** The ownerAsk level that took a default: balanced, auto or bypass. */
-export const ChoiceLevel = z.enum(['balanced', 'auto', 'bypass']);
+/** The humanAt level that took a default: elevated, critical or never. */
+export const ChoiceLevel = z.enum(['elevated', 'critical', 'never']);
 export type ChoiceLevel = z.infer<typeof ChoiceLevel>;
 
 /**
@@ -17,7 +17,7 @@ const ChoiceMade = z.object({
   task: z.string(),
   reason: z.string(),
   ask: ChoiceLevel,
-  asks: z.enum(['strict', 'balanced', 'auto']),
+  asks: z.enum(['every', 'elevated', 'critical']),
   choice: z.string(),
   url: z.url({ protocol: /^https$/ }).nullable(),
   risk: ChoiceRisk,
@@ -35,11 +35,11 @@ export type ChoiceQuery = z.infer<typeof ChoiceQuery>;
 export const ChoicesMade = z.strictObject({ choices: z.array(ChoiceMade) });
 export type ChoicesMade = z.infer<typeof ChoicesMade>;
 
-/** Whether the user config sets ownerAsk to bypass, under which the watcher asks the owner nothing. */
-export const OwnerAskBypass = z.strictObject({ bypass: z.boolean() });
-export type OwnerAskBypass = z.infer<typeof OwnerAskBypass>;
+/** Whether the user config sets humanAt to never, under which the watcher asks the owner nothing. */
+export const HumanAtNever = z.strictObject({ never: z.boolean() });
+export type HumanAtNever = z.infer<typeof HumanAtNever>;
 
-/** `cedarloom config show --json`: its ownerAsk, bypass or none. */
-export const ConfigBypass = z
-  .object({ ownerAsk: z.string().nullish() })
-  .transform(({ ownerAsk }): OwnerAskBypass => ({ bypass: ownerAsk === 'bypass' }));
+/** `cedarloom config show --json`: its humanAt, never or none. */
+export const ConfigNever = z
+  .object({ humanAt: z.string().nullish() })
+  .transform(({ humanAt }): HumanAtNever => ({ never: humanAt === 'never' }));

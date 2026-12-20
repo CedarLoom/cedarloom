@@ -77,6 +77,12 @@
                     "null"
                   ]
                 },
+                "roundsPerRun": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
                 "verdict": {
                   "type": "string",
                   "enum": [
@@ -109,6 +115,7 @@
                 "high",
                 "tokensPerSolved",
                 "minutesPerSolved",
+                "roundsPerRun",
                 "verdict",
                 "k"
               ]
@@ -269,6 +276,7 @@
                   "type": "string",
                   "enum": [
                     "variant",
+                    "flow",
                     "layer",
                     "flat",
                     "effort",

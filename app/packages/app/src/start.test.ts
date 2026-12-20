@@ -56,7 +56,7 @@ const appIo = (argv: string[], open?: (path: string) => void) => {
     bench: join(state, 'bench.jsonl'),
     benchState: join(state, 'bench-run.json'),
     startIn: () => async () => null,
-    alive: () => false,
+    alive: async () => false,
     watcher: join(state, 'watcher'),
     read: async () => '',
     config: async () => ({ ok: true, value: null }),

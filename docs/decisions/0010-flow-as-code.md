@@ -23,7 +23,7 @@ The path is a fixed spine, and one `flow` key of `cedarloom.json` sets what vari
 | `pr.before` | `gate.mts`, after the gate passed | closed |
 | `followUp.redCi` | the watcher, on a red check | open |
 | `followUp.conflict` | the watcher, in the dev container | open |
-| `merge.before` | the watcher, after the built-in merge checks | closed, with a `bypass` setting per step |
+| `merge.before` | the watcher, after the built-in merge checks | closed, with an `atNever` setting per step |
 
 - **Add-only effects.** A step adds a hold, a finding or context. It never skips a step, approves, merges or lowers a risk class.
 - **Tighten-only layers.** A project config adds steps and tightens gates. Only the user or local config loosens a gate or drops a step. A watcher point takes no project `run` step: a cloned repository must not choose a command the watcher runs on this machine.

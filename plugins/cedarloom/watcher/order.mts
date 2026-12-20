@@ -11,13 +11,13 @@ export type Work = (typeof WORK)[number];
 // A repository's priority in the user config's watch, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
-// How much the watcher asks the owner in a repository, the strictest first: strict for every stop; balanced and auto take a
+// How much the watcher asks the owner in a repository, the strictest first: every for every stop; elevated and critical take a
 // recorded default for a capped worker's pull request without a red check and a failed build run (one retry).
-export const OWNER_ASK = ['strict', 'balanced', 'auto'] as const;
-export type Level = (typeof OWNER_ASK)[number];
-// The level the watcher applies: a repository's, or bypass, which only the user config's top-level ownerAsk sets for every repository:
-// a default in place of every stop the watcher makes on an owner ask (docs/watcher/config.md#owner-asks).
-export type OwnerAsk = Level | 'bypass';
+export const HUMAN_AT = ['every', 'elevated', 'critical'] as const;
+export type Level = (typeof HUMAN_AT)[number];
+// The level the watcher applies: a repository's, or never, which only the user config's top-level humanAt sets for every repository:
+// a default in place of every stop the watcher makes on an owner ask (docs/watcher/config.md#human-at).
+export type HumanAt = Level | 'never';
 
 // queued: a ready issue's position in the owner's queue; head: it starts the queue's first entry (that issue or one of its blockers);
 // tier: a ready issue's place by its priority label (ready.mts tier), 0 for other work; age: when its pull request or issue was opened
@@ -59,8 +59,8 @@ export type Limits = { maxWorkers: number; maxOpenPullRequests: number };
 // A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
 type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-type Entry = Partial<Limits> & { path?: string; priority?: Priority; ownerAsk?: Level; enabled?: boolean; session?: string; areas?: Record<string, AreaEntry> };
-export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; ownerAsk?: Level; enabled?: boolean; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+type Entry = Partial<Limits> & { path?: string; priority?: Priority; humanAt?: Level; enabled?: boolean; session?: string; areas?: Record<string, AreaEntry> };
+export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; humanAt?: Level; enabled?: boolean; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
@@ -72,12 +72,12 @@ export function priorityOf(watch: Watch, repo: string, committed?: Priority | nu
   const own = named(owner?.repos, repo)?.priority ?? named(watch.repos, repo)?.priority ?? owner?.priority ?? 'normal';
   return committed && PRIORITY.indexOf(committed) > PRIORITY.indexOf(own) ? committed : own;
 }
-// repo's ownerAsk: its own entry's, under its owner or alone, else its owner's, else strict; committed, the level its committed
+// repo's humanAt: its own entry's, under its owner or alone, else its owner's, else every; committed, the level its committed
 // cedarloom.json sets, only makes it stricter.
-export function ownerAskOf(watch: Watch, repo: string, committed?: Level | null): Level {
+export function humanAtOf(watch: Watch, repo: string, committed?: Level | null): Level {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
-  const own = named(owner?.repos, repo)?.ownerAsk ?? named(watch.repos, repo)?.ownerAsk ?? owner?.ownerAsk ?? 'strict';
-  return committed && OWNER_ASK.indexOf(committed) < OWNER_ASK.indexOf(own) ? committed : own;
+  const own = named(owner?.repos, repo)?.humanAt ?? named(watch.repos, repo)?.humanAt ?? owner?.humanAt ?? 'every';
+  return committed && HUMAN_AT.indexOf(committed) < HUMAN_AT.indexOf(own) ? committed : own;
 }
 // Whether the watcher touches repo: its own entry's enabled, under its owner or alone, else its owner's, else true.
 export function enabledOf(watch: Watch, repo: string): boolean {

@@ -10,18 +10,18 @@ import { TopChip } from './top-chip.tsx';
 const REFRESH_MS = 60_000;
 
 /**
- * While ownerAsk is bypass, the one level that asks the owner nothing, a warning chip naming it, whose tooltip says what
+ * While humanAt is never, the one level that asks the owner nothing, a warning chip naming it, whose tooltip says what
  * it does and how to change it, linking to the choices made for the owner. Other levels still ask, so they show none.
  */
-export const BypassBanner = ({ client }: { client: Api }): ReactNode =>
-  dataOf(useAnswer(['bypass'], () => client.GET('/api/bypass'), REFRESH_MS).answered)?.bypass === true ? (
+export const NeverBanner = ({ client }: { client: Api }): ReactNode =>
+  dataOf(useAnswer(['humanAtNever'], () => client.GET('/api/human-at-never'), REFRESH_MS).answered)?.never === true ? (
     <TopChip
       tone="warn"
       mark={<TriangleAlert size={14} strokeWidth={2.25} aria-hidden />}
-      label={text('ui.bypass')}
-      tip={text('ui.bypass.detail')}
+      label={text('ui.never')}
+      tip={text('ui.never.detail')}
       link={{ to: '/kaizen', search: { tab: 'choices' } }}
     >
-      <VisuallyHidden>{text('ui.bypass.detail')}</VisuallyHidden>
+      <VisuallyHidden>{text('ui.never.detail')}</VisuallyHidden>
     </TopChip>
   ) : null;
