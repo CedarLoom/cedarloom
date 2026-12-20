@@ -530,12 +530,16 @@
               "project"
             ]
           }
+        },
+        "allowRemovals": {
+          "type": "boolean"
         }
       },
       "required": [
         "files",
         "repo",
-        "sources"
+        "sources",
+        "allowRemovals"
       ]
     },
     {
