@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
-import { overrideLabel, removalOkFor, type OwnerLabels } from '../../core/config.mts';
+import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
 import { ADMIN, BODY, DISPATCH, FILLED, LABEL, MERGE, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
 
@@ -18,8 +18,9 @@ const BODY_MUTATION = /\bupdateIssue\b/;
 const BODY_FIELD = /\bbody\b/;
 const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest|dismissPullRequestReview)\b/;
 const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\b/;
-// Label mutations name labels by id, which the guard cannot resolve to a name: any that adds, sets (labelIds) or renames one may set an owner's label.
-const LABEL_MUTATIONS = /\b(addLabelsToLabelable|updateLabel|labelIds)\b/;
+// Label mutations name labels by id, which the guard cannot resolve to a name: any that adds, sets (labelIds) or renames one may set an
+// owner's label, and any that removes, clears or deletes one may take a risk label away.
+const LABEL_MUTATIONS = /\b(addLabelsToLabelable|updateLabel|labelIds|removeLabelsFromLabelable|clearLabelsFromLabelable|deleteLabel)\b/;
 type Mutations = { mutation: boolean; merge: boolean; admin: boolean; label: boolean; removal: boolean; body: boolean };
 const mutations = (text: string): Mutations => ({
   mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text), label: LABEL_MUTATIONS.test(text),
@@ -113,6 +114,15 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
     return unread ? UNREAD : null;
   }
   if (method === 'GET' || method === 'HEAD') return null;
+  // The label name a path names past its parts' first n, decoded, or FILLED where the shell fills any of the path in.
+  const nameFrom = (n: number) => (endpoint.includes(FILLED) ? FILLED : decoded(parts.slice(n).join('/')));
+  // A risk label taken off an issue or pull request, or every label (a DELETE of labels), and labels replaced (a PUT of labels, labels
+  // on an issue's write), which may drop one; and a risk label deleted or renamed, which leaves every issue that carries it.
+  if (parts[0] === 'repos' && parts[3] === 'issues' && /^\d+$/.test(parts[4] ?? '')) {
+    if (parts[5] === 'labels' && (method === 'PUT' || (method === 'DELETE' && (parts.length === 6 || riskLabelIn([nameFrom(6)]))))) return LABEL;
+    if (parts.length === 5 && fields.some((f) => /^labels(\[|=|$)/.test(f))) return LABEL;
+  }
+  if (parts[0] === 'repos' && parts[3] === 'labels' && parts.length > 4 && riskLabelIn([nameFrom(4)])) return LABEL;
   // repos/<owner>/<repo>/issues[/<n>[/labels]]: a field's key and value, the value in lower case as GitHub matches label names.
   if (parts[0] === 'repos' && parts[3] === 'issues' && parts.length <= 6) {
     const sent = fields.map((f) => { const at = f.indexOf('='); return at < 0 ? { key: f, value: '' } : { key: f.slice(0, at), value: f.slice(at + 1) }; });
@@ -151,6 +161,15 @@ export function githubEndpoint(host: string, written: string) {
   return host === gh && /^\/api\//i.test(path) ? path : null;
 }
 
+// A path part decoded as the server reads it; a malformed escape stays as written.
+function decoded(part: string) {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
 // Whether a gh or glab auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
 export const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
 
@@ -173,18 +192,28 @@ export function optionValues(args: string[], short: string, long: string, bools 
 // none, so every label a call names counts as one.
 let owners: OwnerLabels | null = null;
 export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
-// The owner's label names a session may not set at any humanAt level: removalOk, planAccepted and uncapped; and every label of the
-// model and effort prefixes (overrideLabel).
-const refused = (o: OwnerLabels) => [...o.removalOk, ...o.planAccepted, ...o.uncapped];
-// Whether label values (each a comma-separated list) name an owner's label.
+// Whether label values (each a comma-separated list) name a label a session may not set at any humanAt level (ownerOnlyLabel).
 export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
   const n = name.trim();
-  return owners === null ? n !== '' : refused(owners).includes(n) || overrideLabel(owners, n);
+  return owners === null ? n !== '' : ownerOnlyLabel(owners, n);
 }));
-// Whether a text holds an owner's label name anywhere, ignoring case; any text does while no config was loaded.
-export const holdsOwnerLabel = (text: string) => owners === null || [...refused(owners), ...[...owners.model, ...owners.effort].map((p) => `${p}:`)].some((name) => text.toLowerCase().includes(name));
-// Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
-const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
+// Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
+export const riskLabelIn = (values: string[]) => values.some((v) => v.toLowerCase().split(',').some((name) => {
+  const n = name.trim();
+  return /[$`]/.test(n) || n.includes(FILLED) || (owners === null ? n !== '' : riskLabel(owners, n));
+}));
+// Whether a text holds an owner's label name anywhere, ignoring case: also a risk label other than <prefix>:critical; any text does
+// while no config was loaded.
+export const holdsOwnerLabel = (text: string) => {
+  if (owners === null) return true;
+  const lower = text.toLowerCase();
+  return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
+    owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !after.startsWith('critical')));
+};
+// Whether a text names a risk label anywhere, ignoring case; any text does while no config was loaded.
+export const holdsRiskLabel = (text: string) => owners === null || owners.risk.some((p) => text.toLowerCase().includes(`${p}:`));
+// Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label) or removes a risk label (edit --remove-label).
+const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
 
 // The category of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (actions.removals) holds, also a close with
 // a reason other than completed or as a duplicate, a delete and a body edit.
@@ -207,6 +236,8 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (group === 'pr' && sub === 'merge') return MERGE;
   if (group === 'pr' && addsOwnerLabel(sub, rest)) return LABEL;
   if (group === 'label' && sub === 'edit' && ownerLabel(optionValues(rest, 'n', 'name'))) return LABEL;
+  // A risk label deleted or renamed leaves every issue and pull request that carries it.
+  if (group === 'label' && ['edit', 'delete'].includes(sub ?? '') && riskLabelIn([third ?? FILLED])) return LABEL;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) && held(RELEASE)) return RELEASE;
   if ((group === 'workflow' && sub === 'run') && held(DISPATCH)) return DISPATCH;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;

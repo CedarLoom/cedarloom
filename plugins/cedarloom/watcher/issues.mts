@@ -18,7 +18,7 @@ import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { refOf } from './queue.mts';
-import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
+import { branchStem, criticalIssue, filesOf, issueRisk, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
 import { addLabel, ALERTS, TASKS, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
@@ -220,7 +220,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a leftover run
       // (hostWaits) nor a scheduled run (readyWaits).
       const sized = size(issue.body);
-      const risk = issueRisk(issue.body);
+      const risk = taskRisk(home, inside, n, issue.body, issue.labels.map((l) => l.name), poll);
       const risky = risk === 'critical';
       const retry = retried(issue);
       const levelBuild = cfg.models.levels?.build[risk] ?? build;
@@ -254,8 +254,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const has = item.labels.map((l) => l.name.toLowerCase());
       const claimed = [names.session, names.needsHuman, names.deferred].find((l) => has.includes(l.toLowerCase()));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
-      // Re-check Risk from the freshly read body, which the run starts at.
-      const freshRisk = issueRisk(item.body);
+      // Re-check Risk from the freshly read body and labels, which the run starts at.
+      const freshRisk = taskRisk(home, inside, n, item.body, item.labels.map((l) => l.name), poll);
       const freshRisky = freshRisk === 'critical';
       const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
       const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, size(item.body));
@@ -355,7 +355,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
       continue;
     }
     const branch = shapeBranch(n);
-    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: issueRisk(item.body), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
+    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: taskRisk(repo, true, n, item.body, has, poll), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
     const run = reduceRun(runId, readJournal(runId).events);
     if (run.status === 'ended') { note(poll, at, `no shape run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);
@@ -415,7 +415,7 @@ const takenIn = (repo: string) => new Set(openFlowRuns().filter((r) => issueHome
 // Whether a label of home is a model override label: of the model or effort prefix (labels.model, labels.effort).
 const isOverrideLabel = (home: string, name: string) => {
   const { model, effort } = labelsOf(home);
-  return overrideLabel({ removalOk: [], planAccepted: [], uncapped: [], model: [model.toLowerCase()], effort: [effort.toLowerCase()] }, name);
+  return overrideLabel({ model: [model.toLowerCase()], effort: [effort.toLowerCase()] }, name);
 };
 // The model override of issue n of home, task as the queue writes it (model-override.mts): the owner's stored one (overrides.json),
 // which replaces its labels, else its labels. Each label of the model or effort prefix counts where a
@@ -474,12 +474,18 @@ export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'ag
   const { bases, floors } = classModels(cfg.models, risk);
   return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors);
 }
+// The class of issue n of home over its Risk line by its risk labels (labelRisk): a lower one counts only on the repository's own
+// tracker (inside), where the watcher's login added it last; an outside tracker's accounts are never the watcher's.
+export const taskRisk = (home: string, inside: boolean, n: number, body: string, labels: string[], poll: Pick<Poll, 'self'>) =>
+  labelRisk(issueRisk(body), labels, labelsOf(home).risk, (label) => inside && lastLabeler(home, n, label)?.toLowerCase() === (poll.self ||= ownRepository().login()).toLowerCase());
+// The login of the account that added label to issue n of repo last, null where no labeled event names one.
+export const lastLabeler = (repo: string, n: number, label: string) =>
+  trackerOf(repo).timeline(repo, n).filter((e) => e.event === 'labeled' && e.label?.toLowerCase() === label.toLowerCase()).at(-1)?.actor ?? null;
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
   const known = poll.labelers.get(at);
   if (known?.updatedAt === updatedAt) return known.login;
-  const login = trackerOf(repo).timeline(repo, n)
-    .filter((e) => e.event === 'labeled' && e.label?.toLowerCase() === label.toLowerCase()).at(-1)?.actor ?? null;
+  const login = lastLabeler(repo, n, label);
   poll.labelers.set(at, { updatedAt, login });
   return login;
 };

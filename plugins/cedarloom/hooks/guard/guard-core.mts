@@ -15,7 +15,7 @@ import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from '../../core/action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, RELAXED, REMOVAL, REMOVALS, BODY, TOKEN, held, passingFor } from './categories.mts';
-import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, runGh } from './github.mts';
+import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, riskLabelIn, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
 import { acliCategory } from './jira.mts';
@@ -618,6 +618,7 @@ function cliCategory(args: string[]) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
     if (ownerLabel(labels)) return LABEL;
+    if (args[1] === 'edit' && riskLabelIn(optionValues(args.slice(2), '', 'remove-label'))) return LABEL;
   }
   return null;
 }

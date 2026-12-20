@@ -2,7 +2,7 @@
 // devops) and the Azure login commands, and of requests to the REST API below _apis from az devops invoke or an HTTP client (http.mts,
 // which reads az rest too). Azure DevOps has no consent label, so a work item removal or description edit needs actions.removals to pass it.
 import { AZ_ADMIN, AZ_BODY, AZ_REMOVAL, AZ_TOKEN, AZ_UNREAD, DISPATCH, FILLED, LABEL, MERGE, RELEASE, held } from './categories.mts';
-import { ownerLabel, positionals, type ApiRequest } from './github.mts';
+import { ownerLabel, positionals, riskLabelIn, type ApiRequest } from './github.mts';
 import { decode } from './gitlab.mts';
 
 // The values az gives an option at each use, by its long and short name: --name v w, --name=v, -x v, -xv and -x=v. az's argparse
@@ -36,6 +36,9 @@ const unread = (value: string) => value.startsWith('@') || /[$`]/.test(value) ||
 const set = (uses: string[][]) => uses.some((v) => !v.length || v.some((x) => x.toLowerCase() !== 'false'));
 // Whether tag or label values name an owner's label or one the guard cannot read. Work item tags are one text separated by ;.
 const tagsRefused = (values: string[]) => values.some(unread) || ownerLabel(values.map((v) => v.replaceAll(';', ',')));
+// Whether a tag or label named in a path may be a risk label: by id (a GUID), which the guard cannot resolve, by a risk label's name,
+// or filled in by the shell; a path with no name below names every one.
+const namedRisk = (endpoint: string, name: string | undefined) => name === undefined || endpoint.includes(FILLED) || /^[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}$/.test(name) || riskLabelIn([name]);
 // A work item field name as Azure DevOps matches it: case-insensitive, with or without System.
 const fieldName = (name: string) => name.trim().toLowerCase().replace(/^\/?fields\//, '').replace(/^system\./, '');
 
@@ -43,7 +46,8 @@ const fieldName = (name: string) => name.trim().toLowerCase().replace(/^\/?field
 function fieldsCategory(fields: { name: string; value: string }[], update: boolean, allow: boolean) {
   const named = (name: string) => fields.filter((f) => fieldName(f.name) === name).map((f) => f.value);
   if (fields.some((f) => unread(f.name)) || named('state').some(unread)) return AZ_UNREAD;
-  if (tagsRefused(named('tags'))) return LABEL;
+  // Tags set on an existing work item replace its tags, which may drop a risk label.
+  if (tagsRefused(named('tags')) || (update && named('tags').length)) return LABEL;
   if (allow) return null;
   if (update && named('state').some((v) => v.trim().toLowerCase() === 'removed')) return AZ_REMOVAL;
   return update && fields.some((f) => fieldName(f.name) === 'description') ? AZ_BODY : null;
@@ -83,6 +87,8 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
     if (tagsRefused(named('labels'))) return LABEL;
   }
   if (repository && parts[3] === 'pullrequests' && parts[5] === 'labels' && (input || tagsRefused(named('name')))) return LABEL;
+  // A risk label taken off a pull request, by id or name.
+  if (repository && parts[3] === 'pullrequests' && parts[5] === 'labels' && method === 'DELETE' && namedRisk(endpoint, parts[6])) return LABEL;
   if (area === 'wit' && ['workitems', 'recyclebin'].includes(resource) && method === 'DELETE') return allow ? null : AZ_REMOVAL;
   if (area === 'wit' && (resource === 'workitems' || resource === '$batch')) {
     let body: unknown;
@@ -96,6 +102,8 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
     return fieldsCategory(patches(body), resource === '$batch' || !(parts[2] ?? '').startsWith('$'), allow);
   }
   if (area === 'wit' && resource === 'tags' && tagsRefused(named('name'))) return LABEL;
+  // A risk tag deleted or renamed leaves every work item that carries it.
+  if (area === 'wit' && resource === 'tags' && (method === 'DELETE' || named('name').length) && namedRisk(endpoint, parts[2])) return LABEL;
   if (((area === 'pipelines' && resource === 'approvals') || area === 'release' || area === 'packaging') && held(RELEASE)) return RELEASE;
   if (((area === 'pipelines' && parts[2] === 'runs') || (area === 'build' && resource === 'builds' && method === 'POST')) && held(DISPATCH)) return DISPATCH;
   if (repository && (parts.length <= 3 || (parts[3] === 'refs' && method === 'PATCH'))) return AZ_ADMIN;
@@ -127,7 +135,8 @@ function invokeCategory(rest: string[], allow: boolean) {
   // A pull request update may complete it or set auto-complete, and a label write may name an owner's label; other pull request
   // resources (threads, statuses, reviewers) pass, as their REST requests do.
   if (area === 'git' && resource === 'pullrequests') return MERGE;
-  if (area === 'git' && resource === 'pullrequestlabels') return LABEL;
+  // A tag write names its tag in route parameters, which may name a risk tag.
+  if ((area === 'git' && resource === 'pullrequestlabels') || (area === 'wit' && resource === 'tags')) return LABEL;
   if ((['release', 'packaging'].includes(area) || (area === 'pipelines' && resource === 'approvals')) && held(RELEASE)) return RELEASE;
   if (((area === 'pipelines' && resource === 'runs') || (area === 'build' && resource === 'builds' && method === 'POST')) && held(DISPATCH)) return DISPATCH;
   // A ref update with PATCH locks or unlocks a branch; POST creates and deletes branches, as git push does.

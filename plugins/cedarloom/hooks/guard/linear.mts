@@ -28,9 +28,10 @@ export function linearApiCategory({ method, endpoint, fields, unread, own, query
   });
   const text = `${unescape(query ?? own)} ${variables.join(' ')}`;
   if (!/\bmutation\b/.test(text)) return null;
-  // Label ids the guard cannot resolve to names, and a label renamed to an owner's label.
-  if (/\b(issueAddLabel|labelIds|addedLabelIds)\b/.test(text)) return LABEL;
-  if (/\bissueLabelUpdate\b/.test(text) && holdsOwnerLabel(`${unescape(own)} ${text}`)) return LABEL;
+  // Label ids the guard cannot resolve to names, added, set, taken off or deleted, which may name an owner's or a risk label; a label
+  // renamed to an owner's label, or any rename, as the label it renames is an id that may name a risk label.
+  if (/\b(issueAddLabel|labelIds|addedLabelIds|removedLabelIds|issueRemoveLabel|issueLabelDelete)\b/.test(text)) return LABEL;
+  if (/\bissueLabelUpdate\b/.test(text) && (field('name').test(text) || holdsOwnerLabel(`${unescape(own)} ${text}`))) return LABEL;
   if (ADMIN.test(text)) return LN_ADMIN;
   if (allow) return null;
   if (/\b(issueDelete|issueArchive)\b/.test(text) || field('stateId').test(text) || (/\bissueRelation(Create|Update)\b/.test(text) && /\bduplicate\b/.test(unescape(own)))) return LN_REMOVAL;

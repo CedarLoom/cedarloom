@@ -130,6 +130,9 @@ test('guard: PreToolUse refuses owner-only labels on cedarloom issue edit and sp
   assert.equal(deniedSplit.hookSpecificOutput?.permissionDecision, 'deny');
   const allowedEdit = runGuard('cedarloom issue edit acme/site#1 --add-label bug');
   assert.equal(allowedEdit.hookSpecificOutput?.permissionDecision, undefined);
+  // A risk label: a session adds critical alone and removes none.
+  for (const command of ['cedarloom issue edit acme/site#1 --add-label cl:risk:routine', 'cedarloom issue edit acme/site#1 --remove-label CL:Risk:Critical']) assert.equal(runGuard(command).hookSpecificOutput?.permissionDecision, 'deny', command);
+  for (const command of ['cedarloom issue edit acme/site#1 --add-label cl:risk:critical', 'cedarloom issue edit acme/site#1 --remove-label bug']) assert.equal(runGuard(command).hookSpecificOutput?.permissionDecision, undefined, command);
 });
 
 // A tracker of issues in memory: each issue its labels and comments in post order, a comment's time the one the test sets.

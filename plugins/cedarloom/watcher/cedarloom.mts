@@ -49,11 +49,10 @@ import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limit
 import { markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
-import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns } from './issues.mts';
+import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns, taskRisk } from './issues.mts';
 import { OVERRIDE_STEPS, storedSources } from '../core/model-override.mts';
 import { OVERRIDES, readOverrides } from './overrides.mts';
 import { noteOwnerSettings } from './owner-settings.mts';
-import { issueRisk } from './ready.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, endRun, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
@@ -2229,7 +2228,7 @@ function queueCommand(rest: string[]) {
 
 // The texts a choice list offers: each grade and effort, for the whole task and for each step.
 const CHOICES = ['', ...OVERRIDE_STEPS.map((s) => `${s}:`)].flatMap((scope) => [...['fast', 'standard', 'frontier'].map((g) => `model:${scope}${g}`), ...['medium', 'high', 'xhigh', 'max'].map((e) => `effort:${scope}${e}`)]);
-// A task's risk class, from its issue's Risk line, and its repository's config on its default branch.
+// A task's risk class, from its issue's Risk line and risk labels (taskRisk), and its repository's config on its default branch.
 function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   const mapped = mappedOf(entry.tracker);
   if (entry.key && !mapped) throw new Error(`${entry.tracker} is not in providers.issueMap: map it to a watched repository first`);
@@ -2238,7 +2237,7 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   if (!issue) throw new Error(`${task} is no issue`);
   const cfg = repoConfig(repo)?.cfg;
   if (!cfg) throw new Error(`${repo}: its default branch was not read`);
-  return { cfg, risk: issueRisk(issue.body) };
+  return { cfg, risk: taskRisk(entry.tracker, entry.tracker.toLowerCase() === repo.toLowerCase(), entry.n, issue.body, issue.labels, {}) };
 }
 // `model list | choices <task> | set <task> <cli|app> <text>... | clear <task>`: the cedarloom command's read or edit of overrides.json
 // (overrides.mts), an edit under its lock. set replaces the task's override with texts (model:<value>, effort:<value>, as a label's

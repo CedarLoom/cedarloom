@@ -2,7 +2,7 @@
 // client (http.mts). GitLab runs quick actions from issue, merge request and epic descriptions and from notes and commit comments, so a
 // text sent there is read for the quick actions that merge, release, remove or set labels, and one the guard cannot read is refused.
 import { DISPATCH, FILLED, GL_ADMIN, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, RELEASE, UNREAD, held } from './categories.mts';
-import { optionValues, ownerLabel, positionals, token, type ApiRequest } from './github.mts';
+import { optionValues, ownerLabel, positionals, riskLabelIn, token, type ApiRequest } from './github.mts';
 
 // GraphQL mutation names by category (GitLab's app/graphql/mutations), counted where the text also holds the word mutation.
 const MUTATION = /\bmutation\b/;
@@ -23,9 +23,9 @@ const SCHEDULES = /\bpipelineSchedules?\b/;
 const VARIABLES = /(?<!")\bvariables\b(?!"\s*:)/;
 const BODY_MUTATIONS = /\b(updateIssue|workItemUpdate)\b/;
 const BODY_FIELDS = /\b(description|descriptionWidget)\b/;
-// Labels set by id, which the guard cannot resolve to a name, or moved with a board list or a rename; and labels: by name in any
-// mutation, which this reading does not tell from a selection.
-const LABEL_MUTATIONS = /\b(mergeRequestSetLabels|labelIds|addLabelIds|addedLabelIds|labelsWidget|issueMoveList|labelUpdate)\b|\blabels\s*:/;
+// Labels set, removed or deleted by id, which the guard cannot resolve to a name, or moved with a board list or a rename; and labels:
+// by name in any mutation, which this reading does not tell from a selection. A removed or deleted one may be a risk label.
+const LABEL_MUTATIONS = /\b(mergeRequestSetLabels|issueSetLabels|labelIds|addLabelIds|addedLabelIds|removeLabelIds|removeLabels|labelsWidget|issueMoveList|labelUpdate|labelDelete)\b|\blabels\s*:/;
 
 // A quick action: a line of a text that starts with /<name>, matched without case, its arguments the rest of the line. A line also ends
 // at \n or \r written in the text, and in GraphQL or JSON source (QUOTED) a string's opening quote starts one. GitLab skips quick
@@ -39,14 +39,16 @@ const QUICK_DISPATCH = new Set(['run_pipeline']);
 // /type converts a work item, as workItemConvert does.
 const QUICK_REMOVAL = new Set(['duplicate', 'move', 'promote', 'promote_to', 'promote_to_incident', 'status', 'type']);
 const QUICK_LABEL = new Set(['label', 'labels', 'relabel', 'board_move']);
+const QUICK_UNLABEL = new Set(['unlabel', 'remove_label']);
 // The label names of /label arguments: each ~"two words" and ~name anywhere in them, as GitLab finds label references, and each word
 // or quoted name between spaces, commas and parentheses.
 const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
 
 // The category of the quick actions in a text, or null: a merge or approval (also /submit_review approve); a pipeline run or a tag;
 // unless allow (actions.removals), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
-// number, labels the guard cannot read, or labels copied from another issue (/copy_metadata). quoted: the text is GraphQL or JSON
-// source, where a name sits between escaped quotes, so any label set is refused.
+// number, labels the guard cannot read, or labels copied from another issue (/copy_metadata); a risk label or every label taken off
+// (/unlabel), and labels replaced (/relabel, /board_move, which drops the other lists' labels). quoted: the text is GraphQL or JSON
+// source, where a name sits between escaped quotes, so any label set or removal is refused.
 export function quickCategory(text: string, allow: boolean, quoted = false) {
   for (const [, raw = '', args = ''] of text.matchAll(quoted ? QUOTED : QUICK)) {
     const name = raw.toLowerCase();
@@ -55,10 +57,11 @@ export function quickCategory(text: string, allow: boolean, quoted = false) {
     if (QUICK_DISPATCH.has(name) && held(DISPATCH)) return DISPATCH;
     if (!allow && QUICK_REMOVAL.has(name)) return GL_REMOVAL;
     if (name === 'copy_metadata') return LABEL;
-    if (!QUICK_LABEL.has(name)) continue;
-    if (quoted || filled(args)) return LABEL;
+    const unlabel = QUICK_UNLABEL.has(name);
+    if (!QUICK_LABEL.has(name) && !unlabel) continue;
+    if (quoted || filled(args) || name === 'relabel' || name === 'board_move') return LABEL;
     const names = [...args.matchAll(QUICK_NAMES)].map(([, quoted, bare]) => quoted ?? bare ?? '');
-    if (ownerLabel(names) || names.some((n) => /^\d+$/.test(n))) return LABEL;
+    if (names.some((n) => /^\d+$/.test(n)) || (unlabel ? !names.length || riskLabelIn(names) : ownerLabel(names))) return LABEL;
   }
   return null;
 }
@@ -189,9 +192,19 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
     if (ownerLabel(values.filter((f) => LABEL_FIELDS.has(f.key)).map((f) => f.value))) return LABEL;
     if (values.some((f) => LABEL_FIELDS.has(f.key) && filled(f.value))) return GL_UNREAD;
   }
+  // A risk label taken off an existing issue, merge request or epic (remove_labels), and its labels replaced (labels), which may drop one.
+  const removed = values.filter((f) => f.key === 'remove_labels').map((f) => f.value);
+  if ([issue, mr, find('epics')].some((n) => n >= 0 && /^\d+$/.test(parts[n + 1] ?? '') && parts.length === n + 2) && (riskLabelIn(removed) || values.some((f) => f.key === 'labels'))) return LABEL;
   // A label renamed to an owner's label puts it on every issue and merge request that carries the label; GitLab renames with a PUT.
   const renames = values.filter((f) => f.key === 'new_name').map((f) => f.value);
-  if (find('labels') >= 0 && method === 'PUT' && (input || ownerLabel(renames) || renames.some(filled))) return LABEL;
+  const labels = find('labels');
+  if (labels >= 0 && method === 'PUT' && (input || ownerLabel(renames) || renames.some(filled))) return LABEL;
+  // A risk label deleted or renamed leaves every issue and merge request that carries it: named in the path (by name or by id, which may
+  // name one) or by name= (the older label routes).
+  if (labels >= 0 && (method === 'DELETE' || (method === 'PUT' && renames.length))) {
+    const named = [parts[labels + 1] ?? '', ...values.filter((f) => f.key === 'name').map((f) => f.value)].filter(Boolean);
+    if (!named.length || endpoint.includes(FILLED) || named.some((n) => /^\d+$/.test(n)) || riskLabelIn(named)) return LABEL;
+  }
   if (mr >= 0 && ['merge', 'approve', 'unapprove', 'approvals', 'approval_rules', 'reset_approvals', 'merge_when_pipeline_succeeds'].includes(parts[mr + 2] ?? '')) return MERGE;
   if (find('merge_trains') >= 0) return MERGE;
   // An issue, merge request or epic itself: a DELETE removes it; GitLab has no POST there, and Rack's method override may run one as a
@@ -282,11 +295,13 @@ const NOTE_READS = ['list', 'ls', 'delete', 'del', 'resolve', 'unresolve', 'reop
 // may stand bundled before an option with a value.
 const BOOLS = 'cfprwy';
 
-// The category of a glab mr, issue, incident or work-items call's texts and labels, or null: an owner's label set by -l/--label, labels
+// The category of a glab mr, issue, incident or work-items call's texts and labels, or null: an owner's label set by -l/--label, a risk
+// label taken off by -u/--unlabel, labels
 // copied from an issue, the quick actions of a description (-d/--description) or note (-m/--message), a note without -m (stdin or an
 // editor), a description from a file or template, and --fill without a description, which takes it from commit messages.
 function textsCategory(sub: string, leaf: string, rest: string[], allow: boolean) {
   if (['create', 'update', 'for'].includes(sub) && ownerLabel(optionValues(rest, 'l', 'label', BOOLS))) return LABEL;
+  if (sub === 'update' && riskLabelIn(optionValues(rest, 'u', 'unlabel', BOOLS))) return LABEL;
   if (rest.some((a) => /^--(copy-issue-labels|with-labels)(=|$)/.test(a))) return LABEL;
   if (rest.some((a) => /^--(description-file|template|fill-description|fill-commit-body|recover)(=|$)/.test(a))) return GL_UNREAD;
   const descriptions = optionValues(rest, 'd', 'description', BOOLS);
@@ -330,7 +345,9 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, command: s
   if (!allow && ['issue', 'mr', 'work-items'].includes(group) && sub === 'delete') return GL_REMOVAL;
   if (!allow && group === 'work-items' && sub === 'update' && optionValues(rest, '', 'status').some((s) => ['wont-do', 'duplicate'].includes(s.toLowerCase()))) return GL_REMOVAL;
   if (!allow && (group === 'issue' || group === 'work-items') && sub === 'update' && optionValues(rest, 'd', 'description', BOOLS).length) return GL_BODY;
-  if (group === 'label' && sub === 'edit' && optionValues(rest, 'n', 'new-name').some((name) => filled(name) || ownerLabel([name]))) return LABEL;
+  // glab label edit names the label by id, so any rename may rename a risk label away; delete names it by name.
+  if (group === 'label' && sub === 'edit' && optionValues(rest, 'n', 'new-name').length) return LABEL;
+  if (group === 'label' && sub === 'delete' && riskLabelIn([third || FILLED])) return LABEL;
   if (((group === 'release' && !['list', 'view', 'download'].includes(sub)) || (group === 'repo' && sub === 'publish')) && held(RELEASE)) return RELEASE;
   if (((group === 'ci' && ['run', 'run-trig', 'trigger'].includes(sub)) || (group === 'schedule' && sub === 'run')) && held(DISPATCH)) return DISPATCH;
   if (group === 'auth' && !(sub === 'status' && !rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a)))) return GL_TOKEN;

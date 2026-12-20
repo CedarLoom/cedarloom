@@ -90,6 +90,12 @@ A queued issue of another tracker, a Jira project, a Linear team or another repo
 - **Flow run.** Where [`flow.select`](config.md#flowselect) picks another template than `builtin/default`, the issue starts a [flow run](index.md#flow-runs) as an issue of the repository does. The run records the tracker in `run.started` (`tracker`, with `key` for a tracker that names its issues by key), reads the issue's text and the replies to its questions there, by `trustedAuthors` alone, and labels and comments on the issue there.
 - **Claim and close.** The start labels the tracker's issue `cl:session`. The pull request, a worker's or a flow run's, names the issue without a closing line; once it merges, the watcher closes the issue as completed with a comment that links it, then drops `cl:session`. A worker that fails without a pull request gets no retry: it goes to you.
 
+## Risk label
+
+A `cl:risk:<class>` label (`routine`, `elevated` or `critical`, case ignored) on an issue or pull request sets its task's risk class, which picks the task's flow, models, review gates and the row each [action](config.md#levels-and-actions) reads. The task's class is the higher of its own (the issue's `Risk:` line, its run's and build job's class) and the label's, read as the task starts and for its pull request; with several labels the highest counts. A label class lower than the task's own counts only where the last event that added that label names the watcher's own login, your account; any other account's label only raises the class. On an [outside tracker](#outside-trackers-experimental) a lower class never counts, as its accounts are never the watcher's.
+
+Sessions run as your account too, so the [guard](../plugins/github.md) lets a session add `cl:risk:critical` alone and remove no `cl:risk:` label: a session can only raise a task's class, and only you lower it. `cedarloom setup` creates the three labels; [`labels.risk`](config.md#labels) renames the prefix.
+
 ## Model override
 
 A task runs on its risk class's models (`models` per class, [Config](config.md)) unless its issue carries an override label or you set one with `cedarloom model`. Add one to run a routine task on Opus, or its review at a higher effort:

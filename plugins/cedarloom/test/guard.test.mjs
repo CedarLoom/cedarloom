@@ -534,6 +534,35 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   assert.equal(await scoped('gh issue close 6 -R acme/b --reason "not planned"'), null);
 });
 
+test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels and removes none, at humanAt never too', async () => {
+  const never = removalGuard({}, { humanAt: 'never' });
+  for (const command of [
+    'gh issue edit 6 --add-label cl:risk:routine',
+    'gh pr edit 6 --add-label bug,CL:Risk:Elevated',
+    'gh issue create -t x -b y -l cl:risk:elevated',
+    "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:risk:routine'",
+    'gh issue edit 6 --remove-label cl:risk:critical',
+    'gh pr edit 6 --remove-label bug,cl:risk:elevated',
+    'gh pr edit 6 --remove-label "$LABEL"',
+    'gh label delete cl:risk:critical --yes',
+    'gh label edit cl:risk:critical --name cl:critical',
+    'gh api -X DELETE repos/o/r/issues/6/labels/cl%3Arisk%3Acritical',
+    'gh api -X DELETE repos/o/r/issues/6/labels',
+    "gh api -X PUT repos/o/r/issues/6/labels -f 'labels[]=bug'",
+    "gh api -X PATCH repos/o/r/issues/6 -f 'labels[]=bug'",
+    'gh api -X DELETE repos/o/r/labels/cl:risk:critical',
+    `gh api graphql -f query='mutation { removeLabelsFromLabelable(input: {labelableId: "I_1", labelIds: ["L_1"]}) { clientMutationId } }'`,
+    `gh api graphql -f query='mutation { clearLabelsFromLabelable(input: {labelableId: "I_1"}) { clientMutationId } }'`,
+  ]) for (const g of [guard, never]) assert.match(await g(command) ?? '', /refused a change that sets an owner's label/, command);
+  for (const command of [
+    'gh issue edit 6 --add-label cl:risk:critical',
+    'gh pr create -t x -b y -l CL:Risk:Critical',
+    'gh issue edit 6 --remove-label bug',
+    'gh api -X DELETE repos/o/r/issues/6/labels/bug',
+    "gh api -X PATCH repos/o/r/issues/6 -f title=x",
+  ]) assert.equal(await guard(command), null, command);
+});
+
 test('guard: actions.removals, by default passing at humanAt never alone, passes each tracker\'s removal where every watch entry passes it and logs it once; ask refuses it', async () => {
   const removals = [
     ['gh issue close 5 -R o/r --reason "not planned"', REMOVED],
@@ -969,5 +998,66 @@ test('guard: a GraphQL label mutation, a REST label rename to an owner label and
   for (const command of [
     query('addComment(input: {subjectId: "I_1", body: "x"}) { clientMutationId }'),
     'gh label edit bug --name defect',
+  ]) assert.equal(await guard(command), null, command);
+});
+
+test('guard: a session may not remove a risk label or add one below critical on GitLab, Gitea, Azure DevOps, Jira and Linear', async () => {
+  const ado = 'https://dev.azure.com/o/p/_apis';
+  const jira = 'https://s.atlassian.net/rest/api/3';
+  const linear = (query) => `curl -X POST https://api.linear.app/graphql -H 'Content-Type: application/json' -d '${JSON.stringify({ query })}'`;
+  for (const command of [
+    // GitLab
+    'glab issue update 3 --unlabel cl:risk:routine',
+    'glab mr update 12 -u CL:Risk:Critical',
+    'glab issue note 3 -m "/unlabel"',
+    'glab issue note 3 -m \'/unlabel ~"cl:risk:elevated"\'',
+    'glab issue note 3 -m "/relabel ~bug"',
+    'glab api -X PUT projects/1/issues/3 -f remove_labels=cl:risk:critical',
+    'glab api -X PUT projects/1/merge_requests/2 -f labels=bug',
+    'glab api -X DELETE projects/1/labels/7',
+    'glab label delete cl:risk:routine',
+    `glab api graphql -f query='mutation { updateIssue(input: {projectPath: "g/p", iid: "3", removeLabelIds: ["gid://gitlab/ProjectLabel/9"]}) { errors } }'`,
+    'glab issue update 3 --label cl:risk:elevated',
+    // Gitea and Forgejo
+    'gt issue edit 3 --remove-label cl:risk:routine',
+    'tea issues edit 3 --remove-labels cl:risk:critical',
+    'fj issue edit 3 labels --rm cl:risk:elevated',
+    'curl -X DELETE https://codeberg.org/api/v1/repos/o/r/issues/3/labels',
+    'gt api -X DELETE repos/o/r/issues/3/labels/5',
+    'tea labels delete --id 5',
+    'gt issue edit 3 --add-label cl:risk:elevated',
+    // Azure DevOps
+    'az boards work-item update --id 3 --fields System.Tags=bug',
+    `curl -X PATCH ${ado}/wit/workitems/5 -d '[{"op":"remove","path":"/fields/System.Tags"}]'`,
+    `curl -X DELETE ${ado}/git/repositories/r/pullrequests/4/labels/cl:risk:routine`,
+    `curl -X DELETE ${ado}/wit/tags/cl:risk:critical`,
+    'az repos pr create -s f -t main --labels cl:risk:elevated',
+    // Jira
+    'acli jira workitem edit --key KEY-1 --remove-labels cl:risk:routine',
+    `curl -X PUT ${jira}/issue/KEY-1 -d '{"update":{"labels":[{"remove":"cl:risk:critical"}]}}'`,
+    `curl -X PUT ${jira}/issue/KEY-1 -d '{"fields":{"labels":["bug"]}}'`,
+    `curl -X POST ${jira}/bulk/issues/fields -d '{"editedFieldsInput":{"labelsFields":[{"labels":[{"name":"bug"}],"bulkEditMultiSelectFieldOption":"REPLACE"}]}}'`,
+    'acli jira workitem edit --key KEY-1 --labels cl:risk:elevated',
+    // Linear
+    linear('mutation { issueUpdate(id: "A-1", input: {removedLabelIds: ["l"]}) { success } }'),
+    linear('mutation { issueRemoveLabel(id: "A-1", labelId: "l") { success } }'),
+    linear('mutation { issueLabelUpdate(id: "l", input: {name: "x"}) { success } }'),
+    linear('mutation { issueLabelUpdate(id: "l", input: {name: "cl:risk:elevated"}) { success } }'),
+  ]) assert.match(await guard(command) ?? '', /refused a change that sets an owner's label/, command);
+  for (const command of [
+    'glab issue update 3 --label cl:risk:critical',
+    'glab issue update 3 --unlabel bug',
+    'glab issue note 3 -m "/unlabel ~bug"',
+    'glab api -X PUT projects/1/issues/3 -f remove_labels=bug',
+    'gt issue edit 3 --add-label cl:risk:critical',
+    'gt issue edit 3 --remove-label bug',
+    'fj issue edit 3 labels --rm bug',
+    'gt api -X DELETE repos/o/r/issues/3/labels/bug',
+    'az repos pr create -s f -t main --labels cl:risk:critical',
+    `curl -X DELETE ${ado}/git/repositories/r/pullrequests/4/labels/bug`,
+    'acli jira workitem edit --key KEY-1 --labels cl:risk:critical',
+    'acli jira workitem edit --key KEY-1 --remove-labels bug',
+    `curl -X PUT ${jira}/issue/KEY-1 -d '{"update":{"labels":[{"remove":"bug"},{"add":"cl:risk:critical"}]}}'`,
+    linear('mutation { issueLabelUpdate(id: "l", input: {color: "#fff"}) { success } }'),
   ]) assert.equal(await guard(command), null, command);
 });
