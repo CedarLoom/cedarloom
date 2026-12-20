@@ -27,7 +27,7 @@ const EXTRA: Record<Run, string[]> = {
 };
 
 // The most drafts of one run's result the watcher files (fileRunPlan).
-const MAX_DRAFTS = 10;
+export const MAX_DRAFTS = 10;
 // What a run writes to its result file, which the watcher reads at the run's end.
 const RESULT: Record<Run, string[]> = {
   maintain: [

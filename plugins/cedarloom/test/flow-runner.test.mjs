@@ -369,7 +369,7 @@ test('maintain flow files its plan: a done builtin/maintain run of no issue file
   poll();
   const [audit] = jobs().filter((j) => j.flow?.run === runId);
   const draft = (key, body = `Fix ${key}.`) => ({ key, title: `Fix ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `src/${key}.ts:1`, removal: false, body });
-  status(audit.job, { status: 'done', result: { summary: 'audited 2 components, 2 findings, 0 security', drafts: [draft('cleanup:src/a'), draft('docs:README', 'Ask @alice.')], reason: null } });
+  status(audit.job, { status: 'done', result: { summary: 'audited 2 components, 2 findings, 0 security', drafts: [draft('cleanup:src/a'), draft('docs:README')], reason: null } });
   poll();
   assert.equal((await advanceFlowRun(runId, { ended: flowEnded })).outcome, 'done');
   const created = readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('issue create'));
