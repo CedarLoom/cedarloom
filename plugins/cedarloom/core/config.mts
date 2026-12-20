@@ -18,7 +18,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
-import { escaped } from '../watcher/policy.mjs';
+import { escaped } from '../watcher/policy.mts';
 import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { NETWORK } from '../providers/sandbox/container.mts';
@@ -2524,7 +2524,7 @@ const EFFECTS: Record<string, Effect[]> = {
 // The settings only the owner changes, as dotted paths: what CedarLoom may do without the owner, what it spends, whose work it takes and
 // what steers its sessions; EFFECTS's keys but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (hooks/guard/guard-core.mts); a project config, a file
-// only the owner merges (watcher/policy.mjs OWNER_ONLY), may change them only through a pull request. The watcher notes each change.
+// only the owner merges (watcher/policy.mts OWNER_ONLY), may change them only through a pull request. The watcher notes each change.
 export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.

@@ -2,7 +2,7 @@
 // pull requests, open pull requests, releases and CI runs, each a list newest first that the provider reads in one call of its own
 // API, and from each branch's head. A provider names in supportedEvents only the events whose list it gives.
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader, type EventSubject, type TriggerEvent } from '../../core/trigger-events.mts';
-import { checkStates, FAILED } from '../../watcher/merge.mjs';
+import { checkStates, FAILED } from '../../watcher/merge.mts';
 import type { Check, RepositoryProvider } from './contract.mts';
 
 // A pull request: base its target branch; closed and merged ISO times, null until then (a merged one has both).
