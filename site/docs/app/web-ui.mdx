@@ -208,7 +208,7 @@ Pick the configuration that solves the most tasks for the fewest tokens.
 
 ![Bench: the top two configurations by solve rate not separable, the ones with the fewest tokens, and cost plotted against quality.](/img/app/bench-light.png#gh-light-mode-only)![Bench: the top two configurations by solve rate not separable, the ones with the fewest tokens, and cost plotted against quality.](/img/app/bench-dark.png#gh-dark-mode-only)
 
-Start a bench run sits on top: pick a watched repository with a clone, a suite of it or of yours, its tasks (none for the suite's dev split), its configurations (the suite's, one grade per agent from `grades`, or `agent:model[:effort]` lines), the efforts to run each in (ticked boxes; none keeps each configuration's own) and `k`. The line beside Start counts the runs they plan and the tokens they would spend by earlier runs, from `cedarloom bench run --dry-run --json`, and Start runs `cedarloom bench run` with them in the clone, on its own, with `bench.auto` on or off. While the latest suite run runs, the panel says so and Start waits for it to end.
+Start a bench run sits on top: pick a watched repository with a clone, a suite of it or of yours, its tasks (none for the suite's dev split), its configurations (the suite's, one grade per agent from `grades`, or `agent:model[:effort]` lines), the efforts to run each in (ticked boxes; none keeps each configuration's own), `k` and the mode: as the suite sets it, replay (one worker session per run) or a flow run of a built-in flow through the flow runner. The line beside Start counts the runs they plan and the tokens they would spend by earlier runs, from `cedarloom bench run --dry-run --json`, and Start runs `cedarloom bench run` with them in the clone, on its own, with `bench.auto` on or off. While the latest suite run runs, the panel says so and Start waits for it to end.
 
 Below it, Cheapest configuration as good as the best compares a suite of a watched repository with a clone, from `cedarloom bench promote --json`: per risk class, each configuration's solved runs, solve rate with its 95% interval, tokens and minutes per solved task, and its verdict against the best. Under the table it names the pick, or why the class is undecided and what would decide it. Where the pick differs from the class's `models.build` or `models.review` candidates, it shows each change and its `cedarloom config set` line, or why it holds the change back; Apply sets the changes it shows in your user config once you confirm, and only while `bench promote` still suggests them.
 
@@ -269,11 +269,11 @@ Proposals, at `/kaizen?tab=proposals`, from `cedarloom proposals list --status a
 
 Review the defaults CedarLoom took in place of asking you.
 
-At `/choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the ownerAsk level that took it (balanced, auto or bypass), its risk (routine, elevated or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
+At `/choices`, from `cedarloom choices --json`, read again every minute: the choices of the last 24 hours, 7 days (the default) or 30 days, newest first. Each row shows when, the task, the humanAt level that took it (elevated, critical or never), its risk (routine, elevated or critical), the choice, why, and a link to the comment that says it. Pick a risk and a level to keep only those; the window, risk and level stay in the address. The filter keeps the choices of its repositories.
 
 Each choice has Mark seen and Approve, and a box that picks it for Mark all seen and Approve selected. An approved choice leaves the list until Show resolved lists it with Restore. Home's choices rows count only the choices that are new.
 
-While `cedarloom config show` gives `ownerAsk` `bypass`, every view shows a banner that says the watcher asks you nothing, with a link here.
+While `cedarloom config show` gives `humanAt` `never`, every view shows a banner that says the watcher asks you nothing, with a link here.
 
 ### Accounts
 

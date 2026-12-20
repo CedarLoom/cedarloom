@@ -11,7 +11,7 @@ import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { percentText, tokensText } from './task-format.ts';
+import { numberText, percentText, tokensText } from './task-format.ts';
 
 type Promote = components['schemas']['BenchPromote'];
 type Class = Promote['classes'][number];
@@ -21,7 +21,7 @@ type Candidate = Change['current'][number];
 /** How often the bench page reads its runs and the comparison again, so a running suite's runs show as they end, in milliseconds. */
 export const EVERY_MS = 15_000;
 
-const COLUMNS = ['configuration', 'solved', 'rate', 'tokens', 'minutes', 'verdict'] as const;
+const COLUMNS = ['configuration', 'solved', 'rate', 'tokens', 'minutes', 'rounds', 'verdict'] as const;
 
 // A candidate as bench names a configuration: agent, model and the effort where it has one.
 const candidateText = ({ agent, model, effort }: Candidate): string =>
@@ -67,6 +67,7 @@ const ClassTable = ({ configurations }: { configurations: Class['configurations'
             </Table.Td>
             <Table.Td>{tokensText(row.tokensPerSolved)}</Table.Td>
             <Table.Td>{row.minutesPerSolved ?? text('ui.tasks.none')}</Table.Td>
+            <Table.Td>{numberText(row.roundsPerRun)}</Table.Td>
             <Table.Td>{text('ui.bench.promote.verdict', { verdict: row.verdict, k: row.k ?? 0 })}</Table.Td>
           </Table.Tr>
         ))}

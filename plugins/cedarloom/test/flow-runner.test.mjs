@@ -14,7 +14,7 @@ process.env.XDG_CONFIG_HOME = join(root, 'config');
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
 test.after(() => rmSync(root, { recursive: true, force: true }));
 // gh answers a call whose arguments hold a part of gh.json's answers with its output; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
-// comments gh.json sets, gives the default branch, with a cedarloom.json of the ownerAsk gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
+// comments gh.json sets, gives the default branch, with a cedarloom.json of the humanAt gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
 // the body it opened with, or an edit gave it, to pr-body.md, and gives its checks.
 const ghBin = join(root, 'gh-bin');
 mkdirSync(ghBin);
@@ -35,7 +35,7 @@ else if (args[0] === 'api' && args[1] === 'user') out('me');
 else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1') out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/1', number: 1, title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
 else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1/comments') { for (const c of ctl.comments ?? []) out(c); }
 else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) out({ permission: 'read' });
-else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: ctl.ownerAsk ? { text: JSON.stringify({ ownerAsk: ctl.ownerAsk }), isTruncated: false } : null } } });
+else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: ctl.humanAt ? { text: JSON.stringify({ humanAt: ctl.humanAt }), isTruncated: false } : null } } });
 else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
 else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') writeFileSync(file('pr-body.md'), input);
@@ -553,19 +553,19 @@ test('flow runner step question: a step worker\'s question goes to the issue\'s 
   const brief = readFileSync(join(root, `brief-${next.job}`), 'utf8');
   assert.ok(brief.includes('\n> B\n'), brief);
   assert.match(readFileSync(join(root, 'gh.log'), 'utf8'), /DELETE repos\/o\/r\/issues\/1\/labels\/cl%3Aneeds-human/);
-  // A default the repository's ownerAsk allows is posted, and the step goes on.
+  // A default the repository's humanAt allows is posted, and the step goes on.
   const config = join(root, 'config', 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
   const user = JSON.parse(before);
-  writeFileSync(config, JSON.stringify({ ...user, watch: { repos: { 'o/r': { ...user.watch.repos['o/r'], ownerAsk: 'balanced' } } } }));
+  writeFileSync(config, JSON.stringify({ ...user, watch: { repos: { 'o/r': { ...user.watch.repos['o/r'], humanAt: 'elevated' } } } }));
   try {
-    gh({ ownerAsk: 'balanced' });
+    gh({ humanAt: 'elevated' });
     status(next.job, { status: 'done', result: { summary: 'built', default: 'Took the other way.', reason: null } });
     poll();
   } finally { writeFileSync(config, before); }
   const choices = readFileSync(join(watcher, 'choices.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   assert.deepEqual([choices.at(-1)?.choice, stateOf(runId).steps.find((s) => s.step === 'build').transition], ['Took the other way.', 'ok']);
-  // A done commit, at ownerAsk strict, ends the run escalated, to the owner.
-  gh({ ownerAsk: 'strict' });
+  // A done commit, at humanAt every, ends the run escalated, to the owner.
+  gh({ humanAt: 'every' });
   const done = startFlowRun(start('agent-look'));
   await advanceFlowRun(done);
   poll();
@@ -805,8 +805,8 @@ test('flow runner pull request body: the build step\'s worker gives the title an
       mkdirSync(join(s.clone, '.github'), { recursive: true });
       writeFileSync(join(s.clone, '.github', 'pull_request_template.md'), '## Summary\n\n## Merge risk\n');
     }
-    // A done commit reads the ownerAsk of the default branch's config.
-    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { ownerAsk: 'strict' } : {}) });
+    // A done commit reads the humanAt of the default branch's config.
+    gh({ origin: join(root, `origin-${n}`), branch: s.branch, checks: [], ...(done ? { humanAt: 'every' } : {}) });
     const runId = startFlowRun(s);
     await advanceFlowRun(runId);
     poll();
@@ -1465,10 +1465,10 @@ test('flow run build start: a build step of a small issue starts on the model a 
       return line.match(/--model (\S+)/)?.[1];
     };
     assert.deepEqual([await modelOf({}), await modelOf({ retry: true }), await modelOf({ risk: 'critical' })], ['sonnet', 'opus', 'opus']);
-    // A worker that ends failed without a result file fails its run, which has no pull request: by ownerAsk balanced, its issue gets its ready
+    // A worker that ends failed without a result file fails its run, which has no pull request: by humanAt elevated, its issue gets its ready
     // label again and the retry comment, once.
-    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models, watch: { repos: { 'o/r': { ...JSON.parse(before).watch.repos['o/r'], ownerAsk: 'balanced' } } } }));
-    gh({ ownerAsk: 'balanced', answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body: small, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(before), models, watch: { repos: { 'o/r': { ...JSON.parse(before).watch.repos['o/r'], humanAt: 'elevated' } } } }));
+    gh({ humanAt: 'elevated', answers: [['closedByPullRequestsReferences', { data: { repository: { issue: { state: 'OPEN', title: 'x', createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-01T00:00:00Z', body: small, labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } } } } }]] });
     const failing = async () => {
       const runId = startFlowRun(start('sized', { body: small }));
       await advanceFlowRun(runId);

@@ -70,7 +70,7 @@ export const SchemaNode: z.ZodType<SchemaNode> = z.object({
 /**
  * The config files `cedarloom config show --json` names, each only where it exists, the repository of the local scope (null
  * outside one), the layer that decides each key it lists, by cedarloom's rules, and allowRemovals as it resolves, whose default the
- * ownerAsk level sets.
+ * humanAt level sets.
  */
 export const ConfigFiles = z.object({
   files: z.object({ user: z.string().optional(), project: z.string().optional() }),
@@ -89,7 +89,7 @@ const PerScope = <T extends z.ZodType>(value: T) =>
 /**
  * The Settings view's read: the schema, each scope's settings with the secrets left out, the dotted keys of the secrets each
  * sets, the layer `cedarloom config show` names as deciding each key it lists, the value it resolves for each key whose default
- * another setting decides (allowRemovals, by the ownerAsk level), and the watched repository whose clone the read ran in, which
+ * another setting decides (allowRemovals, by the humanAt level), and the watched repository whose clone the read ran in, which
  * the local and project scopes write; null without one.
  */
 export const SettingsRead = z.strictObject({

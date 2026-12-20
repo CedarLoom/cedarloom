@@ -33,7 +33,7 @@ msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} 
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
-msgstr "{level, select, balanced {Balanced} auto {Auto} bypass {Bypass} other {Jede Stufe}}"
+msgstr "{level, select, elevated {humanAt elevated} critical {humanAt critical} never {humanAt never} other {Jede Stufe}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.none"
@@ -44,12 +44,12 @@ msgid "ui.choices.link"
 msgstr "Kommentar"
 
 #. js-lingui-explicit-id
-msgid "ui.bypass"
-msgstr "ownerAsk: bypass"
+msgid "ui.never"
+msgstr "humanAt: never"
 
 #. js-lingui-explicit-id
-msgid "ui.bypass.detail"
-msgstr "ownerAsk ist bypass: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Ändern Sie es mit cedarloom config set ownerAsk strict, balanced oder auto oder unter Befehle. Öffnet die für Sie getroffenen Entscheidungen."
+msgid "ui.never.detail"
+msgstr "humanAt ist never: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe, die Sie danach prüfen. Zum Ändern entfernen Sie humanAt aus Ihrer Benutzerkonfiguration mit cedarloom config set humanAt null oder unter Befehle; ein watch-Eintrag setzt die Stufe eines Repositorys. Öffnet die für Sie getroffenen Entscheidungen."
 
 #. js-lingui-explicit-id
 msgid "ui.logs.level"
@@ -1288,6 +1288,22 @@ msgid "ui.bench.run.source-option"
 msgstr "{source, select, suite {Die der Suite} grade {Eine Stufe je Agent} other {Hier gewählt}}"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.run.mode"
+msgstr "Modus"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.mode-option"
+msgstr "{mode, select, suite {Wie die Suite ihn setzt} replay {Wiederholung} other {Flow-Lauf}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.flow"
+msgstr "Flow"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.mode-about"
+msgstr "{mode, select, suite {Eine Konfiguration, die einen Flow nennt, läuft als Flow-Lauf; die übrigen als Wiederholung.} replay {Jede Konfiguration bearbeitet die Aufgabe in einer Worker-Sitzung.} other {Jede Konfiguration durchläuft die Schritte des Flows (Bau, Review, Korrekturrunden) in ihrem eigenen Klon der Basis der Aufgabe.}}"
+
+#. js-lingui-explicit-id
 msgid "ui.bench.run.grade"
 msgstr "Stufe"
 
@@ -1373,7 +1389,7 @@ msgstr "{risk, select, routine {Routine} elevated {Erhöht} critical {Kritisch} 
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.column"
-msgstr "{column, select, configuration {Konfiguration} solved {Gelöst} rate {Lösungsrate} tokens {Tokens je gelöster Aufgabe} minutes {Minuten je gelöster Aufgabe} other {Urteil}}"
+msgstr "{column, select, configuration {Konfiguration} solved {Gelöst} rate {Lösungsrate} tokens {Tokens je gelöster Aufgabe} minutes {Minuten je gelöster Aufgabe} rounds {Korrekturrunden je Lauf} other {Urteil}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.solved"
@@ -1393,7 +1409,7 @@ msgstr "{part, select, none {Keine Konfiguration hat eine Aufgabe gelöst.} deci
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.held"
-msgstr "Keine Änderung an {key}: {reason, select, variant {die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen.} layer {eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen.} effort {die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen.} sized {der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand.} other {Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt.}}"
+msgstr "Keine Änderung an {key}: {reason, select, variant {die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen.} flow {die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen.} layer {eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt.} flat {Ihre Benutzerkonfiguration setzt es als eine Liste für jede Risikoklasse. Setzen Sie es je Klasse, um diese Änderung zu übernehmen.} effort {die Wahl lief ohne Aufwandsstufe, die ein Claude- oder Codex-Kandidat braucht. Lassen Sie sie mit einer laufen.} sized {der Build hat Kandidaten für Tickets einer Größe, die eine Änderung verwerfen oder mit dem Prüfer ungemessen paaren würde. Setzen Sie ihn von Hand.} other {Build-Modell und Reviewer wurden zusammen gemessen, und der andere von beiden ist gesperrt.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.change"
