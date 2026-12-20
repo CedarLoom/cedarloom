@@ -69,6 +69,10 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   assert.equal(listed.repo, 'acme/app');
   // The default triggers come from the default layer, off; ready's switch below is the default trigger's.
   assert.deepEqual(listed.triggers.map((t) => [t.name, t.layer, t.builtin, t.enabled, t.supported, t.cursor]), [
+    ['backlog', 'default', true, false, true, null],
+    ['backlog-merges', 'default', true, false, true, null],
+    ['maintain', 'default', true, false, true, null],
+    ['maintain-merges', 'default', true, false, true, null],
     ['nightly', 'user', false, true, true, null],
     ['ready', 'default', true, false, true, null],
     ['shape', 'default', true, false, true, null],
@@ -88,7 +92,7 @@ test('triggers cli: parses all five subcommands, prints valid JSON, and the more
   assert.deepEqual(disabledLocal, { name: 'ready', scope: 'local', enabled: false, effective: false });
 
   // Only the watcher starts a default trigger.
-  assert.match(cli('run', 'ready').stderr, /trigger ready: a default trigger/);
+  assert.match(cli('run', 'ready').stderr, /trigger ready: a label trigger/);
   // Unknown and invalid trigger names fail.
   assert.equal(cli('test', 'missing-one').status, 1);
   assert.equal(cli('test', 'BAD').status, 2);
@@ -238,6 +242,6 @@ test('triggers remove deletes the entry from the named layer only, and refuses a
   assert.deepEqual(json('remove', 'nightly'), { name: 'nightly', scope: 'user', removed: true });
   assert.deepEqual(JSON.parse(readFileSync(userFile, 'utf8')).flow.triggers, { labelled });
   assert.deepEqual(JSON.parse(readFileSync(`${userFile}.bak`, 'utf8')).flow.triggers, { nightly, labelled });
-  assert.deepEqual(json('list').triggers.map((t) => t.name), ['labelled', 'orgwide', 'ready', 'shape']);
+  assert.deepEqual(json('list').triggers.map((t) => t.name), ['backlog', 'backlog-merges', 'labelled', 'maintain', 'maintain-merges', 'orgwide', 'ready', 'shape']);
   assert.equal(cli('remove', 'nightly').status, 1);
 });

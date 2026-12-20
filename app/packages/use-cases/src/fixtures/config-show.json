@@ -98,22 +98,6 @@
   },
   "mode": "here",
   "merge": true,
-  "schedules": {
-    "enabled": true,
-    "minRoom": 30,
-    "runs": {
-      "maintain": {
-        "enabled": true,
-        "time": { "on": true, "at": "Tue 05:30" },
-        "merges": { "on": false, "count": 25 }
-      },
-      "backlog": {
-        "enabled": false,
-        "time": { "on": false, "at": "Thu 04:00" },
-        "merges": { "on": true, "count": 40 }
-      }
-    }
-  },
   "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
   "answers": {
     "questions": { "routine": "ask", "elevated": "ask", "critical": "ask" },

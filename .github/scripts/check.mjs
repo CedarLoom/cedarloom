@@ -52,6 +52,8 @@ const GROUPS = {
     // scripts by .oxlintrc.json; every plugin script outside the unconverted list is a .mts; every tsconfig is strict, with
     // noUncheckedIndexedAccess, noImplicitOverride and noFallthroughCasesInSwitch (tsconfig-check.mjs).
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins', 'cli', 'extensions', '.github/scripts'], node('.github/scripts/typescript-sources.mjs'), node('--test', '.github/scripts/tsconfig-check.test.mjs'), node('.github/scripts/tsconfig-check.mjs')]],
+    // The release's bundle of the plugin's pinned packages builds from the lockfile (plugin-bundle.mjs); it needs the install above and the esbuild of .github/tools. No source branch holds it.
+    ['Plugin bundle', [node('--test', '.github/scripts/plugin-bundle.test.mjs'), noMatch('.', [], [':(glob)plugins/*/node_modules/**'])]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
     // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
@@ -72,6 +74,8 @@ const GROUPS = {
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.
     ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
+    // Every e2e spec and every screen of the UI has an entry in app/packages/ui/e2e/spec-map.json, which ci.yml reads to run the specs a pull request reaches.
+    ['E2E map', [node('--test', '.github/scripts/e2e-affected.test.mjs'), node('.github/scripts/e2e-affected.mjs', 'check')]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
     ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],

@@ -1,0 +1,5 @@
+# actionlint 1.7.12 does not know the concurrency key `queue` that GitHub documents (rhysd/actionlint#654). Drop this file with the release that does.
+paths:
+  .github/workflows/release.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

@@ -18,6 +18,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
+import { escaped } from '../watcher/policy.mjs';
 import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { NETWORK } from '../providers/sandbox/container.mts';
@@ -25,7 +26,6 @@ import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mt
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { host as githubHost } from '../providers/repository/github.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './registry.mts';
-import { AT, AT_RULE, sooner } from './schedule-time.mts';
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
@@ -96,7 +96,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'schedules', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -151,21 +151,21 @@ const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
 // An owner section holds a repos section's keys but rules: a local rules file belongs to one repository.
 const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // Keys settingErrors refuses in every layer with the key that replaces them, so none is an unknown or ignored key.
-const REFUSED_KEYS = ['readyIssues', 'ownerAsk'];
+const REFUSED_KEYS = ['readyIssues', 'ownerAsk', 'schedules'];
 // The project config holds only these keys; priority, humanAt, actions and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
 const PROJECT_KEYS = ['$schema', 'priority', 'humanAt', 'actions', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
-// The keys sources names: each feature and each setting, labels and schedules by their fields; the model roles carry their own layer.
+// The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'schedules', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
+  ...REPO_SETTINGS.filter((k) => !['features', 'alerts', 'bench', 'providers', 'labels', 'reviewBots', 'flow'].includes(k)),
   'flow.followUps', 'flow.recheckShare', 'flow.default', ...RISKS.flatMap((r) => GATE_FIELDS.map((f) => `flow.gates.${r}.${f}`)),
   'providers.repository', 'providers.issues', 'providers.issueMap', ...Object.keys(LABELS).map((r) => `labels.${r}`), 'reviewBots.logins', ...RISKS.map((r) => `reviewBots.fix.${r}`),
-  'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto', 'alerts.enabled', 'alerts.fix', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
+  'bench.suites', 'bench.k', 'bench.maxTokens', 'bench.auto', 'bench.retainTrials', 'scoring.auto', 'alerts.enabled', 'alerts.fix',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
-const OFF_WINS = ['merge', 'alerts.enabled', 'alerts.fix', 'resumeOnReply', 'schedules.enabled', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
+const OFF_WINS = ['merge', 'alerts.enabled', 'alerts.fix', 'resumeOnReply', ...RISKS.map((r) => `reviewBots.fix.${r}`)];
 const ADDED_UP = ['sensitivePaths', 'trustedAuthors', 'reviewBots.logins', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
@@ -192,7 +192,7 @@ const MAX_OPEN = 1000;
 // The default maxNeedsOwner: the watcher's open pull requests with the needs-human label at which no ready issue starts.
 const NEEDS_OWNER_MAX = 10;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
-const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], retainTrials: [0, 1000], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
+const RANGE = { ...FLOW_RANGES, unusedFenceDays: [1, 365], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], retainTrials: [0, 1000], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER], positive: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // The credentials a sandboxed worker gets (providers/session/plain.mts), each named by a file or a command, never given as the secret:
 // these, and workers.tokens, the token of each repository and issue provider by its name (TOKEN_PROVIDERS).
@@ -214,14 +214,6 @@ const isAppSource = (v: unknown): v is AppSource => isObject(v) && Object.keys(v
 export const isNotifyCommand = (v: unknown): v is string[] => isStrings(v) && (v as string[])[0]?.startsWith('/') === true;
 // A GitHub user or organization login.
 export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-// The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the user or local config
-// switches it on.
-const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
-// The usage room in percent a scheduled run needs, the minutes between two scheduled starts on a machine and the merges a run's merges
-// trigger counts, by default.
-const MIN_ROOM = 30;
-const SPACING = 10;
-const MERGES = 25;
 // A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
 const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 // The entry of an outside tracker's key in providers.issueMap (TRACKER_KEY): the issue provider that serves it and the watched repository
@@ -269,7 +261,6 @@ type ModelLevels = { build: Record<Risk, Role>; review: Record<Risk, Reviewer[]>
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it; ignored, the
 // project config's keys this version does not know (projectErrors).
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown>; ignored?: string[] };
-type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
 type Watch = Watched & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Monitor = Record<keyof typeof MONITOR, boolean>;
@@ -350,7 +341,6 @@ type Resolved = {
   limits: Limits | null;
   // The project config's requested extensions (catalog ids or git URLs); CedarLoom only reports missing or unapproved ones and never installs them.
   extensions: string[];
-  schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   // The judge's sample of finished jobs in percent, the scorers it runs by name, null for all of them, and whether the watcher
   // starts leftover scoring batches (with features.judge on).
   scoring: { sample: number; scorers: string[] | null; auto: boolean };
@@ -663,44 +653,6 @@ const switchErrors = (value: unknown, path: string, inProject: boolean) =>
 // A value only the user or local config sets.
 const ownerOnly = (value: unknown, path: string, inProject: boolean) => (inProject && value !== undefined ? [`${path}: set it in the user or local config`] : []);
 
-// The errors of schedules at path; ignored takes the project config's unknown keys (unknownKeys). A project config's time and merge
-// count are checked against the layers before it on resolving.
-function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
-  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'spacing', 'runs'], ignored);
-  if (bad.length || !isObject(schedules)) return bad;
-  const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, inProject), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, inProject), ...ownerOnly(schedules['spacing'], `${path}.spacing`, inProject)];
-  if (schedules['minRoom'] !== undefined && !isWhole(schedules['minRoom'], RANGE.minRoom)) found.push(`${path}.minRoom: ${wholeRule(RANGE.minRoom)}`);
-  if (schedules['spacing'] !== undefined && !isWhole(schedules['spacing'], RANGE.spacing)) found.push(`${path}.spacing: ${wholeRule(RANGE.spacing)}`);
-  const runs = schedules['runs'];
-  if (runs === undefined) return found;
-  const badRuns = unknownKeys(runs, `${path}.runs`, Object.keys(RUN_TIMES), ignored);
-  if (badRuns.length || !isObject(runs)) return [...found, ...badRuns];
-  for (const [name, run] of entries(runs).filter(([k]) => Object.hasOwn(RUN_TIMES, k))) {
-    const at = `${path}.runs.${name}`;
-    const badRun = unknownKeys(run, at, ['enabled', 'time', 'merges', 'models'], ignored);
-    if (badRun.length || !isObject(run)) { found.push(...badRun); continue; }
-    found.push(...switchErrors(run['enabled'], `${at}.enabled`, inProject), ...ownerOnly(run['models'], `${at}.models`, inProject));
-    if (run['models'] !== undefined && !inProject) {
-      const badModels = candidateErrors(run['models'], `${at}.models`, false, undefined, false);
-      found.push(...badModels);
-      // The watcher starts a run on a Claude candidate.
-      if (!badModels.length && !(run['models'] as Candidate[]).some((c) => c.agent === 'claude')) found.push(`${at}.models: must name a Claude candidate`);
-    }
-    const triggers: [string, string, (v: unknown) => boolean, string][] = [
-      ['time', 'at', (v) => typeof v === 'string' && AT.test(v), AT_RULE],
-      ['merges', 'count', (v) => isWhole(v, RANGE.merges), wholeRule(RANGE.merges)],
-    ];
-    for (const [key, field, valid, rule] of triggers) {
-      const trigger = run[key];
-      if (trigger === undefined) continue;
-      const badTrigger = unknownKeys(trigger, `${at}.${key}`, ['on', field], ignored);
-      if (badTrigger.length || !isObject(trigger)) { found.push(...badTrigger); continue; }
-      found.push(...switchErrors(trigger['on'], `${at}.${key}.on`, inProject));
-      if (trigger[field] !== undefined && !valid(trigger[field])) found.push(`${at}.${key}.${field}: ${rule}`);
-    }
-  }
-  return found;
-}
 
 // The errors of flow at path; ignored takes the project config's unknown keys (unknownKeys). Whether a project config's value is
 // tighter is checked against the layers before it on resolving.
@@ -882,7 +834,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       for (const pair of sharedLabels(labels)) found.push(`${prefix}labels: ${pair} share a name: each role needs its own`);
     }
   }
-  if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, inProject, ignored));
+  if (section['schedules'] !== undefined) found.push(`${prefix}schedules: not a setting; the default triggers ${['maintain', 'backlog', 'maintain-merges', 'backlog-merges'].map((t) => `${prefix}flow.triggers.${t}`).join(', ')} start the maintain and backlog runs, each with its enabled, at or count, and models`);
   const scoring = section['scoring'];
   if (scoring !== undefined) {
     const bad = unknownKeys(scoring, `${prefix}scoring`, ['sample', 'scorers', 'auto'], ignored);
@@ -1717,7 +1669,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, priority, humanAt, answers, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, priority, humanAt, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1727,15 +1679,23 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
 // user or local layer turns it on and no layer turns it off; sensitivePaths adds up over the layers, alerts.enabled, alerts.fix and
-// resumeOnReply are on only while no layer turns them off. Each switch of schedules is off once any layer turns it off, else on once
-// one turns it on (only the user or local layer can), else its default; each of their values comes from the last layer that sets
-// it, a project time or merge count only moves later, rarer or higher than the layers before it, and a project limit only lower. trustedAuthors adds up over
+// resumeOnReply are on only while no layer turns them off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. humanAt: never where the user config sets it, else the level of the repository repo names, its watch entry's
 // made stricter by the project config's (order.mts humanAtOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
 export function resolveConfig(lookup: Lookup = {}): Resolved {
   return resolveFull(lookup).result;
+}
+
+// The providers for a script that reads nothing else of the config: a refused user config is no reason not to read a pull request or
+// an issue, so it warns and the default providers apply. A refused project config still stops.
+export function resolveProviders(lookup: Lookup = {}): Resolved['providers'] {
+  try { return resolveConfig(lookup).providers; } catch (e) {
+    if (!(e instanceof Refused) || e.file !== 'user') throw e;
+    console.error(`warning: user config refused, the default providers apply: ${escaped((e.message.split('\n')[0] ?? '').trim())}`);
+    return resolveConfig({ ...lookup, skipUser: true }).providers;
+  }
 }
 
 function resolveFull({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listAgents, lists }: Lookup = {}): { result: Resolved; defaultSession: string } {
@@ -1894,24 +1854,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const lastOf = <T,>(layers: Found[], keys: string[], fallback: T) => (valuesIn(layers, keys).at(-1) as T | undefined) ?? fallback;
   const owners = found.filter(({ layer }) => layer !== 'project');
   const repoFile = found.find(({ layer }) => layer === 'project');
-  const earlier: string[] = [];
-  const runs = {} as Resolved['schedules']['runs'];
-  for (const [name, time] of Object.entries(RUN_TIMES) as [keyof typeof RUN_TIMES, string][]) {
-    const key = (...keys: string[]) => ['schedules', 'runs', name, ...keys];
-    const at = lastOf(owners, key('time', 'at'), time);
-    const count = lastOf(owners, key('merges', 'count'), MERGES);
-    const [repoAt] = repoFile ? valuesIn([repoFile], key('time', 'at')) as string[] : [];
-    const [repoCount] = repoFile ? valuesIn([repoFile], key('merges', 'count')) as number[] : [];
-    if (repoAt !== undefined && sooner(repoAt, at)) earlier.push(`schedules.runs.${name}.time.at: ${repoAt} is earlier or more often than ${at} from the layers before it; a project config may only name a later or rarer time`);
-    if (repoCount !== undefined && repoCount < count) earlier.push(`schedules.runs.${name}.merges.count: ${repoCount} is below ${count} from the layers before it; a project config may only raise it`);
-    const models = lastOf<Candidate[] | undefined>(owners, key('models'), undefined);
-    runs[name] = {
-      enabled: switched(key('enabled'), false),
-      time: { on: switched(key('time', 'on'), true), at: repoAt ?? at },
-      merges: { on: switched(key('merges', 'on'), false), count: repoCount ?? count },
-      ...(models ? { models: models.map((c) => candidate(c)) } : {}),
-    };
-  }
   // The project config only tightens the flow: each of its values is held against the value of the layers before it.
   const loosened: string[] = [];
   const flowValue = <T,>(keys: string[], fallback: T, why: (value: T, before: T) => string | null): T => {
@@ -1951,6 +1893,12 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   for (const [name, spec] of Object.entries(mergedTriggers)) {
     const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
     if (errs.length) throw new Refused(errs.map((e) => `${triggerPath.get(name) ?? 'cedarloom.json'}: ${e}`).join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
+    // Models come from the user, owner or local config alone: a bad one names the last of them that set it.
+    const badModels = spec.models === undefined ? [] : candidateErrors(spec.models, `flow.triggers.${name}.models`, false, undefined, false);
+    if (badModels.length) {
+      const from = owners.filter(({ settings }) => valueAt(settings, ['flow', 'triggers', name, 'models']) !== undefined).at(-1);
+      throw new Refused(badModels.map((e) => `${from?.path ?? 'cedarloom.json'}: ${e}`).join('\n'), 'user');
+    }
   }
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
@@ -1981,9 +1929,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     const value = lowered?.[key];
     if (limits && value !== undefined) limits[key] = Math.min(limits[key], value);
   }
-  const refused = [...earlier, ...loosened];
+  const refused = loosened;
   if (refused.length && repoFile) throw new Refused(refused.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
-  const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null), auto: lastOf(found, ['scoring', 'auto'], false) };
   const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null), auto: lastOf(found, ['bench', 'auto'], false), retainTrials: lastOf(found, ['bench', 'retainTrials'], BENCH_DEFAULTS.retainTrials) };
   const features = featureDefaults();
@@ -2005,8 +1952,8 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const alerts = { enabled: switched(['alerts', 'enabled'], true), fix: switched(['alerts', 'fix'], true) };
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
-  // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (for
-  // schedules.runs, any of its fields; an object with no field set, such as "runs": {}, sets nothing); else default.
+  // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (an object
+  // with no field set sets nothing); else default.
   const setsField = (value: unknown): boolean => (isObject(value) ? Object.values(value).some(setsField) : value !== undefined);
   const sourceOf = (key: string): Layer => {
     const keys = key.split('.');
@@ -2108,7 +2055,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     answers,
     passes: Object.fromEntries(GUARDED.map((a) => [a, answers[a].critical !== 'ask' && passesEverywhere(user, a)])) as Record<Guarded, boolean>,
     extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
-    schedules,
     scoring,
     bench,
     limits,
@@ -2467,7 +2413,7 @@ function main() {
     console.log(`flow.select[${i}] (${r.layer}): ${when} -> ${r.template}${r.step !== undefined ? ` at ${r.step}` : ''}`);
   }
   for (const [name, t] of Object.entries(result.flow.triggers)) {
-    console.log(`flow.triggers.${name} (${result.sources[`flow.triggers.${name}`]}): ${t.enabled ? 'on' : 'off'}, ${t.trigger}${t.at ? ` ${t.at}` : ''}${t.filter?.labels ? ` ${t.filter.labels.map(shown).join(', ')}` : ''} -> ${t.flow}`);
+    console.log(`flow.triggers.${name} (${result.sources[`flow.triggers.${name}`]}): ${t.enabled ? 'on' : 'off'}, ${t.trigger}${t.at ? ` ${t.at}` : ''}${t.count === undefined ? '' : ` ${t.count}`}${t.filter?.labels ? ` ${t.filter.labels.map(shown).join(', ')}` : ''} -> ${t.flow}${t.models ? `, models ${t.models.map((c) => `${c.agent}/${c.model}${c.effort ? ` ${c.effort}` : ''}`).join(', ')}` : ''}`);
   }
   for (const r of RISKS) console.log(`flow.gates.${r}: ${GATE_FIELDS.map((f) => `${f} ${result.flow.gates[r][f]} (${layerOf(`gates.${r}.${f}`)})`).join(', ')}`);
   const p = result.flow.points, { before } = p.gate, { conflict } = p.followUp;
@@ -2516,10 +2462,8 @@ function main() {
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   if (result.humanAt) console.log(`humanAt: ${result.humanAt}`);
   for (const a of ACTIONS) console.log(`actions.${a}: ${RISKS.map((r) => `${r} ${result.answers[a][r]}`).join(', ')}`);
-  console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}, spacing ${result.schedules.spacing}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}, auto ${on(result.scoring.auto)}`);
   console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, auto ${on(result.bench.auto)}, retainTrials ${result.bench.retainTrials}`);
-  for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
   console.log(`watch.logDays: ${result.watch.logDays}`);
@@ -2701,17 +2645,6 @@ export function configSchema(): Schema {
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
     labels: fields(Object.fromEntries(LABEL_ROLES.map((r) => [r, { ...pattern(LABEL, `The name of the ${r} label.`), default: d.labels[r] }])), 'The name of each label role, each unique, case aside; the user and local configs set them.'),
-    schedules: fields({
-      enabled: bool('false switches every scheduled run off.', d.schedules.enabled),
-      minRoom: whole(RANGE.minRoom, 'The usage room in percent a scheduled run needs.', d.schedules.minRoom),
-      spacing: whole(RANGE.spacing, 'The minutes between two scheduled starts.', d.schedules.spacing),
-      runs: fields(Object.fromEntries(Object.keys(RUN_TIMES).map((name) => [name, fields({
-        enabled: bool('true switches the run on.'),
-        time: fields({ on: bool('true starts it at its time.'), at: pattern(AT, AT_RULE) }, 'Its start time.'),
-        merges: fields({ on: bool('true starts it after a number of merges.'), count: whole(RANGE.merges, 'The merges that start it.') }, 'Its start after merges.'),
-        models: candidates(),
-      }, `The ${name} run.`)])), 'Each scheduled run.'),
-    }, 'The watcher\'s scheduled runs.'),
     dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the guard lets a session dispatch; they add up over the layers.' },
     providers: fields({
       ...Object.fromEntries(HOSTED.map((c) => [c, { enum: [...names(c)], default: d.providers[c], description: `The ${c} provider.` }])),
