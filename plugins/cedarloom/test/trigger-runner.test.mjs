@@ -26,7 +26,7 @@ const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(mi
 const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });
 // The I/O of the triggers: the provider gives events whatever the cursor, as a replay would, or with strict those after it, as GitHub's do; the issues and pull requests read as
 // given; start records the run's run.started as startFlowRun does, and each start.
-const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false, history = () => null, room = { fits: true, line: '', room: null } } = {}) => {
+const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false, history = () => null, room = { fits: true, line: '', room: null }, changed = () => false } = {}) => {
   const starts = [];
   return {
     starts,
@@ -37,6 +37,7 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
       head: () => head,
       history: () => history(),
       room: () => room,
+      changed: () => changed(),
       later: (poll, repo, title, run) => { run(); },
       start: (s) => {
         if (start) start(s);
@@ -354,7 +355,65 @@ test('trigger models: a default run trigger switched on fires on its schedule, i
   appendEvent(starts[0].runId, { event: 'run.ended', outcome: 'done' });
 });
 
-test('background trigger holds: a schedule trigger starts nothing while a ready issue of its repository waits, another schedule or merges trigger\'s run there is open, or its usage room is 30% or less', () => {
+test('trigger models floor: a trigger whose models run below the build floor starts no run of critical work, and its event passes', () => {
+  const cfg = configure({ floored: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default', models: [{ agent: 'claude', model: 'haiku', effort: 'high' }] } });
+  const p = poll();
+  const { starts, io: given } = io([issueEvent(41, 5)], { issue: { body: 'Risk: critical\n' } });
+  fire(cfg, p, T(0), given);
+  const lines = fire(cfg, p, T(10), given);
+  assert.equal(starts.length, 0);
+  assert.ok(lines.some((l) => l.includes('o/r#41 trigger floored: no run: the trigger\'s models run below the floor')), lines.join('\n'));
+  assert.equal(triggerCursor('o/r', 'floored', 'issue.opened'), T(5).toISOString());
+});
+
+test('default run triggers skip without change: a due maintain time with no merge since the pair\'s last start starts nothing, a merge starts it, and a run of its -merges twin counts as its last', () => {
+  const p = poll();
+  let head = { oid: 'a', history: [{ oid: 'a', bot: false }] };
+  const { starts, io: given } = io([], { history: () => head });
+  const ended = () => appendEvent(starts.at(-1).runId, { event: 'run.ended', outcome: 'done' });
+  const cfg = configure({ maintain: { enabled: true, at: 'every 1h', timezone: 'UTC' }, 'maintain-merges': { enabled: true, count: 1 } });
+  // Seen the first time, or due at once after the time an earlier test left: one run either way.
+  fire(cfg, p, new Date('2026-12-21T10:10:00Z'), given);
+  const lines = fire(cfg, p, new Date('2026-12-21T11:05:00Z'), given);
+  assert.deepEqual(starts.map((s) => s.trigger.name), ['maintain']);
+  ended();
+  // No merge since: the next due time passes.
+  lines.push(...fire(cfg, p, new Date('2026-12-21T12:05:00Z'), given));
+  assert.equal(starts.length, 1);
+  assert.ok(lines.some((l) => l.includes('o/r trigger maintain: no run: nothing changed since its last run')), lines.join('\n'));
+  // A merge: the twin fires on it, and the next due time finds no merge since the twin's run.
+  head = { oid: 'b', history: [{ oid: 'b', bot: false }, { oid: 'a', bot: false }] };
+  fire(cfg, p, new Date('2026-12-21T12:10:00Z'), given);
+  assert.deepEqual(starts.map((s) => s.trigger.name), ['maintain', 'maintain-merges']);
+  ended();
+  fire(cfg, p, new Date('2026-12-21T13:05:00Z'), given);
+  assert.equal(starts.length, 2);
+  // Another merge: the due time starts its run, and the twin then counts from it.
+  head = { oid: 'c', history: [{ oid: 'c', bot: false }, { oid: 'b', bot: false }, { oid: 'a', bot: false }] };
+  fire(cfg, p, new Date('2026-12-21T14:05:00Z'), given);
+  assert.deepEqual(starts.map((s) => s.trigger.name), ['maintain', 'maintain-merges', 'maintain']);
+  ended();
+  fire(cfg, p, new Date('2026-12-21T14:10:00Z'), given);
+  assert.equal(starts.length, 3);
+});
+
+test('default run triggers skip without change: backlog with no merge starts on an issue change and passes its time without one', () => {
+  const p = poll();
+  let change = true;
+  const { starts, io: given } = io([], { history: () => ({ oid: 'a', history: [{ oid: 'a', bot: false }] }), changed: () => change });
+  const cfg = configure({ backlog: { enabled: true, at: 'every 1h', timezone: 'UTC' } });
+  fire(cfg, p, new Date('2026-12-22T10:10:00Z'), given);
+  fire(cfg, p, new Date('2026-12-22T11:05:00Z'), given);
+  appendEvent(starts[0].runId, { event: 'run.ended', outcome: 'done' });
+  fire(cfg, p, new Date('2026-12-22T12:05:00Z'), given);
+  assert.equal(starts.length, 2);
+  appendEvent(starts[1].runId, { event: 'run.ended', outcome: 'done' });
+  change = false;
+  fire(cfg, p, new Date('2026-12-22T13:05:00Z'), given);
+  assert.equal(starts.length, 2);
+});
+
+test('background trigger holds: a schedule trigger starts nothing while a ready issue of its repository waits, another schedule or merges trigger\'s run there is open, the weekly analysis runs there, or its usage room is 30% or less', () => {
   const daily = { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/default' };
   const cfg = configure({ first: daily, second: daily });
   const p = poll();
@@ -368,6 +427,10 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   const low = io([], { room: { fits: true, line: '', room: 30 } });
   fires('2026-12-20T11:06:00Z', low.io);
   assert.equal(low.starts.length, 0);
+  p.jobs.push({ job: 'a-1', repo: 'o/r', schedule: 'analyze', branch: 'cedarloom/analyze', started: '2026-12-20T11:00:00Z' });
+  fires('2026-12-20T11:06:30Z', quiet.io);
+  assert.equal(quiet.starts.length, 0);
+  p.jobs[0].handled = true;
   // With room, one of the two starts; the other waits for its run's end.
   fires('2026-12-20T11:07:00Z', quiet.io);
   assert.deepEqual(quiet.starts.map((s) => s.trigger.name), ['first']);
