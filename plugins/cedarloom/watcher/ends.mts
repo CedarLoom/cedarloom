@@ -11,8 +11,8 @@ import { accountName, resetOf } from './account-usage.mts';
 import { measure, readings as hostReadings, reserved } from './capacity.mts';
 import { authorLogin, trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { accountsMap } from '../core/config.mts';
-import { choiceOf, type Taken } from './choices.mts';
+import { accountsMap, levelFor } from '../core/config.mts';
+import { choiceOf, rowOfTaken, type Taken } from './choices.mts';
 import { type HumanAt } from './order.mts';
 import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
@@ -25,11 +25,21 @@ import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hours
 
 // Whether job's task is taken now, as the poll marked it (markTaken).
 export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;
-// A default taken in place of an owner ask, recorded in choices.jsonl once post, the gh call that posts the comment saying it and
-// prints that comment's link, returns. A post that throws records nothing, so the caller's retry records it once.
-export function defaulted(c: Taken, post: () => string) { chose(c, /^https:\/\/\S+$/m.exec(post())?.[0] ?? null); }
-// The one writer of choices.jsonl: the line of default c, with the link of its comment or null.
+// The answer of c's repository for c's action at its class; a config it cannot read notifies.
+const answerOf = (c: Taken) => {
+  const [action, risk] = rowOfTaken(c);
+  try { return repoConfig(c.repo)?.cfg.answers[action][risk] ?? 'notify'; } catch { return 'notify'; }
+};
+// A default taken in place of an owner ask, recorded in choices.jsonl once post returns: the gh call that does what the default
+// needs and posts the comment saying it, printing that comment's link. post gets whether the answer is allow, where it posts no
+// comment for the owner, only one the watcher reads back as its own state. A post that throws records nothing, so the caller's retry
+// records it once.
+export function defaulted(c: Taken, post: (allow: boolean) => string) { chose(c, /^https:\/\/\S+$/m.exec(post(answerOf(c) === 'allow'))?.[0] ?? null); }
+// The one writer of choices.jsonl: the line of default c, with the link of its comment or null. Where the repository's answer for
+// its action at its class is allow, the default is only logged: no line lists it among the choices made for the owner.
 export function chose(c: Taken, url: string | null) {
+  const [action] = rowOfTaken(c);
+  if (answerOf(c) === 'allow') { log(`${c.repo}#${c.n}: default taken by actions.${action} allow: ${c.reason}`); return; }
   try { append(CHOICES, choiceOf(c, url)); } catch (e) { log(`${c.repo}#${c.n}: default taken not recorded: ${message(e)}`, 'error'); }
 }
 // The label events of issue or pull request n, oldest first.
@@ -115,7 +125,7 @@ export function closeOutside(job: Pick<Job, 'tracker' | 'issue'>, url: string) {
 // trusted plus the configured GitHub App's bot, when there is one.
 export const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
 
-// At humanAt never, the issue of a build worker that reports every done check passing at sha (a full commit id) closes as completed,
+// Where the closes row reaches never (no class asks), the issue of a build worker that reports every done check passing at sha (a full commit id) closes as completed,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // body's author trusted. The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
@@ -123,7 +133,7 @@ export const withBot = (trusted: string[], bot: string | null | undefined) => (b
 export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready: string }, sha: string, appBot: string | null | undefined): string | null | undefined {
   if (job.issue === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
-  if (found?.cfg.humanAt !== 'never' || !unfinished(job.repo, job.issue)) return null;
+  if (!found || levelFor(found.cfg.answers, 'closes') !== 'never' || !unfinished(job.repo, job.issue)) return null;
   const item = trackerOf(job.repo).read(job.repo, job.issue);
   if (!trusts({ trustedAuthors: withBot(found.cfg.trustedAuthors, found.cfg.providers.issues === 'github' ? appBot : null) }, writers((login) => repositoryOf(job.repo).permission(job.repo, login)))(item)) {
     return found.cfg.providers.issues === 'github' && appBot === undefined && authorLogin(item.author).endsWith('[bot]') ? undefined : null;
@@ -136,11 +146,11 @@ export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready:
   dropLabel(job.repo, job.issue, job.ready);
   // gh prints no link for a close's comment: the issue's stands for it.
   const n = job.issue;
-  defaulted({ repo: job.repo, n, kind: 'close', ask: 'never', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, () => {
-    trackerOf(job.repo).close(job.repo, n, { reason: 'completed', comment: agentPost(`${TOOK} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
+  defaulted({ repo: job.repo, n, kind: 'close', ask: 'never', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, (allow) => {
+    trackerOf(job.repo).close(job.repo, n, allow ? { reason: 'completed' } : { reason: 'completed', comment: agentPost(`${TOOK} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
     return item.url;
   });
-  return `closed as completed at ${sha.slice(0, 7)} by humanAt never`;
+  return `closed as completed at ${sha.slice(0, 7)} by actions.closes`;
 }
 // The heading of the comment with which the watcher retries a build worker's issue once (humanAt looser than every), and the words
 // before the branch it names where the retried worker pushed one.
@@ -160,6 +170,7 @@ export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker'
   dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
   if (!job.queued) addLabel(job.repo, job.issue, job.ready);
   const n = job.issue;
+  // Posted at allow too: the comment is how the watcher tells the retry was taken once (retryPost).
   defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`humanAt\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'never' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
   return true;
 }

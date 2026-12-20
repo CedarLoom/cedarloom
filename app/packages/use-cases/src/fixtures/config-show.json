@@ -64,7 +64,7 @@
     "features.bench": "default",
     "features.kaizen": "default",
     "app": "default",
-    "allowRemovals": "default"
+    "levels": "default"
   },
   "features": {
     "rules": true,
@@ -115,7 +115,14 @@
     }
   },
   "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
-  "allowRemovals": false,
+  "answers": {
+    "questions": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "merge": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "sensitivePaths": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "closes": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "removals": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "cappedStop": { "routine": "ask", "elevated": "ask", "critical": "ask" }
+  },
   "instructions": [],
   "repo": "acme/app"
 }
