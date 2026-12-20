@@ -33,7 +33,8 @@ const clone = join(home, 'widget');
 execFileSync('git', ['init', '-q', clone]);
 execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', `https://github.com/${REPO}.git`]);
 process.chdir(clone);
-// gh answers the issue query of bench add (issue 1, closed by its merged pull request) and files a proposal as issue 90.
+// gh answers the issue query of bench add (issue 1, closed by its merged pull request) and the watcher's issue read, and files a
+// proposal as issue 90.
 const bin = join(home, 'bin');
 mkdirSync(bin);
 const issue = { title: 'feat: a widget', body: '**Done when:**\n- It works. Check: `test -f done`\n\n**Size:** S\n\n**Risk:** routine (local)', closedByPullRequestsReferences: { nodes: [{ title: 'feat: a widget', merged: true, mergedAt: ago(18), baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: REPO }, changedFiles: 1, files: { nodes: [{ path: 'src/widget.mjs', changeType: 'ADDED' }] } }] } };
@@ -42,6 +43,10 @@ if (process.argv[2] === 'issue' && process.argv[3] === 'create') { console.log('
 const query = process.argv.find((a) => a.startsWith('query='))?.slice(6) ?? '';
 const repository = { nameWithOwner: ${JSON.stringify(REPO)} };
 for (const [, n] of query.matchAll(/i(\\d+): issue/g)) repository['i' + n] = n === '1' ? ${JSON.stringify(issue)} : null;
+// The watcher's read of one issue, which model choices and model set take: issue 1, elevated.
+if (query.includes('issue(number: $n)')) repository.issue = { state: 'OPEN', title: 'feat: a widget', body: 'Risk: elevated', createdAt: ${JSON.stringify(ago(20))}, updatedAt: ${JSON.stringify(ago(20))}, labels: { nodes: [] }, assignees: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
+// Its default branch, which holds no cedarloom.json, for the repository's config.
+if (query.includes('defaultBranchRef { name')) Object.assign(repository, { defaultBranchRef: { name: 'main', target: null } }, Object.fromEntries([...query.matchAll(/(f\\d+): object/g)].map(([, f]) => [f, null])));
 console.log(JSON.stringify({ data: { repository } }));
 `, { mode: 0o755 });
 // cswap lists one Claude account with both windows and a model window, so accounts prints an account to check.
@@ -122,7 +127,8 @@ const DOCUMENTS = [
   ['list', () => ['list', '--json']],
   ['queue', () => ['queue', '--json']],
   ['attention', () => ['attention', 'seen', 'mishap:slow-ci', '--json']],
-  ['model', () => ['model', '--json']],
+  ['model-choices', () => ['model', 'choices', `${REPO}#1`, '--json']],
+  ['model', () => ['model', 'set', `${REPO}#1`, 'model:build:frontier', '--json']],
   ['tasks', () => ['tasks', '--json', '--since', '7d']],
   ['scores', () => ['scores', '--json', '--since', '7d']],
   ['score-dry-run', () => ['score', `${REPO}#1`, '--dry-run', '--json']],

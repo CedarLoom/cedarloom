@@ -434,8 +434,8 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
   let ignored: { what: string; why: string }[] = [];
   if (stored) {
     // The stored override replaces the labels whole, so no label's step pick outranks it.
-    const own = storedSources(stored.texts);
-    if ('problems' in own) ignored = own.problems.map((p) => shownIgnored({ what: `cli: ${p.what}`, why: p.why }));
+    const own = storedSources(stored.texts, stored.from);
+    if ('problems' in own) ignored = own.problems.map((p) => shownIgnored({ what: `${stored.from}: ${p.what}`, why: p.why }));
     else sources = own;
     ignored = [...ignored, ...marked.map((l) => shownIgnored({ what: l, why: 'the override set with cedarloom model replaces the labels' }))];
   } else if (marked.length) {

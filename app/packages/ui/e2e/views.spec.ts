@@ -1674,6 +1674,7 @@ test('the Queue view renders a sortable, filterable table with state pills', asy
     'Risk',
     'State',
     'Age',
+    'Model',
     'Move',
   ]);
   await table.getByRole('button', { name: 'Priority' }).click();

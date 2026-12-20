@@ -1891,6 +1891,37 @@
         }
       ]
     ],
+    "ui.model.choice": [
+      ["scope", "select", { "task": ["Alle Schritte"], "build": ["Bau"], "review": ["Review"], "other": ["Prüfung"] }],
+      ": ",
+      ["value"]
+    ],
+    "ui.model.class": ["Modelle der Risikoklasse"],
+    "ui.model.clear": ["Entfernen"],
+    "ui.model.current": [
+      "Vorgabe ",
+      ["texts"],
+      ", gesetzt ",
+      ["from", "select", { "app": ["in der App"], "other": ["über die CLI"] }]
+    ],
+    "ui.model.default": ["Klassenstandard"],
+    "ui.model.ignored": ["Ignoriert"],
+    "ui.model.loading": ["Auswahl wird gelesen…"],
+    "ui.model.none": ["Keine Auswahl, die ihre Risikoklasse erlaubt"],
+    "ui.model.not-waiting": ["Sein Modell wird gesetzt, während es auf den Start wartet, in der Warteschlange"],
+    "ui.model.open": ["Modell von ", ["issue"], ": ", ["label"]],
+    "ui.model.pick": [["kind", "select", { "model": ["Modell"], "other": ["Aufwand"] }], " für ", ["issue"]],
+    "ui.model.placeholder": [["kind", "select", { "model": ["Modell"], "other": ["Aufwand"] }]],
+    "ui.model.reading": ["Vorgabe wird gelesen…"],
+    "ui.model.set": ["Setzen"],
+    "ui.model.source": [
+      [
+        "from",
+        "select",
+        { "class": ["Risikoklasse"], "label": ["Label von ", ["by"]], "cli": ["CLI"], "other": ["App"] }
+      ]
+    ],
+    "ui.model.unread": ["Vorgabe nicht gelesen"],
     "ui.nav": ["Ansichten"],
     "ui.nav.close": ["Ansichten schließen"],
     "ui.nav.group": [
@@ -2838,6 +2869,7 @@
         "section",
         "select",
         {
+          "models": ["Modelle ihrer Läufe"],
           "trends": ["Verlauf je Woche"],
           "phases": ["Zeit je Phase"],
           "owner": ["Ihre Zeit, getrennt von der Zeit der Agenten"],
