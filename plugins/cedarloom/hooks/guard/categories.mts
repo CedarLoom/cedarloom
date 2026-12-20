@@ -12,7 +12,7 @@ export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment
 // Removals, which need the owner's consent unless actions.removals passes them: closing an issue as not planned or as a duplicate, deleting it,
 // and an issue body edit that drops Done when items. BODY: a body edit the guard cannot show keeps them.
 // LABEL: an owner's label set by a session (github.mts ownerLabel): the consent label (removalOk), the labels that accept a plan
-// (planAccepted), lift a task's usage caps (uncapped) and override its models (the model and effort prefixes), at every humanAt level.
+// (planAccepted), lift a task's usage caps (uncapped) and override its models (the model and effort prefixes), at every needsHuman level.
 export const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 export const BODY = 'an issue body edit that may drop Done when items';
 export const LABEL = "a change that sets an owner's label";

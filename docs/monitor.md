@@ -111,7 +111,7 @@ A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until
 
 Its `counts` hold the red and green CI rounds, the review findings by severity (the `Blocking`, `Important` and `Minor` lines of the review text kind), the follow-up and conflict rounds (a run that stopped at its usage limit apart, as the run that continues it counts) and the watcher's questions. The `outcome` is one of:
 
-- `merged` or `closed`: its pull request merged or closed, or, at `humanAt` `"never"`, the watcher closed its issue because its last worker found every done check already passing ([Defaults taken](watcher/follow-ups.md#defaults-taken));
+- `merged` or `closed`: its pull request merged or closed, or, at `needsHuman` `"never"`, the watcher closed its issue because its last worker found every done check already passing ([Defaults taken](watcher/follow-ups.md#defaults-taken));
 - `failed`: its last worker failed, or ended without a pull request or a question; a build worker that opened a pull request on its branch never fails, whatever its result file holds;
 - `question`: its last worker opened no pull request and asked a question in its result file, or reported its issue's done checks already passing and the watcher gave the issue to the owner ([Defaults taken](watcher/follow-ups.md#defaults-taken)). A job end with outcome `question` is no failure: the [improvement step](#improvements) reads none, and it neither counts toward nor breaks the [mishap detector](plugins/rules.md#mishap-log)'s three failed ends in a row;
 - `refused`: the agent of its last worker denied the worker its work, such as every file read ([Session providers](providers/session.md#command));
@@ -202,7 +202,7 @@ With no proposal, the step reports each cause's reason and files nothing.
 
 ## Choices
 
-Each default the [watcher](watcher/index.md) takes in place of asking you, at `humanAt` `"elevated"`, `"critical"` or `"never"` ([Human at](watcher/config.md#human-at)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; only the comments after a merge past sensitive paths or weakened tests, and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](../cli/README.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
+Each default the [watcher](watcher/index.md) takes in place of asking you, at `needsHuman` `"elevated"`, `"critical"` or `"never"` ([Needs human](watcher/config.md#needs-human)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; only the comments after a merge past sensitive paths or weakened tests, and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](../cli/README.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
 
 - `at` (UTC) and `task`, the pull request or issue as `owner/repo#n`;
 - `reason`, why the watcher would have asked, and `choice`, what it took in place of asking: a worker's own text for a worker's default;
@@ -212,8 +212,8 @@ Each default the [watcher](watcher/index.md) takes in place of asking you, at `h
 
 | Default | `risk` | `asks` |
 | --- | --- | --- |
-| A worker stopped past its usage cap without a red check, a failed build run's one retry | `routine` | `every` |
-| A worker's default, by the most its level lets it decide: a reading of the issue's text at `elevated`, a product choice too at `critical`, anything but work only you can do at `never` | `routine`, `elevated`, `critical` | `every`, `elevated`, `critical` |
+| A worker stopped past its usage cap without a red check, a failed build run's one retry | `routine` | `always` |
+| A worker's default, by the most its level lets it decide: a reading of the issue's text at `elevated`, a product choice too at `critical`, anything but work only you can do at `never` | `routine`, `elevated`, `critical` | `always`, `elevated`, `critical` |
 | At `never`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `elevated` | `critical` |
 | At `never`: a pull request left open for review threads or review bot text no follow-up fixes, a merge past sensitive paths or weakened tests, an issue closed as completed | `critical` | `critical` |
 

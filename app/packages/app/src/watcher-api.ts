@@ -68,7 +68,7 @@ import {
   ChoicesMade,
   LogQuery,
   LogRead,
-  HumanAtNever,
+  NeedsHumanNever,
   SettingSet,
   SettingsRead,
   MeasureScope,
@@ -195,7 +195,7 @@ import {
   triggerTest,
   choicesMade,
   logLines,
-  humanAtNever,
+  needsHumanNever,
   needsOwner,
   projectStates,
   type Exec,
@@ -333,7 +333,7 @@ const BODIES = {
   resources: Resources.meta({ id: 'Resources' }),
   resourcesPast: ResourcesPast.meta({ id: 'ResourcesPast' }),
   choices: ChoicesMade.meta({ id: 'ChoicesMade' }),
-  humanAtNever: HumanAtNever.meta({ id: 'HumanAtNever' }),
+  needsHumanNever: NeedsHumanNever.meta({ id: 'NeedsHumanNever' }),
   extensions: ExtensionList.meta({ id: 'ExtensionList' }),
   extensionCatalog: ExtensionCatalog.meta({ id: 'ExtensionCatalog' }),
   extensionView: ExtensionViewData.meta({ id: 'ExtensionViewData' }),
@@ -1000,14 +1000,14 @@ const extensionRoutes = (app: FastifyInstance, machine: Machine): void => {
 };
 
 // GET /api/choices: the defaults CedarLoom took in place of asking the owner in a window of the fixed list, newest first.
-// GET /api/human-at-never: whether humanAt is never, under which the watcher asks the owner nothing.
+// GET /api/needs-human-never: whether needsHuman is never, under which the watcher asks the owner nothing.
 const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const choices = { schema: { querystring: ChoiceQuery, response: { 200: BODIES.choices, ...ERRORS } } };
   routes.get('/api/choices', choices, async ({ query }, reply) => answer(reply, await choicesMade(exec, query)));
-  routes.get('/api/human-at-never', read(BODIES.humanAtNever), async (_req, reply) =>
-    answer(reply, await humanAtNever(exec)),
+  routes.get('/api/needs-human-never', read(BODIES.needsHumanNever), async (_req, reply) =>
+    answer(reply, await needsHumanNever(exec)),
   );
 };
 
@@ -1349,7 +1349,7 @@ const configRoute = (
  * GET /api/config, /api/agents, /api/thresholds, /api/inventory, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/projects, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/metrics, /api/report, /api/scores, /api/score/estimate, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs, /api/resources, /api/resources/past and
- * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/human-at-never, /api/bench/suites and
+ * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/needs-human-never, /api/bench/suites and
  * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, projects, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.

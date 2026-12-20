@@ -15,7 +15,7 @@ import { runStep, stepName } from '../core/point-step.mts';
 import { TEMPLATE } from './run-journal.mts';
 
 export const POINT = 'merge.before';
-// The comment that names the steps holding a head at humanAt never, once per head.
+// The comment that names the steps holding a head at needsHuman never, once per head.
 export const MERGE_HELD = 'CedarLoom merge.before held';
 
 // What the steps see of the merge: the pull request, its head and the head's tree, the base's branch and tip, and the files the merge

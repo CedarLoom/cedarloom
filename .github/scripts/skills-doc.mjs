@@ -100,9 +100,15 @@ if (isMain(import.meta.url)) {
   const schema = 'plugins/cedarloom/core/cedarloom.schema.json';
   // Imported here, so the site, which imports sources from this file, loads no loader; without a top-level await, which does not
   // parse once the site's loader (jiti) compiles this file to CommonJS. A rejection ends the process with status 1, as Node.js does.
-  void import('../../plugins/cedarloom/core/config.mts').then(({ FEATURES }) => {
-    for (const error of featureErrors(JSON.parse(readFileSync(`${root}/${schema}`, 'utf8')), FEATURES)) {
+  void Promise.all([import('../../plugins/cedarloom/core/config.mts'), import('../../plugins/cedarloom/watcher/order.mts')]).then(([{ FEATURES }, { REPO_LEVELS }]) => {
+    const parsed = JSON.parse(readFileSync(`${root}/${schema}`, 'utf8'));
+    for (const error of featureErrors(parsed, FEATURES)) {
       console.log(`::error::${schema}: ${error}, as FEATURES in core/config.mts gives it`);
+      process.exitCode = 1;
+    }
+    // A project config's needsHuman takes a repository's levels, in NEEDS_HUMAN's order.
+    if (JSON.stringify(parsed.properties.needsHuman?.enum) !== JSON.stringify(REPO_LEVELS)) {
+      console.log(`::error::${schema}: needsHuman's enum is not ${REPO_LEVELS.join(', ')}, as REPO_LEVELS in watcher/order.mts gives it`);
       process.exitCode = 1;
     }
   });
