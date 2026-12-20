@@ -472,6 +472,10 @@ msgid "ui.checks"
 msgstr "{checks, select, success {Bestanden} failure {Fehlgeschlagen} pending {Ausstehend} error {Fehler} none {Keine} other {{checks}}}"
 
 #. js-lingui-explicit-id
+msgid "ui.checks.bots"
+msgstr "{checks}: Bot, nicht abgewartet"
+
+#. js-lingui-explicit-id
 msgid "ui.merge-state"
 msgstr "{state, select, clean {Bereit} blocked {Blockiert} behind {Veraltet} dirty {Konflikt} unstable {Instabil} draft {Entwurf} other {{state}}}"
 

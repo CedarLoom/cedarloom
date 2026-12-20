@@ -366,7 +366,6 @@ export const githubIssues = (run: Run): IssueProvider => {
 
     comments: (repo, n, cached) => read(repo, n, 'comments', `.[] | ${POST}`, cached),
     comment: (repo, n, body) => run(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
-    commentPullRequest: (repo, n, body) => run(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     questionRead: (repo, n, label) => questionRead(gh, repo, n, label),
     triggerEvents: githubIssueEvents((path, jq, newest) => conditional(run, path, jq, newest), list),
     events: (repo, n, cached) => read(repo, n, 'events', `.[] | ${EVENT}`, cached),

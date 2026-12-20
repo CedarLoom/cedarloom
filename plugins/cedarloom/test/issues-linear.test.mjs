@@ -200,7 +200,6 @@ test('linear writes: create, edit, close, reopen, labels, comments, history and 
       { author: 'john@acme.example', association: 'NONE', editors: [], body: 'Second comment', at: '2026-12-10T12:00:00.000Z', url: 'https://linear.app/acme/issue/ENG-42#comment-2' },
     ]);
     assert.equal(p.comment('ENG', 42, 'New note'), 'https://linear.app/acme/issue/ENG-42#comment-3');
-    assert.throws(() => p.commentPullRequest('ENG', 42, 'Note'), /no pull requests/);
   }
   {
     const { run } = replay(['history', 'history']);
