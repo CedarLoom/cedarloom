@@ -15,7 +15,7 @@ A flow is a template of steps a run follows. `flow.select` rules pick the flow o
 
 ## A flow or one of its steps
 
-1. Read. `cedarloom flow list --json` lists the flows with their layer. `cedarloom flow show <id> --json` prints a flow's steps and transitions, and a builtin one is the model for a new one. `cedarloom flow catalog --json` lists the skills, scripts and model roles a step may name.
+1. Read. `cedarloom flow list --json` lists the flows with their layer. `cedarloom flow show <id> --json` prints a flow's steps and transitions, and a builtin one is the model for a new one. `cedarloom flow catalog --json` lists the skills, scripts, model roles, instruction files and `{{name}}` variables a step may name; an untrusted variable only reaches a worker's text, as data.
 2. Draft it in your scratch folder: a new flow as a copy of the closest builtin one under its own id (lowercase letters, digits and `-`, without `builtin/`), a change from the flow's current file. Builtin flows are read-only: copy one to change it.
 3. `cedarloom flow preview <file> --scope <user|project> --json` checks it and lists the steps added, removed and changed, and the saved flow's `previousPlanHash`. Fix what it refuses.
 4. Show that change. Save only after the user says yes: `node <this skill's folder>/scripts/save.mts <file> --expect <previousPlanHash, none for a new flow>`, the project's flow. A user flow may run a command on the user's machine, so only the user saves one: give them the `cedarloom flow save <file> --expect <previousPlanHash> --scope user` command for their terminal, or the app's Flows page. It prints the saved id, file and planHash, or the command's refusal; a flow changed since that preview is not overwritten: preview it again.

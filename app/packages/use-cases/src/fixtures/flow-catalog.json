@@ -16,5 +16,10 @@
       "layer": "user",
       "sha256": "4f2a9c0e1b7d6a5c3e8f9b0a1d2c3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d"
     }
+  ],
+  "variables": [
+    { "name": "repo", "class": "safe" },
+    { "name": "issue", "class": "safe" },
+    { "name": "steps.<id>.summary", "class": "untrusted" }
   ]
 }
