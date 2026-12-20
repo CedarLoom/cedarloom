@@ -675,8 +675,9 @@ export type MergeStep = { target: string; head: string; base: string; watcher: b
 // A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether the host still
 // computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
 export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
-// The watcher's own code: its folder and the providers it loads, every folder of the owner-only prefix plugins/cedarloom/providers.
-const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/providers/'];
+// The watcher's own code: its folder and the folders it loads, those besides its own owner-only (plugins/cedarloom/watcher/policy.mts, which
+// the CLI does not import: a test holds the two together).
+export const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/core/', 'plugins/cedarloom/providers/'];
 // A merge of the watcher's own code restarts the watcher, so those merge after the others.
 const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];
 // Waits for the host's merge state: at most this many reads again, each after a pause.
