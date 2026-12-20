@@ -51,6 +51,20 @@ export const received = <T,>(answer: Answer<T>): Received<T> => ({ answer, kept:
 /** An answer as it shows: null until it arrives, 'unreachable' when the server could not be reached. */
 export type Answered<T> = Received<T> | 'unreachable' | null;
 
+/**
+ * A query's answer as it shows. A read that failed stays unreachable while it is asked again until an answer arrives,
+ * since a refetch turns a query that never had data pending again; a reset clears the failure and shows it loading.
+ */
+export const answeredOf = <T,>({
+  status,
+  data,
+  errorUpdatedAt,
+}: {
+  status: 'pending' | 'error' | 'success';
+  data: Received<T> | undefined;
+  errorUpdatedAt: number;
+}): Answered<T> => (status === 'error' || (data === undefined && errorUpdatedAt > 0) ? 'unreachable' : (data ?? null));
+
 /** An answer as it shows, and how to ask for it again in place. */
 export interface Asked<T> {
   answered: Answered<T>;
@@ -72,7 +86,7 @@ export const useAnswer = <T,>(
   every?: number,
 ): Renewed<T> => {
   const queries = useQueryClient();
-  const { status, data, errorUpdatedAt, refetch } = useQuery({
+  const query = useQuery({
     queryKey,
     // Without a request the query stays off and leaves its function to a view that asks, as Try again then does.
     enabled: request !== null,
@@ -82,10 +96,9 @@ export const useAnswer = <T,>(
     refetchOnWindowFocus: every !== undefined,
   });
   return {
-    // A refetch of a query that never had data turns it pending again: the failure stays shown until an answer arrives.
-    answered: status === 'error' || (data === undefined && errorUpdatedAt > 0) ? 'unreachable' : (data ?? null),
+    answered: answeredOf(query),
     again: () => void queries.resetQueries({ queryKey, exact: true }),
-    refresh: refetch,
+    refresh: query.refetch,
   };
 };
 
