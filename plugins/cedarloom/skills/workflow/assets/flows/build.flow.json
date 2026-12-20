@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "id": "builtin/deliver",
-  "name": "Deliver",
-  "description": "From a ready issue: the ready check, then classify, spec, build, review, fix, gate and merge as builtin/default runs them; an issue that fails the ready check goes back to shaping.",
+  "id": "builtin/build",
+  "name": "Build",
+  "description": "From a ready issue: the ready check, then classify, spec, build, review, fix, gate and merge, as flow.gates, flow.followUps and flow.points set them per risk class; an issue that fails the ready check goes back to shaping, a task found done elsewhere ends without a pull request, and a routine change the behavior-free script passes skips its review.",
   "entry": "ready",
   "steps": [
     {"id": "ready", "kind": "script", "writeAccess": "read-only", "script": "ready-check", "transitions": {"ok": "classify", "rejected": "refine", "fail": "failed"}},

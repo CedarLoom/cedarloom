@@ -1,5 +1,5 @@
 {
-  "id": "builtin/default",
+  "id": "builtin/build",
   "steps": [
     {
       "step": "build",

@@ -25,7 +25,7 @@ const SAMPLE = {
 };
 const LISTED = {
   templates: [
-    { id: 'builtin/default', name: 'Default', layer: 'builtin', file: '/p/default.flow.json', planHash: HASH_A },
+    { id: 'builtin/build', name: 'Build', layer: 'builtin', file: '/p/build.flow.json', planHash: HASH_A },
     { id: 'broken', layer: 'project', file: '/p/broken.flow.json', error: 'bad entry' },
   ],
 };
@@ -36,15 +36,15 @@ const CATALOG = {
   instructions: [],
 };
 const SHOWN = {
-  id: 'builtin/default',
+  id: 'builtin/build',
   layer: 'builtin',
-  file: '/p/default.flow.json',
+  file: '/p/build.flow.json',
   planHash: HASH_A,
-  template: { ...SAMPLE, id: 'builtin/default' },
+  template: { ...SAMPLE, id: 'builtin/build' },
   extensionChecks: [],
 };
 const RESOLVED = {
-  id: 'builtin/default',
+  id: 'builtin/build',
   steps: [{ step: 'build', skill: 'workflow', layer: 'core', path: '/p/SKILL.md', sha256: HASH_S }],
   instructions: [],
 };
@@ -130,8 +130,8 @@ const readHandler = (args: readonly string[]): Executed | null => {
     'watch list --json': { exitCode: 0, stdout: WATCH_LIST, stderr: '' },
     'flow list --json': { exitCode: 1, stdout: JSON.stringify(LISTED), stderr: '' },
     'flow catalog --json': ok(CATALOG),
-    'flow show builtin/default --json': ok(SHOWN),
-    'flow resolve builtin/default --json': ok(RESOLVED),
+    'flow show builtin/build --json': ok(SHOWN),
+    'flow resolve builtin/build --json': ok(RESOLVED),
     'flow show missing-flow --json': { exitCode: 1, stdout: '', stderr: 'flow template missing-flow: not found\n' },
   };
   return answers[args.join(' ')] ?? null;
@@ -143,7 +143,7 @@ describe('flows read routes', () => {
     expect(await send('GET', '/api/flows', undefined, false)).toEqual([401, { code: 'session.cookie', params: {} }]);
     expect(await send('GET', '/api/flows?clone=acme/app')).toEqual([200, LISTED]);
     expect(await send('GET', '/api/flows/catalog?clone=acme/app')).toEqual([200, CATALOG]);
-    expect(await send('GET', '/api/flows/show?id=builtin/default&clone=acme/app')).toEqual([
+    expect(await send('GET', '/api/flows/show?id=builtin/build&clone=acme/app')).toEqual([
       200,
       { ...SHOWN, resolvedSteps: RESOLVED.steps, resolvedInstructions: RESOLVED.instructions, resolveError: null },
     ]);
@@ -188,17 +188,17 @@ describe('flows read routes', () => {
 it('flows show: drops resolvedSteps when resolve returns a skill that disagrees with the shown snapshot', async () => {
   const { send } = await start((args) => {
     const key = args.join(' ');
-    if (key === 'flow show builtin/default --json') return ok(SHOWN);
-    if (key === 'flow resolve builtin/default --json') {
+    if (key === 'flow show builtin/build --json') return ok(SHOWN);
+    if (key === 'flow resolve builtin/build --json') {
       return ok({
-        id: 'builtin/default',
+        id: 'builtin/build',
         steps: [{ step: 'build', skill: 'tdd', layer: 'core', path: '/p/tdd.md', sha256: HASH_S }],
         instructions: [],
       });
     }
     return null;
   });
-  const [status, body] = await send('GET', '/api/flows/show?id=builtin/default');
+  const [status, body] = await send('GET', '/api/flows/show?id=builtin/build');
   expect(status).toBe(200);
   expect(body.resolvedSteps).toBeNull();
   expect(body.resolveError).toBeNull();
@@ -391,7 +391,8 @@ it('flows delete: deletes at the expected planHash in the clone; stale, missing,
     400,
     { code: 'api.bad-fields', params: { issues: ['expect'] } },
   ]);
-  expect(await send('POST', '/api/flows/delete', deleteBody(HASH_A, { scope: 'user', id: 'builtin/default' }))).toEqual(
-    [400, { code: 'api.bad-fields', params: { issues: ['id'] } }],
-  );
+  expect(await send('POST', '/api/flows/delete', deleteBody(HASH_A, { scope: 'user', id: 'builtin/build' }))).toEqual([
+    400,
+    { code: 'api.bad-fields', params: { issues: ['id'] } },
+  ]);
 });

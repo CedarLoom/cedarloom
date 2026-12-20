@@ -118,7 +118,7 @@ const { RERUN_ASKED } = await import('../watcher/flow-runner.mts');
 const { appendEvent, readJournal, recordArtifact, reduceRun, runDir } = await import('../core/journal.mts');
 // The journal of runId, an ended red fix's flow run for RED with owner issue #4, without a pull request; asked: its build's reason.
 const redRun = (runId, ended, asked) => {
-  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: ['o/r#4'] });
+  appendEvent(runId, { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'critical', issue: null, pr: null, branch: 'cedarloom/red-bbbbbbb', taskKeys: ['o/r#4'] });
   const start = join(root, 'start.json');
   writeFileSync(start, JSON.stringify({ red: { oid: RED, issue: 4 } }));
   recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
@@ -145,7 +145,7 @@ test('watcher red default branch: a fix flow run that ended without a pull reque
   flowEnded(reduceRun(runId, readJournal(runId).events));
   const edit = readFileSync(calls, 'utf8').split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
   assert.match(edit, /--add-label cl:needs-human/);
-  assert.match(edit, /Flow run flow-red-1 of builtin\/default ended failed/);
+  assert.match(edit, /Flow run flow-red-1 of builtin\/build ended failed/);
   // No fix starts or waits for the commit, and the other repository's start is not held for it.
   jobs([busy]);
   const { lines } = run(new Map());

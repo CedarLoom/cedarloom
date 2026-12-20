@@ -52,7 +52,7 @@ export const USAGE = `usage: cedarloom <command>
   clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
                                    with its age, size, verdict and reason, and changes nothing
   ready <owner/repo#n>             add the ready label to an open issue without the session or needs-human label, in a watched
-                                   repository with the default trigger ready on that you can push to, and wake the watcher; else print why and add none
+                                   repository with the default trigger build on that you can push to, and wake the watcher; else print why and add none
   hold <owner/repo#n>              hold an open issue's start: add its repository's deferred label, which the watcher's ready read holds the issue for, a
                                    queued issue too, until release; its reason shows on the board
   release <owner/repo#n>           lift a hold: remove the deferred label
@@ -151,7 +151,7 @@ export const USAGE = `usage: cedarloom <command>
                                    configurations; --task runs only the named tasks (a title or owner/repo#n, any split, no --split), --config
                                    runs these configurations instead of the suite's, --grade the grades rows of the suite's
                                    agents, --effort each listed effort on each agent that takes it; --mode replay runs each as one
-                                   worker session, --mode flow as a flow run of --flow (builtin/default without it) through the flow
+                                   worker session, --mode flow as a flow run of --flow (builtin/build without it) through the flow
                                    runner, without a forge; --dry-run prints the planned runs and starts
                                    none, --json as JSON; --compare adds each Claude Code configuration pinned to a CedarLoom tag,
                                    branch, commit or pull/<n>; needs features.bench; works with bench.auto off

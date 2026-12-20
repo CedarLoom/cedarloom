@@ -6,7 +6,7 @@
   "reasons": [],
   "readyChecks": 1,
   "trigger": "schedule",
-  "flow": "builtin/default",
+  "flow": "builtin/build",
   "step": null,
   "cursor": null,
   "supported": true,

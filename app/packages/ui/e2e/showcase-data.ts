@@ -532,7 +532,7 @@ const taskRuns = TaskRuns.parse({
       runId: 'run-101-build',
       repo: TIDE,
       outcome: 'done',
-      trigger: 'ready',
+      trigger: 'build',
       agent: 'claude',
       models: null,
       headSha: '4be1c0a9d3f27e5b8a6c1d0e9f8a7b6c5d4e3f21',
@@ -1399,10 +1399,10 @@ export const ANSWERS: Record<string, unknown> = {
   // The ended runs of the last 7 days that the Tasks view groups by template.
   'GET /api/runs': RunListResult.parse({
     runs: [
-      endedRun('run-90', 'builtin/default', 52, 'done'),
-      endedRun('run-91', 'builtin/default', 38, 'failed'),
-      endedRun('run-92', 'builtin/default', 61, 'done'),
-      endedRun('run-93', 'builtin/default', 44, 'done'),
+      endedRun('run-90', 'builtin/build', 52, 'done'),
+      endedRun('run-91', 'builtin/build', 38, 'failed'),
+      endedRun('run-92', 'builtin/build', 61, 'done'),
+      endedRun('run-93', 'builtin/build', 44, 'done'),
       endedRun('run-94', 'builtin/shape', 12, 'done'),
       endedRun('run-95', 'builtin/shape', 18, 'failed'),
     ],

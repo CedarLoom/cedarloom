@@ -27,6 +27,7 @@ export const referencePages: Record<string, {slug: string; title?: string; sideb
   'docs/watcher/config.md': {slug: '/reference/watcher/config', sidebar_label: 'Config'},
   'docs/providers/index.md': {slug: '/reference/providers'},
   'docs/providers/session.md': {slug: '/reference/providers/session'},
+  'docs/providers/matrix.md': {slug: '/reference/providers/matrix', sidebar_label: 'Provider matrix'},
   'docs/stack.md': {slug: '/reference/stack'},
   'docs/development.md': {slug: '/reference/development'},
   'docs/authoring.md': {slug: '/reference/authoring'},

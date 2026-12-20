@@ -32,7 +32,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 buildFirst(process.env.XDG_CONFIG_HOME);
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: providerScript, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { ready: { enabled: true } } }, workerPermissionMode: 'auto', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: providerScript, flow: { select: [{ when: {}, template: 'build-first' }], triggers: { build: { enabled: true } } }, workerPermissionMode: 'auto', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
 
 // gh: o/r's default branch is green, with no pull requests and one ready issue, #1, marked ready by me, who has write access, so its
 // flow run is the one start.
