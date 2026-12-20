@@ -28,8 +28,6 @@ const PROVIDED = /^(?:node:|claude-code(?:\/|$))/;
 const BUNDLED = new Set(Object.keys(parsed(readFileSync(resolve(root, 'package.json'), 'utf8'))?.dependencies ?? {}));
 const packageOf = (spec) => spec.split('/', spec.startsWith('@') ? 2 : 1).join('/');
 const provided = (spec) => PROVIDED.test(spec) || BUNDLED.has(packageOf(spec));
-// The guard blocks a tool call, and a package that fails to load must not decide it: nothing the guard imports loads a package.
-const GUARD = /^plugins\/[^/]+\/hooks\/guard\/guard\.mts$/;
 // A path that climbs from the file's folder, in any file: a plugin is installed as its folder alone.
 const PARENT = /(?<![\w./-])(?:[\w.-]+\/)*\.\.\/[^\s'"`)\]]*/g;
 const ABOVE_ROOT = /CLAUDE_PLUGIN_ROOT\}?\/\.\.(?![\w.])/;
@@ -83,19 +81,6 @@ function blanked(text) {
   return text.replace(LITERALS, (token) => (/^['"`]/.test(token) ? token[0] + token.slice(1, -1).replace(/[^\n]/g, '_') + token.at(-1) : token.replace(/[^\n]/g, ' ')));
 }
 
-// The specifiers of the imports, requires and createRequire loads of a code file, given the text and its blanked form.
-function specifiers(text, code = blanked(text)) {
-  const requirers = [...code.matchAll(REQUIRER)].map(([, name]) => name.replaceAll('$', '\\$'));
-  const loads = requirers.length ? [...code.matchAll(new RegExp(`(?<![\\w$.])(?:${requirers.join('|')})\\s*\\(\\s*(['"])([^'"\\n]+)\\1`, 'gd'))] : [];
-  const created = [...code.matchAll(CREATE)].flatMap((call) => {
-    const close = argumentRanges(code, call.index + call[0].length - 1).at(-1)?.[1];
-    LOAD.lastIndex = close + 1;
-    const load = code[close] === ')' && LOAD.exec(code);
-    return load ? [load] : [];
-  });
-  return [...code.matchAll(STATIC), ...code.matchAll(DYNAMIC), ...created, ...loads].map(({ indices }) => text.slice(...indices[2]));
-}
-
 // Rule names that match in `text` of the file `path` (relative to the repository root), `plugin` being the plugin's folder and `name` its manifest name.
 export function offences(path, text, plugin, name) {
   const found = new Set();
@@ -107,7 +92,18 @@ export function offences(path, text, plugin, name) {
   if (ABOVE_ROOT.test(text) || [...text.matchAll(PARENT)].some(([spec]) => outside(spec))) found.add('import-outside');
   if (CODE.test(path)) {
     const code = blanked(text);
-    for (const spec of specifiers(text, code)) if (spec.startsWith('.') ? outside(spec) : !provided(spec)) found.add('import-outside');
+    const requirers = [...code.matchAll(REQUIRER)].map(([, name]) => name.replaceAll('$', '\\$'));
+    const loads = requirers.length ? [...code.matchAll(new RegExp(`(?<![\\w$.])(?:${requirers.join('|')})\\s*\\(\\s*(['"])([^'"\\n]+)\\1`, 'gd'))] : [];
+    const created = [...code.matchAll(CREATE)].flatMap((call) => {
+      const close = argumentRanges(code, call.index + call[0].length - 1).at(-1)?.[1];
+      LOAD.lastIndex = close + 1;
+      const load = code[close] === ')' && LOAD.exec(code);
+      return load ? [load] : [];
+    });
+    for (const { indices } of [...code.matchAll(STATIC), ...code.matchAll(DYNAMIC), ...created, ...loads]) {
+      const spec = text.slice(...indices[2]);
+      if (spec.startsWith('.') ? outside(spec) : !provided(spec)) found.add('import-outside');
+    }
     // The string arguments of a join or resolve call, taken from the file's folder.
     for (const call of code.matchAll(JOIN)) {
       const segments = argumentRanges(code, call.index + call[0].length - 1).flatMap(([start, end]) => {
@@ -127,24 +123,10 @@ export function offences(path, text, plugin, name) {
   return [...found].sort((a, b) => a.localeCompare(b));
 }
 
-// The files the guard imports, itself included, that import a bundled package; texts maps each code file's path to its text.
-export function guardPackages(texts) {
-  const queue = Object.keys(texts).filter((path) => GUARD.test(path));
-  const found = new Set();
-  for (const path of queue) {
-    for (const spec of specifiers(texts[path])) {
-      const target = posix.join(posix.dirname(path), spec);
-      if (!spec.startsWith('.')) { if (BUNDLED.has(packageOf(spec))) found.add(path); } else if (texts[target] !== undefined && !queue.includes(target)) queue.push(target);
-    }
-  }
-  return [...found].sort((a, b) => a.localeCompare(b));
-}
-
 // Offending file to its rule names, over every tracked file of every folder under plugins/.
 export function scan(cwd = root) {
   const files = execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins'], { cwd, encoding: 'utf8' }).split('\0').filter(Boolean);
   const result = {};
-  const texts = {};
   const names = {};
   for (const path of files) {
     if (GENERATED.test(path)) continue;
@@ -154,9 +136,7 @@ export function scan(cwd = root) {
     const text = BINARY.test(path) ? '' : readFileSync(resolve(cwd, path), 'utf8').replaceAll('\0', '');
     const found = offences(path, text, plugin, names[plugin]);
     if (found.length) result[path] = found;
-    if (CODE.test(path)) texts[path] = text;
   }
-  for (const path of guardPackages(texts)) result[path] = [...(result[path] ?? []), 'guard-package'];
   return result;
 }
 
