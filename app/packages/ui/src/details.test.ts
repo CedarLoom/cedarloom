@@ -165,6 +165,7 @@ const overviewFixture: components['schemas']['WatcherOverview'] = {
   since: iso(0),
   health: { running: true, pid: 10, polled: iso(1), ended: null, sessionProvider: 'plain', maxWorkers: 2 },
   limits: [],
+  actions: null,
   inProgress: [],
   pullRequests: [],
   merged: [],
