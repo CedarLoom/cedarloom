@@ -73,7 +73,7 @@ const Answer = z.enum(['allow', 'notify', 'ask']);
 /**
  * The config files `cedarloom config show --json` names, each only where it exists, the repository of the local scope (null
  * outside one), the layer that decides each key it lists, by cedarloom's rules, and the answers it resolves per action and risk
- * class, which the humanAt level, levels and actions set.
+ * class, which the needsHuman level, levels and actions set.
  */
 export const ConfigFiles = z.object({
   files: z.object({ user: z.string().optional(), project: z.string().optional() }),
@@ -92,7 +92,7 @@ const PerScope = <T extends z.ZodType>(value: T) =>
 /**
  * The Settings view's read: the schema, each scope's settings with the secrets left out, the dotted keys of the secrets each
  * sets, the layer `cedarloom config show` names as deciding each key it lists, the value it resolves for each key whose default
- * other settings decide (actions, each action's answers by the humanAt level, levels and actions), and the watched repository whose clone the read ran in, which
+ * other settings decide (actions, each action's answers by the needsHuman level, levels and actions), and the watched repository whose clone the read ran in, which
  * the local and project scopes write; null without one.
  */
 export const SettingsRead = z.strictObject({

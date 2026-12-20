@@ -428,12 +428,12 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
   await accessible(page);
 });
 
-test('never banner: every view shows a compact humanAt badge in the top bar linking to choices; none without it', async ({
+test('never banner: every view shows a compact needsHuman badge in the top bar linking to choices; none without it', async ({
   page,
 }) => {
   let never = true;
-  await changesWith(page, { 'GET /api/human-at-never': () => [200, { never }] });
-  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'humanAt: never' });
+  await changesWith(page, { 'GET /api/needs-human-never': () => [200, { never }] });
+  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'needsHuman: never' });
   await expect(badge).toBeVisible();
   await accessibleInBoth(page);
   await badge.click();

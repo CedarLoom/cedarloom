@@ -193,7 +193,7 @@ esac
       console.log(String(closeDone({ repo: 'o/r', issue: 30, ready: 'cl:ready-for-agent' }, ${JSON.stringify(TIP)}, ${appBot})));
     `);
 
-  // 1) Normal poll under humanAt every: App PR #10 merges ONLY because mergeGrade reads its low Merge risk lines, other bot PR #11 is
+  // 1) Normal poll under needsHuman always: App PR #10 merges ONLY because mergeGrade reads its low Merge risk lines, other bot PR #11 is
   //    not merged, pollPlans removes cl:plan-accepted from plan #40 (valid ticked item) without filing an issue, and a second cycle(mem) in
   //    the same process still merges App PR #12 even though the fake API now fails any second GET /app request.
   failAfterFirst = true;
@@ -215,10 +215,10 @@ esac
   assert.equal(first.gh.some((c) => c.startsWith('issue create -R o/r')), false, first.gh.join('\n'));
   failAfterFirst = false;
 
-  // 2) Under humanAt never: >=200 open PRs queries --author @me and --app cedar-app.
+  // 2) Under needsHuman never: >=200 open PRs queries --author @me and --app cedar-app.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
-    humanAt: 'never',
+    needsHuman: 'never',
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone } } },
   }));
@@ -266,11 +266,11 @@ esac
   assert.equal(read.status, 0, read.stderr);
   assert.deepEqual(edits(read), ['10'], read.gh.join('\n') + '\n' + read.stdout);
 
-  // 5) A done build worker on the App's issue under humanAt never while the App's bot login is unread: the issue stays open, with no label
+  // 5) A done build worker on the App's issue under needsHuman never while the App's bot login is unread: the issue stays open, with no label
   //    change, and nothing is decided; once it is read, the issue closes.
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     merge: true,
-    humanAt: 'never',
+    needsHuman: 'never',
     workers: { tokens: { github: { app: { client: CLIENT, key: { file: keyFile } } } } },
     watch: { repos: { 'o/r': { path: clone } } },
   }));

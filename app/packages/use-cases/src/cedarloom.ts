@@ -21,7 +21,7 @@ import {
   cliCompat,
   type CommandOutput,
   extractCliVersion,
-  type HumanAtNever,
+  type NeedsHumanNever,
   type CapChange,
   type HoldChange,
   type ModelChange,
@@ -1102,8 +1102,8 @@ export const choicesMade = async (exec: Exec, { since }: ChoiceQuery): Promise<O
   return read.ok ? { ok: true, value: { choices: read.value } } : read;
 };
 
-/** Whether `cedarloom config show --json` gives humanAt never. */
-export const humanAtNever = (exec: Exec): Promise<Opened<HumanAtNever>> =>
+/** Whether `cedarloom config show --json` gives needsHuman never. */
+export const needsHumanNever = (exec: Exec): Promise<Opened<NeedsHumanNever>> =>
   whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigNever);
 
 /** The open pull requests labeled needs-owner in the repositories of these owners, whoever opened them. */
