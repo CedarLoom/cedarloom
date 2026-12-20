@@ -92,10 +92,14 @@ export const MESSAGE_IDS = [
   'ui.bench.run.effort',
   'ui.bench.run.effort-kept',
   'ui.bench.run.estimate',
+  'ui.bench.run.flow',
   'ui.bench.run.grade',
   'ui.bench.run.grade-option',
   'ui.bench.run.k',
   'ui.bench.run.k-default',
+  'ui.bench.run.mode',
+  'ui.bench.run.mode-about',
+  'ui.bench.run.mode-option',
   'ui.bench.run.no-clone',
   'ui.bench.run.no-estimate',
   'ui.bench.run.no-suite',
@@ -985,10 +989,14 @@ export interface MessagePlaceholders {
   'ui.bench.run.effort': never;
   'ui.bench.run.effort-kept': never;
   'ui.bench.run.estimate': 'tokens' | 'unestimated';
+  'ui.bench.run.flow': never;
   'ui.bench.run.grade': never;
   'ui.bench.run.grade-option': 'grade';
   'ui.bench.run.k': never;
   'ui.bench.run.k-default': never;
+  'ui.bench.run.mode': never;
+  'ui.bench.run.mode-about': 'mode';
+  'ui.bench.run.mode-option': 'mode';
   'ui.bench.run.no-clone': never;
   'ui.bench.run.no-estimate': never;
   'ui.bench.run.no-suite': never;
