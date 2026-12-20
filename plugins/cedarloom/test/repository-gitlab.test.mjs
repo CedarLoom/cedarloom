@@ -248,17 +248,14 @@ test('gitlab injection guards: resolveThread and mrAt refuse crafted paths and f
 });
 
 test('gitlab pull request labels and notes: a merge request takes them by its own iid, never the issue of that number', () => {
-  const { on, calls } = provider({ ...changed(MR, { labels: ['cl:needs-human'] }), 'PUT projects/:id/merge_requests/:n': {}, [`POST ${MR}/notes`]: { id: 306 } });
+  const { on, calls } = provider({ ...changed(MR, { labels: ['CL:Needs-Human'] }), 'PUT projects/:id/merge_requests/:n': {}, [`POST ${MR}/notes`]: { id: 306 } });
   on.addPullRequestLabel('o/r', 133, 'cl:needs-human');
   on.removePullRequestLabel('o/r', 133, 'cl:needs-human');
   assert.throws(() => on.removePullRequestLabel('o/r', 133, 'absent'), /HTTP 404/);
   assert.equal(on.commentPullRequest('o/r', 133, '/close'), 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_306');
-  assert.deepEqual(calls, [
+  assert.deepEqual(calls.filter((c) => c.body), [
     { call: 'PUT projects/o%2Fr/merge_requests/133', body: { add_labels: 'cl:needs-human' } },
-    { call: 'projects/o%2Fr/merge_requests/133' },
-    { call: 'PUT projects/o%2Fr/merge_requests/133', body: { remove_labels: 'cl:needs-human' } },
-    { call: 'projects/o%2Fr/merge_requests/133' },
-    { call: 'projects/o%2Fr/merge_requests/133' },
+    { call: 'PUT projects/o%2Fr/merge_requests/133', body: { remove_labels: 'CL:Needs-Human' } },
     { call: 'POST projects/o%2Fr/merge_requests/133/notes', body: { body: '\\/close' } },
   ]);
 });

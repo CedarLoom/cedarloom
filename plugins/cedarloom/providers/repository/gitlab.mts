@@ -392,8 +392,9 @@ export const gitlab = (run: Run): RepositoryProvider => {
     // A merge request's iid is no issue's number: its labels and notes are its own.
     addPullRequestLabel: (repo, n, name) => { send('PUT', mrAt(repo, n), { add_labels: name }); },
     removePullRequestLabel: (repo, n, name) => {
-      if (!mergeRequest(repo, n).labels.includes(name)) throw httpError(404, `Label ${name} is not on ${repo}!${n}`);
-      send('PUT', mrAt(repo, n), { remove_labels: name });
+      const label = mergeRequest(repo, n).labels.find((l) => l.toLowerCase() === name.toLowerCase());
+      if (label === undefined) throw httpError(404, `Label ${name} is not on ${repo}!${n}`);
+      send('PUT', mrAt(repo, n), { remove_labels: label });
     },
     commentPullRequest: (repo, n, body) => `${mergeRequest(repo, n).web_url}#note_${send<Note>('POST', `${mrAt(repo, n)}/notes`, { body: inert(body) }).id}`,
     pullRequestChecks: (n, repo) => {

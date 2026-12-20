@@ -217,14 +217,15 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
   },
 ));
 
-test('azure labelNames lists the project\'s tags, bare or wrapped in value', () => withEnv(
+test('azure labelNames lists the project\'s tags in each shape the docs give', () => withEnv(
   { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
   () => {
     const tags = (body) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
-    const { run, calls } = replay([tags({ count: 2, value: [{ id: 'a', name: 'auth' }, { id: 'b', name: 'cl:ready' }] }), tags([{ id: 'c', name: 'ui' }])]);
+    const { run, calls } = replay([tags({ count: 2, value: [{ id: 'a', name: 'auth' }, { id: 'b', name: 'cl:ready' }] }), tags([{ id: 'c', name: 'ui' }]), tags([{ count: 1, value: [{ id: 'd', name: 'api' }] }])]);
     const p = azureIssues(run);
     assert.deepEqual(p.labelNames('fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git'), ['auth', 'cl:ready']);
     assert.deepEqual(p.labelNames('fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git'), ['ui']);
+    assert.deepEqual(p.labelNames('fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git'), ['api']);
     assert.equal(calls[0].url, 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_apis/wit/tags?api-version=7.1');
   },
 ));

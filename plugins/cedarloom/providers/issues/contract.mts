@@ -177,7 +177,7 @@ export type IssueProvider = {
   addLabel(repo: string, n: number, name: string): void;
   removeLabel(repo: string, n: number, name: string): void;
   createLabel(repo: string, label: { name: string; description: string; color?: string }, force?: boolean): void;
-  // The names of repo's labels; null where the tracker keeps no list of them, as a label there exists once an item carries it.
+  // The names of repo's labels; null where the tracker keeps no list of them.
   labelNames(repo: string): string[] | null;
 
   // The comments of an issue or pull request, oldest first; a comment on an issue, returning its link.

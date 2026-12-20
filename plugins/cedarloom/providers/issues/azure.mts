@@ -766,11 +766,12 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
     events: (repo, n, cached) => readUpdates(repo, n, cached),
     timeline: (repo, n) => readUpdates(repo, n, false),
 
-    // The project's tags; the docs show both a bare list and one wrapped in value.
+    // The project's tags: the docs give a bare list, one wrapped in value, and a list of such wrappers.
     labelNames: (repo) => {
       const { base, project } = targetOf(repo);
-      const tags = getJson<{ name: string }[] | { value?: { name: string }[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/tags?api-version=${API_VERSION}`);
-      return (Array.isArray(tags) ? tags : tags.value ?? []).map((t) => t.name);
+      type Tag = { name: string } | { value?: { name: string }[] };
+      const read = getJson<Tag | Tag[]>(`${base}/${encodeURIComponent(project)}/_apis/wit/tags?api-version=${API_VERSION}`);
+      return (Array.isArray(read) ? read : [read]).flatMap((t) => ('name' in t ? [t.name] : (t.value ?? []).map((v) => v.name)));
     },
     blockers: (repo, n, cached) => linked(repo, n, PREDECESSOR_REL, cached),
     blocking: (repo, n) => linked(repo, n, SUCCESSOR_REL, false),
