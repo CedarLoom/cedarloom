@@ -86,7 +86,7 @@ export const { acquireClaim, appendEvent, readJournal, recordArtifact, reduceRun
 export const { cycle } = await import('../watcher/cedarloom.mts');
 export const { QUESTION } = await import('../core/question.mts');
 export const { ruleHashOf, VERDICTS } = await import('../core/verdict.mts');
-export const { AGENT_LINE } = await import('../watcher/thread.mjs');
+export const { AGENT_LINE } = await import('../watcher/thread.mts');
 export const { flowEnded } = await import('../watcher/issues.mts');
 export const watcher = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(watcher, { recursive: true });

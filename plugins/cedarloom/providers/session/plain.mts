@@ -16,8 +16,9 @@ import { executable, hookFreeGit } from '../../core/git.mts';
 import { startTime } from '../../core/lock.mts';
 import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { parseQuestion, type Question } from '../../core/question.mts';
+import { checkFiled } from '../../core/journal.mts';
 import { stateFolder, userFolder } from '../../core/state.mts';
-import { PROVIDER_ENV } from '../../watcher/policy.mjs';
+import { PROVIDER_ENV } from '../../watcher/policy.mts';
 import { links, originMatch } from '../../core/registry.mts';
 import { configHome, containerLine, resolveConfig } from '../../core/config.mts';
 import { MAX_STEPS } from '../../core/flow.mts';
@@ -43,7 +44,7 @@ type Job = { job: string; pid: number; started: string; repo: string; worktree: 
 // rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or the plan items of a scheduled maintain run or a builtin/maintain flow
 // run's step (schedules.mts fileRunPlan), only where the file holds them.
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[]; selectedIndex?: number };
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: number[] };
 
 export const RESULT = '.cedarloom/result.json';
 // The title and fields of a flow run's pull request, which its build or fix step's worker writes (watcher/flow-runner.mts).
@@ -200,12 +201,15 @@ export function readResult(worktree: string, origin: () => string): Result | nul
     const pr = r['pr'] ?? null;
     const selectedIndex = r['selectedIndex'] ?? null;
     if (selectedIndex !== null && !(Number.isSafeInteger(selectedIndex) && (selectedIndex as number) >= 0)) throw new Error(`${RESULT}: selectedIndex is no whole number from 0`);
+    // The issues a flow step's worker filed, which a chain's next run starts on once the watcher checked each.
+    const filed = r['filed'];
+    if (filed !== undefined) try { checkFiled(filed); } catch (e) { throw new Error(`${RESULT}: ${(e as Error).message}`); }
     const rawQuestion = r['question'];
     let question: Question | null = null;
     if (rawQuestion !== undefined && rawQuestion !== null) {
       try { question = parseQuestion(rawQuestion); } catch (e) { throw new Error(`${RESULT}: ${(e as Error).message}`); }
     }
-    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question, default: text('default'), done: text('done'), reason: text('reason'), rerun: text('rerun'), ...(drafts === undefined ? {} : { drafts }), ...(selectedIndex === null ? {} : { selectedIndex: selectedIndex as number }) };
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question, default: text('default'), done: text('done'), reason: text('reason'), rerun: text('rerun'), ...(drafts === undefined ? {} : { drafts }), ...(selectedIndex === null ? {} : { selectedIndex: selectedIndex as number }), ...(filed === undefined ? {} : { filed: filed as number[] }) };
   } finally {
     closeSync(fd);
   }

@@ -508,6 +508,7 @@ interface BodyProps {
   watched: WatchedRepos;
   search: FlowsSearch;
   templates: FlowList['templates'];
+  chains: NonNullable<FlowList['chains']>;
   journal: Answered<RunList>;
   catalog: FlowCatalog | null;
   knownModels: KnownModels;
@@ -831,7 +832,6 @@ const FlowsOverlays = ({
 const FlowsBody = (props: BodyProps): ReactNode => {
   const { client, watched, search, templates, journal, catalog, knownModels, onUpdate } = props;
   const s = useFlowsBody(props);
-  const canSave = s.current !== null && !s.current.readOnly && s.current.dirty;
   return (
     <>
       <FlowsToolbar
@@ -840,7 +840,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
         gateCount={s.activeId === undefined ? 0 : openGateCount(s.runs, s.activeId)}
         hasActive={s.activeId !== undefined}
         canDuplicate={s.matched !== null}
-        canSave={canSave}
+        canSave={s.current !== null && !s.current.readOnly && s.current.dirty}
         onNew={s.onNew}
         onDuplicate={s.onDuplicate}
         onDelete={s.deleter.actionFor(s.matched, s.draft)}
@@ -850,6 +850,7 @@ const FlowsBody = (props: BodyProps): ReactNode => {
       <div className="flows-shell">
         <TemplateList
           templates={templates}
+          chains={props.chains}
           selectedId={s.draft?.expect === 'none' ? undefined : s.activeId}
           onSelect={s.onSelect}
         />
@@ -928,12 +929,13 @@ export const FlowsView = ({
         queryKey={['flows', 'list', search.clone ?? null]}
         request={() => client.GET('/api/flows', { params: { query: cloneQuery(search.clone) } })}
       >
-        {({ templates }) => (
+        {({ templates, chains }) => (
           <FlowsBody
             client={client}
             watched={watched}
             search={search}
             templates={templates}
+            chains={chains ?? []}
             journal={journal}
             catalog={catalog}
             knownModels={agents?.knownModels ?? {}}

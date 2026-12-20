@@ -1502,6 +1502,8 @@
     "ui.flows.canvas.undo": ["Rückgängig"],
     "ui.flows.canvas.zoom-in": ["Vergrößern"],
     "ui.flows.canvas.zoom-out": ["Verkleinern"],
+    "ui.flows.chain-links": ["Flows, die ", ["chain"], " der Reihe nach ausführt"],
+    "ui.flows.chains-label": ["Flow-Ketten"],
     "ui.flows.check.checking": ["Prüfe…"],
     "ui.flows.check.idle": ["Unverändert"],
     "ui.flows.check.invalid": [["count", "plural", { "one": ["#", " Fehler"], "other": ["#", " Fehler"] }]],
@@ -2911,9 +2913,17 @@
     "ui.steps.script": [
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
     ],
+    "ui.task.live.after": ["Nach Flow-Lauf ", ["run"]],
     "ui.task.live.assignees": ["Zugewiesen an ", ["assignees"]],
     "ui.task.live.blockers": ["Blockiert durch"],
     "ui.task.live.blocks": ["Blockiert"],
+    "ui.task.live.chain": [
+      [
+        "next",
+        "select",
+        { "none": ["Letzter Flow der Kette ", ["chain"]], "other": ["Kette ", ["chain"], ", danach ", ["next"]] }
+      ]
+    ],
     "ui.task.live.done": ["Fertig, wenn"],
     "ui.task.live.flow": [
       [

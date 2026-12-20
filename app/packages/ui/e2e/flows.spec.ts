@@ -52,14 +52,16 @@ const flowShown = (id: string, name: string, layer: 'builtin' | 'user') => ({
   resolvedInstructions: null,
   resolveError: null,
 });
+// The flows list's templates: Build and the user's Quick.
+const FLOW_TEMPLATES = [
+  { id: 'builtin/build', name: 'Build', layer: 'builtin', file: '/flows/Build.flow.json', planHash: HASH },
+  { id: 'quick', name: 'Quick', layer: 'user', file: '/flows/Quick.flow.json', planHash: HASH },
+];
 const flowAnswers: Answers = {
   'GET /api/flows': () => [
     200,
     {
-      templates: [
-        { id: 'builtin/build', name: 'Build', layer: 'builtin', file: '/flows/Build.flow.json', planHash: HASH },
-        { id: 'quick', name: 'Quick', layer: 'user', file: '/flows/Quick.flow.json', planHash: HASH },
-      ],
+      templates: FLOW_TEMPLATES,
     },
   ],
   'GET /api/flows/show?id=builtin/build': () => [200, flowShown('builtin/build', 'Build', 'builtin')],
@@ -470,6 +472,38 @@ test('flow exit codes: a code typed into a row stays in that row when it sorts a
   await page.getByRole('textbox', { name: 'Exit code of row 1' }).fill('5');
   await expect(page.getByRole('textbox', { name: 'Exit code of row 1' })).toHaveValue('5');
   await expect(page.getByRole('textbox', { name: 'Exit code of row 2' })).toHaveValue('1');
+});
+
+test('flow chain: the flows list shows Full with the flows it runs in order, each opening its flow, and passes WCAG 2.2 AA', async ({
+  page,
+}) => {
+  const chained: Answers = {
+    ...flowAnswers,
+    'GET /api/flows': () => [
+      200,
+      {
+        templates: FLOW_TEMPLATES,
+        chains: [
+          {
+            id: 'builtin/full',
+            name: 'Full',
+            layer: 'builtin',
+            file: '/flows/full.chain.json',
+            chain: ['quick', 'builtin/build'],
+          },
+        ],
+      },
+    ],
+  };
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, chained, '/flows?id=quick');
+  const links = page
+    .getByRole('list', { name: 'Flow chains' })
+    .getByRole('group', { name: 'Flows Full runs, in order' });
+  await expect(links.getByRole('button')).toHaveText(['Quick', 'Build']);
+  await accessible(page);
+  await links.getByRole('button', { name: 'Build' }).press('Enter');
+  await expect(page).toHaveURL(/id=builtin%2Fbuild|id=builtin\/build/);
 });
 
 test('flows validate: a changed draft is checked after a pause, and the error marks the step it names', async ({

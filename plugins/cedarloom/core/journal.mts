@@ -23,7 +23,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, sep } from 'node:path';
-import { RISKS, TRANSITION_OUTCOMES, type Risk, type TransitionOutcome } from './flow.mts';
+import { RISKS, TEMPLATE_ID, TRANSITION_OUTCOMES, type Risk, type TransitionOutcome } from './flow.mts';
 import { OVERRIDE_SOURCES, OVERRIDE_STEPS, type RunModels } from './model-override.mts';
 import { withLock } from './lock.mts';
 import { REPO_NAME, TRACKER_KEY } from './registry.mts';
@@ -112,6 +112,10 @@ export type JournalEventPayload =
       dedupKey?: string | undefined;
       parentRunId?: string | undefined;
       chainDepth?: number | undefined;
+      // A run of a flow chain (core/flows.mts loadChainById): the chain's id and the flows still to run after this one, in order, each a
+      // run of its own on the work this run leaves.
+      chainOf?: string | undefined;
+      next?: string[] | undefined;
       // The hash of the flow template the run follows (core/flow-plan.mts planHash), so a resumed run follows the plan it started on.
       planHash?: string | undefined;
       // The step a flow run starts at, where it does not start at its template's entry (watcher/flow-runner.mts).
@@ -141,6 +145,9 @@ export type JournalEventPayload =
       durationMs?: number | undefined;
       // The summary a worker step's worker wrote, as checkSummary takes it: untrusted, a later step's text takes it as data.
       summary?: string | undefined;
+      // The issues of the run's repository a worker step's worker says it filed, 1 to MAX_FILED, as a chain's next run takes them once
+      // the watcher checked each (watcher/issues.mts followChains).
+      filed?: number[] | undefined;
     } & StepPlace)
   | {
       event: 'claim.acquired';
@@ -323,6 +330,7 @@ export type StepState = StepPlace & {
   selectedIndex?: number | undefined;
   failure?: WorkerFailure | undefined;
   summary?: string | undefined;
+  filed?: number[] | undefined;
   agent?: string | undefined;
   model?: string | undefined;
   effort?: string | undefined;
@@ -489,6 +497,9 @@ export type RunState = {
   parentRunId: string | null;
   // 0 for a run no other run started.
   chainDepth: number;
+  // The chain the run is a link of and the flows it still runs after this one; null and none outside a chain.
+  chainOf: string | null;
+  next: string[];
   outcome: string | null;
   reason: string | null;
   steps: StepState[];
@@ -841,6 +852,13 @@ export const isStage = (value: unknown): value is Stage => (STAGES as readonly u
 
 // The longest handback summary a claim.released event holds.
 export const MAX_SUMMARY = 2000;
+// The most issues one step's worker may name as filed: a split files three parts at most, with room to spare.
+export const MAX_FILED = 10;
+// A list of filed issue numbers: 1 to MAX_FILED different positive whole numbers.
+export function checkFiled(value: unknown): void {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_FILED || !value.every(isPosInt) || new Set(value).size !== value.length) throw new Error(`filed must list 1 to ${MAX_FILED} different issue numbers`);
+}
+
 // Throws unless value is a handback summary or a worker step's summary: text of at most MAX_SUMMARY characters with no control character but newline and tab.
 export function checkSummary(value: unknown): void {
   if (typeof value !== 'string' || value.length > MAX_SUMMARY || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(value)) {
@@ -913,6 +931,10 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       const depth = raw['chainDepth'];
       if (depth !== undefined && !(isNonNegInt(depth) && depth <= MAX_CHAIN_DEPTH)) throw new Error(`run.started.chainDepth must be an integer from 0 to ${MAX_CHAIN_DEPTH}`);
       if ((raw['parentRunId'] !== undefined) !== ((depth ?? 0) > 0)) throw new Error('run.started.parentRunId goes with a chainDepth of 1 or more, and only with one');
+      if (raw['chainOf'] !== undefined && (typeof raw['chainOf'] !== 'string' || !TEMPLATE_ID.test(raw['chainOf']))) throw new Error('run.started.chainOf must be a flow id');
+      const next = raw['next'];
+      if (next !== undefined && !(Array.isArray(next) && next.length >= 1 && next.length <= 2 && next.every((t) => typeof t === 'string' && TEMPLATE_ID.test(t)))) throw new Error('run.started.next must list 1 or 2 flow ids');
+      if ((next !== undefined) && raw['chainOf'] === undefined) throw new Error('run.started.next goes with chainOf');
       if (raw['planHash'] !== undefined && !isPlanHash(raw['planHash'])) throw new Error('run.started.planHash must be 64 lowercase hex characters');
       checkOptionalString(raw, 'entry', true);
       if (raw['models'] !== undefined) checkModels(raw['models']);
@@ -942,6 +964,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       if (raw['selectedIndex'] !== undefined && (!isNonNegInt(raw['selectedIndex']) || raw['transition'] === undefined)) throw new Error('step.ended.selectedIndex must be a non-negative safe integer, with a transition');
       if (raw['failure'] !== undefined && (!(WORKER_FAILURES as readonly unknown[]).includes(raw['failure']) || raw['transition'] !== 'fail')) throw new Error(`step.ended.failure must be one of ${WORKER_FAILURES.join(', ')}, with transition fail`);
       if (raw['summary'] !== undefined) checkSummary(raw['summary']);
+      if (raw['filed'] !== undefined) checkFiled(raw['filed']);
       checkPlace(raw, 'step.ended');
       return raw as JournalEvent;
     }
@@ -1154,6 +1177,8 @@ export function initialRunState(runId: string): RunState {
     dedupKey: null,
     parentRunId: null,
     chainDepth: 0,
+    chainOf: null,
+    next: [],
     outcome: null,
     reason: null,
     steps: [],
@@ -1208,6 +1233,8 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
       dedupKey: event.dedupKey ?? null,
       parentRunId: event.parentRunId ?? null,
       chainDepth: event.chainDepth ?? 0,
+      chainOf: event.chainOf ?? null,
+      next: event.next ?? [],
     };
   }
   if (state.startedAt === null) {
@@ -1252,6 +1279,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         ...(event.selectedIndex !== undefined ? { selectedIndex: event.selectedIndex } : {}),
         ...(event.failure !== undefined ? { failure: event.failure } : {}),
         ...(event.summary !== undefined ? { summary: event.summary } : {}),
+        ...(event.filed !== undefined ? { filed: event.filed } : {}),
       };
       const steps = [...state.steps.slice(0, idx), updated, ...state.steps.slice(idx + 1)];
       return { ...state, lastSeq: event.seq, steps };

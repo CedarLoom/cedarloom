@@ -3,7 +3,7 @@
 import { accessSync, constants, statSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
-import { OWN, partialClone, redacted, settings, sh } from '../watcher/policy.mjs';
+import { OWN, partialClone, redacted, settings, sh } from '../watcher/policy.mts';
 
 // A program from an absolute folder of path, never by its bare name: Windows looks in the working folder, a project, first.
 export const program = (name: string, path = process.env['PATH']) =>

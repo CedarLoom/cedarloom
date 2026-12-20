@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { executable, hookFreeGit } from '../../core/git.mts';
 import type { SandboxProvider } from './contract.mts';
 import { appGh, configFiles, configReads, gitEnv, hostVars, outputReads, tokenEnv, writeAppGh } from './srt.mts';
-import { PROVIDER_ENV } from '../../watcher/policy.mjs';
+import { PROVIDER_ENV } from '../../watcher/policy.mts';
 
 const { dirname, join } = posix;
 

@@ -2,7 +2,7 @@
 // entries, and classifies an installed extension's repository and commit against the catalog.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { escaped } from '../watcher/policy.mjs';
+import { escaped } from '../watcher/policy.mts';
 import { descriptionRule, FULL_SHA, ID, isObject, parseUrl } from './manifest.mts';
 
 export type CatalogEntry = {
