@@ -1,7 +1,8 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { constants, accessSync, statSync } from 'node:fs';
-import { posix, win32 } from 'node:path';
+import { closeSync, constants, accessSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, posix, win32 } from 'node:path';
 
 /** What a finished command printed, and its exit code. */
 export interface Executed {
@@ -154,15 +155,19 @@ export const execBytesIn =
     return done === null ? null : { ...done, stderr: done.stderr.toString() };
   };
 
-/** Starts a command on its own, its output discarded: started, how its start failed, or null when it is not installed. */
+/** Starts a command on its own: started, how it failed within its first moments, or null when it is not installed. */
 export type Start = (
   command: 'cedarloom',
   args: readonly string[],
 ) => Promise<'started' | { exitCode: number; stderr: string } | null>;
 
+// How long a started command may take to refuse its arguments before it counts as started.
+const START_GRACE_MS = 3000;
+
 /**
  * Starts a command from PATH in cwd, as `run` finds it and without a shell, in a process group of its own that outlives this
- * app: a bench run, which records its own outcome.
+ * app: a bench run, which records its own outcome. A command that exits with a failure in its first moments, as one refusing its
+ * picks does, fails with what it said; its stderr goes to a file, so the command keeps writing after this app ends.
  */
 export const startIn =
   (cwd: string): Start =>
@@ -170,23 +175,87 @@ export const startIn =
     const file = onPath(command, process.env['PATH'], process.platform, runnable);
     if (file === null) return Promise.resolve(null);
     return new Promise((resolve) => {
-      const child = spawn(file, args, { cwd, detached: true, stdio: 'ignore', windowsHide: true });
-      child.once('spawn', () => {
+      const folder = mkdtempSync(join(tmpdir(), 'cedarloom-start-'));
+      const log = join(folder, 'stderr');
+      const cleanup = () => rmSync(folder, { recursive: true, force: true });
+      let settled = false;
+      const timer = setTimeout(() => {
         child.unref();
-        resolve('started');
+        if (process.platform !== 'win32') {
+          child.removeAllListeners('exit');
+          cleanup();
+        }
+        done('started');
+      }, START_GRACE_MS);
+      const done = (result: 'started' | { exitCode: number; stderr: string }) => {
+        clearTimeout(timer);
+        if (!settled) resolve(result);
+        settled = true;
+      };
+      let child: ReturnType<typeof spawn>;
+      try {
+        const fd = openSync(log, 'w', 0o600);
+        try {
+          child = spawn(file, args, { cwd, detached: true, stdio: ['ignore', 'ignore', fd], windowsHide: true });
+        } finally {
+          closeSync(fd);
+        }
+      } catch (error) {
+        clearTimeout(timer);
+        cleanup();
+        throw error;
+      }
+      child.once('error', (error) => {
+        cleanup();
+        done({ exitCode: 127, stderr: error.message });
       });
-      child.once('error', (error) => resolve({ exitCode: 127, stderr: error.message }));
+      child.once('exit', (code) => {
+        const stderr = settled ? '' : readFileSync(log, 'utf8').slice(0, STDERR_KEPT);
+        cleanup();
+        done(code === 0 ? 'started' : { exitCode: code ?? 1, stderr });
+      });
     });
   };
 
 /** Whether the process pid runs: signal 0 checks it and sends nothing; EPERM names one of another user, which runs. */
-export const alive = (pid: number): boolean => {
+const exists = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
     return true;
   } catch (error) {
     return error instanceof Error && 'code' in error && error.code === 'EPERM';
   }
+};
+
+/** When the process pid began, in ms, from `ps`; null where `ps` is not there to say. */
+const beganAt = (pid: number): number | null => {
+  const ps = onPath('ps', process.env['PATH'], process.platform, runnable);
+  if (ps === null) return null;
+  try {
+    const out = execFileSync(ps, ['-o', 'lstart=', '-p', String(pid)], {
+      env: { TZ: 'UTC', LC_ALL: 'C' },
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 10_000,
+    });
+    const at = Date.parse(`${out.trim()} UTC`);
+    return Number.isNaN(at) ? null : at;
+  } catch {
+    return null;
+  }
+};
+
+// `ps` says when a process began to the second, on Linux from a boot time that drifts; a process that took the id later began well after.
+const START_SLACK_MS = 5000;
+
+/**
+ * Whether the process pid is the one that began no later than `started`: a process of that id that began after is another one, which
+ * took the id once the first ended. Without `ps` to say when it began, the id's existence decides.
+ */
+export const alive = (pid: number, started: string): boolean => {
+  if (!exists(pid)) return false;
+  const began = beganAt(pid);
+  return began === null || began <= Date.parse(started) + START_SLACK_MS;
 };
 
 // The most of a spawned command's stderr kept, for the refusal of a run that failed.

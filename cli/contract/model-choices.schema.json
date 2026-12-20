@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cedarloom.github.io/cedarloom/schema/cli/model-choices.schema.json",
+  "title": "cedarloom model choices --json",
+  "type": "object",
+  "properties": {
+    "risk": {
+      "type": "string",
+      "enum": [
+        "routine",
+        "elevated",
+        "critical"
+      ]
+    },
+    "choices": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "risk",
+    "choices"
+  ]
+}

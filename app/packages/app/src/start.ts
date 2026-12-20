@@ -61,7 +61,7 @@ export interface AppIo extends SessionSource {
   /** Starts a cedarloom command on its own in a folder, past this app's exit. */
   startIn: (cwd: string) => Start;
   /** Whether a process runs. */
-  alive: (pid: number) => boolean;
+  alive: (pid: number, started: string) => boolean;
   /** The user's home folder, where the cedarloom and gh commands run but in a watched clone. */
   home: string;
   /** The paths of CedarLoom's bench runs and of its latest suite run's state, and a file's text. */

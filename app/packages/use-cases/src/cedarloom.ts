@@ -22,6 +22,9 @@ import {
   type OwnerAskBypass,
   type CapChange,
   type HoldChange,
+  type ModelChange,
+  ModelChoices,
+  ModelOverrides,
   type CliFix,
   ConfigCompare,
   ConfigFeatures,
@@ -1015,6 +1018,23 @@ export const queueMove = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<
 export const holdIssue = (exec: Exec, { issue, hold }: HoldChange): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', [hold ? 'hold' : 'release', issue]);
 
+/** The owner's model overrides by task, from `cedarloom model --json`. */
+export const modelOverrides = (exec: Exec): Promise<Opened<ModelOverrides>> =>
+  whole(exec, 'cedarloom', ['model', '--json'], ModelOverrides);
+
+/** The override texts an issue's risk class allows, from `cedarloom model choices --json`. */
+export const modelChoices = (exec: Exec, issue: string): Promise<Opened<ModelChoices>> =>
+  whole(exec, 'cedarloom', ['model', 'choices', issue, '--json'], ModelChoices);
+
+/** Sets an issue's model override as the app's with `cedarloom model set --app`, or clears it without texts; both wake the watcher. */
+export const setModel = (exec: Exec, { issue, texts }: ModelChange): Promise<Opened<ModelOverrides>> =>
+  whole(
+    exec,
+    'cedarloom',
+    texts.length === 0 ? ['model', 'clear', issue, '--json'] : ['model', 'set', issue, ...texts, '--app', '--json'],
+    ModelOverrides,
+  );
+
 /** Sets the usage caps of a task's running job and its next jobs with `cedarloom cap`, which wakes the watcher. */
 export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['cap', task, String(value)]);
@@ -1286,21 +1306,31 @@ const benchRunArgs = ({ suite, tasks, configs, grade, efforts, k }: BenchRunPick
 export const benchPlan = (exec: Exec, picks: BenchRunPicks): Promise<Opened<BenchPlan>> =>
   whole(exec, 'cedarloom', [...benchRunArgs(picks), '--dry-run', '--json'], BenchPlan);
 
+// What the bench run lock's refusal says when another suite run holds it.
+const LOCK_HELD = /bench-run\.lock: held by PID/;
+
+// The refusal of a start while the suite run of state still runs, else null.
+const running = (state: BenchState | null): Opened<never> | null =>
+  state?.running === true
+    ? { ok: false, refusal: { code: 'bench.running', params: { suite: state.suite, started: state.started } } }
+    : null;
+
 /**
  * Starts `cedarloom bench run` with the picks on its own, past this app's exit; refused while the latest suite run still runs,
- * and without cedarloom.
+ * also where another start took the lock between the state read and this start, and without cedarloom.
  */
 export const benchStart = async (
   start: Start,
-  state: BenchState | null,
+  readState: () => Promise<BenchState | null>,
   picks: BenchRunPicks,
 ): Promise<Opened<{ started: true }>> => {
-  if (state?.running === true)
-    return { ok: false, refusal: { code: 'bench.running', params: { suite: state.suite, started: state.started } } };
+  const before = running(await readState());
+  if (before !== null) return before;
   const args = benchRunArgs(picks);
   const started = await start('cedarloom', args);
   if (started === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
-  return started === 'started' ? { ok: true, value: { started: true } } : failed('cedarloom', args, started);
+  if (started === 'started') return { ok: true, value: { started: true } };
+  return (LOCK_HELD.test(started.stderr) ? running(await readState()) : null) ?? failed('cedarloom', args, started);
 };
 
 // What `cedarloom bench add --dry-run --json` prints: the suite file, the task, and why bench suggest ranks it.
