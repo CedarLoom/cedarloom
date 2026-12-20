@@ -37,7 +37,7 @@ import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolv
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, flowHooks, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
+import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { labelRisk } from './ready.mts';
 import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze } from './runs.mts';
@@ -1271,6 +1271,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     prs: prs.filter((pr) => !mergedNumbers.has(pr.number)),
   });
 
+  // The next flows of chains whose runs ended (followChains), with the ready issues' read and before every other issue read, so the issue a
+  // chain's run kept goes to its next run first, whatever trigger is on.
+  if (issuesDue && !paused) try { followChains(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} flow chains`, message(e), 'error'); }
   // Shape issues with the ready issues' read, while the default trigger shape is on and within its activeHours; before them, so a shape
   // run whose claim was not labelled still holds its issue from a ready start (takenIn).
   const shape = cfg.flow.triggers['shape']!;

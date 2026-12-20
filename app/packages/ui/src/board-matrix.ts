@@ -15,7 +15,12 @@ export const MATRIX_FILTERS = ['all', 'needs', 'stuck'] as const;
 export type MatrixFilter = (typeof MATRIX_FILTERS)[number];
 
 /** A run of the watcher's journal: its flow and the step an agent works on, null between steps. */
-type OpenRun = Pick<Journal['runs'][number], 'step' | 'risk'> & { template: string | null };
+type OpenRun = Pick<Journal['runs'][number], 'step' | 'risk'> & {
+  template: string | null;
+  chainOf: string | null;
+  next: string[];
+  parentRunId: string | null;
+};
 
 /**
  * One task in a Board matrix cell, enriched for the side panel and the task's page: token cap, blockers and the open
@@ -249,11 +254,25 @@ const indexPositions = (queue: Queued): Map<string, number> =>
 // Each open run by the issues and pull requests it works on; an outside tracker's issue is no number of the repository.
 const indexOpenRuns = (journal: Journal | null): Map<string, OpenRun> =>
   new Map(
-    (journal?.runs ?? []).flatMap(({ repo, tracker, issue, pr, template, step, risk }) =>
+    (journal?.runs ?? []).flatMap(({ repo, tracker, issue, pr, template, step, risk, chainOf, next, parentRunId }) =>
       repo === null
         ? []
         : [tracker === null ? issue : null, pr].flatMap((number) =>
-            number === null ? [] : [[refKey(repo, number), { template: template ?? null, step, risk }] as const],
+            number === null
+              ? []
+              : [
+                  [
+                    refKey(repo, number),
+                    {
+                      template: template ?? null,
+                      step,
+                      risk,
+                      chainOf: chainOf ?? null,
+                      next: next ?? [],
+                      parentRunId: parentRunId ?? null,
+                    },
+                  ] as const,
+                ],
           ),
     ),
   );
