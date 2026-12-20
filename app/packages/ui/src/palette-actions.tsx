@@ -25,8 +25,8 @@ import { unsureRepos, type WatchedRepos } from './watched-repos.ts';
 /** Features and settings each take a command to read: opening the palette again within this reads them no more. */
 export const REREAD_MS = 60_000;
 
-// The settings whose values the palette sets: the levels of ownerAsk.
-const OWNER_ASK = 'ownerAsk';
+// The settings whose values the palette sets: the levels of humanAt.
+const HUMAN_AT = 'humanAt';
 
 const groupOf = (group: 'actions' | 'repos' | 'features' | 'settings'): string => text('ui.palette.group', { group });
 
@@ -150,12 +150,12 @@ const featureActions = (
     ];
   });
 
-// Each level of ownerAsk a scope may hold but does not, and its removal where it holds one, asked first where the
+// Each level of humanAt a scope may hold but does not, and its removal where it holds one, asked first where the
 // setting affects security or merging, as in Settings.
-const ownerAskActions = (client: Api, read: SettingsRead | null, queries: QueryClient): PaletteCommand[] =>
+const humanAtActions = (client: Api, read: SettingsRead | null, queries: QueryClient): PaletteCommand[] =>
   ConfigScope.options.flatMap((scope) => {
     const field =
-      read === null ? undefined : settingFields(read, scope).find(({ path }) => path.join('.') === OWNER_ASK);
+      read === null ? undefined : settingFields(read, scope).find(({ path }) => path.join('.') === HUMAN_AT);
     // A scope the server would refuse here, as the local and project scopes of the user config alone, offers nothing.
     if (read === null || field === undefined || settingRefusal(read, { path: field.path, scope }) !== null) return [];
     const values: JsonValue[] = [
@@ -165,9 +165,9 @@ const ownerAskActions = (client: Api, read: SettingsRead | null, queries: QueryC
     return values.map((value) => {
       const removed = String(value === null);
       return {
-        id: `action:setting:${scope}:${OWNER_ASK}:${JSON.stringify(value)}`,
+        id: `action:setting:${scope}:${HUMAN_AT}:${JSON.stringify(value)}`,
         label: text('ui.palette.setting', {
-          key: OWNER_ASK,
+          key: HUMAN_AT,
           value: typeof value === 'string' ? value : JSON.stringify(value),
           removed,
           scope,
@@ -180,7 +180,7 @@ const ownerAskActions = (client: Api, read: SettingsRead | null, queries: QueryC
             field.effects.length === 0
               ? null
               : text('ui.settings.ask', {
-                  key: OWNER_ASK,
+                  key: HUMAN_AT,
                   value: JSON.stringify(value),
                   removed,
                   scope,
@@ -189,7 +189,7 @@ const ownerAskActions = (client: Api, read: SettingsRead | null, queries: QueryC
           run: async (): Promise<Outcome> => {
             const failed = await saveSetting(client, queries, { path: field.path, scope, value });
             return failed === null
-              ? { shown: text('ui.settings.saved', { key: OWNER_ASK, scope, removed }) }
+              ? { shown: text('ui.settings.saved', { key: HUMAN_AT, scope, removed }) }
               : { failed };
           },
         },
@@ -198,7 +198,7 @@ const ownerAskActions = (client: Api, read: SettingsRead | null, queries: QueryC
   });
 
 /**
- * The palette's actions that change the watcher, its repositories, features and ownerAsk, read while the palette is open,
+ * The palette's actions that change the watcher, its repositories, features and humanAt, read while the palette is open,
  * and those of them that fit now: Start while the watcher is stopped and a feature's switch on its own view.
  */
 export const usePaletteActions = (
@@ -226,7 +226,7 @@ export const usePaletteActions = (
     ...watcherActions(client, doctor),
     ...repoActions(client, watched),
     ...featureActions(features, switchFeature),
-    ...ownerAskActions(client, settings, queries),
+    ...humanAtActions(client, settings, queries),
   ];
   // The view of a feature that is off offers to turn it on.
   const off = ShownFeature.options.find(

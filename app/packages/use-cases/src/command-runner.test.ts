@@ -130,13 +130,15 @@ describe('startIn', () => {
 });
 
 describe('alive', () => {
-  it('tells a running process from one that ended, and from one that began after the run started', () => {
+  it('tells a running process from one that ended, and from one that began after the run started', async () => {
     const { pid } = spawnSync(process.execPath, ['-e', '']);
-    expect([
-      alive(process.pid, new Date().toISOString()),
-      alive(pid, new Date().toISOString()),
-      alive(process.pid, '2000-01-01T00:00:00.000Z'),
-    ]).toEqual([true, false, false]);
+    expect(
+      await Promise.all([
+        alive(process.pid, new Date().toISOString()),
+        alive(pid, new Date().toISOString()),
+        alive(process.pid, '2000-01-01T00:00:00.000Z'),
+      ]),
+    ).toEqual([true, false, false]);
   });
 });
 

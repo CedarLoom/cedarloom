@@ -501,8 +501,8 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:removal-ok'",
     "gh api -X PATCH repos/o/r/issues/6 -f 'labels[]=cl:removal-ok'",
   ]) assert.match(await guard(command) ?? '', /refused a change that sets an owner's label/, command);
-  const allowed = removalGuard({}, { ownerAsk: 'bypass' });
-  // The consent label, the labels that accept a plan and lift a task's caps stay the owner's at bypass.
+  const allowed = removalGuard({}, { humanAt: 'never' });
+  // The consent label, the labels that accept a plan and lift a task's caps stay the owner's at never.
   for (const command of [
     'gh issue edit 6 --add-label cl:removal-ok',
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:removal-ok'",
@@ -524,7 +524,7 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   for (const command of ['gh issue close 6 --reason "not planned"', 'gh issue delete 6 --yes', 'gh issue edit 6 --body x', `gh api graphql -f query='mutation { deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`]) assert.equal(await allowed(command), null, command);
   assert.match(await allowed('gh pr merge 1') ?? '', /refused a merge/);
   // A user config refused for another key turns nothing on.
-  assert.match((await removalGuard({}, { ownerAsk: 'bypass', maxWorkers: 'many' })('gh issue close 6 --reason "not planned"')) ?? '', REMOVED);
+  assert.match((await removalGuard({}, { humanAt: 'never', maxWorkers: 'many' })('gh issue close 6 --reason "not planned"')) ?? '', REMOVED);
   // A renamed removalOk in one repository section is consent in that repository alone, and default cl:removal-ok stops counting there.
   const scoped = removalGuard({ 5: { labels: ['approved'] }, 6: { labels: ['cl:removal-ok'] } }, { repos: { 'acme/a': { labels: { removalOk: 'approved' } } } });
   assert.equal(await scoped('gh issue close 5 -R acme/a --reason "not planned"'), null);
@@ -533,7 +533,7 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   assert.equal(await scoped('gh issue close 6 -R acme/b --reason "not planned"'), null);
 });
 
-test('guard: allowRemovals, by default on at ownerAsk bypass alone, passes each tracker\'s removal and logs it once; off refuses it', async () => {
+test('guard: allowRemovals, by default on at humanAt never alone, passes each tracker\'s removal and logs it once; off refuses it', async () => {
   const removals = [
     ['gh issue close 5 -R o/r --reason "not planned"', REMOVED],
     ['glab issue delete 7 -R g/p', /refused a removal of a GitLab issue/],
@@ -542,36 +542,36 @@ test('guard: allowRemovals, by default on at ownerAsk bypass alone, passes each 
     [`curl -X POST https://api.linear.app/graphql -H 'Content-Type: application/json' -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`, /refused a removal of a Linear issue/],
     ['acli jira workitem delete --key ENG-12', /refused a removal of a Jira work item/],
   ];
-  for (const level of ['strict', 'balanced', 'auto']) {
-    const refused = removalGuard({}, { watch: { repos: { 'o/r': { ownerAsk: level } } } });
+  for (const level of ['every', 'elevated', 'critical']) {
+    const refused = removalGuard({}, { watch: { repos: { 'o/r': { humanAt: level } } } });
     for (const [command, message] of removals) assert.match(await refused(command) ?? '', message, `${level}: ${command}`);
     assert.equal(refused.log(), '');
   }
   // An explicit value beats the level's default both ways.
-  const forbidden = removalGuard({}, { ownerAsk: 'bypass', allowRemovals: false });
-  for (const [command, message] of removals) assert.match(await forbidden(command) ?? '', message, `bypass, allowRemovals false: ${command}`);
+  const forbidden = removalGuard({}, { humanAt: 'never', allowRemovals: false });
+  for (const [command, message] of removals) assert.match(await forbidden(command) ?? '', message, `never, allowRemovals false: ${command}`);
   assert.equal(forbidden.log(), '');
-  const allowed = removalGuard({}, { watch: { repos: { 'o/r': { ownerAsk: 'auto' } } }, allowRemovals: true });
+  const allowed = removalGuard({}, { watch: { repos: { 'o/r': { humanAt: 'critical' } } }, allowRemovals: true });
   assert.equal(await allowed('gh issue close 5 -R o/r --reason "not planned"'), null);
   assert.match(allowed.log(), / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/m);
-  const bypass = removalGuard({}, { ownerAsk: 'bypass' });
-  for (const [command] of removals) assert.equal(await bypass(command), null, command);
+  const never = removalGuard({}, { humanAt: 'never' });
+  for (const [command] of removals) assert.equal(await never(command), null, command);
   // A call made twice in one command (here through a shell) is one line.
-  assert.equal(await bypass(`sh -c 'gh issue close 8 -R o/r --reason duplicate'`), null);
-  const lines = bypass.log().trim().split('\n');
+  assert.equal(await never(`sh -c 'gh issue close 8 -R o/r --reason duplicate'`), null);
+  const lines = never.log().trim().split('\n');
   assert.equal(lines.length, removals.length + 1);
   assert.match(lines[0], / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/);
   assert.match(lines[1], / warn g\/p#7: .*: glab issue delete 7 -R g\/p$/);
   assert.match(lines[5], / warn \?#ENG-12: .*: acli jira workitem delete --key ENG-12$/);
   assert.match(lines[6], / warn o\/r#8: .*: gh issue close 8 -R o\/r --reason duplicate$/);
   // A token in a header or a user option stays out of the log.
-  assert.equal(await bypass(`curl -X POST https://api.linear.app/graphql -H 'Authorization: lin_api_0123456789abcdef' -ume:hunter2 -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`), null);
-  const last = bypass.log().trim().split('\n').pop();
+  assert.equal(await never(`curl -X POST https://api.linear.app/graphql -H 'Authorization: lin_api_0123456789abcdef' -ume:hunter2 -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`), null);
+  const last = never.log().trim().split('\n').pop();
   assert.match(last, /curl -X POST https:\/\/api\.linear\.app\/graphql -H \[redacted\] -u\[redacted\] -d/);
   assert.doesNotMatch(last, /lin_api|hunter2/);
   // What is no removal leaves no line.
-  assert.equal(await bypass('gh issue close 5 -R o/r --reason completed'), null);
-  assert.equal(bypass.log().trim().split('\n').length, removals.length + 2);
+  assert.equal(await never('gh issue close 5 -R o/r --reason completed'), null);
+  assert.equal(never.log().trim().split('\n').length, removals.length + 2);
 });
 
 test('guard: a duplicate close needs moved requirements: the canonical issue holds each Done when item', async () => {
@@ -814,7 +814,7 @@ test('guard: requests to the API of gh\'s host, GitHub Enterprise Server or Clou
 
 test('guard: a session changes no owner setting: config set of one outside the project scope, merge on, watch add and resume are refused', async () => {
   for (const command of [
-    'cedarloom config set ownerAsk bypass',
+    'cedarloom config set humanAt never',
     'cedarloom config set allowRemovals true',
     'cedarloom config set --scope local merge true',
     'cedarloom config set --scope=owner workerPermissionMode bypassPermissions',
@@ -823,18 +823,18 @@ test('guard: a session changes no owner setting: config set of one outside the p
     `cedarloom config set repos.o/r '{"merge":true}'`,
     'cedarloom config set features.guard false',
     `cedarloom config set features '{"guard":false}'`,
-    'cedarloom config set watch.repos.o/r.ownerAsk auto',
+    'cedarloom config set watch.repos.o/r.humanAt critical',
     'cedarloom config set flow.gates.critical.review 0',
     `cedarloom config set trustedAuthors '["someone"]'`,
     'cedarloom config set repos.o/r "$(cat entry.json)"',
     'cedarloom config set --scope "$SCOPE" models.light standard',
-    'npx @cedarloom/cli config set ownerAsk bypass',
+    'npx @cedarloom/cli config set humanAt never',
     'cedarloom merge on o/r',
     'cedarloom watch add o/r',
     'cedarloom resume o/r',
     'cedarloom watch "$X" o/r',
     'CEDARLOOM_DEBUG=1 "$HOME/bin/cedarloom" watch add o/r',
-    'GH_REPO=CedarLoom/cedarloom node "$B/cedarloom.mts" config set ownerAsk bypass',
+    'GH_REPO=CedarLoom/cedarloom node "$B/cedarloom.mts" config set humanAt never',
     'cedarloom config set repos.o/r null',
     `cedarloom config set repos.o/r '{"models":{"light":"fast"}}'`,
     'cedarloom config set owners.o null',
@@ -864,22 +864,22 @@ test('guard: a session writes neither the user config nor overrides.json, by she
   for (const command of [
     `echo '{}' > ~/.config/cedarloom/cedarloom.json`,
     'cp entry.json $HOME/.config/cedarloom/cedarloom.json',
-    `cd ~/.config/cedarloom && sed -i '' s/strict/auto/ cedarloom.json`,
+    `cd ~/.config/cedarloom && sed -i '' s/every/critical/ cedarloom.json`,
     `python3 -c "open('${config}', 'w').write('{}')"`,
     'tee ~/.local/state/cedarloom/watcher/overrides.json < overrides.json',
-    `jq '.ownerAsk="auto"' "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json" > c && mv c "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json"`,
+    `jq '.humanAt="critical"' "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json" > c && mv c "\${XDG_CONFIG_HOME:-$HOME/.config}/cedarloom/cedarloom.json"`,
     `printf '{}' > "$XDG_STATE_HOME/cedarloom/watcher/overrides.json"`,
     `cd ~/.config && jq '.x=1' cedarloom/cedarloom.json > c && mv c cedarloom/cedarloom.json`,
     `node -e "require('fs').writeFileSync(require('os').homedir() + '/.config/cedarloom/cedarloom.json', '{}')"`,
     `npx json -I -f ~/.config/cedarloom/cedarloom.json -e "this.merge=true"`,
   ]) assert.match(await guardCommand(command, env) ?? '', /refused a write of a file only the owner writes/, command);
   const inFolder = (command, cwd) => decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd, tool_input: { command } }), { env });
-  assert.match(await inFolder(`sed -i '' s/strict/auto/ cedarloom.json`, folder) ?? '', /refused a write of a file only the owner writes/);
+  assert.match(await inFolder(`sed -i '' s/every/critical/ cedarloom.json`, folder) ?? '', /refused a write of a file only the owner writes/);
   assert.equal(await inFolder(`sed -i '' s/a/b/ cedarloom.json`, home), null);
   for (const command of [
     'cat ~/.config/cedarloom/cedarloom.json',
     'jq .merge ~/.config/cedarloom/cedarloom.json 2>/dev/null',
-    'grep ownerAsk ~/.config/cedarloom/cedarloom.json > /dev/null',
+    'grep humanAt ~/.config/cedarloom/cedarloom.json > /dev/null',
   ]) assert.equal(await guardCommand(command, env), null, command);
   const link = join(home, 'link');
   symlinkSync(folder, link);

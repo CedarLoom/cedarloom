@@ -30,7 +30,7 @@ import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finishe
 import { actionCounts, actionNotices } from '../core/action-log.mts';
 import { prober, waker } from './events.mts';
 import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
-import { type OwnerAsk } from './order.mts';
+import { type HumanAt } from './order.mts';
 import { ENTRY_ID, isMarks, marked } from './attention-marks.mts';
 import { ENTRY, entryOf, queued, refOf, resolve, type Place, type QueueEdit } from './queue.mts';
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
@@ -38,7 +38,7 @@ import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from './metrics.mts';
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
-import { BYPASS, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
+import { TOOK, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, ownerFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';
 import { withLock } from '../core/lock.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
@@ -787,8 +787,8 @@ export function cycle(memory: Memory) {
       }
       // A flow run's step outside parallel branches and fanOut targets, on an issue, ends as a build worker without a pull request does: its
       // question, where its brief offered one (flow.asks), goes to the issue with needs-human, and the step's worker, stopped, holds its
-      // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default ownerAsk allows is posted once; while
-      // the step runs and its run built nothing (mayEndDone), a done commit closes the issue at bypass, else goes to the owner, and ends
+      // run until a reply continues it (queueFlowSteps) or the wait limit sets it aside; a default humanAt allows is posted once; while
+      // the step runs and its run built nothing (mayEndDone), a done commit closes the issue at never, else goes to the owner, and ends
       // the run. An asked worker whose step or run ended meanwhile ends with it.
       if (job.flow && job.issue !== undefined && !job.flow.branchPath?.length && job.flow.target === undefined && !job.stopped && !job.cancelled && !job.outOfTime) {
         const n = job.issue, run = job.flow.run, flow = job as Job & { flow: NonNullable<Job['flow']> };
@@ -826,7 +826,7 @@ export function cycle(memory: Memory) {
           log(`${job.repo}#${n}: ${what} ${job.job} of flow run ${run} asked a question, labelled ${labelsOf(job.repo).needsHuman}`);
           continue;
         }
-        // A question no reply continues (resumeOnReply off, an outside tracker), as a default ownerAsk strict leaves to the owner, goes to
+        // A question no reply continues (resumeOnReply off, an outside tracker), as a default humanAt every leaves to the owner, goes to
         // the issue once, as a build worker's does (settle): its step fails below, and its run's end gives the issue to the owner
         // (flowEnded). Once: a poll that fails to record the step's end below does not post it again.
         if (question) {
@@ -909,22 +909,22 @@ export function cycle(memory: Memory) {
       }
       if (job.outOfTime) {
         const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${labelsOf(job.repo).uncapped}\`.`;
-        // Above strict, a capped worker's pull request with no red check takes the default: no needs-human, the usual rules. At bypass
+        // Looser than every, a capped worker's pull request with no red check takes the default: no needs-human, the usual rules. At never
         // every worker out of time does, also with a red check and after answering trusted text.
         const level = askOf(job.repo);
-        const ask = level === 'bypass' || (job.capped !== undefined && !job.requested) ? level : 'strict';
-        const viewed = ask === 'strict' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
+        const ask = level === 'never' || (job.capped !== undefined && !job.requested) ? level : 'every';
+        const viewed = ask === 'every' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
         const view = viewed && { labels: viewed.labels, checks: repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid) };
-        if (view && ask !== 'strict' && capDefault(ask, view, labelsOf(job.repo).needsHuman)) {
+        if (view && ask !== 'every' && capDefault(ask, view, labelsOf(job.repo).needsHuman)) {
           // cl:session goes first, as for a worker that ended, so held() lets the usual rules go on; a failed call keeps the job for the
           // next poll.
           dropLabel(job.repo, job.pr, labelsOf(job.repo).session);
-          // At bypass, a stop balanced takes too counts as the usage cap's default.
-          const pr = job.pr, kind = ask !== 'bypass' || (job.capped !== undefined && !job.requested && capDefault('balanced', view, labelsOf(job.repo).needsHuman)) ? 'usage cap' : 'out of time';
-          defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})` }, () => comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'bypass' ? `${BYPASS} the usual rules instead of asking: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`ownerAsk\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
+          // At never, a stop elevated takes too counts as the usage cap's default.
+          const pr = job.pr, kind = ask !== 'never' || (job.capped !== undefined && !job.requested && capDefault('elevated', view, labelsOf(job.repo).needsHuman)) ? 'usage cap' : 'out of time';
+          defaulted({ repo: job.repo, n: pr, kind, ask, reason: `its worker ran out of time (${limitOf(job)})` }, () => comment(job.repo, pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. ${ask === 'never' ? `${TOOK} the usual rules instead of asking: it gets no \`${labelsOf(job.repo).needsHuman}\`, follow-ups go on within their caps, and it merges once green.` : `No check of its pull request is red, so by \`humanAt\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green.`} To look first, add \`${labelsOf(job.repo).needsHuman}\`.${raise}`));
           job.handled = true;
           ended(job, outcomeOf(job, s), s);
-          log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}${ask === 'bypass' ? '' : ', no red check'}: no ${labelsOf(job.repo).needsHuman} by ownerAsk ${ask}`);
+          log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}${ask === 'never' ? '' : ', no red check'}: no ${labelsOf(job.repo).needsHuman} by humanAt ${ask}`);
           continue;
         }
         // The label first: a failed comment is posted again next poll, a posted one never twice.
@@ -953,7 +953,7 @@ export function cycle(memory: Memory) {
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
       // its result. `stop` is the owner's: no comment on its pull request.
       const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => askOf(job.repo));
-      // Its ownerAsk read can take a while: a take meanwhile holds its label, comments and end.
+      // Its humanAt read can take a while: a take meanwhile holds its label, comments and end.
       if (takeLanded(job)) continue;
       // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
       // a call that fails holds the pull request this poll (running, in the catch) and is tried again next poll.
@@ -969,7 +969,7 @@ export function cycle(memory: Memory) {
       }
       const pr = job.pr;
       if (taken) defaulted({ repo: job.repo, n: pr, kind: 'worker', ask: taken.ask, reason: 'a question of its worker', choice: taken.text }, () => comment(job.repo, pr, defaultComment(taken.text, taken.ask)));
-      const said = `worker ${job.job} ${job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `stopped: its head moved to ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${labelsOf(job.repo).needsHuman}` : taken ? `, its default posted by ownerAsk ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${labelsOf(job.repo).session} off` : ''}${quick ? ', counts no try' : ''}`;
+      const said = `worker ${job.job} ${job.cancelled ? 'cancelled by cedarloom cancel' : job.moved ? `stopped: its head moved to ${job.moved}` : job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${labelsOf(job.repo).needsHuman}` : taken ? `, its default posted by humanAt ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${labelsOf(job.repo).session} off` : ''}${quick ? ', counts no try' : ''}`;
       if (question) {
         // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
         comment(job.repo, job.pr, questionComment(question));
@@ -1792,8 +1792,8 @@ function resources(self?: number[]): Resources {
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its
 // limits after it and, once it ran, the end line of its last run; when the running watcher and its supervisor started, and the runs of
-// the last 7 days in the log (runsOf), and ownerAsk while the user config sets bypass. A log that cannot be read gives no runs, and
-// a config that cannot be read gives no ownerAsk; either writes a warning to stderr and exits 1 with the rest of the document.
+// the last 7 days in the log (runsOf), and humanAt while the user config sets never. A log that cannot be read gives no runs, and
+// a config that cannot be read gives no humanAt; either writes a warning to stderr and exits 1 with the rest of the document.
 function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
   const ended = w ? w.ended ?? null : undefined;
@@ -1806,14 +1806,14 @@ function status() {
   // shortcut: reads the log from that time whole for the runs on each status, 0.2 s with a 3.4 MB log; read its tail from the end once logs grow far past that.
   try { text = readLog(DIR, since); } catch (e) { process.exitCode = 1; console.error(`warning: ${log} not read, no runs: ${message(e)}`); }
   const sup = w?.supervisor;
-  let bypass = false;
+  let atNever = false;
   // The user config alone: a refused project config of the folder status runs in must not hide it.
-  try { bypass = loader(['--repository', '-'], '{}').ownerAsk === 'bypass'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no ownerAsk: ${message(e)}`); }
+  try { atNever = loader(['--repository', '-'], '{}').humanAt === 'never'; } catch (e) { process.exitCode = 1; console.error(`warning: config not read, no humanAt: ${message(e)}`); }
   const machine = w?.machine ?? readMachine();
   return {
     running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], machine, log,
     started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w) && w.level !== 'off'),
-    ...(bypass ? { ownerAsk: 'bypass' } : {}),
+    ...(atNever ? { humanAt: 'never' } : {}),
   };
 }
 
@@ -2303,13 +2303,13 @@ function wakeNow() {
 }
 
 // The changed files of a pull request that bring needs-human back at its merge gate (ownerFiles), for the CLI's todo: input is
-// {"files": [...], "sensitivePaths": [...], "ownerAsk": "<level>"}, the repository's config as the loader resolves it. Links of the
+// {"files": [...], "sensitivePaths": [...], "humanAt": "<level>"}, the repository's config as the loader resolves it. Links of the
 // base are not read: this calls no GitHub.
 function sensitive(input: string): string[] {
-  const doc = JSON.parse(input) as { files?: unknown; sensitivePaths?: unknown; ownerAsk?: unknown } | null;
+  const doc = JSON.parse(input) as { files?: unknown; sensitivePaths?: unknown; humanAt?: unknown } | null;
   const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
-  if (!strings(doc?.files) || !strings(doc.sensitivePaths) || typeof doc.ownerAsk !== 'string') throw new Error('sensitive: input is {"files": [...], "sensitivePaths": [...], "ownerAsk": "<level>"}');
-  return ownerFiles(doc.files, doc.sensitivePaths, doc.ownerAsk as OwnerAsk, []);
+  if (!strings(doc?.files) || !strings(doc.sensitivePaths) || typeof doc.humanAt !== 'string') throw new Error('sensitive: input is {"files": [...], "sensitivePaths": [...], "humanAt": "<level>"}');
+  return ownerFiles(doc.files, doc.sensitivePaths, doc.humanAt as HumanAt, []);
 }
 
 // The clone the watcher works in for each repository of the JSON list input (cloneDir, by its watch entry's path, case aside), and

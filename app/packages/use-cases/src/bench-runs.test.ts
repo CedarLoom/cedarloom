@@ -23,7 +23,7 @@ const missing = async (): Promise<string> => {
 };
 // bench.jsonl holds text; there is no state file.
 const runsOnly = (text: string) => async (path: string) => (path === PATH ? text : missing());
-const dead = (): boolean => false;
+const dead = async (): Promise<boolean> => false;
 
 it('reads no runs before the first bench run', async () => {
   expect(await benchRuns(PATHS, missing, dead)).toEqual({ ok: true, value: { runs: [], state: null, findings: [] } });
@@ -94,7 +94,7 @@ test('the latest suite run runs while its process lives, and stops as its state 
   const state = { suite: 'default', started: '2026-12-12T10:00:00.000Z', pid: 42 };
   const reading = (file: object) => async (path: string) => (path === STATE ? JSON.stringify(file) : missing());
   const stateOf = async (file: object, alive: boolean) => {
-    const read = await benchRuns(PATHS, reading(file), () => alive);
+    const read = await benchRuns(PATHS, reading(file), async () => alive);
     return read.ok ? read.value.state : read;
   };
   expect(await stateOf(state, true)).toEqual({

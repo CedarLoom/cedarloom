@@ -52,7 +52,7 @@ export {
   mishapLog,
   logLines,
   needsOwner,
-  ownerAskBypass,
+  humanAtNever,
   ownerSteps,
   projectStates,
   queueMove,
