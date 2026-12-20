@@ -843,7 +843,7 @@ test('flow runner pull request body: the build step\'s worker gives the title an
   assert.equal(refused.outcome, 'failed');
   assert.match(refused.steps.at(-1).reason, /its pull request fields fail the template check/);
   // A repository without a template gets the pr kind, whose fields take lists.
-  const kind = await shipped({ summary: 'Builds it.', before: ['It did not build.'], after: ['It builds.'], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], proof: ['N/A: no view changed; the test passes.'], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
+  const kind = await shipped({ summary: 'Builds it.', changes: [{ before: 'It did not build.', after: 'It builds.' }], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: risk }, undefined, true);
   assert.deepEqual([kind.status, kind.pr], ['open', 7]);
   assert.match(readFileSync(join(root, 'pr-body.md'), 'utf8'), /^- It did not build\.$/m);
 });
@@ -1599,7 +1599,7 @@ if (args[0] === 'start') {
 }
 `, { id: 'flat-session' });
   const body = '**Goal:** Build it.\n\n**Done when:**\n- It builds. Check: `true`\n';
-  const fields = { summary: 'Builds it.', before: ['It did not build.'], after: ['It builds.'], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], proof: ['N/A: no view changed; the test passes.'], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'] };
+  const fields = { summary: 'Builds it.', changes: [{ before: 'It did not build.', after: 'It builds.' }], how: ['A change in one file.'], why: ['The smallest change.'], closes: ['o/r#1'], done: [{ status: 'met', item: 'It builds', evidence: '`true` passes' }], checks: ['true: passed'], tests: 'None: the build is the test.', risk: 'Low: one file, a revert undoes it.', merge: ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'] };
   // Each step's worker works where work names it and pushes where it was handed a branch; gives the run's state once its owner gate opened.
   const through = async (runId, origin, work) => {
     const tree = flowWorktree(runId), step = (id) => jobs().find((j) => j.flow?.run === runId && j.flow.step === id);
