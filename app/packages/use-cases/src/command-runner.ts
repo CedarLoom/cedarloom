@@ -250,13 +250,16 @@ const beganAt = async (pid: number): Promise<number | null> => {
   const file = onPath(command, process.env['PATH'], process.platform, runnable);
   if (file === null) return null;
   try {
-    const { stdout } = await execFileAsync(file, args, {
+    const ran = execFileAsync(file, args, {
       // PowerShell needs the user's environment; ps prints its time in UTC and English with this one.
       env: process.platform === 'win32' ? process.env : { TZ: 'UTC', LC_ALL: 'C' },
       encoding: 'utf8',
       timeout: 10_000,
       windowsHide: true,
     });
+    // Nothing to read: an open stdin can hold PowerShell past its command.
+    ran.child.stdin?.end();
+    const { stdout } = await ran;
     const out = stdout.trim();
     if (process.platform === 'win32') return /^\d+$/.test(out) ? Number(out) : null;
     const at = Date.parse(`${out} UTC`);
