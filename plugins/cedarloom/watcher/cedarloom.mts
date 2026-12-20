@@ -43,7 +43,7 @@ import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKe
 import { withLock } from '../core/lock.mts';
 import { claimRun, isTakeRun, takeMoved, unsandboxed } from './run-journal.mts';
 import { askOf, ATTENTION, CAPS, CLEAN_NOW, noTried, type Cleaned, cleaned, cloneDir, cloneOf, CLONES, isClone, rememberAll, comment, COMMIT, type Config, cwds, DIR, dropLabel, edited, exec, HEARTBEAT, homeOf, HOUR, isUp, type Job, JOBS, labelsOf, lead, live, loader, log, logAt, type Memory, message, MISHAP, missingJob, mappedOf, namesOf, note, noteHeld, notes, NOTES, ownerLabel, ownerLift, ownRepository, ownState, pending, type Poll, type PolledEntry, type PolledRepo, type Proc, PULLS, QUEUE, type Queued, readJobs, readJson, removals, repoConfig, repositoryOf, RESOURCES, SALVAGE, setUserConfig, type Status, STOP_REASON, syncCancelled, type TakesSnapshot, trackerOf, unlabel, watched, watchEntries, WATCHER, type Watcher, writeJobs, writeJson, configFileOf } from './common.mts';
-import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf } from './starts.mts';
+import { capabilitiesOf, ciWaited, collectEnded, configDirs, DISK_FLOOR, ended, endWaits, expireRefusals, GONE, limitOf, markStopped, NO_RESULT_ENDS, provider, QUEUE_READ, readCaps, runStart, scopesNow, spent, startAll, timesOf } from './starts.mts';
 import { agentPost } from './thread.mts';
 import { closeDone, continueLimited, defaulted, isTaken, labelTimes, late, limitEnd, setAside, stalled, texts, uncapped, wait, waitsOn } from './ends.mts';
 import { markRed } from './red.mts';
@@ -65,6 +65,8 @@ const UNLISTED_PROVIDERS = ['plain', 'terminal'];
 const STOP_WAIT = 10 * 60_000;
 // The polls in a row whose machine reading failed after which paused follow-ups resume (throttleFollowUps).
 const UNREAD_POLLS = 3;
+// How long a follow-up stays paused for machine pressure: it holds its memory while paused, so the readings may not recover without it.
+const PAUSE_LIMIT = 30 * 60_000;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
@@ -362,7 +364,7 @@ function readHeads(repos: [string, string | undefined][], memory: Memory) {
 }
 
 // Pauses running follow-ups past a hard machine-wide threshold and resumes paused ones once the readings recover (capacity.mts
-// followUpThrottle). Returns true when any job changed state.
+// followUpThrottle). One paused PAUSE_LIMIT resumes whatever the readings, and is not paused again. Returns true when any job changed state.
 export function throttleFollowUps(
   jobs: Job[],
   running: Set<string>,
@@ -371,31 +373,36 @@ export function throttleFollowUps(
   now = Date.now(),
 ): boolean {
   const followUps = jobs.filter((j) => !j.handled && !isTaken(j) && !j.stopped && !j.outOfTime && !j.limited && !j.waitedOut && !j.regenerate && j.followUp === true && running.has(live(j)) && (j.paused || !waitsOn(j, 'owner')));
-  if (!followUps.length) return false;
-  const decision = followUpThrottle(host.machine, host.config, followUps);
-  if (decision.action === 'none') return false;
+  const overdue = followUps.filter((j) => j.paused && (j.waited ?? []).some((w) => w.cause === 'unwatched' && w.to === undefined && now - Date.parse(w.from) >= PAUSE_LIMIT));
+  const decision = followUpThrottle(host.machine, host.config, followUps.filter((j) => !j.pauseSpent && !overdue.includes(j)));
+  const steps: [Job, 'pause' | 'resume', string][] = [
+    ...overdue.map((j): [Job, 'resume', string] => [j, 'resume', `paused ${PAUSE_LIMIT / 60_000} minutes, the longest a pause lasts`]),
+    ...decision.jobs.flatMap((id): [Job, 'pause' | 'resume', string][] => {
+      const job = followUps.find((j) => j.job === id);
+      return job && decision.action !== 'none' ? [[job, decision.action, decision.reason ?? '']] : [];
+    }),
+  ];
   let changed = false;
-  for (const id of decision.jobs) {
-    const job = followUps.find((j) => j.job === id);
-    if (!job) continue;
+  for (const [job, command, reason] of steps) {
     const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
     try {
-      const out = act(job, decision.action);
-      if (decision.action === 'pause') {
+      const out = act(job, command);
+      if (command === 'pause') {
         if (out.paused === true) {
           job.paused = true;
           wait(job, 'unwatched', now);
           changed = true;
-          log(`${at}: worker ${job.job} paused: ${decision.reason}`, 'warn');
+          log(`${at}: worker ${job.job} paused: ${reason}`, 'warn');
         } else log(`${at}: worker ${job.job} not paused: ${escaped(String(out.reason ?? 'not supported'))}`, 'warn');
       } else if (out.resumed === true) {
         delete job.paused;
+        if (overdue.includes(job)) job.pauseSpent = true;
         endWaits(job, now, 'unwatched');
         changed = true;
-        log(`${at}: worker ${job.job} resumed: ${decision.reason}`);
+        log(`${at}: worker ${job.job} resumed: ${reason}`);
       } else log(`${at}: worker ${job.job} not resumed: ${escaped(String(out.reason ?? 'not supported'))}`, 'warn');
     } catch (e) {
-      log(`${at}: worker ${job.job} not ${decision.action === 'pause' ? 'paused' : 'resumed'}: ${message(e)}`, 'warn');
+      log(`${at}: worker ${job.job} not ${command === 'pause' ? 'paused' : 'resumed'}: ${message(e)}`, 'warn');
     }
   }
   return changed;
@@ -515,6 +522,7 @@ export function cycle(memory: Memory) {
   // The last poll's time: a job it saw running ended since then.
   const before = Math.min(memory.clock?.wall ?? wall, wall);
   if (unwatched(memory, jobs, wall, performance.now())) writeJobs(jobs);
+  for (const agent of expireRefusals(memory.refused, wall)) log(`${agent}: refused a worker an hour ago, gets starts again`);
   const appBot = resolveAppBot(memory);
   const unhandled = jobs.filter((j) => !j.handled);
   for (const job of jobs) {
@@ -643,10 +651,10 @@ export function cycle(memory: Memory) {
         log(`${job.repo}: ${what} ${job.job}: status not read: ${message(unread)}`, 'warn');
         s = { status: 'running', result: null };
       }
-      // An agent that refused the worker's work gets no start until the watcher restarts, as one that refused its start.
+      // An agent that refused the worker's work, as its permission mode for its account, gets no start until the watcher restarts.
       if (s.refused) {
         job.refused = true;
-        if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, escaped(s.reason ?? 'refused its work'));
+        if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: null });
       }
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
       // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
