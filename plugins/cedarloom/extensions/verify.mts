@@ -6,7 +6,7 @@ import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { hookFreeGit } from '../core/git.mts';
 import { stateFolder } from '../core/state.mts';
-import { escaped } from '../watcher/policy.mjs';
+import { escaped } from '../watcher/policy.mts';
 
 export const MAX_JSON_FILE_BYTES = 1024 * 1024;
 const MAX_MANIFEST_BYTES = 64 * 1024;

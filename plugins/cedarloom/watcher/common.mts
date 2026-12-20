@@ -18,10 +18,10 @@ import { hosted, REPO_NAME, type Hosted } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
 import { type Machine } from './capacity.mts';
-import { checkKey, ownChecks, superseded } from './merge.mjs';
-import { BRANCH, escaped, keep, watcherEnv } from './policy.mjs';
+import { checkKey, ownChecks, superseded } from './merge.mts';
+import { BRANCH, escaped, keep, watcherEnv } from './policy.mts';
 import { logger, parsed as parsedLine, type Level, type LogLevel } from './log.mts';
-import { agentPost } from './thread.mjs';
+import { agentPost } from './thread.mts';
 import { levelFor, type Action, type Answers, type Grades, type Labels, type Reviewer as ConfigReviewer, type TrackerEntry } from '../core/config.mts';
 import { type Pull } from './events.mts';
 import { type Incident } from './machine.mts';
@@ -73,7 +73,7 @@ export type Limit = { agent: Agent; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
-export type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[]; selectedIndex?: number } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
+export type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: unknown } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
 export type Candidate = { agent: Agent; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).
@@ -378,7 +378,7 @@ export const addLabel = (repo: string, n: number, name: string) => trackerOf(rep
 // Removes label name from issue n; one it does not have is no error.
 export function dropLabel(repo: string, n: number, name: string) {
   try { trackerOf(repo).removeLabel(repo, n, name); } catch (e) {
-    if (!/HTTP 404/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+    if (!/HTTP 404|HTTP 410/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
   }
 }
 // The head repository (owner/name) of each run of a watched repository read so far, by run id: it never changes.

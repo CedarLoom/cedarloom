@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { loadFlowById } from '../core/flows.mts';
+import { loadChainById, loadFlowById } from '../core/flows.mts';
 import {
   assertStepWriteAccess,
   deleteFlowTemplate,
@@ -644,6 +644,28 @@ test('flow: instruction file confinement: a step reads its file from its templat
   assert.throws(() => loadFlowById('reads-repo', { project, env, owner: true, instructions: true }), /step triage: instruction file repo\.md: does not exist/);
   writeFileSync(join(projectFlows, 'own.flow.json'), JSON.stringify(withFile('own', 'repo.md')));
   assert.deepEqual(loadFlowById('own', { project, env, instructions: true }).instructions.map((i) => i.text), ['The repository\'s text.\n']);
+});
+
+test('flow: chain validation: the built-in Full chains Shape and Build, and a chain naming a chain or itself, a missing link or a flow twice fails naming the link', (t) => {
+  const root = makeDir(t);
+  const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
+  assert.deepEqual(loadChainById('builtin/full', { project: null, env })?.chain.chain, ['builtin/shape', 'builtin/build']);
+  assert.equal(loadChainById('builtin/build', { project: null, env }), null);
+  const userFlows = join(root, 'config', 'cedarloom', 'flows');
+  mkdirSync(userFlows, { recursive: true });
+  const put = (id, chain) => writeFileSync(join(userFlows, `${id}.chain.json`), JSON.stringify({ schemaVersion: 1, id, name: id, description: `${id} chain`, chain }));
+  put('both', ['builtin/shape', 'builtin/build']);
+  assert.equal(loadChainById('both', { project: null, env })?.layer, 'user');
+  for (const [id, chain, message] of [
+    ['nested', ['builtin/shape', 'both'], /flow chain nested: both is a chain, which no chain names/],
+    ['self', ['builtin/shape', 'self'], /flow chain self: names itself/],
+    ['missing', ['builtin/shape', 'gone'], /flow template gone: not found/],
+    ['twice', ['builtin/build', 'builtin/build'], /flow chain twice: names a flow twice/],
+    ['long', ['builtin/shape', 'builtin/build', 'builtin/maintain', 'builtin/backlog'], /flow chain long: chain must list 2 or 3 flow ids/],
+  ]) {
+    put(id, chain);
+    assert.throws(() => loadChainById(id, { project: null, env }), message, id);
+  }
 });
 
 test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {

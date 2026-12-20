@@ -223,6 +223,19 @@ test('flow runner instruction file recorded: a step\'s instruction file is read 
   drop(runId);
 });
 
+test('flow runner filed: the issues a worker says it filed go with its step\'s end, and a list that is not one of issue numbers goes with none', async () => {
+  for (const [given, kept] of [[[6, 7], [6, 7]], [['6'], undefined]]) {
+    const runId = startFlowRun(start('skill-look'));
+    await advanceFlowRun(runId);
+    poll();
+    const job = jobs().find((j) => j.flow?.run === runId && j.flow.step === 'look');
+    status(job.job, { status: 'done', result: { summary: 'filed', reason: null, filed: given } });
+    poll();
+    assert.deepEqual(stateOf(runId).steps.find((s) => s.step === 'look').filed, kept, JSON.stringify(given));
+    drop(runId);
+  }
+});
+
 test('flow runner step limit: a step worker at its usage limit continues in the run\'s worktree, and its continue\'s end moves the run on', async () => {
   const runId = startFlowRun(start('skill-build'));
   await advanceFlowRun(runId);

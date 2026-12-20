@@ -8,7 +8,7 @@ import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
 import type { Containers } from '../providers/session/plain.mts';
 import { hiddenFiles, operations } from '../providers/session/salvage.mts';
 import { dropParts } from './log.mts';
-import { BRANCH } from './policy.mjs';
+import { BRANCH } from './policy.mts';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './flow-runner.mts';
 import { grouped, read, rows } from './tasks.mts';

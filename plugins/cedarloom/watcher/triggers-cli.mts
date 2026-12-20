@@ -10,7 +10,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
-import { loadFlowById } from '../core/flows.mts';
+import { loadChainById, loadFlowById } from '../core/flows.mts';
 import { listRuns, TRIGGER_NAME } from '../core/journal.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { hosted, standalone } from '../core/registry.mts';
@@ -19,7 +19,7 @@ import { DEFAULT_TRIGGERS, eventSupport, LABEL_TRIGGERS, inActiveHours, type Tri
 import type { Candidate } from './account-usage.mts';
 import { mergesSince } from './schedules.mts';
 import { help } from '../core/help.mts';
-import { escaped, printableJson } from './policy.mjs';
+import { escaped, printableJson } from './policy.mts';
 import { readyHold } from './start-points.mts';
 import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mts';
 import { cloneOf, watchEntries } from './common.mts';
@@ -107,7 +107,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
   // A builtin or user template, as a run loads it; a project template is the repository's and is not read here. A flow that does not
   // load leaves its trigger listed by id: the list shows the config as it is, a broken flow included.
   const flowName = (id: string) => {
-    if (!names.has(id)) { try { names.set(id, loadFlowById(id, { project: null, owner: true, env }).template.name); } catch { names.set(id, null); } }
+    if (!names.has(id)) { try { names.set(id, loadChainById(id, { project: null, env })?.chain.name ?? loadFlowById(id, { project: null, owner: true, env }).template.name); } catch { names.set(id, null); } }
     return names.get(id) ?? null;
   };
   // The default branch's newest commits, read once for the merges triggers; null where the read fails.

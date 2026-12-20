@@ -18,7 +18,7 @@ import { heldBy, roomOf, routed, unpaused, type Usage } from './account-usage.mt
 import { nonColabCandidates, planColabRoutine, provisionColabRoutine, type AnyCandidate, type ColabPoolState, type EnsureSessionResult } from './colab-routing.mts';
 import { bucketKeyOf, pickModel } from './model-pick.mts';
 import { capacity, measure, readings as hostReadings, reserved, type Measured } from './capacity.mts';
-import { escaped, watcherEnv } from './policy.mjs';
+import { escaped, watcherEnv } from './policy.mts';
 import { type Level } from './log.mts';
 import { accountsMap, described, hookSettings, rowsOn, sandboxSessionWhy, type Grade } from '../core/config.mts';
 import { openRoutes } from '../providers/model/run.mts';
