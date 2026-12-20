@@ -605,14 +605,14 @@
                   "type": "array",
                   "maxItems": 5,
                   "items": {
-                    "title": "{ ext, bypass }",
+                    "title": "{ ext, atNever }",
                     "type": "object",
                     "additionalProperties": false,
                     "patternProperties": { "^//": {} },
                     "required": ["ext"],
                     "properties": {
                       "ext": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$", "description": "An approved extension's check, <extension id>/<check>, that names merge.before among its points. An extension you have not approved holds the merge." },
-                      "bypass": { "enum": ["hold", "merge"], "default": "hold", "description": "At ownerAsk bypass: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step." }
+                      "atNever": { "enum": ["hold", "merge"], "default": "hold", "description": "At humanAt never: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step." }
                     }
                   },
                   "description": "Checks the watcher runs after its built-in merge checks and before the merge, after those of your user and local config, each with 30 seconds, without tokens. A step that fails, crashes or runs out of time holds the merge: the pull request goes to you, naming the step. A verdict holds for its head's tree, the base's tip and the steps; any change runs the steps again. A project config takes no run step here: a cloned repository must not choose a command the watcher runs on this machine.",
@@ -703,10 +703,10 @@
       "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
       "examples": ["low"]
     },
-    "ownerAsk": {
-      "enum": ["strict", "balanced", "auto"],
-      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
-      "examples": ["strict"]
+    "humanAt": {
+      "enum": ["every", "elevated", "critical"],
+      "description": "The risk class from which the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. every sends every stop to the owner; elevated and critical take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set every for a repository where every stop should wait for you. never is set only as the user config's top-level humanAt.",
+      "examples": ["every"]
     },
     "limits": {
       "type": "object",

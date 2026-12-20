@@ -610,13 +610,13 @@ export function flowEnded(state: RunState, again = false) {
     const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
-    const ask = failure ? askOf(repo) : 'strict';
+    const ask = failure ? askOf(repo) : 'every';
     let retried = false;
-    if (failure && ask !== 'strict' && !again) {
+    if (failure && ask !== 'every' && !again) {
       try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
     }
     if (retried) {
-      log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by ownerAsk ${ask}`);
+      log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by humanAt ${ask}`);
       return;
     }
     dropLabel(home, issue, labelsOf(home).session);

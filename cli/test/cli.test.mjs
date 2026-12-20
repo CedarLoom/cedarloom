@@ -203,7 +203,7 @@ test('cli: config schema scopes: each key names the scopes config set writes it 
   assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'owner', 'local', 'project'], true]);
   assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
   const effect = (f) => f['x-effect'];
-  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.flow, properties.merge, properties.ownerAsk].map(effect), [['security'], ['security'], ['security', 'merging'], ['merging'], ['security', 'merging']]);
+  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.flow, properties.merge, properties.humanAt].map(effect), [['security'], ['security'], ['security', 'merging'], ['merging'], ['security', 'merging']]);
   // features and repos carry the effects of what they hold.
   assert.deepEqual([properties.features, properties.owners, properties.repos].map(effect), [['security'], ['security', 'merging'], ['security', 'merging']]);
   assert.equal(effect(properties.mode), undefined);
@@ -1007,7 +1007,7 @@ test('cli: status --json exits 1 after a warning with its document whole, the pa
   assert.equal(broken.stdout, '');
 });
 
-test('cli: status names bypass while the user config sets it, which config set writes there and refuses for a repository', () => {
+test('cli: status names humanAt never while the user config sets it, which config set writes there and refuses for a repository', () => {
   const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -1016,13 +1016,13 @@ test('cli: status names bypass while the user config sets it, which config set w
   mkdirSync(dirname(counts), { recursive: true });
   writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 0, steps: 0, next: null }));
   const status = () => cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status').stdout.split('\n');
-  assert.ok(!status().includes('ownerAsk: bypass'));
-  const refused = cli('config', 'set', 'watch.repos.o/r.ownerAsk', 'bypass');
-  assert.match(refused.stderr, /ownerAsk: "bypass" is set only as the user config's top-level ownerAsk/);
-  const set = cli('config', 'set', 'ownerAsk', 'bypass');
+  assert.ok(!status().includes('humanAt: never'));
+  const refused = cli('config', 'set', 'watch.repos.o/r.humanAt', 'never');
+  assert.match(refused.stderr, /humanAt: "never" is set only as the user config's top-level humanAt/);
+  const set = cli('config', 'set', 'humanAt', 'never');
   assert.equal(set.status, 0, set.stderr);
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).ownerAsk, 'bypass');
-  assert.ok(status().includes('ownerAsk: bypass'));
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).humanAt, 'never');
+  assert.ok(status().includes('humanAt: never'));
 });
 
 test('cli: attention marks entries seen or resolved in the watcher\'s state, lists them, and status counts them', () => {
@@ -1175,8 +1175,8 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   writeFileSync(join(state, 'run-heads.json'), JSON.stringify({ 21: { repo: 'o/r', at: now } }));
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     repos: {
-      'o/r': { polled: now, merge: false, sensitivePaths: [], ownerAsk: 'strict' },
-      'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' },
+      'o/r': { polled: now, merge: false, sensitivePaths: [], humanAt: 'every' },
+      'o/idle': { polled: now, merge: true, sensitivePaths: [], humanAt: 'every' },
     },
     pulls: {
       'o/r#1': polledPr(1, 'CLEAN', ['cl:needs-human']),
@@ -1201,7 +1201,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
 
   const stale = new Date(Date.now() - 7 * 60_000).toISOString();
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
-    repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
+    repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], humanAt: 'every' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], humanAt: 'every' } },
     pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['cl:needs-human']) },
   }));
   const aged = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
@@ -1210,7 +1210,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   // A fresh entry without its checks is no clean pull request without checks: its repository reads the host.
   const unchecked = { ...polledPr(1, 'CLEAN', ['cl:needs-human']), checks: undefined };
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
-    repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
+    repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [], humanAt: 'every' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], humanAt: 'every' } },
     pulls: { 'o/r#1': unchecked },
   }));
   const live = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
@@ -1518,7 +1518,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   // The new version: a loader that refuses the config.
   const folder = join(home, 'new-version');
   mkdirSync(join(folder, 'core'), { recursive: true });
-  writeFileSync(join(folder, 'core', 'config.mts'), 'console.error("cedarloom.json: ownerAsk: takes only \\"bypass\\"");\nprocess.exit(1);\n');
+  writeFileSync(join(folder, 'core', 'config.mts'), 'console.error("cedarloom.json: humanAt: takes only \\"never\\"");\nprocess.exit(1);\n');
   const { bin } = updatingClaude(home, folder);
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -1529,7 +1529,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   try {
     const updated = run('update');
     assert.equal(updated.status, 1);
-    assert.ok(updated.stderr.includes('cedarloom.json: ownerAsk: takes only "bypass"'), updated.stderr);
+    assert.ok(updated.stderr.includes('cedarloom.json: humanAt: takes only "never"'), updated.stderr);
     assert.equal(pid(), before);
     assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
   } finally {
@@ -2326,9 +2326,9 @@ test('cli: choices lists the defaults the watcher took since --since, newest fir
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
   const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
-  const merge = { at: ago(2), task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' };
-  const retry = { at: ago(5), task: 'o/a#7', reason: 'its worker stalled without a pull request', ask: 'balanced', asks: 'strict', choice: 'one more build worker', url: 'https://github.com/o/a/issues/7#issuecomment-2', risk: 'routine' };
-  const old = { at: ago(30), task: 'o/b#3', reason: 'a question of its worker', ask: 'auto', asks: 'balanced', choice: 'Port 8080.', url: 'https://github.com/o/b/pull/3#issuecomment-3', risk: 'elevated' };
+  const merge = { at: ago(2), task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' };
+  const retry = { at: ago(5), task: 'o/a#7', reason: 'its worker stalled without a pull request', ask: 'elevated', asks: 'every', choice: 'one more build worker', url: 'https://github.com/o/a/issues/7#issuecomment-2', risk: 'routine' };
+  const old = { at: ago(30), task: 'o/b#3', reason: 'a question of its worker', ask: 'critical', asks: 'elevated', choice: 'Port 8080.', url: 'https://github.com/o/b/pull/3#issuecomment-3', risk: 'elevated' };
   writeFileSync(join(watcher, 'choices.jsonl'), `\n${JSON.stringify(retry)}\n${JSON.stringify(old)}\n{"at":"${ago(1)}","task":"o/a#1\n${JSON.stringify(merge)}`);
   const out = cli('choices', '--since', '1d', '--json');
   assert.equal(out.status, 0, out.stderr);

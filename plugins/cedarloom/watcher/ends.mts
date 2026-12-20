@@ -13,11 +13,11 @@ import { authorLogin, trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
 import { accountsMap } from '../core/config.mts';
 import { choiceOf, type Taken } from './choices.mts';
-import { type OwnerAsk } from './order.mts';
+import { type HumanAt } from './order.mts';
 import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
-import { BYPASS, capStopped, type Text } from './watch.mts';
+import { TOOK, capStopped, type Text } from './watch.mts';
 import { addLabel, append, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
@@ -88,15 +88,15 @@ function unfinished(repo: string, n: number): boolean {
 }
 // Issue n of repo goes to the owner when it is unfinished (above): one comment that says why (none when why is null, after `stop`) and
 // quotes detail, then needs-human, which ends unfinished, so a failed comment is posted again next poll. The retry names its ready
-// label, or its queue entry for an issue the owner's queue started (queued). At ownerAsk bypass (since: when its worker started) the
+// label, or its queue entry for an issue the owner's queue started (queued). At humanAt never (since: when its worker started) the
 // issue stays open without needs-human and no worker starts it again on its own: the comment says why, once after since.
-export function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, bypass?: { self: string; since: string }) {
+export function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, atNever?: { self: string; since: string }) {
   if (!unfinished(repo, n)) return;
   const quoted = detail ? `\n\n${typeof detail === 'string' ? quote(detail) : formatQuestion(detail)}` : '';
-  if (bypass && why !== null) {
+  if (atNever && why !== null) {
     const posts = trackerOf(repo).comments(repo, n, false);
-    const said = posts.some((p) => p.author?.toLowerCase() === bypass.self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(BYPASS) && Date.parse(p.at) >= Date.parse(bypass.since));
-    if (!said) defaulted({ repo, n, kind: 'issue open', ask: 'bypass', reason: why }, () => trackerOf(repo).comment(repo, n, agentPost(`${BYPASS} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, add \`${ready}\` again; to take it yourself, add \`${labelsOf(repo).needsHuman}\`.${quoted}`)));
+    const said = posts.some((p) => p.author?.toLowerCase() === atNever.self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(TOOK) && Date.parse(p.at) >= Date.parse(atNever.since));
+    if (!said) defaulted({ repo, n, kind: 'issue open', ask: 'never', reason: why }, () => trackerOf(repo).comment(repo, n, agentPost(`${TOOK} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, add \`${ready}\` again; to take it yourself, add \`${labelsOf(repo).needsHuman}\`.${quoted}`)));
     return;
   }
   const retry = queued ? ': it stays queued' : ` and add \`${ready}\` again`;
@@ -115,7 +115,7 @@ export function closeOutside(job: Pick<Job, 'tracker' | 'issue'>, url: string) {
 // trusted plus the configured GitHub App's bot, when there is one.
 export const withBot = (trusted: string[], bot: string | null | undefined) => (bot ? [...trusted, bot] : trusted);
 
-// At ownerAsk bypass, the issue of a build worker that reports every done check passing at sha (a full commit id) closes as completed,
+// At humanAt never, the issue of a build worker that reports every done check passing at sha (a full commit id) closes as completed,
 // with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
 // body's author trusted. The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
@@ -123,7 +123,7 @@ export const withBot = (trusted: string[], bot: string | null | undefined) => (b
 export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready: string }, sha: string, appBot: string | null | undefined): string | null | undefined {
   if (job.issue === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
-  if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;
+  if (found?.cfg.humanAt !== 'never' || !unfinished(job.repo, job.issue)) return null;
   const item = trackerOf(job.repo).read(job.repo, job.issue);
   if (!trusts({ trustedAuthors: withBot(found.cfg.trustedAuthors, found.cfg.providers.issues === 'github' ? appBot : null) }, writers((login) => repositoryOf(job.repo).permission(job.repo, login)))(item)) {
     return found.cfg.providers.issues === 'github' && appBot === undefined && authorLogin(item.author).endsWith('[bot]') ? undefined : null;
@@ -136,31 +136,31 @@ export function closeDone(job: Pick<Job, 'repo' | 'issue' | 'queued'> & { ready:
   dropLabel(job.repo, job.issue, job.ready);
   // gh prints no link for a close's comment: the issue's stands for it.
   const n = job.issue;
-  defaulted({ repo: job.repo, n, kind: 'close', ask: 'bypass', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, () => {
-    trackerOf(job.repo).close(job.repo, n, { reason: 'completed', comment: agentPost(`${BYPASS} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
+  defaulted({ repo: job.repo, n, kind: 'close', ask: 'never', reason: `its worker reports every done check passing on ${found.base} at ${sha.slice(0, 7)}` }, () => {
+    trackerOf(job.repo).close(job.repo, n, { reason: 'completed', comment: agentPost(`${TOOK} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`) });
     return item.url;
   });
-  return `closed as completed at ${sha.slice(0, 7)} by ownerAsk bypass`;
+  return `closed as completed at ${sha.slice(0, 7)} by humanAt never`;
 }
-// The heading of the comment with which the watcher retries a build worker's issue once (ownerAsk above strict), and the words
+// The heading of the comment with which the watcher retries a build worker's issue once (humanAt looser than every), and the words
 // before the branch it names where the retried worker pushed one.
 export const RETRY = 'CedarLoom retries this issue once:';
 export const RETRY_BRANCH = 'which continues the branch';
 // Whether a comment by author with body is the watcher's (self) retry comment.
 export const retryPost = (author: string | null | undefined, body: string | null, self: string) => self !== '' && author?.toLowerCase() === self.toLowerCase() && byAgent(body) && body?.startsWith(RETRY) === true;
-// The issue of a build worker that failed outside its work (why) gets one retry in place of the owner, as ownerAsk ask allows: the
+// The issue of a build worker that failed outside its work (why) gets one retry in place of the owner, as humanAt ask allows: the
 // issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch this one
 // pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
 // (self) retry comment already, or is an outside tracker's, whose comments the watcher cannot tell as its own: the failure goes to the
 // owner. The labels go first and the comment last, so a failed call retries whole next poll.
-export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker' | 'queued'> & { ready: string }, why: string, ask: Exclude<OwnerAsk, 'strict'>, self: string): boolean {
+export function retryOnce(job: Pick<Job, 'repo' | 'branch' | 'issue' | 'tracker' | 'queued'> & { ready: string }, why: string, ask: Exclude<HumanAt, 'every'>, self: string): boolean {
   if (job.tracker !== undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
   const posts = trackerOf(job.repo).comments(job.repo, job.issue, false);
   if (posts.some((p) => retryPost(p.author, p.body, self))) return false;
   dropLabel(job.repo, job.issue, labelsOf(job.repo).session);
   if (!job.queued) addLabel(job.repo, job.issue, job.ready);
   const n = job.issue;
-  defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
+  defaulted({ repo: job.repo, n, kind: 'retry', ask, reason: `its worker ${why} without a pull request` }, () => trackerOf(job.repo).comment(job.repo, n, agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`humanAt\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'never' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${labelsOf(job.repo).needsHuman}\`.`)));
   return true;
 }
 // The pull request of a job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,

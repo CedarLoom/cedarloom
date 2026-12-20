@@ -5,31 +5,31 @@ import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import type { Level, OwnerAsk } from './order.mts';
+import type { Level, HumanAt } from './order.mts';
 import { rows, since, tasksFile } from './tasks.mts';
 
 export type Risk = 'routine' | 'elevated' | 'critical';
 // at: when it was taken (UTC); task: owner/repo#n; ask: the level that took it; asks: the loosest level that still asks the owner;
 // url: the link of the comment that says it, null where none was read.
-export type Choice = { at: string; task: string; reason: string; ask: Exclude<OwnerAsk, 'strict'>; asks: Level; choice: string; url: string | null; risk: Risk };
+export type Choice = { at: string; task: string; reason: string; ask: Exclude<HumanAt, 'every'>; asks: Level; choice: string; url: string | null; risk: Risk };
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
-// balanced (usage cap, retry) are routine; a safety stop at bypass elevated; outside text, sensitive paths, weakened tests
+// elevated (usage cap, retry) are routine; a safety stop at never elevated; outside text, sensitive paths, weakened tests
 // and an issue closed in place of the owner critical.
 const KINDS = {
-  'usage cap': ['strict', 'routine', 'go on by the usual rules without the needs-human label'],
-  retry: ['strict', 'routine', 'one more build worker'],
-  'out of time': ['auto', 'elevated', 'go on by the usual rules without the needs-human label'],
-  'safety stop': ['auto', 'elevated', 'one more follow-up'],
-  'left open': ['auto', 'elevated', 'leave the pull request open without the needs-human label'],
-  'issue open': ['auto', 'elevated', 'leave the issue open without the needs-human label'],
-  'outside threads': ['auto', 'critical', 'leave the pull request open without the needs-human label'],
-  merge: ['auto', 'critical', 'merge'],
-  close: ['auto', 'critical', 'close the issue as completed'],
+  'usage cap': ['every', 'routine', 'go on by the usual rules without the needs-human label'],
+  retry: ['every', 'routine', 'one more build worker'],
+  'out of time': ['critical', 'elevated', 'go on by the usual rules without the needs-human label'],
+  'safety stop': ['critical', 'elevated', 'one more follow-up'],
+  'left open': ['critical', 'elevated', 'leave the pull request open without the needs-human label'],
+  'issue open': ['critical', 'elevated', 'leave the issue open without the needs-human label'],
+  'outside threads': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
+  merge: ['critical', 'critical', 'merge'],
+  close: ['critical', 'critical', 'close the issue as completed'],
 } as const satisfies Record<string, readonly [Level, Risk, string]>;
-// A worker's default counts by the most its level lets it decide: at balanced a reading of the issue's text, at auto a product
-// choice too, at bypass anything but work the owner alone can do, a critical task among it.
-const WORKER: Record<Choice['ask'], readonly [Level, Risk]> = { balanced: ['strict', 'routine'], auto: ['balanced', 'elevated'], bypass: ['auto', 'critical'] };
+// A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
+// choice too, at never anything but work the owner alone can do, a critical task among it.
+const WORKER: Record<Choice['ask'], readonly [Level, Risk]> = { elevated: ['every', 'routine'], critical: ['elevated', 'elevated'], never: ['critical', 'critical'] };
 export type Kind = keyof typeof KINDS | 'worker';
 export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string };
 

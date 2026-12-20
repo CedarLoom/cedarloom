@@ -570,10 +570,6 @@
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Unblocks ", "#", " issue"], "other": ["Unblocks ", "#", " issues"] }]
     ],
-    "ui.bypass": ["ownerAsk: bypass"],
-    "ui.bypass.detail": [
-      "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop, which you review afterwards. Change it with cedarloom config set ownerAsk strict, balanced or auto, or in Commands. Opens the choices made for you."
-    ],
     "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
     "ui.cap.lift-ask": [
       "Lift the cap of ",
@@ -633,7 +629,7 @@
       [
         "level",
         "select",
-        { "balanced": ["Balanced"], "auto": ["Auto"], "bypass": ["Bypass"], "other": ["Every level"] }
+        { "elevated": ["Elevated"], "critical": ["Critical"], "never": ["Never"], "other": ["Every level"] }
       ]
     ],
     "ui.choices.link": ["Comment"],
@@ -1923,6 +1919,10 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
+    "ui.never": ["humanAt: never"],
+    "ui.never.detail": [
+      "humanAt is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. Change it with cedarloom config set humanAt every, elevated or critical, or in Commands. Opens the choices made for you."
+    ],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Create"], "replace": ["Replace"], "delete": ["Delete"], "other": [["kind"]] }]
     ],

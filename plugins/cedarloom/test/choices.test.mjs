@@ -23,7 +23,7 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 
-const { bypassMerged } = await import('../watcher/poll.mts');
+const { mergedAtNever } = await import('../watcher/poll.mts');
 const { defaulted } = await import('../watcher/ends.mts');
 const { readChoices } = await import('../watcher/choices.mts');
 
@@ -33,31 +33,31 @@ const lines = () => readChoices(file).map(({ at, ...line }) => {
   return line;
 });
 
-test('choices record: a defaulted sensitive-path pull request writes a line with risk critical and its comment link, each default its risk class, a merge at bypass whose comment fails a line without its link, and a failed post none', () => {
+test('choices record: a defaulted sensitive-path pull request writes a line with risk critical and its comment link, each default its risk class, a merge at never whose comment fails a line without its link, and a failed post none', () => {
   writeFileSync(file, '');
   const link = 'https://github.com/o/a/pull/10#issuecomment-1';
-  defaulted({ repo: 'o/a', n: 10, kind: 'merge', ask: 'bypass', reason: 'sensitive paths a.txt' }, () => `${link}\n`);
-  defaulted({ repo: 'o/a', n: 11, kind: 'usage cap', ask: 'balanced', reason: 'its worker ran out of time (its usage cap of 1000 tokens)' }, () => 'https://github.com/o/a/pull/11#issuecomment-2\n');
-  defaulted({ repo: 'o/a', n: 12, kind: 'safety stop', ask: 'bypass', reason: 'a follow-up left the head at abc' }, () => 'https://github.com/o/a/pull/12#issuecomment-3\n');
-  defaulted({ repo: 'o/a', n: 13, kind: 'outside threads', ask: 'bypass', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them' }, () => '');
-  defaulted({ repo: 'o/a', n: 14, kind: 'worker', ask: 'auto', reason: 'a question of its worker', choice: 'Port 8080.' }, () => 'https://github.com/o/a/pull/14#issuecomment-4\n');
+  defaulted({ repo: 'o/a', n: 10, kind: 'merge', ask: 'never', reason: 'sensitive paths a.txt' }, () => `${link}\n`);
+  defaulted({ repo: 'o/a', n: 11, kind: 'usage cap', ask: 'elevated', reason: 'its worker ran out of time (its usage cap of 1000 tokens)' }, () => 'https://github.com/o/a/pull/11#issuecomment-2\n');
+  defaulted({ repo: 'o/a', n: 12, kind: 'safety stop', ask: 'never', reason: 'a follow-up left the head at abc' }, () => 'https://github.com/o/a/pull/12#issuecomment-3\n');
+  defaulted({ repo: 'o/a', n: 13, kind: 'outside threads', ask: 'never', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them' }, () => '');
+  defaulted({ repo: 'o/a', n: 14, kind: 'worker', ask: 'critical', reason: 'a question of its worker', choice: 'Port 8080.' }, () => 'https://github.com/o/a/pull/14#issuecomment-4\n');
   // A line a crash cut off is skipped.
   appendFileSync(file, '\n{"at":"2026-12-14T10:00:00.000Z","task":"o/a#9"');
-  defaulted({ repo: 'o/a', n: 15, kind: 'worker', ask: 'bypass', reason: 'a question of its worker', choice: 'Merge the critical fix.' }, () => 'https://github.com/o/a/pull/15#issuecomment-5\n');
-  assert.throws(() => defaulted({ repo: 'o/a', n: 16, kind: 'close', ask: 'bypass', reason: 'x' }, () => { throw new Error('HTTP 502'); }), /HTTP 502/);
-  // A merge at bypass whose comment fails is recorded without a link.
+  defaulted({ repo: 'o/a', n: 15, kind: 'worker', ask: 'never', reason: 'a question of its worker', choice: 'Merge the critical fix.' }, () => 'https://github.com/o/a/pull/15#issuecomment-5\n');
+  assert.throws(() => defaulted({ repo: 'o/a', n: 16, kind: 'close', ask: 'never', reason: 'x' }, () => { throw new Error('HTTP 502'); }), /HTTP 502/);
+  // A merge at never whose comment fails is recorded without a link.
   const failed = [];
-  bypassMerged({ repo: 'o/a', n: 20, kind: 'merge', ask: 'bypass', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
-  bypassMerged({ repo: 'o/a', n: 21, kind: 'merge', ask: 'bypass', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
+  mergedAtNever({ repo: 'o/a', n: 20, kind: 'merge', ask: 'never', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
+  mergedAtNever({ repo: 'o/a', n: 21, kind: 'merge', ask: 'never', reason: 'sensitive paths b.txt' }, 'took the merge', (e) => failed.push(e));
   assert.equal(failed.length, 1);
   assert.deepEqual(lines(), [
-    { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: link, risk: 'critical' },
-    { task: 'o/a#11', reason: 'its worker ran out of time (its usage cap of 1000 tokens)', ask: 'balanced', asks: 'strict', choice: 'go on by the usual rules without the needs-human label', url: 'https://github.com/o/a/pull/11#issuecomment-2', risk: 'routine' },
-    { task: 'o/a#12', reason: 'a follow-up left the head at abc', ask: 'bypass', asks: 'auto', choice: 'one more follow-up', url: 'https://github.com/o/a/pull/12#issuecomment-3', risk: 'elevated' },
-    { task: 'o/a#13', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them', ask: 'bypass', asks: 'auto', choice: 'leave the pull request open without the needs-human label', url: null, risk: 'critical' },
-    { task: 'o/a#14', reason: 'a question of its worker', ask: 'auto', asks: 'balanced', choice: 'Port 8080.', url: 'https://github.com/o/a/pull/14#issuecomment-4', risk: 'elevated' },
-    { task: 'o/a#15', reason: 'a question of its worker', ask: 'bypass', asks: 'auto', choice: 'Merge the critical fix.', url: 'https://github.com/o/a/pull/15#issuecomment-5', risk: 'critical' },
-    { task: 'o/a#20', reason: 'sensitive paths b.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: 'https://github.com/o/a/pull/20#issuecomment-6', risk: 'critical' },
-    { task: 'o/a#21', reason: 'sensitive paths b.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: null, risk: 'critical' },
+    { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: link, risk: 'critical' },
+    { task: 'o/a#11', reason: 'its worker ran out of time (its usage cap of 1000 tokens)', ask: 'elevated', asks: 'every', choice: 'go on by the usual rules without the needs-human label', url: 'https://github.com/o/a/pull/11#issuecomment-2', risk: 'routine' },
+    { task: 'o/a#12', reason: 'a follow-up left the head at abc', ask: 'never', asks: 'critical', choice: 'one more follow-up', url: 'https://github.com/o/a/pull/12#issuecomment-3', risk: 'elevated' },
+    { task: 'o/a#13', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them', ask: 'never', asks: 'critical', choice: 'leave the pull request open without the needs-human label', url: null, risk: 'critical' },
+    { task: 'o/a#14', reason: 'a question of its worker', ask: 'critical', asks: 'elevated', choice: 'Port 8080.', url: 'https://github.com/o/a/pull/14#issuecomment-4', risk: 'elevated' },
+    { task: 'o/a#15', reason: 'a question of its worker', ask: 'never', asks: 'critical', choice: 'Merge the critical fix.', url: 'https://github.com/o/a/pull/15#issuecomment-5', risk: 'critical' },
+    { task: 'o/a#20', reason: 'sensitive paths b.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/20#issuecomment-6', risk: 'critical' },
+    { task: 'o/a#21', reason: 'sensitive paths b.txt', ask: 'never', asks: 'critical', choice: 'merge', url: null, risk: 'critical' },
   ]);
 });

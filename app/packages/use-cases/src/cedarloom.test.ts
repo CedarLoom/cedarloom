@@ -26,7 +26,7 @@ import {
   mishapLog,
   logLines,
   needsOwner,
-  ownerAskBypass,
+  humanAtNever,
   ownerSteps,
   projectStates,
   holdIssue,
@@ -1396,7 +1396,7 @@ it('resources past: the reading now and the watcher readings of the day, oldest 
 });
 
 const CHOICES = 'cedarloom choices --json --since 7d';
-const bypassOf = (config: string) => ownerAskBypass(fake({ 'cedarloom config show --json': printed(config) }).exec);
+const neverOf = (config: string) => humanAtNever(fake({ 'cedarloom config show --json': printed(config) }).exec);
 const choices = async () => {
   const read = await choicesMade(fake({ [CHOICES]: printed(recorded('choices.json')) }).exec, { since: '7d' });
   if (!read.ok) throw new Error('choices not read');
@@ -1409,22 +1409,22 @@ describe('the choices made for the owner', () => {
       [
         '2026-12-14T14:52:07.311Z',
         'acme/app#45',
-        'balanced',
+        'elevated',
         'routine',
         'https://github.com/acme/app/pull/46#issuecomment-3301',
       ],
       [
         '2026-12-14T11:20:43.090Z',
         'acme/site#7',
-        'bypass',
+        'never',
         'critical',
         'https://github.com/acme/site/pull/9#issuecomment-3288',
       ],
-      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'auto', 'elevated', null],
+      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'critical', 'elevated', null],
       [
         '2026-12-12T17:41:12.775Z',
         'beta/api#12',
-        'bypass',
+        'never',
         'critical',
         'https://github.com/beta/api/pull/13#issuecomment-3170',
       ],
@@ -1439,10 +1439,10 @@ describe('the choices made for the owner', () => {
     ]);
   });
 
-  it('bypass banner: on with ownerAsk bypass in the config, off without it', async () => {
+  it('never banner: on with humanAt never in the config, off without it', async () => {
     const show = recorded('config-show.json');
-    expect(await bypassOf(show.replace(/^\{/, '{"ownerAsk":"bypass",'))).toEqual({ ok: true, value: { bypass: true } });
-    expect(await bypassOf(show)).toEqual({ ok: true, value: { bypass: false } });
+    expect(await neverOf(show.replace(/^\{/, '{"humanAt":"never",'))).toEqual({ ok: true, value: { never: true } });
+    expect(await neverOf(show)).toEqual({ ok: true, value: { never: false } });
   });
 });
 

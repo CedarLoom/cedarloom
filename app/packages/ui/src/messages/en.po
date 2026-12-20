@@ -33,7 +33,7 @@ msgstr "{risk, select, routine {Routine} elevated {Elevated} critical {Critical}
 
 #. js-lingui-explicit-id
 msgid "ui.choices.level"
-msgstr "{level, select, balanced {Balanced} auto {Auto} bypass {Bypass} other {Every level}}"
+msgstr "{level, select, elevated {Elevated} critical {Critical} never {Never} other {Every level}}"
 
 #. js-lingui-explicit-id
 msgid "ui.choices.none"
@@ -44,12 +44,12 @@ msgid "ui.choices.link"
 msgstr "Comment"
 
 #. js-lingui-explicit-id
-msgid "ui.bypass"
-msgstr "ownerAsk: bypass"
+msgid "ui.never"
+msgstr "humanAt: never"
 
 #. js-lingui-explicit-id
-msgid "ui.bypass.detail"
-msgstr "ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop, which you review afterwards. Change it with cedarloom config set ownerAsk strict, balanced or auto, or in Commands. Opens the choices made for you."
+msgid "ui.never.detail"
+msgstr "humanAt is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. Change it with cedarloom config set humanAt every, elevated or critical, or in Commands. Opens the choices made for you."
 
 #. js-lingui-explicit-id
 msgid "ui.logs.level"

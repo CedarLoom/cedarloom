@@ -157,7 +157,7 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes?clone=
     'GET /api/changes/r1/diff': () => [200, diff],
     'GET /api/logs': () => [200, { lines: [], cut: false }],
     'GET /api/choices': () => [200, { choices: [] }],
-    'GET /api/bypass': () => [200, { bypass: false }],
+    'GET /api/human-at-never': () => [200, { never: false }],
     'GET /api/proposals': () => [200, { proposals: [] }],
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
@@ -5606,8 +5606,8 @@ const choicesMade = [
     at: '2026-12-14T14:52:07.311Z',
     task: 'acme/app#45',
     reason: 'review threads of a bot that the follow-up answered',
-    ask: 'balanced',
-    asks: 'strict',
+    ask: 'elevated',
+    asks: 'every',
     choice: 'resolve the review bot threads a follow-up answered',
     url: 'https://github.com/acme/app/pull/46#issuecomment-3301',
     risk: 'routine',
@@ -5616,8 +5616,8 @@ const choicesMade = [
     at: '2026-12-14T11:20:43.090Z',
     task: 'acme/site#7',
     reason: 'checks passed and the change touches cedarloom.json',
-    ask: 'bypass',
-    asks: 'auto',
+    ask: 'never',
+    asks: 'critical',
     choice: 'merge',
     url: 'https://github.com/acme/site/pull/9#issuecomment-3288',
     risk: 'critical',
@@ -5626,8 +5626,8 @@ const choicesMade = [
     at: '2026-12-14T09:03:55.402Z',
     task: 'acme/app#89',
     reason: 'the worker ran out of time with the tests red',
-    ask: 'auto',
-    asks: 'balanced',
+    ask: 'critical',
+    asks: 'elevated',
     choice: 'go on by the usual rules without needs-owner',
     url: null,
     risk: 'elevated',
@@ -5650,9 +5650,9 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(panel.getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   const rows = panel.locator('tbody tr');
   await expect(rows).toHaveText([
-    /^18 minutes ago.*acme\/app#45.*Balanced.*Routine.*resolve the review bot threads.*CommentMark seen/,
-    /acme\/site#7.*Bypass.*Critical.*merge.*cedarloom\.json.*CommentMark seen/,
-    /acme\/app#89.*Auto.*Elevated.*go on by the usual rules.*tests red.*noneMark seen/,
+    /^18 minutes ago.*acme\/app#45.*Elevated.*Routine.*resolve the review bot threads.*CommentMark seen/,
+    /acme\/site#7.*Never.*Critical.*merge.*cedarloom\.json.*CommentMark seen/,
+    /acme\/app#89.*Critical.*Elevated.*go on by the usual rules.*tests red.*noneMark seen/,
   ]);
   await expect(rows.first().getByRole('link', { name: 'Comment' })).toHaveAttribute(
     'href',
@@ -5663,25 +5663,25 @@ test('choices view: newest first with level and risk, kept by risk and level, an
   await expect(rows).toHaveText([/acme\/site#7/]);
   await expect(page).toHaveURL(/[?&]risk=critical/);
   await panel.getByRole('combobox', { name: 'Risk' }).selectOption('Every risk');
-  await panel.getByRole('combobox', { name: 'Level' }).selectOption('Auto');
+  await panel.getByRole('combobox', { name: 'Level' }).selectOption('Critical');
   await expect(rows).toHaveText([/acme\/app#89/]);
   await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 24 hours');
   await expect(panel).toContainText('No choice was made for you in this window that the risk, level and filter keep.');
   await accessibleInBoth(page);
 });
 
-test('bypass banner: every view shows a compact ownerAsk badge in the top bar linking to choices; none without it', async ({
+test('never banner: every view shows a compact humanAt badge in the top bar linking to choices; none without it', async ({
   page,
 }) => {
-  let bypass = true;
-  await changesWith(page, { 'GET /api/bypass': () => [200, { bypass }] });
-  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'ownerAsk: bypass' });
+  let never = true;
+  await changesWith(page, { 'GET /api/human-at-never': () => [200, { never }] });
+  const badge = page.getByRole('region', { name: 'Status' }).getByRole('link', { name: 'humanAt: never' });
   await expect(badge).toBeVisible();
   await accessibleInBoth(page);
   await badge.click();
   await expect(page).toHaveURL(new URL('/kaizen?tab=choices', url).href);
   await expect(badge).toBeVisible();
-  bypass = false;
+  never = false;
   await page.reload();
   await expect(page.getByRole('main').getByRole('tab', { selected: true })).toHaveText('Choices made for you');
   await expect(badge).toHaveCount(0);

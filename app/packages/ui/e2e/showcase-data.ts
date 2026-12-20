@@ -12,7 +12,7 @@ import {
   Improvements,
   LogRead,
   MishapLog,
-  OwnerAskBypass,
+  HumanAtNever,
   OwnerStepsResult,
   ProposalList,
   ProjectStates,
@@ -1445,7 +1445,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/proposals': ProposalList.parse({ proposals }),
   'GET /api/logs': LogRead.parse(logs),
   'GET /api/choices': ChoicesMade.parse({ choices: [] }),
-  'GET /api/bypass': OwnerAskBypass.parse({ bypass: false }),
+  'GET /api/human-at-never': HumanAtNever.parse({ never: false }),
   'GET /api/cli/compat': CliCompat.parse({ status: 'ok', version: '0.12.0', app: '0.12.0' }),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns, state: null, findings: [] }),
   'POST /api/bench/plan': BenchPlan.parse({

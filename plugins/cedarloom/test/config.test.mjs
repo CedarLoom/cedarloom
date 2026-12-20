@@ -698,35 +698,38 @@ test('config: a project config may set priority to high, normal or low, and noth
   assert.throws(() => priority({ priority: 'urgent' }), /cedarloom\.json: priority: must be one of high, normal, low/);
 });
 
-test('config: ownerAsk only tightens: the watch entry sets it, else its owner, else strict, and a project config only makes it stricter', () => {
-  const ask = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).ownerAsk;
+test('config: humanAt only tightens: the watch entry sets it, else its owner, else every, and a project config only makes it stricter', () => {
+  const ask = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).humanAt;
   const owner = (o, r) => ({ watch: { owners: { owner: { ...o, repos: { 'owner/repo': r } } } } });
-  assert.equal(ask(undefined, undefined), 'strict');
-  assert.equal(ask(undefined, { ownerAsk: 'auto' }), 'strict');
-  assert.equal(ask(owner({ ownerAsk: 'balanced' }, {}), undefined), 'balanced');
-  assert.equal(ask(owner({ ownerAsk: 'strict' }, { ownerAsk: 'auto' }), { ownerAsk: 'balanced' }), 'balanced');
-  assert.equal(ask(owner({}, { ownerAsk: 'balanced' }), { ownerAsk: 'auto' }), 'balanced');
-  assert.equal(ask(owner({}, { ownerAsk: 'balanced' }), { ownerAsk: 'strict' }), 'strict');
-  assert.equal(resolveConfig(setup({ project: { ownerAsk: 'strict' } })).ownerAsk, null);
-  assert.throws(() => ask(undefined, { ownerAsk: 'loose' }), /cedarloom\.json: ownerAsk: must be one of strict, balanced, auto/);
-  assert.throws(() => ask({ watch: { repos: { 'owner/repo': { ownerAsk: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.ownerAsk: must be one of strict, balanced, auto/);
+  assert.equal(ask(undefined, undefined), 'every');
+  assert.equal(ask(undefined, { humanAt: 'critical' }), 'every');
+  assert.equal(ask(owner({ humanAt: 'elevated' }, {}), undefined), 'elevated');
+  assert.equal(ask(owner({ humanAt: 'every' }, { humanAt: 'critical' }), { humanAt: 'elevated' }), 'elevated');
+  assert.equal(ask(owner({}, { humanAt: 'elevated' }), { humanAt: 'critical' }), 'elevated');
+  assert.equal(ask(owner({}, { humanAt: 'elevated' }), { humanAt: 'every' }), 'every');
+  assert.equal(resolveConfig(setup({ project: { humanAt: 'every' } })).humanAt, null);
+  assert.throws(() => ask(undefined, { humanAt: 'loose' }), /cedarloom\.json: humanAt: must be one of every, elevated, critical/);
+  assert.throws(() => ask({ watch: { repos: { 'owner/repo': { humanAt: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.humanAt: must be one of every, elevated, critical/);
 });
 
-test('config: ownerAsk bypass only global: the user config\'s top level sets it for every repository, any other place refuses it; config facts name the level', () => {
+test('config: humanAt never only global: the user config\'s top level sets it for every repository, any other place refuses it; config facts name the level', () => {
   const resolved = (user, project, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), ...(repo ? { repo } : {}) });
-  const on = resolved({ ownerAsk: 'bypass', watch: { repos: { 'owner/repo': { ownerAsk: 'strict' } } } }, { ownerAsk: 'strict' });
-  assert.deepEqual([on.ownerAsk, on.sources.ownerAsk], ['bypass', 'user']);
-  assert.equal(resolved({ ownerAsk: 'bypass' }, undefined, null).ownerAsk, 'bypass');
-  // A worker's brief names the resolved level, strict without one.
+  const on = resolved({ humanAt: 'never', watch: { repos: { 'owner/repo': { humanAt: 'every' } } } }, { humanAt: 'every' });
+  assert.deepEqual([on.humanAt, on.sources.humanAt], ['never', 'user']);
+  assert.equal(resolved({ humanAt: 'never' }, undefined, null).humanAt, 'never');
+  // A worker's brief names the resolved level, every without one.
   const facts = (config) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' });
-  assert.match(facts(on), /^- ownerAsk: bypass: /m);
-  assert.match(facts(resolved({ watch: { repos: { 'owner/repo': { ownerAsk: 'auto' } } } })), /^- ownerAsk: auto: /m);
-  assert.match(facts(resolved(undefined, undefined, null)), /^- ownerAsk: strict: /m);
-  assert.throws(() => resolved({ ownerAsk: 'balanced' }), /ownerAsk: the user config takes only "bypass" here/);
-  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { ownerAsk: 'bypass' } } } }), /watch\.repos\["owner\/repo"\]\.ownerAsk: "bypass" is set only as the user config's top-level ownerAsk/);
-  assert.throws(() => resolved({ watch: { owners: { owner: { ownerAsk: 'bypass' } } } }), /watch\.owners\["owner"\]\.ownerAsk: "bypass" is set only/);
-  assert.throws(() => resolved({ repos: { 'owner/repo': { ownerAsk: 'bypass' } } }), /repos\["owner\/repo"\]\.ownerAsk: unknown key/);
-  assert.throws(() => resolved(undefined, { ownerAsk: 'bypass' }), /cedarloom\.json: ownerAsk: "bypass" is set only/);
+  assert.match(facts(on), /^- humanAt: never: /m);
+  assert.match(facts(resolved({ watch: { repos: { 'owner/repo': { humanAt: 'critical' } } } })), /^- humanAt: critical: /m);
+  assert.match(facts(resolved(undefined, undefined, null)), /^- humanAt: every: /m);
+  assert.throws(() => resolved({ humanAt: 'elevated' }), /humanAt: the user config takes only "never" here/);
+  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { humanAt: 'never' } } } }), /watch\.repos\["owner\/repo"\]\.humanAt: "never" is set only as the user config's top-level humanAt/);
+  assert.throws(() => resolved({ watch: { owners: { owner: { humanAt: 'never' } } } }), /watch\.owners\["owner"\]\.humanAt: "never" is set only/);
+  assert.throws(() => resolved({ repos: { 'owner/repo': { humanAt: 'never' } } }), /repos\["owner\/repo"\]\.humanAt: unknown key/);
+  assert.throws(() => resolved(undefined, { humanAt: 'never' }), /cedarloom\.json: humanAt: "never" is set only/);
+  assert.throws(() => resolved({ humanAt: 'bypass' }), /humanAt: the user config takes only "never" here/);
+  assert.throws(() => resolved(undefined, { humanAt: 'strict' }), /cedarloom\.json: humanAt: must be one of every, elevated, critical/);
+  assert.throws(() => resolved({ ownerAsk: 'bypass' }), /cedarloom\.json: ownerAsk: unknown key/);
 });
 
 test('config: the command prints each role with its layer, and exits 1 on a refused file', () => {
@@ -862,14 +865,14 @@ test('config: the project config from stdin at a commit, so a working-tree edit 
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
 });
 
-test('config: allowRemovals defaults to on at ownerAsk bypass alone, the user config\'s value overrides the level, and only its top level sets it', () => {
+test('config: allowRemovals defaults to on at humanAt never alone, the user config\'s value overrides the level, and only its top level sets it', () => {
   const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
   const of = (user) => { const r = resolved(user); return [r.allowRemovals, r.sources.allowRemovals]; };
-  const auto = { watch: { repos: { 'owner/repo': { ownerAsk: 'auto' } } } };
-  assert.deepEqual(of({ ownerAsk: 'bypass' }), [true, 'default']);
-  assert.deepEqual(of(auto), [false, 'default']);
-  assert.deepEqual(of({ ownerAsk: 'bypass', allowRemovals: false }), [false, 'user']);
-  assert.deepEqual(of({ ...auto, allowRemovals: true }), [true, 'user']);
+  const critical = { watch: { repos: { 'owner/repo': { humanAt: 'critical' } } } };
+  assert.deepEqual(of({ humanAt: 'never' }), [true, 'default']);
+  assert.deepEqual(of(critical), [false, 'default']);
+  assert.deepEqual(of({ humanAt: 'never', allowRemovals: false }), [false, 'user']);
+  assert.deepEqual(of({ ...critical, allowRemovals: true }), [true, 'user']);
   for (const [files, message] of [
     [{ user: { allowRemovals: 'yes' } }, /allowRemovals/],
     [{ project: { allowRemovals: true } }, /cedarloom\.json: allowRemovals/],
@@ -1205,8 +1208,8 @@ test('config: gate.before steps from every layer in order, each with its layer; 
   const { points } = resolveConfig(at).flow;
   assert.deepEqual(points.gate.before, [{ run: ['oxlint'], files: ['*.mts'], layer: 'user' }, { run: ['prettier', '--write'], layer: 'local' }, { run: ['knip'], layer: 'project' }]);
   assert.deepEqual(points.followUp.conflict, { steps: [{ container: 'pnpm install --lockfile-only' }], gate: { container: 'pnpm test' }, layer: 'project' });
-  const merge = resolveConfig(setup({ user: { flow: { points: { merge: { before: [{ run: ['licenses', '--all'], bypass: 'merge' }] } } } }, project: { flow: { points: { merge: { before: [{ ext: 'acme/check' }] } } } } })).flow.points.merge.before;
-  assert.deepEqual(merge, [{ run: ['licenses', '--all'], layer: 'user', bypass: 'merge' }, { ext: 'acme/check', layer: 'project', bypass: 'hold' }]);
+  const merge = resolveConfig(setup({ user: { flow: { points: { merge: { before: [{ run: ['licenses', '--all'], atNever: 'merge' }] } } } }, project: { flow: { points: { merge: { before: [{ ext: 'acme/check' }] } } } } })).flow.points.merge.before;
+  assert.deepEqual(merge, [{ run: ['licenses', '--all'], layer: 'user', atNever: 'merge' }, { ext: 'acme/check', layer: 'project', atNever: 'hold' }]);
   const review = resolveConfig(setup({ user: { flow: { points: { review: { findings: [{ ext: 'acme/hazards' }] } } } }, project: { flow: { points: { review: { before: [{ run: ['ticket-context'] }], findings: [{ run: ['auth-hazards', '--strict'] }] } } } } })).flow.points.review;
   assert.deepEqual(review, { before: [{ run: ['ticket-context'], layer: 'project' }], findings: [{ ext: 'acme/hazards', layer: 'user' }, { run: ['auth-hazards', '--strict'], layer: 'project' }] });
   assert.deepEqual(resolveConfig(setup({})).flow.points, { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } });
@@ -1219,7 +1222,7 @@ test('config: gate.before steps from every layer in order, each with its layer; 
     [{ user: { flow: { points: { followUp: { conflict: { steps: [{ container: 'make' }], gate: { container: 'make test' } } } } } } }, /flow\.points\.followUp\.conflict\.steps\[0\]\.container: followUp\.conflict takes no container step from the user config/],
     [{ user: { flow: { points: { gate: { before: [{ run: ['a'] }, { run: ['b'] }, { run: ['c'] }, { run: ['d'] }, { run: ['e'] }, { run: ['f'] }] } } } } }, /flow\.points\.gate\.before: must be a list of at most 5 steps/],
     [{ user: { flow: { points: { gate: { before: [{ container: 'make' }] } } } } }, /flow\.points\.gate\.before\[0\]\.container: gate\.before takes no container step from the user config/],
-    [{ user: { flow: { points: { merge: { before: [{ run: ['check'], bypass: 'skip' }] } } } } }, /flow\.points\.merge\.before\[0\]\.bypass: must be one of hold, merge/],
+    [{ user: { flow: { points: { merge: { before: [{ run: ['check'], atNever: 'skip' }] } } } } }, /flow\.points\.merge\.before\[0\]\.atNever: must be one of hold, merge/],
     [{ user: { flow: { points: { merge: { before: [{ run: ['check'], files: ['*.mts'] }] } } } } }, /flow\.points\.merge\.before\[0\]\.files: unknown key/],
     [{ project: { flow: { points: { merge: { before: [{ container: 'make' }] } } } } }, /flow\.points\.merge\.before\[0\]\.container: merge\.before takes no container step from the project config/],
     [{ project: { flow: { points: { followUp: { conflict: { steps: [{ container: 'make' }] } } } } } }, /flow\.points\.followUp\.conflict\.gate: must be a container step/],

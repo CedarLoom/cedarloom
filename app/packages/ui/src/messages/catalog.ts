@@ -145,8 +145,6 @@ export const MESSAGE_IDS = [
   'ui.board.tokens',
   'ui.board.tokens-meter',
   'ui.board.unblocks',
-  'ui.bypass',
-  'ui.bypass.detail',
   'ui.cap.choice',
   'ui.cap.lift-ask',
   'ui.cap.lift-confirm',
@@ -528,6 +526,8 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
+  'ui.never',
+  'ui.never.detail',
   'ui.operation.kind',
   'ui.operation.status',
   'ui.overview.health',
@@ -1038,8 +1038,6 @@ export interface MessagePlaceholders {
   'ui.board.tokens': 'cap' | 'used';
   'ui.board.tokens-meter': 'job';
   'ui.board.unblocks': 'count';
-  'ui.bypass': never;
-  'ui.bypass.detail': never;
   'ui.cap.choice': 'choice';
   'ui.cap.lift-ask': 'task';
   'ui.cap.lift-confirm': 'confirm';
@@ -1421,6 +1419,8 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
+  'ui.never': never;
+  'ui.never.detail': never;
   'ui.operation.kind': 'kind';
   'ui.operation.status': 'status';
   'ui.overview.health': 'item';
