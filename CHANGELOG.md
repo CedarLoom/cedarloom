@@ -1,5 +1,61 @@
 # Changelog
 
+## [0.57.0](https://github.com/CedarLoom/cedarloom/compare/v0.56.0...v0.57.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** humanAt levels as tables per action and risk class, with per-action overrides ([#2474](https://github.com/CedarLoom/cedarloom/issues/2474))
+* **config:** humanAt with every, elevated, critical and never replaces ownerAsk and its levels ([#2455](https://github.com/CedarLoom/cedarloom/issues/2455))
+* **watcher:** a run.ended trigger chains a flow run after a run ends, up to 3 deep ([#2438](https://github.com/CedarLoom/cedarloom/issues/2438))
+* **app:** set a task's model override from the queue and task pages, and show each run's models with their source ([#2417](https://github.com/CedarLoom/cedarloom/issues/2417))
+* **guard:** removals follow ownerAsk bypass, allowRemovals is gone ([#2423](https://github.com/CedarLoom/cedarloom/issues/2423))
+* **watcher:** start hold and pause follow measured CPU use; worker containers stop when their job ends or waits ([#2419](https://github.com/CedarLoom/cedarloom/issues/2419))
+* **watcher:** every ready issue and alert fix starts a flow run, also without worktrees or on Colab-only candidates ([#2395](https://github.com/CedarLoom/cedarloom/issues/2395))
+* **config:** an owners section in the user config that each repository of the owner inherits ([#2394](https://github.com/CedarLoom/cedarloom/issues/2394))
+
+### Features
+
+* **app:** set a task's model override from the queue and task pages, and show each run's models with their source ([#2417](https://github.com/CedarLoom/cedarloom/issues/2417)) ([3798b11](https://github.com/CedarLoom/cedarloom/commit/3798b11335c42f443903a50061b6d96b8eefa31c))
+* **bench:** bench promote picks the cheapest configuration as good as the best per risk class, and the Bench page applies its models change once confirmed ([#2428](https://github.com/CedarLoom/cedarloom/issues/2428)) ([cffbb1f](https://github.com/CedarLoom/cedarloom/commit/cffbb1f19e1ef7d0f42a73ba1cee225af8c76818))
+* **bench:** bench run --mode flow runs each configuration through a flow template, and report, promote and the app show fix rounds ([#2453](https://github.com/CedarLoom/cedarloom/issues/2453)) ([31b71cd](https://github.com/CedarLoom/cedarloom/commit/31b71cd49c9dcf3fc11ae01038b6a603d34e402a))
+* **bench:** bench run plans each configuration in each of several efforts, with a token estimate before Start ([#2420](https://github.com/CedarLoom/cedarloom/issues/2420)) ([e0aec5c](https://github.com/CedarLoom/cedarloom/commit/e0aec5cb3d1141f939bf4b6262ae12db15667a77))
+* **bench:** report --latest, and kept diffs, contamination marks and agent usage limits read right ([#2437](https://github.com/CedarLoom/cedarloom/issues/2437)) ([3623e64](https://github.com/CedarLoom/cedarloom/commit/3623e6408f1c34f21099df26b6f7310b7e3d18f1))
+* **bench:** start a bench run by hand from the CLI and the app with picked tasks, configurations, grade, effort and k ([#2398](https://github.com/CedarLoom/cedarloom/issues/2398)) ([9ae7e99](https://github.com/CedarLoom/cedarloom/commit/9ae7e99974571f519a24a45e75db3194cac8e4e4))
+* **cli:** cedarloom model sets a task's model override from the CLI, on every tracker ([#2399](https://github.com/CedarLoom/cedarloom/issues/2399)) ([44639ca](https://github.com/CedarLoom/cedarloom/commit/44639ca3cd326a6f3e2e2ce6f1dd11e995055ac7))
+* **config:** an owners section in the user config that each repository of the owner inherits ([#2394](https://github.com/CedarLoom/cedarloom/issues/2394)) ([60c4002](https://github.com/CedarLoom/cedarloom/commit/60c40026dea5d4e6e0c1b89fcc92f0af4301f35a))
+* **config:** humanAt levels as tables per action and risk class, with per-action overrides ([#2474](https://github.com/CedarLoom/cedarloom/issues/2474)) ([042514e](https://github.com/CedarLoom/cedarloom/commit/042514e876143a663b2675152f7c760ce3c4dd2b))
+* **config:** humanAt with every, elevated, critical and never replaces ownerAsk and its levels ([#2455](https://github.com/CedarLoom/cedarloom/issues/2455)) ([e9f224d](https://github.com/CedarLoom/cedarloom/commit/e9f224dab8de66b558a4d5a1e3097454a35ce91b))
+* **flow:** builtin maintain and backlog flow templates, and a done maintain run files its drafts as its plan issue ([#2449](https://github.com/CedarLoom/cedarloom/issues/2449)) ([19d6866](https://github.com/CedarLoom/cedarloom/commit/19d68669a150f71e75e2af585a209390cb5b4ea0))
+* **guard:** allowRemovals returns, its default following the ownerAsk level ([#2435](https://github.com/CedarLoom/cedarloom/issues/2435)) ([c77414c](https://github.com/CedarLoom/cedarloom/commit/c77414c3cda81226c3518884113349550412f670))
+* **guard:** only the owner changes the owner's settings, labels and overrides ([#2446](https://github.com/CedarLoom/cedarloom/issues/2446)) ([3658d8c](https://github.com/CedarLoom/cedarloom/commit/3658d8cbc137d138946f17fb1cd414442ef70141))
+* **guard:** record outward actions, count them in overview and notice new unclassified kinds ([#2454](https://github.com/CedarLoom/cedarloom/issues/2454)) ([f1dcf8d](https://github.com/CedarLoom/cedarloom/commit/f1dcf8da71e3b929af55bc27a3a92cd1f95f20e1))
+* **guard:** removals follow ownerAsk bypass, allowRemovals is gone ([#2423](https://github.com/CedarLoom/cedarloom/issues/2423)) ([c1c4000](https://github.com/CedarLoom/cedarloom/commit/c1c40008b60d8b507214a55df2fc736b046eb0a0))
+* **models:** Gemini Helium replaces Hydrogen in the Antigravity grade rows ([#2409](https://github.com/CedarLoom/cedarloom/issues/2409)) ([c6f5e16](https://github.com/CedarLoom/cedarloom/commit/c6f5e16a804bb24becddb11bcbe0bad36eb9156c))
+* **watcher:** a merges trigger fires after a count of merges to the default branch, and triggers list and preview show the merges left ([#2451](https://github.com/CedarLoom/cedarloom/issues/2451)) ([3c6ef14](https://github.com/CedarLoom/cedarloom/commit/3c6ef147556011a211ed731dd9cdacd17bf1dd65))
+* **watcher:** a red or 12-hour release pull request and a refused config file are one owner step each ([#2408](https://github.com/CedarLoom/cedarloom/issues/2408)) ([d4ffb10](https://github.com/CedarLoom/cedarloom/commit/d4ffb103ea6c684d20073768fc2564b224de6220))
+* **watcher:** a run.ended trigger chains a flow run after a run ends, up to 3 deep ([#2438](https://github.com/CedarLoom/cedarloom/issues/2438)) ([b03ae99](https://github.com/CedarLoom/cedarloom/commit/b03ae99c03c9a3170dfc1901223ce12bf23f293c))
+* **watcher:** a writer's cl:model and cl:effort labels override a task's build, review and verify models, never below its risk class ([#2393](https://github.com/CedarLoom/cedarloom/issues/2393)) ([1fcafde](https://github.com/CedarLoom/cedarloom/commit/1fcafde00de399fd83490cfeabd89c6ee8e61c31))
+* **watcher:** every ready issue and alert fix starts a flow run, also without worktrees or on Colab-only candidates ([#2395](https://github.com/CedarLoom/cedarloom/issues/2395)) ([81118a4](https://github.com/CedarLoom/cedarloom/commit/81118a401c9f9d2d771ad254b3a767b6d1edc323))
+* **watcher:** schedule triggers and events without an issue start flow runs of no issue ([#2445](https://github.com/CedarLoom/cedarloom/issues/2445)) ([d357cd8](https://github.com/CedarLoom/cedarloom/commit/d357cd88b50777824beb3ed9530c10613ee5dae7))
+* **watcher:** the poll fires enabled user triggers, and cedarloom triggers run starts a flow run ([#2432](https://github.com/CedarLoom/cedarloom/issues/2432)) ([3b5a1a7](https://github.com/CedarLoom/cedarloom/commit/3b5a1a703318f18c47d8e838c5922c99ea5b4808))
+
+
+### Bug fixes
+
+* **app:** a bench run counts as running on Windows only while its own process lives, and app-platforms runs on app pull requests ([#2471](https://github.com/CedarLoom/cedarloom/issues/2471)) ([de46aa3](https://github.com/CedarLoom/cedarloom/commit/de46aa341df1e103004e1cc7428db4b135a56fa5))
+* **app:** refresh the Firefox baselines of Bench, Health, Queue and Task ([#2462](https://github.com/CedarLoom/cedarloom/issues/2462)) ([d668f3a](https://github.com/CedarLoom/cedarloom/commit/d668f3a42bd5dcedb992a23d1185723a4b5895bb))
+* **app:** the Changes clones screenshot test runs on a fixed clock ([#2397](https://github.com/CedarLoom/cedarloom/issues/2397)) ([2e2e39f](https://github.com/CedarLoom/cedarloom/commit/2e2e39f7594e6eaa907bf41ffb1836dfd324bf11))
+* **app:** the Firefox agents baselines show the Organization config layer ([#2421](https://github.com/CedarLoom/cedarloom/issues/2421)) ([1efa2ef](https://github.com/CedarLoom/cedarloom/commit/1efa2ef7afa11ee0dab6d8d0e13bcd98293756f7))
+* **bench:** preflight, task screening and the usage hold check a flow run's review agent too ([#2469](https://github.com/CedarLoom/cedarloom/issues/2469)) ([516c53e](https://github.com/CedarLoom/cedarloom/commit/516c53e206d763d114f7121100b51b08f87f7b4a))
+* **flow:** a recheck at blocking also runs after a fix round rejected a finding ([#2411](https://github.com/CedarLoom/cedarloom/issues/2411)) ([bb68013](https://github.com/CedarLoom/cedarloom/commit/bb68013c5435f346642abb9c705c4b119bec85f5))
+* **guard:** the guard fails closed on every agent when its hook cannot load or decide ([#2465](https://github.com/CedarLoom/cedarloom/issues/2465)) ([2f8ca9a](https://github.com/CedarLoom/cedarloom/commit/2f8ca9a9f6dfada39c41df8a4f627f5912356cbd))
+* **watcher:** a flow run checks each blob its reviewers read and its push carries against its ID ([#2422](https://github.com/CedarLoom/cedarloom/issues/2422)) ([8dec114](https://github.com/CedarLoom/cedarloom/commit/8dec1146dde6076fc3c4135b48e7bdd9874bc2c3))
+* **watcher:** a flow run's checks gate waits for the checks classic branch protection requires ([#2425](https://github.com/CedarLoom/cedarloom/issues/2425)) ([c1ee348](https://github.com/CedarLoom/cedarloom/commit/c1ee3485c62135cd8e1b8db4f71781249fc061ac))
+* **watcher:** a whole-agent usage-limit key ends at the first usage reading that reads the agent ([#2405](https://github.com/CedarLoom/cedarloom/issues/2405)) ([8a70b18](https://github.com/CedarLoom/cedarloom/commit/8a70b18ba0026d08d8ff666ee23d2b2ec4c17b6e))
+* **watcher:** no follow-up starts on a pull request whose branch a lead works on in a worktree of the clone ([#2410](https://github.com/CedarLoom/cedarloom/issues/2410)) ([a6069f3](https://github.com/CedarLoom/cedarloom/commit/a6069f3641fdeb82f810f7fb4a75090840ae662e))
+* **watcher:** start hold and pause follow measured CPU use; worker containers stop when their job ends or waits ([#2419](https://github.com/CedarLoom/cedarloom/issues/2419)) ([8686a8f](https://github.com/CedarLoom/cedarloom/commit/8686a8fc6b2326a7238bc79eb9b9fa8cae26bed8))
+
 ## [0.56.0](https://github.com/CedarLoom/cedarloom/compare/v0.55.0...v0.56.0) (2026-12-19)
 
 

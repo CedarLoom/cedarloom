@@ -238,6 +238,11 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 // (watcher/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit, models and precheck.
 export const LABEL_TRIGGERS = ['ready', 'shape'] as const;
 const RUN_TRIGGERS = { maintain: 'builtin/maintain', backlog: 'builtin/backlog' } as const;
+// The default run trigger a trigger name is or is the -merges twin of: the pair shares its last start; else null.
+export const runPair = (name: string): keyof typeof RUN_TRIGGERS | null => {
+  const base = name.replace(/-merges$/, '');
+  return Object.hasOwn(RUN_TRIGGERS, base) ? base as keyof typeof RUN_TRIGGERS : null;
+};
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' } as const;
 // The merges a run trigger's twin counts by default.
 const RUN_MERGES = 25;
@@ -269,7 +274,9 @@ export function defaultTriggerErrors(override: unknown, path: string, switched: 
     const label = (LABEL_TRIGGERS as readonly string[]).includes(name);
     const takes = label ? LABEL_FIELDS : [...RUN_FIELDS, name.endsWith('-merges') ? 'count' : 'at'];
     for (const key of Object.keys(entry).filter((k) => !takes.includes(k) && !k.startsWith('//'))) {
-      found.push(`${path}.${name}.${key}: the default trigger ${name} takes only ${takes.join(', ')}; its ${key} ${BOUND[key] ?? 'is not a trigger field'}`);
+      // A label trigger's filter comes from its label; a field another trigger takes does not apply to this one.
+      const why = (label || key !== 'filter' ? BOUND[key] : undefined) ?? (FIELDS.includes(key) ? 'does not apply to it' : 'is not a trigger field');
+      found.push(`${path}.${name}.${key}: the default trigger ${name} takes only ${takes.join(', ')}; its ${key} ${why}`);
     }
   }
   return found;

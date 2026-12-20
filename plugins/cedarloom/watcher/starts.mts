@@ -144,10 +144,12 @@ export function provider(name: string, ...args: string[]) {
 // The host limit for one more start on build's candidates whose agent runs a worker in workerPermissionMode, in the order routed()
 // gives by each agent's urgency, without the agents at their usage limit (limits.json): critical work keeps the first candidate and those
 // the bench shows within MARGIN of it, the first going first, and a retry the first alone, so without another such candidate
-// they wait for that agent's reset. claude keeps Claude's alone, for a scheduled run, whose unattended runs are tested on Claude Code
+// they wait for that agent's reset. claude keeps Claude's alone, for the weekly analysis, whose unattended runs are tested on Claude Code
 // only. candidate is the first one with room, which startWorker starts, and room its usage room in percent (null: unknown). An open machine incident holds every start. While a red default
 // branch's fix goes first (redWaits), nothing but a red fix (fix) starts. A start it holds goes into hostWaits, which stops a leftover
 // run (pollLeftover). judge keeps the candidates of every agent, as a judge runs as no worker.
+// The usage room in percent a background start needs (the analysis, a schedule or merges trigger's run): one at or below it waits.
+export const MIN_ROOM = 30;
 export function admitted(poll: Poll, role: Role) {
   const room = hostRoom(poll, role);
   if (!room.fits) poll.hostWaits.add(room.line);
@@ -503,13 +505,15 @@ const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ 
 // the order with each start's hold to order.json. The ready source that did not start the last ready worker (lastReady) goes first.
 export function startAll(poll: Poll) {
   let before: string | undefined;
+  const idle = new Set<Queuing>();
   const ran = startInOrder(poll.starts, (s) => {
     let held: string | null = null, failed: string | null = null;
     let kind: Hold | null = s.work === 'red' ? 'merges' : 'start';
     if (budget.paused()) {
       if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
       held = `held: GitHub calls paused ${budget.why()}, it waits for the next poll`;
-    } else try { s.run((why, notHeld) => { held = why; if (notHeld === null) kind = null; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
+    } else try { s.run((why, notHeld) => { held = why; if (notHeld === null) kind = null; }, () => idle.add(s)); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
+    if (idle.has(s) && !held && !failed) return null;
     if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`, 'info', kind);
     // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen. Task records
     // hold the repository's own issues only, so an outside tracker's (at names that tracker) records none.
@@ -519,7 +523,7 @@ export function startAll(poll: Poll) {
     before = s.at;
     return held ?? failed;
   }, poll.lastReady === 'queue' ? 'label' : 'queue');
-  try { writeJson(ORDER, ran.map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`, 'error'); }
+  try { writeJson(ORDER, ran.filter((r) => !idle.has(r.start)).map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`, 'error'); }
 }
 // Each repository's use, by its name in lower case: its workers (the cap's slots), and of them those starting, without a pull request
 // yet, which count as open: a slot under a branch that no open pull request has as its head, a scheduled run's apart, which opens none.

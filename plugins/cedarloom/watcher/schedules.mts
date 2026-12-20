@@ -1,8 +1,10 @@
-// The watcher's helpers of its own runs, with I/O only through the gh it is given: the merges to the default branch since a head (a
-// merges trigger counts them, trigger-runner.mts), the spacing of the analysis's starts, and the plan issue a done builtin/maintain flow
-// run files from its drafts (plan.mts).
+// The watcher's helpers of its own runs, with I/O only through the gh it is given: the merges to the default branch since a head and
+// whether issues changed (the triggers count them, trigger-runner.mts), and the plan issue a done builtin/maintain flow run files from
+// its drafts (plan.mts).
+import type { Labels } from '../core/config.mts';
 import type { Run as Runner } from '../providers/repository/contract.mts';
 import { checkItem, filePlan, publicProblem, type Item } from './plan.mts';
+import { isOwnAuthor, PLAN_TITLE } from './watch.mts';
 
 // The most drafts of one run's result the watcher files (fileRunPlan).
 export const MAX_DRAFTS = 10;
@@ -15,13 +17,15 @@ export function mergesSince(history: { oid: string; bot: boolean }[], head: stri
   return history.slice(0, end < 0 ? undefined : end).filter((c) => !c.bot).length;
 }
 
-// Why a scheduled start waits behind the newest scheduled start of the machine's jobs (a run's or the analysis's), or null: one starts
-// per poll (begun: when this poll began), and the next once spacing minutes passed since the newest.
-export function spacingHold(jobs: { job: string; schedule?: string; started: string }[], { spacing, now, begun }: { spacing: number; now: number; begun: number }): string | null {
-  const newest = jobs.filter((j) => j.schedule !== undefined).reduce<(typeof jobs)[number] | undefined>((a, j) => (a && Date.parse(a.started) >= Date.parse(j.started) ? a : j), undefined);
-  if (!newest) return null;
-  if (Date.parse(newest.started) >= begun) return `held: the ${newest.schedule} run ${newest.job} started this poll`;
-  return now - Date.parse(newest.started) < spacing * 60_000 ? `held: the ${newest.schedule} run ${newest.job} started less than ${spacing} minutes ago` : null;
+// The items a backlog trigger's change read takes: the newest issues and pull requests changed since a time.
+export const CHANGE_PAGE = 10;
+// Whether the items of a change read hold a change: any but the watcher's (self's) or its configured GitHub App bot's (appBot) own
+// backlog and maintain plan issues (plan.mts: titled PLAN_TITLE and labelled fromBacklog or fromMaintain, by labels), which the runs file
+// and the owner ticks, closes, edits or relabels. An item without its author's login (a deleted account) is another author's. A full
+// page counts as a change, as more may follow.
+export function issueChange(items: { title: string; user: { login: string | null } | null; labels: string[] }[], self: string, labels: Labels, appBot?: string | null): boolean {
+  const own = [labels.fromBacklog, labels.fromMaintain].map((l) => l.toLowerCase());
+  return items.length >= CHANGE_PAGE || items.some((i) => !isOwnAuthor(i.user?.login, self, appBot) || !(i.title.startsWith(PLAN_TITLE) && i.labels.some((l) => own.includes(l.toLowerCase()))));
 }
 
 // Files the first MAX_DRAFTS drafts of a done maintain run's result as one plan issue labelled fromMaintain in repo, or adds them to
