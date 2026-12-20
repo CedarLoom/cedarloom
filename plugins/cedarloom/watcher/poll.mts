@@ -5,7 +5,7 @@ import { join, sep } from 'node:path';
 import { type RegenerateSpec } from '../providers/session/plain.mts';
 import { DEV_CONFIGS } from '../providers/sandbox/container.mts';
 import { ALERT_KINDS, type AlertKind, type CiRun, type ComparedFile, type PullRequest, type RequiredReviewer, type SecurityAlert, type Thread } from '../providers/repository/contract.mts';
-import { isManifest, manifestChanges } from './merge-checks.mjs';
+import { addedDependencies, isManifest, manifestChanges } from './merge-checks.mjs';
 import { FlowValidationError, RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { type Selected } from '../core/flow-select.mts';
 import { inActiveHours } from '../core/triggers.mts';
@@ -18,7 +18,7 @@ import { checkStates } from './merge.mjs';
 import { BRANCH, keep, RATE_LIMIT } from './policy.mjs';
 import { authorLogin, writers } from './precheck.mjs';
 import { agentPost } from './thread.mjs';
-import { levelFor, type LabelRole } from '../core/config.mts';
+import { levelAt, levelFor, type LabelRole } from '../core/config.mts';
 import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
@@ -37,7 +37,8 @@ import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolv
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, flowHooks, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
+import { factsOf, flowHooks, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
+import { labelRisk } from './ready.mts';
 import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze } from './runs.mts';
 
@@ -111,15 +112,19 @@ function landedFiles(repo: string, pr: Pr, baseTip: string): { files: ComparedFi
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
   return { files, merge };
 }
-// The package.json files of files whose scripts or pnpm settings the test merge changes against the base's tip (merge-checks.mjs
-// manifestChanges), each side read from GitHub pinned to its commit, as landedFiles reads the files; a tree GitHub truncates counts as one.
-function manifestHolds(repo: string, files: ComparedFile[], baseTip: string, merge: string): string[] {
-  if (!files.some((f) => [f.path, f.previousPath].some((p) => p !== null && isManifest(p)))) return [];
+// The package.json files of files whose scripts or pnpm settings the test merge changes against the base's tip (changes,
+// merge-checks.mjs manifestChanges) and those that add a dependency (added, addedDependencies), each side read from GitHub pinned to its
+// commit, as landedFiles reads the files; a tree GitHub truncates counts as a change.
+function manifestHolds(repo: string, files: ComparedFile[], baseTip: string, merge: string): { changes: string[]; added: string[] } {
+  if (!files.some((f) => [f.path, f.previousPath].some((p) => p !== null && isManifest(p)))) return { changes: [], added: [] };
   const base = repositoryOf(repo).treeBlobs(repo, baseTip, 'package.json');
   const head = repositoryOf(repo).treeBlobs(repo, merge, 'package.json');
-  if (base.truncated || head.truncated) return [`unread: the tree of ${(base.truncated ? baseTip : merge).slice(0, 7)} is more than GitHub lists`];
+  if (base.truncated || head.truncated) return { changes: [`unread: the tree of ${(base.truncated ? baseTip : merge).slice(0, 7)} is more than GitHub lists`], added: [] };
   const text = (blobs: [string, string][], path: string) => { const sha = blobs.find(([p]) => p === path)?.[1]; return sha === undefined ? null : repositoryOf(repo).blobText(repo, sha); };
-  return manifestChanges(files, (path) => ({ base: text(base.blobs, path), head: text(head.blobs, path) }));
+  // Both checks read each manifest: once each from GitHub.
+  const seen = new Map<string, { base: string | null; head: string | null }>();
+  const read = (path: string) => { let sides = seen.get(path); if (!sides) seen.set(path, sides = { base: text(base.blobs, path), head: text(head.blobs, path) }); return sides; };
+  return { changes: manifestChanges(files, read), added: addedDependencies(files, read) };
 }
 // The tip of base, read from GitHub when a merge is decided: the poll's read of the default branch can be minutes old.
 function baseTipOf(repo: string, base: string): string {
@@ -137,14 +142,14 @@ function baseLinks(repo: string, baseTip: string): [string, () => string][] | st
 // Merges pr pinned to the head the gate judged, never with --admin or --auto; where its base requires a merge queue (queue), enqueues it
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
 // Returns what happened.
-export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean): string {
+export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release = false): string {
   // Read again: a check can turn red after the list was read (merge.mjs does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
   if (now.baseRefName !== base) return `not merged: the base changed to ${now.baseRefName}`;
   const checks = checkStates(headChecks(repo, now.headRefOid, repositoryOf(repo).commitChecks(repo, now.headRefOid)));
   // A session or the owner may have taken it since the list was read.
-  const skipped = now.isDraft ? 'a draft' : skipReason(now, false, labelsOf(repo));
+  const skipped = now.isDraft ? 'a draft' : skipReason(now, false, labelsOf(repo), release);
   if (skipped) return `not merged: ${skipped}`;
   if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
   if (checks.some((c) => c.state !== 'green') || now.mergeStateStatus !== 'CLEAN') return 'not merged: the checks changed';
@@ -216,7 +221,7 @@ const revertOf = (agent: string) => {
 const buildOf = (repo: string, pr: Pr) => (j: Job) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
 // Whether run is a red fix's (flow-runner.mts redOf), false where its start cannot be read.
 const redFix = (run: RunState) => { try { return redOf(run) !== null; } catch { return false; } };
-function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, self: string, appBot?: string | null): Graded {
+function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${homeOf(built)}#${built.issue}`.toLowerCase(), { repo: homeOf(built), number: built.issue });
@@ -233,19 +238,21 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof f
     }),
     // A red fix's run takes the critical flow, yet grades no higher for it: its pull request merges past the red hold without the owner
     // (cedarloom#1815). A run whose start cannot be read counts as critical.
-    critical: runs.some((r) => r.risk === 'critical' && !redFix(r)),
+    critical: labelledCritical || runs.some((r) => r.risk === 'critical' && !redFix(r)),
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }
 // The risk class of pr, a pull request of the watcher: the highest of its build
 // job's level and the classes of its flow runs (flowRunsOf), a run escalated after its last step job included, else the Risk line of its
-// build job's issue, else critical. Never the pull request's body, which its worker writes.
-function prRisk(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>): Risk {
+// build job's issue, else critical; then over that by its own risk labels (labelRisk), a lower one counting where the watcher's login
+// added it last (ownerAdded), on GitHub alone, whose pull requests share the issues' numbers and label history. Never the pull
+// request's body, which its worker writes.
+function prRisk(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, poll: Poll): Risk {
   const built = jobs.findLast(buildOf(repo, pr));
   const known = [built?.role?.risk, ...runs.map((r) => r.risk)].flatMap((r) => (r ? [RISKS.indexOf(r)] : []));
-  if (known.length) return RISKS[Math.max(...known)]!;
-  const named = built?.issue === undefined ? undefined : riskClass(trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null);
-  return (named?.toLowerCase() ?? 'critical') as Risk;
+  const named = known.length || built?.issue === undefined ? undefined : riskClass(trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null);
+  const own = known.length ? RISKS[Math.max(...known)]! : ((named?.toLowerCase() ?? 'critical') as Risk);
+  return labelRisk(own, pr.labels.map((l) => l.name), labelsOf(repo).risk, (label) => namesOf(repo).issues === 'github' && ownerAdded(repo, pr.number, label, poll));
 }
 // Whether head, origin's branch as fetched now, descends from one of left and changes no sensitive path since it (sensitiveFiles, by the
 // links of the default branch's tip base, read only for a change): its sensitive files are then those of that head of left.
@@ -882,9 +889,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
       // The flow runs of it, which take its build job's role there, and the newest one's issue.
       const flowRuns = flowRunsOf(poll, repo, pr), flowIssue = flowRuns.findLast((r) => r.issue !== null);
+      // A critical risk label, whoever added it, makes it critical work for its merge grade and the review bots' fixes too.
+      const labelledCritical = pr.labels.some((l) => sameLabel(l.name, `${labelsOf(repo).risk}:critical`));
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
-      const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs, flowRuns));
+      const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs, flowRuns, poll));
       // The run that holds the pull request's owner gate (GateHolder): its open flow run as this poll read it. waits: the run waits at a
       // gate of its own step, the owner's decision there.
       const holder = (): (GateHolder & { waits?: boolean }) | null => {
@@ -933,15 +942,17 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       // At never, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
+      // Whether actions.release passes the merge of a release pull request, read at critical.
+      const releases = levelFor(cfg.answers, 'release') === 'never';
       const redo = levelFor(cfg.answers, 'cappedStop') === 'never' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
       let threads: Thread[] | undefined;
       const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
       const approvedHead = hasLabel(pr, names.needsHuman) && approved(pr.headRefOid);
       const lead = running ? null : leadAt(pr);
-      const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names);
+      const heldBy = (taken ? `taken: \`cedarloom handback ${at}\` hands it back` : null) ?? (lead ? `a session works on its branch in ${lead}; no follow-up or merge until no process has worked there for ${WORKTREE_MINUTES} minutes` : null) ?? held(pr, running, waits, cfg.resumeOnReply, mergers, names, releases);
       // An approval, and the unresolved review threads of an approved head, change nothing GitHub shows on the pull request, so both are
       // part of the state a cached skip holds for. A head without an approval reads no threads for it.
-      const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot]);
+      const state = JSON.stringify([capRaised, redo, approvedHead, ...(approvedHead && !heldBy ? [openThreads().map((t) => t.id).sort()] : []), pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.checks, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, cfg.reviewBots, cfg.flow.followUps, running, waits, repoBot, releases]);
       const skipped = heldBy ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       // A skip for the run that holds the pull request, which lasts only as long as the run: never kept for a later poll.
@@ -980,7 +991,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
         // gets a full review whatever its verdicts say.
         const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
-        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, humanAt: levelFor(cfg.answers, 'questions'), followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical || labelledCritical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, humanAt: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release: releases, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
         // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
         if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
           const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
@@ -1045,7 +1056,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
             // A follow-up on a pull request a critical flow run opened, a red fix's included, is critical work too, and one on a red fix
             // branch is part of that fix, which goes first (hostRoom).
-            const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || flowRuns.critical;
+            const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || flowRuns.critical || labelledCritical;
             const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
             const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
             const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
@@ -1160,15 +1171,15 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const landed = landedFiles(repo, pr, tip);
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
           const files = typeof landed === 'string' ? landed : typeof links === 'string' ? links : landed.files;
-          const manifests = typeof landed === 'string' || typeof files === 'string' ? [] : manifestHolds(repo, landed.files, tip, landed.merge);
+          const manifests = typeof landed === 'string' || typeof files === 'string' ? { changes: [], added: [] } : manifestHolds(repo, landed.files, tip, landed.merge);
           // The level of the merge row: a high-grade merge and merge.before holds are judged at critical.
           const mergeAt = levelFor(cfg.answers, 'merge');
-          const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), merge: mergeAt }, d.pass === true);
+          const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests.changes, cfg.sensitivePaths, { sensitive: levelFor(cfg.answers, 'sensitivePaths'), merge: mergeAt, dependencies: levelFor(cfg.answers, 'dependencies') }, d.pass === true, manifests.added, isRelease(pr) && releases);
           // No grade holds the default branch red for its own fix; a fix the owner must merge is named as the fix, and its notice says so at once.
           // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
           // so does a red fix branch's, which may be the App's own fix.
           if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
-          const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, flowRuns, poll.self ?? '', repoBot) : null;
+          const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           fence();
           // The owner approved the owner gate of this head: it merges past its high grade.
@@ -1204,7 +1215,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail.
             merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow);
+            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releases);
             if (line === 'skip: taken') merged = false;
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
             const entered = line.startsWith('queued ');
@@ -1217,10 +1228,16 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               if (graded?.grade === 'medium') line += `; ${why}`;
               if (approvedHigh) line += `; the owner approved its gate at ${pr.headRefOid} past ${why}`;
               // At never, the sensitive paths, weakened tests and high grade it merged past, said after the merge, so a merge that fails says nothing.
-              // One past sensitive paths alone is answered by the sensitivePaths row, any other by the merge row.
+              // One past sensitive paths alone is answered by the sensitivePaths row, one past new dependencies alone by the dependencies
+              // row, any other by the merge row.
               if (taken !== null) {
                 line += `; ${cfg.humanAt === 'never' ? 'humanAt never' : 'actions'} took the merge past ${taken}`;
-                mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && !taken.includes('weakened tests ') ? 'sensitive merge' : 'merge', ask: 'never', reason: taken }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} humanAt never comment`, `not posted: ${message(e)}`, 'warn'));
+                mergedAtNever({ repo, n: pr.number, kind: taken === hold.taken && hold.took.every((a) => a === 'sensitivePaths') ? 'sensitive merge' : taken === hold.taken && hold.took.every((a) => a === 'dependencies') ? 'dependency merge' : 'merge', ask: 'never', reason: taken }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} humanAt never comment`, `not posted: ${message(e)}`, 'warn'));
+              }
+              // A release pull request merges by the release row alone, which notify lists among the choices.
+              if (isRelease(pr)) {
+                line += '; actions.release took the merge of a release pull request';
+                mergedAtNever({ repo, n: pr.number, kind: 'release merge', ask: 'never', reason: 'a release pull request' }, `${TOOK} the merge of this release pull request instead of asking (actions.release). Review the release yourself.`, (e) => note(poll, `${at} release merge comment`, `not posted: ${message(e)}`, 'warn'));
               }
               // The watcher's own red fix past sensitive paths says so once, after the merge.
               if (hold.passed !== null) {

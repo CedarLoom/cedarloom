@@ -12,7 +12,8 @@ import type { Run } from '../../../providers/repository/contract.mts';
 import { help } from '../../../core/help.mts';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
-const LABELS: [LabelRole, string][] = [
+// A third member names a label <prefix>:<it> of a prefix role.
+const LABELS: [LabelRole, string, string?][] = [
   ['plan', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'],
   ['decision', 'A question waits for the owner.'],
   ['deferred', 'The owner parked it: it does not start and the question queue skips it.'],
@@ -24,6 +25,9 @@ const LABELS: [LabelRole, string][] = [
   ['planAccepted', 'The owner accepts the plan: its accepted items are filed as issues.'],
   ['uncapped', 'Lifts the usage caps of this task when a writer adds it'],
   ['needsHuman', 'Waits for the owner'],
+  ['risk', "Sets the task's risk class to routine; below its own class it counts only from the owner.", 'routine'],
+  ['risk', "Sets the task's risk class to elevated; below its own class it counts only from the owner.", 'elevated'],
+  ['risk', "Raises the task's risk class to critical.", 'critical'],
 ];
 
 // GitHub matches label names without regard to case.
@@ -32,7 +36,7 @@ const key = (name: string) => name.toLowerCase();
 // The set by repo's names.
 const labelSet = (repo: string) => {
   const { labels } = resolveConfig({ project: null, repo });
-  return LABELS.map(([role, description]) => ({ name: labels[role], description }));
+  return LABELS.map(([role, description, value]) => ({ name: value ? `${labels[role]}:${value}` : labels[role], description }));
 };
 
 // The labels of repo's set that `existing`, the JSON of the issue provider's labelNames, lacks: none where it keeps no list.

@@ -105,7 +105,11 @@
     "sensitivePaths": { "routine": "ask", "elevated": "ask", "critical": "ask" },
     "closes": { "routine": "ask", "elevated": "ask", "critical": "ask" },
     "removals": { "routine": "ask", "elevated": "ask", "critical": "ask" },
-    "cappedStop": { "routine": "ask", "elevated": "ask", "critical": "ask" }
+    "cappedStop": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "release": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "dispatch": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "dependencies": { "routine": "ask", "elevated": "ask", "critical": "ask" },
+    "configEdits": { "routine": "ask", "elevated": "ask", "critical": "ask" }
   },
   "instructions": [],
   "repo": "acme/app"

@@ -7,8 +7,10 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } 
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { agentFindings, FRONT_MATTER, frontMatter, MODELS, readFrontMatter, refFindings, scalar, skillFindings } from '../../plugins/cedarloom/lint.mts';
-import { links, linesOf, loadConfig, yamlChild } from '../../plugins/cedarloom/core/instruction-files.mts';
+import { isScalar, parseDocument } from 'yaml';
+import { FRONT_MATTER, frontMatter, readFrontMatter } from '../../plugins/cedarloom/core/front-matter.mts';
+import { links, linesOf, loadConfig } from '../../plugins/cedarloom/core/instruction-files.mts';
+import { agentFindings, MODELS, refFindings, skillFindings } from '../../plugins/cedarloom/lint.mts';
 import { splitDescription } from './skills-doc.mjs';
 import { isMain } from './main.mjs';
 
@@ -19,16 +21,16 @@ const message = (base) => (f) => `${join(base, f.file)}${f.line === null ? '' : 
 // The dead links and anchors of Markdown files under base.
 const deadLinks = (base, files) => refFindings(base, loadConfig(root), files.map((f) => relative(base, f).split(sep).join('/'))).filter((f) => f.level === 'error').map(message(base));
 
-// shortcut: CedarLoom's own front matter stays a strict subset of YAML that agent-files.mjs and skills-doc.mjs read as plain text:
-// no nested, list or multi-line value apart from the metadata map. Lift it once those read YAML.
-const nested = (file, fm) => Object.entries(fm.fields).filter(([key, raw]) => (key !== 'metadata' && fm.blocks[key]) || (typeof raw === 'string' && /^[[{|>]/.test(raw)))
+// CedarLoom's own front matter holds one-line scalars, apart from the metadata map: agent-files.mjs reads an agent's tools as a comma list.
+const NESTED = ['MAP', 'SEQ', 'BLOCK_FOLDED', 'BLOCK_LITERAL'];
+const nested = (file, fm) => Object.entries(fm.written).filter(([key, how]) => key !== 'metadata' && NESTED.includes(how))
   .map(([key]) => `${file}: front matter ${key}: nested, list and multi-line values are not supported`);
 
 // `writes` feeds docs/skills.md.
 const METADATA_KEYS = ['writes'];
-const metadataKeys = (file, metadata) => (typeof metadata !== 'object' ? [] : Object.entries(metadata).flatMap(([key, value]) => [
+const metadataKeys = (file, metadata) => (!metadata || typeof metadata !== 'object' ? [] : Object.entries(metadata).flatMap(([key, value]) => [
   ...(METADATA_KEYS.includes(key) ? [] : [`${file}: metadata.${key} is not one of ${METADATA_KEYS.join(', ')}`]),
-  ...(/^".*"$/.test(value) && scalar(value) !== undefined ? [] : [`${file}: metadata.${key} must be one complete double-quoted string`]),
+  ...(typeof value === 'string' ? [] : [`${file}: metadata.${key} must be a string`]),
 ]));
 
 function filesIn(dir) {
@@ -97,9 +99,15 @@ const descriptionErrors = (file, description) => [
 
 // Codex shows interface.display_name and short_description in its skill picker, and loads a skill on its own only where
 // policy.allow_implicit_invocation is true (https://developers.openai.com/codex/skills): false exactly for a user-only skill.
+// The scalar node at map.key of a YAML text, else undefined.
+const yamlScalar = (text, map, key) => {
+  const doc = parseDocument(text);
+  const node = doc.errors.length ? undefined : doc.getIn([map, key], true);
+  return isScalar(node) ? node : undefined;
+};
 const yamlErrors = (yaml, text, user) => [
-  ...['display_name', 'short_description'].filter((key) => !/^"(?:[^"\\]|\\.)+"$/.test(yamlChild(text, 'interface', key) ?? '')).map((key) => `${yaml}: needs interface.${key} as a double-quoted string`),
-  ...(yamlChild(text, 'policy', 'allow_implicit_invocation') === String(!user) ? [] : [`${yaml}: needs policy.allow_implicit_invocation: ${!user}${user ? ' for a user-invoked skill' : ''}`]),
+  ...['display_name', 'short_description'].filter((key) => { const node = yamlScalar(text, 'interface', key); return !(node?.type === 'QUOTE_DOUBLE' && typeof node.value === 'string' && node.value !== ''); }).map((key) => `${yaml}: needs interface.${key} as a double-quoted string`),
+  ...(yamlScalar(text, 'policy', 'allow_implicit_invocation')?.value === !user ? [] : [`${yaml}: needs policy.allow_implicit_invocation: ${!user}${user ? ' for a user-invoked skill' : ''}`]),
 ];
 
 // References one level deep (https://agentskills.io/specification#file-references): SKILL.md links each file of references/ and
@@ -133,11 +141,11 @@ export function lintSkill(dir) {
   const errors = skillFindings('SKILL.md', text, basename(dir)).map(message(dir));
   const fm = readFrontMatter(text);
   if ('error' in fm) return errors;
-  errors.push(...nested(skillFile, fm), ...metadataKeys(skillFile, fm.fields.metadata));
-  // skills-doc.mjs and the site read the name as written: the folder name, without quotes or a comment.
-  if (fm.fields.name !== basename(dir)) errors.push(`${skillFile}: name must be ${basename(dir)} as written, the folder name`);
-  if (!/^".*"$/.test(fm.fields.description ?? '')) errors.push(`${skillFile}: description must be in double quotes`);
-  else errors.push(...descriptionErrors(skillFile, scalar(fm.fields.description) ?? ''));
+  errors.push(...nested(skillFile, fm), ...metadataKeys(skillFile, fm.data.metadata));
+  // CedarLoom's own skills write the name as a plain value, the folder name: a text search for it finds the skill.
+  if (fm.data.name !== basename(dir) || fm.written.name !== 'PLAIN') errors.push(`${skillFile}: name must be ${basename(dir)} as written, the folder name`);
+  if (fm.written.description !== 'QUOTE_DOUBLE') errors.push(`${skillFile}: description must be in double quotes`);
+  else errors.push(...descriptionErrors(skillFile, fm.data.description));
   const files = markdownFiles(dir);
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
   if (/\bworkers?\b/i.test(all) && HANDS_TEXT.test(all) && !AUTHOR_FILTER.every((re) => re.test(all)))
@@ -145,7 +153,7 @@ export function lintSkill(dir) {
   errors.push(...deadLinks(dir, files), ...layoutErrors(dir), ...placeholderErrors(dir, files), ...depthErrors(dir), ...helpErrors(dir));
   const yaml = join(dir, 'agents/openai.yaml');
   if (!existsSync(yaml)) errors.push(`${dir}: agents/openai.yaml missing`);
-  else errors.push(...yamlErrors(yaml, readFileSync(yaml, 'utf8'), fm.fields['disable-model-invocation'] === 'true'));
+  else errors.push(...yamlErrors(yaml, readFileSync(yaml, 'utf8'), fm.data['disable-model-invocation'] === true));
   return errors;
 }
 
@@ -157,7 +165,7 @@ export function lintAgent(file) {
   if (!('error' in fm)) {
     errors.push(...nested(file, fm));
     // The model map names a role's model by alias.
-    const model = scalar(typeof fm.fields.model === 'string' ? fm.fields.model : '');
+    const model = typeof fm.data.model === 'string' ? fm.data.model : '';
     if (model && !MODELS.includes(model)) errors.push(`${file}: model "${model}" is not one of ${MODELS.join(', ')}`);
   }
   const at = file.lastIndexOf(`${sep}claude-code${sep}agents${sep}`);
@@ -204,8 +212,8 @@ export const orphanAtSize = (paths, atSize = AT_SIZE) =>
 export function descriptionWarnings(path) {
   const file = path.endsWith('.md') ? path : join(path, 'SKILL.md');
   if (!existsSync(file)) return [];
-  const description = scalar(frontMatter(readFileSync(file, 'utf8'))?.description ?? '');
-  return description?.length > 300 ? [`${file}: description of ${description.length} characters, over the 300-character budget`] : [];
+  const description = frontMatter(readFileSync(file, 'utf8'))?.description;
+  return typeof description === 'string' && description.length > 300 ? [`${file}: description of ${description.length} characters, over the 300-character budget`] : [];
 }
 
 // The folder named part of each plugin under plugins/ that has one.

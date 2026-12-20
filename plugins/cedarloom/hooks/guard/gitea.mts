@@ -1,8 +1,8 @@
 // The guard's judge of Gitea and Forgejo (guard.mts): of the CLIs gt (Gitea's), fj (forgejo-cli) and tea, and of requests to the
 // REST API below /api/v1 from gt api, tea api or an HTTP client (http.mts). Neither host runs quick actions, so a comment's text is not
 // read; a label or issue body the guard cannot read is refused where it is set.
-import { FILLED, GT_ADMIN, GT_BODY, GT_REMOVAL, GT_TOKEN, LABEL, MERGE, RELEASE } from './categories.mts';
-import { optionValues, ownerLabel, positionals, type ApiRequest } from './github.mts';
+import { DISPATCH, FILLED, filledWrite, GT_ADMIN, GT_BODY, GT_REMOVAL, GT_TOKEN, LABEL, MERGE, PATH_UNREAD, RELEASE, held } from './categories.mts';
+import { optionValues, ownerLabel, positionals, riskLabelIn, type ApiRequest } from './github.mts';
 import { decode } from './gitlab.mts';
 
 // Whether label values set an owner's label or one the guard cannot read: a value the shell fills in ($ or a backtick), a label by
@@ -12,6 +12,8 @@ function labelsRefused(values: string[]) {
   const names = values.flatMap((v) => v.replace(/["[\]]/g, '').split(',')).map((n) => n.trim().replace(/^(repo|org):/i, ''));
   return values.some((v) => /[$`]/.test(v) || v.includes(FILLED)) || names.some((n) => /^\d+$/.test(n)) || ownerLabel(names);
 }
+// Whether label values taken off may name a risk label: a risk label's name or one the shell fills in (riskLabelIn), or a label by id.
+const labelsRemoved = (values: string[]) => riskLabelIn(values.map((v) => v.replace(/["[\]]/g, '').replace(/(^|,)\s*(repo|org):/gi, '$1'))) || values.some((v) => v.split(',').some((n) => /^\s*\d+\s*$/.test(n)));
 
 // Path parts of a repository, below repos/<owner>/<repo>, and of an organization, below orgs/<org>, whose writes change settings,
 // members, keys, protection, secrets, runners or webhooks.
@@ -24,7 +26,7 @@ const ACCOUNT = new Set(['user', 'admin', 'teams', 'packages']);
 // another /api/ root (/api/packages). Fields come from the body and the query string. Unless allow (actions.removals), an issue delete
 // and an issue body edit, also from input, are refused; labels set on an issue or pull request write are refused where they name an
 // owner's label, an id or a value the guard cannot read, or come from input on an existing one (a new issue's labels from input pass,
-// as for gh).
+// as for gh); a risk label taken off, labels replaced, and a label renamed or deleted are refused.
 export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest, _command: string, allow: boolean) {
   const written = endpoint.replaceAll(FILLED, '').replace(/^https?:\/\/[^/]+/i, '').split('#')[0] ?? '';
   const at = written.indexOf('?');
@@ -43,30 +45,39 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   if (/^(repos\/[^/]+\/[^/]+|orgs\/[^/]+|user|admin)\/(actions\/)?runners\/registration-token$/.test(parts.join('/')) || parts[0] === 'token') return GT_TOKEN;
   // sudo runs the request as another user, which an admin token allows.
   if (named('sudo').length) return GT_ADMIN;
+  if (filledWrite(method, endpoint)) return PATH_UNREAD;
   if (method === 'GET' || method === 'HEAD') return null;
   if ((parts[0] === 'users' && parts[2] === 'tokens') || (parts[0] === 'admin' && parts.includes('tokens'))) return GT_TOKEN;
   // Project workflows add labels by id.
   const project = parts[0] === 'repos' ? 3 : parts[0] === 'orgs' ? 2 : parts[0] === 'user' ? 1 : -1;
   if (project > 0 && parts[project] === 'projects' && parts[project + 2] === 'workflows') return LABEL;
   if (parts[0] === 'orgs') {
-    if (parts[2] === 'labels' && method === 'PATCH' && (input || labelsRefused(named('name')))) return LABEL;
+    if (parts[2] === 'labels' && (method === 'DELETE' || (method === 'PATCH' && (input || named('name').length)))) return LABEL;
     return parts.length === 2 || ORG_ADMIN.has(parts[2] ?? '') || (parts[2] === 'repos' && method === 'DELETE') ? GT_ADMIN : null;
   }
   if (ACCOUNT.has(parts[0] ?? '')) return GT_ADMIN;
   if (parts[0] !== 'repos') return null;
   const [first, second, third] = parts.slice(3);
   if (first === undefined) return GT_ADMIN;
-  const number = /^\d+$/.test(second ?? '');
+  // An issue's part: any but a word, as Gitea reads +6 as issue 6, and one the shell fills in.
+  const number = (second !== undefined && !/^[a-z_-]+$/.test(second)) || endpoint.includes(FILLED);
   if (first === 'pulls' && number && (third === 'merge' || (third === 'reviews' && ['dismissals', 'undismissals'].includes(parts[7] ?? '')))) return MERGE;
-  if (first === 'releases' || first === 'tags' || (first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches') || (first === 'actions' && second === 'runs' && parts.at(-1) === 'approve')) return RELEASE;
+  if ((first === 'releases' || first === 'tags' || (first === 'actions' && second === 'runs' && parts.at(-1) === 'approve')) && held(RELEASE)) return RELEASE;
+  if ((first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches') && held(DISPATCH)) return DISPATCH;
   if (first === 'issues' || first === 'pulls') {
     const itself = number && parts.length === 5;
     if (!allow && first === 'issues' && itself && method === 'DELETE') return GT_REMOVAL;
     if (!allow && first === 'issues' && itself && (input || named('body').length)) return GT_BODY;
     if ((parts.length === 4 || itself || (number && third === 'labels')) && ((input && parts.length > 4) || labelsRefused(named('labels')))) return LABEL;
+    // A risk label taken off, by id (which may name one) or name, or every label (a DELETE of labels); and labels replaced (a PUT of
+    // labels, labels on an existing one's edit), which may drop one.
+    const label = parts[6] ?? '';
+    if (number && third === 'labels' && (method === 'PUT' || (method === 'DELETE' && (parts.length !== 7 || endpoint.includes(FILLED) || /^\d+$/.test(label) || riskLabelIn([label]))))) return LABEL;
+    if (itself && method !== 'DELETE' && named('labels').length) return LABEL;
   }
-  // A label renamed to an owner's label puts it on every issue and pull request that carries the label.
-  if (first === 'labels' && method === 'PATCH' && (input || labelsRefused(named('name')))) return LABEL;
+  // A label renamed, to an owner's label or away from a risk label, or deleted: Gitea names it by id, which may name a risk label, so
+  // either is refused; a rename to an owner's label also puts it on every issue and pull request that carries the label.
+  if (first === 'labels' && (method === 'DELETE' || (method === 'PATCH' && (input || named('name').length)))) return LABEL;
   return REPO_ADMIN.has(first) || (first === 'actions' && ['secrets', 'variables', 'runners'].includes(second ?? '')) ? GT_ADMIN : null;
 }
 
@@ -150,10 +161,15 @@ function gtJudge({ words, help, rest }: ReturnType<typeof positionals>, command:
   if (rest.some((a) => /^--sudo(=|$)/.test(a))) return GT_ADMIN;
   if (group === 'api') return apiCategory(rest, GT_API, command, allow);
   if (group === 'pr' && (sub === 'merge' || (sub === 'review' && ['dismiss', 'undismiss'].includes(third)))) return MERGE;
-  if ((group === 'release' && (sub === 'asset' ? ['upload', 'edit', 'delete'].includes(third) : !['', 'list', 'ls', 'view', 'download'].includes(sub))) || (group === 'tag' && ['create', 'delete'].includes(sub)) || (group === 'workflow' && sub === 'run')) return RELEASE;
+  if (((group === 'release' && (sub === 'asset' ? ['upload', 'edit', 'delete'].includes(third) : !['', 'list', 'ls', 'view', 'download'].includes(sub))) || (group === 'tag' && ['create', 'delete'].includes(sub))) && held(RELEASE)) return RELEASE;
+  if ((group === 'workflow' && sub === 'run') && held(DISPATCH)) return DISPATCH;
   if ((group === 'auth' && !['', 'status'].includes(sub)) || (group === 'runner' && sub === 'token')) return GT_TOKEN;
   if (!allow && ['issue', 'pr'].includes(group) && sub === 'delete') return GT_REMOVAL;
   if (['issue', 'pr'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'l', 'label', GT_BOOLS))) || (sub === 'edit' && labelsRefused([...optionValues(rest, '', 'add-label'), ...optionValues(rest, '', 'set-labels')])))) return LABEL;
+  // A risk label taken off (--remove-label), or labels replaced (--set-labels), which may drop one.
+  if (['issue', 'pr'].includes(group) && sub === 'edit' && (optionValues(rest, '', 'set-labels').length || labelsRemoved(optionValues(rest, '', 'remove-label')))) return LABEL;
+  // A risk label renamed or deleted leaves every issue and pull request that carries it.
+  if (group === 'label' && ['edit', 'delete'].includes(sub) && riskLabelIn([words[2] || FILLED])) return LABEL;
   if ((group === 'label' && sub === 'edit' && labelsRefused(optionValues(rest, 'n', 'name', GT_BOOLS))) || (group === 'project' && sub === 'workflow' && labelsRefused(optionValues(rest, '', 'add-label')))) return LABEL;
   const editor = rest.some((a) => /^--editor(=(true|t|1))?$/i.test(a) || new RegExp(`^-[${GT_BOOLS}]*e[${GT_BOOLS}]*$`).test(a));
   if (!allow && group === 'issue' && sub === 'edit' && (editor || optionValues(rest, 'b', 'body', GT_BOOLS).length || optionValues(rest, 'F', 'body-file', GT_BOOLS).length)) return GT_BODY;
@@ -183,11 +199,13 @@ function fjJudge({ words, help, rest }: ReturnType<typeof positionals>, _command
   const later = (...names: string[]) => words.slice(2).some((w) => names.includes(w));
   if (help.size) return null;
   if (group === 'pr' && sub === 'merge') return MERGE;
-  if ((group === 'release' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'asset' && later('create', 'delete')))) || (group === 'tag' && ['create', 'delete'].includes(sub)) || (group === 'actions' && sub === 'dispatch')) return RELEASE;
+  if (((group === 'release' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'asset' && later('create', 'delete')))) || (group === 'tag' && ['create', 'delete'].includes(sub))) && held(RELEASE)) return RELEASE;
+  if ((group === 'actions' && sub === 'dispatch') && held(DISPATCH)) return DISPATCH;
   if (group === 'auth' && !['', 'list'].includes(sub)) return GT_TOKEN;
-  if (['issue', 'pr'].includes(group) && sub === 'edit' && later('labels') && labelsRefused(optionValues(rest, 'a', 'add'))) return LABEL;
-  if (group === 'repo' && ['labels', 'label'].includes(sub) && later('edit') && labelsRefused(optionValues(rest, 'n', 'name'))) return LABEL;
-  if (group === 'org' && sub === 'label' && later('edit') && labelsRefused(optionValues(rest, 'n', 'new-name', 'e'))) return LABEL;
+  if (['issue', 'pr'].includes(group) && sub === 'edit' && later('labels') && (labelsRefused(optionValues(rest, 'a', 'add')) || labelsRemoved(optionValues(rest, 'r', 'rm')))) return LABEL;
+  // fj names a label to edit or delete by id, which may name a risk label, so a rename or a delete is refused.
+  if (group === 'repo' && ['labels', 'label'].includes(sub) && (later('delete') || (later('edit') && optionValues(rest, 'n', 'name').length))) return LABEL;
+  if (group === 'org' && sub === 'label' && (later('delete') || (later('edit') && optionValues(rest, 'n', 'new-name', 'e').length))) return LABEL;
   if (!allow && group === 'issue' && sub === 'edit' && later('body')) return GT_BODY;
   const admin =
     (group === 'repo' && ['delete', 'edit', 'units', 'unit'].includes(sub)) ||
@@ -218,10 +236,12 @@ function teaJudge({ words, help, rest }: ReturnType<typeof positionals>, command
   if (help.size) return null;
   if (group === 'api') return apiCategory(rest, TEA_API, command, allow);
   if (group === 'pulls' && sub === 'merge') return MERGE;
-  if ((group === 'releases' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'assets' && ['create', 'delete'].includes(third)))) || (group === 'actions' && sub === 'workflows' && third === 'dispatch')) return RELEASE;
+  if (((group === 'releases' && (['create', 'edit', 'delete'].includes(sub) || (sub === 'assets' && ['create', 'delete'].includes(third))))) && held(RELEASE)) return RELEASE;
+  if ((group === 'actions' && sub === 'workflows' && third === 'dispatch') && held(DISPATCH)) return DISPATCH;
   if ((group === 'logins' && ['create', 'edit', 'delete', 'default', 'oauth-refresh', 'helper'].includes(sub)) || group === 'logout') return GT_TOKEN;
-  if (['issues', 'pulls'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'L', 'labels'))) || (sub === 'edit' && labelsRefused(optionValues(rest, 'L', 'add-labels'))))) return LABEL;
-  if (group === 'labels' && sub === 'edit' && labelsRefused(optionValues(rest, '', 'name'))) return LABEL;
+  if (['issues', 'pulls'].includes(group) && ((sub === 'create' && labelsRefused(optionValues(rest, 'L', 'labels'))) || (sub === 'edit' && (labelsRefused(optionValues(rest, 'L', 'add-labels')) || labelsRemoved(optionValues(rest, '', 'remove-labels')))))) return LABEL;
+  // tea names a label to update or delete by --id, which may name a risk label, so a rename or a delete is refused.
+  if (group === 'labels' && (sub === 'delete' || (sub === 'edit' && optionValues(rest, '', 'name').length))) return LABEL;
   // An edit without options opens an editor for the description.
   if (!allow && group === 'issues' && sub === 'edit' && (!rest.some((a) => a.startsWith('-')) || optionValues(rest, 'd', 'description').length || optionValues(rest, '', 'description-file').length)) return GT_BODY;
   const admin =

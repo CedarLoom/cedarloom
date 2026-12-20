@@ -9,13 +9,13 @@ import { readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
 import { hookConfig } from '../hook-config.mts';
-import { ownerSetting } from '../../core/config.mts';
+import { type Guarded, ownerSetting } from '../../core/config.mts';
 import { ownerFiles, ownerFolders } from '../../core/state.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { actionOf, type ActionEntry, logActions } from '../../core/action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
-import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, REMOVAL, REMOVALS, BODY, TOKEN } from './categories.mts';
-import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, runGh } from './github.mts';
+import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, RELAXED, REMOVAL, REMOVALS, BODY, TOKEN, held, passingFor } from './categories.mts';
+import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, riskLabelIn, runGh } from './github.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
 import { acliCategory } from './jira.mts';
@@ -48,6 +48,11 @@ const FLOW_SAVE_FILE = /(?:^|\/)skills\/flows\/scripts\/save\.mts$/;
 // The cedarloom command's host call script, which a runner runs by its path (callCategory).
 const CALL_FILE = 'call.mts';
 const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
+// The skill scripts that write a flow trigger (triggers set.mts) or flow.select (flows save.mts --select) through cedarloom config set,
+// a child process no hook sees: a runner of one is judged as that write (scriptCategory). The guard cannot tell which folder a cd
+// reaches, so a set.mts or save.mts by any path counts.
+const CONFIG_SCRIPT = /(?:^|[/\\])(set|save)\.mts$/i;
+const SCRIPT_CALL = 'cedarloom skill config write';
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
 // Shell words that can stand before a command.
@@ -492,6 +497,7 @@ function guarded(words: string[], depth: number): string[][] {
       // A word that names call.mts hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
       // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
       if (program(w) === CALL_FILE) out.push(rest.slice(k));
+      if (CONFIG_SCRIPT.test(w)) out.push([SCRIPT_CALL, w, ...rest.slice(k + 1)]);
       // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
       // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
       const isPkg = CLI_PACKAGE.test(w) && !/^(-p|--package)$/.test(rest[k - 1] ?? '');
@@ -600,20 +606,20 @@ function gitCategory(args: string[]) {
 // set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
 // cedarloom ext approve approves outside extension code and ext grant lets the app run an action without asking (always the owner's step); issue edit and issue split cannot set owner-only labels.
 // config set of an owner setting or a key above one outside the project scope, merge on, watch add, resume and cap widen what CedarLoom
-// does without the owner or what it spends; merge off, watch remove and pause only narrow it.
+// does without the owner or what it spends; merge off, watch remove and pause only narrow it. Any other config set, and a trigger's
+// enable, disable or remove, outside the project scope is a config edit, which actions.configEdits passes.
 function cliCategory(args: string[]) {
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
   if ((args[0] === 'merge' && args[1] === 'on') || (args[0] === 'watch' && args[1] === 'add') || args[0] === 'resume' || args[0] === 'cap') return CLI_SETTINGS;
   // A command or a merge or watch subcommand the shell fills in may be any of them.
   if ((args[0] ?? '').includes(FILLED) || (['merge', 'watch', 'config'].includes(args[0] ?? '') && (args[1] ?? '').includes(FILLED))) return CLI_SETTINGS;
-  if (args[0] === 'config' && args[1] === 'set') {
-    const rest = args.slice(2);
-    const at = rest.findIndex((a) => a === '--scope' || a.startsWith('--scope='));
-    const scope = at < 0 ? 'user' : rest[at] === '--scope' ? rest[at + 1] : rest[at]?.slice('--scope='.length);
-    const [key = ''] = rest.filter((_, i) => at < 0 || (i !== at && !(rest[at] === '--scope' && i === at + 1)));
+  const edit = (args[0] === 'config' && args[1] === 'set') || (args[0] === 'triggers' && ['enable', 'disable', 'remove'].includes(args[1] ?? ''));
+  if (edit) {
+    const [scope, key = ''] = scoped(args.slice(2));
     // A scope or key the shell fills in may name any scope or setting.
     if (scope?.includes(FILLED) || key.includes(FILLED)) return CLI_SETTINGS;
-    if (scope !== 'project' && ownerSetting(key.split('.'))) return CLI_SETTINGS;
+    if (args[0] === 'config' && scope !== 'project' && ownerSetting(key.split('.'))) return CLI_SETTINGS;
+    if (scope !== 'project' && held(CONFIG_EDIT)) return CONFIG_EDIT;
   }
   // A user template names commands the watcher runs on this machine: only the owner saves or deletes one (project is save's default).
   if (args[0] === 'flow' && (args[1] === 'save' || args[1] === 'delete' || (args[1] ?? '').includes(FILLED))) {
@@ -628,8 +634,25 @@ function cliCategory(args: string[]) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
     const labels = optionValues(args.slice(2), '', flag).flatMap((v) => v.split(/[;,]/));
     if (ownerLabel(labels)) return LABEL;
+    if (args[1] === 'edit' && riskLabelIn(optionValues(args.slice(2), '', 'remove-label'))) return LABEL;
   }
   return null;
+}
+// The scope of a config write's words (--scope <s> or --scope=<s>, else user), the first other than project where several are given
+// (node's parseArgs takes the last), and its first word besides.
+function scoped(rest: string[]): [string | undefined, string | undefined] {
+  const at = rest.flatMap((a, i) => (a === '--scope' || a.startsWith('--scope=') ? [i] : []));
+  const scopes = at.map((i) => (rest[i] === '--scope' ? rest[i + 1] : rest[i]?.slice('--scope='.length)));
+  const scope = scopes.length ? scopes.find((s) => s !== 'project') ?? 'project' : 'user';
+  return [scope, rest.filter((_, i) => !at.some((j) => i === j || (rest[j] === '--scope' && i === j + 1)))[0]];
+}
+// The category of a skill script that writes the config (CONFIG_SCRIPT), or null: a write outside the project scope is a config edit;
+// flows save.mts writes the config only with --select.
+function scriptCategory([file = '', ...rest]: string[]) {
+  if (/save\.mts$/i.test(file) && !rest.some((a) => a === '--select' || a.startsWith('--select='))) return null;
+  const [scope] = scoped(rest);
+  if (scope?.includes(FILLED)) return CLI_SETTINGS;
+  return scope !== 'project' && held(CONFIG_EDIT) ? CONFIG_EDIT : null;
 }
 // The category of a call.mts call, or null: its writes merge, label and file from stdin; its reads change nothing.
 const callCategory = ([capability = '', operation = '']: string[]) =>
@@ -650,6 +673,7 @@ const JUDGES: Record<string, Judge> = {
   git: gitCategory,
   cedarloom: cliCategory,
   [CALL_FILE]: callCategory,
+  [SCRIPT_CALL]: (args) => scriptCategory(args),
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 
@@ -682,10 +706,10 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
   return [flag ?? endpoint ?? url ?? (/^(?:gh|glab|gt|fj|tea) /.test(call) ? origin() : undefined) ?? '?', REMOVAL_ISSUE.exec(call)?.[1] ?? '?'];
 }
 
-// The refusal for a tool command, or null, and each removal it lets through because allow holds (actions.removals in every watched
-// repository, core/config.mts hookSettings). consent: whether the owner consented to the command's removal. read: gets the command's
-// calls, for the action log.
-async function refusal(command: string, allow: () => boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
+// The refusal for a tool command, or null, and each removal it lets through because allow passes its action (categories.mts RELAXED;
+// actions.<action> in every watched repository, core/config.mts hookSettings). consent: whether the owner consented to the command's
+// removal. read: gets the command's calls, for the action log.
+async function refusal(command: string, allow: (action: Guarded) => boolean, consent: (calls: string[][]) => Promise<boolean>, read: string[][], env: NodeJS.ProcessEnv = process.env, cwd = '.') {
   const removals = new Set<string>();
   let calls: string[][];
   try {
@@ -701,12 +725,17 @@ async function refusal(command: string, allow: () => boolean, consent: (calls: s
   for (const words of calls) {
     const judge = JUDGES[program(words[0] ?? '')];
     const strict = judge?.(words.slice(1), command, false) ?? null;
-    // Only a removal reads actions.removals, which resolves the config; passed, the call is judged again with it.
-    const allowed = REMOVALS.has(strict ?? '') && allow();
-    const found = allowed ? judge?.(words.slice(1), command, true) ?? null : strict;
+    // Only a removal, a release, a run or a config edit reads the actions, which resolves the config; passed, the call is judged again
+    // with the passes, which go on to the rest of the call: what else it holds is still refused.
+    const pass = (category: string) => RELAXED[category] !== undefined && allow(RELAXED[category]);
+    const again = strict !== null && (REMOVALS.has(strict) || pass(strict));
+    const allowed = again && allow('removals');
+    const rejudge = (removals: boolean) => passingFor(pass, () => judge?.(words.slice(1), command, removals) ?? null);
+    const found = again ? rejudge(allowed) : strict;
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
     if (found) return { reason: `CedarLoom guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this themselves.'}`, removals: [] };
-    if (allowed) removals.add(logged(words));
+    // A removal it passed, logged: the one the strict reading found, or one a passed release or run stood before.
+    if (allowed && (REMOVALS.has(strict ?? '') || REMOVALS.has(rejudge(false) ?? ''))) removals.add(logged(words));
   }
   return { reason: null, removals: [...removals] };
 }
@@ -781,8 +810,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
     const origin = () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } };
-    let removals: boolean | undefined;
-    const allow = () => (removals ??= !('warning' in loaded) && loaded.settings.removals());
+    const allow = (action: Guarded) => !('warning' in loaded) && loaded.settings.passes(action);
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     // The consent lookup runs once per command, and only for a removal it would refuse.
