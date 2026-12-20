@@ -878,6 +878,9 @@ test('guard: a release, a run and a config edit pass only where every layer answ
   assert.match(await strict('node plugins/cedarloom/skills/triggers/scripts/set.mts nightly t.json') ?? '', /refused a change of a user or local config setting/);
   assert.match(await strict('node ../skills/flows/scripts/save.mts --select s.json --scope local') ?? '', /refused a change of a user or local config setting/);
   assert.equal(await strict('node plugins/cedarloom/skills/flows/scripts/save.mts --select s.json --scope project'), null);
+  assert.match(await strict('node plugins/cedarloom/skills/triggers/scripts/set.mts nightly t.json --scope project --scope user') ?? '', /refused a change of a user or local config setting/);
+  assert.match(await strict('cd plugins/cedarloom/skills/triggers/scripts && node set.mts nightly t.json') ?? '', /refused a change of a user or local config setting/);
+  assert.equal(await strict('node set.mts nightly t.json'), null);
   // A release asks at never too, until actions passes it.
   assert.match(await removalGuard({}, { humanAt: 'never' })(release) ?? '', /refused a release/);
   const never = removalGuard({}, { humanAt: 'never', actions: { release: 'allow' } });

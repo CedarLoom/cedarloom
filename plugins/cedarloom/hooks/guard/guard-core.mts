@@ -47,8 +47,11 @@ const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedar
 const CALL_FILE = 'call.mts';
 const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
 // The skill scripts that write a flow trigger (triggers set.mts) or flow.select (flows save.mts --select) through cedarloom config set,
-// a child process no hook sees: a runner of one is judged as that write (scriptCategory), by the name below.
+// a child process no hook sees: a runner of one is judged as that write (scriptCategory), by the name below. A bare name counts where
+// the command names their folder, as after a cd there.
 const CONFIG_SCRIPT = /(?:^|[/\\])skills[/\\](triggers[/\\]scripts[/\\]set|flows[/\\]scripts[/\\]save)\.mts$/i;
+const SCRIPT_NAME = /^(?:\.[/\\])?(set|save)\.mts$/i;
+const SCRIPT_FOLDER = /skills[/\\](triggers|flows)[/\\]scripts/i;
 const SCRIPT_CALL = 'cedarloom skill config write';
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
@@ -494,7 +497,7 @@ function guarded(words: string[], depth: number): string[][] {
       // A word that names call.mts hides neither the script the runner runs nor a cedarloom command (node --title call.mts <call.mts>
       // ..., node --import <call.mts> cedarloom.mts merge): each reading is judged.
       if (program(w) === CALL_FILE) out.push(rest.slice(k));
-      if (CONFIG_SCRIPT.test(w)) out.push([SCRIPT_CALL, w, ...rest.slice(k + 1)]);
+      if (CONFIG_SCRIPT.test(w) || SCRIPT_NAME.test(w)) out.push([SCRIPT_CALL, w, ...rest.slice(k + 1)]);
       // A package given by -p or --package names no command: the command is the later word that names cedarloom or ext.mts.
       // A package given as the command, as in npx @cedarloom/cli merge, runs with the words after it.
       const isPkg = CLI_PACKAGE.test(w) && !/^(-p|--package)$/.test(rest[k - 1] ?? '');
@@ -620,15 +623,18 @@ function cliCategory(args: string[]) {
   }
   return null;
 }
-// The scope of a config write's words (--scope <s> or --scope=<s>, else user) and its first word besides.
+// The scope of a config write's words (--scope <s> or --scope=<s>, else user), the first other than project where several are given
+// (node's parseArgs takes the last), and its first word besides.
 function scoped(rest: string[]): [string | undefined, string | undefined] {
-  const at = rest.findIndex((a) => a === '--scope' || a.startsWith('--scope='));
-  const scope = at < 0 ? 'user' : rest[at] === '--scope' ? rest[at + 1] : rest[at]?.slice('--scope='.length);
-  return [scope, rest.filter((_, i) => at < 0 || (i !== at && !(rest[at] === '--scope' && i === at + 1)))[0]];
+  const at = rest.flatMap((a, i) => (a === '--scope' || a.startsWith('--scope=') ? [i] : []));
+  const scopes = at.map((i) => (rest[i] === '--scope' ? rest[i + 1] : rest[i]?.slice('--scope='.length)));
+  const scope = scopes.length ? scopes.find((s) => s !== 'project') ?? 'project' : 'user';
+  return [scope, rest.filter((_, i) => !at.some((j) => i === j || (rest[j] === '--scope' && i === j + 1)))[0]];
 }
 // The category of a skill script that writes the config (CONFIG_SCRIPT), or null: a write outside the project scope is a config edit;
 // flows save.mts writes the config only with --select.
-function scriptCategory([file = '', ...rest]: string[]) {
+function scriptCategory([file = '', ...rest]: string[], command: string) {
+  if (!CONFIG_SCRIPT.test(file) && !SCRIPT_FOLDER.test(command)) return null;
   if (/save\.mts$/i.test(file) && !rest.some((a) => a === '--select' || a.startsWith('--select='))) return null;
   const [scope] = scoped(rest);
   if (scope?.includes(FILLED)) return CLI_SETTINGS;
@@ -653,7 +659,7 @@ const JUDGES: Record<string, Judge> = {
   git: gitCategory,
   cedarloom: cliCategory,
   [CALL_FILE]: callCategory,
-  [SCRIPT_CALL]: (args) => scriptCategory(args),
+  [SCRIPT_CALL]: (args, command) => scriptCategory(args, command),
   ...Object.fromEntries(Object.keys(CLIENTS).map((name): [string, Judge] => [name, (args, command, allow) => httpCategory(name, args, command, allow)])),
 };
 
