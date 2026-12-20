@@ -1,7 +1,7 @@
 // The guard's judge of Gitea and Forgejo (guard.mts): of the CLIs gt (Gitea's), fj (forgejo-cli) and tea, and of requests to the
 // REST API below /api/v1 from gt api, tea api or an HTTP client (http.mts). Neither host runs quick actions, so a comment's text is not
 // read; a label or issue body the guard cannot read is refused where it is set.
-import { DISPATCH, FILLED, GT_ADMIN, GT_BODY, GT_REMOVAL, GT_TOKEN, LABEL, MERGE, PATH_UNREAD, RELEASE, held } from './categories.mts';
+import { DISPATCH, FILLED, filledWrite, GT_ADMIN, GT_BODY, GT_REMOVAL, GT_TOKEN, LABEL, MERGE, PATH_UNREAD, RELEASE, held } from './categories.mts';
 import { optionValues, ownerLabel, positionals, riskLabelIn, type ApiRequest } from './github.mts';
 import { decode } from './gitlab.mts';
 
@@ -45,8 +45,8 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   if (/^(repos\/[^/]+\/[^/]+|orgs\/[^/]+|user|admin)\/(actions\/)?runners\/registration-token$/.test(parts.join('/')) || parts[0] === 'token') return GT_TOKEN;
   // sudo runs the request as another user, which an admin token allows.
   if (named('sudo').length) return GT_ADMIN;
+  if (filledWrite(method, endpoint)) return PATH_UNREAD;
   if (method === 'GET' || method === 'HEAD') return null;
-  if (/[$`]/.test(endpoint) || endpoint.includes(FILLED)) return PATH_UNREAD;
   if ((parts[0] === 'users' && parts[2] === 'tokens') || (parts[0] === 'admin' && parts.includes('tokens'))) return GT_TOKEN;
   // Project workflows add labels by id.
   const project = parts[0] === 'repos' ? 3 : parts[0] === 'orgs' ? 2 : parts[0] === 'user' ? 1 : -1;

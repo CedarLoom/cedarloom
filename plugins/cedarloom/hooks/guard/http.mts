@@ -1,7 +1,7 @@
 // The guard's judge of HTTP clients (guard.mts): each request a curl, wget or HTTPie (http, https) call sends to a provider's API
 // host is judged by that provider's API judge, as its CLI judge judges its own API calls; a request to any other host passes. A
 // body the guard cannot read as fields (a file, stdin, form or URL encoding, a word the shell fills in) counts as unread input.
-import { FILLED } from './categories.mts';
+import { FILLED, filledWrite, PATH_UNREAD } from './categories.mts';
 import { azOption, azureApiCategory, azureEndpoint } from './azure.mts';
 import { apiCategory, githubEndpoint, positionals } from './github.mts';
 import { giteaApiCategory, giteaEndpoint } from './gitea.mts';
@@ -313,6 +313,10 @@ function judged(requests: Request[], command: string, allow: boolean) {
       const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
       const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
       if (found) return found;
+      // A write whose path or method the shell fills in, on every API the guard judges; Azure DevOps names a new work item's type as
+      // workitems/$<type>, which a POST creates.
+      const path = request.method === 'POST' ? request.url.replace(/\/_apis\/wit\/workitems\/\$[a-z][\w%-]*(?=\?|$)/i, '') : request.url;
+      if (filledWrite(request.method, path)) return PATH_UNREAD;
       if (api.alone) break;
     }
   }

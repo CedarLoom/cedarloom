@@ -100,3 +100,7 @@ export const NEXT: Record<string, string> = {
 // The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion
 // outside single quotes fills in, so a judge counts that query as unread.
 export const FILLED = '\0';
+// Whether a request's method, or a write's path, holds a value the shell fills in ($, a backtick or FILLED): either may stand for any
+// route, a ? in a filled path turning the rest into a query (PATH_UNREAD).
+const fill = (text: string) => /[$`]/.test(text) || text.includes(FILLED);
+export const filledWrite = (method: string, path: string) => fill(method) || (method !== 'GET' && method !== 'HEAD' && fill(path));

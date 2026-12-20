@@ -579,6 +579,13 @@ test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels 
     'glab api -X PUT "$EP" -f remove_labels=cl:risk:critical',
     'gt api -X DELETE "repos/o/r/issues/$N/labels"',
     'gt api -X DELETE "$P/critical"',
+    `curl -X PUT "https://acme.atlassian.net/rest/api/3/$EP" -d '{"fields":{"labels":["bug"]}}'`,
+    `curl -X PATCH "https://dev.azure.com/o/p/_apis/wit/$EP" -H 'Content-Type: application/json-patch+json' -d '[{"op":"replace","path":"/fields/System.Tags","value":"x"}]'`,
+    // A method the shell fills in, as DELETE.
+    'gh api -X "$M" repos/o/r/issues/6/labels/cl:risk:critical',
+    'gt api -X "$M" repos/o/r/issues/6/labels',
+    'glab api -X "$M" projects/1/labels/cl:risk:critical',
+    'curl -X "$M" https://api.github.com/repos/o/r/issues/6/labels/cl:risk:critical',
   ]) assert.match(await never(command) ?? '', /refused (a write to an API path the shell fills in|a change that sets an owner's label)/, command);
   for (const command of [
     'gh issue edit 6 --add-label cl:risk:critical',

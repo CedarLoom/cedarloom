@@ -5,7 +5,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { ADMIN, BODY, DISPATCH, FILLED, LABEL, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
+import { ADMIN, BODY, DISPATCH, FILLED, filledWrite, LABEL, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -100,9 +100,7 @@ function ghRequest(args: string[]): ApiRequest {
 // or reopened, of its body or from input are refused too; and a write of labels that names an owner's label (ownerLabel) or sends
 // them from input.
 export function apiCategory(request: ApiRequest, command: string, allow: boolean) {
-  // A write whose path the shell fills in may stand for any route, a ? in the fill turning the rest into a query.
-  const filled = request.method !== 'GET' && request.method !== 'HEAD' && (/[$`]/.test(request.endpoint) || request.endpoint.includes(FILLED));
-  return routeCategory(request, command, allow) ?? (filled ? PATH_UNREAD : null);
+  return routeCategory(request, command, allow) ?? (filledWrite(request.method, request.endpoint) ? PATH_UNREAD : null);
 }
 function routeCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
   // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.

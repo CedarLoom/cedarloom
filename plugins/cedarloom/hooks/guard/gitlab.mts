@@ -1,7 +1,7 @@
 // The guard's judge of GitLab (guard.mts): of glab calls, and of requests to GitLab's REST and GraphQL API, from glab api or an HTTP
 // client (http.mts). GitLab runs quick actions from issue, merge request and epic descriptions and from notes and commit comments, so a
 // text sent there is read for the quick actions that merge, release, remove or set labels, and one the guard cannot read is refused.
-import { DISPATCH, FILLED, GL_ADMIN, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, PATH_UNREAD, RELEASE, UNREAD, held } from './categories.mts';
+import { DISPATCH, FILLED, filledWrite, GL_ADMIN, GL_BODY, GL_REMOVAL, GL_TOKEN, GL_UNREAD, LABEL, MERGE, PATH_UNREAD, RELEASE, UNREAD, held } from './categories.mts';
 import { optionValues, ownerLabel, positionals, riskLabelIn, token, type ApiRequest } from './github.mts';
 
 // GraphQL mutation names by category (GitLab's app/graphql/mutations), counted where the text also holds the word mutation.
@@ -161,7 +161,7 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
   });
   const override = values.find((f) => f.key === '_method')?.value.toUpperCase();
   const method = sent === 'POST' && override ? override : sent;
-  if (method !== 'GET' && method !== 'HEAD' && (/[$`]/.test(endpoint) || endpoint.includes(FILLED))) return PATH_UNREAD;
+  if (filledWrite(method, endpoint)) return PATH_UNREAD;
   // A project's or group's route parts start after its id, which may be any name.
   const owner = parts[0] === 'projects' || parts[0] === 'groups';
   const from = owner ? 2 : 0;
