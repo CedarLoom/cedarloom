@@ -7,7 +7,7 @@ import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { assertSafeUrl } from '../issues/http.mts';
-import { watcherEnv } from '../../watcher/policy.mts';
+import { watcherEnv } from '../../core/policy.mts';
 
 const SELF = fileURLToPath(import.meta.url);
 const OWNER_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/;

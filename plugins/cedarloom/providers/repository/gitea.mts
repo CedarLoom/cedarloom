@@ -2,7 +2,7 @@
 // One implementation serves both names: `gitea` (GITEA_HOST default gitea.com, GITEA_TOKEN) and `forgejo` (FORGEJO_HOST default
 // codeberg.org, FORGEJO_TOKEN). Experimental: tested against documented Gitea/Forgejo REST API v1 responses in test/fixtures/gitea/.
 import { gitProgram, hookFreeGit } from '../../core/git.mts';
-import { AGENT_LINE } from '../../watcher/thread.mts';
+import { AGENT_LINE } from '../../core/thread.mts';
 import { httpRunner, isNotFound, json, nextLink, text as httpText } from '../issues/http.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run, RunJob, Thread } from './contract.mts';
 import { mayBeNamed } from './contract.mts';

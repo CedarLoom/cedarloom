@@ -260,7 +260,7 @@ function keepHeads(heads: Map<number, RunHead>) {
   writeFileSync(own, JSON.stringify(Object.fromEntries(heads)));
   renameSync(own, file);
 }
-// The checks that repo's own CI runs report, as the watcher reads them (ownChecks in the plugin's watcher/merge.mts): a fork pull
+// The checks that repo's own CI runs report, as the watcher reads them (ownChecks in the plugin's core/merge.mts): a fork pull
 // request's runs at the same commit are left out; a run whose head repository cannot be read counts as pending, and a check that
 // names no run stays as reported. The head comes from run-heads.json, else from the host's run; a new one goes into run-heads.json, so
 // todo --check reads none again.
@@ -312,7 +312,7 @@ async function readPr(target: string): Promise<[string, number, Pr]> {
   return [repo, n, pr];
 }
 export const labelled = (item: Pick<Pr, 'labels'>, name: string) => item.labels.some((l) => l.name.toLowerCase() === name.toLowerCase());
-// Green as the watcher reads checks (checkStates in the plugin's watcher/merge.mts): only the newest run of each check counts, a commit
+// Green as the watcher reads checks (checkStates in the plugin's core/merge.mts): only the newest run of each check counts, a commit
 // status by its name and any other check by its name and workflow, and of runs that started in the same second one that is not green.
 export const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 export function allGreen(checks: PrCheck[]) {

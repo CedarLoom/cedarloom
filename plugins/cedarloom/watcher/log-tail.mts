@@ -1,6 +1,6 @@
 // A flow run step's worker output, read from a byte offset for `cedarloom run log`: the output.jsonl of the step's plain-provider job,
 // ANSI-stripped and secret-redacted (core/redact.mts), by whole lines, so a reader tails it by passing back the next offset.
-// Usage: node core/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]
+// Usage: node watcher/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]
 // Prints the lines after --from (0 by default), at most 1 MiB of them, and the offset to read next: with --json {"runId", "step", "text",
 // "next"}, else the text on stdout and "next <offset>" on stderr. Without --step, the newest worker of the run. A last line without its
 // newline waits until it ends. An offset must be 0 or one a read gave: a start inside a line could show the end of a secret whose
@@ -8,14 +8,14 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { escaped, printableJson } from '../watcher/policy.mts';
-import { readJobs } from '../watcher/common.mts';
-import { help } from './help.mts';
-import { validateRunId } from './journal.mts';
-import { redact } from './redact.mts';
-import { stateFolder } from './state.mts';
+import { escaped, printableJson } from '../core/policy.mts';
+import { readJobs } from './common.mts';
+import { help } from '../core/help.mts';
+import { validateRunId } from '../core/journal.mts';
+import { redact } from '../core/redact.mts';
+import { stateFolder } from '../core/state.mts';
 
-const USAGE = 'usage: node core/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]';
+const USAGE = 'usage: node watcher/log-tail.mts <runId> [--step <id>] [--from <byte>] [--json]';
 const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const CHUNK = 1 << 20;
 // A line longer than this is refused: it is read whole, so a secret in it is never cut.

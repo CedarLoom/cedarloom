@@ -5,7 +5,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stateFolder } from '../core/state.mts';
-import { escaped } from './policy.mts';
+import { escaped } from '../core/policy.mts';
 
 // Older counts name their age.
 const STALE = 15 * 60_000;

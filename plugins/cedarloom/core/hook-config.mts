@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { loadRiskClasses } from '../core/skills.mts';
+import { loadRiskClasses } from './skills.mts';
 
 // The working rules the working rules hook adds and the config loader names.
 export const RULES = new URL('../instructions/global.md', import.meta.url);
@@ -23,9 +23,9 @@ export function withSharedRiskClasses(rules: string): string {
 // module that loaded comes back with it, for what it reads alone.
 export async function hookConfig(hook: string, project = '.', env: NodeJS.ProcessEnv = process.env, quiet = false) {
   let reason: string;
-  let config: typeof import('../core/config.mts') | undefined;
+  let config: typeof import('./config.mts') | undefined;
   try {
-    config = await import('../core/config.mts');
+    config = await import('./config.mts');
     const settings = config.hookSettings(project, env);
     if (settings.error === undefined) return { config, settings };
     reason = settings.error;

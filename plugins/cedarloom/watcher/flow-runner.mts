@@ -38,20 +38,20 @@ import { classModels, overrideBelow, type OverrideStep, type RunModels } from '.
 import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, type Role, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
-import { authorLogin, trusts, writers } from './precheck.mts';
-import { byAgent } from './thread.mts';
+import { authorLogin, trusts, writers } from '../core/precheck.mts';
+import { byAgent } from '../core/thread.mts';
 import { replies, type Text } from './watch.mts';
 import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import { refOf } from './queue.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
-import { checkStates } from './merge.mts';
+import { checkStates } from '../core/merge.mts';
 import { ownerOnly, unsafe } from './merge-checks.mts';
-import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from './policy.mts';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from '../core/policy.mts';
 import { sensitiveFiles } from './watch.mts';
-import { agentPost } from './thread.mts';
+import { agentPost } from '../core/thread.mts';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker, workerFailure } from './starts.mts';
-import { sessionOf } from './order.mts';
+import { sessionOf } from '../core/order.mts';
 import { nonColabCandidates } from './colab-routing.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
 

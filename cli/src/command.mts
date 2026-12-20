@@ -741,7 +741,7 @@ function triggersArgs(args: string[]): Command {
 }
 
 // run's arguments: show <runId> [--json], list [--since <t>] [--json] or artifact <runId> <artifactId>, forwarded to the plugin's
-// watcher/run-show.mts, which checks the run id and the time; log <runId> [--step <id>] [--from <byte>] [--json], to core/log-tail.mts, which checks its flags.
+// watcher/run-show.mts, which checks the run id and the time; log <runId> [--step <id>] [--from <byte>] [--json], to watcher/log-tail.mts, which checks its flags.
 function runArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub, id, ...rest] = args, usage = 'run show <runId> [--json], run list [--since <t>] [--json], run artifact <runId> <artifactId> or run log <runId> [--step <id>] [--from <byte>] [--json]';

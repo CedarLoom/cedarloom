@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { hookConfig } from '../hooks/hook-config.mts';
+import { hookConfig } from '../core/hook-config.mts';
 import { runGuard } from '../hooks/guard/guard-core.mts';
 
 let cachedDefault;

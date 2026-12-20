@@ -1,4 +1,4 @@
-import { ownImages } from '../core/images.mts';
+import { ownImages } from './images.mts';
 
 // The agent line: the last line of every comment a worker or the watcher posts and of every issue body an agent writes. They post under the owner's gh login, so only this line tells their text from the owner's words.
 export const AGENT_LINE = '<!-- cedarloom: agent -->';

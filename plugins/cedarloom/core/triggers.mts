@@ -11,7 +11,7 @@ import { TRIGGER_NAME } from './journal.mts';
 import { supportsEvent } from './registry.mts';
 import { FILTER_KEYS, type FilterField, type FilterKey, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerKind } from './trigger-events.mts';
 import { isTimezone, SCHEDULE_AT, SCHEDULE_AT_RULE, sooner, wallClock } from './schedule-time.mts';
-import { HOURS, inHours } from '../watcher/grade.mts';
+import { HOURS, inHours } from './grade.mts';
 
 type TriggerFilter = Partial<Record<FilterKey, string[]>>;
 type RunWindow = { runs: number; minutes: number };

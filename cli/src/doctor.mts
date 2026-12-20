@@ -33,7 +33,7 @@ export function copilotSkillsInstalled(pin: SkillsPin): boolean {
 }
 // The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's watcher/starts.mts).
 const DISK_FLOOR = 20 * 2 ** 30;
-// The cswap usage states that need a login, as the plugin's watcher/account-usage.mts names them.
+// The cswap usage states that need a login, as the plugin's core/account-usage.mts names them.
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 export const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 export const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;

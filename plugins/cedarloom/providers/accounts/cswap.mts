@@ -4,7 +4,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { program } from '../../core/git.mts';
-import { counted } from '../../watcher/account-usage.mts';
+import { counted } from '../../core/account-usage.mts';
 import type { Account, AgentUsage, Window, Windows, Agent } from '../agent/contract.mts';
 import { call, env, failed, iso, isObject, json, line, percent, unknown } from '../agent/usage.mts';
 import type { AccountLoginCheck, AccountsProvider, PickedAccount, PickOptions, WrappedCommand } from './contract.mts';

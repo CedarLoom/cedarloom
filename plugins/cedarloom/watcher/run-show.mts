@@ -14,7 +14,7 @@ import { ArtifactRefused, listRuns, readArtifact, readJournal, reduceRun, valida
 import { freshness } from '../core/verdict.mts';
 import { cloneOf, loader, PULLS, watchEntries } from './common.mts';
 import { since } from './tasks.mts';
-import { escaped, printableJson } from './policy.mts';
+import { escaped, printableJson } from '../core/policy.mts';
 import { refOf } from './queue.mts';
 
 const USAGE = 'usage: node watcher/run-show.mts show <runId> [--json] | list [--since <t>] [--json] | artifact <runId> <artifactId>';

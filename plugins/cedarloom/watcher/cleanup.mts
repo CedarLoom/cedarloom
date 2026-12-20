@@ -7,8 +7,8 @@ import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
 import type { Containers } from '../providers/session/plain.mts';
 import { hiddenFiles, operations } from '../providers/session/salvage.mts';
-import { dropParts } from './log.mts';
-import { BRANCH } from './policy.mts';
+import { dropParts } from '../core/log.mts';
+import { BRANCH } from '../core/policy.mts';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './flow-runner.mts';
 import { grouped, read, rows } from './tasks.mts';
@@ -352,7 +352,7 @@ export function nextCleanup(last: number, time: string): number {
 
 // The watcher's records past watch.logDays (cutoff, an ISO time) go: the log parts moved before it, the lines of sessions.jsonl in
 // state written before it, the events of each task in dir's tasks.jsonl whose newest event is older, each action log of dir
-// (core/action-log.mts) of a day before it and each salvage folder in state's salvage folder last changed before it. A session line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
+// (hooks/guard/action-log.mts) of a day before it and each salvage folder in state's salvage folder last changed before it. A session line without a time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
 // shortcut: a session line a hook appends between the read and the rename is lost; take a lock both sides honor if that matters.
 export function retain(dir: string, state: string, cutoff: string): string[] {
   const done: string[] = [];

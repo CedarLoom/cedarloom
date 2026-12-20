@@ -3,11 +3,11 @@
 // files past watch.logDays, counts them for the overview and notes each new unclassified kind to the owner once.
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { escaped } from '../watcher/policy.mts';
-import { FILLED, CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, RELEASE, REMOVALS } from '../hooks/guard/categories.mts';
-import { CLIENTS } from '../hooks/guard/http.mts';
-import { redact } from './redact.mts';
-import { stateFolder } from './state.mts';
+import { escaped } from '../../core/policy.mts';
+import { FILLED, CLI_MERGE, CLI_SETTINGS, CONFIG_EDIT, DISPATCH, LABEL, MERGE, RELEASE, REMOVALS } from './categories.mts';
+import { CLIENTS } from './http.mts';
+import { redact } from '../../core/redact.mts';
+import { stateFolder } from '../../core/state.mts';
 
 export type Action = { kind: string; action: string };
 export type ActionEntry = Action & { refused: boolean; command: string };

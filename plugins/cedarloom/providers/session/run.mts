@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { stateFolder } from '../../core/state.mts';
 import { parseExtensionProvider } from '../../extensions/manifest.mts';
 import { escapeLines, runExtensionProvider, safeJson } from '../../extensions/run.mts';
-import { escaped } from '../../watcher/policy.mts';
+import { escaped } from '../../core/policy.mts';
 
 // The providers that ship in this folder, each as <name>.mts.
 export const PROVIDERS = ['plain', 'terminal', 'orca'];

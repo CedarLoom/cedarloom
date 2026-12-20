@@ -1,7 +1,7 @@
 // A notify value of the user config, and one request to a notify URL: the ntfy and command providers' and the watcher's heartbeat.
 import { readFileSync } from 'node:fs';
 import { secretUrl } from '../../core/config.mts';
-import { escaped } from '../../watcher/policy.mts';
+import { escaped } from '../../core/policy.mts';
 import type { Log } from './contract.mts';
 
 // The first line of an error, its stderr first, with no control character.

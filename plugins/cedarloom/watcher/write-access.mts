@@ -17,7 +17,7 @@ import { FlowAccessError, type WriteAccess } from '../core/flow.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { SANDBOXES, sandbox } from '../providers/sandbox/contract.mts';
 import { EXCLUDED } from '../providers/session/plain.mts';
-import { OWN, settings } from './policy.mts';
+import { OWN, settings } from '../core/policy.mts';
 
 export type WorktreeSnapshot = { head: string; ref: string; index: string; rules: string; paths: Record<string, string> };
 

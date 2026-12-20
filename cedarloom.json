@@ -1,6 +1,6 @@
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
-  "sensitivePaths": [".github/scripts/token-budget-block.mjs", "plugins/cedarloom/watcher/policy.mts", "plugins/cedarloom/watcher/merge-checks.mts", "plugins/cedarloom/watcher/merge.mts", "plugins/cedarloom/watcher/precheck.mts", "plugins/cedarloom/watcher/thread.mts"],
+  "sensitivePaths": [".github/scripts/token-budget-block.mjs", "plugins/cedarloom/watcher/merge-checks.mts", "plugins/cedarloom/watcher/log-tail.mts"],
   "trustedAuthors": ["coderabbitai[bot]", "dependabot[bot]"],
   "reviewBots": { "logins": ["coderabbitai[bot]"] }
 }

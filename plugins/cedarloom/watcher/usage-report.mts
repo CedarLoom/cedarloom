@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
-import { parseUsageSamples, usageReport } from './account-usage.mts';
+import { parseUsageSamples, usageReport } from '../core/account-usage.mts';
 
 const FILE = join(stateFolder(), 'watcher', 'usage-samples.json');
 

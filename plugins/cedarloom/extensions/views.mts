@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:f
 import { join } from 'node:path';
 import { withLockAsync } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
-import { escaped } from '../watcher/policy.mts';
+import { escaped } from '../core/policy.mts';
 import { ID, isObject, NAME } from './manifest.mts';
 import { runExtensionCommand } from './run.mts';
 import { approvalOf, MAX_JSON_FILE_BYTES, readRegularJsonFile, storeLock, verifyStoreDir } from './verify.mts';

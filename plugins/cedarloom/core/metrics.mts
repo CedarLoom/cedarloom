@@ -2,7 +2,7 @@
 // price relative to its model's input price (https://platform.claude.com/docs/en/about-claude/pricing); outputTokens counts output
 // tokens alone; minutes counts the run's active time (docs/watcher/start-order.md#active-time). The user config's caps switches each
 // one: an off metric stops no job and shows nowhere.
-import type { Event, Tokens } from './tasks.mts';
+import type { Event, Tokens } from '../watcher/tasks.mts';
 
 export const METRICS = ['tokens', 'outputTokens', 'minutes'] as const;
 export type Metric = (typeof METRICS)[number];

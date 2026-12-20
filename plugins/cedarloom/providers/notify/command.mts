@@ -2,7 +2,7 @@
 // { "title": "CedarLoom", "body": <the notice> }, so a tool such as Apprise or curl reaches any service with no code per service.
 import { execFile } from 'node:child_process';
 import { isNotifyCommand } from '../../core/config.mts';
-import { watcherEnv } from '../../watcher/policy.mts';
+import { watcherEnv } from '../../core/policy.mts';
 import type { NotifyProvider } from './contract.mts';
 import { userNotify } from './url.mts';
 

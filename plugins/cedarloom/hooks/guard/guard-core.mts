@@ -8,11 +8,11 @@
 import { readlinkSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
-import { hookConfig } from '../hook-config.mts';
+import { hookConfig } from '../../core/hook-config.mts';
 import { type Guarded, ownerSetting } from '../../core/config.mts';
 import { ownerFiles } from '../../core/state.mts';
 import { logRemoval } from '../../core/removal-log.mts';
-import { actionOf, type ActionEntry, logActions } from '../../core/action-log.mts';
+import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, NEXT, RELAXED, REMOVAL, REMOVALS, BODY, TOKEN, held, passingFor } from './categories.mts';
 import { consented, dispatchAllowed, ghCategory, optionValues, ownerLabel, ownerLabels, riskLabelIn, runGh } from './github.mts';
@@ -666,7 +666,7 @@ const JUDGES: Record<string, Judge> = {
 const SECRET_OPTION = /^(?:-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer))$/;
 const logged = (words: string[]) => words.map((w, i) => (SECRET_OPTION.test(words[i - 1] ?? '') ? '[redacted]' : w.replace(/^(-[HuabU]|--(?:header|user|auth|cookie|proxy-user|proxy-header|oauth2-bearer)=).+/s, '$1[redacted]'))).join(' ').replaceAll(FILLED, '');
 
-// The action log's entries of a command's calls (core/action-log.mts), once each: every shell reading gives the calls again.
+// The action log's entries of a command's calls (hooks/guard/action-log.mts), once each: every shell reading gives the calls again.
 function actions(calls: string[][], command: string, refused: boolean): ActionEntry[] {
   const seen = new Set<string>();
   const entries: ActionEntry[] = [];

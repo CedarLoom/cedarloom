@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stateFolder } from '../core/state.mts';
-import { hookConfig } from './hook-config.mts';
+import { hookConfig } from '../core/hook-config.mts';
 
 const loaded = await hookConfig('monitor');
 const monitor = 'warning' in loaded ? undefined : loaded.settings.monitor;

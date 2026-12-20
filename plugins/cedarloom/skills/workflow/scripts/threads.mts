@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveProviders } from '../../../core/config.mts';
 import { hosted, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { Run } from '../../../providers/repository/contract.mts';
-import { AGENT_LINE, agentPost } from '../../../watcher/thread.mts';
+import { AGENT_LINE, agentPost } from '../../../core/thread.mts';
 import { help } from '../../../core/help.mts';
 
 const wrap = (r: Run): Run => Object.assign((args: string[], input?: string) => {

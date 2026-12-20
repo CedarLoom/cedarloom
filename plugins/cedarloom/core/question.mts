@@ -4,7 +4,7 @@
 // Usage: node question.mts answer|open (reads JSON from stdin, prints result JSON on stdout; exit 1 on answer refusal)
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { byAgent } from '../watcher/thread.mts';
+import { byAgent } from './thread.mts';
 
 // The heading of the comment that posts a worker's question on a pull request.
 export const QUESTION = 'CedarLoom follow-up question:';

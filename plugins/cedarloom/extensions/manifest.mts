@@ -1,6 +1,6 @@
 // The check of an extension's cedarloom-extension.json against the contract of site/docs/extensions.mdx: its keys, its id, each
 // contribution point's entries, and settings[].schema / actions[].input JSON Schemas (output schemas are checked at ext run).
-import { escaped } from '../watcher/policy.mts';
+import { escaped } from '../core/policy.mts';
 import { hasSecretSchema, isObject, schemaErrors } from './schema.mts';
 export { isObject };
 

@@ -25,7 +25,7 @@ import { ATTRIBUTION, EM_DASH, EMOJI, EMOTICON, prose, uncommented, words } from
 import { hosted, hostProgram, links, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { RepositoryLinks } from '../../../providers/repository/contract.mts';
 import { CHECK, KIND_CHECKS, KINDS, MAX_DONE, MAX_DONE_L, SIZES, type Field, type Values } from './text-kinds.mts';
-import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../watcher/grade.mts';
+import { MERGE_RISK, MERGE_RISK_FORM, mergeRisk } from '../../../core/grade.mts';
 import { ownImages } from '../../../core/images.mts';
 import { help } from '../../../core/help.mts';
 

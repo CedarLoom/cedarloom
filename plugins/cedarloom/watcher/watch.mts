@@ -1,15 +1,15 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher/follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
-import { checkKey, checkStates, FAILED } from './merge.mts';
+import { checkKey, checkStates, FAILED } from '../core/merge.mts';
 import type { Check, ComparedFile, OpenPullRequest, OwnedRepository, RequiredReviewer, RunJob, RunStep, Thread } from '../providers/repository/contract.mts';
 import { linkedManifests, ownerOnly, unsafe } from './merge-checks.mts';
-import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from './policy.mts';
-import { authorLogin, trusts } from './precheck.mts';
-import { AGENT_LINE, byAgent } from './thread.mts';
+import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, OWNER_ONLY, OWNER_ONLY_NAMES } from '../core/policy.mts';
+import { authorLogin, trusts } from '../core/precheck.mts';
+import { AGENT_LINE, byAgent } from '../core/thread.mts';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
-import type { NeedsHuman } from './order.mts';
+import type { NeedsHuman } from '../core/order.mts';
 import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';

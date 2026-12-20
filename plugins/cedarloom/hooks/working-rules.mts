@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } from './hook-config.mts';
+import { hookConfig, RULES, STYLE, styleBody, withSharedRiskClasses } from '../core/hook-config.mts';
 
 const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(readFileSync(0, 'utf8'));
 const subagent = event === 'SubagentStart';

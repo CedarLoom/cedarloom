@@ -5,10 +5,10 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { agentPost, byAgent } from './thread.mts';
+import { agentPost, byAgent } from '../core/thread.mts';
 import { ownImages } from '../core/images.mts';
-import { escaped } from './policy.mts';
-import { trusts, writers } from './precheck.mts';
+import { escaped } from '../core/policy.mts';
+import { trusts, writers } from '../core/precheck.mts';
 import type { Run } from '../providers/repository/contract.mts';
 import { resolveConfig, type Labels, type LabelRole } from '../core/config.mts';
 import { hosted, REPO_NAME, standalone } from '../core/registry.mts';
@@ -202,7 +202,7 @@ const issueBody = (repo: string, plan: number, i: Stored, removalOk: string) => 
 // Runs an accepted plan: plan n of repo must be open and carry a source label and planAccepted. The label counts when added last by a
 // login with write access or of trustedAuthors, after the plan was filed, and the body holds all its items; else the plan gets one
 // comment saying why and loses the label, so the owner fixes it and adds the label again. Its accepted items are the ticked ones and those an `accept` answer of a
-// trusted author (watcher/precheck.mts), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
+// trusted author (core/precheck.mts), no agent's text, names among the items it was posted after. Each becomes an ordinary issue,
 // labelled ready where ready holds (the default trigger ready on) and its body passes the ready check, else plan; the plan records its number at once, so a rerun
 // files none twice. Then the plan closes as completed, with a comment naming what was filed and what was dropped.
 export function acceptPlan({ repo, n, gh, ready: readyOn, trustedAuthors = [] }: { repo: string; n: number; gh: Run; ready: boolean; trustedAuthors?: string[] }) {

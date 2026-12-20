@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { devNull, tmpdir } from 'node:os';
 import { gitProgram, hookFreeGit } from '../core/git.mts';
 import { approvalOf } from '../extensions/verify.mts';
-import { childEnv } from './policy.mts';
+import { childEnv } from '../core/policy.mts';
 import { appendEvent, readJournal, reduceRun } from '../core/journal.mts';
 import type { MergeStep } from '../core/flow.mts';
 import { runStep, stepName } from '../core/point-step.mts';

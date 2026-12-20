@@ -3,7 +3,7 @@
 // its build ran as critical work, and the revert rate of the agent that built it. Pure, with a type import alone: the watcher
 // reads the inputs, and the config loader and text.mts read its forms. A sensitive path (policy.mts OWNER_ONLY), so that no pull
 // request lowers its own grade.
-import type { Task } from './tasks.mts';
+import type { Task } from '../watcher/tasks.mts';
 
 const GRADES = ['low', 'medium', 'high'] as const;
 type Grade = (typeof GRADES)[number];
