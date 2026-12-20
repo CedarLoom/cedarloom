@@ -342,6 +342,8 @@ export const gitlab = (run: Run): RepositoryProvider => {
       })),
       runs: (repo, since) => all<Pipeline & { iid?: number }>(`${at(repo)}/pipelines?scope=finished&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((p) => ({
         id: p.id, attempt: 1, workflow: workflowOf(p), branch: p.ref, conclusion: CONCLUSIONS[p.status]?.replaceAll('_', '-') ?? null, at: p.updated_at, url: p.web_url, number: p.iid ?? p.id,
+        // A fork's merge request runs its pipeline in the fork, or here only as a maintainer starts it.
+        fork: false,
       })),
     }, 'GitLab')(...ask),
     pullRequests: (repo, { state, head, author: by, limit = 30 }) => all<MergeRequest>(`${at(repo)}/merge_requests?state=${state === 'open' ? 'opened' : state}&order_by=created_at&sort=desc${head === undefined ? '' : `&source_branch=${encodeURIComponent(head)}`}${by === undefined ? '' : `&author_username=${encodeURIComponent(by)}`}`, limit).map(refOf),

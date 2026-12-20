@@ -15,7 +15,7 @@ import { flowHooks } from './issues.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { issueRisk } from './ready.mts';
 import { readyHold } from './start-points.mts';
-import { advanceCursor, dropUnstarted, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
+import { advanceCursor, dropUnread, dropUnstarted, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './watch.mts';
 
 // The subject kind of each event category with an issue, pull request or flow run; the others' runs start with no issue.
@@ -36,10 +36,12 @@ export function runsEnded(repo: string, trigger: string, filter: EventFilter, si
   return { matches, runs };
 }
 // A schedule trigger's event: the latest time it came due after its cursor, by now, once; the times it missed before that, while the
-// watcher was off, start nothing. From 32 days back at most, as every schedule comes due within 31 days.
+// watcher was off, start nothing. From 32 days back at most, as every schedule comes due within 31 days, and from now at the latest,
+// so a cursor a clock set ahead holds the schedule back no further than its next time.
 function lastDue(spec: TriggerSpec, cursor: string, now: Date): Due[] {
   let due: number | null = null;
-  for (let t = nextDue(spec.at ?? '', spec.timezone, Math.max(Date.parse(cursor), now.getTime() - 32 * 86_400_000)); t <= now.getTime(); t = nextDue(spec.at ?? '', spec.timezone, t)) due = t;
+  const from = Math.min(Math.max(Date.parse(cursor), now.getTime() - 32 * 86_400_000), now.getTime());
+  for (let t = nextDue(spec.at ?? '', spec.timezone, from); t <= now.getTime(); t = nextDue(spec.at ?? '', spec.timezone, t)) due = t;
   if (due === null) return [];
   const at = new Date(due).toISOString();
   return [{ key: `schedule:${at}`, at, subject: null }];
@@ -115,6 +117,8 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   const read: Due[] = capability === 'clock' ? lastDue(spec, cursor ?? now.toISOString(), now)
     : (ended?.matches ?? io.events(capability as 'issues' | 'repository', repo, spec.trigger as TriggerEvent, spec.filter ?? {}, since))
       .filter((m) => subject === undefined || (m.subject.kind === subject && (subject === 'run' || m.subject.number !== null)));
+  // A start that failed of an event this read no longer gives is given up: it would hold back every other.
+  for (const key of dropUnread(repo, name, new Set(read.map((m) => m.key)))) note(poll, `${at} ${key}`, `no run: its start failed, and its event is past`, 'warn');
   const matches = read.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const started = startedKeys(repo, name);
   const recent = startsOf();
@@ -147,10 +151,12 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
       continue;
     }
     const branch = found.branch ?? triggerBranch(name, n!);
-    const hold = readyHold(cfg.flow.points.ready.before, { repo, issue: subject === 'pull-request' ? null : n, title: found.title, labels: found.labels, risk: issueRisk(found.body), branch });
+    // A run of no subject takes the default risk class: its text is the watcher's own, with the provider's link in it.
+    const risk = n === null && parent === null && subject === undefined ? 'elevated' : issueRisk(found.body);
+    const hold = readyHold(cfg.flow.points.ready.before, { repo, issue: subject === 'pull-request' ? null : n, title: found.title, labels: found.labels, risk, branch });
     if (hold !== null) { note(poll, at, `held: ${hold}`); break; }
     const start: FlowStart = {
-      repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, body: found.body, risk: issueRisk(found.body), labels: found.labels,
+      repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, body: found.body, risk, labels: found.labels,
       taskKeys: n === null ? [] : [key(repo, n)], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,
       continues: io.head(repo, branch) !== null, ...(parent === null ? {} : { chain: { parentRunId: parent.runId, depth: depth! } }),
     };

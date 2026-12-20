@@ -104,6 +104,8 @@ test('github repository events: each kind from recorded API answers, filtered by
       { id: 101, run_attempt: 2, name: 'ci', head_branch: 'main', conclusion: 'timed_out', updated_at: NEW, html_url: 'w101', run_number: 7 },
       { id: 102, run_attempt: 1, name: 'ci', head_branch: 'main', conclusion: 'success', updated_at: NEW, html_url: 'w102', run_number: 8 },
       { id: 103, run_attempt: 1, name: 'docs', head_branch: 'main', conclusion: 'failure', updated_at: NEW, html_url: 'w103', run_number: 9 },
+      { id: 104, run_attempt: 1, name: 'ci', head_branch: 'main', conclusion: 'timed_out', updated_at: NEW, html_url: 'w104', run_number: 10, head_repository: { full_name: 'x/r' }, repository: { full_name: 'o/r' } },
+      { id: 105, run_attempt: 1, name: 'ci', head_branch: 'cedarloom/flow-1-a1b2c3d4', conclusion: 'timed_out', updated_at: NEW, html_url: 'w105', run_number: 11 },
     ] },
     'repos/o/r/branches/release%2F1': { name: 'release/1', commit: { sha: 's1', commit: { committer: { date: NEW } } }, _links: { html: 'b1' } },
     'repos/o/r/branches/main': { name: 'main', commit: { sha: 's2', commit: { committer: { date: OLD } } }, _links: { html: 'b2' } },
@@ -237,7 +239,7 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conf
     const { run, sent } = http({
       'searchCriteria.status=active': { value: [pr(11, { mergeStatus: 'conflicts', lastMergeSourceCommit: { commitId: 'h11' } }), pr(12, { mergeStatus: 'succeeded', lastMergeSourceCommit: { commitId: 'h12' } })] },
       '/pullrequests?': { value: [pr(8, { creationDate: NEW, labels: [{ name: 'ship', active: true }] }), pr(9, { status: 'completed', closedDate: NEW }), pr(10, { status: 'abandoned', closedDate: NEW, targetRefName: 'refs/heads/dev' })] },
-      '/build/builds?': { value: [{ id: 20, status: 'completed', result: 'failed', sourceBranch: 'refs/heads/main', definition: { name: 'ci' }, lastChangedDate: NEW, _links: { web: { href: 'b20' } } }] },
+      '/build/builds?': { value: [{ id: 20, status: 'completed', result: 'failed', sourceBranch: 'refs/heads/main', definition: { name: 'ci' }, lastChangedDate: NEW, _links: { web: { href: 'b20' } } }, { id: 21, status: 'completed', result: 'failed', sourceBranch: 'refs/heads/main', definition: { name: 'ci' }, lastChangedDate: NEW, triggerInfo: { 'pr.isFork': 'True' }, _links: { web: { href: 'b21' } } }] },
       '/_apis/git/repositories/app?': { id: 'r1', name: 'app' },
     });
     const az = azureRepository(run).triggerEvents;

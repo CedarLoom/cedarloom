@@ -1166,6 +1166,7 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
           .map((b) => ({
             id: b.id, attempt: 1, workflow: b.definition?.name ?? b.buildNumber ?? String(b.id), branch: b.sourceBranch ? stripRef(b.sourceBranch) : null,
             conclusion: mapBuildResult(b.result), at: b.lastChangedDate ?? b.finishTime ?? '', url: b['_links']?.web?.href ?? azureLinks.webUrl(repo, { kind: 'run', number: b.id }), number: b.id,
+            fork: b.triggerInfo?.['pr.isFork']?.toLowerCase() === 'true',
           }));
       },
     }, 'Azure DevOps')(...ask),

@@ -263,3 +263,17 @@ test('subjectless trigger fires: a release.published event starts one flow run o
     [null, [], true, 'o/r@v1.0.0', 'Flow trigger released fired on release.published: https://github.com/o/r/releases/tag/v1.0.0\n'],
   ]);
 });
+
+test('schedule trigger failed start: a due time whose start failed is given up once a later one comes due, which starts its run', () => {
+  const cfg = configure({ flaky: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/default' } });
+  const p = poll();
+  let fail = true;
+  const { starts, io: given } = io([], { start: () => { if (fail) throw new Error('fetch failed'); } });
+  fire(cfg, p, new Date('2026-12-20T10:10:00Z'), given);
+  fire(cfg, p, new Date('2026-12-20T11:05:00Z'), given);
+  fail = false;
+  const lines = fire(cfg, p, new Date('2026-12-20T12:05:00Z'), given);
+  assert.deepEqual(starts.map((s) => s.trigger.dedupKey), ['schedule:2026-12-20T12:00:00.000Z']);
+  assert.ok(lines.some((l) => /trigger flaky schedule:2026-12-20T11:00:00\.000Z: no run: its start failed, and its event is past/.test(l)), lines.join('\n'));
+  assert.equal(triggerCursor('o/r', 'flaky'), '2026-12-20T12:00:00.000Z');
+});

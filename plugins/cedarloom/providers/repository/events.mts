@@ -11,8 +11,9 @@ export type PullItem = { number: number; title: string; url: string; base: strin
 export type OpenItem = { number: number; title: string; url: string; base: string; labels: string[]; head: string; updated: string; conflicted: boolean; checks: Check[] | null };
 // A published release; at null for one not published.
 export type ReleaseItem = { id: string | number; title: string; url: string; at: string | null };
-// A completed CI run: conclusion in the catalog's words (core/trigger-events.mts CONCLUSIONS), null for none; at its last update.
-export type RunItem = { id: string | number; attempt: number; workflow: string; branch: string | null; conclusion: string | null; at: string; url: string; number: number };
+// A completed CI run: conclusion in the catalog's words (core/trigger-events.mts CONCLUSIONS), null for none; at its last update; fork,
+// whether it ran a fork's code (a fork's pull request).
+export type RunItem = { id: string | number; attempt: number; workflow: string; branch: string | null; conclusion: string | null; at: string; url: string; number: number; fork: boolean };
 // The lists a provider reads, those it has: each newest first, of what changed after since where the provider's API narrows by time.
 type List<T> = (repo: string, since: string) => T[];
 export type RepositoryLists = { pulls?: List<PullItem>; open?: (repo: string) => OpenItem[]; releases?: List<ReleaseItem>; runs?: List<RunItem> };
@@ -52,9 +53,11 @@ function released(releases: ReleaseItem[], since: string): EventMatch[] {
   return releases.flatMap((r) => (r.at !== null && after(r.at, since) ? [{ key: `release:${r.id}`, at: r.at, subject: { kind: 'release' as const, number: null, title: r.title, url: r.url } }] : []));
 }
 
+// A CI run of a fork's code, whose branch name its author picks, and one on a branch a trigger's run of no issue pushes (cedarloom/),
+// which would start that trigger again, are none.
 function completed(runs: RunItem[], filter: EventFilter, since: string): EventMatch[] {
   return runs
-    .filter((r) => after(r.at, since) && anyOf(filter.workflows, [r.workflow]) && (filter.branches === undefined || (r.branch !== null && filter.branches.includes(r.branch))) && anyOf(filter.conclusions, [r.conclusion]))
+    .filter((r) => !r.fork && !r.branch?.startsWith('cedarloom/') && after(r.at, since) && anyOf(filter.workflows, [r.workflow]) && (filter.branches === undefined || (r.branch !== null && filter.branches.includes(r.branch))) && anyOf(filter.conclusions, [r.conclusion]))
     .map((r) => ({ key: `run:${r.id}:${r.attempt}`, at: r.at, subject: { kind: 'run' as const, number: r.number, title: r.workflow, url: r.url } }));
 }
 

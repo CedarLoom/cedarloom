@@ -105,6 +105,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, spec]): TriggerRow => {
       const support = eventSupport(spec, providers);
+      const cursor = repo === null ? null : triggerCursor(repo, name, { env });
       return {
         name,
         layer: layerOf(cfg.sources, name),
@@ -112,7 +113,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         enabled: spec.enabled,
         supported: support.supported,
         unsupportedReason: support.reason,
-        cursor: repo === null ? null : triggerCursor(repo, name, { env }),
+        cursor,
         trigger: spec.trigger,
         flow: spec.flow,
         flowName: flowName(spec.flow),
@@ -122,7 +123,8 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         activeHours: spec.activeHours ?? null,
         timezone: spec.timezone ?? null,
         maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
-        nextDue: spec.at === undefined ? null : new Date(nextDue(spec.at, spec.timezone, now.getTime())).toISOString(),
+        // The poll fires the first time after the cursor, at its first read once that time came: a past one is due now.
+        nextDue: spec.at === undefined ? null : new Date(nextDue(spec.at, spec.timezone, Math.min(Date.parse(cursor ?? '') || now.getTime(), now.getTime()))).toISOString(),
       };
     });
   return { repo, cfg, rows };
@@ -249,7 +251,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     issue: null,
     title: name,
     labels: spec.filter?.labels ?? [],
-    risk: 'routine',
+    risk: 'elevated',
     branch: `cedarloom/${runId}`,
   });
   if (hold !== null) throw new Error(`trigger ${name}: held by ${hold}`);
@@ -265,7 +267,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     started = startTriggered(
       { repo, trigger: name, dedupKey, cursor, runId },
       (id) => {
-        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'routine', labels: [], taskKeys: [], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
+        startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'elevated', labels: [], taskKeys: [], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
       },
       { env, at },
     );

@@ -12,7 +12,7 @@ type RawPull = PullItem & { updated: string };
 const PULLS = '.[] | {number, title, url: .html_url, base: .base.ref, author: (.user.login // null), labels: [.labels[].name], created: .created_at, updated: .updated_at, closed: .closed_at, merged: .merged_at}';
 const REVIEWS = '.[] | {id, state, at: .submitted_at, url: .html_url}';
 const RELEASES = '.[] | select(.draft | not) | {id, title: (if (.name // "") == "" then .tag_name else .name end), url: .html_url, at: .published_at}';
-const RUNS = '.workflow_runs[] | {id, attempt: .run_attempt, workflow: .name, branch: .head_branch, conclusion: (.conclusion // null | if . == null then null else gsub("_"; "-") end), at: .updated_at, url: .html_url, number: .run_number}';
+const RUNS = '.workflow_runs[] | {id, attempt: .run_attempt, workflow: .name, branch: .head_branch, conclusion: (.conclusion // null | if . == null then null else gsub("_"; "-") end), at: .updated_at, url: .html_url, number: .run_number, fork: ((.head_repository.full_name // "") != (.repository.full_name // ""))}';
 const HEAD = '{sha: .commit.sha, at: .commit.commit.committer.date, url: ._links.html}';
 // The pull requests pr.reviewed reads the reviews of, of those updated since the cursor, newest first.
 // shortcut: the 10 newest updated pull requests a poll; page on once a repository gets reviews on more between two polls.
