@@ -5,6 +5,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import type { Action } from '../core/config.mts';
 import { HUMAN_AT, type Level, type HumanAt } from './order.mts';
 import { rows, since, tasksFile } from './tasks.mts';
 
@@ -16,7 +17,7 @@ export type Choice = { at: string; task: string; reason: string; ask: Exclude<Hu
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
 // elevated (usage cap, retry) are routine; a safety stop at never elevated; outside text, sensitive paths, weakened tests
-// and an issue closed in place of the owner critical.
+// and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone.
 const KINDS = {
   'usage cap': ['every', 'routine', 'go on by the usual rules without the needs-human label'],
   retry: ['every', 'routine', 'one more build worker'],
@@ -26,12 +27,28 @@ const KINDS = {
   'issue open': ['critical', 'elevated', 'leave the issue open without the needs-human label'],
   'outside threads': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
   merge: ['critical', 'critical', 'merge'],
+  'sensitive merge': ['critical', 'critical', 'merge'],
   close: ['critical', 'critical', 'close the issue as completed'],
 } as const satisfies Record<string, readonly [Level, Risk, string]>;
 // A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
 // choice too, at never anything but work the owner alone can do, a critical task among it.
 const WORKER: Record<Choice['ask'], readonly [Level, Risk]> = { elevated: ['every', 'routine'], critical: ['elevated', 'elevated'], never: ['critical', 'critical'] };
 export type Kind = keyof typeof KINDS | 'worker';
+// The action each kind's default is taken under and the risk class its row is read at (core/config.mts ACTIONS), as its check reads it;
+// a worker's default at the class its level lets the worker decide.
+const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
+  'usage cap': ['cappedStop', 'routine'],
+  retry: ['questions', 'routine'],
+  'out of time': ['cappedStop', 'critical'],
+  'safety stop': ['questions', 'critical'],
+  'left open': ['questions', 'critical'],
+  'issue open': ['questions', 'critical'],
+  'outside threads': ['questions', 'critical'],
+  merge: ['merge', 'critical'],
+  'sensitive merge': ['sensitivePaths', 'critical'],
+  close: ['closes', 'critical'],
+};
+export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask'>): readonly [Action, Risk] => (c.kind === 'worker' ? ['questions', WORKER[c.ask][1]] : ROWS[c.kind]);
 export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string };
 
 // The line of a default taken: choice, a worker's default text, in place of its kind's.

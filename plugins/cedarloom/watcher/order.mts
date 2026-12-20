@@ -59,8 +59,9 @@ export type Limits = { maxWorkers: number; maxOpenPullRequests: number };
 // A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
 type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-type Entry = Partial<Limits> & { path?: string; priority?: Priority; humanAt?: Level; enabled?: boolean; session?: string; areas?: Record<string, AreaEntry> };
-export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; humanAt?: Level; enabled?: boolean; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+// humanAt: a level of HUMAN_AT or of the user config's levels; actions: rows over that level's (core/config.mts answersOf).
+type Entry = Partial<Limits> & { path?: string; priority?: Priority; humanAt?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; areas?: Record<string, AreaEntry> };
+export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; humanAt?: string; actions?: Record<string, unknown>; enabled?: boolean; session?: string; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
@@ -72,12 +73,15 @@ export function priorityOf(watch: Watch, repo: string, committed?: Priority | nu
   const own = named(owner?.repos, repo)?.priority ?? named(watch.repos, repo)?.priority ?? owner?.priority ?? 'normal';
   return committed && PRIORITY.indexOf(committed) > PRIORITY.indexOf(own) ? committed : own;
 }
-// repo's humanAt: its own entry's, under its owner or alone, else its owner's, else every; committed, the level its committed
-// cedarloom.json sets, only makes it stricter.
-export function humanAtOf(watch: Watch, repo: string, committed?: Level | null): Level {
+// repo's humanAt: its own entry's, under its owner or alone, else its owner's, else every.
+export function humanAtOf(watch: Watch, repo: string): string {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
-  const own = named(owner?.repos, repo)?.humanAt ?? named(watch.repos, repo)?.humanAt ?? owner?.humanAt ?? 'every';
-  return committed && HUMAN_AT.indexOf(committed) < HUMAN_AT.indexOf(own) ? committed : own;
+  return named(owner?.repos, repo)?.humanAt ?? named(watch.repos, repo)?.humanAt ?? owner?.humanAt ?? 'every';
+}
+// repo's actions layers, the most general first: its owner's entry's, then its own entry's, under its owner or alone.
+export function actionsOf(watch: Watch, repo: string): (Record<string, unknown> | undefined)[] {
+  const owner = named(watch.owners, repo.split('/')[0] ?? '');
+  return [owner?.actions, named(owner?.repos, repo)?.actions ?? named(watch.repos, repo)?.actions];
 }
 // Whether the watcher touches repo: its own entry's enabled, under its owner or alone, else its owner's, else true.
 export function enabledOf(watch: Watch, repo: string): boolean {
