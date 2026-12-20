@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.58.0](https://github.com/CedarLoom/cedarloom/compare/v0.57.0...v0.58.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **extensions:** extension schemas are checked by the bundled ajv in strict mode, with size and depth limits ([#2499](https://github.com/CedarLoom/cedarloom/issues/2499))
+* **flow:** a flow step is a script, skill or instruction, and terminal is end ([#2500](https://github.com/CedarLoom/cedarloom/issues/2500))
+* **guard:** releases, workflow runs, dependencies and config edits become actions ([#2485](https://github.com/CedarLoom/cedarloom/issues/2485))
+* **workflow:** the pull request text puts a Before | After table in its Summary ([#2473](https://github.com/CedarLoom/cedarloom/issues/2473))
+* **config:** scheduled runs become default schedule and merges triggers, a trigger's models set its run's, and schedules goes ([#2477](https://github.com/CedarLoom/cedarloom/issues/2477))
+
+### Features
+
+* **config:** scheduled runs become default schedule and merges triggers, a trigger's models set its run's, and schedules goes ([#2477](https://github.com/CedarLoom/cedarloom/issues/2477)) ([8cecdbc](https://github.com/CedarLoom/cedarloom/commit/8cecdbc060f372bfcdafb5985d49d26814b1a6eb))
+* **extensions:** extension schemas are checked by the bundled ajv in strict mode, with size and depth limits ([#2499](https://github.com/CedarLoom/cedarloom/issues/2499)) ([9e8f5b4](https://github.com/CedarLoom/cedarloom/commit/9e8f5b4f62a378f3603205cfd023b7579938a0c0))
+* **flow:** a flow step is a script, skill or instruction, and terminal is end ([#2500](https://github.com/CedarLoom/cedarloom/issues/2500)) ([11d76d3](https://github.com/CedarLoom/cedarloom/commit/11d76d3c91ae476cc5877b65aeb1ca8e308d247f))
+* **guard:** releases, workflow runs, dependencies and config edits become actions ([#2485](https://github.com/CedarLoom/cedarloom/issues/2485)) ([e7e2ebc](https://github.com/CedarLoom/cedarloom/commit/e7e2ebcb5b333c3be63e4d4d167195c865a09ad0))
+* **plugin:** front matter and openai.yaml are read with the bundled yaml package ([#2483](https://github.com/CedarLoom/cedarloom/issues/2483)) ([ede965e](https://github.com/CedarLoom/cedarloom/commit/ede965e0a5ff540ff2abd8477287ea6609f69f2e))
+* **release:** the release bundles the plugin's pinned packages into a generated ref that installs and updates follow ([#2464](https://github.com/CedarLoom/cedarloom/issues/2464)) ([5aed485](https://github.com/CedarLoom/cedarloom/commit/5aed485c9ee2566905ebdabd56073bd3c21af837))
+* **watcher:** a cl:risk:&lt;class&gt; label sets a task's risk class, and only the owner lowers it ([#2498](https://github.com/CedarLoom/cedarloom/issues/2498)) ([3ca2239](https://github.com/CedarLoom/cedarloom/commit/3ca2239bd2564e1cd2e24e4394211f5afe6785ef))
+* **watcher:** trigger precheck command and backoff after failed runs ([#2496](https://github.com/CedarLoom/cedarloom/issues/2496)) ([aa8bfaf](https://github.com/CedarLoom/cedarloom/commit/aa8bfafd10f240ccc87c432866662ecbdb1d3133))
+* **workflow:** the pull request text puts a Before | After table in its Summary ([#2473](https://github.com/CedarLoom/cedarloom/issues/2473)) ([186f1bc](https://github.com/CedarLoom/cedarloom/commit/186f1bcef1910455f976613f9ad0969d9fd664d0))
+
+
+### Bug fixes
+
+* **watcher:** trigger models meet the build floor, and the default run triggers skip a time with no change ([#2488](https://github.com/CedarLoom/cedarloom/issues/2488)) ([5c8d89c](https://github.com/CedarLoom/cedarloom/commit/5c8d89c7276f4f8578dd51fa85edb705c9a652d8))
+* **workflow:** threads and text warn on a refused user config and go on with the default providers ([#2493](https://github.com/CedarLoom/cedarloom/issues/2493)) ([3948445](https://github.com/CedarLoom/cedarloom/commit/3948445d297807d5104eae8550584c27e6a8b7df))
+
 ## [0.57.0](https://github.com/CedarLoom/cedarloom/compare/v0.56.0...v0.57.0) (2026-12-20)
 
 
