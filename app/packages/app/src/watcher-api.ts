@@ -244,7 +244,7 @@ export interface Machine {
   /** The path of bench-run.json, the latest suite run's state, which may not exist. */
   benchState: string;
   /** Whether a process runs. */
-  alive: (pid: number) => boolean;
+  alive: (pid: number, started: string) => boolean;
   /** Starts a cedarloom command in a folder on its own, past this app's exit: a bench run. */
   startIn: (cwd: string) => Start;
   /** The watcher's state folder, which holds its run journals and local proposals and may not exist. */
@@ -504,8 +504,8 @@ const benchRoutes = (app: FastifyInstance, machine: Machine, lists: ReturnType<t
   routes.post('/api/bench/run', start, async ({ body }, reply) => {
     const root = await cloneRoot(lists.write, body.repo);
     if (!root.ok) return answer(reply, root);
-    const { state } = await benchRunState(machine.benchState, machine.read, machine.alive);
-    return answer(reply, await benchStart(machine.startIn(root.value), state, body));
+    const readState = async () => (await benchRunState(machine.benchState, machine.read, machine.alive)).state;
+    return answer(reply, await benchStart(machine.startIn(root.value), readState, body));
   });
   const suites = { schema: { querystring: BenchSuitesQuery, response: { 200: BODIES.suites, ...ERRORS } } };
   routes.get('/api/bench/suites', suites, async ({ query }, reply) => {
