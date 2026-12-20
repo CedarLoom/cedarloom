@@ -14,14 +14,6 @@ export type SkillsPin = {
   skills: string[];
 };
 
-export type ExternalSkill = {
-  name: string;
-  description: string;
-  autoinvoke: boolean;
-  path: string;
-  content: string;
-};
-
 export type ResolveOptions = {
   skillsDir?: string | undefined;
   startDir?: string | undefined;
@@ -31,7 +23,6 @@ export type ResolveOptions = {
 const PLUGIN_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const PIN_PATH = new URL('./skills-version.json', import.meta.url);
 export const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n*/;
 
 let cachedPin: SkillsPin | undefined;
 
@@ -46,7 +37,7 @@ function absEnv(env: NodeJS.ProcessEnv, key: string): string | undefined {
   return typeof value === 'string' && value.length > 0 && isAbsolute(value) ? value : undefined;
 }
 
-function readText(path: string): string | null {
+export function readText(path: string): string | null {
   try {
     return readFileSync(path, 'utf8');
   } catch (error) {
@@ -56,7 +47,7 @@ function readText(path: string): string | null {
   }
 }
 
-function listDirs(dir: string): string[] {
+export function listDirs(dir: string): string[] {
   try {
     return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
   } catch (error) {
@@ -187,48 +178,6 @@ export function resolveSkillFile(skillName: string, opts: ResolveOptions = {}): 
     if (readText(direct) !== null) return direct;
   }
   return null;
-}
-
-function parseSkillFrontMatter(text: string): { description: string; autoinvoke: boolean; body: string } {
-  const match = FRONT_MATTER.exec(text);
-  if (!match) return { description: '', autoinvoke: true, body: text };
-  let description = '';
-  let autoinvoke = true;
-  for (const line of match[1]!.split(/\r?\n/)) {
-    const kv = /^([A-Za-z][\w-]*):[ \t]+(.*)$/.exec(line);
-    if (!kv) continue;
-    const key = kv[1]!;
-    const raw = kv[2]!.trim();
-    if (key === 'description') {
-      if (raw.startsWith('"')) {
-        try { description = JSON.parse(raw) as string; } catch { description = raw.slice(1, -1); }
-      } else if (raw.startsWith("'") && raw.endsWith("'")) {
-        description = raw.slice(1, -1).replaceAll("''", "'");
-      } else {
-        description = raw;
-      }
-    } else if (key === 'disable-model-invocation' && raw === 'true') {
-      autoinvoke = false;
-    }
-  }
-  return { description, autoinvoke, body: text.slice(match[0].length) };
-}
-
-// Loads every skill from @cedarloom/skills's skills/ folder for host registration (such as OpenCode).
-export function loadExternalSkills(opts: ResolveOptions = {}): { root: string | null; skills: ExternalSkill[] } {
-  const pkgRoot = resolveSkillsPackageRoot(opts);
-  if (!pkgRoot) return { root: null, skills: [] };
-  const skillsDir = join(pkgRoot, 'skills');
-  const skills: ExternalSkill[] = [];
-  for (const name of listDirs(skillsDir).sort()) {
-    if (!SKILL_NAME.test(name)) continue;
-    const path = join(skillsDir, name, 'SKILL.md');
-    const raw = readText(path);
-    if (raw === null) continue;
-    const { description, autoinvoke, body } = parseSkillFrontMatter(raw);
-    skills.push({ name, description, autoinvoke, path, content: body });
-  }
-  return { root: pkgRoot, skills };
 }
 
 // Returns the installed Claude Code plugin folder(s) for the cedarloom-skills@cedarloom-skills plugin,

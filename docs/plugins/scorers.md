@@ -28,14 +28,14 @@ Grade the agent's text to people: its messages, and the pull request, issue and 
 
 ## Front matter
 
-Each line is `key: value`. A value is plain or quoted whole, in double quotes (JSON escapes) or single quotes. A plain value holds no `: `, ends in no `:` and starts with none of ``[ ] { } # & * ! | > % @ ` ' "``; a ` #` in it starts a comment that ends the value, so quote a value that holds one. A key CedarLoom does not read (`workers`, `stages`, `output`, `model`, `runner`, `secrets`, `mcpServers` and `x-` keys) also takes a closed flow collection (`[...]` or `{...}`) or a block scalar (`|` or `>`). A number is digits with an optional decimal point, such as `1` or `0.25`, plain or quoted: no sign or exponent.
+The front matter is YAML 1.2 (the `yaml` package reads it): a map of keys with no alias, no tag beyond the core schema and no key twice. A number is a YAML number from 0 up, such as `1` or `0.25`: no sign. A key CedarLoom does not read (`workers`, `stages`, `output`, `model`, `runner`, `secrets`, `mcpServers` and `x-` keys) may hold any YAML value.
 
 | Key | Required | Value |
 | --- | --- | --- |
 | `name` | yes | The scorer's name, a text that is not empty. A scorer replaces one of the same name in a folder read before it. Rows of `scores.jsonl` and `scoring.scorers` name it. |
-| `description` | no | One line the judge reads beside the name, plain or quoted. |
+| `description` | no | One line the judge reads beside the name. |
 | `scopeMode` | one of three | `task`: the scorer grades a whole finished job. |
-| `workers`, `stages` | one of three | Taken in place of `scopeMode`, with any value of the form above. CedarLoom does not read it: the scorer grades each job, as with `scopeMode: task`. |
+| `workers`, `stages` | one of three | Taken in place of `scopeMode`, with any YAML value. CedarLoom does not read it: the scorer grades each job, as with `scopeMode: task`. |
 | `labels` | yes | The grades the judge picks from: a list of at least two maps (below). |
 | `passingScore` | yes | A number from 0 to 1. A grade passes when its label's `score` is at or above it. |
 | `samplingRate` | no | A number from 0 to 100, 100 by default: the percent of the jobs `scoring.sample` picks that this scorer grades. |
@@ -46,14 +46,14 @@ Exactly one of `scopeMode`, `workers` and `stages` is given. Any other key is an
 
 ## Labels
 
-Each label is one `- value: ...` map of the `labels` list, its keys indented under it, each a `key: value` line with a plain or quoted value:
+Each label is one `- value: ...` map of the `labels` list, its keys indented under it, each with a scalar value:
 
 | Key | Required | Value |
 | --- | --- | --- |
 | `value` | yes | The label's name, a text that is not empty; the labels of one scorer differ. The judge answers with it. |
 | `score` | yes | A number from 0 to 1. |
 | `description` | no | What a run of this label looks like, for the judge. |
-| `x-<name>` | no | A plain or quoted value, not read. |
+| `x-<name>` | no | A scalar, not read. |
 
 One label's `score` is at or above `passingScore` and one is below it, so a run can pass and fail.
 

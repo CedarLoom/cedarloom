@@ -28,7 +28,7 @@ A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that 
 
 ## Front matter
 
-- A skill's front matter holds only the keys of Claude Code's [skill front matter](https://code.claude.com/docs/en/skills#frontmatter-reference); Codex reads `name`, `description` and `metadata`. CedarLoom's own field goes under `metadata` as a double-quoted string: `writes` for [Skills](skills.md). The lint flags a missing `name` or `description` and a `compatibility` outside 1 to 500 characters, which the [Agent Skills format](https://agentskills.io/specification) requires: a warning in other repositories, an error here.
+- A skill's front matter holds only the keys of Claude Code's [skill front matter](https://code.claude.com/docs/en/skills#frontmatter-reference); Codex reads `name`, `description` and `metadata`. CedarLoom's own field goes under `metadata` as a string: `writes` for [Skills](skills.md). The lint flags a missing `name` or `description` and a `compatibility` outside 1 to 500 characters, which the [Agent Skills format](https://agentskills.io/specification) requires: a warning in other repositories, an error here.
 - An agent's front matter holds only the keys of the [subagent front matter](https://code.claude.com/docs/en/sub-agents#frontmatter-reference) that plugin agents read.
 - The lint refuses any other key.
 
