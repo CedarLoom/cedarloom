@@ -65,12 +65,14 @@ const background = (spec: TriggerSpec) => TRIGGER_EVENTS[spec.trigger].capabilit
 // Why a background trigger of repo starts no due run now, or null: a background trigger's run of repo started in the last HOLD_HOURS is
 // open, or the candidates its run starts on (room) have no room under the worker cap or no more than MIN_ROOM percent usage room left
 // (unknown room counts as room).
-function backgroundHold(repo: string, cfg: Config, now: Date, runs: RunState[], room: { fits: boolean; line: string; room: number | null }): string | null {
+function backgroundHold(repo: string, cfg: Config, now: Date, runs: RunState[], room: () => { fits: boolean; line: string; room: number | null }): string | null {
   const names = new Set(Object.entries(cfg.flow.triggers).filter(([, t]) => background(t)).map(([n]) => n));
   const open = openFlowRuns(runs).find((r) => same(r.repo, repo) && r.trigger !== null && names.has(r.trigger) && Math.abs(now.getTime() - Date.parse(r.startedAt ?? '')) < HOLD_HOURS * 3_600_000);
   if (open) return `the run ${open.runId} of trigger ${open.trigger ?? ''} is still open`;
-  if (!room.fits) return room.line;
-  return room.room !== null && room.room <= MIN_ROOM ? `the usage room is not above ${MIN_ROOM}%` : null;
+  // Read only now: a room that does not fit holds the machine's leftover runs (starts.mts admitted).
+  const { fits, line, room: left } = room();
+  if (!fits) return line;
+  return left !== null && left <= MIN_ROOM ? `the usage room is not above ${MIN_ROOM}%` : null;
 }
 // A merges trigger's event: count merges to the default branch since its cursor, the head the watcher last fired it at or first saw, bots'
 // merges left out (schedules.mts mergesSince), once per head; branch, the default branch's head and its newest commits.
@@ -100,8 +102,9 @@ export type TriggerIo = {
   history: (repo: string) => { oid: string; history: { oid: string; bot: boolean }[] } | null;
   // The room of a role's candidates under the worker cap and their usage room (starts.mts admitted).
   room: (poll: Poll, role: Role) => { fits: boolean; line: string; room: number | null };
-  // Runs a background trigger's fire at its turn in the start order (starts.mts queue), after the ready issues.
-  later: (poll: Poll, repo: string, title: string, run: () => void) => void;
+  // Runs a background trigger's fire at its turn in the start order (starts.mts queue), after the ready issues; run gives its hold
+  // or what it did, null where it started a run.
+  later: (poll: Poll, repo: string, title: string, run: () => string | null) => void;
 };
 const IO: TriggerIo = {
   events: (capability, repo, ...ask) => (capability === 'issues' ? trackerOf(repo) : repositoryOf(repo)).triggerEvents(repo, ...ask),
@@ -111,7 +114,11 @@ const IO: TriggerIo = {
   start: (start) => { startFlowRun(start, flowHooks); },
   history: (repo) => repositoryOf(repo).defaultBranch(repo, [])?.head ?? null,
   room: (poll, role) => admitted(poll, role),
-  later: (poll, repo, title, run) => queue(poll, { repo, work: 'scheduled', at: `${repo} ${title}`, title }, () => run()),
+  later: (poll, repo, title, run) => queue(poll, { repo, work: 'scheduled', at: `${repo} ${title}`, title }, (hold) => {
+    const line = run();
+    // A hold counts in the start order; a fire that found nothing due starts nothing and holds nothing.
+    if (line !== null) hold(line, line.startsWith('held: ') ? undefined : null);
+  }),
 };
 
 // Fires the user triggers of repo (cfg its config, base its default branch, clone its watched clone), as the poll reads issues. Each
@@ -142,31 +149,33 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
     if ((LABEL_TRIGGERS as readonly string[]).includes(name) || !spec.enabled) continue;
     const at = `${repo} trigger ${name}`;
     // Logged each poll: the trigger fires again only once it no longer fails.
-    const go = () => { try { fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), all, { ...io, history: () => (branch ??= io.history(repo)), start: (start) => { io.start(start); runs = undefined; } }); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); } };
+    const go = () => { try { return fire(repo, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), all, { ...io, history: () => (branch ??= io.history(repo)), start: (start) => { io.start(start); runs = undefined; } }); } catch (e) { log(`${at}: not fired: ${message(e)}`, 'warn'); return `held: not fired: ${message(e)}`; } };
     if (background(spec)) io.later(poll, repo, `trigger ${name}`, go);
     else go();
   }
 }
 
-function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, now: Date, startsOf: () => Date[], runs: () => RunState[], io: TriggerIo) {
+function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, now: Date, startsOf: () => Date[], runs: () => RunState[], io: TriggerIo): string | null {
   const at = `${repo} trigger ${name}`;
+  // A line it logs and gives back, as its turn in the start order shows it.
+  const said = (line: string) => { note(poll, at, line); return line; };
   const { capability, category, state } = TRIGGER_EVENTS[spec.trigger];
   const subject = SUBJECTS[category];
   const support = eventSupport(spec, { issues: cfg.providers.issues, repository: cfg.providers.repository });
-  if (!support.supported) return note(poll, at, `held: ${support.reason ?? `its provider does not report ${spec.trigger}`}`);
-  if (!inActiveHours(spec, now)) return note(poll, at, `held: outside its activeHours ${spec.activeHours ?? ''}`);
+  if (!support.supported) return said(`held: ${support.reason ?? `its provider does not report ${spec.trigger}`}`);
+  if (!inActiveHours(spec, now)) return said(`held: outside its activeHours ${spec.activeHours ?? ''}`);
   const branch = spec.trigger === 'merges' ? io.history(repo) : null;
-  if (spec.trigger === 'merges' && branch === null) return note(poll, at, 'held: the default branch has no commit to count merges from');
+  if (spec.trigger === 'merges' && branch === null) return said('held: the default branch has no commit to count merges from');
   const cursor = triggerCursor(repo, name, spec.trigger);
   if (cursor === null && !state) {
     const from = branch?.oid ?? now.toISOString();
     // A start that failed of its old event, which it reads no more, is given up first: it would hold back the new cursor.
     for (const key of dropUnread(repo, name, new Set())) note(poll, `${at} ${key}`, 'no run: its start failed, and its event is past', 'warn');
     advanceCursor(repo, name, spec.trigger, from);
-    return note(poll, at, `fires on its events from ${from}`);
+    return said(`fires on its events from ${from}`);
   }
   // At its turn in the start order (fireTriggers), a background trigger waits while a ready issue of repo that could be picked waits.
-  if (background(spec) && poll.readyWaits.has(repo.toLowerCase())) return note(poll, at, 'held: a ready issue of the repository waits');
+  if (background(spec) && poll.readyWaits.has(repo.toLowerCase())) return said('held: a ready issue of the repository waits');
   // From a second before the cursor: an event of the cursor's own second it has not passed yet (one held after another started at that
   // time) is read again, and one that started finds its key started.
   const since = cursor === null || Number.isNaN(Date.parse(cursor)) ? cursor ?? new Date(0).toISOString() : new Date(Date.parse(cursor) - 1000).toISOString();
@@ -180,13 +189,13 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   const matches = read.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const started = startedKeys(repo, name);
   const recent = startsOf();
-  let last = cursor;
+  let last = cursor, held: string | null = null, fired = false;
   const later = (m: Due) => { const t = m.cursor ?? m.at; if (m.cursor !== undefined || last === null || Date.parse(t) > Date.parse(last)) last = t; };
   for (const m of matches) {
     // An event that started its run already, read again from the cursor's second or replayed, passes before any hold or check.
     if (started.has(m.key)) { later(m); continue; }
     if (!withinRunWindow(spec, recent, now)) {
-      note(poll, at, `held: ${spec.maxRunsPerWindow?.runs} runs in ${spec.maxRunsPerWindow?.minutes} minutes (maxRunsPerWindow)`);
+      held = said(`held: ${spec.maxRunsPerWindow?.runs} runs in ${spec.maxRunsPerWindow?.minutes} minutes (maxRunsPerWindow)`);
       break;
     }
     // A run.ended event's run follows the run that ended, on that run's issue of repo, if any, one deeper in its chain.
@@ -200,7 +209,7 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
       : n !== null ? issueStart(io.issue(repo, n), repo, n, spec.trigger === 'issue.closed' || parent?.outcome === 'merged', cfg, writes, poll)
       : parent !== null ? { body: '', title: `flow run ${parent.runId}`, labels: [], branch: `cedarloom/${name}-${parent.runId}` }
       : { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` };
-    if ('hold' in found) { note(poll, at, `held: ${found.hold}`); break; }
+    if ('hold' in found) { held = said(`held: ${found.hold}`); break; }
     if ('skip' in found) {
       // A start of it that failed before is given up with it, so it holds back no other event.
       dropUnstarted(repo, name, m.key);
@@ -213,11 +222,11 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     const risk = n === null && parent === null && subject === undefined ? 'elevated' : issueRisk(found.body);
     if (background(spec)) {
       const build = spec.models ? { candidates: spec.models as Candidate[] } : cfg.models.build;
-      const held = backgroundHold(repo, cfg, now, runs(), io.room(poll, { build, ...(spec.models ? { override: true as const } : {}) }));
-      if (held !== null) { note(poll, at, `held: ${held}`); break; }
+      const busy = backgroundHold(repo, cfg, now, runs(), () => io.room(poll, { build, ...(spec.models ? { override: true as const } : {}) }));
+      if (busy !== null) { held = said(`held: ${busy}`); break; }
     }
     const hold = readyHold(cfg.flow.points.ready.before, { repo, issue: subject === 'pull-request' ? null : n, title: found.title, labels: found.labels, risk, branch });
-    if (hold !== null) { note(poll, at, `held: ${hold}`); break; }
+    if (hold !== null) { held = said(`held: ${hold}`); break; }
     const start: FlowStart = {
       repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, body: found.body, risk, labels: found.labels,
       taskKeys: n === null ? [] : [key(repo, n)], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,
@@ -238,11 +247,13 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     }
     later(m);
     if (run.started) {
+      fired = true;
       recent.push(now);
       note(poll, where, `flow run ${run.runId} of ${spec.flow} started on ${branch} by ${spec.trigger} (${m.key})${parent === null ? '' : `, after flow run ${parent.runId}, ${depth} deep in its chain`}`);
     }
   }
   if (last !== null && last !== cursor) advanceCursor(repo, name, spec.trigger, last);
+  return fired ? null : held ?? 'nothing due';
 }
 
 // What a trigger's run of an event starts from: its subject's text, title and labels, and the branch it continues, if any; else why it
