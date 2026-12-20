@@ -313,10 +313,8 @@ function judged(requests: Request[], command: string, allow: boolean) {
       const unread = request.input || request.url.includes(FILLED) || (request.raw.length > 0 && request.query === null);
       const found = api.category({ method: request.method, endpoint, fields: request.fields, input: request.input, unread, own: [request.query ?? '', ...request.raw].join(' '), query: request.query }, command, allow);
       if (found) return found;
-      // A write whose path or method the shell fills in, on every API the guard judges; Azure DevOps names a new work item's type as
-      // workitems/$<type>, which a POST creates.
-      const path = request.method === 'POST' ? request.url.replace(/\/_apis\/wit\/workitems\/\$[a-z][\w%-]*(?=\?|$)/i, '') : request.url;
-      if (filledWrite(request.method, path)) return PATH_UNREAD;
+      // A write whose path or method the shell fills in, on every API the guard judges.
+      if (filledWrite(request.method, request.url)) return PATH_UNREAD;
       if (api.alone) break;
     }
   }

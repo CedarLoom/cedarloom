@@ -85,7 +85,7 @@ export const NEXT: Record<string, string> = {
   [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or the owner sets actions.removals to notify or allow in the user config.',
   [GL_BODY]: 'Ask the owner: they edit it on GitLab, or the owner sets actions.removals to notify or allow in the user config.',
   [GL_UNREAD]: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.',
-  [PATH_UNREAD]: 'Write the path literally, without $ or a backtick.',
+  [PATH_UNREAD]: 'Write the path and method literally, without a shell variable or a backtick; a $ the path itself holds, such as Azure DevOps workitems/$Bug, as %24.',
   [GL_TOKEN]: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.',
   [GT_REMOVAL]: 'Ask the owner: they do it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.',
   [GT_BODY]: 'Ask the owner: they edit it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.',
@@ -100,7 +100,7 @@ export const NEXT: Record<string, string> = {
 // The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion
 // outside single quotes fills in, so a judge counts that query as unread.
 export const FILLED = '\0';
-// Whether a request's method, or a write's path, holds a value the shell fills in ($, a backtick or FILLED): either may stand for any
-// route, a ? in a filled path turning the rest into a query (PATH_UNREAD).
+// Whether a request's method, or a write's path before its query, holds a value the shell fills in ($, a backtick or FILLED): either
+// may stand for any route, a ? in a filled path turning the rest into a query (PATH_UNREAD). A literal $ in a path is written %24.
 const fill = (text: string) => /[$`]/.test(text) || text.includes(FILLED);
-export const filledWrite = (method: string, path: string) => fill(method) || (method !== 'GET' && method !== 'HEAD' && fill(path));
+export const filledWrite = (method: string, path: string) => fill(method) || (method !== 'GET' && method !== 'HEAD' && (fill(path.split('?')[0] ?? '') || path.includes(FILLED)));
