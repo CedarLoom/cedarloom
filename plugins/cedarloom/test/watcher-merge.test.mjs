@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
@@ -829,11 +829,16 @@ const roomy = (n, config, prs) => {
     repoAnswer(null);
   }
 };
+// Whether process pid is gone or a zombie, which nothing reaps in a container.
+const ended = (pid) => (spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim()[0] ?? 'Z') === 'Z';
 // The regenerate job a cycle started for pull request n, from jobs.json, once its script wrote its result (a deadline of a minute).
 const regenerated = async (n) => {
   const job = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).find((j) => j.pr === n && j.regenerate);
   assert.ok(job, `no regenerate job for #${n}`);
   for (const end = Date.now() + 60_000; !existsSync(join(plainJobs, job.job, '.cedarloom', 'result.json')) && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
+  // The script writes its result before it exits: a cycle that finds it alive reads the pull request, which the gh fake does not answer.
+  const { pid } = JSON.parse(readFileSync(join(plainJobs, job.job, 'job.json'), 'utf8'));
+  for (const end = Date.now() + 60_000; !ended(pid) && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
   return { job, result: JSON.parse(readFileSync(join(plainJobs, job.job, '.cedarloom', 'result.json'), 'utf8')), log: readFileSync(join(plainJobs, job.job, 'regenerate.log'), 'utf8') };
 };
 // The worker start a conflict follow-up tries: no claude on PATH, so the plain provider's start fails with that line.
