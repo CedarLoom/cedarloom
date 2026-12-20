@@ -607,6 +607,11 @@
   font-size: var(--cl-type-ui-small-font-size);
 }
 /* The region a form switch swaps, as tall as its taller form, so the fields below it stay put. */
+.flows-switched {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-sm);
+}
 .flows-switched[data-form="script"] {
   min-height: 13rem;
 }

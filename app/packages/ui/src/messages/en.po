@@ -3578,11 +3578,11 @@ msgstr "Exit codes"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.exit-code"
-msgstr "Exit code {n}"
+msgstr "Exit code of row {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.exit-outcome"
-msgstr "Outcome of exit code {n}"
+msgstr "Outcome of row {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.add-exit"
@@ -3590,7 +3590,7 @@ msgstr "Add an exit code"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-exit"
-msgstr "Remove exit code {n}"
+msgstr "Remove exit code row {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.instruction-mode"
@@ -3619,3 +3619,15 @@ msgstr "Insert variable into {field}"
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.as-data"
 msgstr "{name} (as data)"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-empty"
+msgstr "Give the exit code, or remove the row."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-range"
+msgstr "An exit code is a number from 0 to 255."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-taken"
+msgstr "Another row has this exit code."
