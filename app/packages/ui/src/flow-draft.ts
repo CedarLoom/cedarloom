@@ -54,7 +54,7 @@ export const instructionMode = (file: boolean): Record<string, unknown> =>
   file ? { text: undefined, file: '' } : { file: undefined, text: '' };
 
 /** The steps of template that always run before stepId: stepId cannot be reached from the entry without passing them. */
-export const earlierSteps = (template: FlowTemplate, stepId: string): string[] => {
+const earlierSteps = (template: FlowTemplate, stepId: string): string[] => {
   const byId = new Map(template.steps.map((s) => [s.id, s]));
   const reachesWithout = (blocked: string): boolean => {
     const seen = new Set<string>();
