@@ -1,0 +1,21 @@
+name: Playwright browser
+description: The browser build of the installed @playwright/test, cached by its version, with the system libraries it needs.
+inputs:
+  browser:
+    description: chromium or firefox
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: version
+      run: echo "playwright=$(pnpm --filter @cedarloom/ui exec playwright --version | cut -d" " -f2)" >> "$GITHUB_OUTPUT"
+      shell: bash
+    # A hit leaves the download out; the install still adds the system libraries, which no cache holds.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.version.outputs.playwright }}-${{ inputs.browser }}
+    - run: pnpm --filter @cedarloom/ui exec playwright install --with-deps "$BROWSER"
+      shell: bash
+      env:
+        BROWSER: ${{ inputs.browser }}

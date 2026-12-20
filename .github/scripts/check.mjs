@@ -2,10 +2,11 @@
 // container, the TypeScript check, the plugin and CLI tests, and the app's gates.
 // It prints one line per step, the tail of a failed step's output (in CI each step's whole output), and exits 1 on a failure.
 // actionlint, REUSE and zizmor run in ci.yml only.
-// Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract|app]
+// Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli|contract|app] [--shard <i>/<n>]
 //   --changed <base>  the core group, and the plugin and CLI tests, the CLI contract and the app only when the change since the merge base
 //                     with <base> (commits, uncommitted and untracked files) touches their area; the contract's bump check compares
 //                     with <base>, else with origin/main.
+//   --shard <i>/<n>   the plugin tests' i-th of n parts (node --test-shard): what one shard job of ci.yml runs.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of ci.yml runs.
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
@@ -28,10 +29,11 @@ const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-
 function tests(...dirs) {
   const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs') || f.endsWith('.test.mts')).map(f => `${d}/${f}`) : []));
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
-  return { argv: node(...testEnv, '--test-reporter=spec', ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
+  return { argv: node(...testEnv, '--test-reporter=spec', ...(values.shard ? [`--test-shard=${values.shard}`] : []), ...files), env: { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE ?? join(tmp, 'compile-cache') } };
 }
 
-const { values } = parseArgs({ options: { changed: { type: 'string' }, only: { type: 'string' } } });
+const { values } = parseArgs({ options: { changed: { type: 'string' }, only: { type: 'string' }, shard: { type: 'string' } } });
+if (values.shard !== undefined && !/^[1-9]\d*\/[1-9]\d*$/.test(values.shard)) fail('--shard takes <i>/<n>, for example 1/4');
 
 /** @type {Record<string, [string, unknown[]][]>} */
 const GROUPS = {
