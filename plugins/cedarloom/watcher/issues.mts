@@ -585,7 +585,12 @@ export function flowEnded(state: RunState, again = false) {
   // A done builtin/maintain run's drafts go to the owner as its plan issue, as a scheduled maintain run's do; filed again, an item its
   // open plan holds is skipped.
   if (state.template === 'builtin/maintain' && state.outcome === 'done') {
-    try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, 'maintain', runDrafts(state))}`); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so no plan filed: ${message(e)}`, 'warn'); }
+    // A filing that fails leaves the end unsettled, so a later poll files again.
+    try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, 'maintain', runDrafts(state))}`); } catch (e) {
+      log(`${repo} flow run ${state.runId}: its plan not filed, tried again next poll: ${message(e)}`, 'warn');
+      if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+      return;
+    }
   }
   if (issue === null && state.trigger !== null) return triggerRunEnded(state, null, again);
   if (issue === null) {
