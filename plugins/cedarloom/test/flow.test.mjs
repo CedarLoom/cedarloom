@@ -22,6 +22,7 @@ import {
   assertStepWriteAccess,
   deleteFlowTemplate,
   effectiveGateFor,
+  exitsOf,
   FLOW,
   FlowAccessError,
   FlowPlanHashMismatchError,
@@ -606,6 +607,28 @@ test('flow: the shape template stays valid without its optional split step', (t)
   const { template } = loadFlowById('builtin/shape', { project: null, env });
   const bare = { ...template, id: 'shape-without-split', steps: template.steps.filter((s) => s.id !== 'split').map((s) => (s.id === 'refine' ? { ...s, transitions: { ...s.transitions, ok: 'ready' } } : s)) };
   assert.equal(validateFlowTemplate(bare, { layer: 'user' }).id, 'shape-without-split');
+});
+
+test('flow: owner command script: a user template\'s run step maps its exit codes to transitions, by default 0 ok, and a project template\'s run step fails validation', () => {
+  const steps = readOnlyTriageTemplate().steps;
+  const withRun = (step) => readOnlyTriageTemplate({ id: 'own-command', steps: [{ id: 'list', kind: 'script', writeAccess: 'read-only', transitions: { ok: 'triage', fail: 'failed' }, ...step }, ...steps.slice(1)] });
+  const runOf = (step, layer = 'user') => validateFlowTemplate(withRun(step), { layer }).steps[0];
+  const mapped = runOf({ run: ['make', 'lint', '--quiet'], exits: { 0: 'ok', 2: 'fail', 3: 'ok' } });
+  assert.deepEqual([mapped.run, exitsOf(mapped)], [['make', 'lint', '--quiet'], { 0: 'ok', 2: 'fail', 3: 'ok' }]);
+  assert.deepEqual(exitsOf(runOf({ run: ['make'] })), { 0: 'ok' });
+  assert.throws(() => runOf({ run: ['make'] }, 'project'), /step list: a project template cannot run a command \(run\)/);
+  // Exactly one of script and run; a run step's program is a name on PATH, its exits codes 0 to 255 mapped to transitions.
+  for (const [step, why] of [
+    [{ run: ['make'], script: 'proposals-list' }, /step list: a script step takes exactly one of script and run/],
+    [{}, /step list: a script step takes exactly one of script and run/],
+    [{ run: ['/usr/bin/make'] }, /\.run\[0\]: must be a program's name on PATH/],
+    [{ run: ['-rf'] }, /\.run\[0\]: must be a program's name on PATH/],
+    [{ run: [] }, /\.run: must be a list of 1 to 64 strings/],
+    [{ run: ['make'], args: ['x'] }, /\.args: a run step gives its arguments in run/],
+    [{ run: ['make'], exits: { 256: 'ok' } }, /\.exits\.256: must be an exit code from 0 to 255/],
+    [{ run: ['make'], exits: { 1: 'merged' } }, /\.exits\.1: must be one of/],
+    [{ script: 'proposals-list', exits: { 0: 'ok' } }, /\.exits: only a run step maps its exit codes/],
+  ]) assert.throws(() => runOf(step), why, JSON.stringify(step));
 });
 
 test('flow: instruction file confinement: a step reads its file from its template\'s own layer, and a path that leaves it, a link or an oversized file fails naming the step', (t) => {

@@ -29,6 +29,9 @@ const subtitleOf = (placed: PlacedStep): string => {
   const sub =
     stepField(step, 'skill') ??
     stepField(step, 'script') ??
+    (Array.isArray(step['run'])
+      ? step['run'].filter((w): w is string => typeof w === 'string').join(' ')
+      : undefined) ??
     stepField(step, 'gateKind') ??
     stepField(step, 'outcome') ??
     step.writeAccess;

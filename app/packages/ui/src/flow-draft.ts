@@ -94,7 +94,7 @@ const REQUIRED_STEP_KEYS = new Set(['id', 'kind', 'writeAccess']);
 const KIND_FIELDS: Record<string, readonly string[]> = {
   skill: ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions'],
   instruction: ['role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'transitions'],
-  script: ['role', 'script', 'args', 'transitions'],
+  script: ['role', 'script', 'args', 'run', 'exits', 'transitions'],
   gate: ['role', 'gateKind', 'transitions'],
   end: ['role', 'outcome'],
   parallel: ['role', 'branches', 'transitions'],

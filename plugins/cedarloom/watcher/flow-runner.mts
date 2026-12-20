@@ -23,12 +23,15 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { buildFor, configFacts, gitEnv, Refused, resolveConfig } from '../core/config.mts';
 import { PR_FIELDS, sandboxOrigin } from '../providers/session/plain.mts';
+import type { Command } from '../providers/sandbox/contract.mts';
+import { srt, srtStep } from '../providers/sandbox/srt.mts';
+import { MAX_OUTPUT, stepEnv } from '../core/point-step.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
-import { type AgentFlowStep, effectiveGateFor, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep } from '../core/flow.mts';
+import { type AgentFlowStep, effectiveGateFor, exitsOf, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
 import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
-import { hookFreeGit, hookFreeGitBatch } from '../core/git.mts';
+import { hookFreeGit, hookFreeGitBatch, program } from '../core/git.mts';
 import { MAX_DRAFTS } from './schedules.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
 import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
@@ -138,12 +141,12 @@ export function alertsOf(state: RunState): { alerts: string[]; retries: number |
 // shortcut: the listing is held whole, up to sh's 64 MiB of output (about 700,000 files); stream it for larger trees.
 const treeOf = (project: string, commit: string) => createHash('sha256').update(hookFreeGit(project)('-c', 'core.quotePath=true', 'ls-tree', '-r', '-t', '--full-tree', commit)).digest('hex');
 // Whether a step reads the run's pull request: a checks, review or merged gate, or a script whose context is pr.
-const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' || s.gateKind === 'review' || s.gateKind === 'merged' : s.kind === 'script' && resolveStaticScript(s.script).context === 'pr');
+const readsPr = (s: FlowStep) => (s.kind === 'gate' ? s.gateKind === 'checks' || s.gateKind === 'review' || s.gateKind === 'merged' : s.kind === 'script' && s.run === undefined && resolveStaticScript(s.script).context === 'pr');
 // Whether steps, in parallel branches too, compare with the run's base: a script that does, a step that reads a pull request, whose
 // push checks what the run changed since it, an agent step that writes, after which the run's changes may escalate it (changesOf), or a
 // review step, whose standing reads the head from it (reviewStanding).
 // The run then records the base's tree at its start.
-const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : readsPr(s) || ((isAgentStep(s) || s.kind === 'merge') && (s.writeAccess === 'workspace' || REVIEWS.has(s.role ?? ''))) || (s.kind === 'script' && resolveStaticScript(s.script).context === 'base')));
+const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => (s.kind === 'parallel' ? s.branches.some((b) => comparesBase(b.steps)) : readsPr(s) || ((isAgentStep(s) || s.kind === 'merge') && (s.writeAccess === 'workspace' || REVIEWS.has(s.role ?? ''))) || (s.kind === 'script' && s.run === undefined && resolveStaticScript(s.script).context === 'base')));
 // Whether step, running in tree, writes the text of the run's pull request (PR_FIELDS): a build or fix agent step that may write, in the
 // run's worktree, whose head the pull request carries, of a run whose plan reads a pull request, which opens it.
 const authors = (state: RunState, step: FlowStep, tree: string) => isAgentStep(step) && step.writeAccess === 'workspace' && (step.role === 'build' || step.role === 'fix') && tree === flowWorktree(state.runId) && runPlan(state).steps.some(readsPr);
@@ -411,9 +414,16 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string,
 const REVIEWS = new Set(['review', 'recheck', 'securityReview']);
 
 // Why this runner cannot run step yet, or null; inBranch: the step is inside a parallel branch, whose pull request steps and gates would
-// read or push a worktree other than the run's.
-function unsupported(step: FlowStep, inBranch: boolean): string | null {
+// read or push a worktree other than the run's. sandbox: the run's sandbox, which a command step runs in (runCommand).
+function unsupported(step: FlowStep, inBranch: boolean, sandbox: string | null): string | null {
   if (inBranch && (step.kind === 'gate' || readsPr(step))) return `a ${step.kind === 'gate' ? `${step.gateKind} gate` : `script ${step.kind === 'script' ? step.script : ''}`} inside a parallel branch`;
+  if (step.kind === 'script' && step.run !== undefined) {
+    // As a registered script that writes, a command that writes runs only in a worker's session; and only srt runs a command step
+    // without a worker's tokens.
+    if (step.writeAccess !== 'read-only') return 'a command that writes the workspace';
+    if (sandbox !== 'none' && sandbox !== 'srt') return `a command in a ${sandbox ?? 'unrecorded'} sandbox, which runs no command step`;
+    return null;
+  }
   if (step.kind === 'script') {
     const { context, requiredWriteAccess } = resolveStaticScript(step.script);
     // A workspace script runs what the repository's config names (git-bisect its gate.before steps): only a sandboxed worker runs one.
@@ -426,18 +436,18 @@ function unsupported(step: FlowStep, inBranch: boolean): string | null {
 // The plan of template, a builtin or user one, for a run of repo at risk under project's config, refused where entry names no step of
 // it, where the runner cannot run a step of it, or where a script or agent step has no transition for an outcome its script or worker
 // gives. Of the worktree it reads the project config alone: a worker of the run writes the rest, as its git folder.
-function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined, instructions = false): { plan: FlowPlan; planHash: string; instructions: InstructionFile[] } {
+function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined, sandbox: string | null, instructions = false): { plan: FlowPlan; planHash: string; instructions: InstructionFile[] } {
   const loaded = loadFlowById(template, { project: null, owner: true, instructions });
   const plan = compileFlow(loaded.template, resolveConfig({ project, repo }).flow, risk);
   if (entry !== undefined && !plan.steps.some((s) => s.id === entry && s.kind !== 'end')) throw new FlowValidationError(`template ${template} has no step ${entry} to start at in a ${risk} run`);
   const check = (steps: readonly FlowStep[], inBranch: boolean) => {
     for (const step of steps) {
-      const why = unsupported(step, inBranch);
+      const why = unsupported(step, inBranch, sandbox);
       if (why) throw new FlowValidationError(`template ${template}: step ${step.id} is ${why}, which the watcher's flow runs do not run`);
       if (step.kind === 'parallel') step.branches.forEach((b) => check(b.steps, true));
       if (step.kind === 'end') continue;
       // A parallel or fanOut step goes on by ok where every branch, or one target, ends well, else by fail.
-      const gives: TransitionOutcome[] = step.kind === 'script' ? [...new Set([...Object.values(resolveStaticScript(step.script).exits), 'fail' as const])] : (isAgentStep(step) || step.kind === 'merge') && REVIEWS.has(step.role ?? '') ? ['approved', 'findings', 'fail'] : step.kind === 'gate' ? [] : ['ok', 'fail'];
+      const gives: TransitionOutcome[] = step.kind === 'script' ? [...new Set([...Object.values(exitsOf(step)).filter((o): o is TransitionOutcome => o !== undefined), 'fail' as const])] : (isAgentStep(step) || step.kind === 'merge') && REVIEWS.has(step.role ?? '') ? ['approved', 'findings', 'fail'] : step.kind === 'gate' ? [] : ['ok', 'fail'];
       const missing = gives.filter((o) => step.transitions[o] === undefined);
       if (missing.length) throw new FlowValidationError(`template ${template}: step ${step.id} has no transition for ${missing.join(', ')}, which ${step.kind === 'script' ? `script ${step.script}` : isAgentStep(step) ? 'its worker' : `a ${step.kind} step`} gives`);
     }
@@ -459,7 +469,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   let planHash: string, baseTree: string | null, instructions: InstructionFile[];
   try {
     let plan: FlowPlan;
-    ({ plan, planHash, instructions } = planOf(start.template, tree, start.repo, start.risk, start.step, true));
+    ({ plan, planHash, instructions } = planOf(start.template, tree, start.repo, start.risk, start.step, start.sandbox, true));
     baseTree = comparesBase(plan.steps) ? treeOf(start.clone, head) : null;
   } catch (e) {
     removeWorktree(tree);
@@ -530,6 +540,7 @@ function contextArgs(runId: string, state: RunState, context: string | null): { 
 // with the last line it wrote, or why it did not end; one that changed the worktree fails, naming the change, and so does one whose
 // worktree cannot be read before it runs (a worker left a git config hookFreeGit refuses, say), which then does not run.
 async function runScript(runId: string, state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }>, tree: string): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
+  if (step.run !== undefined) return runCommand(state, step, tree);
   const desc = resolveStaticScript(step.script);
   let before: WorktreeSnapshot;
   try { before = snapshotWorktree(tree); } catch (e) { return { outcome: 'fail', output: `the worktree was not read, so the script did not run: ${message(e)}` }; }
@@ -565,6 +576,41 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
   }
   const outcome = status === null ? undefined : desc.exits[status];
   return { outcome: outcome ?? 'fail', output: said };
+}
+
+// Runs a command step, the owner's own command (no project template carries one), in tree as a point's run step runs: the variables of
+// STEP_ENV and no token (stepEnv), its input closed, at most SCRIPT_MS and MAX_OUTPUT bytes of output; in an srt run under the run's
+// sandbox, with no network, so it reaches no more than the run's workers. Its exit code's transition by its exits, else fail with the
+// last line it wrote; one that changed the worktree fails, naming the change, as a read-only step (unsupported keeps it read-only).
+async function runCommand(state: RunState, step: Extract<LeafFlowStep, { kind: 'script' }> & { run: string[] }, tree: string): Promise<{ outcome: TransitionOutcome; output?: unknown }> {
+  let before: WorktreeSnapshot;
+  try { before = snapshotWorktree(tree); } catch (e) { return { outcome: 'fail', output: `the worktree was not read, so the command did not run: ${message(e)}` }; }
+  const file = program(step.run[0] ?? '', process.env['PATH']);
+  if (!file) return { outcome: 'fail', output: `${step.run[0]} not found on PATH` };
+  const sandbox = runSandbox(state);
+  if (sandbox !== 'none' && sandbox !== 'srt') return { outcome: 'fail', output: `the run's ${sandbox ?? 'unrecorded'} sandbox runs no command step` };
+  // The step's own folder: gh's empty config, and in an srt run the sandbox's home, temp folder and settings.
+  const own = mkdtempSync(join(tmpdir(), 'cedarloom-step-'));
+  let status: number | null = 0, said = '';
+  try {
+    let command: Command = { file, args: step.run.slice(1), env: stepEnv(process.env, own) };
+    if (sandbox === 'srt') command = srtStep(command, { dir: own, worktree: tree });
+    const child = run(command.file, command.args, { cwd: tree, env: command.env, encoding: 'utf8', timeout: SCRIPT_MS, killSignal: 'SIGKILL', maxBuffer: MAX_OUTPUT, windowsHide: true });
+    child.child.stdin?.end();
+    await child;
+  } catch (e) {
+    const x = e as { code?: unknown; signal?: unknown; stdout?: string; stderr?: string; message: string };
+    status = typeof x.code === 'number' ? x.code : null;
+    said = x.signal ? `ended by ${String(x.signal)}${x.signal === 'SIGKILL' ? `, past ${SCRIPT_MS / 60_000} minutes` : ''}` : (x.stderr || x.stdout || x.message).trim().split('\n').at(-1) ?? '';
+  } finally {
+    if (sandbox === 'srt') srt.remove?.(own);
+    rmSync(own, { recursive: true, force: true });
+  }
+  try { verifyWriteAccess(tree, 'read-only', before); } catch (e) {
+    if (e instanceof FlowAccessError) return { outcome: 'fail', output: e.message };
+    throw e;
+  }
+  return { outcome: (status === null ? undefined : exitsOf(step)[String(status)]) ?? 'fail', output: said };
 }
 
 // A gate step: opens its gate once, on the worktree's head, and waits until a person resolves it. A run whose gate decision may not be
@@ -1109,7 +1155,7 @@ export function endFlowRun(runId: string, outcome: string, reason: string | unde
 // user config saved with a mistake or a slow git, throws, and the next poll tries again.
 function runPlan(state: RunState): FlowPlan {
   let planned: { plan: FlowPlan; planHash: string };
-  try { planned = planOf(state.template ?? '', flowWorktree(state.runId), state.repo ?? '', state.risk ?? 'critical', state.entry ?? undefined); } catch (e) {
+  try { planned = planOf(state.template ?? '', flowWorktree(state.runId), state.repo ?? '', state.risk ?? 'critical', state.entry ?? undefined, runSandbox(state)); } catch (e) {
     if (e instanceof FlowNotFoundError) throw new FlowValidationError(`template ${state.template} was deleted since the run started`);
     throw e instanceof Refused && e.file === 'project' ? new FlowValidationError(`the worktree's project config: ${e.message}`) : e;
   }

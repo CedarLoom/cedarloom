@@ -205,15 +205,28 @@ export type InstructionFlowStep = WorkerKeys & { kind: 'instruction' } & ({ text
 export type AgentFlowStep = SkillFlowStep | InstructionFlowStep;
 export const isAgentStep = (s: { kind: string }): s is AgentFlowStep => s.kind === 'skill' || s.kind === 'instruction';
 
+// A script step runs a registered script with its args, or the owner's own command: run, a program on PATH and its arguments, with exits,
+// the transition of each exit code it names (by default 0 ok); any other exit code fails it.
 export type ScriptFlowStep = {
   id: string;
   kind: 'script';
   writeAccess: WriteAccess;
   role?: StepRole | undefined;
-  script: StaticScriptId;
-  args?: string[] | undefined;
   transitions: StepTransitions;
-};
+} & (
+  | { script: StaticScriptId; args?: string[] | undefined; run?: undefined; exits?: undefined }
+  | { run: string[]; exits?: Partial<Record<string, TransitionOutcome>> | undefined; script?: undefined; args?: undefined }
+);
+// A program's name, which git.mts looks up on PATH (no folder, no leading - or .): the first word of a run step, a flow point's run step
+// (core/config.mts) and a trigger's precheck.
+export const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
+// The words a run step gives at most, each at most MAX_RUN_WORD characters, and the exit codes its exits name at most.
+export const MAX_RUN_WORDS = 64;
+const MAX_RUN_WORD = 4096;
+const MAX_EXITS = 16;
+// The transition of each exit code of a script step: a registered script's, or a run step's exits, by default 0 ok.
+export const exitsOf = (step: ScriptFlowStep): Partial<Record<string, TransitionOutcome>> =>
+  step.run !== undefined ? (step.exits ?? { 0: 'ok' }) : resolveStaticScript(step.script).exits;
 
 export type GateFlowStep = {
   id: string;
@@ -366,7 +379,7 @@ const FINDING_ROLES: readonly StepRole[] = ['review', 'securityReview', 'recheck
 const TOP_KEYS = new Set(['$schema', 'schemaVersion', 'id', 'name', 'description', 'entry', 'gates', 'followUps', 'steps']);
 const SKILL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions']);
 const INSTRUCTION_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'transitions']);
-const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'script', 'args', 'transitions']);
+const SCRIPT_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'script', 'args', 'run', 'exits', 'transitions']);
 const GATE_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'gateKind', 'transitions']);
 const END_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'outcome']);
 const PARALLEL_KEYS = new Set(['id', 'kind', 'writeAccess', 'role', 'branches', 'transitions']);
@@ -503,6 +516,28 @@ function validateInstructionName(raw: unknown, at: string): string | undefined {
   return raw;
 }
 
+// A run step's command: a program's name on PATH, then its arguments, each one word of an argument list that no shell splits.
+function validateRun(raw: unknown, at: string): string[] {
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_RUN_WORDS || !raw.every((a) => typeof a === 'string' && a.length <= MAX_RUN_WORD && !a.includes('\0'))) {
+    throw new FlowValidationError(`${at}: must be a list of 1 to ${MAX_RUN_WORDS} strings without NUL, each at most ${MAX_RUN_WORD} characters`);
+  }
+  if (!PROGRAM.test(raw[0] as string)) throw new FlowValidationError(`${at}[0]: must be a program's name on PATH`);
+  return [...(raw as string[])];
+}
+
+// A run step's exit codes, 0 to 255, each mapped to a transition.
+function validateExits(raw: unknown, at: string): Partial<Record<string, TransitionOutcome>> | undefined {
+  if (raw === undefined) return undefined;
+  if (!isObject(raw) || Object.keys(raw).length === 0 || Object.keys(raw).length > MAX_EXITS) throw new FlowValidationError(`${at}: must map 1 to ${MAX_EXITS} exit codes to transitions`);
+  const exits: Partial<Record<string, TransitionOutcome>> = {};
+  for (const [code, outcome] of Object.entries(raw)) {
+    if (!/^(?:0|[1-9][0-9]{0,2})$/.test(code) || Number(code) > 255) throw new FlowValidationError(`${at}.${code}: must be an exit code from 0 to 255`);
+    if (typeof outcome !== 'string' || !(TRANSITION_OUTCOMES as readonly string[]).includes(outcome)) throw new FlowValidationError(`${at}.${code}: must be one of ${TRANSITION_OUTCOMES.join(', ')}`);
+    exits[code] = outcome as TransitionOutcome;
+  }
+  return exits;
+}
+
 function validateSkillAndText(raw: Record<string, unknown>, at: string): { skill?: string; text?: string } {
   let skill: string | undefined;
   if (raw['skill'] !== undefined) {
@@ -605,6 +640,17 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       if (role !== undefined && SCRIPT_FORBIDDEN_ROLES.has(role)) {
         throw new FlowValidationError(`${at}.role: script steps cannot declare role=${role}`);
       }
+      if ((raw['run'] === undefined) === (raw['script'] === undefined)) {
+        throw new FlowValidationError(`${prefix}step ${id}: a script step takes exactly one of script and run`);
+      }
+      if (raw['run'] !== undefined) {
+        if (raw['args'] !== undefined) throw new FlowValidationError(`${at}.args: a run step gives its arguments in run`);
+        const run = validateRun(raw['run'], `${at}.run`);
+        const exits = validateExits(raw['exits'], `${at}.exits`);
+        const transitions = validateTransitions(raw['transitions'], at);
+        return { id, kind: 'script', writeAccess: writeAccess as WriteAccess, ...(role !== undefined ? { role } : {}), run, ...(exits !== undefined ? { exits } : {}), transitions };
+      }
+      if (raw['exits'] !== undefined) throw new FlowValidationError(`${at}.exits: only a run step maps its exit codes`);
       const script = raw['script'];
       if (typeof script !== 'string') throw new FlowValidationError(`${at}.script: must be a static script id`);
       const desc = resolveStaticScript(script);
@@ -945,7 +991,7 @@ function parallelHasFixWriter(step: ParallelFlowStep): boolean {
 
 function isWorkspaceWriter(s: FlowStep): boolean {
   if (s.writeAccess === 'workspace') return true;
-  if (s.kind === 'script') return resolveStaticScript(s.script).requiredWriteAccess === 'workspace';
+  if (s.kind === 'script') return s.run === undefined && resolveStaticScript(s.script).requiredWriteAccess === 'workspace';
   if (s.kind === 'parallel') return s.branches.some((b) => b.steps.some((bs) => isWorkspaceWriter(bs)));
   return false;
 }
@@ -1230,9 +1276,17 @@ export function maxConcurrentWorkers(template: FlowTemplate): number {
   return graphWorkerDemand(template.steps);
 }
 
+// A project template runs no owner's command: a cloned repository must not choose a command that runs on this machine, as at a point.
+function verifyNoCommands(steps: readonly FlowStep[], prefix: string): void {
+  for (const step of steps) {
+    if (step.kind === 'script' && step.run !== undefined) throw new FlowValidationError(`${prefix}step ${step.id}: a project template cannot run a command (run)`);
+    if (step.kind === 'parallel') for (const b of step.branches) verifyNoCommands(b.steps, `${prefix}${step.id}/${b.id}: `);
+  }
+}
+
 function verifyWatcherScripts(steps: readonly FlowStep[], prefix: string): void {
   for (const step of steps) {
-    if (step.kind === 'script') {
+    if (step.kind === 'script' && step.run === undefined) {
       const desc = resolveStaticScript(step.script);
       if (!desc.watcherSafe) {
         throw new FlowValidationError(`${prefix}step ${step.id}: project template cannot run script ${step.script} at a watcher point`);
@@ -1290,7 +1344,10 @@ export function verifyTightenOnly(
     throw new FlowValidationError(`followUps ${template.followUps} exceeds floor ${baseFloor.followUps}; a project template may only tighten it`);
   }
   for (const risk of RISKS) effectiveGateFor(template, risk, baseFloor);
-  if (layer === 'project') verifyProjectModels(template.steps, '', opts.modelFloor);
+  if (layer === 'project') {
+    verifyNoCommands(template.steps, '');
+    verifyProjectModels(template.steps, '', opts.modelFloor);
+  }
   if (layer === 'project' && opts.watcherContext === true) {
     verifyWatcherScripts(template.steps, '');
   }
