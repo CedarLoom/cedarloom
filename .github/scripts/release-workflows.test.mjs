@@ -123,3 +123,9 @@ test('release.yml finishes the release of the commit of a tag on main, and of no
   for (const bad of [{ tag: 'v0.57' }, { tag: 'main' }, { tag: 'v0.57.0', ref: 'refs/heads/other' }, { tag: 'v0.57.0', compare: 'diverged' }, { tag: 'v0.57.0', compare: 'behind' }, { tag: 'v0.57.0', tagObject: 'beef' }])
     assert.equal(releaseCommit(bad).status, 1, JSON.stringify(bad));
 });
+
+// CodeQL (actions/cache-poisoning): a job that checks out a release commit and holds a write token or an OIDC token restores and saves no cache.
+test('release.yml sets up Node.js without a package cache in every job that checks out the release commit', () => {
+  for (const name of ['release-please', 'plugin-bundle', 'npm', 'app-pack', 'app-smoke'])
+    assert.match(job(name), /actions\/setup-node@\S+ # v[\d.]+\n {8}with:\n {10}node-version: [\d.]+\n {10}package-manager-cache: false\n/, name);
+});
