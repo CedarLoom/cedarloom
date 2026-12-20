@@ -1,5 +1,6 @@
 {
   "risk": "elevated",
+  "steps": ["build", "review", "verify"],
   "choices": [
     "model:standard",
     "model:frontier",
@@ -22,6 +23,14 @@
     "model:verify:frontier",
     "effort:verify:high",
     "effort:verify:xhigh",
-    "effort:verify:max"
+    "effort:verify:max",
+    "vendor:claude",
+    "vendor:codex",
+    "vendor:build:claude",
+    "vendor:build:codex",
+    "vendor:review:claude",
+    "vendor:review:codex",
+    "vendor:verify:claude",
+    "vendor:verify:codex"
   ]
 }

@@ -7282,6 +7282,11 @@ export interface components {
       knownModels: {
         [key: string]: string[];
       };
+      grades: {
+        [key: string]: {
+          [key: string]: string[];
+        };
+      };
       roles: {
         /** @enum {string} */
         role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
@@ -9734,6 +9739,7 @@ export interface components {
     ModelChoicesInput: {
       /** @enum {string} */
       risk: 'routine' | 'elevated' | 'critical';
+      steps: ('build' | 'review' | 'verify')[];
       choices: string[];
     };
     ModelChangeInput: {
@@ -12219,6 +12225,11 @@ export interface components {
       knownModels: {
         [key: string]: string[];
       };
+      grades: {
+        [key: string]: {
+          [key: string]: string[];
+        };
+      };
       roles: {
         /** @enum {string} */
         role: 'build' | 'light' | 'review' | 'judge' | 'improve' | 'analyze';
@@ -14679,6 +14690,7 @@ export interface components {
     ModelChoices: {
       /** @enum {string} */
       risk: 'routine' | 'elevated' | 'critical';
+      steps: ('build' | 'review' | 'verify')[];
       choices: string[];
     };
     ModelChange: {

@@ -1594,6 +1594,15 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "array", "items": { "type": "string" } }
           },
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            }
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -1634,7 +1643,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["repo", "agents", "knownModels", "roles", "verifier"],
+        "required": ["repo", "agents", "knownModels", "grades", "roles", "verifier"],
         "additionalProperties": false
       },
       "AgentRoleEditInput": {
@@ -6455,9 +6464,10 @@
         "type": "object",
         "properties": {
           "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
           "choices": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["risk", "choices"]
+        "required": ["risk", "steps", "choices"]
       },
       "ModelChangeInput": {
         "type": "object",
@@ -6474,7 +6484,10 @@
           "texts": {
             "maxItems": 8,
             "type": "array",
-            "items": { "type": "string", "pattern": "^(?:model|effort):(?:(?:build|review|verify):)?[a-z]{2,10}$" }
+            "items": {
+              "type": "string",
+              "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z]{2,12}$"
+            }
           }
         },
         "required": ["issue", "texts"],
@@ -10518,6 +10531,15 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "array", "items": { "type": "string" } }
           },
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            }
+          },
           "roles": {
             "type": "array",
             "items": {
@@ -10558,7 +10580,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["repo", "agents", "knownModels", "roles", "verifier"],
+        "required": ["repo", "agents", "knownModels", "grades", "roles", "verifier"],
         "additionalProperties": false
       },
       "AgentRoleEdit": {
@@ -15533,9 +15555,10 @@
         "type": "object",
         "properties": {
           "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
           "choices": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["risk", "choices"],
+        "required": ["risk", "steps", "choices"],
         "additionalProperties": false
       },
       "ModelChange": {
@@ -15553,7 +15576,10 @@
           "texts": {
             "maxItems": 8,
             "type": "array",
-            "items": { "type": "string", "pattern": "^(?:model|effort):(?:(?:build|review|verify):)?[a-z]{2,10}$" }
+            "items": {
+              "type": "string",
+              "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z]{2,12}$"
+            }
           }
         },
         "required": ["issue", "texts"],

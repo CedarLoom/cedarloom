@@ -2880,6 +2880,12 @@
                   "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
                   "description": "The name of the effort label.",
                   "default": "cl:effort"
+                },
+                "vendor": {
+                  "type": "string",
+                  "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+                  "description": "The name of the vendor label.",
+                  "default": "cl:vendor"
                 }
               },
               "description": "The name of each label role, each unique, case aside; the user and local configs set them."
@@ -3969,6 +3975,12 @@
           "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
           "description": "The name of the effort label.",
           "default": "cl:effort"
+        },
+        "vendor": {
+          "type": "string",
+          "pattern": "^(?![\\s-])(?!.*\\s$)[^,\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]{1,50}$",
+          "description": "The name of the vendor label.",
+          "default": "cl:vendor"
         }
       },
       "description": "The name of each label role, each unique, case aside; the user and local configs set them.",

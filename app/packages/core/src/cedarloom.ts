@@ -497,8 +497,8 @@ const KeyRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}
 /** Moves an entry of the local queue, an `owner/repo#n` or an outside tracker's `PROJ-12`, to its top or its bottom. */
 export const QueueMove = z.strictObject({ issue: z.union([IssueRef, KeyRef]), to: z.enum(['top', 'bottom']) });
 
-// An override text as `cedarloom model choices` offers it: a grade or an effort, of the task or of one step.
-const ModelText = z.string().regex(/^(?:model|effort):(?:(?:build|review|verify):)?[a-z]{2,10}$/);
+// An override text as `cedarloom model choices` offers it: a grade, an effort or a vendor, of the task or of one step.
+const ModelText = z.string().regex(/^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z]{2,12}$/);
 
 /** `cedarloom model --json`: the owner's model overrides by task, each from the CLI or the app, when set and its texts. */
 export const ModelOverrides = z.object({
@@ -513,8 +513,12 @@ export const ModelOverrides = z.object({
 });
 export type ModelOverrides = z.infer<typeof ModelOverrides>;
 
-/** `cedarloom model choices <issue> --json`: the issue's risk class and the override texts it allows alone. */
-export const ModelChoices = z.object({ risk: ChoiceRisk, choices: z.array(z.string()) });
+/** `cedarloom model choices <issue> --json`: the issue's risk class, the steps its flow takes an override on and the override texts it allows alone. */
+export const ModelChoices = z.object({
+  risk: ChoiceRisk,
+  steps: z.array(z.enum(['build', 'review', 'verify'])),
+  choices: z.array(z.string()),
+});
 export type ModelChoices = z.infer<typeof ModelChoices>;
 
 /** Sets an issue's model override to texts the choices offered (`cedarloom model set --app`), or clears it with none. */

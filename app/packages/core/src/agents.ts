@@ -74,6 +74,8 @@ export const AgentSetup = z.strictObject({
   repo: z.string().nullable(),
   agents: z.array(z.string()),
   knownModels: z.record(z.string(), z.array(z.string())),
+  // Each active agent's models per grade, as the grade table lists them.
+  grades: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
   roles: z.array(RoleGroup),
   verifier: ShownCandidate,
 });
@@ -162,6 +164,14 @@ export const agentSetupOf = (shown: ConfigShow): AgentSetup => {
     repo: shown.repo,
     agents,
     knownModels,
+    grades: Object.fromEntries(
+      shown.agents.map((agent) => [
+        agent,
+        Object.fromEntries(
+          Object.entries(shown.grades[agent] ?? {}).map(([grade, rows]) => [grade, [rows].flat().map((r) => r.model)]),
+        ),
+      ]),
+    ),
     roles,
     verifier: toCandidate(shown.verifier),
   };

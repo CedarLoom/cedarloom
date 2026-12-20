@@ -3473,8 +3473,40 @@ msgid "ui.task.live.done"
 msgstr "Done when"
 
 #. js-lingui-explicit-id
-msgid "ui.model.choice"
-msgstr "{scope, select, task {All steps} build {Build} review {Review} other {Verify}}: {value}"
+msgid "ui.model.named"
+msgstr "{kind, select, model {{scope}: {value}} effort {{scope} effort: {value}} other {{scope} vendor: {value}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.vendor-name"
+msgstr "{vendor, select, claude {Claude} codex {Codex} antigravity {Antigravity} opencode {OpenCode} other {{vendor}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.grade-name"
+msgstr "{grade, select, fast {Fast} standard {Standard} frontier {Frontier} other {{grade}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.graded"
+msgstr "{grade} ({models})"
+
+#. js-lingui-explicit-id
+msgid "ui.model.effort-name"
+msgstr "{effort, select, low {Low} medium {Medium} high {High} xhigh {Extra high} max {Max} other {{effort}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.scope-name"
+msgstr "{scope, select, task {All steps} build {Build} review {Review} verify {Verify} other {{scope}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.pair"
+msgstr "{vendor} has no {grade} model"
+
+#. js-lingui-explicit-id
+msgid "ui.model.step-set"
+msgstr "Set {scope} of {issue}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.step-clear"
+msgstr "Clear {scope} of {issue}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.class"
@@ -3486,11 +3518,11 @@ msgstr "Override {texts}, set {from, select, app {in the app} other {from the CL
 
 #. js-lingui-explicit-id
 msgid "ui.model.pick"
-msgstr "{kind, select, model {Model} other {Effort}} for {issue}"
+msgstr "{kind, select, model {Model} effort {Effort} other {Vendor}} of {scope} for {issue}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.placeholder"
-msgstr "{kind, select, model {Model} other {Effort}}"
+msgstr "{kind, select, model {Model} effort {Effort} other {Any vendor}}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.loading"

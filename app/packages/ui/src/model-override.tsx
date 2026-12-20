@@ -5,6 +5,7 @@ import type { Api } from './api.ts';
 import { dataOf, Failed, failureOf, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { type Grades, partsOf, scopeName, textsName, valueName } from './override-names.ts';
 
 type Overrides = components['schemas']['ModelOverrides'];
 type Override = Overrides['overrides'][string];
@@ -16,12 +17,19 @@ const REFRESH_MS = 60_000;
 export interface OverridesRead {
   overrides: Overrides | null;
   failure: string | null;
+  /** The grade table of the active agents, for the names; none until read. */
+  grades: Grades;
 }
 
 /** The owner's model overrides by task, shared by every Model control. */
 export const useModelOverrides = (client: Api): OverridesRead => {
   const { answered } = useAnswer(['models'], () => client.GET('/api/models'), REFRESH_MS);
-  return { overrides: dataOf(answered), failure: failureOf(answered) };
+  const agents = useAnswer(
+    ['agents', 'grades'],
+    () => client.GET('/api/agents', { params: { query: {} } }),
+    REFRESH_MS,
+  );
+  return { overrides: dataOf(answered), failure: failureOf(answered), grades: dataOf(agents.answered)?.grades ?? {} };
 };
 
 // The stored override of issue, ignoring case as the watcher matches it; null while the overrides are not read.
@@ -30,31 +38,19 @@ const overrideOf = ({ overrides }: OverridesRead, issue: string): Override | und
     ? null
     : Object.entries(overrides.overrides).find(([key]) => key.toLowerCase() === issue.toLowerCase())?.[1];
 
-// A choice text, model:[<step>:]<grade> or effort:[<step>:]<effort>, as its kind, scope and value.
-const partsOf = (choice: string): { kind: string; scope: string; value: string } => {
-  const [kind = '', ...rest] = choice.split(':');
-  return rest.length === 2
-    ? { kind, scope: rest[0] ?? '', value: rest[1] ?? '' }
-    : { kind, scope: 'task', value: rest[0] ?? '' };
-};
-const optionsOf = (choices: readonly string[], kind: 'model' | 'effort') =>
-  choices
-    .filter((choice) => partsOf(choice).kind.toLowerCase() === kind)
-    .map((choice) => ({ value: choice, label: text('ui.model.choice', partsOf(choice)) }));
-
 // What the override line says: the stored texts and where they were set, the risk class's models, or that the read runs.
-const lineOf = (override: Override | undefined | null): string => {
+const lineOf = (override: Override | undefined | null, grades: Grades): string => {
   if (override === null) return text('ui.model.reading');
   return override === undefined
     ? text('ui.model.class')
-    : text('ui.model.current', { texts: override.texts.join(' '), from: override.from });
+    : text('ui.model.current', { texts: textsName(override.texts, grades), from: override.from });
 };
 
 /** The override line, one line in every state, or why the overrides were not read. */
 const OverrideLine = ({ read, override }: { read: OverridesRead; override: Override | undefined | null }): ReactNode =>
   read.failure === null ? (
-    <Text size="sm" c="dimmed">
-      {lineOf(override)}
+    <Text size="sm" c="dimmed" lineClamp={1}>
+      {lineOf(override, read.grades)}
     </Text>
   ) : (
     <Failed message={read.failure} focus={false} />
@@ -83,142 +79,271 @@ const useModelSend = (client: Api, issue: string) => {
   return { sending, failed, send: (texts: string[]) => void send(texts) };
 };
 
-// What an empty list says: that the choices are read, why they were not, or that the class allows none.
-const emptyOf = (choices: readonly string[] | string | null): string => {
-  if (choices === null) return text('ui.model.loading');
-  return typeof choices === 'string' ? choices : text('ui.model.none');
+type Kind = 'vendor' | 'model' | 'effort';
+const KINDS: readonly Kind[] = ['vendor', 'model', 'effort'];
+type Picks = Record<Kind, string | null>;
+const NONE: Picks = { vendor: null, model: null, effort: null };
+
+// The values of a scope's texts, each of its kind, as the form starts from them: the first text of a kind.
+const picksOf = (texts: readonly string[], scope: string): Picks => {
+  const own = texts.map(partsOf).filter((p) => p.scope === scope);
+  return {
+    vendor: own.find((p) => p.kind === 'vendor')?.value ?? null,
+    model: own.find((p) => p.kind === 'model')?.value ?? null,
+    effort: own.find((p) => p.kind === 'effort')?.value ?? null,
+  };
+};
+
+// The texts of a scope's picks, as an override states them.
+const textsOf = (scope: string, picks: Picks): string[] =>
+  KINDS.flatMap((kind) => {
+    const value = picks[kind];
+    return value === null ? [] : [scope === 'task' ? `${kind}:${value}` : `${kind}:${scope}:${value}`];
+  });
+
+// The choices of a scope and kind, as the risk class allows them, while stored ones not offered still show.
+const valuesOf = (choices: readonly string[] | null, scope: string, kind: Kind, picked: string | null): string[] => {
+  const listed = (choices ?? [])
+    .map(partsOf)
+    .filter((p) => p.kind === kind && p.scope === scope)
+    .map((p) => p.value);
+  return picked === null || listed.includes(picked) ? listed : [picked, ...listed];
+};
+
+// Why a step's picks cannot be set, or null: a vendor whose grade table has no model of the picked grade, or a pick the
+// class does not allow, which the choices, once read, list.
+const refusalOf = (scope: string, picks: Picks, choices: readonly string[] | null, grades: Grades): string | null => {
+  const { vendor, model } = picks;
+  if (vendor !== null && model !== null && grades[vendor] !== undefined && !grades[vendor][model]?.length) {
+    return text('ui.model.pair', { vendor: valueName('vendor', vendor, grades), grade: valueName('model', model, {}) });
+  }
+  if (choices === null) return null;
+  const refused = KINDS.find(
+    (kind) => picks[kind] !== null && !valuesOf(choices, scope, kind, null).includes(picks[kind] ?? ''),
+  );
+  return refused === undefined ? null : text('ui.model.none');
+};
+
+// A list of one kind of choice of one step, whose options are named as the owner reads them.
+const Picker = ({
+  kind,
+  scope,
+  issue,
+  choices,
+  picks,
+  grades,
+  set,
+}: {
+  kind: Kind;
+  scope: string;
+  issue: string;
+  choices: readonly string[] | string | null;
+  picks: Picks;
+  grades: Grades;
+  set: (value: string | null) => void;
+}): ReactNode => (
+  <Select
+    size="xs"
+    w={kind === 'model' ? 230 : 120}
+    clearable
+    aria-label={text('ui.model.pick', { kind, scope: scopeName(scope), issue })}
+    placeholder={text('ui.model.placeholder', { kind })}
+    nothingFoundMessage={
+      typeof choices === 'string' ? choices : text(choices === null ? 'ui.model.loading' : 'ui.model.none')
+    }
+    data={valuesOf(typeof choices === 'object' ? choices : null, scope, kind, picks[kind]).map((value) => ({
+      value,
+      label: valueName(kind, value, grades, kind === 'model' ? picks.vendor : null),
+    }))}
+    // Inside a popover, a list in a portal would close it on a click.
+    comboboxProps={{ withinPortal: false }}
+    value={picks[kind]}
+    onChange={set}
+  />
+);
+
+// Set and Clear of one step.
+const StepButtons = ({
+  scope,
+  issue,
+  settable,
+  stored,
+  sending,
+  send,
+  clear,
+}: {
+  scope: string;
+  issue: string;
+  settable: boolean;
+  stored: boolean;
+  sending: boolean;
+  send: () => void;
+  clear: () => void;
+}): ReactNode => (
+  <>
+    <Button
+      size="compact-sm"
+      loading={sending}
+      aria-label={text('ui.model.step-set', { scope: scopeName(scope), issue })}
+      disabled={!settable}
+      onClick={send}
+    >
+      {text('ui.model.set')}
+    </Button>
+    <Button
+      size="compact-sm"
+      variant="default"
+      aria-label={text('ui.model.step-clear', { scope: scopeName(scope), issue })}
+      disabled={sending || !stored}
+      onClick={clear}
+    >
+      {text('ui.model.clear')}
+    </Button>
+  </>
+);
+
+// One flow step's row: its vendor, model and effort lists, then Set and Clear for that step alone.
+const StepRow = ({
+  scope,
+  issue,
+  choices,
+  picks,
+  grades,
+  stored,
+  sending,
+  change,
+  send,
+}: {
+  scope: string;
+  issue: string;
+  choices: readonly string[] | string | null;
+  picks: Picks;
+  grades: Grades;
+  stored: boolean;
+  sending: boolean;
+  change: (picks: Picks) => void;
+  send: (picks: Picks) => void;
+}): ReactNode => (
+  <Group gap="xs" wrap="nowrap" role="group" aria-label={scopeName(scope)}>
+    <Text size="sm" w={70} fw={500}>
+      {scopeName(scope)}
+    </Text>
+    {KINDS.map((kind) => (
+      <Picker
+        key={kind}
+        kind={kind}
+        scope={scope}
+        issue={issue}
+        choices={choices}
+        picks={picks}
+        grades={grades}
+        set={(value) => change({ ...picks, [kind]: value })}
+      />
+    ))}
+    <StepButtons
+      scope={scope}
+      issue={issue}
+      settable={KINDS.some((kind) => picks[kind] !== null) && refusalOf(scope, picks, readOf(choices), grades) === null}
+      stored={stored}
+      sending={sending}
+      send={() => send(picks)}
+      clear={() => send(NONE)}
+    />
+  </Group>
+);
+
+// The one line under the steps: why a step cannot be set, why a send failed, or the override as the owner reads it.
+const StatusLine = ({
+  refused,
+  failed,
+  read,
+  override,
+}: {
+  refused: string | null;
+  failed: string | null;
+  read: OverridesRead;
+  override: Override | undefined | null;
+}): ReactNode => {
+  if (refused !== null) {
+    return (
+      <Text size="sm" c="red" lineClamp={1}>
+        {refused}
+      </Text>
+    );
+  }
+  return failed === null ? <OverrideLine read={read} override={override} /> : <Failed message={failed} focus={false} />;
+};
+
+/**
+ * A vendor (optional, an active agent), a grade and an effort for each of issue's flow steps and for the whole task, from the
+ * choices its risk class allows (`cedarloom model choices`), each step set as the app's override, which replaces the stored
+ * one, or cleared. A step's picks stay as they are until it is set or cleared.
+ */
+const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: OverridesRead }): ReactNode => {
+  const override = overrideOf(read, issue);
+  const stored = override?.texts ?? [];
+  const listed = useAnswer(['model-choices', issue], () =>
+    client.GET('/api/model-choices', { params: { query: { issue } } }),
+  );
+  const data = dataOf(listed.answered);
+  const choices = data?.choices ?? failureOf(listed.answered);
+  const [picked, setPicked] = useState<Record<string, Picks>>({});
+  const scopes = ['task', ...(data?.steps ?? [])];
+  const picksFor = (scope: string): Picks => picked[scope] ?? picksOf(stored, scope);
+  const { sending, failed, send } = useModelSend(client, issue);
+  // A step's picks replace its stored texts; the texts of other steps stay as stored.
+  const sendScope = (scope: string, picks: Picks): void => {
+    // A stored text of a step the flow lacks is dropped: the server refuses it, and no row clears it.
+    const kept = stored.filter((choice) => partsOf(choice).scope !== scope && scopes.includes(partsOf(choice).scope));
+    send([...textsOf(scope, picks), ...kept]);
+    setPicked(Object.fromEntries(Object.entries(picked).filter(([key]) => key !== scope)));
+  };
+  const refused = scopes
+    .map((scope) => refusalOf(scope, picksFor(scope), readOf(choices), read.grades))
+    .find((why) => why !== null);
+  return (
+    <Stack gap={4}>
+      {scopes.map((scope) => (
+        <StepRow
+          key={scope}
+          scope={scope}
+          issue={issue}
+          choices={choices}
+          picks={picksFor(scope)}
+          grades={read.grades}
+          stored={textsOf(scope, picksOf(stored, scope)).length > 0}
+          sending={sending}
+          change={(picks) => setPicked({ ...picked, [scope]: picks })}
+          send={(picks) => sendScope(scope, picks)}
+        />
+      ))}
+      <StatusLine refused={refused ?? null} failed={failed} read={read} override={override} />
+    </Stack>
+  );
 };
 
 // The choices once read, else none.
 const readOf = (choices: readonly string[] | string | null): readonly string[] | null =>
   typeof choices === 'object' ? choices : null;
 
-// What a list offers: the choices once read, else the stored value alone, so it shows while they load.
-const offeredOf = (choices: readonly string[] | string | null, value: string | null): readonly string[] =>
-  readOf(choices) ?? (value === null ? [] : [value]);
-
-// Whether a chosen text is allowed: any until the choices are read, then only a listed one. A stored text the risk class
-// no longer allows is refused, so Set waits for a replacement.
-const allows = (choices: readonly string[] | string | null, choice: string | null): boolean =>
-  choice === null || (readOf(choices)?.includes(choice) ?? true);
-
-// Whether Set has something to send: a choice, each allowed.
-const settable = (choices: readonly string[] | string | null, model: string | null, effort: string | null): boolean =>
-  (model !== null || effort !== null) && allows(choices, model) && allows(choices, effort);
-
-// A list of one kind of choice, which asks for the choices when it first opens.
-const Picker = ({
-  kind,
-  issue,
-  choices,
-  value,
-  set,
-  open,
-}: {
-  kind: 'model' | 'effort';
-  issue: string;
-  choices: readonly string[] | string | null;
-  value: string | null;
-  set: (value: string | null) => void;
-  open: () => void;
-}): ReactNode => (
-  <Select
-    size="xs"
-    w={180}
-    clearable
-    aria-label={text('ui.model.pick', { kind, issue })}
-    placeholder={text('ui.model.placeholder', { kind })}
-    nothingFoundMessage={emptyOf(choices)}
-    data={optionsOf(offeredOf(choices, value), kind)}
-    // Inside a popover, a list in a portal would close it on a click.
-    comboboxProps={{ withinPortal: false }}
-    value={value}
-    onChange={set}
-    onDropdownOpen={open}
-  />
-);
-
-// The stored texts of a kind: the first is what the form starts from, the others it keeps.
-const storedOf = (override: Override | undefined | null, kind: 'model' | 'effort'): string[] =>
-  override?.texts.filter((choice) => partsOf(choice).kind.toLowerCase() === kind) ?? [];
-
-// The texts to send: the form's choices, and the stored texts of other scopes that it does not edit.
-const textsOf = (chosen: (string | null)[], stored: string[]): string[] => {
-  const picked = chosen.filter((choice) => choice !== null);
-  const taken = new Set(
-    picked.map((choice) => `${partsOf(choice).kind.toLowerCase()}:${partsOf(choice).scope.toLowerCase()}`),
-  );
-  return [
-    ...picked,
-    ...stored.filter(
-      (choice) => !taken.has(`${partsOf(choice).kind.toLowerCase()}:${partsOf(choice).scope.toLowerCase()}`),
-    ),
-  ];
-};
-
-/**
- * A grade and an effort for issue, each of the task or one step, from the choices its risk class allows (`cedarloom model
- * choices`, read when a list first opens), set as the app's override, which replaces the stored one, or cleared.
- */
-const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: OverridesRead }): ReactNode => {
-  const override = overrideOf(read, issue);
-  const [wanted, setWanted] = useState(false);
-  const [model, setModel] = useState<string | null>(storedOf(override, 'model')[0] ?? null);
-  const [effort, setEffort] = useState<string | null>(storedOf(override, 'effort')[0] ?? null);
-  const listed = useAnswer(
-    ['model-choices', issue],
-    wanted ? () => client.GET('/api/model-choices', { params: { query: { issue } } }) : null,
-  );
-  const choices = dataOf(listed.answered)?.choices ?? failureOf(listed.answered);
-  const kept = [...storedOf(override, 'model').slice(1), ...storedOf(override, 'effort').slice(1)];
-  const { sending, failed, send } = useModelSend(client, issue);
-  const open = (): void => setWanted(true);
-  return (
-    <Stack gap={4}>
-      <Group gap="xs">
-        <Picker kind="model" issue={issue} choices={choices} value={model} set={setModel} open={open} />
-        <Picker kind="effort" issue={issue} choices={choices} value={effort} set={setEffort} open={open} />
-        <Button
-          size="compact-sm"
-          loading={sending}
-          disabled={!settable(choices, model, effort)}
-          onClick={() => send(textsOf([model, effort], kept))}
-        >
-          {text('ui.model.set')}
-        </Button>
-        <Button
-          size="compact-sm"
-          variant="default"
-          disabled={sending || override === undefined || override === null}
-          onClick={() => send([])}
-        >
-          {text('ui.model.clear')}
-        </Button>
-      </Group>
-      <OverrideLine read={read} override={override} />
-      {failed !== null && <Failed message={failed} focus={false} />}
-    </Stack>
-  );
-};
-
 /** The Model control of a task's page: its override and the form that changes it, which starts from the override once read. */
 export const ModelOverride = ({ client, issue }: { client: Api; issue: string }): ReactNode => {
   const read = useModelOverrides(client);
   const override = overrideOf(read, issue);
   if (override === null) return <OverrideLine read={read} override={override} />;
-  return <ModelForm key={override?.at ?? 'class'} client={client} issue={issue} read={read} />;
+  return <ModelForm client={client} issue={issue} read={read} />;
 };
 
-// A queue cell's label: the override's texts, the class's models, or that the read runs.
-const cellOf = (override: Override | undefined | null): string => {
+// A queue cell's label: the override's texts as the owner reads them, the class's models, or that the read runs.
+const cellOf = (override: Override | undefined | null, grades: Grades): string => {
   if (override === null) return text('ui.model.reading');
-  return override === undefined ? text('ui.model.default') : override.texts.join(' ');
+  return override === undefined ? text('ui.model.default') : textsName(override.texts, grades);
 };
 
 /** A queue row's Model control, of a fixed width: the override's texts, or the class's models, opening the form over the table. */
 export const ModelCell = ({ client, issue, read }: { client: Api; issue: string; read: OverridesRead }): ReactNode => {
   const override = overrideOf(read, issue);
-  const label = read.failure === null ? cellOf(override) : text('ui.model.unread');
+  const label = read.failure === null ? cellOf(override, read.grades) : text('ui.model.unread');
   return (
     <Popover position="bottom-end" withinPortal trapFocus>
       <Popover.Target>

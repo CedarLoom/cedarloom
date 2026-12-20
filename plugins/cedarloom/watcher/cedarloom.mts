@@ -49,11 +49,11 @@ import { markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns } from './issues.mts';
-import { OVERRIDE_STEPS, storedSources } from '../core/model-override.mts';
+import { storedSources } from '../core/model-override.mts';
 import { OVERRIDES, readOverrides } from './overrides.mts';
 import { noteOwnerSettings } from './owner-settings.mts';
 import { issueRisk } from './ready.mts';
-import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
+import { advanceFlowRuns, endFlowRun, flowOverrideSteps, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
 import { ALERT_POLL, counted, countJob, pollRepo, retireClosed } from './poll.mts';
 import { refreshViews } from '../extensions/views.mts';
@@ -68,7 +68,7 @@ const UNREAD_POLLS = 3;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
-const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>>... | model clear <owner/repo#n|KEY-n>';
+const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>|vendor:<value>>... | model clear <owner/repo#n|KEY-n>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
 const TAKE_USAGE = 'take <owner/repo#n>';
@@ -2226,8 +2226,8 @@ function queueCommand(rest: string[]) {
   });
 }
 
-// The texts a choice list offers: each grade and effort, for the whole task and for each step.
-const CHOICES = ['', ...OVERRIDE_STEPS.map((s) => `${s}:`)].flatMap((scope) => [...['fast', 'standard', 'frontier'].map((g) => `model:${scope}${g}`), ...['medium', 'high', 'xhigh', 'max'].map((e) => `effort:${scope}${e}`)]);
+// The texts a choice list offers: each grade, effort and vendor (an agent of agents), for the whole task and for each of steps.
+const choicesOf = (steps: readonly string[], agents: readonly string[]) => ['', ...steps.map((s) => `${s}:`)].flatMap((scope) => [...['fast', 'standard', 'frontier'].map((g) => `model:${scope}${g}`), ...['medium', 'high', 'xhigh', 'max'].map((e) => `effort:${scope}${e}`), ...agents.map((a) => `vendor:${scope}${a}`)]);
 // A task's risk class, from its issue's Risk line, and its repository's config on its default branch.
 function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   const mapped = mappedOf(entry.tracker);
@@ -2237,13 +2237,16 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
   if (!issue) throw new Error(`${task} is no issue`);
   const cfg = repoConfig(repo)?.cfg;
   if (!cfg) throw new Error(`${repo}: its default branch was not read`);
-  return { cfg, risk: issueRisk(issue.body) };
+  const risk = issueRisk(issue.body);
+  // The step roles its flow takes an override on: the plan of the template its labels and risk pick.
+  try { return { cfg, risk, steps: flowOverrideSteps(cfg.flow, { risk, repo, paths: [], labels: issue.labels }) }; } catch (e) { throw new Error(`${task}: its flow was not read: ${message(e)}`); }
 }
 // `model list | choices <task> | set <task> <cli|app> <text>... | clear <task>`: the cedarloom command's read or edit of overrides.json
 // (overrides.mts), an edit under its lock. set replaces the task's override with texts (model:<value>, effort:<value>, as a label's
-// value after its prefix), by the CLI or the app, refused where one does not parse or the issue's class refuses it now (its Risk line,
-// under its repository's config on its default branch): a floor or a model no grade row lists. choices returns the class and each of
-// CHOICES the class allows alone. Returns the overrides after it.
+// value after its prefix), by the CLI or the app, refused where one does not parse, names a step its flow lacks, or the issue's class
+// refuses it now (its Risk line, under its repository's config on its default branch): a floor, a vendor not among the agents, or a
+// model that vendor does not serve. choices returns the class, the steps of its flow and each of choicesOf the class allows alone.
+// Returns the overrides after it.
 function modelCommand(rest: string[]) {
   const [verb = '', task = '', ...more] = rest;
   if (verb === 'list' && rest.length === 1) return { overrides: readOverrides() };
@@ -2251,13 +2254,15 @@ function modelCommand(rest: string[]) {
   const [from = '', ...texts] = more;
   if (!entry || !(verb === 'clear' || verb === 'choices' ? rest.length === 2 : verb === 'set' && (from === 'cli' || from === 'app') && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
   if (verb === 'choices') {
-    const { cfg, risk } = classOf(task, entry);
-    return { risk, choices: CHOICES.filter((t) => { const s = storedSources([t]); return !('problems' in s) && !resolveClass(s, cfg, risk).ignored; }) };
+    const { cfg, risk, steps } = classOf(task, entry);
+    return { risk, steps, choices: choicesOf(steps, cfg.agents).filter((t) => { const s = storedSources([t]); return !('problems' in s) && !resolveClass(s, cfg, risk).ignored; }) };
   }
   if (verb === 'set') {
     const sources = storedSources(texts);
     if ('problems' in sources) throw new Error(`${task}: ${sources.problems.map((p) => `${p.what}: ${p.why}`).join('; ')}`);
-    const { cfg, risk } = classOf(task, entry);
+    const { cfg, risk, steps } = classOf(task, entry);
+    const lacking = [...new Set(sources.flatMap((s) => Object.keys(s.asked)))].filter((scope) => scope !== 'task' && !(steps as string[]).includes(scope));
+    if (lacking.length) throw new Error(`${task}: its flow has no ${lacking.join(' or ')} step to set (${steps.join(', ')})`);
     const { ignored = [] } = resolveClass(sources, cfg, risk);
     if (ignored.length) throw new Error(`${task} (${risk}): ${ignored.map((i) => `${i.what}: ${i.why}`).join('; ')}`);
   }

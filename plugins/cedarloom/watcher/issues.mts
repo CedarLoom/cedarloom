@@ -412,13 +412,13 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
 // The issues of repo, a repository or an outside tracker, an open flow run holds, also one whose claim was not labelled: not read again.
 const takenIn = (repo: string) => new Set(openFlowRuns().filter((r) => issueHome(r).toLowerCase() === repo.toLowerCase()).map((r) => r.issue));
 // Who last added label to an issue, from the timeline, read again only once the issue changed.
-// Whether a label of home is a model override label: of the model or effort prefix (labels.model, labels.effort).
+// Whether a label of home is a model override label: of the model, effort or vendor prefix (labels.model, labels.effort, labels.vendor).
 const isOverrideLabel = (home: string, name: string) => {
-  const { model, effort } = labelsOf(home);
-  return overrideLabel({ removalOk: [], planAccepted: [], uncapped: [], model: [model.toLowerCase()], effort: [effort.toLowerCase()] }, name);
+  const { model, effort, vendor } = labelsOf(home);
+  return overrideLabel({ removalOk: [], planAccepted: [], uncapped: [], model: [model.toLowerCase()], effort: [effort.toLowerCase()], vendor: [vendor.toLowerCase()] }, name);
 };
 // The model override of issue n of home, task as the queue writes it (model-override.mts): the owner's stored one (overrides.json),
-// which replaces its labels, else its labels. Each label of the model or effort prefix counts where a
+// which replaces its labels, else its labels. Each label of the model, effort or vendor prefix counts where a
 // login trusted accepts (write access, or trustedAuthors) added it last, while no job of the task ran (its ended jobs in tasks.jsonl,
 // its jobs not handled); the rest are ignored, each logged. The label history is read only for an issue with such a label; null where
 // it or overrides.json cannot be read, so the start waits for the next poll rather than lose the override.

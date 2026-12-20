@@ -1902,11 +1902,6 @@
         }
       ]
     ],
-    "ui.model.choice": [
-      ["scope", "select", { "task": ["All steps"], "build": ["Build"], "review": ["Review"], "other": ["Verify"] }],
-      ": ",
-      ["value"]
-    ],
     "ui.model.class": ["Risk class models"],
     "ui.model.clear": ["Clear"],
     "ui.model.current": [
@@ -1916,14 +1911,61 @@
       ["from", "select", { "app": ["in the app"], "other": ["from the CLI"] }]
     ],
     "ui.model.default": ["Class default"],
+    "ui.model.effort-name": [
+      [
+        "effort",
+        "select",
+        {
+          "low": ["Low"],
+          "medium": ["Medium"],
+          "high": ["High"],
+          "xhigh": ["Extra high"],
+          "max": ["Max"],
+          "other": [["effort"]]
+        }
+      ]
+    ],
+    "ui.model.grade-name": [
+      [
+        "grade",
+        "select",
+        { "fast": ["Fast"], "standard": ["Standard"], "frontier": ["Frontier"], "other": [["grade"]] }
+      ]
+    ],
+    "ui.model.graded": [["grade"], " (", ["models"], ")"],
     "ui.model.ignored": ["Ignored"],
     "ui.model.loading": ["Reading the choices…"],
+    "ui.model.named": [
+      [
+        "kind",
+        "select",
+        {
+          "model": [["scope"], ": ", ["value"]],
+          "effort": [["scope"], " effort: ", ["value"]],
+          "other": [["scope"], " vendor: ", ["value"]]
+        }
+      ]
+    ],
     "ui.model.none": ["No choice its risk class allows"],
     "ui.model.not-waiting": ["Its model is set while it waits to start, in the queue"],
     "ui.model.open": ["Model of ", ["issue"], ": ", ["label"]],
-    "ui.model.pick": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }], " for ", ["issue"]],
-    "ui.model.placeholder": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }]],
+    "ui.model.pair": [["vendor"], " has no ", ["grade"], " model"],
+    "ui.model.pick": [
+      ["kind", "select", { "model": ["Model"], "effort": ["Effort"], "other": ["Vendor"] }],
+      " of ",
+      ["scope"],
+      " for ",
+      ["issue"]
+    ],
+    "ui.model.placeholder": [["kind", "select", { "model": ["Model"], "effort": ["Effort"], "other": ["Any vendor"] }]],
     "ui.model.reading": ["Reading the override…"],
+    "ui.model.scope-name": [
+      [
+        "scope",
+        "select",
+        { "task": ["All steps"], "build": ["Build"], "review": ["Review"], "verify": ["Verify"], "other": [["scope"]] }
+      ]
+    ],
     "ui.model.set": ["Set"],
     "ui.model.source": [
       [
@@ -1938,7 +1980,22 @@
         }
       ]
     ],
+    "ui.model.step-clear": ["Clear ", ["scope"], " of ", ["issue"]],
+    "ui.model.step-set": ["Set ", ["scope"], " of ", ["issue"]],
     "ui.model.unread": ["Override not read"],
+    "ui.model.vendor-name": [
+      [
+        "vendor",
+        "select",
+        {
+          "claude": ["Claude"],
+          "codex": ["Codex"],
+          "antigravity": ["Antigravity"],
+          "opencode": ["OpenCode"],
+          "other": [["vendor"]]
+        }
+      ]
+    ],
     "ui.nav": ["Views"],
     "ui.nav.close": ["Close the views"],
     "ui.nav.group": [

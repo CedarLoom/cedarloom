@@ -173,7 +173,7 @@ export function optionValues(args: string[], short: string, long: string, bools 
 let owners: OwnerLabels | null = null;
 export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
 // The owner's label names a session may not set at any humanAt level: removalOk, planAccepted and uncapped; and every label of the
-// model and effort prefixes (overrideLabel).
+// model, effort and vendor prefixes (overrideLabel).
 const refused = (o: OwnerLabels) => [...o.removalOk, ...o.planAccepted, ...o.uncapped];
 // Whether label values (each a comma-separated list) name an owner's label.
 export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
@@ -181,7 +181,7 @@ export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(
   return owners === null ? n !== '' : refused(owners).includes(n) || overrideLabel(owners, n);
 }));
 // Whether a text holds an owner's label name anywhere, ignoring case; any text does while no config was loaded.
-export const holdsOwnerLabel = (text: string) => owners === null || [...refused(owners), ...[...owners.model, ...owners.effort].map((p) => `${p}:`)].some((name) => text.toLowerCase().includes(name));
+export const holdsOwnerLabel = (text: string) => owners === null || [...refused(owners), ...[...owners.model, ...owners.effort, ...owners.vendor].map((p) => `${p}:`)].some((name) => text.toLowerCase().includes(name));
 // Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
 const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
 

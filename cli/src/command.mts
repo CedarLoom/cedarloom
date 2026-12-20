@@ -132,10 +132,11 @@ export const USAGE = `usage: cedarloom <command>
   queue remove <issue>             take an issue out of the queue
   model [--json]                   the model overrides you set, each task's, with where and when you set it
   model set <issue> <text>... [--app] [--json]
-                                   run issue on another model or effort: model:[<step>:]<target>, effort:[<step>:]<effort>, as the
-                                   cl:model and cl:effort labels name them; refused below the floor of the issue's risk class
+                                   run issue on another model, effort or vendor: model:[<step>:]<target>, effort:[<step>:]<effort>,
+                                   vendor:[<step>:]<agent>, as the cl:model, cl:effort and cl:vendor labels name them; refused
+                                   below the floor of the issue's risk class
   model clear <issue> [--json]     drop an issue's override; its labels count again
-  model choices <issue> [--json]   the issue's risk class and each model:<grade> and effort:<effort>, of the task or a step, it allows
+  model choices <issue> [--json]   the issue's risk class and the steps of its flow and each model:<grade>, effort:<effort> and vendor:<agent>, of the task or a step, it allows
   attention list [--json]          your seen and resolved marks on the entries that ask for you, each with when you set it
   attention seen|resolve|restore <id>... [--json]
                                    mark entries seen (off Home, the bell and badges), resolved (out of their list too) or new again
@@ -359,7 +360,7 @@ function gateArgs(argv: string[]): Command {
 // model's arguments: [--json], choices <issue>, set <issue> <text>... or clear <issue>, each with --json once, set also with --app
 // once, the app's own call.
 function modelArgs(argv: string[]): Command {
-  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--app] [--json] | model clear <owner/repo#n | KEY-n> [--json]';
+  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort> | vendor:[<step>:]<agent>>... [--app] [--json] | model clear <owner/repo#n | KEY-n> [--json]';
   const json = argv.includes('--json'), app = argv.includes('--app'), words = argv.filter((a) => a !== '--json' && a !== '--app');
   if (argv.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);
   const [verb, issue = '', ...texts] = words;

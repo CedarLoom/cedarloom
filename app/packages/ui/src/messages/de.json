@@ -2024,11 +2024,6 @@
         }
       ]
     ],
-    "ui.model.choice": [
-      ["scope", "select", { "task": ["Alle Schritte"], "build": ["Bau"], "review": ["Review"], "other": ["Prüfung"] }],
-      ": ",
-      ["value"]
-    ],
     "ui.model.class": ["Modelle der Risikoklasse"],
     "ui.model.clear": ["Entfernen"],
     "ui.model.current": [
@@ -2038,14 +2033,69 @@
       ["from", "select", { "app": ["in der App"], "other": ["über die CLI"] }]
     ],
     "ui.model.default": ["Klassenstandard"],
+    "ui.model.effort-name": [
+      [
+        "effort",
+        "select",
+        {
+          "low": ["Niedrig"],
+          "medium": ["Mittel"],
+          "high": ["Hoch"],
+          "xhigh": ["Sehr hoch"],
+          "max": ["Maximal"],
+          "other": [["effort"]]
+        }
+      ]
+    ],
+    "ui.model.grade-name": [
+      [
+        "grade",
+        "select",
+        { "fast": ["Schnell"], "standard": ["Standard"], "frontier": ["Frontier"], "other": [["grade"]] }
+      ]
+    ],
+    "ui.model.graded": [["grade"], " (", ["models"], ")"],
     "ui.model.ignored": ["Ignoriert"],
     "ui.model.loading": ["Auswahl wird gelesen…"],
+    "ui.model.named": [
+      [
+        "kind",
+        "select",
+        {
+          "model": [["scope"], ": ", ["value"]],
+          "effort": [["scope"], ", Aufwand: ", ["value"]],
+          "other": [["scope"], ", Anbieter: ", ["value"]]
+        }
+      ]
+    ],
     "ui.model.none": ["Keine Auswahl, die ihre Risikoklasse erlaubt"],
     "ui.model.not-waiting": ["Sein Modell wird gesetzt, während es auf den Start wartet, in der Warteschlange"],
     "ui.model.open": ["Modell von ", ["issue"], ": ", ["label"]],
-    "ui.model.pick": [["kind", "select", { "model": ["Modell"], "other": ["Aufwand"] }], " für ", ["issue"]],
-    "ui.model.placeholder": [["kind", "select", { "model": ["Modell"], "other": ["Aufwand"] }]],
+    "ui.model.pair": [["vendor"], " hat kein Modell der Stufe ", ["grade"]],
+    "ui.model.pick": [
+      ["kind", "select", { "model": ["Modell"], "effort": ["Aufwand"], "other": ["Anbieter"] }],
+      " von ",
+      ["scope"],
+      " für ",
+      ["issue"]
+    ],
+    "ui.model.placeholder": [
+      ["kind", "select", { "model": ["Modell"], "effort": ["Aufwand"], "other": ["Beliebiger Anbieter"] }]
+    ],
     "ui.model.reading": ["Vorgabe wird gelesen…"],
+    "ui.model.scope-name": [
+      [
+        "scope",
+        "select",
+        {
+          "task": ["Alle Schritte"],
+          "build": ["Bau"],
+          "review": ["Review"],
+          "verify": ["Prüfung"],
+          "other": [["scope"]]
+        }
+      ]
+    ],
     "ui.model.set": ["Setzen"],
     "ui.model.source": [
       [
@@ -2060,7 +2110,22 @@
         }
       ]
     ],
+    "ui.model.step-clear": [["scope"], " von ", ["issue"], " entfernen"],
+    "ui.model.step-set": [["scope"], " von ", ["issue"], " setzen"],
     "ui.model.unread": ["Vorgabe nicht gelesen"],
+    "ui.model.vendor-name": [
+      [
+        "vendor",
+        "select",
+        {
+          "claude": ["Claude"],
+          "codex": ["Codex"],
+          "antigravity": ["Antigravity"],
+          "opencode": ["OpenCode"],
+          "other": [["vendor"]]
+        }
+      ]
+    ],
     "ui.nav": ["Ansichten"],
     "ui.nav.close": ["Ansichten schließen"],
     "ui.nav.group": [

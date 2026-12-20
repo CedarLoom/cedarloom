@@ -13,7 +13,7 @@ const bases = { build: [sonnet], review: [opus], verify: [opus] };
 const at = '2026-12-01T00:00:00Z';
 // The run models of labels each added by me, a writer, at risk.
 const models = (labels, risk, { base = bases, by = () => 'me', agents = cfg } = {}) => {
-  const { sources, ignored } = labelSources(labels, { model: 'cl:model', effort: 'cl:effort' }, labels.map((label) => ({ label, at, labelUpdatedAt: at, actor: by(label) })), (login) => login === 'me', () => false);
+  const { sources, ignored } = labelSources(labels, { model: 'cl:model', effort: 'cl:effort', vendor: 'cl:vendor' }, labels.map((label) => ({ label, at, labelUpdatedAt: at, actor: by(label) })), (login) => login === 'me', () => false);
   return { ...resolveRunModels(sources, base, risk, agents), ...(ignored.length ? { labels: ignored } : {}) };
 };
 
@@ -39,7 +39,7 @@ test('override picks: a step\'s own target and effort win over the task\'s, each
 });
 
 test('override labels: one a login without write access added, or a label changed after its addition, is ignored with why', () => {
-  const read = (added, ran = () => false) => labelSources(['cl:model:frontier'], { model: 'cl:model', effort: 'cl:effort' }, added, (login) => login === 'me', ran);
+  const read = (added, ran = () => false) => labelSources(['cl:model:frontier'], { model: 'cl:model', effort: 'cl:effort', vendor: 'cl:vendor' }, added, (login) => login === 'me', ran);
   assert.deepEqual(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: at, actor: 'eve' }]), { sources: [], ignored: [{ what: 'cl:model:frontier', why: 'added by eve, who has no write access' }] });
   assert.deepEqual(read([{ label: 'cl:model:frontier', at, labelUpdatedAt: '2026-12-02T00:00:00Z', actor: 'me' }]).ignored, [{ what: 'cl:model:frontier', why: 'the label was changed after its addition, as a rename to it would' }]);
   // A worker acts as the owner's login: a label added while a job of the task ran is not the owner's for sure.
@@ -58,7 +58,7 @@ test('override record: a label value of any length or character is recorded as r
 });
 
 test('override: the longer of two overlapping prefixes wins, and an agent alone keeps a fast class grade', () => {
-  const { sources } = labelSources(['cl:effort:max'], { model: 'cl', effort: 'cl:effort' }, [{ label: 'cl:effort:max', at, labelUpdatedAt: at, actor: 'me' }], (login) => login === 'me', () => false);
+  const { sources } = labelSources(['cl:effort:max'], { model: 'cl', effort: 'cl:effort', vendor: 'cl:vendor' }, [{ label: 'cl:effort:max', at, labelUpdatedAt: at, actor: 'me' }], (login) => login === 'me', () => false);
   assert.deepEqual(sources.map((s) => s.asked), [{ task: { effort: 'max' } }]);
   const fast = { agent: 'claude', model: 'haiku', effort: 'medium' };
   assert.deepEqual(models(['cl:model:build:codex'], 'routine', { base: { ...bases, build: [fast] } }).build.candidates, [{ agent: 'codex', model: 'gpt-6-luna', effort: 'high' }]);
@@ -69,4 +69,15 @@ test('override: a stored override is checked against the floors of the risk the 
   assert.equal(overrideBelow('review', [sonnet], floors, 'routine', grades), 'claude sonnet medium ranks below claude opus high, the floor of review at routine');
   assert.equal(overrideBelow('build', [sonnet], floors, 'routine', grades), null);
   assert.equal(overrideBelow('build', [sonnet], floors, 'critical', grades), 'claude sonnet medium ranks below claude opus high, the floor of build at critical');
+});
+
+test('override vendor: a step takes vendor, model and effort each on its own; a vendor that serves no such model, or none, is refused with why', () => {
+  assert.deepEqual(models(['cl:vendor:build:codex', 'cl:model:build:fast', 'cl:effort:build:xhigh'], 'routine').build, { candidates: [{ agent: 'codex', model: 'gpt-6-luna', effort: 'xhigh' }], from: 'label', by: 'me', asked: ['cl:model:build:fast', 'cl:effort:build:xhigh', 'cl:vendor:build:codex'] });
+  // The task's vendor applies to a step with no vendor of its own.
+  assert.deepEqual(models(['cl:vendor:codex', 'cl:vendor:review:claude', 'cl:model:frontier'], 'routine').review.candidates, [opus]);
+  assert.deepEqual(models(['cl:vendor:codex', 'cl:model:frontier'], 'routine').build.candidates, [{ agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' }]);
+  assert.deepEqual(models(['cl:vendor:build:codex', 'cl:model:build:opus'], 'routine').ignored, [{ what: 'build: cl:model:build:opus, cl:vendor:build:codex', why: 'codex does not serve opus' }]);
+  assert.deepEqual(models(['cl:vendor:build:claude', 'cl:model:build:codex/gpt-6-luna'], 'routine').ignored, [{ what: 'build: cl:model:build:codex/gpt-6-luna, cl:vendor:build:claude', why: 'vendor claude and target codex name two vendors' }]);
+  assert.deepEqual(models(['cl:vendor:build:gemini'], 'routine'), { labels: [{ what: 'cl:vendor:build:gemini', why: 'gemini is no vendor (claude, codex, antigravity, opencode)' }] });
+  assert.deepEqual(models(['cl:vendor:build:antigravity'], 'routine').ignored, [{ what: 'build: cl:vendor:build:antigravity', why: 'antigravity is not among the agents of the user config (claude, codex)' }]);
 });
