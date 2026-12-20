@@ -791,6 +791,8 @@ const BenchConfiguration = z.object({
   // None for an agent without effort levels.
   effort: z.string().optional(),
   variant: z.string(),
+  // The built-in flow a flow run ran; none for a replay.
+  flow: z.string().optional(),
   // The CedarLoom version the run's workers ran; none for the installed plugin.
   version: z.string().optional(),
 });
@@ -871,7 +873,8 @@ const Pick = z
 
 /**
  * What a bench run started from the app picks, as `cedarloom bench run` takes it in the clone of repo: the suite, the tasks
- * (none: the suite's dev split), the configurations as agent:model[:effort] (none: the suite's, or the grade's), the efforts and k.
+ * (none: the suite's dev split), the configurations as agent:model[:effort] (none: the suite's, or the grade's), the efforts, k
+ * and the mode.
  */
 export const BenchRunPicks = z.strictObject({
   repo: RepoName,
@@ -890,6 +893,10 @@ export const BenchRunPicks = z.strictObject({
   // EFFORT_LEVELS of agents.ts, which imports this file. Each configuration runs in each effort its agent takes (none: its own).
   efforts: z.array(z.enum(['low', 'medium', 'high', 'xhigh', 'max'])).max(5),
   k: z.int().min(1).max(99).nullable(),
+  // replay runs each configuration as one worker session, flow as a flow run of flow (builtin/default without one); null keeps the
+  // suite's. The flows are FLOWS of bench.mts, which the app does not import.
+  mode: z.enum(['replay', 'flow']).nullable(),
+  flow: z.enum(['builtin/default', 'builtin/deliver']).nullable(),
 });
 export type BenchRunPicks = z.infer<typeof BenchRunPicks>;
 
@@ -948,6 +955,8 @@ export const BenchPromote = z.object({
           high: z.number().nullable(),
           tokensPerSolved: z.number().nullable(),
           minutesPerSolved: z.number().nullable(),
+          // The mean fix rounds of its flow runs; null where it ran none.
+          roundsPerRun: z.number().nullable(),
           verdict: z.enum(['best', 'as good', 'worse', 'undecided']),
           k: z.int().positive().nullable(),
         }),
@@ -965,7 +974,7 @@ export const BenchPromote = z.object({
         }),
       ),
       held: z.array(
-        z.object({ key: PromoteKey, reason: z.enum(['variant', 'layer', 'flat', 'effort', 'sized', 'pair']) }),
+        z.object({ key: PromoteKey, reason: z.enum(['variant', 'flow', 'layer', 'flat', 'effort', 'sized', 'pair']) }),
       ),
     }),
   ),

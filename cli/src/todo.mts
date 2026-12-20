@@ -69,7 +69,7 @@ const isOwnersStep = (pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 
 const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>, l: Labels) => !labelled(pr, l.session) && !pr.isDraft;
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
 // its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
-type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: string | null; prs: Pr[] };
+type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; humanAt?: string | null; prs: Pr[] };
 type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
 const isCheck = (c: unknown): c is PrCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
@@ -99,7 +99,7 @@ export function readPolledPulls(): PolledPulls | null {
     const bucket: PolledBucket = { repo, polled: entry['polled'], prs: [] };
     if (typeof entry['merge'] === 'boolean') bucket.merge = entry['merge'];
     if (Array.isArray(entry['sensitivePaths']) && entry['sensitivePaths'].every((s) => typeof s === 'string')) bucket.sensitivePaths = entry['sensitivePaths'];
-    if (entry['ownerAsk'] === null || typeof entry['ownerAsk'] === 'string') bucket.ownerAsk = entry['ownerAsk'];
+    if (entry['humanAt'] === null || typeof entry['humanAt'] === 'string') bucket.humanAt = entry['humanAt'];
     fresh.set(repo.toLowerCase(), bucket);
   }
   const invalid = new Set<string>();
@@ -145,7 +145,7 @@ export function readPolledPulls(): PolledPulls | null {
   for (const lower of invalid) fresh.delete(lower);
   // A repository with open pull requests must carry its resolved config from the watcher, else read it live so its committed cedarloom.json applies.
   for (const [lower, bucket] of fresh) {
-    if (bucket.prs.length && (bucket.merge === undefined || bucket.sensitivePaths === undefined || bucket.ownerAsk === undefined)) fresh.delete(lower);
+    if (bucket.prs.length && (bucket.merge === undefined || bucket.sensitivePaths === undefined || bucket.humanAt === undefined)) fresh.delete(lower);
     else bucket.prs.sort((a, b) => b.number - a.number);
   }
   return { owners, fresh, known };
@@ -186,7 +186,7 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
   // Repositories from pulls.json: populate repoConfigs without calling the host, then keep ownersStep and, where merge is off, mergeStep.
   const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => step(repo, pr))]).filter(([, , list]) => list.length);
   for (const [repo, bucket] of freshWithSteps) {
-    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, ownerAsk: bucket.ownerAsk! }));
+    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, humanAt: bucket.humanAt! }));
   }
   const mergeOff = async (repo: string) => { try { return !(await repoConfig(repo)).merge; } catch { return true; } };
   for (const [repo, bucket, list] of freshWithSteps) {
@@ -365,8 +365,8 @@ function comesBack(repo: string, pr: Pr): Promise<string[] | null> {
   let files = heldFiles.get(pr);
   if (!files) heldFiles.set(pr, files = (async () => {
     if (!labelled(pr, (await labelsFor(repo)).needsHuman) || pr.isCrossRepository || pr.headRefName.startsWith('release-please--')) return null;
-    const { merge, sensitivePaths, ownerAsk } = await repoConfig(repo);
-    return merge ? (pr.files.length ? scriptGate(() => watcherAsync<string[]>('sensitive', JSON.stringify({ files: pr.files.map((f) => f.path), sensitivePaths, ownerAsk: ownerAsk ?? 'strict' }))) : []) : null;
+    const { merge, sensitivePaths, humanAt } = await repoConfig(repo);
+    return merge ? (pr.files.length ? scriptGate(() => watcherAsync<string[]>('sensitive', JSON.stringify({ files: pr.files.map((f) => f.path), sensitivePaths, humanAt: humanAt ?? 'every' }))) : []) : null;
   })());
   return files;
 }

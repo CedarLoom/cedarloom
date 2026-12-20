@@ -383,18 +383,18 @@ test('watcher merge: a file a sensitive link of the default branch leads to, rea
   assert.deepEqual(truncated.gh.filter((c) => c.startsWith('pr merge')), []);
 });
 
-test('watcher merge: at ownerAsk bypass a sensitivePaths file merges with a comment that names it; a built-in owner-only path still takes cl:needs-human', () => {
+test('watcher merge: at humanAt never a sensitivePaths file merges with a comment that names it; a built-in owner-only path still takes cl:needs-human', () => {
   const files = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const held = gate([10], { files, config: { sensitivePaths: ['a.txt'] } });
   assert.ok(held.lines.includes('o/a#10: not merged, labelled cl:needs-human: sensitive paths a.txt'), held.lines.join('\n'));
-  const taken = gate([10], { files, config: { sensitivePaths: ['a.txt'], ownerAsk: 'bypass' } });
-  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past sensitive paths a.txt')), taken.lines.join('\n'));
+  const taken = gate([10], { files, config: { sensitivePaths: ['a.txt'], humanAt: 'never' } });
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; humanAt never took the merge past sensitive paths a.txt')), taken.lines.join('\n'));
   const said = taken.gh.indexOf('pr comment 10 -R o/a --body-file -');
-  assert.ok(said > taken.gh.findIndex((c) => c.startsWith('pr merge 10 ')) && taken.gh[said + 1].startsWith('input: CedarLoom bypass: took the merge instead of asking: sensitive paths a.txt.'), taken.gh.join('\n'));
+  assert.ok(said > taken.gh.findIndex((c) => c.startsWith('pr merge 10 ')) && taken.gh[said + 1].startsWith('input: CedarLoom took (humanAt never): the merge instead of asking: sensitive paths a.txt.'), taken.gh.join('\n'));
   const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1));
   assert.ok(Date.parse(at) > 0, at);
-  assert.deepEqual(recorded, { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' });
-  const workflow = gate([10], { config: { ownerAsk: 'bypass' } });
+  assert.deepEqual(recorded, { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'never', asks: 'critical', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' });
+  const workflow = gate([10], { config: { humanAt: 'never' } });
   assert.ok(workflow.lines.includes('o/a#10: not merged, labelled cl:needs-human: sensitive paths .github/workflows/ci.yml'), workflow.lines.join('\n'));
   assert.deepEqual(workflow.gh.filter((c) => c.startsWith('pr merge')), []);
 });
@@ -411,7 +411,7 @@ const holdsMain = () => {
 const A_TXT = '[{"path":"a.txt","previousPath":null,"status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
 const ONE_WAY = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - a test covers it.', 'Door: one-way - it rewrites stored data.', 'Error detection: low - the test fails on a regression.'];
 
-test('watcher merge: merge grade high holds: a one-way door or a body without the five lines takes cl:needs-human and one comment with the lines; at ownerAsk bypass it merges and says so', () => {
+test('watcher merge: merge grade high holds: a one-way door or a body without the five lines takes cl:needs-human and one comment with the lines; at humanAt never it merges and says so', () => {
   holdsMain();
   const held = gate([10], { files: A_TXT, grade: { body: risk(...ONE_WAY) } });
   const head = tip('feat/7-x');
@@ -426,8 +426,8 @@ test('watcher merge: merge grade high holds: a one-way door or a body without th
   // Low lines count only on the watcher's own pull request: a trusted bot's body may quote them from anywhere.
   const bot = gate([10], { files: A_TXT, config: { trustedAuthors: ['renovate[bot]'] }, author: 'renovate[bot]' });
   assert.ok(bot.lines.includes("o/a#10: not merged, labelled cl:needs-human: merge grade high (merge risk lines: not counted on a pull request the watcher's login did not open)"), bot.lines.join('\n'));
-  const taken = gate([10], { files: A_TXT, config: { ownerAsk: 'bypass' }, grade: { body: risk(...ONE_WAY) } });
-  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge grade high (merge risk lines high)')), taken.lines.join('\n'));
+  const taken = gate([10], { files: A_TXT, config: { humanAt: 'never' }, grade: { body: risk(...ONE_WAY) } });
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; humanAt never took the merge past merge grade high (merge risk lines high)')), taken.lines.join('\n'));
 });
 
 test('watcher merge: owner gate opened: a merge held at grade high opens one owner gate on its head in its flow run\'s journal, and the next poll on that head opens none', () => {
@@ -911,28 +911,28 @@ test('watcher merge: merge.before hold: a user step that holds keeps the pull re
   assert.ok(passed.lines.some((l) => l.startsWith('o/a#10: merged ')), passed.lines.join('\n'));
 });
 
-test('watcher merge: merge.before bypass per step: at ownerAsk bypass a step set to hold keeps it open with one comment per head, and one set to merge merges past it and names the step', () => {
+test('watcher merge: merge.before atNever per step: at humanAt never a step set to hold keeps it open with one comment per head, and one set to merge merges past it and names the step', () => {
   holdsMain();
   const head = tip('feat/7-x');
-  step('bypass-hold', '{"pass":false,"text":"not yet"}');
-  const config = { ownerAsk: 'bypass', ...points({ run: ['bypass-hold'] }) };
+  step('never-hold', '{"pass":false,"text":"not yet"}');
+  const config = { humanAt: 'never', ...points({ run: ['never-hold'] }) };
   const first = gate([10], { files: A_TXT, config });
-  assert.ok(first.lines.includes('o/a#10: not merged: merge.before held by run bypass-hold (user): not yet'), first.lines.join('\n'));
+  assert.ok(first.lines.includes('o/a#10: not merged: merge.before held by run never-hold (user): not yet'), first.lines.join('\n'));
   assert.deepEqual(first.gh.filter((c) => c.startsWith('pr merge') || c.includes('labels[]=cl:needs-human')), []);
   const said = first.gh.indexOf('pr comment 10 -R o/a --body-file -');
-  assert.ok(said >= 0 && first.gh[said + 1].startsWith(`input: CedarLoom merge.before held ${head}: run bypass-hold (user): not yet.`), first.gh.join('\n'));
+  assert.ok(said >= 0 && first.gh[said + 1].startsWith(`input: CedarLoom merge.before held ${head}: run never-hold (user): not yet.`), first.gh.join('\n'));
   assert.equal(first.gh.filter((c) => c.startsWith('pr comment')).length, 1, first.gh.join('\n'));
   // The next poll of the same head reads that comment and posts none.
-  const body = `CedarLoom merge.before held ${head}: run bypass-hold (user): not yet. It stays open while these steps hold, also at ownerAsk bypass.\n\n<!-- cedarloom: agent -->`;
+  const body = `CedarLoom merge.before held ${head}: run never-hold (user): not yet. It stays open while these steps hold, also at humanAt never.\n\n<!-- cedarloom: agent -->`;
   writeFileSync(issueComments, `1\n${JSON.stringify({ author: 'me', association: 'OWNER', body, at: new Date().toISOString(), url: 'https://github.com/o/a/pull/10#issuecomment-1' })}\n`);
   try {
     const again = gate([10], { files: A_TXT, config });
-    assert.ok(again.lines.includes('o/a#10: not merged: merge.before held by run bypass-hold (user): its hold on this head stands'), again.lines.join('\n'));
+    assert.ok(again.lines.includes('o/a#10: not merged: merge.before held by run never-hold (user): its hold on this head stands'), again.lines.join('\n'));
     assert.deepEqual(again.gh.filter((c) => c.startsWith('pr comment')), [], again.gh.join('\n'));
   } finally { writeFileSync(issueComments, '0\n'); }
-  step('bypass-merge', '{"pass":false,"text":"advisory"}');
-  const taken = gate([10], { files: A_TXT, config: { ownerAsk: 'bypass', ...points({ run: ['bypass-merge'], bypass: 'merge' }) } });
-  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past merge.before run bypass-merge (user): advisory')), taken.lines.join('\n'));
+  step('never-merge', '{"pass":false,"text":"advisory"}');
+  const taken = gate([10], { files: A_TXT, config: { humanAt: 'never', ...points({ run: ['never-merge'], atNever: 'merge' }) } });
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; humanAt never took the merge past merge.before run never-merge (user): advisory')), taken.lines.join('\n'));
 });
 
 test('watcher merge: merge.before cache per head: a verdict is reused for the same head tree, base tip and steps, run again once the steps or the head tree change, and a step with no verdict holds and runs again', () => {

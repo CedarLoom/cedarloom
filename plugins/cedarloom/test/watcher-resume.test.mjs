@@ -60,22 +60,22 @@ const run = (open) => {
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
 
-test('watcher resume: a default taken is posted on the pull request without cl:needs-human above strict, and as a question with cl:needs-human at strict', () => {
+test('watcher resume: a default taken is posted on the pull request without cl:needs-human looser than every, and as a question with cl:needs-human at every', () => {
   const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
   const kept = readFileSync(user, 'utf8');
-  const end = (ownerAsk) => {
-    writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(ownerAsk ? { ownerAsk } : {}) } } } }));
+  const end = (humanAt) => {
+    writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(humanAt ? { humanAt } : {}) } } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'took', sessionProvider: providerScript, repo: 'o/a', pr: 30, followUp: true, branch: 'feat/30-x', started: new Date().toISOString() }]));
     return run([pr(30)]).gh;
   };
   try {
-    const balanced = end('balanced');
-    assert.match(balanced, /pr comment 30 -R o\/a --body-file - << CedarLoom default taken: .*Port 8080\./);
-    assert.doesNotMatch(balanced, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
+    const elevated = end('elevated');
+    assert.match(elevated, /pr comment 30 -R o\/a --body-file - << CedarLoom default taken: .*Port 8080\./);
+    assert.doesNotMatch(elevated, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
 
-    const strict = end(null);
-    assert.doesNotMatch(strict, /CedarLoom default taken:/);
-    assert.match(strict, /pr comment 30 -R o\/a --body-file - << CedarLoom follow-up question: .*Port 8080\./);
-    assert.match(strict, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
+    const every = end(null);
+    assert.doesNotMatch(every, /CedarLoom default taken:/);
+    assert.match(every, /pr comment 30 -R o\/a --body-file - << CedarLoom follow-up question: .*Port 8080\./);
+    assert.match(every, /issues\/30\/labels -f labels\[\]=cl:needs-human/);
   } finally { writeFileSync(user, kept); }
 });

@@ -53,8 +53,8 @@ export {
   ChoiceRisk,
   ChoicesDocument,
   ChoicesMade,
-  ConfigBypass,
-  OwnerAskBypass,
+  ConfigNever,
+  HumanAtNever,
 } from './choices.ts';
 export {
   ExtensionActionPath,
