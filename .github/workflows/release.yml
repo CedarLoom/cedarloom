@@ -371,9 +371,14 @@ jobs:
     permissions:
       contents: read
     steps:
+      # The tools come from the workflow's commit, the app from the release commit in release/ (as in plugin-bundle).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release.outputs.sha }}
+          path: release
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -384,9 +389,9 @@ jobs:
         run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Pack the app
         run: |
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm --dir app run build
-          pnpm --dir app/packages/app pack --pack-destination "$RUNNER_TEMP/app-package"
+          pnpm --dir release install --frozen-lockfile --ignore-scripts
+          pnpm --dir release/app run build
+          pnpm --dir release/app/packages/app pack --pack-destination "$RUNNER_TEMP/app-package"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-package
