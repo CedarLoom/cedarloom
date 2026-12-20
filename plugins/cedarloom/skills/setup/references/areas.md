@@ -1,6 +1,6 @@
 # Areas
 
-What each area of `assets/areas.json` compares in Read only and applies, by the answers. A config write is `cedarloom config set --scope <scope> <key> <value>` in the scope the round settled ([keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys)): user for every repository on this machine, project in the committed `cedarloom.json`, local in the user config's section of this repository. Setup never writes a secret or the `sandbox` key: the plan and the report name those as the user's steps.
+What each area of `assets/areas.json` compares in Read only and applies, by the answers. A config write is `cedarloom config set --scope <scope> <key> <value>` in the scope the round settled ([keys](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#keys)): user for every repository on this machine, project in the committed `cedarloom.json`, local in the user config's section of this repository. Setup never writes a secret or the `sandbox` key: the plan and the report name those as the user's steps. An owner setting ([guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#guard)) outside the project scope is the user's step too, as the guard refuses it: give them its `cedarloom config set` command.
 
 ## cedarloom
 
@@ -16,7 +16,7 @@ What each area of `assets/areas.json` compares in Read only and applies, by the 
 
 ## tracker
 
-`providers.issues` set to the answer. `tracker.trusted`: `trustedAuthors` in the same scope, with the logins named (`only you`: the user's login). The tracker's environment variables and CLI install are the user's steps.
+`providers.issues` set to the answer. `tracker.trusted`: `trustedAuthors` with the logins named (`only you`: the user's login). The tracker's environment variables and CLI install are the user's steps.
 
 ## models
 
