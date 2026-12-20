@@ -1608,9 +1608,9 @@ export const ANSWERS: Record<string, unknown> = {
       mode: 'user',
       maxWorkers: 'user',
       workerPermissionMode: 'user',
-      allowRemovals: 'default',
+      levels: 'default',
     },
-    resolved: { allowRemovals: false },
+    resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
     repo: APP,
   }),
   'GET /api/watcher/repos': WatchedRepos.parse({

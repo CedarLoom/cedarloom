@@ -823,20 +823,16 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
 export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
 
-// The files that send a pull request to the owner at the merge gate, at every merge: sensitiveFiles, without the config's
-// sensitivePaths at humanAt never, which takes the merge past those.
-export const ownerFiles = (files: string[], sensitivePaths: string[], humanAt: HumanAt, tree: [string, () => string][]) =>
-  sensitiveFiles(files, humanAt === 'never' ? [] : sensitivePaths, tree);
-
 // What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged), the base's links (tree) and the
 // package.json files whose scripts or pnpm settings it changes (manifests, merge-checks.mjs manifestChanges), which go to the owner at
 // every level, as check definitions do, with the base's links and the files a base link named package.json opens:
-// owner, the reason it goes to the owner (needs-human), else null; taken, at humanAt never, the config's sensitive paths and the
-// weakened tests it merges past, else null. The built-in owner-only paths and names and unquotable paths go to the owner at every level.
+// owner, the reason it goes to the owner (needs-human), else null; taken, the config's sensitive paths where the sensitivePaths row
+// reaches never and the weakened tests where the merge row does, which it merges past, else null. levels: those rows' levels
+// (core/config.mts levelFor). The built-in owner-only paths and names and unquotable paths go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
 // sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
 // tests hold it as any other.
-export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], humanAt: HumanAt, pass = false): { owner: string | null; taken: string | null; passed: string | null } {
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: HumanAt; merge: HumanAt }, pass = false): { owner: string | null; taken: string | null; passed: string | null } {
   if (typeof files === 'string') return { owner: files, taken: null, passed: null };
   // A renamed file counts by both its paths; each link is read once.
   const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
@@ -846,11 +842,12 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   const sensitive = sensitiveFiles(names, sensitivePaths, links);
   const paths = sensitive.length ? `sensitive paths ${sensitive.join(', ')}` : null;
   const checked = () => [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, names, links), ...unsafe(names)];
-  if ((pass ? checked() : ownerFiles(names, sensitivePaths, humanAt, links)).length) return { owner: paths, taken: null, passed: null };
+  if ((pass ? checked() : sensitiveFiles(names, levels.sensitive === 'never' ? [] : sensitivePaths, links)).length) return { owner: paths, taken: null, passed: null };
   const passed = pass ? paths : null;
   const weakened = weakenedTests(files);
-  const held = [...(paths === null || pass ? [] : [paths]), ...(weakened.length ? [`weakened tests ${weakened.join(', ')}`] : [])];
-  return humanAt === 'never' ? { owner: null, taken: held.join('; ') || null, passed } : { owner: held[0] ?? null, taken: null, passed };
+  const held: [string, HumanAt][] = [...(paths === null || pass ? [] : [[paths, levels.sensitive] as [string, HumanAt]]), ...(weakened.length ? [[`weakened tests ${weakened.join(', ')}`, levels.merge] as [string, HumanAt]] : [])];
+  const owner = held.find(([, level]) => level !== 'never')?.[0] ?? null;
+  return { owner, taken: owner === null ? held.map(([why]) => why).join('; ') || null : null, passed };
 }
 
 // How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with

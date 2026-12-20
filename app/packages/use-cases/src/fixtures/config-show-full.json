@@ -36,7 +36,7 @@
     "runtime": "default",
     "terminalCommand": "default",
     "worktreesBesideClone": "default",
-    "allowRemovals": "default",
+    "levels": "default",
     "scheduleHours": "default",
     "sessionHours": "default",
     "app": "default",
@@ -314,13 +314,20 @@
   "terminalCommand": null,
   "containerEngine": "podman",
   "worktreesBesideClone": false,
-  "allowRemovals": false,
   "scheduleHours": 8,
   "sessionHours": 2,
   "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
   "resumeOnReply": true,
   "priority": null,
   "humanAt": "never",
+  "answers": {
+    "questions": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "merge": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "sensitivePaths": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "closes": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "removals": { "routine": "notify", "elevated": "notify", "critical": "notify" },
+    "cappedStop": { "routine": "notify", "elevated": "notify", "critical": "notify" }
+  },
   "scoring": {
     "sample": 20,
     "scorers": null

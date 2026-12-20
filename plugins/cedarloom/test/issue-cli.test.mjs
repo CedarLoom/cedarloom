@@ -53,7 +53,7 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
   });
 
   const owners = { removalOk: ['cl:removal-ok'], planAccepted: ['cl:plan-accepted'], uncapped: ['cl:uncapped'] };
-  const guarded = { guard: true, allowRemovals: false, owners };
+  const guarded = { guard: true, removals: () => false, owners };
   const linear = makeProvider('linear');
   const dir = mkdtempSync(join(tmpdir(), 'issue-cli-'));
   try {
@@ -66,12 +66,12 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     assert.throws(() => runIssue(['block', 'ENG-5', 'ENG-5'], { provider: linear, guardPolicy: guarded }), BadInput);
     assert.throws(() => runIssue(['block', 'ENG-5', '5'], { provider: linear, guardPolicy: guarded }), BadInput);
 
-    // Non-GitHub body edits require allowRemovals when guard is on.
+    // Non-GitHub body edits require actions.removals to pass them when guard is on.
     assert.throws(() => runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: linear, guardPolicy: guarded }), BadInput);
     assert.equal(calls.length, 0);
-    // With allowRemovals the same edit passes and is recorded with its repository and issue.
+    // With actions.removals passing it the same edit passes and is recorded with its repository and issue.
     const removed = [];
-    assert.equal(runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: linear, guardPolicy: { ...guarded, allowRemovals: true, removed: (...args) => removed.push(args) }, print: () => {} }), 0);
+    assert.equal(runIssue(['edit', 'ENG-5', '--body', 'Updated'], { provider: linear, guardPolicy: { ...guarded, removals: () => true, removed: (...args) => removed.push(args) }, print: () => {} }), 0);
     assert.deepEqual(removed.map(([repo, number]) => [repo, number]), [['ENG', 5]]);
 
     // GitHub body edit drops Done when -> refused; keeping Done when -> allowed; cl:removal-ok -> allowed.
@@ -83,9 +83,9 @@ test('issue cli: runIssue enforces guard rules, owner labels, split parent check
     const ghConsented = makeProvider('github', { labels: [{ name: 'cl:removal-ok' }], body: twoDone });
     assert.equal(runIssue(['edit', 'acme/site#1', '--body', ''], { provider: ghConsented, guardPolicy: guarded, print: () => {} }), 0);
 
-    // GitLab quick actions refused on both edit (even with allowRemovals for owner labels) and split.
+    // GitLab quick actions refused on both edit (even with actions.removals passing for owner labels) and split.
     const gitlab = makeProvider('gitlab');
-    assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, allowRemovals: true, owners } }), BadInput);
+    assert.throws(() => runIssue(['edit', 'acme/app#1', '--body', 'Hello\n/label ~"cl:plan-accepted"'], { provider: gitlab, guardPolicy: { guard: true, removals: () => true, owners } }), BadInput);
     const glDraft = join(dir, 'gl.md');
     writeFileSync(glDraft, '# Split\n\n/duplicate #2\n');
     assert.throws(() => runIssue(['split', 'acme/app#1', glDraft], { provider: gitlab, guardPolicy: guarded }), BadInput);
@@ -153,7 +153,7 @@ const tracker = (issues) => {
     }),
   };
 };
-const guardless = { guard: false, allowRemovals: false, owners: null };
+const guardless = { guard: false, removals: () => false, owners: null };
 
 test('issue cli: claim heartbeat sets the label and the owner comment, and a second claim posts a newer one', () => {
   const issues = { 7: { labels: [], comments: [] } };

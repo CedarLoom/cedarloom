@@ -93,7 +93,7 @@ function ghRequest(args: string[]): ApiRequest {
 
 // The category of a request to GitHub's API, or null. graphql is judged on the mutations of command, the whole tool command, so a
 // query in a here-document counts too, and on the request's own text. An unread query is refused unless the command shows a merge or
-// admin mutation. Unless allow (allowRemovals) holds, a removal mutation and a write of an issue's state_reason other than completed
+// admin mutation. Unless allow (actions.removals) holds, a removal mutation and a write of an issue's state_reason other than completed
 // or reopened, of its body or from input are refused too; and a write of labels that names an owner's label (ownerLabel) or sends
 // them from input.
 export function apiCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
@@ -185,7 +185,7 @@ export const holdsOwnerLabel = (text: string) => owners === null || [...refused(
 // Whether a gh issue or pr call adds an owner's label: edit --add-label, create -l/--label.
 const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
 
-// The category of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (allowRemovals) holds, also a close with
+// The category of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (actions.removals) holds, also a close with
 // a reason other than completed or as a duplicate, a delete and a body edit.
 function issueCategory(sub: string | undefined, rest: string[], allow: boolean) {
   if (addsOwnerLabel(sub, rest)) return LABEL;
