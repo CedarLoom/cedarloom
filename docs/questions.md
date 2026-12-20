@@ -44,15 +44,15 @@ Recommendation: data folder (Recommended), since the cache holds machine paths; 
 
 On a public repository a question issue is public.
 
-### What ownerAsk leaves in the queue
+### What humanAt leaves in the queue
 
-`ownerAsk` sets how much the watcher and its workers ask ([Owner asks](watcher/config.md#owner-asks)); sessions you start ask by the list above at every level.
+`humanAt` sets how much the watcher and its workers ask ([Human at](watcher/config.md#human-at)); sessions you start ask by the list above at every level.
 
 | Level | Queued from the watcher |
 |---|---|
-| `strict` | every worker question and every stop, with `cl:needs-human` |
-| `balanced`, `auto` | the same, less the defaults the level takes, which `cedarloom choices` lists |
-| `bypass` | only work you alone can do (secrets, settings, removals while `allowRemovals` is off, files the guard keeps from a worker) and the stops that stay yours; every other choice is a default in `cedarloom choices` |
+| `every` | every worker question and every stop, with `cl:needs-human` |
+| `elevated`, `critical` | the same, less the defaults the level takes, which `cedarloom choices` lists |
+| `never` | only work you alone can do (secrets, settings, removals while `allowRemovals` is off, files the guard keeps from a worker) and the stops that stay yours; every other choice is a default in `cedarloom choices` |
 
 ## Here and away
 

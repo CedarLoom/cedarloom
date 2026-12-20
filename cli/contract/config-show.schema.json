@@ -577,7 +577,7 @@
     {
       "type": "object",
       "properties": {
-        "ownerAsk": {
+        "humanAt": {
           "type": [
             "string",
             "null"

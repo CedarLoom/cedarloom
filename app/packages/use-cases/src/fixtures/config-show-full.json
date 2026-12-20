@@ -49,7 +49,7 @@
     "monitor.analyze": "user",
     "limits.maxWorkers": "user",
     "limits.maxOpenPullRequests": "user",
-    "ownerAsk": "user"
+    "humanAt": "user"
   },
   "ignored": [],
   "agents": ["claude"],
@@ -320,7 +320,7 @@
   "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
   "resumeOnReply": true,
   "priority": null,
-  "ownerAsk": "autonomous",
+  "humanAt": "never",
   "scoring": {
     "sample": 20,
     "scorers": null
@@ -333,7 +333,7 @@
     "owners": {
       "acme": {
         "maxOpenPullRequests": 8,
-        "ownerAsk": "autonomous",
+        "humanAt": "critical",
         "repos": {
           "acme/repo1": {
             "path": "/home/owner/dev/acme/repo1",
@@ -377,7 +377,7 @@
       },
       "owner2": {
         "enabled": false,
-        "ownerAsk": "autonomous",
+        "humanAt": "critical",
         "repos": {
           "owner2/repo1": {
             "path": "/home/owner/dev/owner2/repo1",
@@ -410,7 +410,7 @@
       },
       "owner3": {
         "enabled": false,
-        "ownerAsk": "autonomous",
+        "humanAt": "critical",
         "repos": {
           "owner3/repo1": {
             "path": "/home/owner/dev/owner3/repo1",
@@ -429,7 +429,7 @@
       },
       "owner4": {
         "enabled": false,
-        "ownerAsk": "autonomous",
+        "humanAt": "critical",
         "repos": {
           "owner4/repo1": {
             "path": "/home/owner/dev/owner4/repo1",
@@ -442,7 +442,7 @@
       },
       "owner5": {
         "enabled": false,
-        "ownerAsk": "autonomous",
+        "humanAt": "critical",
         "repos": {
           "owner5/repo1": {
             "enabled": false

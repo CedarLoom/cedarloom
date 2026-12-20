@@ -8,7 +8,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useSent } from './action.tsx';
 import type { Api } from './api.ts';
 import { AttentionFailures, GroupChips, Problems, useAttention, useAttentionCount } from './attention.tsx';
-import { BypassBanner } from './bypass-banner.tsx';
+import { NeverBanner } from './never-banner.tsx';
 import { CountBadge } from './count-badge.tsx';
 import { detectOs } from './github-page.ts';
 import { type CheckList, checkList } from './health-measures.ts';
@@ -359,7 +359,7 @@ const BellDrawer = ({ client }: { client: Api }): ReactNode => {
   );
 };
 
-/** The bar above every view: the watcher's state, ownerAsk bypass, command palette trigger, usage and bell. */
+/** The bar above every view: the watcher's state, humanAt never, command palette trigger, usage and bell. */
 export const TopBar = ({
   client,
   watched,
@@ -373,7 +373,7 @@ export const TopBar = ({
 }): ReactNode => (
   <section className="top-bar" aria-label={text('ui.top')}>
     <WatcherHint client={client} watched={watched} />
-    <BypassBanner client={client} />
+    <NeverBanner client={client} />
     <div className="top-usages">
       <UsageGauge client={client} />
     </div>

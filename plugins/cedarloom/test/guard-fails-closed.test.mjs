@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
+const BROKEN = {
+  'throws at import': "throw new Error('no import\\nsecond line');",
+  'throws while deciding': "export const runGuard = async () => { throw new Error('no decision\\nsecond line'); };",
+};
+const FIRST = { 'throws at import': 'no import', 'throws while deciding': 'no decision' };
+
+// A copy of the plugin without its tests and evals, with a guard module that is broken as given.
+const copies = new Map();
+function broken(how, files = {}) {
+  if (!Object.keys(files).length && copies.has(how)) return copies.get(how);
+  const root = mkdtempSync(join(tmpdir(), 'guard-closed-'));
+  if (!Object.keys(files).length) copies.set(how, root);
+  cpSync(PLUGIN, root, { recursive: true, filter: (from) => !/^\/(test|evals|bench)$/.test(from.slice(PLUGIN.length - 1)) });
+  writeFileSync(join(root, 'hooks/guard/guard-core.mts'), BROKEN[how]);
+  for (const [f, text] of Object.entries(files)) writeFileSync(join(root, f), text);
+  return root;
+}
+const input = { hook_event_name: 'PreToolUse', session_id: 's', cwd: tmpdir(), tool_name: 'Bash', tool_input: { command: 'echo hi' } };
+const run = (script, args, stdin) => spawnSync(process.execPath, [script, ...args], { input: JSON.stringify(stdin), encoding: 'utf8' });
+
+for (const how of Object.keys(BROKEN)) {
+  for (const args of [[], ['--agent', 'codex']]) {
+    test(`guard ${how}: ${args[1] ?? 'claude'} gets a deny in its hook format`, () => {
+      const out = run(join(broken(how), 'hooks/guard/guard.mts'), args, input);
+      assert.equal(out.status, 0);
+      const { permissionDecision, permissionDecisionReason } = JSON.parse(out.stdout).hookSpecificOutput;
+      assert.equal(permissionDecision, 'deny');
+      assert.ok(permissionDecisionReason.includes(FIRST[how]) && !permissionDecisionReason.includes('second line'));
+      assert.ok(out.stderr.startsWith('cedarloom: '));
+    });
+  }
+  test(`guard ${how}: antigravity gets a deny in its format`, () => {
+    const call = { hookEventName: 'PreToolUse', cwd: tmpdir(), toolCall: { name: 'run_command', args: { CommandLine: 'echo hi' } } };
+    const out = run(join(broken(how), 'hooks/antigravity.mts'), ['hooks/guard/guard.mts', '--agent', 'antigravity'], call);
+    assert.equal(out.status, 0);
+    const answer = JSON.parse(out.stdout);
+    assert.equal(answer.decision, 'deny');
+    assert.ok(answer.reason.includes(FIRST[how]));
+  });
+}
+
+// The refusal of one shell call through OpenCode's shim, copied with the plugin's other parts.
+async function opencodeCall(root) {
+  const hooks = {};
+  const shim = (await import(pathToFileURL(join(root, 'hooks/opencode.mts')).href)).default;
+  await shim.setup({
+    location: { directory: tmpdir() },
+    skill: { transform: async () => {} },
+    tool: { hook: async (name, fn) => { hooks[name] = fn; } },
+    session: { hook: async () => {} },
+  });
+  return hooks['execute.before']({ tool: 'shell', input: { command: 'echo hi' }, sessionID: 's1' });
+}
+for (const how of Object.keys(BROKEN)) {
+  test(`guard ${how}: opencode refuses the call by a throw`, async () => {
+    await assert.rejects(opencodeCall(broken(how)), (error) => error.message.includes(FIRST[how]));
+  });
+}
+test('opencode: a core module that fails to load refuses the guarded call and keeps the hook registered', async () => {
+  await assert.rejects(opencodeCall(broken('throws at import', { 'core/git.mts': "throw new Error('no git module');" })), /no git module/);
+});

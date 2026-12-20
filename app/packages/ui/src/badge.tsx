@@ -139,7 +139,7 @@ const LOOKS = {
   score: { ok: ['ok', Check], deducted: ['warn', TriangleAlert], unknown: ['neutral', Minus] },
   level: { error: ['bad', X], warn: ['warn', TriangleAlert], info: ['neutral', Info], debug: ['neutral', Minus] },
   risk: { routine: ['neutral', Minus], elevated: ['warn', TriangleAlert], critical: ['bad', X] },
-  ask: { balanced: ['neutral', Hand], auto: ['accent', Play], bypass: ['warn', TriangleAlert] },
+  ask: { elevated: ['neutral', Hand], critical: ['accent', Play], never: ['warn', TriangleAlert] },
   proposal: { removal: ['warn', TriangleAlert] },
   bench: {
     solved: ['ok', Check],

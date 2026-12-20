@@ -92,10 +92,14 @@ export const MESSAGE_IDS = [
   'ui.bench.run.effort',
   'ui.bench.run.effort-kept',
   'ui.bench.run.estimate',
+  'ui.bench.run.flow',
   'ui.bench.run.grade',
   'ui.bench.run.grade-option',
   'ui.bench.run.k',
   'ui.bench.run.k-default',
+  'ui.bench.run.mode',
+  'ui.bench.run.mode-about',
+  'ui.bench.run.mode-option',
   'ui.bench.run.no-clone',
   'ui.bench.run.no-estimate',
   'ui.bench.run.no-suite',
@@ -145,8 +149,6 @@ export const MESSAGE_IDS = [
   'ui.board.tokens',
   'ui.board.tokens-meter',
   'ui.board.unblocks',
-  'ui.bypass',
-  'ui.bypass.detail',
   'ui.cap.choice',
   'ui.cap.lift-ask',
   'ui.cap.lift-confirm',
@@ -563,6 +565,8 @@ export const MESSAGE_IDS = [
   'ui.nav.close',
   'ui.nav.group',
   'ui.nav.open',
+  'ui.never',
+  'ui.never.detail',
   'ui.operation.kind',
   'ui.operation.status',
   'ui.overview.health',
@@ -1029,10 +1033,14 @@ export interface MessagePlaceholders {
   'ui.bench.run.effort': never;
   'ui.bench.run.effort-kept': never;
   'ui.bench.run.estimate': 'tokens' | 'unestimated';
+  'ui.bench.run.flow': never;
   'ui.bench.run.grade': never;
   'ui.bench.run.grade-option': 'grade';
   'ui.bench.run.k': never;
   'ui.bench.run.k-default': never;
+  'ui.bench.run.mode': never;
+  'ui.bench.run.mode-about': 'mode';
+  'ui.bench.run.mode-option': 'mode';
   'ui.bench.run.no-clone': never;
   'ui.bench.run.no-estimate': never;
   'ui.bench.run.no-suite': never;
@@ -1082,8 +1090,6 @@ export interface MessagePlaceholders {
   'ui.board.tokens': 'cap' | 'used';
   'ui.board.tokens-meter': 'job';
   'ui.board.unblocks': 'count';
-  'ui.bypass': never;
-  'ui.bypass.detail': never;
   'ui.cap.choice': 'choice';
   'ui.cap.lift-ask': 'task';
   'ui.cap.lift-confirm': 'confirm';
@@ -1500,6 +1506,8 @@ export interface MessagePlaceholders {
   'ui.nav.close': never;
   'ui.nav.group': 'group';
   'ui.nav.open': never;
+  'ui.never': never;
+  'ui.never.detail': never;
   'ui.operation.kind': 'kind';
   'ui.operation.status': 'status';
   'ui.overview.health': 'item';

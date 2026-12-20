@@ -8,16 +8,19 @@ export const Choice = <T extends string>({
   values,
   label,
   choose,
+  disabled = false,
 }: {
   name: string;
   value: T;
   values: readonly T[];
   label: (value: T) => string;
   choose: (value: T) => void;
+  disabled?: boolean;
 }): ReactNode => (
   <NativeSelect
     label={name}
     value={value}
+    disabled={disabled}
     data={values.map((option) => ({ value: option, label: label(option) }))}
     onChange={(event) => {
       const picked = values.find((option) => option === event.currentTarget.value);

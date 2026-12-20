@@ -516,7 +516,7 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
 
 // Keeps the provider's files (excluded, paths in the worktree) out of the worker's commits through the worktree's info/exclude, which a
 // linked worktree shares with every worktree of the repository.
-function excludeIn(worktree: string, excluded: string[]) {
+export function excludeIn(worktree: string, excluded: string[]) {
   const exclude = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
   let text = '';
   try {

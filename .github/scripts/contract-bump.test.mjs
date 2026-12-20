@@ -69,4 +69,7 @@ test('contract check: a break needs the title marked breaking', () => {
   for (const title of ['feat(cli)!: drop list', 'fix!: drop list']) assert.deepEqual(contractErrors(base, head, v(2, 0), title), [], title);
   // Without the title, as in a local check, the mark goes unchecked.
   assert.deepEqual(contractErrors(base, head, v(2, 0), null), []);
+  // A schema the last release does not hold shipped nowhere: its break needs no mark; one it holds does.
+  assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list', new Set(['todo.schema.json'])), []);
+  assert.deepEqual(contractErrors(base, head, v(2, 0), 'feat(cli): drop list', new Set(['list.schema.json'])), [error]);
 });
