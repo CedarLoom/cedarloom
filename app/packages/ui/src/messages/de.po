@@ -1313,7 +1313,7 @@ msgstr "Aufwand"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.effort-kept"
-msgstr "Wie jede Konfiguration ihn setzt"
+msgstr "Jeder angehakte Aufwand läuft auf jedem Agenten, der ihn nimmt; ohne Haken behält jede Konfiguration ihren eigenen."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.k"
@@ -1326,6 +1326,14 @@ msgstr "Wie bench.k ihn setzt"
 #. js-lingui-explicit-id
 msgid "ui.bench.run.planning"
 msgstr "Die Läufe werden geplant…"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.estimate"
+msgstr "Etwa {tokens} Tokens nach früheren Läufen{unestimated, plural, =0 {} one {, # Konfiguration ohne einen} other {, # Konfigurationen ohne einen}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.no-estimate"
+msgstr "Noch keine Token-Schätzung: keine Konfiguration lief diese Suite zuvor."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.run.plan"

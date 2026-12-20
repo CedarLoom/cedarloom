@@ -101,8 +101,8 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAu
 // its starts (containerEngine).
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
-// metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the guard).
-const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine', 'app'];
+// metrics that stop them.
+const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine', 'app'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -149,7 +149,7 @@ const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
 // An owner section holds a repos section's keys but rules: a local rules file belongs to one repository.
 const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // Keys settingErrors refuses in every layer with the key that replaces them, so none is an unknown or ignored key.
-const REFUSED_KEYS = ['readyIssues'];
+const REFUSED_KEYS = ['readyIssues', 'allowRemovals'];
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
 const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
@@ -303,7 +303,7 @@ type Resolved = {
   issueMap: Record<string, TrackerEntry>;
   // The capabilities whose provider is experimental, untested against a live account.
   experimental: Hosted[];
-  // Whether the watcher reads the repository's security alerts, and whether it starts a fix worker for a fixable one (else the
+  // Whether the watcher reads the repository's security alerts, and whether it starts a fix flow run for a fixable one (else the
   // alert gets an owner issue as the others do).
   alerts: { enabled: boolean; fix: boolean };
   daysKept: number;
@@ -330,7 +330,6 @@ type Resolved = {
   terminalCommand: string[] | null;
   containerEngine: string | null;
   worktreesBesideClone: boolean;
-  allowRemovals: boolean;
   scheduleHours: number;
   sessionHours: number;
   app: AppThresholds;
@@ -865,6 +864,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     else found.push(...switchErrors(alerts['enabled'], `${prefix}alerts.enabled`, inProject), ...switchErrors(alerts['fix'], `${prefix}alerts.fix`, inProject));
   }
   // Refused in every layer, the project config's too, whose other unknown keys are only ignored: its off must not be lost.
+  if (section['allowRemovals'] !== undefined) found.push(`${prefix}allowRemovals: not a setting; a session removes issues and requirements without the owner's consent only at ownerAsk: bypass, set as the user config's top-level ownerAsk`);
   if (section['readyIssues'] !== undefined) found.push(`${prefix}readyIssues: not a setting; the default trigger ready starts the issues labelled ready, switched with ${prefix}flow.triggers.ready.enabled`);
   const labels = section['labels'];
   if (labels !== undefined && !inProject) {
@@ -1078,7 +1078,7 @@ function userErrors(doc: unknown): string[] {
   if (network !== undefined && !(typeof network === 'string' && NETWORK.test(network))) found.push('sandboxNetwork: must be the name of an engine network, as none, of letters, digits, ., _ and -');
   else if (network !== undefined && !CONTAINER_SANDBOXES.includes(box as string)) found.push(`sandboxNetwork: only a worker in a container sandbox (${CONTAINER_SANDBOXES.join(', ')}) joins this network; set sandbox to one or remove the key`);
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
-  for (const key of ['worktreesBesideClone', 'allowRemovals']) if (doc[key] !== undefined && typeof doc[key] !== 'boolean') found.push(`${key}: must be true or false`);
+  if (doc['worktreesBesideClone'] !== undefined && typeof doc['worktreesBesideClone'] !== 'boolean') found.push('worktreesBesideClone: must be true or false');
   if (doc['ownerAsk'] !== undefined && doc['ownerAsk'] !== 'bypass') found.push('ownerAsk: the user config takes only "bypass" here; set a repository\'s level on its watch entry');
   for (const key of ['scheduleHours', 'sessionHours']) {
     const hours = doc[key];
@@ -1595,7 +1595,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, app, resumeOnReply, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1801,6 +1801,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const defaultFlow = lastOf(owners, ['flow', 'default'], FLOW.default);
   const mergedTriggers: Record<string, TriggerSpec> = defaultTriggers(labels, defaultFlow);
   const triggerLayer = new Map<string, TriggerLayer>();
+  const triggerPath = new Map<string, string>();
   const triggerSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}`, 'default']);
   const defaultsSwitched = new Set<string>();
   for (const { layer, path, settings } of found) {
@@ -1815,6 +1816,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       for (const name of Object.keys(raw)) {
         if (!Object.hasOwn(mergedTriggers, name)) continue;
         triggerLayer.set(name, layer);
+        triggerPath.set(name, path);
         triggerSources.push([`flow.triggers.${name}`, layer]);
       }
     }
@@ -1822,7 +1824,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   for (const name of DEFAULT_TRIGGERS) if (!defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
   for (const [name, spec] of Object.entries(mergedTriggers)) {
     const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
-    if (errs.length) throw new Refused(errs.join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
+    if (errs.length) throw new Refused(errs.map((e) => `${triggerPath.get(name) ?? 'cedarloom.json'}: ${e}`).join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
   }
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),
@@ -1961,7 +1963,6 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
-    allowRemovals: user['allowRemovals'] === true,
     scheduleHours: (user['scheduleHours'] as number | undefined) ?? SCHEDULE_HOURS,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     app: Object.fromEntries(APP_KEYS.map((key) => [key, (user['app'] as Partial<AppThresholds> | undefined)?.[key] ?? APP_THRESHOLDS[key]])) as AppThresholds,
@@ -2086,7 +2087,7 @@ const ASK_RULES: Record<OwnerAsk, string> = {
   strict: 'a question goes in `question`.',
   balanced: `a question about reading the issue's text (a done check's path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as \`default\` in the result file. ${OWNER_STEPS}`,
   auto: `as balanced, and a reversible product choice with a recommendation is taken the same way, as \`default\`. ${OWNER_STEPS}`,
-  bypass: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals, files the guard keeps from you) goes in `question`.',
+  bypass: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, files the guard keeps from you) goes in `question`. The guard lets you remove an issue or a Done when item without the consent label: first comment on the issue what you remove and why.',
 };
 
 // The config facts of a watcher's worker brief for a worker on agent (watch.mts brief, ready.mts workerBrief): the model line, the gates line, each
@@ -2158,16 +2159,16 @@ export function removalOkFor(repo: string, env: Env = process.env): string | nul
   }
 }
 
-// The features, the monitor's switches, mode, dispatchWorkflows, allowRemovals and the owner's labels a hook in project reads before
+// The features, the monitor's switches, mode, dispatchWorkflows, whether ownerAsk is bypass and the owner's labels a hook in project reads before
 // anything else. A refused file is left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all
 // gives the defaults, no workflow, no removal and the error. owners is null where the user config is left out or not read, as its
 // names are then unknown: the guard counts every label as the owner's.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; allowRemovals: boolean; owners: OwnerLabels | null; error?: string } {
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; bypass: boolean; owners: OwnerLabels | null; error?: string } {
   try {
-    const { result: { features, monitor, mode, dispatchWorkflows, allowRemovals }, warnings } = leftOut(project, env);
-    return { features, monitor, mode, dispatchWorkflows, allowRemovals, owners: warnings.some((w) => w.layer === 'user') ? null : ownersOf(env) };
+    const { result: { features, monitor, mode, dispatchWorkflows, ownerAsk }, warnings } = leftOut(project, env);
+    return { features, monitor, mode, dispatchWorkflows, bypass: ownerAsk === 'bypass', owners: warnings.some((w) => w.layer === 'user') ? null : ownersOf(env) };
   } catch (error) {
-    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, owners: null, error: error instanceof Error ? error.message : String(error) };
+    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], bypass: false, owners: null, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -2354,7 +2355,6 @@ function main() {
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
-  console.log(`allowRemovals: ${result.allowRemovals ? 'on' : 'off'}`);
   console.log(`scheduleHours: ${result.scheduleHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`app: stalePollMinutes ${result.app.stalePollMinutes}, failedTaskHours ${result.app.failedTaskHours}, usageNearPoints ${result.app.usageNearPoints}`);
@@ -2401,7 +2401,6 @@ const EFFECTS: Record<string, Effect[]> = {
   terminalCommand: ['security'],
   notify: ['security'],
   rules: ['security'],
-  allowRemovals: ['security'],
   dispatchWorkflows: ['security'],
   providers: ['security', 'merging'],
   labels: ['security'],
@@ -2410,7 +2409,7 @@ const EFFECTS: Record<string, Effect[]> = {
   reviewBots: ['merging'],
   flow: ['security', 'merging'],
   merge: ['merging'],
-  ownerAsk: ['merging'],
+  ownerAsk: ['security', 'merging'],
   resumeOnReply: ['merging'],
   sensitivePaths: ['merging'],
   mergeHours: ['merging'],
@@ -2474,7 +2473,7 @@ export function configSchema(): Schema {
     }, 'The monitor\'s switches and the mishap log\'s folder.'),
     kaizen: fields({ unusedFenceDays: whole(RANGE.unusedFenceDays, 'The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal.', d.kaizen.unusedFenceDays) }, 'kaizen.mts\'s settings.'),
     rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file outside any clone: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.'),
-    ownerAsk: { enum: ['bypass'], description: 'bypass overrides every repository\'s ownerAsk level; a repository\'s level goes on its watch entry or in its project config.' },
+    ownerAsk: { enum: ['bypass'], description: 'bypass overrides every repository\'s ownerAsk level and lets a session remove issues and their requirements without your consent; a repository\'s level goes on its watch entry or in its project config.' },
     features: fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
       ...bool(`The ${name} feature.`, f.default),
       'x-scopes': ['user', ...('userOnly' in f ? [] : ['owner', 'local']), ...(f.model ? [] : ['project'])],
@@ -2493,7 +2492,7 @@ export function configSchema(): Schema {
       gates: fields(Object.fromEntries(RISKS.map((r) => [r, fields({
         review: whole(RANGE.review, `The reviews of ${r === 'elevated' ? 'an' : 'a'} ${r} change: 0 skips the review and its fix rounds.`, d.flow.gates[r].review),
         fixRounds: whole(RANGE.fixRounds, `The fix rounds after the review of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`, d.flow.gates[r].fixRounds),
-        recheck: { enum: [...RECHECKS], default: d.flow.gates[r].recheck, description: 'When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding) or always.' },
+        recheck: { enum: [...RECHECKS], default: d.flow.gates[r].recheck, description: 'When a fix round is reviewed again: never, blocking (only after it fixed a Blocking finding or rejected a finding or review bot comment) or always.' },
         spec: bool('true: a spec with an acceptance table comes first.', d.flow.gates[r].spec),
         securityReview: bool('true: a Claude reviewer adds the security review command.', d.flow.gates[r].securityReview),
       }, `The gates of ${r === 'elevated' ? 'an' : 'a'} ${r} change.`)])), 'The review gates per risk class.'),
@@ -2517,7 +2516,7 @@ export function configSchema(): Schema {
     }, 'The review gates per risk class, the follow-up cap and the hook points\' steps; a project config may only tighten the gates and add steps.'),
     alerts: fields({
       enabled: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts.enabled),
-      fix: bool('true lets the watcher start a fix worker by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
+      fix: bool('true lets the watcher start a fix flow run by itself for each fixable alert, which spends usage; false opens an owner issue for it instead, as for the other alerts.', d.alerts.fix),
     }, 'The watcher\'s security alerts.'),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
     daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
@@ -2581,7 +2580,6 @@ export function configSchema(): Schema {
     sandboxNetwork: { ...pattern(NETWORK, 'An engine network name, as none.'), description: 'The engine network a worker in a container sandbox joins, as none; unset, the engine\'s own, which is open.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
-    allowRemovals: bool('true lets a session remove issues and their requirements without your consent.', d.allowRemovals),
     scheduleHours: whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
     sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker, or an issue claim without a heartbeat, keeps the label.', d.sessionHours),
     watch: fields({

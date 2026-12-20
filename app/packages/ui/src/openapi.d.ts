@@ -7588,7 +7588,6 @@ export interface components {
         numbers: number[];
         titles: string[];
         schedule?: string;
-        alerts?: string[];
         sessionProvider: string;
         started: string;
         status: string;
@@ -8935,7 +8934,7 @@ export interface components {
       tasks: string[];
       configs: string[];
       grade: ('fast' | 'standard' | 'frontier') | null;
-      effort: ('low' | 'medium' | 'high' | 'xhigh' | 'max') | null;
+      efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
     };
     BenchPlanInput: {
@@ -8944,6 +8943,10 @@ export interface components {
       configurations: string[];
       k: number;
       runs: number;
+      estimate: {
+        tokens: number;
+        unestimated: string[];
+      };
     };
     BenchStartedInput: {
       /** @constant */
@@ -12282,7 +12285,6 @@ export interface components {
         numbers: number[];
         titles: string[];
         schedule?: string;
-        alerts?: string[];
         sessionProvider: string;
         started: string;
         status: string;
@@ -13629,7 +13631,7 @@ export interface components {
       tasks: string[];
       configs: string[];
       grade: ('fast' | 'standard' | 'frontier') | null;
-      effort: ('low' | 'medium' | 'high' | 'xhigh' | 'max') | null;
+      efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
     };
     BenchPlan: {
@@ -13638,6 +13640,10 @@ export interface components {
       configurations: string[];
       k: number;
       runs: number;
+      estimate: {
+        tokens: number;
+        unestimated: string[];
+      };
     };
     BenchStarted: {
       /** @constant */

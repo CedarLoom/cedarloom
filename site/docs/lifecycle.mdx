@@ -26,7 +26,7 @@ In depth: [Start order](../../docs/watcher/start-order.md#start-order), [Ready i
 
 **Build.** The watcher writes a brief per issue and starts one worker for it, each in its own worktree. The worker runs through the configured [session provider](/concepts#terms): headless by default, or in a terminal window or Orca, where you can answer. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
 
-**Verify.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets a fix in the same run: by default one round, re-reviewed when it fixed a Blocking finding, or two re-reviewed rounds for critical work, as `flow.gates` sets them per risk class. A question the worker cannot settle safely ends the worker and comes to you.
+**Verify.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets a fix in the same run: by default one round, re-reviewed when it fixed a Blocking finding or rejected one, or two re-reviewed rounds for critical work, as `flow.gates` sets them per risk class. A question the worker cannot settle safely ends the worker and comes to you.
 
 **Ship.** The [watcher](../../docs/watcher/index.md) takes each pull request once its worker ends. A failed check, a merge conflict, a trusted request for changes or a review bot's thread starts a follow-up worker, again for each new one until the pull request merges. A safety stop ends a fix loop after 2 follow-ups (the default of `flow.followUps`) or 3 conflict follow-up workers, or after one that changed nothing, with `cl:needs-human`. The watcher merges only when all of these hold:
 

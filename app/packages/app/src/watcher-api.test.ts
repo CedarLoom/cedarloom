@@ -1388,8 +1388,15 @@ describe('the bench routes', () => {
 
 describe('the bench run routes', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
-    const args = 'bench run default --task Fix the parser --config claude:opus:high --k 2';
-    const plan = { suite: 'default', tasks: ['acme/app#7'], configurations: ['claude/opus/high/full'], k: 2, runs: 2 };
+    const args = 'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2';
+    const plan = {
+      suite: 'default',
+      tasks: ['acme/app#7'],
+      configurations: ['claude/opus/high/full'],
+      k: 2,
+      runs: 2,
+      estimate: { tokens: 1800, unestimated: [] },
+    };
     const { send, ran, folders } = await served({
       [`cedarloom ${args} --dry-run --json`]: JSON.stringify(plan),
       ...IN_APP,
@@ -1400,7 +1407,7 @@ describe('the bench run routes', () => {
       tasks: ['Fix the parser'],
       configs: ['claude:opus:high'],
       grade: null,
-      effort: null,
+      efforts: ['medium', 'high'],
       k: 2,
     };
     expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);

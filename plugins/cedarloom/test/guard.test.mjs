@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -423,7 +423,8 @@ test('guard: every other workflow dispatch stays refused', async () => {
 });
 
 // A gh on PATH that shows the issues given ({ "<n>": { labels, body } }) for gh issue view <n> and fails for any other call, and a
-// user config of machine; returns the hook's answer to a command.
+// user config of machine; returns the hook's answer to a command, whose log() is the watcher log it wrote (in a folder of its own,
+// run from one that is no git repository).
 function removalGuard(issues = {}, machine = {}) {
   const bin = mkdtempSync(join(tmpdir(), 'guard-gh-'));
   writeFileSync(join(bin, 'issues.json'), JSON.stringify(issues));
@@ -438,8 +439,12 @@ function removalGuard(issues = {}, machine = {}) {
   const home = mkdtempSync(join(tmpdir(), 'guard-removal-config-'));
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify(machine));
-  return (command) =>
-    decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), { env: { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home } });
+  const state = mkdtempSync(join(tmpdir(), 'guard-removal-state-'));
+  const folder = mkdtempSync(join(tmpdir(), 'guard-removal-folder-'));
+  const run = (command) =>
+    decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command } }), { env: { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home, XDG_STATE_HOME: state } });
+  run.log = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'watcher.log'), 'utf8'); } catch { return ''; } };
+  return run;
 }
 const REMOVED = /refused a removal of an issue without the owner's consent/;
 const done = (...items) => `**Goal:** x\n\n**Done when:**\n${items.map((i) => `- ${i}`).join('\n')}\n\n**Size:** S\n`;
@@ -476,7 +481,7 @@ test('guard: a removal refused without consent, in each form', async () => {
   ]) assert.equal(await guard(command), null, command);
 });
 
-test('guard: a removal passes with consent: the owner\'s label on the issue, or allowRemovals in the user config', async () => {
+test('guard: a removal passes with consent: the owner\'s label on the issue, or at ownerAsk bypass', async () => {
   const guard = removalGuard({ 5: { labels: ['bug', 'CL:Removal-OK'] }, 6: { labels: ['bug'] } });
   for (const command of ['gh issue close 5 -R o/r --reason "not planned"', 'gh issue close 5 --repo=o/r -r duplicate -c "The owner rejected it."']) assert.equal(await guard(command), null, command);
   for (const command of [
@@ -496,9 +501,11 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:removal-ok'",
     "gh api -X PATCH repos/o/r/issues/6 -f 'labels[]=cl:removal-ok'",
   ]) assert.match(await guard(command) ?? '', /refused a change that sets an owner's label/, command);
-  const allowed = removalGuard({}, { allowRemovals: true });
-  // The labels that accept a plan and lift a task's caps stay the owner's with allowRemovals on.
+  const allowed = removalGuard({}, { ownerAsk: 'bypass' });
+  // The consent label, the labels that accept a plan and lift a task's caps stay the owner's at bypass.
   for (const command of [
+    'gh issue edit 6 --add-label cl:removal-ok',
+    "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:removal-ok'",
     'gh issue edit 6 -R o/r --add-label cl:plan-accepted',
     'gh issue edit 6 --add-label CL:Uncapped',
     'gh pr edit 6 -R o/r --add-label bug,cl:uncapped',
@@ -512,19 +519,52 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
     'gh issue edit 6 --add-label CL:Model:frontier',
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:effort:review:max'",
   ]) for (const g of [guard, allowed]) assert.match(await g(command) ?? '', /refused a change that sets an owner's label/, command);
-  assert.equal(await allowed('gh issue edit 6 --add-label cl:removal-ok'), null);
   assert.equal(await guard('gh pr edit 6 --add-label bug'), null);
   assert.equal(await guard('gh issue edit 6 --add-label cl:modeling'), null);
   for (const command of ['gh issue close 6 --reason "not planned"', 'gh issue delete 6 --yes', 'gh issue edit 6 --body x', `gh api graphql -f query='mutation { deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`]) assert.equal(await allowed(command), null, command);
   assert.match(await allowed('gh pr merge 1') ?? '', /refused a merge/);
   // A user config refused for another key turns nothing on.
-  assert.match((await removalGuard({}, { allowRemovals: true, maxWorkers: 'many' })('gh issue close 6 --reason "not planned"')) ?? '', REMOVED);
+  assert.match((await removalGuard({}, { ownerAsk: 'bypass', maxWorkers: 'many' })('gh issue close 6 --reason "not planned"')) ?? '', REMOVED);
   // A renamed removalOk in one repository section is consent in that repository alone, and default cl:removal-ok stops counting there.
   const scoped = removalGuard({ 5: { labels: ['approved'] }, 6: { labels: ['cl:removal-ok'] } }, { repos: { 'acme/a': { labels: { removalOk: 'approved' } } } });
   assert.equal(await scoped('gh issue close 5 -R acme/a --reason "not planned"'), null);
   assert.match(await scoped('gh issue close 5 -R acme/b --reason "not planned"') ?? '', REMOVED);
   assert.match(await scoped('gh issue close 6 -R acme/a --reason "not planned"') ?? '', REMOVED);
   assert.equal(await scoped('gh issue close 6 -R acme/b --reason "not planned"'), null);
+});
+
+test('guard: removals follow the ownerAsk level: bypass passes each tracker\'s removal and logs it once, the other levels refuse it', async () => {
+  const removals = [
+    ['gh issue close 5 -R o/r --reason "not planned"', REMOVED],
+    ['glab issue delete 7 -R g/p', /refused a removal of a GitLab issue/],
+    ['gt issue delete 3', /refused a removal of a Gitea or Forgejo issue/],
+    ['az boards work-item delete --id 9', /refused a removal of an Azure DevOps work item/],
+    [`curl -X POST https://api.linear.app/graphql -H 'Content-Type: application/json' -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`, /refused a removal of a Linear issue/],
+    ['acli jira workitem delete --key ENG-12', /refused a removal of a Jira work item/],
+  ];
+  for (const level of ['strict', 'balanced', 'auto']) {
+    const refused = removalGuard({}, { watch: { repos: { 'o/r': { ownerAsk: level } } } });
+    for (const [command, message] of removals) assert.match(await refused(command) ?? '', message, `${level}: ${command}`);
+    assert.equal(refused.log(), '');
+  }
+  const bypass = removalGuard({}, { ownerAsk: 'bypass' });
+  for (const [command] of removals) assert.equal(await bypass(command), null, command);
+  // A call made twice in one command (here through a shell) is one line.
+  assert.equal(await bypass(`sh -c 'gh issue close 8 -R o/r --reason duplicate'`), null);
+  const lines = bypass.log().trim().split('\n');
+  assert.equal(lines.length, removals.length + 1);
+  assert.match(lines[0], / warn o\/r#5: removal or body edit passed at ownerAsk bypass: gh issue close 5 -R o\/r --reason not planned$/);
+  assert.match(lines[1], / warn g\/p#7: removal or body edit passed at ownerAsk bypass: glab issue delete 7 -R g\/p$/);
+  assert.match(lines[5], / warn \?#ENG-12: removal or body edit passed at ownerAsk bypass: acli jira workitem delete --key ENG-12$/);
+  assert.match(lines[6], / warn o\/r#8: removal or body edit passed at ownerAsk bypass: gh issue close 8 -R o\/r --reason duplicate$/);
+  // A token in a header or a user option stays out of the log.
+  assert.equal(await bypass(`curl -X POST https://api.linear.app/graphql -H 'Authorization: lin_api_0123456789abcdef' -ume:hunter2 -d '{"query":"mutation { issueDelete(id: \\"A-1\\") { success } }"}'`), null);
+  const last = bypass.log().trim().split('\n').pop();
+  assert.match(last, /curl -X POST https:\/\/api\.linear\.app\/graphql -H \[redacted\] -u\[redacted\] -d/);
+  assert.doesNotMatch(last, /lin_api|hunter2/);
+  // What is no removal leaves no line.
+  assert.equal(await bypass('gh issue close 5 -R o/r --reason completed'), null);
+  assert.equal(bypass.log().trim().split('\n').length, removals.length + 2);
 });
 
 test('guard: a duplicate close needs moved requirements: the canonical issue holds each Done when item', async () => {

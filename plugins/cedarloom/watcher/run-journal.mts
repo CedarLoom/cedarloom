@@ -38,9 +38,6 @@ export function takeMoved(takes: TakesSnapshot, keys: string[]): boolean {
     return now.generation !== fence.generation || now.unreadable.some((r) => !fence.unreadable.includes(r));
   } catch { return true; }
 }
-// The run that holds the owner gates of the pull request of job, its build job: a run of its own, as the build job's run has ended by
-// the time the merge waits for the owner.
-export const gateRun = (job: string) => `${job}.gate`;
 // The most lines of a verdicts file the watcher reads, the most verdicts of this job it checks, and the time it gives them all: each takes
 // a few git calls.
 const MAX_LINES = 1000;
@@ -74,28 +71,23 @@ export function runStarted(job: Job, step: string, jobs: Job[], takes: TakesSnap
   try { start(job, step, jobs, takes); } catch (e) { log(`${job.repo}: job ${job.job}: run journal not started: ${message(e)}`, 'warn'); }
 }
 
-// The run that holds the owner gate of a pull request: the open flow run whose pull request it is, else the gate run of its build job
-// (gateRun), which job names; since: when the run or job started, after which a worker that ran without a sandbox makes a decision in
-// its journal not the owner's alone (unsandboxed).
-export type GateHolder = { runId: string; since: string; job?: Job };
+// The run that holds the owner gate of a pull request: the open flow run whose pull request it is; since: when the run started, after
+// which a worker that ran without a sandbox makes a decision in its journal not the owner's alone (unsandboxed).
+export type GateHolder = { runId: string; since: string };
 
-// Opens the owner gate of head on pull request pr in the run of holder, once per head: summary says why the merge waits. A build job's
-// gate run starts with its first gate. A gate on an older head stays open and no longer matches. A failed write is logged: the journal
-// records, it decides nothing.
-export function ownerGate(holder: GateHolder, repo: string, pr: number, head: string, summary: string, jobs: Job[]) {
-  const { runId, job } = holder, gateId = `owner-${head}`;
+// Opens the owner gate of head on pull request pr in the run of holder, once per head: summary says why the merge waits. A gate on an
+// older head stays open and no longer matches. A failed write is logged: the journal records, it decides nothing.
+export function ownerGate(holder: GateHolder, repo: string, pr: number, head: string, summary: string) {
+  const { runId } = holder, gateId = `owner-${head}`;
   try {
     const { events } = readJournal(runId);
-    if (events.length && Object.hasOwn(reduceRun(runId, events).gates, gateId)) return;
-    if (!events.length) {
-      if (!job) throw new Error(`run ${runId} has no journal`);
-      appendEvent(runId, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, ...outsideOf(job), pr, branch: job.branch, taskKeys: keysOf(job, jobs), jobId: job.job });
-    }
+    if (!events.length) throw new Error(`run ${runId} has no journal`);
+    if (Object.hasOwn(reduceRun(runId, events).gates, gateId)) return;
     appendEvent(runId, { event: 'gate.opened', gateId, kind: 'owner', headSha: head, summary });
   } catch (e) { log(`${repo}#${pr}: owner gate at ${head} not recorded: ${message(e)}`, 'warn'); }
 }
 
-// Why a gate of a build job or flow run that started at since is not the owner's alone, or null: a worker of the watcher, of any task, that
+// Why a gate of a flow run that started at since is not the owner's alone, or null: a worker of the watcher, of any task, that
 // ran outside a sandbox could write every run journal, a gate's decision too. Any such worker in jobs.json counts, and so does one that
 // left jobs.json (cleanup) after since, as UNSANDBOXED records; an unreadable record or start counts as such a worker.
 export function unsandboxed(jobs: Job[], since: string): string | null {

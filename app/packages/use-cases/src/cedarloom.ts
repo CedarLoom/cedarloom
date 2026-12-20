@@ -464,8 +464,6 @@ export const ListedJobs = z.array(
     issue: z.int().optional(),
     pr: z.int().optional(),
     followUp: z.literal(true).optional(),
-    alerts: z.array(z.string()).optional(),
-    red: z.unknown().optional(),
     schedule: z.string().optional(),
     metrics: WatcherOverview.shape.inProgress.element.shape.metrics,
   }),
@@ -474,9 +472,8 @@ export const ListedJobs = z.array(
 type ListedJob = z.infer<typeof ListedJobs>[number];
 
 // A listed job's kind, as cedarloom's overview names it.
-const kindOf = ({ schedule, alerts, red, followUp }: ListedJob): string => {
+const kindOf = ({ schedule, followUp }: ListedJob): string => {
   if (schedule) return 'scheduled';
-  if (alerts || red) return 'fix';
   return followUp ? 'follow-up' : 'worker';
 };
 
@@ -487,7 +484,6 @@ const overviewRow = (job: ListedJob): InProgress => ({
   numbers: [job.issue, job.pr].flatMap((n) => (n !== undefined && n > 0 ? [n] : [])),
   titles: [],
   ...(job.schedule === undefined ? {} : { schedule: job.schedule }),
-  ...(job.alerts === undefined ? {} : { alerts: job.alerts }),
   sessionProvider: job.sessionProvider,
   started: job.started,
   status: job.status,
@@ -1275,14 +1271,14 @@ export const benchSuites = (exec: Exec): Promise<Opened<BenchSuites>> =>
   partial(exec, ['bench', 'list', '--json'], BenchList);
 
 // The arguments of `cedarloom bench run` for the picks; the clone it runs in is the repository's.
-const benchRunArgs = ({ suite, tasks, configs, grade, effort, k }: BenchRunPicks): string[] => [
+const benchRunArgs = ({ suite, tasks, configs, grade, efforts, k }: BenchRunPicks): string[] => [
   'bench',
   'run',
   suite,
   ...tasks.flatMap((task) => ['--task', task]),
   ...configs.flatMap((config) => ['--config', config]),
   ...(grade === null ? [] : ['--grade', grade]),
-  ...(effort === null ? [] : ['--effort', effort]),
+  ...(efforts.length === 0 ? [] : ['--effort', efforts.join(',')]),
   ...(k === null ? [] : ['--k', String(k)]),
 ];
 

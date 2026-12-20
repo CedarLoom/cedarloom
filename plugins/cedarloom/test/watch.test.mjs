@@ -8,9 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
 import { superseded } from '../watcher/merge.mjs';
 import { installSessionProvider } from './ext-provider.mjs';
+import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
-import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
 import { workerBrief } from '../watcher/ready.mts';
 import { issueChange, PLANS } from '../watcher/schedules.mts';
@@ -156,9 +157,6 @@ test('watch: a pull request that would merge waits while the default branch is r
   assert.equal(decide(pr({ author: { login: 'lead' } }), ctx({ ...head('FAILURE'), codeOwners: ['Lead'], adoptedRed: 7 })).action, 'merge');
   assert.equal(decide(pr({ author: { login: 'app/rabbit' } }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'wait');
   assert.equal(decide(pr({ labels: [{ name: 'cl:needs-human' }] }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'skip');
-  // The fix worker pushes to the branch decide lets through and closes the owner issue.
-  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), checks: 'https://github.com/o/r/commit/b/checks', branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md' });
-  for (const part of ['git push origin HEAD:refs/heads/cedarloom/red-bbbbbbb', 'Closes #4']) assert.ok(text.includes(part), part);
 });
 
 test('watch: on a red default branch a pull request whose checks pass every check failing there merges as its fix, and only the watcher\'s own fix job at a head it left passes the owner-only hold', () => {
@@ -1068,8 +1066,8 @@ test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minut
   assert.deepEqual(logged.map((line) => /no GitHub call until (\S+)$/.exec(line)?.[1]), ['2026-12-08T10:01:00.000Z', '2026-12-08T10:03:00.000Z', '2026-12-08T10:04:00.000Z']);
 });
 
-// Runs one watcher cycle in an isolated child process with a custom session provider and ready issues, returning jobs.json, log lines
-// and the calls the provider recorded.
+// Runs the ready issues' flow runs of build-first to their build step in an isolated child process (cycles) with a custom session
+// provider, returning jobs.json, log lines and the calls the provider recorded.
 function runCapabilitiesPoll({ providerBody, issues, configOver = {} }) {
   const root = mkdtempSync(join(tmpdir(), 'watcher-caps-'));
   const state = join(root, 'state');
@@ -1078,7 +1076,9 @@ function runCapabilitiesPoll({ providerBody, issues, configOver = {} }) {
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
   const clone = join(root, 'r');
   mkdirSync(clone);
-  initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  initRepo(clone);
+  const ssh = sshOrigin(root, clone, 'o/r');
+  buildFirst(configHome);
   const calls = join(root, 'calls.jsonl');
   writeFileSync(calls, '');
   // Install one approved extension declaring an agentPlugin in this test's XDG_STATE_HOME.
@@ -1118,7 +1118,7 @@ ${providerBody}
     workerPermissionMode: 'auto',
     worktreesBesideClone: true,
     terminalCommand: ['my-term', '-e'],
-    flow: { triggers: { ready: { enabled: true } } },
+    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { ready: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     watch: { repos: { 'o/r': { path: clone } } },
     ...configOver,
@@ -1145,14 +1145,9 @@ ${issues.map((n) => `  "api repos/o/r/issues/${n} --jq"*) printf '%s\\n' '${JSON
   *) ;;
 esac
 `, { mode: 0o755 });
-  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
-  const run = spawnSync(process.execPath, ['-e', `
-    const { cycle } = await import(${JSON.stringify(watcher)});
-    const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
-    cycle(memory);
-  `], {
+  const run = spawnSync(process.execPath, ['-e', cycles()], {
     encoding: 'utf8',
-    env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+    env: { ...process.env, ...ssh, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
   });
   assert.equal(run.status, 0, run.stderr);
   const jobsPath = join(state, 'cedarloom', 'watcher', 'jobs.json');
@@ -1224,14 +1219,16 @@ test('watcher: session per repository: starts each repository with its watch ent
   const configHome = join(root, 'config');
   mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
   mkdirSync(join(configHome, 'cedarloom'), { recursive: true });
+  let ssh;
   const makeClone = (repo) => {
     const dir = join(root, repo.replace('/', '-'));
     mkdirSync(dir, { recursive: true });
-    initRepo(dir)('remote', 'add', 'origin', `https://github.com/${repo}.git`);
+    initRepo(dir);
+    ssh = sshOrigin(root, dir, repo);
     return dir;
   };
   const makeProvider = (name) => installSessionProvider(`const args = process.argv.slice(2);
-if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false })); process.exit(0); }
+if (args[0] === 'capabilities') { console.log(JSON.stringify({ permissionMode: true, plugins: true, worktreesBesideClone: false, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true })); process.exit(0); }
 console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.indexOf('--branch') + 1] } : { job: args[1], status: 'done', result: { pr: null, summary: 'ok', followUps: [], question: null, default: null, done: null, reason: null, rerun: null } }));
 `, { id: `repo-${name}`, provider: 'p', env: { ...process.env, XDG_STATE_HOME: state } });
   const defaultProvider = makeProvider('def');
@@ -1240,7 +1237,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: '${name}-' + args[args.i
   writeFileSync(join(configHome, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     maxWorkers: 4,
     session: defaultProvider,
-    flow: { triggers: { ready: { enabled: true } } },
+    flow: { select: [{ when: {}, template: 'build-first' }], triggers: { ready: { enabled: true } } },
     models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }] },
     watch: {
       owners: {
@@ -1284,20 +1281,16 @@ case "$*" in
   *) ;;
 esac
 `, { mode: 0o755 });
-  const watcher = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
-  const run = spawnSync(process.execPath, ['-e', `
-    const { cycle } = await import(${JSON.stringify(watcher)});
-    const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } };
-    cycle(memory);
-    cycle(memory);
-  `], {
+  buildFirst(configHome);
+  // An unreadable machine allows two workers: other/c's run starts once acme's build steps end, and its build step a cycle later.
+  const run = spawnSync(process.execPath, ['-e', cycles(4)], {
     encoding: 'utf8',
-    env: { ...process.env, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
+    env: { ...process.env, ...ssh, HOME: join(root, 'no-home'), XDG_STATE_HOME: state, XDG_CONFIG_HOME: configHome, XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:${process.env.PATH}` },
   });
   assert.equal(run.status, 0, run.stderr);
-  const jobs = JSON.parse(readFileSync(join(state, 'cedarloom', 'watcher', 'jobs.json'), 'utf8'));
-  const byRepo = Object.fromEntries(jobs.map((j) => [j.repo, j.sessionProvider]));
-  assert.deepEqual(byRepo, { 'acme/a': ownerProvider, 'acme/b': repoProvider, 'other/c': defaultProvider });
+  // Each provider names its jobs after itself.
+  const byRepo = Object.fromEntries([...run.stdout.matchAll(/ info (\S+) flow run \S+: step build started worker (\w+)-/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(byRepo, { 'acme/a': 'own', 'acme/b': 'rep', 'other/c': 'def' });
 });
 
 test('watcher: taken task: a job a person took is not stopped, ended or followed up until its handback, and text written while taken counts after it', () => {
@@ -1525,7 +1518,7 @@ console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job
   if (handback) {
     const journalEnv = { ...process.env, XDG_STATE_HOME: state };
     const ago = new Date(Date.now() - 3_600_000).toISOString();
-    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', ...(noPr ? { issue: 9, branch: 'feat/9-x', ready: 'cl:ready' } : { pr: 7, followUp: true, branch: 'feat/7-x' }), started: ago, agent: 'claude', worktree: '/w', ...(noPr ? { paused: true } : { takenAt: ago }) }]));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'a', sessionProvider: provider, repo: 'o/r', ...(noPr ? { issue: 9, branch: 'feat/9-x' } : { pr: 7, followUp: true, branch: 'feat/7-x' }), started: ago, agent: 'claude', worktree: '/w', ...(noPr ? { paused: true } : { takenAt: ago }) }]));
     const generation = acquireClaim('a.take', { holder: 'owner', taskKeys: [noPr ? 'o/r#9' : 'o/r#7'], repo: 'o/r', jobId: 'a' }, { env: journalEnv }).generation;
     appendEvent('a.take', { event: 'claim.taken', generation }, { env: journalEnv });
     releaseClaim('a.take', { holder: 'owner', reason: 'handback', ...handback }, { env: journalEnv });
@@ -1603,14 +1596,10 @@ test('watcher: take fences follow-up: a take recorded after the poll queued a fo
   assert.match(held.log, /o\/r#7: skip: taken/);
 });
 
-test('watcher: handback stage: a handback at review starts a review follow-up on a green head and sends a task without a pull request to the owner, one at merge sends a red head to the owner, and one at build ends its run taken and continues the worker, also when no poll saw it taken', () => {
+test('watcher: handback stage: a handback at review starts a review follow-up on a green head, one at merge sends a red head to the owner, and one at build ends its run taken and continues the worker, also when no poll saw it taken', () => {
   const reviewed = takeFence('green', 'never', { stage: 'review' });
   assert.deepEqual(reviewed.gh.filter((c) => c.startsWith('pr merge')), [], reviewed.log);
   assert.match(reviewed.log, /o\/r#7: .*no valid verdicts at [0-9a-f]{40}: a full review, review follow-up started/);
-  // A failed run without a pull request at ownerAsk balanced is retried, unless it was handed back at review: then the owner gets it.
-  const settled = takeFence('green', 'never', { stage: 'review' }, true);
-  assert.deepEqual(settled.gh.filter((c) => c.includes('cl:ready')), [], settled.log);
-  assert.ok(settled.gh.some((c) => c.startsWith('issue comment 9 ')), settled.gh.join('\n'));
   // At merge, a head without valid verdicts gets no review follow-up either: the owner does.
   const unreviewed = takeFence('green', 'never', { stage: 'merge' }, false, true);
   assert.deepEqual(unreviewed.provider.filter((c) => c.startsWith('start ')), [], unreviewed.log);
@@ -1784,4 +1773,14 @@ test('watch: a stale issue claim goes after sessionHours with no worker, run, ta
   assert.equal(claimOf([post('a', '2026-12-01T08:00:00Z')], since), null);
   assert.deepEqual(claimOf([post('a', '2026-12-01T09:10:00Z'), post('b', '2026-12-01T10:00:00Z', 'NONE')], since), { owner: 'a', at: '2026-12-01T09:10:00Z' });
   assert.equal(claimOf([{ body: 'CedarLoom claim by `a` at 2026-12-01T09:00:00Z.', at: '2026-12-01T09:10:00Z', association: 'OWNER' }], since), null);
+});
+
+test('watch: a release pull request is the owner\'s step while a check is red or it is 12 hours open, with the cause and its page', () => {
+  const now = Date.parse('2026-12-19T20:00:00Z');
+  const check = (name, conclusion) => ({ name, workflow: 'ci', state: 'completed', conclusion, runId: 1, startedAt: '2026-12-19T08:00:00Z', completedAt: '2026-12-19T08:10:00Z', url: '' });
+  const pr = { headRefName: 'release-please--branches--main', url: 'https://github.com/o/r/pull/7', createdAt: '2026-12-19T18:00:00Z', checks: [check('app-e2e', 'FAILURE'), check('lint', 'SUCCESS')] };
+  assert.equal(releaseCause(pr, now), 'release pull request https://github.com/o/r/pull/7, red: app-e2e');
+  assert.equal(releaseCause({ ...pr, createdAt: '2026-12-19T07:00:00Z', checks: [] }, now), 'release pull request https://github.com/o/r/pull/7, open 13 h');
+  assert.equal(releaseCause({ ...pr, checks: [check('lint', 'SUCCESS')] }, now), null);
+  assert.equal(releaseCause({ ...pr, headRefName: 'fix/x' }, now), null);
 });

@@ -862,13 +862,11 @@ test('config: the project config from stdin at a commit, so a working-tree edit 
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
 });
 
-test('config: allowRemovals is off by default and only the user config turns it on', () => {
-  assert.equal(resolveConfig({ ...setup({}), repo: 'owner/repo' }).allowRemovals, false);
-  assert.equal(resolveConfig({ ...setup({ user: { allowRemovals: true } }), repo: 'owner/repo' }).allowRemovals, true);
+test('config: allowRemovals is refused in every layer, its message naming ownerAsk: bypass', () => {
   for (const [files, message] of [
-    [{ user: { allowRemovals: 'yes' } }, /allowRemovals: must be true or false/],
-    [{ project: { allowRemovals: true } }, /cedarloom\.json: allowRemovals: user-only/],
-    [{ user: { repos: { 'owner/repo': { allowRemovals: true } } } }, /allowRemovals/],
+    [{ user: { allowRemovals: true } }, /: allowRemovals: not a setting; .* only at ownerAsk: bypass/],
+    [{ project: { allowRemovals: true } }, /cedarloom\.json: allowRemovals: not a setting; .* only at ownerAsk: bypass/],
+    [{ user: { repos: { 'owner/repo': { allowRemovals: true } } } }, /allowRemovals: not a setting; .* only at ownerAsk: bypass/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
@@ -1280,7 +1278,7 @@ test('config: known models and efforts per agent print in config show --json and
     assert.deepEqual(table.codex.models, ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol']);
     assert.deepEqual(table.codex.efforts, ['medium', 'high', 'xhigh']);
     assert.equal(typeof table.codex.modelPattern, 'string');
-    assert.deepEqual(table.antigravity.models, ['gemini-4-hydrogen-medium', 'gemini-4-hydrogen-high', 'claude-sonnet-5-5-high', 'gemini-4-neon-high', 'claude-opus-5-5-high']);
+    assert.deepEqual(table.antigravity.models, ['gemini-helium-medium', 'gemini-helium-high', 'claude-sonnet-5-5-high', 'gemini-4-neon-high', 'claude-opus-5-5-high']);
     assert.deepEqual(table.antigravity.efforts, []);
     const agyModel = new RegExp(table.antigravity.modelPattern);
     assert.equal(agyModel.test('gemini-4-neon-high'), true);

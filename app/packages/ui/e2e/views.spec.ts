@@ -2688,9 +2688,10 @@ const benchRunAnswers = () => {
   const plan = {
     suite: 'default',
     tasks: ['acme/site#7'],
-    configurations: ['claude/sonnet/medium/full'],
+    configurations: ['claude/sonnet/high/full'],
     k: 2,
     runs: 2,
+    estimate: { tokens: 1800, unestimated: ['claude/sonnet/high/full'] },
   };
   let state: object | null = null;
   return {
@@ -2724,6 +2725,7 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
   await page.keyboard.press('Escape');
   await panel.getByLabel('Configurations', { exact: true }).selectOption({ label: 'One grade per agent' });
   await panel.getByLabel('Grade').selectOption({ label: 'Fast' });
+  await panel.getByRole('checkbox', { name: 'high', exact: true }).check();
   await panel.getByLabel('Runs per task and configuration (k)').fill('2');
   await expect(panel.getByText('2 runs: 1 task × 1 configuration × 2.', { exact: false })).toBeVisible();
   await accessible(page);
@@ -2739,7 +2741,7 @@ test('the bench Run panel plans the picked tasks and configurations in a clone, 
       tasks: ['acme/site#7'],
       configs: [],
       grade: 'fast',
-      effort: null,
+      efforts: ['high'],
       k: 2,
     },
   });
