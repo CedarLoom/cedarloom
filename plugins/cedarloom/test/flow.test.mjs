@@ -100,6 +100,7 @@ test('flow: step kinds skill instruction: a skill step names its skill, an instr
   assert.throws(() => stepOf({ kind: 'skill' }), /\.skill: required for a skill step/);
   assert.throws(() => stepOf({ kind: 'instruction' }), /\.text: required for an instruction step/);
   assert.throws(() => stepOf({ kind: 'instruction', text: 'x', skill: 'backlog' }), /unknown key skill/);
+  for (const role of ['review', 'recheck', 'securityReview']) assert.throws(() => stepOf({ kind: 'instruction', text: 'x', role }), new RegExp(`role: instruction steps cannot declare role=${role}`));
   // The removed forms sit in a fixture of their own, the one file the old-form check of CedarLoom/cedarloom#2306 leaves out.
   for (const { step, error } of JSON.parse(readFileSync(new URL('fixtures/removed-step-forms.json', import.meta.url), 'utf8'))) {
     assert.throws(() => stepOf(step), new RegExp(error), JSON.stringify(step));
@@ -569,7 +570,7 @@ test('flow: a user or project template with its own per-step models validates; a
   for (const [over, error] of refused) assert.throws(() => validateFlowTemplate(withSteps('bad', [triage(over)]), { layer: 'user' }), error, JSON.stringify(over));
 });
 
-test('flow: merge step model: a merge step names a modelRole and its own agent, model and effort as an agent step does, and a project template holds them to Claude and the owner\'s floor', () => {
+test('flow: merge step model: a merge step names a modelRole and its own agent, model and effort as a skill step does, and a project template holds them to Claude and the owner\'s floor', () => {
   const withMerge = (over) => ({
     schemaVersion: 1,
     id: 'merge-model',
@@ -986,7 +987,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       schemaVersion: 1,
       id: 'merge-from-agent',
       name: 'Merge from agent',
-      description: 'Targets an agent step rather than a fanOut.',
+      description: 'Targets a skill step rather than a fanOut.',
       entry: 'a',
       steps: [
         { id: 'a', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'm' } },

@@ -570,6 +570,10 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
     case 'instruction': {
       rejectUnknownKeys(raw, kind === 'skill' ? SKILL_KEYS : INSTRUCTION_KEYS, at);
       if (role === 'gate') throw new FlowValidationError(`${at}.role: ${kind} steps cannot declare role=gate`);
+      // A review records its verdict as the workflow skill's review step does, which an instruction step does not load.
+      if (kind === 'instruction' && role !== undefined && FINDING_ROLES.includes(role)) {
+        throw new FlowValidationError(`${at}.role: instruction steps cannot declare role=${role}: a review step names its skill`);
+      }
       const { skill, text } = validateSkillAndText(raw, at);
       if (kind === 'skill' && skill === undefined) throw new FlowValidationError(`${at}.skill: required for a skill step`);
       if (kind === 'instruction' && text === undefined) throw new FlowValidationError(`${at}.text: required for an instruction step`);

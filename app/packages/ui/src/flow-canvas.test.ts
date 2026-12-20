@@ -133,7 +133,7 @@ const placed = (layout: ReturnType<typeof layoutFlow>, id: string) => {
   return card;
 };
 
-it('flows layout: runs the main path top to bottom and puts terminals only side outcomes reach in one column beside it', () => {
+it('flows layout: runs the main path top to bottom and puts end steps only side outcomes reach in one column beside it', () => {
   const layout = layoutFlow(FAILING, 'ready', false);
   const ready = placed(layout, 'ready');
   const spec = placed(layout, 'spec');

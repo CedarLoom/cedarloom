@@ -15,7 +15,7 @@ const HASH = '05eeab234551ba0819c0d3cf0904b82031187414e0707f3f905cbf1b2a994ad0';
 const HASH2 = 'bbe9f7b46290a71b2bdeb35fd6ef86a75758e8d9010e4eadce56d6057a104b19';
 const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
 
-// A read-only template whose one agent step runs the core workflow skill.
+// A read-only template whose one skill step runs the core workflow skill.
 const template = (over = {}) => ({
   schemaVersion: 1,
   id: 'triage-proposals',

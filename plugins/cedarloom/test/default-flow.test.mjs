@@ -242,7 +242,7 @@ test('default flow: a compiled plan follows the steps of its risk class inside p
   assert.equal(plan.steps.find((s) => s.id === 'checks').branches[0].steps[0].transitions.approved, 'a-rev');
 });
 
-test('default flow: builtin/shape and builtin/deliver name a model role on each agent step; shape runs on the standard grade until the owner approves the ticket', () => {
+test('default flow: builtin/shape and builtin/deliver name a model role on each skill step; shape runs on the standard grade until the owner approves the ticket', () => {
   const shape = builtin('shape');
   const deliver = builtin('deliver');
   for (const t of [shape, deliver]) for (const s of t.steps.filter((s) => s.kind === 'skill')) assert.ok(s.modelRole, `${t.id} ${s.id}`);

@@ -139,7 +139,7 @@
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
         "role": {
           "type": "string",
-          "enum": ["spec", "build", "review", "recheck", "securityReview", "fix", "triage", "judge", "analyze"]
+          "enum": ["spec", "build", "fix", "triage", "judge", "analyze"]
         },
         "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "modelRole": {

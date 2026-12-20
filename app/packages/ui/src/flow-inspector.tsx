@@ -164,7 +164,12 @@ const SkillField = ({ step, catalog, onPatch }: Pick<KindProps, 'step' | 'catalo
   <Select
     label={text('ui.flows.edit.skill')}
     value={stepField(step, 'skill') ?? ''}
-    options={['', 'workflow', ...(catalog?.skills.map((s) => s.name).filter((n) => n !== 'workflow') ?? [])]}
+    // A skill step names its skill; a fanOut or merge step may leave it to the default.
+    options={[
+      ...(step.kind === 'skill' ? [] : ['']),
+      'workflow',
+      ...(catalog?.skills.map((s) => s.name).filter((n) => n !== 'workflow') ?? []),
+    ]}
     onChange={(v) => onPatch({ skill: v })}
   />
 );
@@ -615,7 +620,7 @@ const SettingsRead = ({ draft, shown, onPick }: Pick<InspectorProps, 'draft' | '
   );
 };
 
-const READ_KEYS = ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'script', 'gateKind', 'outcome'];
+const READ_KEYS = ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'script', 'gateKind', 'outcome'];
 
 // What the step resolves to and runs, shown for every template.
 const StepFacts = (p: InspectorProps & { step: FlowStep }): ReactNode => {

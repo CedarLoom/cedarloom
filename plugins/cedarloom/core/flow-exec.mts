@@ -5,7 +5,33 @@
 import { lstatSync, mkdtempSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, parse, sep } from 'node:path';
-import { BRANCH_SUCCESS_OUTCOMES, effectiveGateFor, FLOW, FlowAccessError, FlowValidationError, nextStep, TRANSITION_OUTCOMES, templateAt, validateFlowTemplate, type AgentFlowStep, type FanOutFlowStep, type FanOutTarget, type FlowBranch, type FlowStep, type GateFlowStep, type MergeFlowStep, type MergeStrategy, type ParallelFlowStep, type ScriptFlowStep, type StepRole, type TerminalOutcome, type TransitionOutcome, type ValidateFlowOptions, type WriteAccess, isAgentStep } from './flow.mts';
+import {
+  BRANCH_SUCCESS_OUTCOMES,
+  effectiveGateFor,
+  FLOW,
+  FlowAccessError,
+  FlowValidationError,
+  isAgentStep,
+  nextStep,
+  TRANSITION_OUTCOMES,
+  templateAt,
+  validateFlowTemplate,
+  type AgentFlowStep,
+  type FanOutFlowStep,
+  type FanOutTarget,
+  type FlowBranch,
+  type FlowStep,
+  type GateFlowStep,
+  type MergeFlowStep,
+  type MergeStrategy,
+  type ParallelFlowStep,
+  type ScriptFlowStep,
+  type StepRole,
+  type TerminalOutcome,
+  type TransitionOutcome,
+  type ValidateFlowOptions,
+  type WriteAccess,
+} from './flow.mts';
 import type { Agent } from '../providers/agent/contract.mts';
 import type { FlowPlan } from './flow-plan.mts';
 

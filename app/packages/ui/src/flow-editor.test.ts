@@ -192,7 +192,7 @@ describe('flows inspector edits', () => {
     expect(updateStep(t, 'build', { id: '' })).toBe(t);
     expect(updateStep(t, 'build', { id: 'done' })).toBe(t);
 
-    // Changing kind from agent to terminal drops agent-only fields and transitions.
+    // Changing kind from skill to end drops skill-only fields and transitions.
     const asEnd = updateStep(t, 'build', { kind: 'end' }).steps[0];
     expect(asEnd).toEqual({
       id: 'build',
