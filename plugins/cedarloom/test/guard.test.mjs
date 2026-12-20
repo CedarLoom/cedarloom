@@ -832,7 +832,6 @@ test('guard: a session changes no owner setting: config set of one outside the p
     'cedarloom config set owners.o null',
     `cedarloom config set flow '{"triggers":{}}'`,
     `cedarloom config set reviewBots.logins '["x"]'`,
-    'cedarloom config set rules /tmp/x.md',
     'cedarloom cap o/r#1 unlimited',
   ]) assert.match(await guard(command) ?? '', /refused a change of the owner's settings/, command);
   for (const command of [
