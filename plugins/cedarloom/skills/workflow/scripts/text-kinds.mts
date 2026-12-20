@@ -92,10 +92,10 @@ export const KINDS: Record<string, Kind> = {
       changes: {
         about: 'one row per behaviour that changes, in user-visible words; left out for a refactor, CI or docs-only change, which renders as No user-visible change',
         optional: true,
-        items: [1, 12],
+        items: [1, 25],
         keys: {
           before: { about: 'what a user or caller saw or did before; for a changed view its screenshot as a Markdown image, alt text "<view> before"', words: 40 },
-          after: { about: 'what they see or do now; for a changed view its screenshot, alt text "<view> after"; N/A with the reason where a screenshot is due and cannot be taken', words: 40 },
+          after: { about: 'what they see or do now; for a changed view its screenshot, alt text "<view> after"; N/A with the reason, in one row, where a screenshot is due and cannot be taken', words: 40 },
         },
       },
       how: { about: 'the mechanism: files, modules and how they do it', items: [1, 10], words: 40 },

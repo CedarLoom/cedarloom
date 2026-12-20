@@ -7,6 +7,6 @@ Screenshots are due where `gate.mts` prints `Screenshots: required`: the branch 
 3. **Save** the images in the folder of the body file, never in the repository.
 4. **Table.** In the Summary's Before | After table (the `changes` field of the `pr` kind), write one row per view: a Markdown image of the before file's relative path in the Before cell and of the after file in the After cell, alt text `<view> before` or `<view> after`.
 5. **Attach.** Pass each file when opening the pull request through the repository provider's attachment support: it uploads the files and points each reference at its upload. On a public repository the images are public.
-6. **Partial upload.** A non-zero exit that still prints the pull request's URL means the pull request exists. Attach the failed files by editing the pull request through the repository provider, or replace their item with N/A and the reason.
+6. **Partial upload.** A non-zero exit that still prints the pull request's URL means the pull request exists. Attach the failed files by editing the pull request through the repository provider, or replace their After cell with N/A and the reason.
 
 The After cell is N/A with the reason and the evidence that the change works when the project has no way to run its app, or cannot run it on sample data. It is N/A too when the repository provider's CLI cannot attach files (an unsupported CLI version, a host without upload support, or without push access to the repository).
