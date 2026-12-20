@@ -3,7 +3,7 @@
 // resolveRunModels gives in the run's start (run.started.models), which each step's start reads.
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, rank } from '../providers/agent/claude.mts';
-import { AGENTS, type Agent } from '../providers/agent/contract.mts';
+import { AGENTS, type Agent, workerOf } from '../providers/agent/contract.mts';
 import type { Candidate } from '../watcher/account-usage.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { type AgentFlowStep, type FlowStep, isAgentStep, type MergeFlowStep, type Risk } from './flow.mts';
@@ -166,6 +166,15 @@ const effortIndex = (c: { effort?: string | undefined }) => EFFORT_ORDER.indexOf
 // Whether an agent's candidates carry an effort of their own: Antigravity's and OpenCode's carry it in the model name.
 const takesEffort = (agent: Agent) => agent === 'claude' || agent === 'codex';
 const effortOn = (agent: Agent, effort: string) => (agent === 'claude' ? EFFORTS : agent === 'codex' ? CODEX_EFFORTS : []).includes(effort);
+// Whether the agent's worker takes the model by its own rule (contract.mts workerOf), for a model no grade row lists.
+const fits = (agent: Agent, model: string) => {
+  try {
+    workerOf({ agent, model });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // The candidates pick names: a grade's rows on the config's agents (agent's alone where it names one); a model on the agent that names it
 // (the last of agents whose grade table lists it, base's candidate of that agent and model, or the agent it names); an agent alone,
@@ -186,7 +195,7 @@ function resolvePick(pick: Pick, base: Model[], { agents, grades }: { agents: Ag
     found = listed.length ? [listed.at(-1)!] : own ? [own] : pick.agent !== undefined ? [{ agent: pick.agent, model: pick.model }] : [];
     if (!found.length) return `${pick.model} is in no grade row of ${on.join(', ')}: name it as agent/model`;
     // A model another agent's grade row lists, and none of this agent's, is one this agent does not serve.
-    const serves = pick.agent === undefined || listed.length || own || !agents.some((a) => a !== pick.agent && GRADE_ORDER.some((g) => rowsOf(grades, a, g).some((r) => r.model.toLowerCase() === model)));
+    const serves = pick.agent === undefined || listed.length || own || (fits(pick.agent, pick.model) && !agents.some((a) => a !== pick.agent && GRADE_ORDER.some((g) => rowsOf(grades, a, g).some((r) => r.model.toLowerCase() === model))));
     if (!serves) return `${pick.agent} does not serve ${pick.model}`;
     found = found.map((c) => (c.effort !== undefined || !takesEffort(c.agent) ? c : { ...c, effort: base.find((b) => b.agent === c.agent)?.effort ?? (c.agent === 'claude' ? 'high' : 'medium') }));
   } else if (pick.agent !== undefined) {

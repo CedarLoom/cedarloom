@@ -91,6 +91,8 @@ type Kind = 'vendor' | 'model' | 'effort';
 const KINDS: readonly Kind[] = ['vendor', 'model', 'effort'];
 type Picks = Record<Kind, string | null>;
 const NONE: Picks = { vendor: null, model: null, effort: null };
+// A scope's unsent picks, with the override timestamp read when its first change was made.
+type Draft = { picks: Picks; at: string };
 
 // The values of a scope's texts, each of its kind, as the form starts from them: the first text of a kind.
 const picksOf = (texts: readonly string[], scope: string): Picks => {
@@ -358,18 +360,19 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
   const choices = data?.choices ?? failureOf(listed.answered);
   const grades = data?.grades ?? gradesOf(read.overrides?.grades, issue);
   const at = override?.at ?? 'none';
-  const [picked, setPicked] = useState<Record<string, Picks>>({});
+  const [picked, setPicked] = useState<Record<string, Draft>>({});
   const scopes = stepsOf(data);
-  const picksFor = (scope: string): Picks => picked[scope] ?? picksOf(stored, scope);
+  const picksFor = (scope: string): Picks => picked[scope]?.picks ?? picksOf(stored, scope);
   const { sending, failed, send } = useModelSend(client, issue);
   // A step's picks replace its stored texts; the texts of other steps stay as stored.
   const sendScope = (scope: string, picks: Picks): void => {
-    // The edit is refused where the override changed since this read of it, as another session may have.
+    // The edit is refused where the override changed since the read its draft was made from, as another session may have.
     // The scope's draft goes once the edit is taken, unless it was edited meanwhile; a refused edit keeps it.
-    void send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], at).then((taken) => {
+    const draft = picked[scope];
+    void send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], draft?.at ?? at).then((taken) => {
       if (taken)
         setPicked((now) =>
-          now[scope] === picks ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== scope)) : now,
+          now[scope] === draft ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== scope)) : now,
         );
     });
   };
@@ -387,7 +390,7 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
           vendor={picksFor(scope).vendor ?? picksOf(stored, 'task').vendor}
           stored={textsOf(scope, picksOf(stored, scope)).length > 0}
           sending={sending}
-          change={(picks) => setPicked({ ...picked, [scope]: picks })}
+          change={(picks) => setPicked({ ...picked, [scope]: { picks, at: picked[scope]?.at ?? at } })}
           send={(picks) => sendScope(scope, picks)}
         />
       ))}

@@ -316,6 +316,8 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
   await build.getByRole('button', { name: 'Clear Build of acme/app#14' }).click();
   // The clear is built from the override just set, so the watcher refuses it where another session changed it since.
   await expect.poll(() => sent.at(-1)).toEqual({ issue: 'acme/app#14', texts: [], expect: SET_AT });
+  // The refetch after the clear shows no stored Build override, so its Clear is disabled.
+  await expect(build.getByRole('button', { name: 'Clear Build of acme/app#14' })).toBeDisabled();
 });
 
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {

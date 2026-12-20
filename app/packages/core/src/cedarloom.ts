@@ -498,7 +498,9 @@ const KeyRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}-[1-9][0-9]{0,9}
 export const QueueMove = z.strictObject({ issue: z.union([IssueRef, KeyRef]), to: z.enum(['top', 'bottom']) });
 
 // An override text as `cedarloom model choices` offers it: a grade or a target, an effort or a vendor, of the task or of one step.
-const ModelText = z.string().regex(/^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z0-9][a-z0-9._/-]{1,63}$/);
+const ModelText = z
+  .string()
+  .regex(/^(?:model|effort|vendor):(?:(?:build|review|verify):)?[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/);
 
 // Each active agent's models per grade, as the grade table of a repository lists them: what names a grade.
 const GradeModels = z.record(z.string(), z.record(z.string(), z.array(z.string())));

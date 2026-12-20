@@ -2262,7 +2262,12 @@ function modelCommand(args: string[]) {
   if (!entry || (expect !== undefined && verb !== 'set' && verb !== 'clear') || !(verb === 'clear' || verb === 'choices' ? rest.length === 2 : verb === 'set' && (from === 'cli' || from === 'app') && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
   if (verb === 'choices') {
     const { cfg, risk, steps } = classOf(task, entry);
-    return { risk, steps, grades: gradeModels(cfg), choices: choicesOf(steps, cfg.agents).filter((t) => { const s = storedSources([t]); return !('problems' in s) && !resolveClass(s, cfg, risk, steps).ignored; }) };
+    const all = choicesOf(steps, cfg.agents);
+    const allowed = (texts: string[]) => { const s = storedSources(texts); return !('problems' in s) && !resolveClass(s, cfg, risk, steps).ignored; };
+    // A vendor is offered where it passes alone or with a grade of its scope, as the app sets both together.
+    const scopeOf = (t: string) => t.split(':').slice(1, -1).join(':');
+    const choices = all.filter((t) => allowed([t]) || (t.startsWith('vendor:') && all.some((m) => m.startsWith('model:') && scopeOf(m) === scopeOf(t) && allowed([t, m]))));
+    return { risk, steps, grades: gradeModels(cfg), choices };
   }
   if (verb === 'set') {
     const sources = storedSources(texts);

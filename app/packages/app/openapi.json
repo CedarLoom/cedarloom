@@ -6499,7 +6499,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z0-9][a-z0-9._/-]{1,63}$"
+              "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
             }
           },
           "expect": { "type": "string", "pattern": "^(?:none|\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z)$" }
@@ -15666,7 +15666,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z0-9][a-z0-9._/-]{1,63}$"
+              "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$"
             }
           },
           "expect": { "type": "string", "pattern": "^(?:none|\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z)$" }
