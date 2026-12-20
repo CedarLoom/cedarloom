@@ -18,7 +18,7 @@ import { checkStates } from './merge.mjs';
 import { BRANCH, keep, RATE_LIMIT } from './policy.mjs';
 import { authorLogin, writers } from './precheck.mjs';
 import { agentPost } from './thread.mjs';
-import { levelFor, type LabelRole } from '../core/config.mts';
+import { levelAt, levelFor, type LabelRole } from '../core/config.mts';
 import { alertTask, issueText, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type OpenPr } from './alerts.mts';
 import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from './order.mts';
@@ -37,7 +37,8 @@ import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolv
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, flowHooks, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
+import { factsOf, flowHooks, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
+import { labelRisk } from './ready.mts';
 import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze } from './runs.mts';
 
@@ -220,7 +221,7 @@ const revertOf = (agent: string) => {
 const buildOf = (repo: string, pr: Pr) => (j: Job) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && !j.regenerate && !j.schedule && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number);
 // Whether run is a red fix's (flow-runner.mts redOf), false where its start cannot be read.
 const redFix = (run: RunState) => { try { return redOf(run) !== null; } catch { return false; } };
-function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, self: string, appBot?: string | null): Graded {
+function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, labelledCritical: boolean, self: string, appBot?: string | null): Graded {
   const built = jobs.findLast((j) => buildOf(repo, pr)(j) && j.agent !== undefined);
   const refs = new Map(repositoryOf(repo).closingIssues(repo, pr.number).map((i) => [`${i.repo}#${i.number}`.toLowerCase(), i]));
   if (built?.issue !== undefined) refs.set(`${homeOf(built)}#${built.issue}`.toLowerCase(), { repo: homeOf(built), number: built.issue });
@@ -237,19 +238,21 @@ function mergeGrade(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof f
     }),
     // A red fix's run takes the critical flow, yet grades no higher for it: its pull request merges past the red hold without the owner
     // (cedarloom#1815). A run whose start cannot be read counts as critical.
-    critical: runs.some((r) => r.risk === 'critical' && !redFix(r)),
+    critical: labelledCritical || runs.some((r) => r.risk === 'critical' && !redFix(r)),
     revert: built?.agent === undefined ? null : revertOf(built.agent),
   });
 }
 // The risk class of pr, a pull request of the watcher: the highest of its build
 // job's level and the classes of its flow runs (flowRunsOf), a run escalated after its last step job included, else the Risk line of its
-// build job's issue, else critical. Never the pull request's body, which its worker writes.
-function prRisk(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>): Risk {
+// build job's issue, else critical; then over that by its own risk labels (labelRisk), a lower one counting where the watcher's login
+// added it last (ownerAdded), on GitHub alone, whose pull requests share the issues' numbers and label history. Never the pull
+// request's body, which its worker writes.
+function prRisk(repo: string, pr: Pr, jobs: Job[], runs: ReturnType<typeof flowRunsOf>, poll: Poll): Risk {
   const built = jobs.findLast(buildOf(repo, pr));
   const known = [built?.role?.risk, ...runs.map((r) => r.risk)].flatMap((r) => (r ? [RISKS.indexOf(r)] : []));
-  if (known.length) return RISKS[Math.max(...known)]!;
-  const named = built?.issue === undefined ? undefined : riskClass(trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null);
-  return (named?.toLowerCase() ?? 'critical') as Risk;
+  const named = known.length || built?.issue === undefined ? undefined : riskClass(trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null);
+  const own = known.length ? RISKS[Math.max(...known)]! : ((named?.toLowerCase() ?? 'critical') as Risk);
+  return labelRisk(own, pr.labels.map((l) => l.name), labelsOf(repo).risk, (label) => namesOf(repo).issues === 'github' && ownerAdded(repo, pr.number, label, poll));
 }
 // Whether head, origin's branch as fetched now, descends from one of left and changes no sensitive path since it (sensitiveFiles, by the
 // links of the default branch's tip base, read only for a change): its sensitive files are then those of that head of left.
@@ -886,9 +889,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
       // The flow runs of it, which take its build job's role there, and the newest one's issue.
       const flowRuns = flowRunsOf(poll, repo, pr), flowIssue = flowRuns.findLast((r) => r.issue !== null);
+      // A critical risk label, whoever added it, makes it critical work for its merge grade and the review bots' fixes too.
+      const labelledCritical = pr.labels.some((l) => sameLabel(l.name, `${labelsOf(repo).risk}:critical`));
       // Its risk class, read once it is needed (prRisk).
       let risk: Risk | undefined;
-      const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs, flowRuns));
+      const riskOf = () => (risk ??= prRisk(repo, pr, poll.jobs, flowRuns, poll));
       // The run that holds the pull request's owner gate (GateHolder): its open flow run as this poll read it. waits: the run waits at a
       // gate of its own step, the owner's decision there.
       const holder = (): (GateHolder & { waits?: boolean }) | null => {
@@ -986,7 +991,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
         // gets a full review whatever its verdicts say.
         const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
-        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, humanAt: levelFor(cfg.answers, 'questions'), release: releases, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical || labelledCritical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, humanAt: levelAt(levelFor(cfg.answers, 'questions'), riskOf()), release: releases, followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
         // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
         if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
           const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
@@ -1051,7 +1056,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // A pull request that waits for the owner (needs-human) may be critical, so a follow-up there is critical work; a reply lifts a label its question set.
             // A follow-up on a pull request a critical flow run opened, a red fix's included, is critical work too, and one on a red fix
             // branch is part of that fix, which goes first (hostRoom).
-            const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || flowRuns.critical;
+            const isCritical = (!f.resume && hasLabel(pr, names.needsHuman)) || flowRuns.critical || labelledCritical;
             const builtJob = poll.jobs.findLast((j) => !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
             const prRisk: Risk = isCritical ? 'critical' : builtJob?.role?.risk ?? 'elevated';
             const prBuild = cfg.models.levels?.build[prRisk] ?? cfg.models.build;
@@ -1174,7 +1179,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
           // so does a red fix branch's, which may be the App's own fix.
           if (appUnread(pr) && ((hold.owner === null && d.fix !== 'own') || redFixes.includes(pr.headRefName))) throw new NextPoll('not graded: the GitHub App bot login was not read this poll');
-          const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, flowRuns, poll.self ?? '', repoBot) : null;
+          const graded = hold.owner === null && d.fix !== 'own' ? mergeGrade(repo, pr, poll.jobs, flowRuns, labelledCritical, poll.self ?? '', repoBot) : null;
           const why = graded ? `merge grade ${graded.grade}${graded.reasons.length ? ` (${graded.reasons.join('; ')})` : ''}` : '';
           fence();
           // The owner approved the owner gate of this head: it merges past its high grade.

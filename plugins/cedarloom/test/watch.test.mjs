@@ -13,7 +13,7 @@ import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause } from '../watcher/watch.mts';
 import { trusts } from '../watcher/precheck.mjs';
-import { workerBrief } from '../watcher/ready.mts';
+import { labelRisk, workerBrief } from '../watcher/ready.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { claimOf, staleClaim } from '../core/claim.mts';
 import { LABELS } from '../core/config.mts';
@@ -1791,4 +1791,17 @@ test('watch: a release pull request is the owner\'s step while a check is red or
   assert.equal(releaseCause({ ...pr, createdAt: '2026-12-19T07:00:00Z', checks: [] }, now), 'release pull request https://github.com/o/r/pull/7, open 13 h');
   assert.equal(releaseCause({ ...pr, checks: [check('lint', 'SUCCESS')] }, now), null);
   assert.equal(releaseCause({ ...pr, headRefName: 'fix/x' }, now), null);
+});
+
+test('labelRisk: the highest risk label raises the class whoever added it, and lowers it only where the owner added it last', () => {
+  const nobody = () => false;
+  const owner = (label) => label === 'cl:risk:routine';
+  assert.equal(labelRisk('routine', ['bug', 'CL:Risk:Critical'], 'cl:risk', nobody), 'critical');
+  assert.equal(labelRisk('elevated', ['cl:risk:routine', 'cl:risk:critical'], 'cl:risk', nobody), 'critical');
+  assert.equal(labelRisk('critical', ['cl:risk:routine'], 'cl:risk', nobody), 'critical');
+  assert.equal(labelRisk('critical', ['cl:risk:routine'], 'cl:risk', owner), 'routine');
+  // With several labels the highest counts, so a lower one the owner added does not beat a higher one another account added.
+  assert.equal(labelRisk('critical', ['cl:risk:routine', 'cl:risk:elevated'], 'cl:risk', owner), 'critical');
+  assert.equal(labelRisk('elevated', ['cl:risk:none', 'cl:riskless'], 'cl:risk', owner), 'elevated');
+  assert.equal(labelRisk('elevated', ['level:routine'], 'level', nobody), 'elevated');
 });

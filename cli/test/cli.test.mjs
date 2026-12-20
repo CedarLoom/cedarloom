@@ -352,14 +352,14 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:needs-human', 'cl:needs-triage', 'cl:plan-accepted', 'cl:removal-ok', 'cl:uncapped']);
+  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:needs-human', 'cl:needs-triage', 'cl:plan-accepted', 'cl:removal-ok', 'cl:risk:critical', 'cl:risk:elevated', 'cl:risk:routine', 'cl:uncapped']);
   assert.match(applied.stdout, /^warnings:$/m);
 
   const again = run('--yes');
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /nothing to change/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.equal(creates().length, 10);
+  assert.equal(creates().length, 13);
 });
 
 test('cli: setup --apply applies the plan --plan saved only while a new plan is the same, without asking', () => {
@@ -371,7 +371,7 @@ test('cli: setup --apply applies the plan --plan saved only while a new plan is 
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
   // The repository's labels are the lines of the file labels; gh label create adds one.
   const existing = join(home, 'labels');
-  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:plan-accepted', 'cl:removal-ok', 'cl:needs-triage', 'cl:uncapped', 'cl:needs-human', 'cl:plan'];
+  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-decision', 'cl:plan-accepted', 'cl:removal-ok', 'cl:needs-triage', 'cl:uncapped', 'cl:needs-human', 'cl:plan', 'cl:risk:routine', 'cl:risk:elevated', 'cl:risk:critical'];
   writeFileSync(existing, all.filter((l) => l !== 'cl:needs-triage').join('\n'));
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');

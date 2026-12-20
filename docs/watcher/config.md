@@ -191,6 +191,7 @@ The watcher fires your own triggers, those beside `ready` and `shape`, with its 
 | `fromBacklog`, `fromMaintain`, `fromImprove` | `cl:from-backlog`, `cl:from-maintain`, `cl:from-improve` | A plan issue of a backlog, maintain or improve run. |
 | `uncapped` | `cl:uncapped` | A task whose usage caps a writer lifted. |
 | `model`, `effort` | `cl:model`, `cl:effort` | Prefixes: a label `<prefix>:<value>` overrides a task's models ([Model override](start-order.md#model-override)). |
+| `risk` | `cl:risk` | Prefix: a label `<prefix>:<class>` raises a task's risk class; a lower class counts only from you ([Risk label](start-order.md#risk-label)). |
 
 Each name is 1 to 50 characters, without a comma, a control character, a leading `-` or a space at either end. No two roles share a name, ignoring case. A renamed role takes effect at once: rename the label on the host too, or set the old name here.
 
@@ -257,7 +258,7 @@ The watcher watches every repository with an entry in `watch` and every reposito
 
 ### Levels and actions
 
-A level is a table: for each action and each risk class (`routine`, `elevated`, `critical`), the answer `ask` (the owner does it or approves it), `notify` (CedarLoom does it and lists it in `cedarloom choices`) or `allow` (CedarLoom does it and logs it in `watcher.log` only, with no comment, but for the retry comment, which the watcher reads to retry once). A built-in level asks from the class it names up and notifies below it; `never` notifies at every class. `release` is opt-in: it asks at every built-in level, `never` included, until `actions` sets its row. Each check reads its action's row at its own class:
+A level is a table: for each action and each risk class (`routine`, `elevated`, `critical`), the answer `ask` (the owner does it or approves it), `notify` (CedarLoom does it and lists it in `cedarloom choices`) or `allow` (CedarLoom does it and logs it in `watcher.log` only, with no comment, but for the retry comment, which the watcher reads to retry once). A built-in level asks from the class it names up and notifies below it; `never` notifies at every class. `release` is opt-in: it asks at every built-in level, `never` included, until `actions` sets its row. Each check reads its action's row at its own class, or at its task's class where that is higher ([Risk label](start-order.md#risk-label)):
 
 | Action | What it decides | Class |
 |---|---|---|
