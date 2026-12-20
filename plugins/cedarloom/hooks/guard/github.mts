@@ -201,7 +201,7 @@ export function optionValues(args: string[], short: string, long: string, bools 
 // none, so every label a call names counts as one.
 let owners: OwnerLabels | null = null;
 export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
-// Whether label values (each a comma-separated list) name a label a session may not set at any humanAt level (ownerOnlyLabel), or one
+// Whether label values (each a comma-separated list) name a label a session may not set at any needsHuman level (ownerOnlyLabel), or one
 // the shell fills in.
 export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
   const n = name.trim();

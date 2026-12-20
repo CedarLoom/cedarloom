@@ -594,7 +594,7 @@
     {
       "type": "object",
       "properties": {
-        "humanAt": {
+        "needsHuman": {
           "type": [
             "string",
             "null"

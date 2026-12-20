@@ -4,7 +4,7 @@
     "task": "acme/app#45",
     "reason": "review threads of a bot that the follow-up answered",
     "ask": "elevated",
-    "asks": "every",
+    "asks": "always",
     "choice": "resolve the review bot threads a follow-up answered",
     "url": "https://github.com/acme/app/pull/46#issuecomment-3301",
     "risk": "routine"

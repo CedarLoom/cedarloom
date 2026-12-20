@@ -26,7 +26,7 @@ import {
   mishapLog,
   logLines,
   needsOwner,
-  humanAtNever,
+  needsHumanNever,
   ownerSteps,
   projectStates,
   holdIssue,
@@ -1396,7 +1396,7 @@ it('resources past: the reading now and the watcher readings of the day, oldest 
 });
 
 const CHOICES = 'cedarloom choices --json --since 7d';
-const neverOf = (config: string) => humanAtNever(fake({ 'cedarloom config show --json': printed(config) }).exec);
+const neverOf = (config: string) => needsHumanNever(fake({ 'cedarloom config show --json': printed(config) }).exec);
 const choices = async () => {
   const read = await choicesMade(fake({ [CHOICES]: printed(recorded('choices.json')) }).exec, { since: '7d' });
   if (!read.ok) throw new Error('choices not read');
@@ -1439,9 +1439,9 @@ describe('the choices made for the owner', () => {
     ]);
   });
 
-  it('never banner: on with humanAt never in the config, off without it', async () => {
+  it('never banner: on with needsHuman never in the config, off without it', async () => {
     const show = recorded('config-show.json');
-    expect(await neverOf(show.replace(/^\{/, '{"humanAt":"never",'))).toEqual({ ok: true, value: { never: true } });
+    expect(await neverOf(show.replace(/^\{/, '{"needsHuman":"never",'))).toEqual({ ok: true, value: { never: true } });
     expect(await neverOf(show)).toEqual({ ok: true, value: { never: false } });
   });
 });

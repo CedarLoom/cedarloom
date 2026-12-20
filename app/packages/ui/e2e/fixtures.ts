@@ -109,7 +109,7 @@ export const changesWith = async (page: Page, answers: Answers, path = '/changes
     'GET /api/changes/r1/diff': () => [200, diff],
     'GET /api/logs': () => [200, { lines: [], cut: false }],
     'GET /api/choices': () => [200, { choices: [] }],
-    'GET /api/human-at-never': () => [200, { never: false }],
+    'GET /api/needs-human-never': () => [200, { never: false }],
     'GET /api/proposals': () => [200, { proposals: [] }],
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],

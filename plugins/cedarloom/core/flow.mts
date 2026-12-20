@@ -2045,7 +2045,7 @@ export type Conflict = { steps: ContainerStep[]; gate: ContainerStep };
 // A step of a point core/point-step.mts runs: run, a program on PATH and its arguments, or ext, an approved extension's check
 // (<extension id>/<check>), with the layer that set it.
 export type PointStep = ({ run: string[] } | { ext: string }) & { layer: PointLayer };
-// A merge.before step's atNever: at humanAt never, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).
+// A merge.before step's atNever: at needsHuman never, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).
 export const AT_NEVER = ['hold', 'merge'] as const;
 export type MergeStep = PointStep & { atNever: (typeof AT_NEVER)[number] };
 // The points as resolved: each step with the layer that set it, the layers in order user, owner, local, project.

@@ -6,22 +6,22 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Action } from '../core/config.mts';
-import { HUMAN_AT, type Level, type HumanAt } from './order.mts';
+import { NEEDS_HUMAN, rankOf, REPO_LEVELS, type Level, type NeedsHuman } from './order.mts';
 import { rows, since, tasksFile } from './tasks.mts';
 
 const RISKS = ['routine', 'elevated', 'critical'] as const;
 export type Risk = (typeof RISKS)[number];
 // at: when it was taken (UTC); task: owner/repo#n; ask: the level that took it; asks: the loosest level that still asks the owner;
 // url: the link of the comment that says it, null where none was read.
-export type Choice = { at: string; task: string; reason: string; ask: Exclude<HumanAt, 'every'>; asks: Level; choice: string; url: string | null; risk: Risk };
+export type Choice = { at: string; task: string; reason: string; ask: Exclude<NeedsHuman, 'always'>; asks: Level; choice: string; url: string | null; risk: Risk };
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
 // elevated (usage cap, retry) are routine; a safety stop at never elevated; outside text, sensitive paths, weakened tests
 // and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone, a dependency merge
 // one past new dependencies alone.
 const KINDS = {
-  'usage cap': ['every', 'routine', 'go on by the usual rules without the needs-human label'],
-  retry: ['every', 'routine', 'one more build worker'],
+  'usage cap': ['always', 'routine', 'go on by the usual rules without the needs-human label'],
+  retry: ['always', 'routine', 'one more build worker'],
   'out of time': ['critical', 'elevated', 'go on by the usual rules without the needs-human label'],
   'safety stop': ['critical', 'elevated', 'one more follow-up'],
   'left open': ['critical', 'elevated', 'leave the pull request open without the needs-human label'],
@@ -34,8 +34,10 @@ const KINDS = {
   close: ['critical', 'critical', 'close the issue as completed'],
 } as const satisfies Record<string, readonly [Level, Risk, string]>;
 // A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
-// choice too, at never anything but work the owner alone can do, a critical task among it.
-const WORKER: Record<Choice['ask'], readonly [Level, Risk]> = { elevated: ['every', 'routine'], critical: ['elevated', 'elevated'], never: ['critical', 'critical'] };
+// choice too, at never anything but work the owner alone can do, a critical task among it. The loosest level that still asks is the
+// one before its level (asksOf).
+const WORKER: Record<Choice['ask'], Risk> = { elevated: 'routine', critical: 'elevated', never: 'critical' };
+const asksOf = (ask: Choice['ask']) => NEEDS_HUMAN[rankOf(ask) - 1] as Level;
 export type Kind = keyof typeof KINDS | 'worker';
 // The action each kind's default is taken under and the risk class its row is read at (core/config.mts ACTIONS), as its check reads it;
 // a worker's default at the class its level lets the worker decide.
@@ -55,14 +57,14 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
 };
 // The row, read at the higher of the kind's class and its task's (risk), where the task's is known.
 export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk'>): readonly [Action, Risk] => {
-  const [action, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask][1]] as const) : ROWS[c.kind];
+  const [action, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask]] as const) : ROWS[c.kind];
   return [action, RISKS[Math.max(RISKS.indexOf(own), RISKS.indexOf(c.risk ?? 'routine'))]!];
 };
 export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk };
 
 // The line of a default taken: choice, a worker's default text, in place of its kind's.
 export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
-  const [asks, risk, choice] = c.kind === 'worker' ? [...WORKER[c.ask], ''] : KINDS[c.kind];
+  const [asks, risk, choice] = c.kind === 'worker' ? [asksOf(c.ask), WORKER[c.ask], ''] : KINDS[c.kind];
   // Its class: the kind's, or its task's where that is higher.
   return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && RISKS.indexOf(c.risk) > RISKS.indexOf(risk) ? c.risk : risk };
 }
@@ -70,9 +72,10 @@ export function choiceOf(c: Taken, url: string | null, at = new Date().toISOStri
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');
 
 // The choices of file; a line that is no choice (a write a crash cut off, or a level or risk this version does not name) is skipped.
+// A line written before the level every was named always reads as always.
 export const readChoices = (file: string): Choice[] =>
-  rows<Choice>(file).filter((c): c is Choice => typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) && typeof c.task === 'string' && typeof c.choice === 'string'
-    && Object.hasOwn(WORKER, c.ask ?? '') && (HUMAN_AT as readonly string[]).includes(c.asks ?? '') && (RISKS as readonly string[]).includes(c.risk ?? ''));
+  rows<Choice>(file).map((c) => ((c.asks as string) === 'every' ? { ...c, asks: 'always' as const } : c)).filter((c): c is Choice => typeof c.at === 'string' && !Number.isNaN(Date.parse(c.at)) && typeof c.task === 'string' && typeof c.choice === 'string'
+    && Object.hasOwn(WORKER, c.ask ?? '') && (REPO_LEVELS as readonly string[]).includes(c.asks ?? '') && (RISKS as readonly string[]).includes(c.risk ?? ''));
 
 // The choices taken at or after --since, newest first.
 function main(args: string[]) {
