@@ -1089,6 +1089,44 @@
           "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. every sends every stop to the owner; elevated and critical take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set every for a repository where every stop should wait for you. never is set only as the user config's top-level humanAt.",
           "examples": ["every"]
         },
+        "actions": {
+          "type": "object",
+          "propertyNames": {
+            "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "enum": ["allow", "notify", "ask"]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "routine": {
+                    "enum": ["allow", "notify", "ask"],
+                    "description": "The answer for routine work."
+                  },
+                  "elevated": {
+                    "enum": ["allow", "notify", "ask"],
+                    "description": "The answer for elevated work."
+                  },
+                  "critical": {
+                    "enum": ["allow", "notify", "ask"],
+                    "description": "The answer for critical work."
+                  }
+                },
+                "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+              }
+            ]
+          },
+          "description": "What CedarLoom does without you in this repository, per action: ask, notify or allow, or one of them per risk class (routine, elevated, critical). It may only make stricter what your user config gives: a looser answer than that counts as that one.",
+          "examples": [
+            {
+              "merge": "ask"
+            }
+          ]
+        },
         "limits": {
           "type": "object",
           "additionalProperties": false,
@@ -3401,13 +3439,104 @@
       "x-effect": ["security"]
     },
     "humanAt": {
-      "enum": ["never"],
-      "description": "never overrides every repository's humanAt level and turns allowRemovals on unless you set it; a repository's level goes on its watch entry or in its project config.",
+      "anyOf": [
+        {
+          "enum": ["never"]
+        },
+        {
+          "type": "string",
+          "description": "A name of levels."
+        }
+      ],
+      "description": "never or a level of levels, which overrides every repository's humanAt level; a repository's level goes on its watch entry or in its project config.",
       "x-scopes": ["user", "project"],
       "x-effect": ["security", "merging"],
       "x-project": {
         "$ref": "#/$defs/project/properties/humanAt"
       }
+    },
+    "actions": {
+      "type": "object",
+      "propertyNames": {
+        "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "enum": ["allow", "notify", "ask"]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "patternProperties": {
+              "^//": {}
+            },
+            "properties": {
+              "routine": {
+                "enum": ["allow", "notify", "ask"],
+                "description": "The answer for routine work."
+              },
+              "elevated": {
+                "enum": ["allow", "notify", "ask"],
+                "description": "The answer for elevated work."
+              },
+              "critical": {
+                "enum": ["allow", "notify", "ask"],
+                "description": "The answer for critical work."
+              }
+            },
+            "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+          }
+        ]
+      },
+      "description": "What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level's rows in every repository; a watch entry's actions go over these.",
+      "x-scopes": ["user", "project"],
+      "x-effect": ["security", "merging"],
+      "x-project": {
+        "$ref": "#/$defs/project/properties/actions"
+      }
+    },
+    "levels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+        },
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "enum": ["allow", "notify", "ask"]
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "patternProperties": {
+                "^//": {}
+              },
+              "properties": {
+                "routine": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The answer for routine work."
+                },
+                "elevated": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The answer for elevated work."
+                },
+                "critical": {
+                  "enum": ["allow", "notify", "ask"],
+                  "description": "The answer for critical work."
+                }
+              },
+              "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+            }
+          ]
+        },
+        "description": "A level's rows per action; a row or class it leaves out asks."
+      },
+      "description": "Your own humanAt levels by name: tables of what CedarLoom does without you per action and risk class.",
+      "x-scopes": ["user"],
+      "x-effect": ["security", "merging"]
     },
     "kaizen": {
       "type": "object",
@@ -5440,12 +5569,6 @@
       "description": "true puts worker worktrees beside the clone.",
       "x-scopes": ["user"]
     },
-    "allowRemovals": {
-      "type": "boolean",
-      "description": "true lets a session remove issues and their requirements without your consent, false keeps each removal yours; unset, on at humanAt never and off at the other levels.",
-      "x-scopes": ["user"],
-      "x-effect": ["security"]
-    },
     "scheduleHours": {
       "type": "integer",
       "minimum": 1,
@@ -5486,8 +5609,52 @@
                   "description": "Its priority in the watcher's start order."
                 },
                 "humanAt": {
-                  "enum": ["every", "elevated", "critical"],
-                  "description": "How much the watcher asks the owner there."
+                  "anyOf": [
+                    {
+                      "enum": ["every", "elevated", "critical"]
+                    },
+                    {
+                      "type": "string",
+                      "description": "A name of levels."
+                    }
+                  ],
+                  "description": "How much the watcher asks the owner there: every, elevated, critical or a level of levels."
+                },
+                "actions": {
+                  "type": "object",
+                  "propertyNames": {
+                    "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "enum": ["allow", "notify", "ask"]
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "patternProperties": {
+                          "^//": {}
+                        },
+                        "properties": {
+                          "routine": {
+                            "enum": ["allow", "notify", "ask"],
+                            "description": "The answer for routine work."
+                          },
+                          "elevated": {
+                            "enum": ["allow", "notify", "ask"],
+                            "description": "The answer for elevated work."
+                          },
+                          "critical": {
+                            "enum": ["allow", "notify", "ask"],
+                            "description": "The answer for critical work."
+                          }
+                        },
+                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+                      }
+                    ]
+                  },
+                  "description": "Rows over its level's, per action; the repository's entry's over its owner's."
                 },
                 "enabled": {
                   "type": "boolean",
@@ -5540,8 +5707,52 @@
                           "description": "Its priority in the watcher's start order."
                         },
                         "humanAt": {
-                          "enum": ["every", "elevated", "critical"],
-                          "description": "How much the watcher asks the owner there."
+                          "anyOf": [
+                            {
+                              "enum": ["every", "elevated", "critical"]
+                            },
+                            {
+                              "type": "string",
+                              "description": "A name of levels."
+                            }
+                          ],
+                          "description": "How much the watcher asks the owner there: every, elevated, critical or a level of levels."
+                        },
+                        "actions": {
+                          "type": "object",
+                          "propertyNames": {
+                            "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+                          },
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "enum": ["allow", "notify", "ask"]
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "patternProperties": {
+                                  "^//": {}
+                                },
+                                "properties": {
+                                  "routine": {
+                                    "enum": ["allow", "notify", "ask"],
+                                    "description": "The answer for routine work."
+                                  },
+                                  "elevated": {
+                                    "enum": ["allow", "notify", "ask"],
+                                    "description": "The answer for elevated work."
+                                  },
+                                  "critical": {
+                                    "enum": ["allow", "notify", "ask"],
+                                    "description": "The answer for critical work."
+                                  }
+                                },
+                                "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+                              }
+                            ]
+                          },
+                          "description": "Rows over its level's, per action; the repository's entry's over its owner's."
                         },
                         "enabled": {
                           "type": "boolean",
@@ -5610,8 +5821,52 @@
                   "description": "Its priority in the watcher's start order."
                 },
                 "humanAt": {
-                  "enum": ["every", "elevated", "critical"],
-                  "description": "How much the watcher asks the owner there."
+                  "anyOf": [
+                    {
+                      "enum": ["every", "elevated", "critical"]
+                    },
+                    {
+                      "type": "string",
+                      "description": "A name of levels."
+                    }
+                  ],
+                  "description": "How much the watcher asks the owner there: every, elevated, critical or a level of levels."
+                },
+                "actions": {
+                  "type": "object",
+                  "propertyNames": {
+                    "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+                  },
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "enum": ["allow", "notify", "ask"]
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "patternProperties": {
+                          "^//": {}
+                        },
+                        "properties": {
+                          "routine": {
+                            "enum": ["allow", "notify", "ask"],
+                            "description": "The answer for routine work."
+                          },
+                          "elevated": {
+                            "enum": ["allow", "notify", "ask"],
+                            "description": "The answer for elevated work."
+                          },
+                          "critical": {
+                            "enum": ["allow", "notify", "ask"],
+                            "description": "The answer for critical work."
+                          }
+                        },
+                        "description": "Answers by risk class; a higher class may not answer looser than a lower one."
+                      }
+                    ]
+                  },
+                  "description": "Rows over its level's, per action; the repository's entry's over its owner's."
                 },
                 "enabled": {
                   "type": "boolean",
