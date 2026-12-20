@@ -17,7 +17,7 @@ const FIXED = {
   benchState: BENCH_STATE,
   watcher: '/state/cedarloom/watcher',
   spawn: () => null,
-  alive: (pid: number) => pid === 42,
+  alive: async (pid: number) => pid === 42,
 };
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.

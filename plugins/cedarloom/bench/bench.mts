@@ -822,17 +822,20 @@ function check(command: string, clone: string, env: Env, onStop: (stop: () => vo
 // suite run may spend, none without it.
 type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
 
+// The agents c's runs start sessions of: its own, and in a flow run its review's, whose steps run as sessions of their own.
+const launched = (c: Configuration): Reviewer[] => [c, ...(c.flow !== undefined && c.review !== undefined ? [c.review] : [])];
+
 // The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
-// configuration as a worker of the user config's workerPermissionMode, a Codex or Antigravity one as the plain provider refuses a
+// agent a configuration launches as a worker of the user config's workerPermissionMode, a Codex or Antigravity one as the plain provider refuses a
 // worker there and with monitor.scripts on for the usage scan, no-plugins with at least one approved extension agent plugin, and
 // no-rules by the loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a
 // task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
 function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc, extPlugins: string[]): { start: string; merge?: string }[] {
-  for (const c of suite.configurations) {
-    const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
-    if (c.agent !== 'claude' && !config.monitor.scripts) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
-    agent(c.agent).refuseHooksOff?.();
-    refuseFallback(program(agent(c.agent).program), w, repo);
+  for (const c of suite.configurations) for (const m of launched(c)) {
+    const w = workerOf({ agent: m.agent, 'permission-mode': config.workerPermissionMode, model: m.model, effort: m.effort });
+    if (m.agent !== 'claude' && !config.monitor.scripts) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
+    agent(m.agent).refuseHooksOff?.();
+    refuseFallback(program(agent(m.agent).program), w, repo);
     if (c.variant === 'no-plugins' && !extPlugins.length) throw new Error(`${labelOf(c)}: no approved extension declares an agent plugin to switch off`);
   }
   return suite.tasks.map((t) => {
@@ -930,8 +933,8 @@ async function screen(suite: Suite, repo: string, refs: { start: string; merge?:
       return checksPass(task, clone, temp, env, onStop);
     }))) wrong.push(`${task.title}: its checks fail at its merge`);
     if (!interrupted() && await atCommit(repo, start, async (clone, temp) => {
-      for (const c of suite.configurations) {
-        try { agent(c.agent).refuseBranchHooks(clone, clone); } catch (e) { throw new Error(`${task.title}: ${labelOf(c)}: ${(e as Error).message}`); }
+      for (const c of suite.configurations) for (const m of launched(c)) {
+        try { agent(m.agent).refuseBranchHooks(clone, clone); } catch (e) { throw new Error(`${task.title}: ${labelOf(c)}: ${(e as Error).message}`); }
       }
       writeReference(clone, reference);
       return checksPass(task, clone, temp, env, onStop);
@@ -1081,12 +1084,13 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
       const why = pinned === undefined ? unusable.get(c.version) : loaderRefusal(pinned.folder, c, user, env, versions);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
-    // An agent the watcher holds at its usage limit (limits.json, the whole agent) starts no run before its reset.
+    // A configuration that launches an agent the watcher holds at its usage limit (limits.json, the whole agent) starts no run before its
+    // reset.
     let limits: Doc = {};
     try { limits = JSON.parse(readFileSync(join(stateFolder(env), 'watcher', 'limits.json'), 'utf8')) as Doc; } catch { /* none held */ }
     for (const c of suite.configurations) {
-      const until = limits[c.agent];
-      if (!refused.has(labelOf(c)) && typeof until === 'string' && Date.parse(until) > now().getTime()) { refused.set(labelOf(c), `${c.agent} is at its usage limit until ${until}`); log(`${labelOf(c)}: refused, ${refused.get(labelOf(c))}`); }
+      const held = launched(c).find((m) => typeof limits[m.agent] === 'string' && Date.parse(limits[m.agent] as string) > now().getTime());
+      if (!refused.has(labelOf(c)) && held !== undefined) { refused.set(labelOf(c), `${held.agent} is at its usage limit until ${limits[held.agent] as string}`); log(`${labelOf(c)}: refused, ${refused.get(labelOf(c))}`); }
     }
     const cells = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
     const planned = cells.length * k;
