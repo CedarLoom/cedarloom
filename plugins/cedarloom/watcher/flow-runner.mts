@@ -577,7 +577,8 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
     const x = e as { code?: unknown; signal?: unknown; stdout?: string; stderr?: string; message: string };
     status = typeof x.code === 'number' ? x.code : null;
     // Output cut at the buffer's end is no output to keep.
-    printed = x.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' ? null : (x.stdout ?? '');
+    // Output cut at the buffer's end, or by a kill, is no whole output to keep.
+    printed = x.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' || x.signal ? null : (x.stdout ?? '');
     said = x.signal ? `ended by ${String(x.signal)}${x.signal === 'SIGKILL' ? `, past ${SCRIPT_MS / 60_000} minutes` : ''}` : (x.stderr || x.stdout || x.message).trim().split('\n').at(-1) ?? '';
   } finally { if (tmp) rmSync(tmp, { recursive: true, force: true }); }
   if (keep && printed !== null) recordOutput(runId, state, step.id, place, printed);
@@ -626,9 +627,10 @@ async function runCommand(runId: string, state: RunState, step: Extract<LeafFlow
       if (x.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new Error(`printed more than ${MAX_OUTPUT} bytes`, { cause: e });
       out = { stdout: x.stdout ?? '', stderr: x.stderr ?? x.message };
     }
-    printed = out.stdout;
     const ended = groupEnd(out.stderr, nonce);
     status = ended.status;
+    // Only a command that ended by an exit gave its whole output: one past its time, or that did not start, gave none to keep.
+    if (status !== null) printed = out.stdout;
     const last = (ended.said.trim() || out.stdout.trim()).split('\n').at(-1) ?? '';
     said = ended.why === 'timeout' ? `ran past ${SCRIPT_MS / 60_000} minutes` : ended.why === 'nostart' ? 'did not start' : ended.why ? `ended by ${ended.why}` : last;
   } catch (e) {
@@ -690,8 +692,11 @@ function valueOf(name: string, runId: string, state: RunState, outputs: string |
   } else if (v.field === 'outcome') value = step?.transition;
   else if (v.field === 'summary') value = step?.summary;
   else {
-    // The output of the step's last run alone: one an earlier pass of a loop kept is no value.
-    const art = step && state.artifacts.findLast((a) => a.kind === OUTPUT_KIND && a.step === v.step && Date.parse(a.recordedAt) >= Date.parse(step.startedAt));
+    // The output of the step's last run alone, by the journal's order: one an earlier pass of a loop kept is no value.
+    const events = step ? readJournal(runId).events : [];
+    const started = events.findLast((e) => e.event === 'step.started' && e.step === v.step)?.seq ?? Infinity;
+    const kept = events.findLast((e) => e.event === 'artifact.recorded' && e.kind === OUTPUT_KIND && e.step === v.step);
+    const art = kept && kept.seq > started ? state.artifacts.find((a) => kept.event === 'artifact.recorded' && a.id === kept.id) : undefined;
     if (art && outputs !== null) {
       mkdirSync(outputs, { recursive: true, mode: 0o700 });
       value = join(outputs, `${v.step}.txt`);
