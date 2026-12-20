@@ -15,11 +15,11 @@ import { accountsMap, levelFor } from '../core/config.mts';
 import { choiceOf, rowOfTaken, type Taken } from './choices.mts';
 import type { Risk } from '../core/flow.mts';
 import { type NeedsHuman } from './order.mts';
-import { ENTRY } from './queue.mts';
+import { ENTRY, entryOf } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { TOOK, capStopped, type Text } from './watch.mts';
-import { addLabel, append, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { addLabel, append, CAPS, CHOICES, QUEUE, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
@@ -100,14 +100,18 @@ function unfinished(repo: string, n: number): boolean {
 // Issue n of repo goes to the owner when it is unfinished (above): one comment that says why (none when why is null, after `stop`) and
 // quotes detail, then needs-human, which ends unfinished, so a failed comment is posted again next poll. The retry names its ready
 // label, or its queue entry for an issue the owner's queue started (queued). At needsHuman never (since: when its worker started) the
-// issue stays open without needs-human and no worker starts it again on its own: the comment says why, once after since.
+// issue stays open without needs-human and leaves the owner's queue, so no worker starts it again on its own: the comment says why,
+// once after since.
 export function toOwner(repo: string, n: number, why: string | null, ready: string, queued: boolean, detail: Question | string | null, atNever?: { self: string; since: string }) {
   if (!unfinished(repo, n)) return;
   const quoted = detail ? `\n\n${typeof detail === 'string' ? quote(detail) : formatQuestion(detail)}` : '';
-  if (atNever && why !== null) {
+  if (atNever) {
+    // Out of the queue first: a failed write throws before the comment, so the next poll tries both again.
+    if (queued) edited(QUEUE, () => writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => { const q = entryOf(e); return !(q && q.tracker.toLowerCase() === repo.toLowerCase() && q.n === n); })));
     const posts = trackerOf(repo).comments(repo, n, false);
     const said = posts.some((p) => p.author?.toLowerCase() === atNever.self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(TOOK) && Date.parse(p.at) >= Date.parse(atNever.since));
-    if (!said) defaulted({ repo, n, kind: 'issue open', ask: 'never', reason: why }, () => trackerOf(repo).comment(repo, n, agentPost(`${TOOK} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, add \`${ready}\` again; to take it yourself, add \`${labelsOf(repo).needsHuman}\`.${quoted}`)));
+    const retry = queued ? 'queue it again with `cedarloom queue add`' : `add \`${ready}\` again`;
+    if (!said && why !== null) defaulted({ repo, n, kind: 'issue open', ask: 'never', reason: why }, () => trackerOf(repo).comment(repo, n, agentPost(`${TOOK} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, ${retry}; to take it yourself, add \`${labelsOf(repo).needsHuman}\`.${quoted}`)));
     return;
   }
   const retry = queued ? ': it stays queued' : ` and add \`${ready}\` again`;

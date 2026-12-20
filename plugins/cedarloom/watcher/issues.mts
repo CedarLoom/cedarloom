@@ -20,10 +20,10 @@ import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-r
 import { refOf } from './queue.mts';
 import { branchOf, branchStem, filesOf, issueRisk, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
-import { fenced, reviewAfterOf, type Pr } from './watch.mts';
-import { addLabel, ALERTS, TASKS, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
+import { fenced, reviewAfterOf, TOOK, type Pr } from './watch.mts';
+import { addLabel, ALERTS, TASKS, askOf, branchKey, comment, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
 import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld } from './starts.mts';
-import { headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
+import { defaulted, headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
@@ -661,8 +661,10 @@ export function flowEnded(state: RunState, again = false) {
     if (state.tracker === null) dropLabel(home, issue, 'issue', label);
     const why = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
     if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
-      const said = again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
-      toOwner(home, issue, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null);
+      // At needsHuman never the issue stays open without needs-human, once said since the run started (toOwner).
+      const atNever = askOf(home, 'questions') === 'never' ? { self: ownRepository().login(), since: state.startedAt ?? '' } : undefined;
+      const said = !atNever && again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
+      toOwner(home, issue, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null, atNever);
     }
     if (again) unsettled(state.runId, true);
   } catch (e) {
@@ -781,9 +783,16 @@ function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: st
   return readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk, branch });
 }
 // A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
-// moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed.
+// moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed. At
+// needsHuman never it stays open without needs-human, as at the safety stop, with one comment per run, and the poll's usual rules go on.
 function leavePullRequest(state: RunState) {
-  if (state.repo !== null && state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(state.repo, state.pr, 'pull request', labelsOf(state.repo).needsHuman);
+  const { repo, pr } = state;
+  if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) return;
+  if (askOf(repo, 'questions') !== 'never') { addLabel(repo, pr, 'pull request', labelsOf(repo).needsHuman); return; }
+  const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
+  if (trackerOf(repo).comments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;
+  const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
+  defaulted({ repo, n: pr, kind: 'left open', ask: 'never', reason: why, ...(state.risk ? { risk: state.risk } : {}) }, () => comment(repo, pr, `${heading} ended ${state.outcome}, and \`cedarloom run show ${state.runId}\` says why. It gets no \`${labelsOf(repo).needsHuman}\`, and merges by its usual rules once nothing holds it. To take it yourself, add \`${labelsOf(repo).needsHuman}\`.`));
 }
 // The end of a flow run a user trigger started (trigger-runner.mts), which took none of the labels a ready or shape run takes: its pull
 // request goes to you as an issue run's does (leavePullRequest), and a run of an issue (home's issue, null for a pull request's or a

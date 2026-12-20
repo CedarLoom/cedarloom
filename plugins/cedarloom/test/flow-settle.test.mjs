@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -17,7 +17,7 @@ writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), 
 // call that adds a label with HTTP 502 while the file down exists.
 const bin = join(root, 'bin');
 mkdirSync(bin);
-const labels = join(root, 'labels.json'), posted = join(root, 'comments.jsonl'), down = join(root, 'down'), prLabels = join(root, 'pr-labels');
+const labels = join(root, 'labels.json'), posted = join(root, 'comments.jsonl'), down = join(root, 'down'), prLabels = join(root, 'pr-labels'), prPosted = join(root, 'pr-comments');
 writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
 writeFileSync(join(bin, 'gh'), `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
@@ -36,8 +36,10 @@ if (args.includes('DELETE') && /issues\\/7\\/labels\\//.test(path)) {
   writeFileSync(${JSON.stringify(labels)}, JSON.stringify(has.filter((l) => l !== name)));
   process.exit(0);
 }
-if (args[0] === 'issue' && args[1] === 'comment') { appendFileSync(${JSON.stringify(posted)}, JSON.stringify({ author: 'me', association: 'OWNER', editors: [], body: readFileSync(0, 'utf8'), at: '2026-12-19T00:00:00Z', url: 'https://github.com/o/a/issues/7#c' }) + '\\n'); console.log('https://github.com/o/a/issues/7#c'); process.exit(0); }
+if (args[0] === 'issue' && args[1] === 'comment') { appendFileSync(${JSON.stringify(posted)}, JSON.stringify({ author: 'me', association: 'OWNER', editors: [], body: readFileSync(0, 'utf8'), at: new Date().toISOString(), url: 'https://github.com/o/a/issues/7#c' }) + '\\n'); console.log('https://github.com/o/a/issues/7#c'); process.exit(0); }
 if (line.startsWith('api repos/o/a/issues/7/comments')) { process.stdout.write(existsSync(${JSON.stringify(posted)}) ? readFileSync(${JSON.stringify(posted)}, 'utf8') : ''); process.exit(0); }
+if (args[0] === 'pr' && args[1] === 'comment') { appendFileSync(${JSON.stringify(prPosted)}, readFileSync(0, 'utf8') + '\\n'); process.exit(0); }
+if (args[0] === 'api' && args[1] === 'graphql' && line.includes('defaultBranchRef')) { console.log(JSON.stringify({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: '1'.repeat(40), statusCheckRollup: { state: 'SUCCESS' } } }, f0: null, f1: null, f2: null, f3: null } } })); process.exit(0); }
 if (args[0] === 'api' && args[1] === 'graphql') { console.log(JSON.stringify({ data: { repository: { issue: { state: 'OPEN', labels: { nodes: has.map((name) => ({ name })) }, closedByPullRequestsReferences: { nodes: [] } } } } })); process.exit(0); }
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
@@ -97,4 +99,29 @@ test('flow run pull request to owner: a run that ended escalated after its pull 
   appendEvent(cut, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
   settleFlowRuns({});
   assert.deepEqual(readFileSync(prLabels, 'utf8').trim().split('\n'), ['labels[]=cl:needs-human']);
+});
+
+test('flow run at needsHuman never: a run without a pull request leaves its queued issue open, out of the queue and without needs-human, with one comment; an escalated one leaves its pull request open without needs-human', (t) => {
+  const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(config, 'utf8');
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(before), needsHuman: 'never' }));
+  t.after(() => writeFileSync(config, before));
+  writeFileSync(labels, JSON.stringify(['cl:session', 'cl:ready-for-agent']));
+  rmSync(posted, { force: true });
+  rmSync(prLabels, { force: true });
+  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/a#7', 'o/a#9']));
+  const runId = 'flow-never-7';
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-z', taskKeys: ['o/a#7'], queued: true });
+  appendEvent(runId, { event: 'run.ended', outcome: 'failed', reason: 'a step failed' });
+  const state = reduceRun(runId, readJournal(runId).events);
+  flowEnded(state);
+  flowEnded(state);
+  const comments = readFileSync(posted, 'utf8').trim().split('\n').map((l) => JSON.parse(l).body);
+  assert.deepEqual([JSON.parse(readFileSync(labels, 'utf8')), JSON.parse(readFileSync(join(dir, 'queue.json'), 'utf8')), comments.length, /^CedarLoom took \(needsHuman never\): leaving the issue open instead of asking: Flow run flow-never-7 /.test(comments[0])], [[], ['o/a#9'], 1, true]);
+
+  const escalated = 'flow-never-8';
+  appendEvent(escalated, { event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'routine', issue: 7, pr: null, branch: 'feat/7-w', taskKeys: ['o/a#7'] });
+  appendEvent(escalated, { event: 'pr.pushed', pr: 8, headSha: 'c'.repeat(40) });
+  appendEvent(escalated, { event: 'run.ended', outcome: 'escalated', reason: 'fix rounds spent' });
+  flowEnded(reduceRun(escalated, readJournal(escalated).events));
+  assert.deepEqual([existsSync(prLabels), /^CedarLoom took \(needsHuman never\): leaving it open instead of asking: flow run flow-never-8 ended escalated/.test(readFileSync(prPosted, 'utf8'))], [false, true]);
 });
