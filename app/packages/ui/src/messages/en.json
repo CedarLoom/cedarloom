@@ -258,6 +258,7 @@
           "rate": ["Solve rate"],
           "tokens": ["Tokens per solved task"],
           "minutes": ["Minutes per solved task"],
+          "rounds": ["Fix rounds per run"],
           "other": ["Verdict"]
         }
       ]
@@ -274,6 +275,7 @@
           "variant": [
             "the pick is not a full configuration of the installed plugin, so its models alone were not measured."
           ],
+          "flow": ["the pick ran a flow, so its models were measured in that flow alone."],
           "layer": ["an owner, local or project config sets it, which a user config change would not override."],
           "flat": ["your user config sets it as one list for every risk class. Set it per class to take this change."],
           "effort": ["the pick ran without an effort, which a Claude or Codex candidate needs. Run it with one."],
@@ -365,12 +367,30 @@
       ],
       "."
     ],
+    "ui.bench.run.flow": ["Flow"],
     "ui.bench.run.grade": ["Grade"],
     "ui.bench.run.grade-option": [
       ["grade", "select", { "fast": ["Fast"], "standard": ["Standard"], "other": ["Frontier"] }]
     ],
     "ui.bench.run.k": ["Runs per task and configuration (k)"],
     "ui.bench.run.k-default": ["As bench.k sets it"],
+    "ui.bench.run.mode": ["Mode"],
+    "ui.bench.run.mode-about": [
+      [
+        "mode",
+        "select",
+        {
+          "suite": ["A configuration that names a flow runs it as a flow run; the others run as replays."],
+          "replay": ["Each configuration runs the task as one worker session."],
+          "other": [
+            "Each configuration runs the flow's steps (build, review, fix rounds) in its own clone of the task's base."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.run.mode-option": [
+      ["mode", "select", { "suite": ["As the suite sets it"], "replay": ["Replay"], "other": ["Flow run"] }]
+    ],
     "ui.bench.run.no-clone": [
       "No watched repository has a clone here. A bench run starts each task in a new clone of one."
     ],

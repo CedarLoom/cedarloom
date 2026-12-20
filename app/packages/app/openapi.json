@@ -5361,6 +5361,7 @@
                           "model": { "type": "string" },
                           "effort": { "type": "string" },
                           "variant": { "type": "string" },
+                          "flow": { "type": "string" },
                           "version": { "type": "string" }
                         },
                         "required": ["agent", "model", "variant"]
@@ -5378,6 +5379,7 @@
                     "model": { "type": "string" },
                     "effort": { "type": "string" },
                     "variant": { "type": "string" },
+                    "flow": { "type": "string" },
                     "version": { "type": "string" }
                   },
                   "required": ["agent", "model", "variant"]
@@ -5646,9 +5648,13 @@
             "type": "array",
             "items": { "type": "string", "enum": ["low", "medium", "high", "xhigh", "max"] }
           },
-          "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] }
+          "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] },
+          "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
+          "flow": {
+            "anyOf": [{ "type": "string", "enum": ["builtin/default", "builtin/deliver"] }, { "type": "null" }]
+          }
         },
-        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k"],
+        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow"],
         "additionalProperties": false
       },
       "BenchPlanInput": {
@@ -5695,6 +5701,7 @@
                       "high": { "type": ["number", "null"] },
                       "tokensPerSolved": { "type": ["number", "null"] },
                       "minutesPerSolved": { "type": ["number", "null"] },
+                      "roundsPerRun": { "type": ["number", "null"] },
                       "verdict": { "type": "string", "enum": ["best", "as good", "worse", "undecided"] },
                       "k": {
                         "anyOf": [
@@ -5713,6 +5720,7 @@
                       "high",
                       "tokensPerSolved",
                       "minutesPerSolved",
+                      "roundsPerRun",
                       "verdict",
                       "k"
                     ]
@@ -5809,7 +5817,10 @@
                           "models.review.critical"
                         ]
                       },
-                      "reason": { "type": "string", "enum": ["variant", "layer", "flat", "effort", "sized", "pair"] }
+                      "reason": {
+                        "type": "string",
+                        "enum": ["variant", "flow", "layer", "flat", "effort", "sized", "pair"]
+                      }
                     },
                     "required": ["key", "reason"]
                   }
@@ -5916,6 +5927,7 @@
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
                       "variant": { "type": "string" },
+                      "flow": { "type": "string" },
                       "version": { "type": "string" }
                     },
                     "required": ["agent", "model", "variant"]
@@ -14314,6 +14326,7 @@
                           "model": { "type": "string" },
                           "effort": { "type": "string" },
                           "variant": { "type": "string" },
+                          "flow": { "type": "string" },
                           "version": { "type": "string" }
                         },
                         "required": ["agent", "model", "variant"],
@@ -14333,6 +14346,7 @@
                     "model": { "type": "string" },
                     "effort": { "type": "string" },
                     "variant": { "type": "string" },
+                    "flow": { "type": "string" },
                     "version": { "type": "string" }
                   },
                   "required": ["agent", "model", "variant"],
@@ -14607,9 +14621,13 @@
             "type": "array",
             "items": { "type": "string", "enum": ["low", "medium", "high", "xhigh", "max"] }
           },
-          "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] }
+          "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] },
+          "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
+          "flow": {
+            "anyOf": [{ "type": "string", "enum": ["builtin/default", "builtin/deliver"] }, { "type": "null" }]
+          }
         },
-        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k"],
+        "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow"],
         "additionalProperties": false
       },
       "BenchPlan": {
@@ -14658,6 +14676,7 @@
                       "high": { "type": ["number", "null"] },
                       "tokensPerSolved": { "type": ["number", "null"] },
                       "minutesPerSolved": { "type": ["number", "null"] },
+                      "roundsPerRun": { "type": ["number", "null"] },
                       "verdict": { "type": "string", "enum": ["best", "as good", "worse", "undecided"] },
                       "k": {
                         "anyOf": [
@@ -14676,6 +14695,7 @@
                       "high",
                       "tokensPerSolved",
                       "minutesPerSolved",
+                      "roundsPerRun",
                       "verdict",
                       "k"
                     ],
@@ -14777,7 +14797,10 @@
                           "models.review.critical"
                         ]
                       },
-                      "reason": { "type": "string", "enum": ["variant", "layer", "flat", "effort", "sized", "pair"] }
+                      "reason": {
+                        "type": "string",
+                        "enum": ["variant", "flow", "layer", "flat", "effort", "sized", "pair"]
+                      }
                     },
                     "required": ["key", "reason"],
                     "additionalProperties": false
@@ -14887,6 +14910,7 @@
                       "model": { "type": "string" },
                       "effort": { "type": "string" },
                       "variant": { "type": "string" },
+                      "flow": { "type": "string" },
                       "version": { "type": "string" }
                     },
                     "required": ["agent", "model", "variant"],

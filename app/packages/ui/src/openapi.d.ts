@@ -9081,6 +9081,7 @@ export interface components {
             model: string;
             effort?: string;
             variant: string;
+            flow?: string;
             version?: string;
           };
         }[];
@@ -9091,6 +9092,7 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          flow?: string;
           version?: string;
         };
         run: number;
@@ -9251,6 +9253,8 @@ export interface components {
       grade: ('fast' | 'standard' | 'frontier') | null;
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
+      mode: ('replay' | 'flow') | null;
+      flow: ('builtin/default' | 'builtin/deliver') | null;
     };
     BenchPlanInput: {
       suite: string;
@@ -9279,6 +9283,7 @@ export interface components {
           high: number | null;
           tokensPerSolved: number | null;
           minutesPerSolved: number | null;
+          roundsPerRun: number | null;
           /** @enum {string} */
           verdict: 'best' | 'as good' | 'worse' | 'undecided';
           k: number | null;
@@ -9325,7 +9330,7 @@ export interface components {
             | 'models.review.elevated'
             | 'models.review.critical';
           /** @enum {string} */
-          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
+          reason: 'variant' | 'flow' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
         }[];
       }[];
     };
@@ -9371,6 +9376,7 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          flow?: string;
           version?: string;
         }[];
       }[];
@@ -13983,6 +13989,7 @@ export interface components {
             model: string;
             effort?: string;
             variant: string;
+            flow?: string;
             version?: string;
           };
         }[];
@@ -13993,6 +14000,7 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          flow?: string;
           version?: string;
         };
         run: number;
@@ -14153,6 +14161,8 @@ export interface components {
       grade: ('fast' | 'standard' | 'frontier') | null;
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
+      mode: ('replay' | 'flow') | null;
+      flow: ('builtin/default' | 'builtin/deliver') | null;
     };
     BenchPlan: {
       suite: string;
@@ -14181,6 +14191,7 @@ export interface components {
           high: number | null;
           tokensPerSolved: number | null;
           minutesPerSolved: number | null;
+          roundsPerRun: number | null;
           /** @enum {string} */
           verdict: 'best' | 'as good' | 'worse' | 'undecided';
           k: number | null;
@@ -14227,7 +14238,7 @@ export interface components {
             | 'models.review.elevated'
             | 'models.review.critical';
           /** @enum {string} */
-          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
+          reason: 'variant' | 'flow' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
         }[];
       }[];
     };
@@ -14273,6 +14284,7 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          flow?: string;
           version?: string;
         }[];
       }[];

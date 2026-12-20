@@ -1288,6 +1288,22 @@ msgid "ui.bench.run.source-option"
 msgstr "{source, select, suite {The suite's} grade {One grade per agent} other {Picked here}}"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.run.mode"
+msgstr "Mode"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.mode-option"
+msgstr "{mode, select, suite {As the suite sets it} replay {Replay} other {Flow run}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.flow"
+msgstr "Flow"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.run.mode-about"
+msgstr "{mode, select, suite {A configuration that names a flow runs it as a flow run; the others run as replays.} replay {Each configuration runs the task as one worker session.} other {Each configuration runs the flow's steps (build, review, fix rounds) in its own clone of the task's base.}}"
+
+#. js-lingui-explicit-id
 msgid "ui.bench.run.grade"
 msgstr "Grade"
 
@@ -1373,7 +1389,7 @@ msgstr "{risk, select, routine {Routine} elevated {Elevated} critical {Critical}
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.column"
-msgstr "{column, select, configuration {Configuration} solved {Solved} rate {Solve rate} tokens {Tokens per solved task} minutes {Minutes per solved task} other {Verdict}}"
+msgstr "{column, select, configuration {Configuration} solved {Solved} rate {Solve rate} tokens {Tokens per solved task} minutes {Minutes per solved task} rounds {Fix rounds per run} other {Verdict}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.solved"
@@ -1393,7 +1409,7 @@ msgstr "{part, select, none {No configuration solved a task.} decided {Pick: {pi
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.held"
-msgstr "No {key} change: {reason, select, variant {the pick is not a full configuration of the installed plugin, so its models alone were not measured.} layer {an owner, local or project config sets it, which a user config change would not override.} flat {your user config sets it as one list for every risk class. Set it per class to take this change.} effort {the pick ran without an effort, which a Claude or Codex candidate needs. Run it with one.} sized {build keeps candidates for issues of one size, which a change would drop or pair with the reviewer unmeasured. Set it by hand.} other {its build model and reviewer were measured together, and the other of them is held.}}"
+msgstr "No {key} change: {reason, select, variant {the pick is not a full configuration of the installed plugin, so its models alone were not measured.} flow {the pick ran a flow, so its models were measured in that flow alone.} layer {an owner, local or project config sets it, which a user config change would not override.} flat {your user config sets it as one list for every risk class. Set it per class to take this change.} effort {the pick ran without an effort, which a Claude or Codex candidate needs. Run it with one.} sized {build keeps candidates for issues of one size, which a change would drop or pair with the reviewer unmeasured. Set it by hand.} other {its build model and reviewer were measured together, and the other of them is held.}}"
 
 #. js-lingui-explicit-id
 msgid "ui.bench.promote.change"

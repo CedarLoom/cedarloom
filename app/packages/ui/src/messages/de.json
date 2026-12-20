@@ -268,6 +268,7 @@
           "rate": ["Lösungsrate"],
           "tokens": ["Tokens je gelöster Aufgabe"],
           "minutes": ["Minuten je gelöster Aufgabe"],
+          "rounds": ["Korrekturrunden je Lauf"],
           "other": ["Urteil"]
         }
       ]
@@ -284,6 +285,7 @@
           "variant": [
             "die Wahl ist keine volle Konfiguration des installierten Plugins, ihre Modelle allein wurden also nicht gemessen."
           ],
+          "flow": ["die Wahl lief als Flow, ihre Modelle wurden also nur in diesem Flow gemessen."],
           "layer": [
             "eine Owner-, lokale oder Projektkonfiguration setzt es, was eine Änderung der Benutzerkonfiguration nicht überschreibt."
           ],
@@ -389,12 +391,30 @@
       ],
       "."
     ],
+    "ui.bench.run.flow": ["Flow"],
     "ui.bench.run.grade": ["Stufe"],
     "ui.bench.run.grade-option": [
       ["grade", "select", { "fast": ["Schnell"], "standard": ["Standard"], "other": ["Spitze"] }]
     ],
     "ui.bench.run.k": ["Läufe je Aufgabe und Konfiguration (k)"],
     "ui.bench.run.k-default": ["Wie bench.k ihn setzt"],
+    "ui.bench.run.mode": ["Modus"],
+    "ui.bench.run.mode-about": [
+      [
+        "mode",
+        "select",
+        {
+          "suite": ["Eine Konfiguration, die einen Flow nennt, läuft als Flow-Lauf; die übrigen als Wiederholung."],
+          "replay": ["Jede Konfiguration bearbeitet die Aufgabe in einer Worker-Sitzung."],
+          "other": [
+            "Jede Konfiguration durchläuft die Schritte des Flows (Bau, Review, Korrekturrunden) in ihrem eigenen Klon der Basis der Aufgabe."
+          ]
+        }
+      ]
+    ],
+    "ui.bench.run.mode-option": [
+      ["mode", "select", { "suite": ["Wie die Suite ihn setzt"], "replay": ["Wiederholung"], "other": ["Flow-Lauf"] }]
+    ],
     "ui.bench.run.no-clone": [
       "Kein beobachtetes Repository hat hier einen Klon. Ein Bench-Lauf startet jede Aufgabe in einem neuen Klon davon."
     ],

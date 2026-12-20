@@ -129,7 +129,7 @@ const benchRun = () => {
 const benchPromote = () => {
   const row = (configuration, solved, rate, verdict, tokens, k = null) => ({
     configuration, tasks: 10, runs: 30, solved, rate, low: rate - 0.12, high: Math.min(1, rate + 0.1),
-    tokensPerSolved: tokens, minutesPerSolved: 6, verdict, k,
+    tokensPerSolved: tokens, minutesPerSolved: 6, roundsPerRun: null, verdict, k,
   });
   const opus = { agent: 'claude', model: 'opus', effort: 'high' };
   const sonnet = { agent: 'claude', model: 'sonnet', effort: 'medium' };
