@@ -272,7 +272,7 @@ Sets `merge` in the repository's section of the user config.
 
 ### `cedarloom merge`
 
-In a terminal only: lists the `merge` steps of `todo` without `cl:needs-human`, numbered, those that change the watcher's own code (`plugins/cedarloom/watcher/`, `plugins/cedarloom/providers/repository/` or `plugins/cedarloom/providers/issues/`, or more changed files than it read) last, and asks once which to merge: `all`, numbers (`1 3`), or `none` (an empty answer).
+In a terminal only: lists the `merge` steps of `todo` without `cl:needs-human`, numbered, those that change the watcher's own code (`plugins/cedarloom/watcher/` or `plugins/cedarloom/providers/`, or more changed files than it read) last, and asks once which to merge: `all`, numbers (`1 3`), or `none` (an empty answer).
 
 - Any other answer merges nothing.
 - It merges them in that order, each read again first: a head or base other than the listed one, a pull request that is no longer such a step (labelled `cl:needs-human` meanwhile, say), or a failed merge stops the run, which names the steps not merged, and it exits 1.
@@ -774,7 +774,7 @@ Lists every flow template (`*.flow.json`, [ADR 0013](../docs/decisions/0013-flow
 
 - builtin: the plugin's `skills/workflow/assets/flows/<name>.flow.json`, id `builtin/<name>`, read-only;
 - user: `$XDG_CONFIG_HOME/cedarloom/flows/<id>.flow.json` (`~/.config` when the variable is unset or not absolute), its gates no looser than the user config's `flow.gates`, and a run in a repository holds it to that repository's local and project `flow.gates` too;
-- project: `.cedarloom/flows/<id>.flow.json` at the top of the current folder's git repository, checked tighten-only against the user, local and project config's `flow.gates` and, as it runs at the watcher's points, allowed no script step that is not watcher-safe. An id in both the user and the project folder is the project's. Every command refuses a link in place of the project's `.cedarloom` or its `flows` folder; the user folder may be a link.
+- project: `.cedarloom/flows/<id>.flow.json` at the top of the current folder's git repository, checked tighten-only against the user, local and project config's `flow.gates` and, as it runs at the watcher's points, allowed no script step that is not watcher-safe. An id in both the user and the project folder is the project's. Runs follow all three layers: a run takes a project template from the repository's default branch (the pick) and from its worktree (the run), under these checks, so a project template can only add or tighten steps and never loosen a gate; a change to it after the run started ends the run. Every command refuses a link in place of the project's `.cedarloom` or its `flows` folder; the user folder may be a link.
 
 An invalid template, an unknown id or a failed read or write exits 1; bad arguments exit 2. `--json` prints each result as one JSON object. Control and format characters of template text are escaped in either output.
 

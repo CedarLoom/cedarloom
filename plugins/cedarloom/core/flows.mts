@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from './config.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowLayer, type FlowTemplate, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder } from './flow.mts';
+import { type AgentFlowStep, type MergeFlowStep, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
@@ -137,6 +137,25 @@ export function loadFlowById(id: string, opts: { project: string | null; env?: N
   const found = findFlow(id, w, opts.owner);
   const loaded = load(found, w);
   return { ...loaded, layer: found.layer, instructions: opts.instructions ? readInstructionFiles(loaded.template, instructionFolder(found.layer, found.folder, w)) : [] };
+}
+
+// The template of id a run is picked for, from the repository's commit at.ref and not its folder: a builtin/ id from the builtin folder, any
+// other the project's file at that commit, else the user's. The file is a plain file of at most MAX_FLOW_BYTES (a link, or a folder in its
+// place, is refused) and is held to at.flow, the config's gates, at.modelFloor and the watcher's points, so it may only add or tighten steps. Its instruction
+// files are checked where the run starts, from the worktree (loadFlowById). A ref that names no commit holds no project layer.
+export function loadFlowAtRef(id: string, at: { git: (...args: string[]) => string; ref: string; flow: FlowFloor; modelFloor: ModelFloor }, env: NodeJS.ProcessEnv = process.env): { template: FlowTemplate; planHash: string } {
+  const path = `.cedarloom/flows/${id}${SUFFIX}`;
+  let known = true;
+  try { at.git('rev-parse', '--verify', '--quiet', `${at.ref}^{commit}`); } catch { known = false; }
+  const entry = known && !id.startsWith('builtin/') && TEMPLATE_ID.test(id) ? at.git('ls-tree', '--long', at.ref, '--', path).trim() : '';
+  if (entry === '') return loadFlowById(id, { project: null, env, owner: true });
+  const [, blob, size] = /^100(?:644|755) blob ([0-9a-f]+) +(\d+)\t/.exec(entry) ?? [];
+  if (blob === undefined || Number(size) > MAX_FLOW_BYTES) throw new FlowValidationError(`${path}: not a plain file of at most ${MAX_FLOW_BYTES} bytes`);
+  let raw: unknown;
+  try { raw = JSON.parse(at.git('cat-file', 'blob', blob)); } catch (e) { throw new FlowValidationError(`${path}: invalid JSON (${(e as Error).message})`); }
+  const template = validateFlowTemplate(raw, { layer: 'project', baseFloor: at.flow, watcherContext: true, modelFloor: at.modelFloor });
+  if (template.id !== id) throw new FlowValidationError(`${path}: its id ${template.id} is not ${id}, the id its file name gives`);
+  return { template, planHash: planHashOf(template) };
 }
 
 // The file of id in scope's folder, where save writes it.

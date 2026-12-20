@@ -11,7 +11,7 @@ import { branchKey, COMMIT, type Config, key, labelsOf, log, type Memory, messag
 import { type RunState, readJournal, reduceRun } from '../core/journal.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { type Selected } from '../core/flow-select.mts';
-import { type FlowHooks, pickTemplate, RERUN_ASKED, startFlowRun } from './flow-runner.mts';
+import { type FlowHooks, pickAt, pickTemplate, RERUN_ASKED, startFlowRun } from './flow-runner.mts';
 import { nonColabCandidates } from './colab-routing.mts';
 import { admitted, queue, scopeHeld } from './starts.mts';
 import { ownerIssue } from './ends.mts';
@@ -200,7 +200,7 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
     if (limit) return hold(`${red}, the fix waits: ${limit}`);
     try {
       let picked: Selected;
-      try { picked = pickTemplate(cfg.flow, { risk: RED_RISK, repo, paths: [], labels: [] }); } catch (e) {
+      try { picked = pickTemplate(cfg.flow, { risk: RED_RISK, repo, paths: [], labels: [] }, pickAt(clone(), base, repo)); } catch (e) {
         if (e instanceof FlowValidationError) return hold(`${red}, the fix waits: ${e.message}`);
         throw e;
       }

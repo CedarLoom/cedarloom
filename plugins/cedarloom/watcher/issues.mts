@@ -27,7 +27,7 @@ import { headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPo
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
 import { filedPlan } from './runs.mts';
 import { redRunEnded } from './red.mts';
 
@@ -298,7 +298,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // write access to the repository, or the watcher, pushes a branch there.
       const labels = item.labels.map((l) => l.name);
       let picked: Selected;
-      try { picked = pickTemplate(cfg.flow, { risk: freshRisk, repo, paths: [], labels }); } catch (e) {
+      try { picked = pickTemplate(cfg.flow, { risk: freshRisk, repo, paths: [], labels }, pickAt(clone(), base, repo)); } catch (e) {
         if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
         throw e;
       }

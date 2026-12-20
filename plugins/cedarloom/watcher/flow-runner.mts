@@ -21,13 +21,13 @@ import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { fingerprintOf } from '../core/fingerprint.mts';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { buildFor, configFacts, gitEnv, Refused, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, gitEnv, modelFloors, Refused, resolveConfig } from '../core/config.mts';
 import { clearRun, EXCLUDED, excludeIn, PR_FIELDS, sandboxOrigin } from '../providers/session/plain.mts';
 import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContext, STEP_PENDING } from '../core/flow-exec.mts';
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
-import { type AgentFlowStep, effectiveGateFor, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep } from '../core/flow.mts';
+import { type AgentFlowStep, effectiveGateFor, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type ModelFloor, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
-import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
+import { FlowNotFoundError, loadFlowAtRef, loadFlowById } from '../core/flows.mts';
 import { hookFreeGit, hookFreeGitBatch } from '../core/git.mts';
 import { MAX_DRAFTS } from './schedules.mts';
 import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
@@ -431,11 +431,11 @@ function unsupported(step: FlowStep, inBranch: boolean): string | null {
   return null;
 }
 
-// The plan of template, a builtin or user one, for a run of repo at risk under project's config, refused where entry names no step of
+// The plan of template, a builtin, user or project one (the worktree's, held to the config's gates and the watcher's points: it may only add or tighten steps), for a run of repo at risk under project's config, refused where entry names no step of
 // it, where the runner cannot run a step of it, or where a script or agent step has no transition for an outcome its script or worker
 // gives. Of the worktree it reads the project config alone: a worker of the run writes the rest, as its git folder.
 function planOf(template: string, project: string, repo: string, risk: Risk, entry: string | undefined, instructions = false): { plan: FlowPlan; planHash: string; instructions: InstructionFile[] } {
-  const loaded = loadFlowById(template, { project: null, owner: true, instructions });
+  const loaded = loadFlowById(template, { project, instructions });
   const plan = compileFlow(loaded.template, resolveConfig({ project, repo }).flow, risk);
   if (entry !== undefined && !plan.steps.some((s) => s.id === entry && s.kind !== 'end')) throw new FlowValidationError(`template ${template} has no step ${entry} to start at in a ${risk} run`);
   const check = (steps: readonly FlowStep[], inBranch: boolean) => {
@@ -1023,16 +1023,20 @@ function mergedTo(git: (...args: string[]) => string, pushed: string, base: stri
   try { return git('merge-tree', '--write-tree', '--no-messages', pushed, base).split('\n')[0] === git('rev-parse', '--verify', `${head}^{tree}`).trim(); } catch { return false; }
 }
 
-// A builtin or user template, the templates a flow run follows (planOf); one it cannot load throws FlowValidationError.
-function ownerTemplate(id: string): { template: FlowTemplate; planHash: string } {
-  try { return loadFlowById(id, { project: null, owner: true }); } catch (e) { throw new FlowValidationError(`flow.select: template ${id}: ${message(e).split('\n')[0] ?? ''}, and a flow run follows a builtin or user template alone`); }
+// Where a pick reads a project template: the commit ref of the repository in git's folder, held to flow's gates (core/flows.mts loadFlowAtRef).
+type PickAt = { git: (...args: string[]) => string; ref: string; modelFloor: ModelFloor };
+// Where the clone holds base as the last start fetched it.
+export const pickAt = (clone: string, base: string, repo: string): PickAt => ({ git: hookFreeGit(clone), ref: `refs/remotes/origin/${base}`, modelFloor: modelFloors(resolveConfig({ project: null, repo, skipProject: true }).models) });
+
+// The template of id a flow run follows (planOf), as the repository's commit holds it; one it cannot load throws FlowValidationError.
+function pickable(id: string, flow: Flow, at: PickAt): { template: FlowTemplate; planHash: string } {
+  try { return loadFlowAtRef(id, { ...at, flow }); } catch (e) { throw new FlowValidationError(`flow.select: template ${id}: ${message(e).split('\n')[0] ?? ''}`); }
 }
 
 // The template and step a run of the repository whose config is flow follows (core/flow-select.mts selectTemplate). Every rule's pick,
-// a project rule's too, loads as a builtin or user template: the one the run follows is the one a project rule's pick is held to the
-// owner's against, never a repository's own of that id.
-export function pickTemplate(flow: Flow, input: SelectInput): Selected {
-  return selectTemplate(flow.select, flow.default, input, { flow, load: (id) => ownerTemplate(id).template });
+// a project rule's too, loads as the run follows it: a builtin id as the plugin's, any other as the repository's at at.ref, else the user's.
+export function pickTemplate(flow: Flow, input: SelectInput, at: PickAt): Selected {
+  return selectTemplate(flow.select, flow.default, input, { flow, load: (id) => pickable(id, flow, at).template });
 }
 
 // The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
@@ -1040,8 +1044,8 @@ const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind ===
 
 // Whether template a runs looser than template b under flow's floor: a looser gate for a risk class, more follow-ups, or a plan of a class
 // that lacks a kind of check b's plan of that class runs (a template that does not compile at a class b compiles at is looser).
-function looserThan(a: string, b: string, flow: Flow): boolean {
-  const [ta, tb] = [ownerTemplate(a).template, ownerTemplate(b).template];
+function looserThan(a: string, b: string, flow: Flow, at: PickAt): boolean {
+  const [ta, tb] = [pickable(a, flow, at).template, pickable(b, flow, at).template];
   return (ta.followUps ?? flow.followUps) > (tb.followUps ?? flow.followUps) || RISKS.some((risk) => {
     const [ga, gb] = [effectiveGateFor(ta, risk, flow), effectiveGateFor(tb, risk, flow)];
     // Fewer fix rounds are looser at any class; looser() holds a routine or elevated count the user's alone.
@@ -1074,13 +1078,14 @@ function escalate(runId: string): string | null {
   const threshold = lines ? cachedThreshold() : null;
   const over = threshold !== null && lines > threshold;
   const toRisk: Risk = sensitive.length ? 'critical' : over ? RISKS[RISKS.indexOf(risk) + 1]! : risk;
-  const { flow } = resolveConfig({ project: tree, repo, skipProject: true });
+  const { flow, models } = resolveConfig({ project: tree, repo, skipProject: true });
   // A pick of no rule, flow.default, leaves the run's own: the run started on its first pick.
-  const picked = pickTemplate(flow, { risk: toRisk, repo, paths: files, labels: runStart(state).labels });
-  const next = picked.layer !== 'default' && picked.template !== template && !looserThan(picked.template, template, flow) ? picked.template : template;
+  const at = { git: hookFreeGit(tree), ref: runStart(state).base ?? '', modelFloor: modelFloors(models) };
+  const picked = pickTemplate(flow, { risk: toRisk, repo, paths: files, labels: runStart(state).labels }, at);
+  const next = picked.layer !== 'default' && picked.template !== template && !looserThan(picked.template, template, flow, at) ? picked.template : template;
   if (toRisk === risk && next === template) return null;
   const reason = toRisk !== risk ? (sensitive.length ? `it changed ${sensitive.slice(0, 5).map((f) => escaped(f)).join(', ')}${sensitive.length > 5 ? ' and more' : ''}, which are sensitive` : `${FOOTPRINT_REASON} ${lines === Infinity ? 'unreadable' : `${lines} changed lines`}, over the ${threshold} above which merged changes needed a later fix twice as often`) : `flow.select picks ${next} for the files it changed`;
-  appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk, reason, changedPaths: files, ...(next === template ? {} : { template: next, planHash: ownerTemplate(next).planHash }) });
+  appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk, reason, changedPaths: files, ...(next === template ? {} : { template: next, planHash: pickable(next, flow, at).planHash }) });
   return reason;
 }
 
