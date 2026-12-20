@@ -18,6 +18,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
+import { escaped } from '../watcher/policy.mjs';
 import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { NETWORK } from '../providers/sandbox/container.mts';
@@ -1672,6 +1673,16 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // made stricter by the project config's (order.mts humanAtOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
 export function resolveConfig(lookup: Lookup = {}): Resolved {
   return resolveFull(lookup).result;
+}
+
+// The providers for a script that reads nothing else of the config: a refused user config is no reason not to read a pull request or
+// an issue, so it warns and the default providers apply. A refused project config still stops.
+export function resolveProviders(lookup: Lookup = {}): Resolved['providers'] {
+  try { return resolveConfig(lookup).providers; } catch (e) {
+    if (!(e instanceof Refused) || e.file !== 'user') throw e;
+    console.error(`warning: user config refused, the default providers apply: ${escaped((e.message.split('\n')[0] ?? '').trim())}`);
+    return resolveConfig({ ...lookup, skipUser: true }).providers;
+  }
 }
 
 function resolveFull({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listAgents, lists }: Lookup = {}): { result: Resolved; defaultSession: string } {
