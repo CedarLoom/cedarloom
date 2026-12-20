@@ -173,9 +173,10 @@ export const USAGE = `usage: cedarloom <command>
                                    list each task of the suite whose prompt does not state what its reference tests check; exits 1 with
                                    one; reads the reference files in this clone
   bench clean                      remove the kept trials (bench.retainTrials) last written more than 14 days ago
-  bench report [<suite>] [--since <t>]
+  bench report [<suite>] [--since <t>] [--latest]
                                    each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
-                                   paired difference of two configurations on the same tasks (--since: m, h, d or a date)
+                                   paired difference of two configurations on the same tasks (--since: m, h, d or a date; --latest:
+                                   each suite's newest suite run per repository alone)
   ext add <git url | catalog id> [--commit <sha>]
                                    fetch one commit of an extension into the user-scope store, check its cedarloom-extension.json
                                    and record it as not approved; nothing from the extension runs
@@ -599,7 +600,7 @@ function bench(args: string[]): Command {
   if (sub === 'suggest') return only({ repo: plain, pick: plain });
   if (sub === 'rescore') return only({ missing: {}, scorer: plain }, 1, 'bench rescore: not an argument here; bench rescore [<suite>] [--missing] [--scorer checks|findings]');
   if (sub === 'screen') return only({}, 1, 'bench screen: not an argument here; bench screen [<suite name or file>]');
-  if (sub === 'report') return only({ since: plain }, 1, 'bench report: not an argument here; bench report [<suite>] [--since <number>m|h|d or a date]');
+  if (sub === 'report') return only({ since: plain, latest: {} }, 1, 'bench report: not an argument here; bench report [<suite>] [--since <number>m|h|d or a date] [--latest]');
   if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade <grade>] [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings], bench screen [<suite name or file>], bench clean or bench report [<suite>] [--since <t>]');
   // --task and --config repeat; every other option once.
   const many = { value: 'plain', multiple: true } as const;
