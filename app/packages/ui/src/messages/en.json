@@ -1914,6 +1914,7 @@
       ["from", "select", { "app": ["in the app"], "other": ["from the CLI"] }]
     ],
     "ui.model.default": ["Class default"],
+    "ui.model.discard": ["Discard unsent picks"],
     "ui.model.effort-name": [
       [
         "effort",

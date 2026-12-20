@@ -265,7 +265,7 @@ const pickBuild = async (build: Locator): Promise<void> => {
   };
   await pick('Vendor', 'Codex');
   await pick('Model', 'Frontier (Codex GPT 6.2 Sol)');
-  await pick('Effort', 'Max');
+  await pick('Effort', 'Extra high');
 };
 
 // The Model control of a queue row: each step of the flow takes a vendor, a model and an effort of its own, set and cleared on its own.
@@ -305,7 +305,7 @@ test('the Queue view sets and clears the override of one step with a vendor, a m
     .toEqual([
       {
         issue: 'acme/app#14',
-        texts: ['vendor:build:codex', 'model:build:frontier', 'effort:build:max'],
+        texts: ['vendor:build:codex', 'model:build:frontier', 'effort:build:xhigh'],
         expect: 'none',
       },
     ]);

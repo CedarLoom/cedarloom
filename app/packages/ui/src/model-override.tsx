@@ -1,6 +1,6 @@
 import { Button, Group, Popover, Select, Stack, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Api } from './api.ts';
 import { dataOf, Failed, failureOf, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
@@ -22,7 +22,10 @@ export interface OverridesRead {
 /** The owner's model overrides by task, shared by every Model control. */
 export const useModelOverrides = (client: Api): OverridesRead => {
   const { answered } = useAnswer(['models'], () => client.GET('/api/models'), REFRESH_MS);
-  return { overrides: dataOf(answered), failure: failureOf(answered) };
+  // A failed refetch keeps the last read, so a form with unsent picks stays mounted.
+  const last = useRef<Overrides | null>(null);
+  last.current = dataOf(answered) ?? last.current;
+  return { overrides: last.current, failure: failureOf(answered) };
 };
 
 // The stored override of issue, ignoring case as the watcher matches it; null while the overrides are not read.
@@ -121,15 +124,24 @@ const valuesOf = (choices: readonly string[] | null, scope: string, kind: Kind, 
 };
 
 // Why a step's picks cannot be set, or null: a vendor whose grade table has no model of the picked grade, or a pick the
-// class does not allow, which the choices, once read, list.
-const refusalOf = (scope: string, picks: Picks, choices: readonly string[] | null, grades: Grades): string | null => {
+// class does not allow, which the choices, once read, list; a pick as stored is never refused, as the choices omit an explicit model.
+const refusalOf = (
+  scope: string,
+  picks: Picks,
+  stored: Picks,
+  choices: readonly string[] | null,
+  grades: Grades,
+): string | null => {
   const { vendor, model } = picks;
   if (vendor !== null && model !== null && grades[vendor] !== undefined && !grades[vendor][model]?.length) {
     return text('ui.model.pair', { vendor: valueName('vendor', vendor, grades), grade: valueName('model', model, {}) });
   }
   if (choices === null) return null;
   const refused = KINDS.find(
-    (kind) => picks[kind] !== null && !valuesOf(choices, scope, kind, null).includes(picks[kind] ?? ''),
+    (kind) =>
+      picks[kind] !== null &&
+      picks[kind] !== stored[kind] &&
+      !valuesOf(choices, scope, kind, null).includes(picks[kind] ?? ''),
   );
   return refused === undefined ? null : text('ui.model.none');
 };
@@ -249,10 +261,16 @@ const StepPickers = ({
 
 // Whether Set has something to send. Until the flow's steps are read nothing is sent: the stored texts of the steps not
 // shown would be dropped.
-const settableOf = (scope: string, picks: Picks, choices: readonly string[] | string | null, grades: Grades): boolean =>
+const settableOf = (
+  scope: string,
+  picks: Picks,
+  stored: Picks,
+  choices: readonly string[] | string | null,
+  grades: Grades,
+): boolean =>
   readOf(choices) !== null &&
   KINDS.some((kind) => picks[kind] !== null) &&
-  refusalOf(scope, picks, readOf(choices), grades) === null;
+  refusalOf(scope, picks, stored, readOf(choices), grades) === null;
 
 // One flow step's row: its vendor, model and effort lists, then Set and Clear for that step alone.
 const StepRow = ({
@@ -263,6 +281,7 @@ const StepRow = ({
   grades,
   vendor,
   stored,
+  storedPicks,
   sending,
   change,
   send,
@@ -274,6 +293,7 @@ const StepRow = ({
   grades: Grades;
   vendor: string | null;
   stored: boolean;
+  storedPicks: Picks;
   sending: boolean;
   change: (picks: Picks) => void;
   send: (picks: Picks) => void;
@@ -295,7 +315,7 @@ const StepRow = ({
       <StepButtons
         scope={scope}
         issue={issue}
-        settable={settableOf(scope, picks, choices, grades)}
+        settable={settableOf(scope, picks, storedPicks, choices, grades)}
         stored={stored && readOf(choices) !== null}
         sending={sending}
         send={() => send(picks)}
@@ -340,10 +360,13 @@ const keptTexts = (stored: string[], scope: string, scopes: string[]): string[] 
 const firstRefusal = (
   scopes: string[],
   picksFor: (scope: string) => Picks,
+  storedFor: (scope: string) => Picks,
   choices: ReturnType<typeof readOf>,
   grades: ReturnType<typeof gradesOf>,
 ): string | null =>
-  scopes.map((scope) => refusalOf(scope, picksFor(scope), choices, grades)).find((why) => why !== null) ?? null;
+  scopes
+    .map((scope) => refusalOf(scope, picksFor(scope), storedFor(scope), choices, grades))
+    .find((why) => why !== null) ?? null;
 
 /**
  * A vendor (optional, an active agent), a grade and an effort for each of issue's flow steps and for the whole task, from the
@@ -364,19 +387,31 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
   const scopes = stepsOf(data);
   const picksFor = (scope: string): Picks => picked[scope]?.picks ?? picksOf(stored, scope);
   const { sending, failed, send } = useModelSend(client, issue);
+  // The timestamp this form's own last write replaced: the other drafts made from it move to the one the write made.
+  const [settled, setSettled] = useState<string | null>(null);
+  useEffect(() => {
+    if (settled === null || at === settled) return;
+    setPicked((now) =>
+      Object.fromEntries(
+        Object.entries(now).map(([key, draft]) => [key, draft.at === settled ? { ...draft, at } : draft]),
+      ),
+    );
+    setSettled(null);
+  }, [at, settled]);
   // A step's picks replace its stored texts; the texts of other steps stay as stored.
   const sendScope = (scope: string, picks: Picks): void => {
     // The edit is refused where the override changed since the read its draft was made from, as another session may have.
     // The scope's draft goes once the edit is taken, unless it was edited meanwhile; a refused edit keeps it.
     const draft = picked[scope];
     void send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], draft?.at ?? at).then((taken) => {
-      if (taken)
-        setPicked((now) =>
-          now[scope] === draft ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== scope)) : now,
-        );
+      if (!taken) return;
+      setSettled(draft?.at ?? at);
+      setPicked((now) =>
+        now[scope] === draft ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== scope)) : now,
+      );
     });
   };
-  const refused = firstRefusal(scopes, picksFor, readOf(choices), grades);
+  const refused = firstRefusal(scopes, picksFor, (scope) => picksOf(stored, scope), readOf(choices), grades);
   return (
     <Stack gap={4}>
       {scopes.map((scope) => (
@@ -387,14 +422,20 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
           choices={choices}
           picks={picksFor(scope)}
           grades={grades}
-          vendor={picksFor(scope).vendor ?? picksOf(stored, 'task').vendor}
+          vendor={picksFor(scope).vendor ?? (scope === 'task' ? null : picksOf(stored, 'task').vendor)}
           stored={textsOf(scope, picksOf(stored, scope)).length > 0}
+          storedPicks={picksOf(stored, scope)}
           sending={sending}
           change={(picks) => setPicked({ ...picked, [scope]: { picks, at: picked[scope]?.at ?? at } })}
           send={(picks) => sendScope(scope, picks)}
         />
       ))}
       <StatusLine refused={refused} failed={failed} read={read} override={override} grades={grades} />
+      {failed !== null && Object.keys(picked).length > 0 && (
+        <Button size="compact-sm" variant="default" onClick={() => setPicked({})}>
+          {text('ui.model.discard')}
+        </Button>
+      )}
     </Stack>
   );
 };

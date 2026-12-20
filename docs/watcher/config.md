@@ -195,7 +195,7 @@ The watcher fires your own triggers, those beside `build` and `shape`, with its 
 | `model`, `effort`, `vendor` | `cl:model`, `cl:effort`, `cl:vendor` | Prefixes: a label `<prefix>:<value>` overrides a task's models ([Model override](start-order.md#model-override)). |
 | `risk` | `cl:risk` | Prefix: a label `<prefix>:<class>` raises a task's risk class; a lower class counts only from you ([Risk label](start-order.md#risk-label)). |
 
-Each name is 1 to 50 characters, without a comma, a control character, a leading `-` or a space at either end. No two roles share a name, ignoring case; the one exception is a default: when you set another role to `cl:vendor`, the `vendor` role you left unset takes `cl:vendor-pick`. A renamed role takes effect at once: rename the label on the host too, or set the old name here.
+Each name is 1 to 50 characters, without a comma, a control character, a leading `-` or a space at either end. No two roles share a name, ignoring case; the one exception is a default: when you set another role to `cl:vendor`, or `model`, `effort` or `risk` to a prefix of it such as `cl`, the `vendor` role you left unset takes `cl:vendor-pick`. A renamed role takes effect at once: rename the label on the host too, or set the old name here.
 
 ### `watch`
 

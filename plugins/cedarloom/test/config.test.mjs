@@ -632,6 +632,7 @@ test('config: labels by role: the user config renames a role, a repository secti
   // An explicit name wins over a default: model set to the vendor default is kept, and the unset vendor role moves to cl:vendor-pick; an explicit vendor of the same name is still refused.
   const taken = resolved({ labels: { model: 'cl:vendor' } });
   assert.deepEqual([taken.model, taken.vendor], ['cl:vendor', 'cl:vendor-pick']);
+  assert.equal(resolved({ labels: { model: 'cl' } }).vendor, 'cl:vendor-pick');
   assert.throws(() => resolved({ labels: { model: 'cl:vendor', vendor: 'cl:vendor' } }), /labels: model and vendor share a name/);
   assert.throws(() => resolved({ labels: { model: 'cl:vendor' }, repos: { 'owner/repo': { labels: { vendor: 'cl:vendor' } } } }), /labels: model and vendor share a name over the layers/);
 });

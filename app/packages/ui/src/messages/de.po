@@ -3577,6 +3577,10 @@ msgid "ui.model.set"
 msgstr "Setzen"
 
 #. js-lingui-explicit-id
+msgid "ui.model.discard"
+msgstr "Nicht gesendete Auswahl verwerfen"
+
+#. js-lingui-explicit-id
 msgid "ui.model.clear"
 msgstr "Entfernen"
 

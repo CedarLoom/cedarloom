@@ -2264,9 +2264,10 @@ function modelCommand(args: string[]) {
     const { cfg, risk, steps } = classOf(task, entry);
     const all = choicesOf(steps, cfg.agents);
     const allowed = (texts: string[]) => { const s = storedSources(texts); return !('problems' in s) && !resolveClass(s, cfg, risk, steps).ignored; };
-    // A vendor is offered where it passes alone or with a grade of its scope, as the app sets both together.
+    // A vendor is offered where it passes alone or with a grade of its scope, and an effort where it passes with a vendor of its scope, as the app sets them together.
     const scopeOf = (t: string) => t.split(':').slice(1, -1).join(':');
-    const choices = all.filter((t) => allowed([t]) || (t.startsWith('vendor:') && all.some((m) => m.startsWith('model:') && scopeOf(m) === scopeOf(t) && allowed([t, m]))));
+    const withOne = (t: string, kind: string) => all.some((m) => m.startsWith(kind) && scopeOf(m) === scopeOf(t) && allowed([t, m]));
+    const choices = all.filter((t) => allowed([t]) || (t.startsWith('vendor:') && withOne(t, 'model:')) || (t.startsWith('effort:') && withOne(t, 'vendor:')));
     return { risk, steps, grades: gradeModels(cfg), choices };
   }
   if (verb === 'set') {

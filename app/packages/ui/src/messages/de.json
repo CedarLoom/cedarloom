@@ -2036,6 +2036,7 @@
       ["from", "select", { "app": ["in der App"], "other": ["über die CLI"] }]
     ],
     "ui.model.default": ["Klassenstandard"],
+    "ui.model.discard": ["Nicht gesendete Auswahl verwerfen"],
     "ui.model.effort-name": [
       [
         "effort",
