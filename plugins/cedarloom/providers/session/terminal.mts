@@ -303,7 +303,7 @@ function record(folder: string, pidText: string) {
   return { job: job.job, pid };
 }
 
-function status(id: string) {
+function status(id: string): Status {
   const job = readJob<Job>(jobsDir(), id);
   const dir = join(jobsDir(), id);
   let result: Result | null = null;
