@@ -23,14 +23,14 @@ const tasks = () => (existsSync(join(dir, 'tasks.jsonl')) ? readFileSync(join(di
 const kinds = (id) => readJournal(id).events.map((e) => e.event);
 const quiet = (f) => { const log = console.log; console.log = () => {}; try { return f(); } finally { console.log = log; } };
 
-test("run journal: a job's start and end are its run on builtin/default, whose end folds its ended event into tasks.jsonl once", () => {
+test("run journal: a job's start and end are its run on builtin/build, whose end folds its ended event into tasks.jsonl once", () => {
   const worktree = join(root, 'wt-a');
   mkdirSync(join(worktree, '.cedarloom'), { recursive: true });
   writeFileSync(join(worktree, '.cedarloom', 'result.json'), '{"pr":null,"summary":"done","reason":null}\n');
   const a = job('a', { worktree });
   runStarted(a, 'build', [a]);
   const [run] = readJournal('a').events;
-  assert.deepEqual([run.event, run.template, run.risk, run.taskKeys, run.jobId, run.at], ['run.started', 'builtin/default', 'routine', ['o/r#5'], 'a', started]);
+  assert.deepEqual([run.event, run.template, run.risk, run.taskKeys, run.jobId, run.at], ['run.started', 'builtin/build', 'routine', ['o/r#5'], 'a', started]);
   assert.ok(quiet(() => runEnded(a, ended('a'), false)));
   assert.deepEqual(kinds('a'), ['run.started', 'step.started', 'step.ended', 'artifact.recorded', 'run.ended']);
   const { events } = readJournal('a');

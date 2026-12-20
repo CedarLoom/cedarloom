@@ -432,7 +432,7 @@
               }
             }
           },
-          "description": "Overrides for the flow triggers of the defaults (ready, which starts the issues labelled ready, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); ready and shape take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count."
+          "description": "Overrides for the flow triggers of the defaults (build, which starts the issues labelled ready, shape, and the maintain and backlog runs with their -merges twins) and of the user or local config. Here only narrowing or switching off (enabled: false); build and shape take only enabled and activeHours, the maintain and backlog triggers also timezone, maxRunsPerWindow, models and their at or count."
         },
         "points": {
           "type": "object",

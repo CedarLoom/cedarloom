@@ -41,7 +41,7 @@ Before the first edit, the `workflow` skill classifies each task and writes a ri
 
 Every session loads working rules (`features.rules`) and a guard (`features.guard`) that refuses `gh` merges, releases, settings changes and token commands. Releases stay yours on GitHub.
 
-The optional [watcher](/reference/watcher) (`cedarloom start`) is a local Node.js loop that polls watched repositories every 3 minutes without running a model. It starts one-shot follow-up workers for failed checks, merge conflicts, trusted review requests and security alerts. It merges only when [`merge`](/settings#merge) is on, checks pass, merge state is clean and no sensitive path or test check blocks it. With the default trigger `ready` on, it builds each `cl:ready-for-agent` issue in its own worktree through a [session provider](/reference/providers/session) (`plain`, `terminal` or `orca`).
+The optional [watcher](/reference/watcher) (`cedarloom start`) is a local Node.js loop that polls watched repositories every 3 minutes without running a model. It starts one-shot follow-up workers for failed checks, merge conflicts, trusted review requests and security alerts. It merges only when [`merge`](/settings#merge) is on, checks pass, merge state is clean and no sensitive path or test check blocks it. With the default trigger `build` on, it builds each `cl:ready-for-agent` issue in its own worktree through a [session provider](/reference/providers/session) (`plain`, `terminal` or `orca`).
 
 System layout, state files and trust boundaries: [Architecture](../../docs/architecture.md) and [Lifecycle](/lifecycle).
 

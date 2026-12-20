@@ -4,7 +4,7 @@ Builds on [0013](0013-flow-templates-and-run-journal.md) and [0017](0017-app-in-
 
 ## Context
 
-The view drew each template with its own SVG layout code. A template of twenty steps, such as `builtin/deliver`, overflowed its box sideways, and every step's fail edge ran as a long curve into the same end steps, so the lower half of the diagram was crossing lines and overlapping labels. Zoom, pan, an overview and connecting steps by dragging would each have grown that code further.
+The view drew each template with its own SVG layout code. A template of twenty steps, such as `builtin/build`, overflowed its box sideways, and every step's fail edge ran as a long curve into the same end steps, so the lower half of the diagram was crossing lines and overlapping labels. Zoom, pan, an overview and connecting steps by dragging would each have grown that code further.
 
 ## Decision
 
