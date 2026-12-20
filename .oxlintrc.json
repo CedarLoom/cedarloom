@@ -67,5 +67,162 @@
     "unicorn/prefer-array-find": "off",
     // Off: the watcher matches a suffix by regular expression.
     "unicorn/prefer-string-starts-ends-with": "off"
-  }
+  },
+  "overrides": [
+    {
+      "files": [
+        "plugins/cedarloom/shared/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/core/**",
+                  "**/providers/**",
+                  "**/hooks/**",
+                  "**/extensions/**",
+                  "**/watcher/**",
+                  "**/monitor/**",
+                  "**/bench/**",
+                  "**/skills/**"
+                ],
+                "message": "A plugin folder imports only from folders below it: shared, core, providers, hooks and extensions, watcher, then monitor, bench and skills (docs/architecture.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "plugins/cedarloom/core/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/providers/**",
+                  "**/hooks/**",
+                  "**/extensions/**",
+                  "**/watcher/**",
+                  "**/monitor/**",
+                  "**/bench/**",
+                  "**/skills/**"
+                ],
+                "message": "A plugin folder imports only from folders below it: shared, core, providers, hooks and extensions, watcher, then monitor, bench and skills (docs/architecture.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "plugins/cedarloom/providers/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/hooks/**",
+                  "**/extensions/**",
+                  "**/watcher/**",
+                  "**/monitor/**",
+                  "**/bench/**",
+                  "**/skills/**"
+                ],
+                "message": "A plugin folder imports only from folders below it: shared, core, providers, hooks and extensions, watcher, then monitor, bench and skills (docs/architecture.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "plugins/cedarloom/hooks/**",
+        "plugins/cedarloom/extensions/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/watcher/**",
+                  "**/monitor/**",
+                  "**/bench/**",
+                  "**/skills/**"
+                ],
+                "message": "A plugin folder imports only from folders below it: shared, core, providers, hooks and extensions, watcher, then monitor, bench and skills (docs/architecture.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "plugins/cedarloom/watcher/**"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/monitor/**",
+                  "**/bench/**",
+                  "**/skills/**"
+                ],
+                "message": "A plugin folder imports only from folders below it: shared, core, providers, hooks and extensions, watcher, then monitor, bench and skills (docs/architecture.md)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    // Baseline: these files import from a folder above their own today. Each change that moves such an import removes its file here.
+    {
+      "files": [
+        "plugins/cedarloom/core/config.mts",
+        "plugins/cedarloom/core/flow-exec.mts",
+        "plugins/cedarloom/core/flow.mts",
+        "plugins/cedarloom/core/grade.mts",
+        "plugins/cedarloom/core/merge.mts",
+        "plugins/cedarloom/core/model-override.mts",
+        "plugins/cedarloom/core/point-step.mts",
+        "plugins/cedarloom/core/policy.mts",
+        "plugins/cedarloom/core/registry.mts",
+        "plugins/cedarloom/extensions/run.mts",
+        "plugins/cedarloom/hooks/guard/github.mts",
+        "plugins/cedarloom/providers/session/run.mts",
+        "plugins/cedarloom/providers/tracker/issue.mts",
+        "plugins/cedarloom/shared/account-usage.mts",
+        "plugins/cedarloom/shared/metrics.mts",
+        "plugins/cedarloom/shared/model-pick.mts",
+        "plugins/cedarloom/watcher/analyze.mts",
+        "plugins/cedarloom/watcher/flow-runner.mts",
+        "plugins/cedarloom/watcher/issues.mts",
+        "plugins/cedarloom/watcher/plan.mts",
+        "plugins/cedarloom/watcher/ready.mts",
+        "plugins/cedarloom/watcher/runs.mts",
+        "plugins/cedarloom/watcher/starts.mts"
+      ],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
+  ]
 }

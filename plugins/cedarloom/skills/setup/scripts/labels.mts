@@ -8,9 +8,8 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolveConfig, type LabelRole } from '../../../core/config.mts';
 import { hosted, hostProgram, runner } from '../../../core/registry.mts';
-import type { Run } from '../../../providers/repository/contract.mts';
+import { ISSUE_PROVIDERS, type Run } from '../../../providers/tracker/contract.mts';
 import { help } from '../../../core/help.mts';
-import { ISSUE_PROVIDERS } from '../../../providers/issues/contract.mts';
 
 // GitHub takes a label description of 100 characters or fewer: https://docs.github.com/rest/issues/labels#create-a-label
 // A third member names a label <prefix>:<it> of a prefix role.

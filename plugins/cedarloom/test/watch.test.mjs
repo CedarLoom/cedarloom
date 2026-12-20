@@ -18,8 +18,8 @@ import { acceptPlan } from '../watcher/plan.mts';
 import { claimOf, staleClaim } from '../core/claim.mts';
 import { LABELS } from '../core/config.mts';
 import { acquireClaim, appendEvent, releaseClaim } from '../core/journal.mts';
-import { githubLinks } from '../providers/repository/github.mts';
-import { rateGate } from '../providers/repository/github.mts';
+import { githubLinks } from '../providers/tracker/github/repository.mts';
+import { rateGate } from '../providers/tracker/github/repository.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';

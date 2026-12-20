@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { resolveProviders } from '../../../core/config.mts';
 import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
-import type { Check, RepositoryProvider } from '../../../providers/repository/contract.mts';
+import type { Check, RepositoryProvider } from '../../../providers/tracker/contract.mts';
 import { escaped } from '../../../core/policy.mts';
 import { help } from '../../../core/help.mts';
 

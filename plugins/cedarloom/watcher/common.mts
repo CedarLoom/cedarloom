@@ -9,11 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { startTime } from '../providers/session/plain.mts';
 import { type AccountProviderName } from '../providers/accounts/contract.mts';
 import { type Agent, type Lines } from '../providers/agent/contract.mts';
-import { type SessionLink } from '../providers/session/run.mts';
-import { type Check, type OwnedRepository } from '../providers/repository/contract.mts';
+import type { SessionLink } from '../providers/session/contract.mts';
+import { type Check, type OwnedRepository } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { type Flow, type Risk } from '../core/flow.mts';
-import { type Question } from '../core/question.mts';
 import { hosted, REPO_NAME, type Hosted } from '../core/registry.mts';
 import { withLock } from '../core/lock.mts';
 import { stateFolder } from '../core/state.mts';
@@ -67,13 +66,9 @@ import { processCwds } from './resources.mts';
 // watcher started: build), and handOff where its provider took no worktree: the origin branch and head it started at, in a worktree of
 // its provider's (flow-runner.mts handOff); it records no run of its own and its end opens no pull request.
 export type Job = { job: string; sessionProvider: string; colabSession?: string; sandbox?: string; repo: string; queued?: true; tracker?: string; key?: true; pr?: number; left?: string[]; followUp?: boolean; conflict?: boolean; review?: true; begun?: string; issue?: number; closesIssue?: true; files?: string[]; agent?: Agent; model?: string; effort?: string; account?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; session?: SessionLink; outOfTime?: boolean; stalled?: true; schedule?: 'analyze'; branch: string; started: string; count?: string; counted?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; moved?: string; cancelled?: true; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; continued?: true; head?: string; requested?: true; version?: string; roundGate?: RoundGate; waitedOut?: true; paused?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number; regenerate?: { base: string; files: string[]; count: string }; takenAt?: string; released?: string; stage?: Stage; flow?: { run: string; step: string; occurrence: number; branchPath?: string[]; target?: number; kind?: 'build' | 'review' | 'follow-up'; asks?: true; handOff?: { branch: string; head: string } }; defaultPosted?: true; questionPosted?: true; doneClosed?: string };
-// limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
-// failed status that ends as a refused start (docs/providers/session.md#command).
-export type Limit = { agent: Agent; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
-export type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: unknown } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
 export type Candidate = { agent: Agent; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).

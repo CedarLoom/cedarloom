@@ -1,11 +1,11 @@
-import type { Check, CiRun } from '../providers/repository/contract.mts';
+import type { Check, CiRun } from '../providers/tracker/contract.mts';
 
 // The check states of a pull request head, as the watcher reads them (docs/watcher/follow-ups.md#merge).
 const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 // The conclusions of a check that failed; a cancelled, stale or action-required one is red too, but leaves nothing to fix.
 export const FAILED: string[] = ['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'];
 type CheckColor = 'green' | 'red' | 'pending';
-// { name, state, conclusion } of each check of a head (providers/repository/contract.mts Check), state 'green', 'red' or 'pending'.
+// { name, state, conclusion } of each check of a head (providers/tracker/contract.mts Check), state 'green', 'red' or 'pending'.
 // The checks list every run of a check; as gh pr checks does, only the newest of each (by checkKey) counts.
 export function checkStates(checks: Check[]): { name: string; state: CheckColor; conclusion: string }[] {
   // A missing time may come as the zero time. A skipped run has an end but no start; a run that has not started has neither and is newer than every other.
