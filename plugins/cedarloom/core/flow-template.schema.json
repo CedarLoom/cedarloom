@@ -131,7 +131,8 @@
     "instructionStep": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "writeAccess", "text", "transitions"],
+      "required": ["id", "kind", "writeAccess", "transitions"],
+      "oneOf": [{ "required": ["text"] }, { "required": ["file"] }],
       "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
@@ -142,6 +143,12 @@
           "enum": ["spec", "build", "fix", "triage", "judge", "analyze"]
         },
         "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "file": {
+          "description": "A markdown file below the instructions folder of the template's own layer's flows folder, read at the run's start.",
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/){0,7}[A-Za-z0-9_][A-Za-z0-9_.-]*\\.md$"
+        },
         "modelRole": {
           "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
           "type": "string",

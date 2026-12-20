@@ -428,6 +428,7 @@ export const MESSAGE_IDS = [
   'ui.flows.panel.duplicate',
   'ui.flows.panel.go-to',
   'ui.flows.panel.settings',
+  'ui.flows.resolved-instruction',
   'ui.flows.resolved-skill',
   'ui.flows.tab',
   'ui.flows.transitions',
@@ -1318,6 +1319,7 @@ export interface MessagePlaceholders {
   'ui.flows.panel.duplicate': never;
   'ui.flows.panel.go-to': 'id';
   'ui.flows.panel.settings': never;
+  'ui.flows.resolved-instruction': never;
   'ui.flows.resolved-skill': never;
   'ui.flows.tab': 'tab';
   'ui.flows.transitions': never;

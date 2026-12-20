@@ -620,21 +620,47 @@ const SettingsRead = ({ draft, shown, onPick }: Pick<InspectorProps, 'draft' | '
   );
 };
 
-const READ_KEYS = ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'script', 'gateKind', 'outcome'];
+const READ_KEYS = [
+  'role',
+  'modelRole',
+  'agent',
+  'model',
+  'effort',
+  'skill',
+  'text',
+  'file',
+  'script',
+  'gateKind',
+  'outcome',
+];
 
 // What the step resolves to and runs, shown for every template.
+// The skill file a step resolves to, or the instruction file it names, as `cedarloom flow resolve` reads them.
+const ResolvedRows = ({ shown, step }: { shown: InspectorProps['shown']; step: FlowStep }): ReactNode => {
+  const resolved = shown?.resolvedSteps?.find((r) => r.step === step.id);
+  const instruction = shown?.resolvedInstructions?.find((r) => r.step === step.id);
+  let row: { label: string; value: string } | null = null;
+  if (resolved !== undefined) {
+    row = {
+      label: text('ui.flows.resolved-skill'),
+      value: `${resolved.skill} (${resolved.layer}) · ${resolved.sha256.slice(0, 12)}`,
+    };
+  } else if (instruction !== undefined) {
+    const value = `${instruction.file} (${instruction.layer}) · ${instruction.sha256.slice(0, 12)}`;
+    row = { label: text('ui.flows.resolved-instruction'), value };
+  }
+  if (row === null) return null;
+  return (
+    <dl className="flows-panel-rows">
+      <Row label={row.label} value={row.value} />
+    </dl>
+  );
+};
+
 const StepFacts = (p: InspectorProps & { step: FlowStep }): ReactNode => {
-  const resolved = p.shown?.resolvedSteps?.find((r) => r.step === p.step.id);
   return (
     <>
-      {resolved !== undefined && (
-        <dl className="flows-panel-rows">
-          <Row
-            label={text('ui.flows.resolved-skill')}
-            value={`${resolved.skill} (${resolved.layer}) · ${resolved.sha256.slice(0, 12)}`}
-          />
-        </dl>
-      )}
+      <ResolvedRows shown={p.shown} step={p.step} />
       {p.shown?.resolveError != null && <Failed message={refusalText(p.shown.resolveError)} focus={false} />}
       {p.runs.length > 0 && (
         <dl className="flows-panel-rows" aria-label={text('ui.flows.active-runs')}>

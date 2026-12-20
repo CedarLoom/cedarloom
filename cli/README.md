@@ -775,7 +775,7 @@ An invalid template, an unknown id or a failed read or write exits 1; bad argume
 
 ### `cedarloom flow catalog [--json]`
 
-Lists what a template's steps can name, reading no network: each skill that resolves, by name, with the layer it resolves from (`project`, `user`, `external` or `core`, as `flow resolve` takes it), each static script with its `writeAccess` and whether it is `watcherSafe`, and the model roles. It looks for skills in the project's and user's skill folders, the `skills` folder of each `@cedarloom/skills` install it resolves from and the plugin's skills; a name that resolves nowhere is left out. A skill folder or `SKILL.md` that is a link, or one resolution refuses otherwise, exits 1, as a step naming it would fail.
+Lists what a template's steps can name, reading no network: each skill that resolves, by name, with the layer it resolves from (`project`, `user`, `external` or `core`, as `flow resolve` takes it), each static script with its `writeAccess` and whether it is `watcherSafe`, the model roles, and each instruction file below a layer's `flows/instructions` folder with its layer (`builtin`, `user` or `project`) and SHA-256; a file a step could not read is left out. It looks for skills in the project's and user's skill folders, the `skills` folder of each `@cedarloom/skills` install it resolves from and the plugin's skills; a name that resolves nowhere is left out. A skill folder or `SKILL.md` that is a link, or one resolution refuses otherwise, exits 1, as a step naming it would fail.
 
 ### `cedarloom flow show <id> [--json]`
 
@@ -783,11 +783,11 @@ Prints the template, its file and `planHash`, and the extension checks a run in 
 
 ### `cedarloom flow validate <file|-> [--scope user|project] [--json]`
 
-Checks a template file (or stdin when `<file>` is `-`) for that folder (project by default) and prints its `planHash`; it needs no repository.
+Checks a template file (or stdin when `<file>` is `-`) for that folder (project by default) and prints its `planHash`; it needs no repository unless a step names an instruction file of the project's folder. Each instruction file a step names is read as a run reads it, from that folder's `instructions` folder.
 
 ### `cedarloom flow resolve <id> [--json]`
 
-Prints the skill file each skill or merge step resolves to, with its layer and SHA-256.
+Prints the skill file each skill or merge step resolves to, and the instruction file each instruction step names, each with its layer and SHA-256.
 
 ### `cedarloom flow preview <file|-> [--scope user|project] [--json]`
 
@@ -795,7 +795,7 @@ Compares the file (or stdin for `-`) with the saved template of its id in that f
 
 ### `cedarloom flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]`
 
-Writes the file (or stdin for `-`) to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect` or an invalid template exits 1 and makes no folder.
+Writes the file (or stdin for `-`) to that folder only while the saved template's `planHash` is the one expected (`none`: no template yet); a stale `--expect`, an invalid template or an instruction file a step cannot read exits 1 and makes no folder.
 
 ### `cedarloom flow delete <id> --expect <planHash> [--scope user|project] [--json]`
 

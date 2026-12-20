@@ -1423,6 +1423,7 @@
     "ui.flows.panel.duplicate": ["Duplicate to edit"],
     "ui.flows.panel.go-to": ["Go to step ", ["id"]],
     "ui.flows.panel.settings": ["Flow settings"],
+    "ui.flows.resolved-instruction": ["Instruction file"],
     "ui.flows.resolved-skill": ["Resolved skill"],
     "ui.flows.tab": [["tab", "select", { "diagram": ["Diagram"], "definition": ["Definition"], "other": [["tab"]] }]],
     "ui.flows.transitions": ["Transitions"],

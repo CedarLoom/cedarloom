@@ -2588,6 +2588,10 @@ msgid "ui.flows.resolved-skill"
 msgstr "Aufgelöster Skill"
 
 #. js-lingui-explicit-id
+msgid "ui.flows.resolved-instruction"
+msgstr "Anweisungsdatei"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.transitions"
 msgstr "Übergänge"
 

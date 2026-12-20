@@ -10535,6 +10535,12 @@ export interface components {
         watcherSafe: boolean;
       }[];
       modelRoles: string[];
+      instructions: {
+        file: string;
+        /** @enum {string} */
+        layer: 'builtin' | 'user' | 'project';
+        sha256: string;
+      }[];
     };
     FlowShowResultInput: {
       id: string;
@@ -10574,6 +10580,16 @@ export interface components {
             skill: string;
             /** @enum {string} */
             layer: 'project' | 'user' | 'external' | 'core';
+            path: string;
+            sha256: string;
+          }[]
+        | null;
+      resolvedInstructions:
+        | {
+            step: string;
+            file: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]
@@ -15356,6 +15372,12 @@ export interface components {
         watcherSafe: boolean;
       }[];
       modelRoles: string[];
+      instructions: {
+        file: string;
+        /** @enum {string} */
+        layer: 'builtin' | 'user' | 'project';
+        sha256: string;
+      }[];
     };
     FlowShowResult: {
       id: string;
@@ -15395,6 +15417,16 @@ export interface components {
             skill: string;
             /** @enum {string} */
             layer: 'project' | 'user' | 'external' | 'core';
+            path: string;
+            sha256: string;
+          }[]
+        | null;
+      resolvedInstructions:
+        | {
+            step: string;
+            file: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user' | 'project';
             path: string;
             sha256: string;
           }[]

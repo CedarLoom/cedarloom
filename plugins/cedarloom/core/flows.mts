@@ -17,13 +17,13 @@
 // no template yet). delete removes the template of <id> from that scope's folder only while its planHash is --expect; a builtin
 // template is read-only. Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read, write or delete, 2 bad input.
-import { closeSync, constants, fstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, type Dirent, fstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from './config.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowLayer, type FlowTemplate, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, isAgentStep } from './flow.mts';
+import { type AgentFlowStep, type MergeFlowStep, type FlowLayer, type FlowTemplate, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
@@ -95,6 +95,22 @@ function load(f: Found, w: Where): { template: FlowTemplate; planHash: string } 
   return { template, planHash };
 }
 
+// Where a template of layer in folder reads its instruction files: below the repository top for a project one, below its own folder for
+// a user one, and from the plugin's install for a builtin one.
+const instructionFolder = (layer: FlowLayer, folder: string, w: Where): InstructionFolder =>
+  layer === 'builtin' ? { folder, rootDir: folder, strictGroupWrite: false, trusted: true } : { folder, rootDir: layer === 'project' ? (w.project as string) : folder, strictGroupWrite: layer === 'user' };
+
+// The .md files below a layer's instructions folder whose names a step may give, links and other files left out, in name order.
+function instructionNames(folder: string, under = ''): string[] {
+  let entries: Dirent[];
+  try { entries = readdirSync(join(folder, 'instructions', under), { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+  return entries.sort((a, b) => a.name.localeCompare(b.name)).flatMap((e) => {
+    const name = under ? `${under}/${e.name}` : e.name;
+    if (e.isDirectory() && name.split('/').length < 8) return instructionNames(folder, name);
+    return e.isFile() && isInstructionName(name) ? [name] : [];
+  });
+}
+
 // No template of the id in any layer it was looked for in.
 export class FlowNotFoundError extends Error {}
 
@@ -108,10 +124,13 @@ function findFlow(id: string, w: Where, owner = false): Found {
 // The template of id as a run takes it: a builtin/ id from the builtin folder, any other the project's, else the user's, checked for its
 // layer as load checks it (a project one with its folder refusing links, held to the watcher's points and the config's model roles).
 // project: the repository top, null outside one. owner: the builtin and user templates alone, for a pick of the owner's config.
-export function loadFlowById(id: string, opts: { project: string | null; env?: NodeJS.ProcessEnv | undefined; owner?: boolean }): { template: FlowTemplate; planHash: string; layer: FlowLayer } {
+// instructions: also read the instruction files its steps name, as a run's start records them; a later read of the template reads none,
+// so a file changed or removed since changes no run.
+export function loadFlowById(id: string, opts: { project: string | null; env?: NodeJS.ProcessEnv | undefined; owner?: boolean; instructions?: boolean }): { template: FlowTemplate; planHash: string; layer: FlowLayer; instructions: InstructionFile[] } {
   const w = { project: opts.project, env: opts.env ?? process.env };
   const found = findFlow(id, w, opts.owner);
-  return { ...load(found, w), layer: found.layer };
+  const loaded = load(found, w);
+  return { ...loaded, layer: found.layer, instructions: opts.instructions ? readInstructionFiles(loaded.template, instructionFolder(found.layer, found.folder, w)) : [] };
 }
 
 // The file of id in scope's folder, where save writes it.
@@ -196,7 +215,11 @@ function main(argv: string[], out: (text: string) => void): number {
     case 'catalog': {
       const skills = resolvableSkills({ ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env });
       const scripts = STATIC_SCRIPT_IDS.map((id) => ({ id, writeAccess: STATIC_SCRIPTS[id].requiredWriteAccess, watcherSafe: STATIC_SCRIPTS[id].watcherSafe }));
-      print({ skills, scripts, modelRoles: MODEL_ROLES }, [...skills.map((s) => `skill ${s.name} (${s.layer})`), ...scripts.map((s) => `script ${s.id} (${s.writeAccess}${s.watcherSafe ? ', watcher-safe' : ''})`), `model roles: ${MODEL_ROLES.join(', ')}`]);
+      // An instruction file that cannot be read as a step would read it is left out.
+      const instructions = flowFolders(w).flatMap(({ layer, folder }) => instructionNames(folder).flatMap((file) => {
+        try { return [{ file, layer, sha256: readInstructionFile(file, instructionFolder(layer, folder, w)).sha256 }]; } catch (e) { if (e instanceof FlowValidationError) return []; throw e; }
+      }));
+      print({ skills, scripts, modelRoles: MODEL_ROLES, instructions }, [...skills.map((s) => `skill ${s.name} (${s.layer})`), ...scripts.map((s) => `script ${s.id} (${s.writeAccess}${s.watcherSafe ? ', watcher-safe' : ''})`), ...instructions.map((i) => `instruction ${i.file} (${i.layer})`), `model roles: ${MODEL_ROLES.join(', ')}`]);
       return 0;
     }
     case 'show': {
@@ -208,14 +231,15 @@ function main(argv: string[], out: (text: string) => void): number {
       return 0;
     }
     case 'resolve': {
-      const { template } = loadFlowById(arg as string, w);
+      const { template, layer, instructions: read } = loadFlowById(arg as string, { ...w, instructions: true });
+      const instructions = read.map((i) => ({ step: i.step, file: i.file, layer, path: i.path, sha256: i.sha256 }));
       const steps = template.steps.flatMap((s) => {
         // An instruction step follows its text alone: it has no skill.
         if (s.kind !== 'skill' && s.kind !== 'merge') return [];
         const r = resolveStepSkill(s.skill, { ...(w.project === null ? {} : { projectRoot: w.project }), env: w.env });
         return [{ step: s.id, skill: r.skill, layer: r.layer, path: r.path, sha256: r.sha256 }];
       });
-      print({ id: template.id, steps }, steps.map((s) => `${s.step}: ${s.skill} (${s.layer}) ${s.path}`));
+      print({ id: template.id, steps, instructions }, [...steps.map((s) => `${s.step}: ${s.skill} (${s.layer}) ${s.path}`), ...instructions.map((i) => `${i.step}: instruction ${i.file} (${i.layer}) ${i.path}`)]);
       return 0;
     }
     case 'validate': case 'preview': case 'save': {
@@ -226,6 +250,8 @@ function main(argv: string[], out: (text: string) => void): number {
       const raw = fromStdin ? readBoundedJson(0, '<stdin>') : readTemplateFile(file);
       if (sub === 'validate') {
         const template = validateFlowTemplate(raw, checks(scope, w));
+        // The files a step names are read from the scope's folder, which a template that names none needs not have.
+        if (instructionFilesOf(template.steps).length) readInstructionFiles(template, instructionFolder(scope, target(template.id, scope, w).folder, w));
         const planHash = planHashOf(template);
         print({ valid: true, id: template.id, scope, planHash }, [`${template.id}: valid for the ${scope} folder, planHash ${planHash}`]);
         return 0;
@@ -238,7 +264,9 @@ function main(argv: string[], out: (text: string) => void): number {
         return 0;
       }
       // Checked before a folder is made, so a refused save leaves nothing behind; the save checks the planHash again under its lock.
-      const before = previewFlowTemplate(raw, { ...checks(scope, w), file: to.file, rootDir: rootOf(to, w) }).previousPlanHash;
+      const previewed = previewFlowTemplate(raw, { ...checks(scope, w), file: to.file, rootDir: rootOf(to, w) });
+      readInstructionFiles(previewed.template, instructionFolder(scope, to.folder, w));
+      const before = previewed.previousPlanHash;
       if (before !== expected) throw new Error(`${to.file}: planHash mismatch: ${before ?? 'no template'}, expected ${expected ?? 'none'}`);
       // A project save makes .cedarloom and flows itself, a segment at a time, from the repository top.
       if (scope === 'user') mkdirSync(to.folder, { recursive: true, mode: 0o700 });

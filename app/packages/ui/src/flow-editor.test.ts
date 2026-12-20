@@ -55,6 +55,7 @@ const BUILTIN: FlowShowResult = {
   },
   extensionChecks: [],
   resolvedSteps: [],
+  resolvedInstructions: [],
   resolveError: null,
 };
 const USER_SHOWN: FlowShowResult = {
@@ -70,6 +71,7 @@ const CATALOG = {
   ],
   scripts: [{ id: 'stale-check', writeAccess: 'read-only' as const, watcherSafe: true }],
   modelRoles: ['build', 'review'],
+  instructions: [],
 };
 
 const renderInspector = (shown: FlowShowResult) => {

@@ -6031,6 +6031,7 @@ const flowShown = (id: string, name: string, layer: 'builtin' | 'user') => ({
   },
   extensionChecks: [],
   resolvedSteps: null,
+  resolvedInstructions: null,
   resolveError: null,
 });
 const flowAnswers: Answers = {
@@ -6045,7 +6046,7 @@ const flowAnswers: Answers = {
   ],
   'GET /api/flows/show?id=builtin/deliver': () => [200, flowShown('builtin/deliver', 'Deliver', 'builtin')],
   'GET /api/flows/show?id=quick': () => [200, flowShown('quick', 'Quick', 'user')],
-  'GET /api/flows/catalog': () => [200, { skills: [], scripts: [], modelRoles: [] }],
+  'GET /api/flows/catalog': () => [200, { skills: [], scripts: [], modelRoles: [], instructions: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
 };
 

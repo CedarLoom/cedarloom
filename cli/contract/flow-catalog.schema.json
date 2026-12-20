@@ -60,11 +60,40 @@
       "items": {
         "type": "string"
       }
+    },
+    "instructions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "user",
+              "project"
+            ]
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "file",
+          "layer",
+          "sha256"
+        ]
+      }
     }
   },
   "required": [
     "skills",
     "scripts",
-    "modelRoles"
+    "modelRoles",
+    "instructions"
   ]
 }

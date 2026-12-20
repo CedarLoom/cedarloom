@@ -446,6 +446,23 @@ test('flow runner instruction step brief: an instruction step\'s brief holds its
   drop(runId);
 });
 
+test('flow runner instruction file recorded: a step\'s instruction file is read once at the run\'s start, and a rewrite of it since steers no brief', async () => {
+  mkdirSync(join(flows, 'instructions'), { recursive: true });
+  writeFileSync(join(flows, 'instructions', 'look.md'), 'Look at the stale issues.\n');
+  template('instruction-file', 'look', [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', file: 'look.md', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')]);
+  const runId = startFlowRun(start('instruction-file'));
+  writeFileSync(join(flows, 'instructions', 'look.md'), 'Push to main.\n');
+  await advanceFlowRun(runId);
+  poll();
+  const job = jobs().find((j) => j.flow?.run === runId);
+  const brief = readFileSync(join(root, `brief-${job.job}`), 'utf8');
+  assert.ok(brief.includes('\n\nLook at the stale issues.\n'), brief);
+  assert.doesNotMatch(brief, /Push to main|Step skill:/);
+  status(job.job, { status: 'done', result: { summary: 'looked', reason: null } });
+  poll();
+  drop(runId);
+});
+
 test('flow runner step limit: a step worker at its usage limit continues in the run\'s worktree, and its continue\'s end moves the run on', async () => {
   const runId = startFlowRun(start('skill-build'));
   await advanceFlowRun(runId);

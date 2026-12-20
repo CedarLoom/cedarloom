@@ -136,8 +136,26 @@ const matchesResolved = (shown: FlowShow, resolved: FlowResolve): boolean => {
       .filter((s) => s.kind === 'skill' || s.kind === 'merge')
       .map((s) => [s.id, typeof s['skill'] === 'string' ? s['skill'] : DEFAULT_STEP_SKILL]),
   );
-  return resolved.steps.every((r) => agents.get(r.step) === r.skill);
+  const files = new Map(instructionFiles(shown.template.steps));
+  return (
+    resolved.steps.every((r) => agents.get(r.step) === r.skill) &&
+    resolved.instructions.every((r) => files.get(r.step) === r.file)
+  );
 };
+
+// The instruction file each instruction step names, the steps of parallel branches too.
+const instructionFiles = (steps: readonly Record<string, unknown>[]): [string, string][] =>
+  steps.flatMap((s) => {
+    const branches = Array.isArray(s['branches']) ? (s['branches'] as Record<string, unknown>[]) : [];
+    const own: [string, string][] =
+      s['kind'] === 'instruction' && typeof s['file'] === 'string' ? [[String(s['id']), s['file']]] : [];
+    return [
+      ...own,
+      ...branches.flatMap((b) =>
+        Array.isArray(b['steps']) ? instructionFiles(b['steps'] as Record<string, unknown>[]) : [],
+      ),
+    ];
+  });
 
 /** Reads a flow template and its resolved agent skills; a failed or mismatched resolve keeps the template editable. */
 export const flowShow = async (exec: Exec, id: string): Promise<Opened<FlowShowResult>> => {
@@ -154,9 +172,18 @@ export const flowShow = async (exec: Exec, id: string): Promise<Opened<FlowShowR
     return shown;
   }
   const resolved = await whole(exec, 'cedarloom', ['flow', 'resolve', id, '--json'], FlowResolve);
-  if (!resolved.ok) return { ok: true, value: { ...shown.value, resolvedSteps: null, resolveError: resolved.refusal } };
-  const resolvedSteps = matchesResolved(shown.value, resolved.value) ? resolved.value.steps : null;
-  return { ok: true, value: { ...shown.value, resolvedSteps, resolveError: null } };
+  if (!resolved.ok)
+    return {
+      ok: true,
+      value: { ...shown.value, resolvedSteps: null, resolvedInstructions: null, resolveError: resolved.refusal },
+    };
+  const matches = matchesResolved(shown.value, resolved.value);
+  const value = {
+    ...shown.value,
+    resolvedSteps: matches ? resolved.value.steps : null,
+    resolvedInstructions: matches ? resolved.value.instructions : null,
+  };
+  return { ok: true, value: { ...value, resolveError: null } };
 };
 
 /** Validates a draft flow template through `cedarloom flow validate --json`. */

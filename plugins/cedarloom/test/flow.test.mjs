@@ -98,7 +98,7 @@ test('flow: step kinds skill instruction: a skill step names its skill, an instr
   assert.deepEqual(stepOf({ kind: 'skill', skill: 'backlog', text: 'Sort the backlog.' }), { id: 'triage', kind: 'skill', writeAccess: 'read-only', skill: 'backlog', text: 'Sort the backlog.', transitions: { ok: 'done', fail: 'failed' } });
   assert.deepEqual(stepOf({ kind: 'instruction', text: 'List the stale issues.' }), { id: 'triage', kind: 'instruction', writeAccess: 'read-only', text: 'List the stale issues.', transitions: { ok: 'done', fail: 'failed' } });
   assert.throws(() => stepOf({ kind: 'skill' }), /\.skill: required for a skill step/);
-  assert.throws(() => stepOf({ kind: 'instruction' }), /\.text: required for an instruction step/);
+  assert.throws(() => stepOf({ kind: 'instruction' }), /step triage: an instruction step takes exactly one of file and text/);
   assert.throws(() => stepOf({ kind: 'instruction', text: 'x', skill: 'backlog' }), /unknown key skill/);
   for (const role of ['review', 'recheck', 'securityReview']) assert.throws(() => stepOf({ kind: 'instruction', text: 'x', role }), new RegExp(`role: instruction steps cannot declare role=${role}`));
   // The removed forms sit in a fixture of their own, the one file the old-form check of CedarLoom/cedarloom#2306 leaves out.
@@ -606,6 +606,43 @@ test('flow: the shape template stays valid without its optional split step', (t)
   const { template } = loadFlowById('builtin/shape', { project: null, env });
   const bare = { ...template, id: 'shape-without-split', steps: template.steps.filter((s) => s.id !== 'split').map((s) => (s.id === 'refine' ? { ...s, transitions: { ...s.transitions, ok: 'ready' } } : s)) };
   assert.equal(validateFlowTemplate(bare, { layer: 'user' }).id, 'shape-without-split');
+});
+
+test('flow: instruction file confinement: a step reads its file from its template\'s own layer, and a path that leaves it, a link or an oversized file fails naming the step', (t) => {
+  const root = makeDir(t);
+  const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
+  const userFlows = join(root, 'config', 'cedarloom', 'flows'), instructions = join(userFlows, 'instructions');
+  mkdirSync(join(instructions, 'team'), { recursive: true });
+  const steps = readOnlyTriageTemplate().steps;
+  const withFile = (id, file) => readOnlyTriageTemplate({ id, steps: [steps[0], { id: 'triage', kind: 'instruction', writeAccess: 'read-only', file, transitions: { ok: 'done', fail: 'failed' } }, ...steps.slice(2)] });
+  const save = (id, file) => writeFileSync(join(userFlows, `${id}.flow.json`), JSON.stringify(withFile(id, file)));
+  // A name that leaves the folder fails validation, before any file is read.
+  for (const file of ['../x.md', '/etc/x.md', 'team/../x.md', '.hidden.md', 'x.txt']) {
+    assert.throws(() => validateFlowTemplate(withFile('names', file), { layer: 'user' }), /flow\.step triage\.file: must be a relative path/, file);
+  }
+  writeFileSync(join(instructions, 'team', 'triage.md'), 'Sort the backlog.\n');
+  save('good', 'team/triage.md');
+  const read = loadFlowById('good', { project: null, env, instructions: true }).instructions;
+  assert.deepEqual(read.map((i) => [i.step, i.file, i.text, i.sha256]), [['triage', 'team/triage.md', 'Sort the backlog.\n', '833237b221026293b2a26624ddf3bba33268abe5ff991ae855b9f60f5ef39b8b']]);
+  // A link, a linked folder, a file over 64 KiB and a missing one each fail naming the step and the file.
+  const outside = join(root, 'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'x.md'), 'Elsewhere.\n');
+  symlinkSync(join(outside, 'x.md'), join(instructions, 'linked.md'));
+  symlinkSync(outside, join(instructions, 'dir'));
+  writeFileSync(join(instructions, 'big.md'), 'x'.repeat(64 * 1024 + 1));
+  for (const [file, why] of [['linked.md', 'ELOOP'], ['dir/x.md', 'not a real directory'], ['big.md', 'exceeds 65536 byte limit'], ['missing.md', 'does not exist']]) {
+    save('bad', file);
+    assert.throws(() => loadFlowById('bad', { project: null, env, instructions: true }), new RegExp(`step triage: instruction file ${file}: .*${why}`), file);
+  }
+  // A user template never reads the repository's file of that name; a project template reads its own.
+  const project = join(root, 'repo'), projectFlows = join(project, '.cedarloom', 'flows');
+  mkdirSync(join(projectFlows, 'instructions'), { recursive: true });
+  writeFileSync(join(projectFlows, 'instructions', 'repo.md'), 'The repository\'s text.\n');
+  save('reads-repo', 'repo.md');
+  assert.throws(() => loadFlowById('reads-repo', { project, env, owner: true, instructions: true }), /step triage: instruction file repo\.md: does not exist/);
+  writeFileSync(join(projectFlows, 'own.flow.json'), JSON.stringify(withFile('own', 'repo.md')));
+  assert.deepEqual(loadFlowById('own', { project, env, instructions: true }).instructions.map((i) => i.text), ['The repository\'s text.\n']);
 });
 
 test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {

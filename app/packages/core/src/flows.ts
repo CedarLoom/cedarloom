@@ -58,6 +58,8 @@ export const FlowCatalog = z.object({
   skills: z.array(z.object({ name: SkillName, layer: SkillLayer })),
   scripts: z.array(z.object({ id: z.string(), writeAccess: WriteAccess, watcherSafe: z.boolean() })),
   modelRoles: z.array(z.string()),
+  /** The instruction files below each layer's `flows/instructions` folder an instruction step may name. */
+  instructions: z.array(z.object({ file: z.string(), layer: FlowLayer, sha256: PlanHash })),
 });
 export type FlowCatalog = z.infer<typeof FlowCatalog>;
 
@@ -108,16 +110,27 @@ const FlowResolvedStep = z.object({
   sha256: PlanHash,
 });
 
+/** One instruction file an instruction step names, as `cedarloom flow resolve --json` reads it. */
+const FlowResolvedInstruction = z.object({
+  step: z.string(),
+  file: z.string(),
+  layer: FlowLayer,
+  path: z.string(),
+  sha256: PlanHash,
+});
+
 /** `cedarloom flow resolve --json`. */
 export const FlowResolve = z.object({
   id: FlowId,
   steps: z.array(FlowResolvedStep),
+  instructions: z.array(FlowResolvedInstruction),
 });
 export type FlowResolve = z.infer<typeof FlowResolve>;
 
 /** Combined `show` and `resolve` payload returned by `GET /api/flows/show`. */
 export const FlowShowResult = FlowShow.extend({
   resolvedSteps: z.array(FlowResolvedStep).nullable(),
+  resolvedInstructions: z.array(FlowResolvedInstruction).nullable(),
   resolveError: Refusal.nullable(),
 });
 export type FlowShowResult = z.infer<typeof FlowShowResult>;

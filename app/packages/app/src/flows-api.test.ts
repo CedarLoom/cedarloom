@@ -33,6 +33,7 @@ const CATALOG = {
   skills: [{ name: 'workflow', layer: 'core' }],
   scripts: [{ id: 'stale-check', writeAccess: 'read-only', watcherSafe: true }],
   modelRoles: ['build', 'review'],
+  instructions: [],
 };
 const SHOWN = {
   id: 'builtin/default',
@@ -45,6 +46,7 @@ const SHOWN = {
 const RESOLVED = {
   id: 'builtin/default',
   steps: [{ step: 'build', skill: 'workflow', layer: 'core', path: '/p/SKILL.md', sha256: HASH_S }],
+  instructions: [],
 };
 const PREVIEW = {
   id: 'quick-check',
@@ -143,7 +145,7 @@ describe('flows read routes', () => {
     expect(await send('GET', '/api/flows/catalog?clone=acme/app')).toEqual([200, CATALOG]);
     expect(await send('GET', '/api/flows/show?id=builtin/default&clone=acme/app')).toEqual([
       200,
-      { ...SHOWN, resolvedSteps: RESOLVED.steps, resolveError: null },
+      { ...SHOWN, resolvedSteps: RESOLVED.steps, resolvedInstructions: RESOLVED.instructions, resolveError: null },
     ]);
     expect(calls.find((c) => c.args.join(' ') === 'flow list --json')?.folder).toBe(CLONE);
   });
@@ -191,6 +193,7 @@ it('flows show: drops resolvedSteps when resolve returns a skill that disagrees 
       return ok({
         id: 'builtin/default',
         steps: [{ step: 'build', skill: 'tdd', layer: 'core', path: '/p/tdd.md', sha256: HASH_S }],
+        instructions: [],
       });
     }
     return null;
