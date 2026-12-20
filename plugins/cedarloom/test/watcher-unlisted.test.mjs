@@ -40,7 +40,7 @@ test('watcher poll: a listed repository whose poll fails and that its owner no l
   const polled = '2026-12-18T00:00:00.000Z';
   writeFileSync(join(dir, 'pulls.json'), JSON.stringify({ owners: {}, repos: { 'acme/gone': { polled }, 'acme/kept': { polled }, 'acme/entry': { polled } }, pulls: {} }));
   const listed = (name) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
-  const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(),
+  const memory = { scoped: new Map(), refused: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(),
     discovered: new Map([['acme', { at: Date.now() - 60_000, listed: [listed('acme/gone'), listed('acme/kept')] }]]) };
   const job = (id, repo, over = {}) => ({ job: id, sessionProvider: providerScript, repo, branch: `feat/${id}`, started: polled, agent: 'claude', ...over });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([job('g1', 'acme/gone', { issue: 1 }), job('g2', 'acme/gone', { issue: 2, handled: true }), job('k1', 'acme/kept', { issue: 3 }), job('e1', 'acme/entry', { issue: 4 })]));

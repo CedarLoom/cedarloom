@@ -64,9 +64,9 @@ const HINT_GAP = 60_000;
 const UNLISTED_PROVIDERS = ['plain', 'terminal'];
 const STOP_WAIT = 10 * 60_000;
 // The polls in a row whose machine reading failed after which paused follow-ups resume (throttleFollowUps).
+const UNREAD_POLLS = 3;
 // How long a follow-up stays paused for machine pressure: it holds its memory while paused, so the readings may not recover without it.
 const PAUSE_LIMIT = 30 * 60_000;
-const UNREAD_POLLS = 3;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
@@ -651,10 +651,10 @@ export function cycle(memory: Memory) {
         log(`${job.repo}: ${what} ${job.job}: status not read: ${message(unread)}`, 'warn');
         s = { status: 'running', result: null };
       }
-      // An agent that refused the worker's work gets no start for an hour (expireRefusals), as one that refused its start.
+      // An agent that refused the worker's work, as its permission mode for its account, gets no start until the watcher restarts.
       if (s.refused) {
         job.refused = true;
-        if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: Date.now() });
+        if (job.agent && (job.pr === undefined || job.followUp)) memory.refused.set(job.agent, { why: escaped(s.reason ?? 'refused its work'), at: null });
       }
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
       // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.

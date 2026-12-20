@@ -624,16 +624,16 @@ const ownerWaits = (job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number)
   const to = Math.min(w.to === undefined ? end : Date.parse(w.to), end);
   return w.cause === 'owner' && to > from ? [{ from: new Date(from).toISOString(), to: new Date(to).toISOString() }] : [];
 });
-// Ends at at each wait of job that lasts, of cause only where given.
-// How long an agent that refused a worker gets no start: some causes pass by themselves, as a CLI update or a sandbox secret command
-// that timed out, and one that holds refuses again at the next try.
+// How long an agent whose start was refused (exit 3) gets no start: some causes pass by themselves, as a CLI update or a sandbox secret
+// command that timed out, and one that holds refuses again at the next try.
 const REFUSAL_MS = 60 * 60_000;
-// Drops the refusals of refused that are REFUSAL_MS old at now; returns their agents.
+// Drops the refusals of refused that are REFUSAL_MS old at now; one of refused work (at null) stays. Returns their agents.
 export function expireRefusals(refused: Memory['refused'], now: number): Agent[] {
-  const gone = [...refused].filter(([, { at }]) => now - at >= REFUSAL_MS).map(([agent]) => agent);
+  const gone = [...refused].filter(([, { at }]) => at !== null && now - at >= REFUSAL_MS).map(([agent]) => agent);
   for (const agent of gone) refused.delete(agent);
   return gone;
 }
+// Ends at at each wait of job that lasts, of cause only where given.
 export function endWaits(job: Job, at: number, cause?: WaitCause) {
   for (const w of job.waited ?? []) if (w.to === undefined && (cause === undefined || w.cause === cause)) w.to = new Date(at).toISOString();
 }

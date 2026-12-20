@@ -102,19 +102,22 @@ test('watcher refused start: a continue after a usage limit that Antigravity ref
   assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.agent, j.first]), [['job-claude', 'claude', 'old']]);
 });
 
-test('watcher refused start: a job waiting after its usage limit whose every candidate agent refused ends as failed', () => {
+test('watcher refused start: a job waiting after its usage limit whose every candidate agent refused its work ends as failed, and one whose agent refused a start this hour waits', () => {
   const role = { build: { candidates: [{ agent: 'antigravity', model: 'gemini-x-high' }] } };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'gone', sessionProvider: providerScript, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', agent: 'claude', role, limited: true, outcome: true, started: new Date().toISOString() }]));
   const m = memory();
   m.refused.set('antigravity', { why: 'refused start', at: Date.now() });
   run(m);
+  assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.stuck, j.limited]), [['gone', undefined, true]]);
+  m.refused.set('antigravity', { why: 'refused its work', at: null });
+  run(m);
   assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.stuck]), [['gone', true]]);
 });
 
-test('watcher refused start: a refusal lasts an hour, then its agent gets starts again', () => {
+test('watcher refused start: a refused start lasts an hour, then its agent gets starts again; refused work holds', () => {
   const at = Date.parse('2026-12-20T10:00:00.000Z');
-  const refused = new Map([['antigravity', { why: 'refused start: claude --version failed', at }], ['codex', { why: 'refused start', at: at + 60_000 }]]);
+  const refused = new Map([['claude', { why: 'refused start: claude --version failed', at }], ['codex', { why: 'refused start', at: at + 60_000 }], ['antigravity', { why: 'refused its work', at: null }]]);
   assert.deepEqual(expireRefusals(refused, Date.parse('2026-12-20T10:59:59.999Z')), []);
-  assert.deepEqual(expireRefusals(refused, Date.parse('2026-12-20T11:00:00.000Z')), ['antigravity']);
-  assert.deepEqual([...refused.keys()], ['codex']);
+  assert.deepEqual(expireRefusals(refused, Date.parse('2026-12-20T11:00:00.000Z')), ['claude']);
+  assert.deepEqual([...refused.keys()], ['codex', 'antigravity']);
 });
