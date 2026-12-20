@@ -99,7 +99,8 @@ const utc = (at: string) => (at.endsWith('Z') ? at : new Date(at).toISOString())
 const utcOpt = (at: string | null) => (at === null ? null : utc(at));
 
 // A run as list gives it: its reduced state's ID, task (its repository, outside tracker, issue and pull request), flow, current step
-// (the newest running one of an open run, else null), status, outcome, start and end, trigger, agent, head commit, steps, claim, verdicts and gates, with timestamps normalized to UTC Z for the
+// (the newest running one of an open run, else null), status, outcome, start and end, trigger, the run it follows and the flow chain it
+// is a link of with the flows still to run after it, agent, head commit, steps, claim, verdicts and gates, with timestamps normalized to UTC Z for the
 // JSON contract.
 const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run: RunState) => string | null) => ({
   runId: s.runId,
@@ -115,6 +116,9 @@ const listed = (s: RunState, current: ReturnType<typeof currents>, headSha: (run
   startedAt: utcOpt(s.startedAt),
   endedAt: utcOpt(s.endedAt),
   trigger: s.trigger,
+  parentRunId: s.parentRunId,
+  chainOf: s.chainOf,
+  next: s.next,
   agent: s.agent,
   headSha: headSha(s),
   steps: s.steps.map((t) => ({ step: t.step, status: t.status, startedAt: utc(t.startedAt), endedAt: utcOpt(t.endedAt) })),

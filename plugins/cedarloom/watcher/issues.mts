@@ -2,10 +2,10 @@
 // fails the ready spec (readyComments); and its shape issues (pollShape), each started as a flow run.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { FlowValidationError, RISKS, type Risk } from '../core/flow.mts';
+import { CHAIN_GO_ON, FlowValidationError, RISKS, type Risk, type TerminalOutcome } from '../core/flow.mts';
 import type { Selected } from '../core/flow-select.mts';
 import { runs } from '../providers/agent/contract.mts';
-import type { Editor, LabelHistory, Post } from '../providers/issues/contract.mts';
+import type { Editor, Item, LabelHistory, Post } from '../providers/issues/contract.mts';
 import { type Usage } from './account-usage.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
@@ -18,7 +18,7 @@ import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { refOf } from './queue.mts';
-import { branchStem, filesOf, issueRisk, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
+import { branchOf, branchStem, filesOf, issueRisk, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
 import { addLabel, ALERTS, TASKS, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
@@ -26,8 +26,9 @@ import { admitted, areaScopes, hostRoom, queue, QUEUE_READ, scopeHeld } from './
 import { headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPost, toOwner, withBot } from './ends.mts';
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
-import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
+import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
 import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { FlowNotFoundError } from '../core/flows.mts';
 import { filedPlan } from './runs.mts';
 import { redRunEnded } from './red.mts';
 
@@ -394,8 +395,9 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
   const open = openFlowRuns(flows.runs);
   const names = labelsOf(repo);
   const tracker = trackerOf(repo);
+  const chained = chainHeld(repo);
   const tracked = (n: number) => poll.jobs.some((j) => !j.handled && j.issue === n && homeOf(j).toLowerCase() === repo.toLowerCase())
-    || open.some((r) => r.issue === n && issueHome(r).toLowerCase() === repo.toLowerCase())
+    || open.some((r) => r.issue === n && issueHome(r).toLowerCase() === repo.toLowerCase()) || chained.has(n)
     || Object.hasOwn(poll.takes.claims, key(repo, n));
   for (const { number: n } of tracker.list(repo, { state: 'open', label: names.session, limit: 100 })) {
     if (tracked(n)) continue;
@@ -605,6 +607,18 @@ export function flowEnded(state: RunState, again = false) {
       return;
     }
   }
+  // A link of a chain that goes on keeps its issue's claim for the next flow's run, which the poll starts (followChains).
+  // A chain's run recorded before its end (flowEnding) whose chain does not go on settles here like any other: its entry goes first, and a
+  // failed settlement below records it again, so settleFlowRuns does not settle it a second time.
+  if (!again && state.next.length > 0 && !chainGoesOn(state)) try { unsettled(state.runId, true); } catch (e) { log(`${repo} flow run ${state.runId}: its early record not dropped: ${message(e)}`, 'warn'); }
+  if (state.next.length > 0 && state.chainDepth >= MAX_CHAIN_DEPTH) log(`${repo} flow run ${state.runId}: its chain ${state.chainOf ?? ''} is ${MAX_CHAIN_DEPTH} deep, so ${state.next[0]!} does not follow`, 'warn');
+  if (chainGoesOn(state)) {
+    if (again) return;
+    try { unsettled(state.runId, false); } catch (e) { log(`${repo} flow run ${state.runId}: its chain's next run not recorded, so none starts: ${message(e)}`, 'error'); }
+    // A run a trigger started took no label: the claim holds its issue from a ready start until its next run takes it.
+    try { addLabel(repo, issue!, labelsOf(repo).session); } catch (e) { log(`${repo}#${issue!}: flow run ${state.runId}: its chain's claim not labelled: ${message(e)}`, 'warn'); }
+    return;
+  }
   if (issue === null && state.trigger !== null) return triggerRunEnded(state, null, again);
   if (issue === null) {
     let red: ReturnType<typeof redOf>;
@@ -656,6 +670,116 @@ export function flowEnded(state: RunState, again = false) {
     if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${home}#${issue}: flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
   }
 }
+// Whether a flow run's end starts its chain's next flow: a link of a chain with flows still to run, of an issue of its own repository, that
+// ended done or merged, short of MAX_CHAIN_DEPTH.
+const chainGoesOn = (state: RunState) => state.next.length > 0 && state.issue !== null && state.tracker === null && state.chainDepth < MAX_CHAIN_DEPTH && CHAIN_GO_ON.includes(state.outcome as TerminalOutcome);
+
+// The next flow of each chain whose run of repo ended and goes on (chainGoesOn), as unsettled.json holds it: one run of it per issue the
+// run's last step says it filed (step.ended filed), else of the run's own issue, once, one deeper in the chain, with the flows after it.
+// A named issue must be the run's own, or an open issue of repo created since that last step started; it is read again, its body's author
+// must be trusted, no other run may hold it, and one not the run's own must carry neither cl:session nor cl:needs-human. The run's own
+// issue still carries cl:session, which its run kept for this start (flowEnded). A start waits, tried again next poll, while the issue
+// is deferred, an open issue blocks it, the owner's ready.before step holds it, or it cannot be read or started now; one refused is
+// logged and given up. Once none is left, the run's own issue that no run holds loses its claim, and the end settles. The runs start
+// at once, each claimed as a ready issue's is; each step waits for room as its turn comes (queueFlowSteps).
+export function followChains(repo: string, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll) {
+  const labels = labelsOf(repo);
+  const trusted = trusts({ trustedAuthors: withBot(cfg.trustedAuthors, cfg.providers.issues === 'github' ? poll.appBot : null) }, writes);
+  const appBotUnread = cfg.providers.issues === 'github' && poll.appBot === undefined;
+  for (const runId of Object.keys(readJson<Record<string, string>>(UNSETTLED, {}))) {
+    const { events } = readJournal(runId);
+    const parent = events.length ? reduceRun(runId, events) : null;
+    if (parent === null || parent.status !== 'ended' || (parent.repo ?? '').toLowerCase() !== repo.toLowerCase() || !chainGoesOn(parent)) continue;
+    const own = parent.issue!, next = parent.next[0]!, at = `${repo}#${own}`;
+    // The step whose end led to the run's end: only what it filed goes on, from its own start.
+    const last = parent.steps.filter((x) => x.endedAt !== null).sort((a, b) => Date.parse(a.endedAt!) - Date.parse(b.endedAt!)).at(-1);
+    const named = last?.filed ?? [own];
+    const since = last?.startedAt ?? parent.startedAt ?? '';
+    const children = () => listRuns({ only: isFlowRun }).runs.filter((r) => r.parentRunId === parent.runId);
+    let waits = false;
+    for (const n of named) {
+      if (children().some((r) => r.issue === n)) continue;
+      const why = linkRefusal(repo, n, own, since, labels, trusted, appBotUnread);
+      let hold: string | null = null;
+      if (typeof why !== 'string') try { hold = linkHold(repo, n, why, cfg, labels.deferred, linkRisk(repo, n, why, parent, poll)); } catch (e) { hold = `its blockers not read: ${message(e)}`; }
+      if (why === 'wait' || hold !== null) { waits = true; if (hold !== null) note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} waits: ${hold}`); continue; }
+      if (typeof why === 'string') { note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${why}`, 'warn'); continue; }
+      if (!startLink(repo, n, why, parent, clone, base, cfg, poll)) waits = true;
+    }
+    if (waits) continue;
+    try {
+      if (!openFlowRuns().some((r) => r.issue === own && issueHome(r).toLowerCase() === repo.toLowerCase())) dropLabel(repo, own, labels.session);
+      unsettled(parent.runId, true);
+    } catch (e) { note(poll, at, `flow run ${parent.runId}: its chain's end not settled, tried again next poll: ${message(e)}`, 'warn'); }
+  }
+}
+// The issues of repo whose chain's run ended and waits for its next runs (followChains): the chain holds their claim, however long a
+// hold keeps the next run waiting.
+function chainHeld(repo: string): Set<number> {
+  return new Set(Object.keys(readJson<Record<string, string>>(UNSETTLED, {})).flatMap((runId) => {
+    try {
+      const { events } = readJournal(runId);
+      const s = events.length ? reduceRun(runId, events) : null;
+      return s !== null && s.status === 'ended' && chainGoesOn(s) && (s.repo ?? '').toLowerCase() === repo.toLowerCase() ? [s.issue!] : [];
+    } catch { return []; }
+  }));
+}
+// A next run's risk class: issue n's (taskRisk, its body's over its risk labels), never below chain run parent's, as a worker wrote the
+// body it files.
+const linkRisk = (repo: string, n: number, item: Item, parent: RunState, poll: Pick<Poll, 'self'>): Risk =>
+  RISKS[Math.max(RISKS.indexOf(taskRisk(repo, true, n, item.body, item.labels.map((l) => l.name), poll)), RISKS.indexOf(parent.risk ?? 'routine'))]!;
+// Starts the next flow of chain run parent on issue n of repo, as read now (item), and claims the issue; false where the start failed
+// other than by a refusal, so the next poll tries again.
+function startLink(repo: string, n: number, item: Item, parent: RunState, clone: () => string, base: string, cfg: Config, poll: Poll): boolean {
+  const next = parent.next[0]!, labels = item.labels.map((l) => l.name);
+  const branch = branchOf(branchStem(null, n), item.title, labels);
+  try {
+    const risk = linkRisk(repo, n, item, parent, poll);
+    const child = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk, labels, continues: headOf({ repo, branch }) !== null, taskKeys: [key(repo, n)], template: next, links: { of: parent.chainOf!, next: parent.next.slice(1) }, chain: { parentRunId: parent.runId, depth: parent.chainDepth + 1 }, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
+    record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, `${repo}#${n}`);
+    const { session, ready } = labelsOf(repo);
+    try { addLabel(repo, n, session); dropLabel(repo, n, ready); } catch (e) { note(poll, `${repo}#${n}`, `claim not labelled, the run holds it: ${message(e)}`, 'warn'); }
+    note(poll, `${repo}#${n}`, `flow run ${child} of ${next} started on ${branch}, after flow run ${parent.runId} of chain ${parent.chainOf!}`);
+    return true;
+  } catch (e) {
+    // A refused start (its template gone or invalid, its branch or worktree) is given up; any other is tried again.
+    if (e instanceof FlowValidationError || e instanceof FlowNotFoundError) { note(poll, `${repo}#${n}`, `no ${next} run after flow run ${parent.runId}: ${message(e)}`, 'warn'); return true; }
+    note(poll, `${repo}#${n}`, `the ${next} run after flow run ${parent.runId} not started, tried again next poll: ${message(e)}`, 'warn');
+    return false;
+  }
+}
+// Why issue n of repo takes no next run of a chain run whose last step started at since: a reason, 'wait' to try again next poll, else the
+// issue as read now. own: the run's own issue.
+function linkRefusal(repo: string, n: number, own: number, since: string, labels: { session: string; needsHuman: string }, trusted: (item: Item) => boolean, appBotUnread: boolean): string | Item {
+  let item: Item;
+  try { item = trackerOf(repo).read(repo, n); } catch (e) {
+    const gone = /HTTP 404|HTTP 410/.test(`${message(e)} ${String((e as { stderr?: unknown }).stderr ?? '')}`);
+    if (gone) return `#${n} is gone`;
+    log(`${repo}#${n}: not read for its chain's next run, tried again next poll: ${message(e)}`, 'warn');
+    return 'wait';
+  }
+  if (item.pullRequest || item.number !== n || item.repo.toLowerCase() !== repo.toLowerCase()) return `#${n} is no issue of ${repo}`;
+  if (item.state !== 'OPEN') return `#${n} is closed`;
+  if (n !== own && !(Date.parse(item.at) >= Date.parse(since))) return `#${n} was not filed by the step that ended the run`;
+  if (openFlowRuns().some((r) => r.issue === n && issueHome(r).toLowerCase() === repo.toLowerCase())) return 'another flow run holds it';
+  const claimed = item.labels.find((l) => (n === own ? [labels.needsHuman] : [labels.session, labels.needsHuman]).some((name) => sameLabel(l.name, name)));
+  if (claimed) return `it has ${claimed.name}`;
+  if (!trusted(item)) {
+    // A bot's body while the App bot login is unread may be the App's: it waits for the next poll.
+    if (appBotUnread && authorLogin(item.author).endsWith('[bot]')) return 'wait';
+    return `its body's author ${authorLogin(item.author) || 'unknown'} is not trusted`;
+  }
+  return item;
+}
+// Why issue n of repo, as read now, waits for its chain's next run as a ready issue waits for its start: deferred, an open blocker, or
+// the owner's ready.before step; null where it may start.
+function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: string, risk: Risk): string | null {
+  if (item.labels.some((l) => sameLabel(l.name, deferred))) return `it is on hold (${deferred})`;
+  const blockers = openBlockers(repo, n);
+  if (blockers.length) return `blocked by ${blockers.join(', ')}`;
+  const branch = branchOf(branchStem(null, n), item.title, item.labels.map((l) => l.name));
+  return readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk, branch });
+}
 // A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
 // moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed.
 function leavePullRequest(state: RunState) {
@@ -685,7 +809,8 @@ function triggerRunEnded(state: RunState, at: { home: string; issue: number } | 
 // and its settlement (alertRunEnded, which drops the entry) leaves the settlement to a later poll; a failed record is logged, and the
 // end goes on.
 function flowEnding(state: RunState) {
-  if (state.repo === null || state.issue !== null) return;
+  // A chain's run with flows still to run is recorded too, so its next run starts after a stop between its end and flowEnded.
+  if (state.repo === null || (state.issue !== null && state.next.length === 0)) return;
   try { unsettled(state.runId, false); } catch (e) { log(`${state.repo} flow run ${state.runId}: its end not recorded as unsettled first: ${message(e)}`, 'warn'); }
 }
 // The hooks of every flow run the watcher ends.
@@ -768,6 +893,8 @@ export function settleFlowRuns() {
     const { events } = readJournal(runId);
     const state = events.length ? reduceRun(runId, events) : null;
     if (state !== null && state.status !== 'ended') continue;
+    // A chain's run whose next flow is still to start is followChains' to settle.
+    if (state !== null && chainGoesOn(state)) continue;
     if (state !== null && (state.issue === null || !takenIn(issueHome(state)).has(state.issue))) flowEnded(state, true);
     else unsettled(runId, true);
   } catch (e) { log(`flow run ${runId}: its end not settled, tried again next poll: ${message(e)}`, 'warn'); }
