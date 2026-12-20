@@ -1458,6 +1458,77 @@ describe('the bench run routes', () => {
   });
 });
 
+// bench promote's comparison of the suite nightly: a routine pick with a build and a review change, an elevated class with none.
+const opus = { agent: 'claude', model: 'opus', effort: 'high' };
+const sonnet = { agent: 'claude', model: 'sonnet' };
+const row = {
+  tasks: 6,
+  runs: 18,
+  solved: 15,
+  rate: 0.83,
+  low: 0.6,
+  high: 0.95,
+  tokensPerSolved: 900,
+  minutesPerSolved: 4,
+};
+const compared = {
+  suite: 'nightly',
+  margin: 0.05,
+  classes: [
+    {
+      risk: 'routine',
+      configurations: [{ ...row, configuration: 'claude/sonnet/full', verdict: 'as good', k: null }],
+      pick: 'claude/sonnet/full',
+      decided: true,
+      undecided: null,
+      k: null,
+      held: [],
+      changes: [
+        { scope: 'user', key: 'models.build.routine', current: [opus], value: [sonnet] },
+        { scope: 'user', key: 'models.review.routine', current: [opus], value: [[sonnet]] },
+      ],
+    },
+    {
+      risk: 'elevated',
+      configurations: [],
+      pick: null,
+      decided: false,
+      undecided: null,
+      k: null,
+      changes: [],
+      held: [],
+    },
+  ],
+};
+
+describe('the bench promote routes', () => {
+  it('sets the models changes bench promote suggests now where they are the confirmed ones, and refuses other changes', async () => {
+    const promote = 'cedarloom bench promote nightly --json';
+    const build = `cedarloom config set --scope user models.build.routine ${JSON.stringify([sonnet])}`;
+    const review = `cedarloom config set --scope user models.review.routine ${JSON.stringify([[sonnet]])}`;
+    const { send, ran } = await served({
+      [promote]: JSON.stringify(compared),
+      [build]: 'set\n',
+      [review]: 'set\n',
+      ...IN_APP,
+    });
+    const confirmed = [
+      { key: 'models.build.routine', value: [sonnet] },
+      { key: 'models.review.routine', value: [[sonnet]] },
+    ];
+    const body = { repo: 'acme/app', suite: 'nightly', risk: 'routine', changes: confirmed };
+    expect(await send('POST', '/api/bench/promote', body)).toEqual([200, compared]);
+    const changed = [409, { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'routine' } }];
+    // A change the comparison no longer suggests, and a class it suggests none for, set nothing.
+    expect(await send('POST', '/api/bench/promote', { ...body, changes: confirmed.slice(0, 1) })).toEqual(changed);
+    expect(await send('POST', '/api/bench/promote', { ...body, risk: 'elevated' })).toEqual([
+      409,
+      { code: 'bench.no-suggestion', params: { suite: 'nightly', risk: 'elevated' } },
+    ]);
+    expect(ran).toEqual([LIST, promote, build, review, promote, LIST, promote, LIST, promote]);
+  });
+});
+
 describe('the bench add routes', () => {
   it('adds the task of an issue to a suite of a scope with cedarloom bench add in the clone of its repository, and runs nothing for an issue or suite a command could take for a flag', async () => {
     const add = 'cedarloom bench add acme/app#7 --suite smoke --scope project';
