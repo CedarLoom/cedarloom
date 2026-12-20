@@ -171,9 +171,10 @@ export const USAGE = `usage: cedarloom <command>
                                    list each task of the suite whose prompt does not state what its reference tests check; exits 1 with
                                    one; reads the reference files in this clone
   bench clean                      remove the kept trials (bench.retainTrials) last written more than 14 days ago
-  bench report [<suite>] [--since <t>]
+  bench report [<suite>] [--since <t>] [--latest]
                                    each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
-                                   paired difference of two configurations on the same tasks (--since: m, h, d or a date)
+                                   paired difference of two configurations on the same tasks (--since: m, h, d or a date; --latest:
+                                   each suite's newest suite run alone)
   ext add <git url | catalog id> [--commit <sha>]
                                    fetch one commit of an extension into the user-scope store, check its cedarloom-extension.json
                                    and record it as not approved; nothing from the extension runs
@@ -689,12 +690,13 @@ function bench(args: string[]): Command {
     return { name: 'bench', args };
   }
   if (sub === 'report') {
-    let suite = false, since = false;
+    let suite = false, since = false, latest = false;
     for (let i = 1; i < args.length; i++) {
       const arg = args[i] ?? '', value = args[i + 1] ?? '';
       if (arg === '--since' && !since && value && !value.startsWith('-')) { since = true; i++; }
+      else if (arg === '--latest' && !latest) latest = true;
       else if (!suite && arg && !arg.startsWith('-')) suite = true;
-      else throw new Usage(`bench report: not an argument here: ${arg}; bench report [<suite>] [--since <number>m|h|d or a date]`);
+      else throw new Usage(`bench report: not an argument here: ${arg}; bench report [<suite>] [--since <number>m|h|d or a date] [--latest]`);
     }
     return { name: 'bench', args };
   }

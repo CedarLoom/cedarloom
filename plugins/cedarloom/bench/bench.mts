@@ -17,7 +17,7 @@
 //        node bench.mts list [--json]
 //        node bench.mts suggest [--repo <owner/repo>] [--pick <n>]
 //        node bench.mts screen [<suite name or file>]
-//        node bench.mts report [<suite>] [--since <n>m|h|d | <date>]
+//        node bench.mts report [<suite>] [--since <n>m|h|d | <date>] [--latest]
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -76,8 +76,8 @@ type Tokens = { input_tokens: number; output_tokens: number; cache_creation_inpu
 // plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
 // claudeCode: the version claude --version prints, null when unread and on another agent. checks: each check's exit status in order,
 // null for one stopped at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error
-// result, no result, its usage limit or its exit). The suite stops after a run that ended at its agent's usage limit or signed out
-// (halt), and goes on after any other error. account: the hash of the signed-in Claude account, as the
+// result, no result, its usage limit or its exit). After a run that ended at its agent's usage limit or signed out (halt), the suite
+// runs nothing more on that agent, and stops once no agent is left; it goes on after any other error. account: the hash of the signed-in Claude account, as the
 // usage scan names it; null when unread and on another agent. plugin.version is null on another agent too.
 // findings: the valid findings left in its final diff (findingsLeft), null where the review did not run; a line before it has none.
 // contaminated: its worker's tool calls reached a forge or named its task's issue (readsAnswer); bench report leaves it out and counts it.
@@ -118,13 +118,16 @@ const UNLINKED = new Set(['cedarloom', 'gh', 'glab-cli', 'tea', 'forgejo-cli']);
 const NO_GIT_CREDENTIALS = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
 // Whether calls, the commands and URLs of a run's tool calls (toolText), reach a forge (a forge CLI, a forge host) or name task's issue,
 // owner/repo#n or its issues/n or pull/n path: the merged answer to the task is there. A forge CLI counts at the start of a line or
-// after ; & | ( or a backtick, so a commit message that names gh does not. shortcut: sudo, env and the like before the CLI are not read,
-// the missing login makes such a call fail; add them if a run shows one. A task titled otherwise names no issue.
+// after ; & | ( or a backtick, so a commit message that names gh does not. A forge host counts as a URL (https://, git@ or ssh://) that
+// starts a line, a fetched URL, or follows a command that fetches on its line, so code an edit writes that names a host does not.
+// shortcut: sudo, env and the like before the CLI are not read, the missing login makes such a call fail; add them if a run shows one.
+// A task titled otherwise names no issue.
 export const readsAnswer = (calls: string, task: string): boolean => {
   const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(task) ?? [];
-  return /(?:^|[;&|(`])\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || /(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com/i.test(calls)
+  return /(?:^|[;&|(`])\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || FORGE_URL.test(calls)
     || (repo !== undefined && new RegExp(`${repo.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}#${n}(?!\\d)|/(?:issues|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
 };
+const FORGE_URL = /(?:^|\b(?:curl|wget|git|http|https|xh|ssh|scp)\s[^\n]*?)(?:https?:\/\/|git@|ssh:\/\/(?:[^@\s/]+@)?)(?:(?:[\w-]+\.)*(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com)/im;
 // The text a tool call of a Claude Code worker puts out of the run: a Bash command, a fetched URL or a search.
 const toolText = (name: unknown, input: unknown): string => (isObject(input) ? [name === 'Bash' ? input['command'] : name === 'WebFetch' ? input['url'] : name === 'WebSearch' ? input['query'] : undefined].filter((v) => typeof v === 'string').join('') : '');
 // The scorers bench rescore grades again: the task's checks (solved, checks) and the review of the final diff (findings).
@@ -1011,12 +1014,21 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
       const why = pinned === undefined ? unusable.get(c.version) : loaderRefusal(pinned.folder, c, user, env, versions);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
+    // An agent the watcher holds at its usage limit (limits.json, the whole agent) starts no run before its reset.
+    let limits: Doc = {};
+    try { limits = JSON.parse(readFileSync(join(stateFolder(env), 'watcher', 'limits.json'), 'utf8')) as Doc; } catch { /* none held */ }
+    for (const c of suite.configurations) {
+      const until = limits[c.agent];
+      if (!refused.has(labelOf(c)) && typeof until === 'string' && Date.parse(until) > now().getTime()) { refused.set(labelOf(c), `${c.agent} is at its usage limit until ${until}`); log(`${labelOf(c)}: refused, ${refused.get(labelOf(c))}`); }
+    }
     const cells = suite.tasks.flatMap((t) => suite.configurations.filter((c) => !refused.has(labelOf(c))).map((c) => ({ task: t.title, configuration: c })));
     const planned = cells.length * k;
     const claude = suite.configurations.some((c) => c.agent === 'claude');
     const installed = claude ? installedVersion(env, repo) : null, claudeCode = claude ? claudeVersion(env) : null;
+    // The agents whose run ended at their usage limit or signed out: their later runs are skipped, the others' go on.
+    const out = new Map<string, string>();
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
-      if (refused.has(labelOf(c))) continue;
+      if (refused.has(labelOf(c)) || out.has(c.agent)) continue;
       const pinned = c.version === undefined ? undefined : plugins.get(c.version);
       const plugin = pinned?.folder;
       const loaded = pinned === undefined ? { version: c.agent === 'claude' ? installed : null } : { version: versionAt(pinned.folder), commit: pinned.commit };
@@ -1079,7 +1091,12 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
-          if (ran.halt) return { runs, stopped: `${task.title} ${labelOf(c)} run ${i}: ${run.error}`, refused };
+          if (ran.halt) {
+            out.set(c.agent, `${task.title} ${labelOf(c)} run ${i}: ${run.error}`);
+            if (suite.configurations.every((o) => refused.has(labelOf(o)) || out.has(o.agent))) return { runs, stopped: [...out.values()].join('; '), refused };
+            log(`${c.agent}: no further run: ${run.error}`);
+            break;
+          }
         } catch (e) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           // A run that could not run fails alone, as a worker's error does.
@@ -1393,9 +1410,9 @@ function init(env: Env = process.env): string[] {
   ];
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], clean or report [<suite>] [--since <time>]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade fast|standard|frontier] [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run --json], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>], rescore [<suite>] [--missing] [--scorer checks|findings], screen [<suite name or file>], clean or report [<suite>] [--since <time>] [--latest]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'dry-run', 'json'], rescore: ['missing', 'scorer'], clean: [], screen: [], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare', 'risk', 'task', 'config', 'grade', 'effort', 'dry-run', 'json'], rescore: ['missing', 'scorer'], clean: [], screen: [], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since', 'latest'] };
 
 // A kept trial folder older than this is removed by bench clean.
 const TRIAL_DAYS = 14;
@@ -1408,7 +1425,8 @@ const trialsOf = (env: Env, suite: string) => join(stateFolder(env), 'bench-tria
 function retainTrial(env: Env, suite: string, id: string, kept: { diff: string; transcript: string; checks: string }, keep: number): string {
   const folder = trialsOf(env, suite);
   mkdirSync(join(folder, id), { recursive: true, mode: 0o700 });
-  writeFileSync(join(folder, id, 'diff.patch'), kept.diff, { mode: 0o600 });
+  // git's output comes trimmed, and git apply refuses a patch whose last line has no newline.
+  writeFileSync(join(folder, id, 'diff.patch'), kept.diff === '' ? '' : `${kept.diff}\n`, { mode: 0o600 });
   writeFileSync(join(folder, id, 'transcript.txt'), redact(kept.transcript), { mode: 0o600 });
   writeFileSync(join(folder, id, 'checks.txt'), redact(kept.checks), { mode: 0o600 });
   for (const old of readdirSync(folder).toSorted().slice(0, -keep)) rmSync(join(folder, old), { recursive: true, force: true });
@@ -1505,7 +1523,7 @@ export async function rescore(suite: Suite, { repo, missing, scorers = [...SCORE
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, task: { type: 'string', multiple: true }, config: { type: 'string', multiple: true }, grade: { type: 'string' }, effort: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, task: { type: 'string', multiple: true }, config: { type: 'string', multiple: true }, grade: { type: 'string' }, effort: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, risk: { type: 'string' }, missing: { type: 'boolean' }, scorer: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, latest: { type: 'boolean' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
   const [command = '', given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (!Object.hasOwn(TAKES, command) || extra.length || options.some((o) => !TAKES[command]!.includes(o))) throw new Error(USAGE);
@@ -1548,7 +1566,11 @@ async function main() {
   }
   if (command === 'report') {
     const since = values.since === undefined ? undefined : sinceOf(values.since);
-    const runs = benchLines(process.env);
+    const all = benchLines(process.env);
+    // --latest: each suite's newest suite run alone, its lines sharing its started time.
+    const newest = new Map<string, string>();
+    for (const r of all) if (r.started > (newest.get(r.suite) ?? '')) newest.set(r.suite, r.started);
+    const runs = values.latest ? all.filter((r) => r.started === newest.get(r.suite)) : all;
     const table = reportLines(reportByRisk(runs, given, since)), after = keptLines(runs, process.env, given, since);
     const lines = [...(table.length > 1 ? table : []), ...after];
     console.log(lines.length ? lines.join('\n') : `no run in ${join(stateFolder(), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);
