@@ -355,6 +355,29 @@ test('flow runner agent step: a poll starts its worker in the run\'s worktree, t
   assert.deepEqual(jobs(), []);
 });
 
+test('maintain flow files its plan: a done builtin/maintain run of no issue files its worker\'s drafts as one plan issue labelled cl:from-maintain', async (t) => {
+  gh({ answers: [['issue create', 'https://github.com/o/r/issues/90']] });
+  // The maintain skill, from a skills package of its own.
+  const skills = join(root, 'skills-maintain');
+  mkdirSync(join(skills, 'skills', 'maintain'), { recursive: true });
+  writeFileSync(join(skills, 'package.json'), '{"name": "skills", "version": "0.0.0"}');
+  writeFileSync(join(skills, 'skills', 'maintain', 'SKILL.md'), '---\nname: maintain\ndescription: Audits a repository.\n---\nAudit.\n');
+  process.env.CEDARLOOM_SKILLS_DIR = skills;
+  t.after(() => { delete process.env.CEDARLOOM_SKILLS_DIR; });
+  const runId = startFlowRun(start('builtin/maintain', { issue: null, taskKeys: [], body: 'Flow trigger audit fired on schedule.\n', branch: 'cedarloom/audit', trigger: { name: 'audit', dedupKey: 'schedule:2026-12-21T04:00:00.000Z' } }));
+  await advanceFlowRun(runId);
+  poll();
+  const [audit] = jobs().filter((j) => j.flow?.run === runId);
+  const draft = (key, body = `Fix ${key}.`) => ({ key, title: `Fix ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `src/${key}.ts:1`, removal: false, body });
+  status(audit.job, { status: 'done', result: { summary: 'audited 2 components, 2 findings, 0 security', drafts: [draft('cleanup:src/a'), draft('docs:README', 'Ask @alice.')], reason: null } });
+  poll();
+  assert.equal((await advanceFlowRun(runId, { ended: flowEnded })).outcome, 'done');
+  const created = readFileSync(join(root, 'gh.log'), 'utf8').split('\n').filter((l) => l.startsWith('issue create'));
+  assert.equal(created.length, 1);
+  assert.match(created[0], /--title Plan: maintain \d{4}-\d{2}-\d{2}/);
+  assert.match(created[0], /--label cl:from-maintain/);
+});
+
 test('flow runner step usage: each step job that ends writes one ended event to tasks.jsonl, its kind by its step', async () => {
   const runId = startFlowRun(start('agent-build'));
   const endedOf = (job) => readFileSync(join(watcher, 'tasks.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === 'ended' && e.job === job);

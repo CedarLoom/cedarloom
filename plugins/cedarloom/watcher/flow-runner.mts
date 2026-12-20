@@ -59,6 +59,8 @@ const PLUGIN = fileURLToPath(new URL('..', import.meta.url));
 // The longest a script step runs.
 const SCRIPT_MS = 5 * 60_000;
 const ISSUE_BODY = 'issue-body';
+// A step's drafts, its result's drafts list, which the end of a builtin/maintain run files (issues.mts flowEnded).
+const DRAFTS = 'drafts';
 // The kind of the title and body the watcher fills from the fields a build or fix step's worker writes (PR_FIELDS, pullRequestText),
 // which the run's pull request opens with or takes at its next push.
 const PR_TEXT = 'pull-request';
@@ -143,6 +145,13 @@ const comparesBase = (steps: readonly FlowStep[]): boolean => steps.some((s) => 
 const authors = (state: RunState, step: FlowStep, tree: string) => step.kind === 'agent' && step.writeAccess === 'workspace' && (step.role === 'build' || step.role === 'fix') && tree === flowWorktree(state.runId) && runPlan(state).steps.some(readsPr);
 const runSandbox = (state: RunState) => runStart(state).sandbox;
 // The run's issue body, or an alert fix's task (alertTask), as its start recorded it; empty where it recorded none.
+// The drafts the run's newest step with drafts left; none without one.
+export function runDrafts(state: RunState): unknown[] {
+  const art = state.artifacts.filter((a) => a.kind === DRAFTS).at(-1);
+  if (!art) return [];
+  const drafts: unknown = JSON.parse(readArtifact(state.runId, art.id).toString('utf8'));
+  return Array.isArray(drafts) ? drafts : [];
+}
 const bodyOf = (state: RunState) => {
   const art = state.artifacts.find((a) => a.kind === ISSUE_BODY);
   return art ? readArtifact(state.runId, art.id).toString('utf8') : '';
@@ -1838,6 +1847,7 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
       return `step ${id} of flow run ${runId} ended fail and the run failed: ${why}`;
     }
   }
+  if (!broken && transition !== 'fail' && Array.isArray(s.result?.drafts)) recordJson(runId, `drafts-${id}-${occurrence}.json`, DRAFTS, job.flow.step, s.result.drafts);
   // A worker that failed outside its work, as a build worker can, earns the run's issue its one retry (issues.mts flowEnded).
   const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;
   ended({ outcome: transition === 'fail' ? 'failed' : 'ok', transition, ...(reason ? { reason } : {}), ...(selectedIndex === undefined ? {} : { selectedIndex }), ...(failure ? { failure } : {}) });
