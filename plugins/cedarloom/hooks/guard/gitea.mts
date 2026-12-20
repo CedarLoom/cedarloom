@@ -46,6 +46,9 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   // sudo runs the request as another user, which an admin token allows.
   if (named('sudo').length) return GT_ADMIN;
   if (method === 'GET' || method === 'HEAD') return null;
+  // A write whose path the shell fills in may stand for any route: refused unless its last part is a word other than labels, which no
+  // label route ends in, and its fields name no owner's label.
+  if ((/[$`]/.test(endpoint) || endpoint.includes(FILLED)) && (!/^[a-z_-]+$/.test(parts.at(-1) ?? '') || parts.at(-1) === 'labels' || ownerLabel(values.map((f) => f.value)))) return LABEL;
   if ((parts[0] === 'users' && parts[2] === 'tokens') || (parts[0] === 'admin' && parts.includes('tokens'))) return GT_TOKEN;
   // Project workflows add labels by id.
   const project = parts[0] === 'repos' ? 3 : parts[0] === 'orgs' ? 2 : parts[0] === 'user' ? 1 : -1;
@@ -58,8 +61,8 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   if (parts[0] !== 'repos') return null;
   const [first, second, third] = parts.slice(3);
   if (first === undefined) return GT_ADMIN;
-  // An issue number as written, or one the shell fills in.
-  const number = /^\d+$/.test(second ?? '') || /[$`]/.test(second ?? '') || endpoint.includes(FILLED);
+  // An issue's part: any but a word, as Gitea reads +6 as issue 6, and one the shell fills in.
+  const number = (second !== undefined && !/^[a-z_-]+$/.test(second)) || endpoint.includes(FILLED);
   if (first === 'pulls' && number && (third === 'merge' || (third === 'reviews' && ['dismissals', 'undismissals'].includes(parts[7] ?? '')))) return MERGE;
   if ((first === 'releases' || first === 'tags' || (first === 'actions' && second === 'runs' && parts.at(-1) === 'approve')) && held(RELEASE)) return RELEASE;
   if ((first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches') && held(DISPATCH)) return DISPATCH;

@@ -38,7 +38,7 @@ const set = (uses: string[][]) => uses.some((v) => !v.length || v.some((x) => x.
 const tagsRefused = (values: string[]) => values.some(unread) || ownerLabel(values.map((v) => v.replaceAll(';', ',')));
 // Whether a tag or label named in a path may be a risk label: by id (a GUID), which the guard cannot resolve, by a risk label's name,
 // or filled in by the shell; a path with no name below names every one.
-const namedRisk = (endpoint: string, name: string | undefined) => name === undefined || endpoint.includes(FILLED) || /^\{?[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}\}?$/.test(name) || riskLabelIn([name]);
+const namedRisk = (endpoint: string, name: string | undefined) => name === undefined || endpoint.includes(FILLED) || /^[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}$/.test(name.replace(/[{}()\s]|%7b|%7d|%28|%29|%20/gi, '')) || riskLabelIn([name]);
 // A work item field name as Azure DevOps matches it: case-insensitive, with or without System.
 const fieldName = (name: string) => name.trim().toLowerCase().replace(/^\/?fields\//, '').replace(/^system\./, '');
 

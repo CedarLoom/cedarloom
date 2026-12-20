@@ -105,8 +105,8 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
   const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean).map(decoded) ?? [];
   if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
   if (parts[0] === 'repositories' && parts.length > 1) parts.splice(0, 2, 'repos', '', '');
-  // An issue number as written, or one the shell fills in.
-  const item = (part: string | undefined) => part !== undefined && (/^\d+$/.test(part) || /[$`]/.test(part) || endpoint.includes(FILLED));
+  // An issue's part: any but a word, as GitHub reads 6x, +6 and 6.json as issue 6, and one the shell fills in.
+  const item = (part: string | undefined) => part !== undefined && (!/^[a-z_-]+$/.test(part) || endpoint.includes(FILLED));
   if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
   if (parts.join('/') === 'graphql') {
     const own = mutations(text);
@@ -120,6 +120,9 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
     return unread ? UNREAD : null;
   }
   if (method === 'GET' || method === 'HEAD') return null;
+  // A write whose path the shell fills in may stand for any route: refused unless its last part is a word other than labels, which no
+  // label route ends in, and its fields name no owner's label.
+  if ((/[$`]/.test(endpoint) || endpoint.includes(FILLED)) && (!/^[a-z_-]+$/.test(parts.at(-1) ?? '') || parts.at(-1) === 'labels' || ownerLabel(fields.map((f) => f.slice(f.indexOf('=') + 1))))) return LABEL;
   // The label name a path names past its parts' first n, decoded, or FILLED where the shell fills any of the path in.
   const nameFrom = (n: number) => (endpoint.includes(FILLED) ? FILLED : parts.slice(n).join('/'));
   // A risk label taken off an issue or pull request, or every label (a DELETE of labels), and labels replaced (a PUT of labels, labels
@@ -198,10 +201,12 @@ export function optionValues(args: string[], short: string, long: string, bools 
 // none, so every label a call names counts as one.
 let owners: OwnerLabels | null = null;
 export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
-// Whether label values (each a comma-separated list) name a label a session may not set at any humanAt level (ownerOnlyLabel).
+// Whether label values (each a comma-separated list) name a label a session may not set at any humanAt level (ownerOnlyLabel), or one
+// the shell fills in.
 export const ownerLabel = (values: string[]) => values.some((v) => v.replaceAll(FILLED, '').toLowerCase().split(',').some((name) => {
   const n = name.trim();
-  return owners === null ? n !== '' : ownerOnlyLabel(owners, n);
+  // A name the shell fills in may be any label.
+  return /[$`]/.test(n) || (owners === null ? n !== '' : ownerOnlyLabel(owners, n));
 }));
 // Whether label values name a risk label, which a session may not remove, or a name the shell fills in ($, a backtick or FILLED).
 export const riskLabelIn = (values: string[]) => values.some((v) => v.toLowerCase().split(',').some((name) => {
