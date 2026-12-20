@@ -1007,7 +1007,7 @@ test('cli: status --json exits 1 after a warning with its document whole, the pa
   assert.equal(broken.stdout, '');
 });
 
-test('cli: status names humanAt never while the user config sets it, which config set writes there and refuses for a repository', () => {
+test('cli: status names humanAt never while the user config sets it, which config set writes there and refuses for a repository, and config set writes a watch entry\'s actions', () => {
   const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -1023,6 +1023,10 @@ test('cli: status names humanAt never while the user config sets it, which confi
   assert.equal(set.status, 0, set.stderr);
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).humanAt, 'never');
   assert.ok(status().includes('humanAt: never'));
+  // A watch entry's actions is one of its keys, not part of the repository's name.
+  const actions = cli('config', 'set', 'watch.repos.o/r.actions', '{"removals":"ask"}');
+  assert.equal(actions.status, 0, actions.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).watch.repos, { 'o/r': { path: '/tmp/o-r', actions: { removals: 'ask' } } });
 });
 
 test('cli: attention marks entries seen or resolved in the watcher\'s state, lists them, and status counts them', () => {
@@ -1175,8 +1179,8 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   writeFileSync(join(state, 'run-heads.json'), JSON.stringify({ 21: { repo: 'o/r', at: now } }));
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
     repos: {
-      'o/r': { polled: now, merge: false, sensitivePaths: [], humanAt: 'every' },
-      'o/idle': { polled: now, merge: true, sensitivePaths: [], humanAt: 'every' },
+      'o/r': { polled: now, merge: false, sensitivePaths: [] },
+      'o/idle': { polled: now, merge: true, sensitivePaths: [] },
     },
     pulls: {
       'o/r#1': polledPr(1, 'CLEAN', ['cl:needs-human']),
@@ -1201,7 +1205,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
 
   const stale = new Date(Date.now() - 7 * 60_000).toISOString();
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
-    repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], humanAt: 'every' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], humanAt: 'every' } },
+    repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [] }, 'o/idle': { polled: now, merge: true, sensitivePaths: [] } },
     pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['cl:needs-human']) },
   }));
   const aged = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);
@@ -1210,7 +1214,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   // A fresh entry without its checks is no clean pull request without checks: its repository reads the host.
   const unchecked = { ...polledPr(1, 'CLEAN', ['cl:needs-human']), checks: undefined };
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
-    repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [], humanAt: 'every' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], humanAt: 'every' } },
+    repos: { 'o/r': { polled: now, merge: false, sensitivePaths: [] }, 'o/idle': { polled: now, merge: true, sensitivePaths: [] } },
     pulls: { 'o/r#1': unchecked },
   }));
   const live = JSON.parse(todo('todo', '--json').stdout).steps.filter((s) => s.target);

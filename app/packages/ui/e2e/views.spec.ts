@@ -3210,7 +3210,7 @@ const settingsRead = {
   schema: settingsSchema,
   repo: 'acme/app',
   sources: { merge: 'user' },
-  resolved: { allowRemovals: false },
+  resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
   values: {
     user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
     owner: {},

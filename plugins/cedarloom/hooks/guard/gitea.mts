@@ -21,7 +21,7 @@ const ORG_ADMIN = new Set(['actions', 'hooks', 'members', 'public_members', 'tea
 const ACCOUNT = new Set(['user', 'admin', 'teams', 'packages']);
 
 // The category of a request to Gitea's or Forgejo's API, or null. endpoint: a path below /api/v1 with its query string, a URL, or
-// another /api/ root (/api/packages). Fields come from the body and the query string. Unless allow (allowRemovals), an issue delete
+// another /api/ root (/api/packages). Fields come from the body and the query string. Unless allow (actions.removals), an issue delete
 // and an issue body edit, also from input, are refused; labels set on an issue or pull request write are refused where they name an
 // owner's label, an id or a value the guard cannot read, or come from input on an existing one (a new issue's labels from input pass,
 // as for gh).

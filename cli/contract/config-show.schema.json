@@ -531,15 +531,32 @@
             ]
           }
         },
-        "allowRemovals": {
-          "type": "boolean"
+        "answers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "allow",
+                "notify",
+                "ask"
+              ]
+            }
+          }
         }
       },
       "required": [
         "files",
         "repo",
         "sources",
-        "allowRemovals"
+        "answers"
       ]
     },
     {
