@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { FEATURES } from '../../plugins/cedarloom/core/config.mts';
+import { linkBundled } from '../../plugins/cedarloom/test/bundled.mjs';
 import { featureErrors, skillEntry, sources, update } from './skills-doc.mjs';
 
 const root = new URL('../../', import.meta.url).pathname;
@@ -52,6 +53,7 @@ test('--check fails on a page that differs from its sources', () => {
   const dir = join(tmp, 'repo');
   try {
     for (const p of ['.github/scripts', 'plugins', 'docs/skills.md', 'site/static/schema/cedarloom.json']) cpSync(join(root, p), join(dir, p), { recursive: true });
+    linkBundled(join(dir, 'plugins/cedarloom'));
     symlinkSync(dir, join(tmp, 'link'), 'dir');
     const page = join(dir, 'docs/skills.md');
     writeFileSync(page, readFileSync(page, 'utf8').replace('| Skill |', '| Skills |'));
