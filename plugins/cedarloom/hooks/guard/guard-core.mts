@@ -47,11 +47,11 @@ const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedar
 const CALL_FILE = 'call.mts';
 const EXT_FILES = new Set(['ext.mts', 'ext.mjs', 'ext.js']);
 // The skill scripts that write a flow trigger (triggers set.mts) or flow.select (flows save.mts --select) through cedarloom config set,
-// a child process no hook sees: a runner of one is judged as that write (scriptCategory), by the name below. A bare name counts where
-// the command names their folder, as after a cd there.
+// a child process no hook sees: a runner of one is judged as that write (scriptCategory), by the name below. Any other path to a set.mts
+// or save.mts counts where the command names a triggers or flows folder, as after a cd into or above one.
 const CONFIG_SCRIPT = /(?:^|[/\\])skills[/\\](triggers[/\\]scripts[/\\]set|flows[/\\]scripts[/\\]save)\.mts$/i;
-const SCRIPT_NAME = /^(?:\.[/\\])?(set|save)\.mts$/i;
-const SCRIPT_FOLDER = /skills[/\\](triggers|flows)[/\\]scripts/i;
+const SCRIPT_NAME = /(?:^|[/\\])(set|save)\.mts$/i;
+const SCRIPT_FOLDER = /(?:^|[/\\\s])(triggers|flows)(?:[/\\\s]|$)/i;
 const SCRIPT_CALL = 'cedarloom skill config write';
 // npm/npx boolean flags that take no following value word when npm strips its own options before --.
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);

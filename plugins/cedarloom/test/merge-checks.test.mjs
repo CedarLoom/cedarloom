@@ -86,6 +86,7 @@ test('merge checks: manifest scripts or pnpm settings changed, or a manifest tha
   assert.deepEqual(swapped({ dependencies: { y: 'github:a/y' } }, { dependencies: { y: 'github:a/y' } }), []);
   assert.deepEqual(swapped({ devDependencies: { y: '^1.0.0' }, peerDependencies: { y: '^1.0.0' } }, { devDependencies: { y: 'github:evil/y' }, peerDependencies: { y: '^1.0.0' } }), ['package.json y']);
   assert.deepEqual(swapped({ dependencies: { y: '^1.0.0', z: '1.0.0' } }, { dependencies: { y: 'y-1.0.0.tgz', z: '..' } }), ['package.json y, z']);
+  assert.deepEqual(swapped({ dependencies: { y: '~1.2.3', z: '^1.0.0' } }, { dependencies: { y: '~1.2.4', z: '~1.0.0' } }), []);
   // A file a base link named package.json opens is that manifest, and a changed base link may name another manifest or folder.
   assert.deepEqual(linkedManifests(['pkg/base.json', 'pkg/other.js'], [['pkg/package.json', () => 'base.json']]), ['pkg/base.json']);
   assert.deepEqual(linkedManifests(['pkg/package.json', 'web', 'docs/a.md'], [['pkg/package.json', () => 'base.json'], ['web', () => 'apps/web']]), ['pkg/package.json', 'web']);
