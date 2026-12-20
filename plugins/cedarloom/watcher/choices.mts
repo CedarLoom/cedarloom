@@ -63,7 +63,8 @@ export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; r
 // The line of a default taken: choice, a worker's default text, in place of its kind's.
 export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
   const [asks, risk, choice] = c.kind === 'worker' ? [...WORKER[c.ask], ''] : KINDS[c.kind];
-  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk };
+  // Its class: the kind's, or its task's where that is higher.
+  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && RISKS.indexOf(c.risk) > RISKS.indexOf(risk) ? c.risk : risk };
 }
 
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');

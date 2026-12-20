@@ -5,7 +5,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { ownerOnlyLabel, removalOkFor, riskLabel, type OwnerLabels } from '../../core/config.mts';
 import { gitProgram, program as onPath } from '../../core/git.mts';
-import { ADMIN, BODY, DISPATCH, FILLED, LABEL, MERGE, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
+import { ADMIN, BODY, DISPATCH, FILLED, LABEL, MERGE, PATH_UNREAD, RELEASE, REMOVAL, TOKEN, UNREAD, held } from './categories.mts';
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -99,7 +99,12 @@ function ghRequest(args: string[]): ApiRequest {
 // admin mutation. Unless allow (actions.removals) holds, a removal mutation and a write of an issue's state_reason other than completed
 // or reopened, of its body or from input are refused too; and a write of labels that names an owner's label (ownerLabel) or sends
 // them from input.
-export function apiCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
+export function apiCategory(request: ApiRequest, command: string, allow: boolean) {
+  // A write whose path the shell fills in may stand for any route, a ? in the fill turning the rest into a query.
+  const filled = request.method !== 'GET' && request.method !== 'HEAD' && (/[$`]/.test(request.endpoint) || request.endpoint.includes(FILLED));
+  return routeCategory(request, command, allow) ?? (filled ? PATH_UNREAD : null);
+}
+function routeCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
   // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
   // Each part decoded as GitHub reads it, so %36 is 6; repositories/<id>/ serves what repos/<owner>/<repo>/ does.
   const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean).map(decoded) ?? [];
@@ -120,9 +125,6 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
     return unread ? UNREAD : null;
   }
   if (method === 'GET' || method === 'HEAD') return null;
-  // A write whose path the shell fills in may stand for any route: refused unless its last part is a word other than labels, which no
-  // label route ends in, and its fields name no owner's label.
-  if ((/[$`]/.test(endpoint) || endpoint.includes(FILLED)) && (!/^[a-z_-]+$/.test(parts.at(-1) ?? '') || parts.at(-1) === 'labels' || ownerLabel(fields.map((f) => f.slice(f.indexOf('=') + 1))))) return LABEL;
   // The label name a path names past its parts' first n, decoded, or FILLED where the shell fills any of the path in.
   const nameFrom = (n: number) => (endpoint.includes(FILLED) ? FILLED : parts.slice(n).join('/'));
   // A risk label taken off an issue or pull request, or every label (a DELETE of labels), and labels replaced (a PUT of labels, labels

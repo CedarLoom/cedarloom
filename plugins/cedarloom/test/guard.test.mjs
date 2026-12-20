@@ -557,31 +557,36 @@ test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels 
     "gh api repositories/212613049/issues/6/labels -f 'labels[]=cl:risk:routine'",
     'gh api -X DELETE repositories/212613049/issues/6/labels/cl:risk:critical',
     'gh api -X DELETE repos/o/r/issues/%36/labels/cl:risk:critical',
-    'gh api -X DELETE "repos/o/r/issues/$N/labels"',
-    "curl -X PATCH https://api.github.com/repos/o/r/issues/$N -d '{\"labels\":[\"bug\"]}'",
     "gh api repos/o/r/issues/6/labels -F 'labels[]=@/tmp/l'",
-    'glab api -X PUT "projects/1/issues/$N" -f labels=bug',
-    'gt api -X DELETE "repos/o/r/issues/$N/labels"',
     "az rest --method patch --uri https://dev.azure.com/o/p/_apis/wit/tags/cl:risk:critical --body @rename.json",
     "az rest --method delete --uri 'https://dev.azure.com/o/p/_apis/wit/tags/%7B0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b%7D'",
     "az rest --method delete --uri 'https://dev.azure.com/o/p/_apis/wit/tags/(0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b)'",
     // An issue part the server reads as a number, a path the shell fills in elsewhere, and a label the shell fills in.
     'gh api -X DELETE repos/o/r/issues/6x/labels/cl:risk:critical',
     'gh api -X PUT repos/o/r/issues/+6/labels',
-    'gh api -X DELETE "repos/$R/issues/6/labels"',
-    'gh api -X DELETE "$P"',
     'gh issue edit 6 --add-label "$L"',
     'glab api -X PUT projects/1/issues/+6 -f remove_labels=cl:risk:critical',
     "gt api -X POST repos/o/r/issues/+6/labels -f 'labels[]=cl:risk:routine'",
-    'gt api -X DELETE "repos/$R/issues/6/labels"',
   ]) for (const g of [guard, never]) assert.match(await g(command) ?? '', /refused a change that sets an owner's label/, command);
+  // A write to a path the shell fills in may name any route, a ? in the fill turning the rest into a query.
+  for (const command of [
+    'gh api -X DELETE "repos/o/r/issues/$N/labels"',
+    "curl -X PATCH https://api.github.com/repos/o/r/issues/$N -d '{\"labels\":[\"bug\"]}'",
+    'gh api -X DELETE "repos/$R/issues/6/labels"',
+    'gh api -X DELETE "$P/x"',
+    'gh api "repos/$R/issues/6/comments" -f body=x',
+    'glab api -X PUT "projects/1/issues/$N" -f labels=bug',
+    'glab api -X PUT "$EP" -f remove_labels=cl:risk:critical',
+    'gt api -X DELETE "repos/o/r/issues/$N/labels"',
+    'gt api -X DELETE "$P/critical"',
+  ]) assert.match(await never(command) ?? '', /refused (a write to an API path the shell fills in|a change that sets an owner's label)/, command);
   for (const command of [
     'gh issue edit 6 --add-label cl:risk:critical',
     'gh pr create -t x -b y -l CL:Risk:Critical',
     'gh issue edit 6 --remove-label bug',
     'gh api -X DELETE repos/o/r/issues/6/labels/bug',
     "gh api -X PATCH repos/o/r/issues/6 -f title=x",
-    'gh api "repos/$R/issues/6/comments" -f body=x',
+    'gh api "repos/$R/issues/6/comments"',
   ]) assert.equal(await guard(command), null, command);
 });
 
