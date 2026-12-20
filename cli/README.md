@@ -620,7 +620,7 @@ Runs the plugin's `bench.mts`, which removes the kept trials of every suite (`be
 
 ### `cedarloom bench report [<suite>] [--since <t>] [--latest]`
 
-Runs the plugin's `bench.mts`, which reads `bench.jsonl` (with `--latest`, each suite's newest suite run alone) and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
+Runs the plugin's `bench.mts`, which reads `bench.jsonl` (with `--latest`, each suite's newest suite run per repository alone) and prints, per risk class, each configuration's solve rate (the mean over tasks of each task's solved share) with its standard error clustered by task and a 95% interval, and for two configurations on the same tasks their paired difference with its interval, `not separable` when it holds 0 ([Bench report](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/bench.md#bench-report)).
 
 ### `cedarloom bench suggest [--repo <owner/repo>] [--pick <n>]`
 

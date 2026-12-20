@@ -174,7 +174,7 @@ export const USAGE = `usage: cedarloom <command>
   bench report [<suite>] [--since <t>] [--latest]
                                    each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
                                    paired difference of two configurations on the same tasks (--since: m, h, d or a date; --latest:
-                                   each suite's newest suite run alone)
+                                   each suite's newest suite run per repository alone)
   ext add <git url | catalog id> [--commit <sha>]
                                    fetch one commit of an extension into the user-scope store, check its cedarloom-extension.json
                                    and record it as not approved; nothing from the extension runs

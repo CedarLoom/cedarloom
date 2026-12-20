@@ -33,6 +33,7 @@ import { approvedAgentPlugins } from '../extensions/plugins.mts';
 import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
 import type { SolvedIssue } from '../providers/issues/contract.mts';
+import { hookFreeGit } from '../core/git.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
 import { riskClass } from '../watcher/watch.mts';
@@ -118,18 +119,22 @@ const UNLINKED = new Set(['cedarloom', 'gh', 'glab-cli', 'tea', 'forgejo-cli']);
 const NO_GIT_CREDENTIALS = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
 // Whether calls, the commands and URLs of a run's tool calls (toolText), reach a forge (a forge CLI, a forge host) or name task's issue,
 // owner/repo#n or its issues/n or pull/n path: the merged answer to the task is there. A forge CLI counts at the start of a line or
-// after ; & | ( or a backtick, so a commit message that names gh does not. A forge host counts as a URL (https://, git@ or ssh://) that
-// starts a line, a fetched URL, or follows a command that fetches on its line, so code an edit writes that names a host does not.
-// shortcut: sudo, env and the like before the CLI are not read, the missing login makes such a call fail; add them if a run shows one.
-// A task titled otherwise names no issue.
+// after ; & | ( or a backtick, so a commit message that names gh does not. A forge host counts as a URL (https://, with or without a
+// login, git@ or ssh://) that starts a line or an assignment, a fetched URL, or follows a command or call that fetches on its line, and
+// as any mention in a search; code an edit writes that names a host does not, unless it calls a fetch on that line. shortcut: sudo, env
+// and the like before the CLI are not read, the missing login makes such a call fail; add them if a run shows one. A task titled
+// otherwise names no issue.
 export const readsAnswer = (calls: string, task: string): boolean => {
   const [, repo, n] = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(task) ?? [];
-  return /(?:^|[;&|(`])\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || FORGE_URL.test(calls)
+  return /(?:^|[;&|(`])\s*(?:\S*\/)?(?:gh|glab|tea|fj)\s/m.test(calls) || FORGE_URL.test(calls) || FORGE_SEARCH.test(calls)
     || (repo !== undefined && new RegExp(`${repo.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}#${n}(?!\\d)|/(?:issues|pull|pulls|merge_requests)/${n}(?!\\d)`, 'i').test(calls));
 };
-const FORGE_URL = /(?:^|\b(?:curl|wget|git|http|https|xh|ssh|scp)\s[^\n]*?)(?:https?:\/\/|git@|ssh:\/\/(?:[^@\s/]+@)?)(?:(?:[\w-]+\.)*(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com)/im;
+const FORGE_HOST = String.raw`(?:(?:[\w-]+\.)*(?:github|githubusercontent|gitlab|codeberg|gitea|bitbucket)\.(?:com|org)|dev\.azure\.com)`;
+const FORGE_URL = new RegExp(String.raw`(?:^\s*(?:\w+=["']?)?|\b(?:curl|wget|git|http|https|xh|ssh|scp|lynx|pip|go|urlopen|fetch|requests\.\w+)\b[^\n]*?)(?:https?:\/\/(?:[^@\s/]+@)?|git@|ssh:\/\/(?:[^@\s/]+@)?)${FORGE_HOST}`, 'im');
+// A search's query, as toolText marks it.
+const FORGE_SEARCH = new RegExp(String.raw`^search: [^\n]*${FORGE_HOST}`, 'im');
 // The text a tool call of a Claude Code worker puts out of the run: a Bash command, a fetched URL or a search.
-const toolText = (name: unknown, input: unknown): string => (isObject(input) ? [name === 'Bash' ? input['command'] : name === 'WebFetch' ? input['url'] : name === 'WebSearch' ? input['query'] : undefined].filter((v) => typeof v === 'string').join('') : '');
+const toolText = (name: unknown, input: unknown): string => (isObject(input) ? [name === 'Bash' ? input['command'] : name === 'WebFetch' ? input['url'] : name === 'WebSearch' && typeof input['query'] === 'string' ? `search: ${input['query']}` : undefined].filter((v) => typeof v === 'string').join('') : '');
 // The scorers bench rescore grades again: the task's checks (solved, checks) and the review of the final diff (findings).
 export const SCORERS = ['checks', 'findings'] as const;
 export type Scorer = (typeof SCORERS)[number];
@@ -945,8 +950,8 @@ const BENCH_RUN = 'bench-run.json';
 // its version's plugin folder with --plugin-dir, with INLINE turned on in their settings; one whose version does not resolve, that
 // Claude Code would not load, or whose config loader would not run it on the variant's user config, is refused, with why, and runs
 // nothing. A run that passes its token cap or its time limit is unsolved and runs no check; any other gets its task's reference files
-// over its clone and is solved when each check exits 0. A run at its agent's usage limit or signed out stops the suite, and so do
-// SIGINT and SIGTERM, which kill the running worker or check and record nothing of that run; any other failed run fails alone. stopped
+// over its clone and is solved when each check exits 0. A run at its agent's usage limit or signed out ends that agent's runs, and the
+// suite stops once no agent is left; SIGINT and SIGTERM stop it, which kill the running worker or check and record nothing of that run; any other failed run fails alone. stopped
 // names why. Once its runs have spent maxTokens, it starts no more. One suite runs at a time on the machine: a second one is refused
 // while the first holds bench-run.lock.
 export async function runSuite(suite: Suite, options: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
@@ -1068,7 +1073,8 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           let findings: number | null = null, trial: string | undefined, diff: string | undefined;
           try {
             git(clone, 'add', '-A');
-            if (config.bench.retainTrials > 0) diff = git(clone, 'diff', '--cached', '--binary', refs[t]!.start);
+            // Untrimmed: git apply needs the patch's last line, blank context or binary data's end included.
+            if (config.bench.retainTrials > 0) diff = hookFreeGit(clone)('diff', '--cached', '--binary', refs[t]!.start);
             if (ran.error === null) findings = findingsLeft(task.prompt, git(clone, 'diff', '--cached', refs[t]!.start), reviewer, judge, counted);
           } catch (e) { log(`${task.title} ${labelOf(c)} run ${i}: its diff was not read or reviewed: ${said(e)}`); }
           const checks: (number | null)[] = [], outputs: string[] = [];
@@ -1110,7 +1116,8 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
         }
       }
     }
-    return { runs, stopped: null, refused };
+    // An agent cut off by its limit stopped part of the suite.
+    return { runs, stopped: out.size ? [...out.values()].join('; ') : null, refused };
   } finally {
     rmSync(versions, { recursive: true, force: true });
     process.off('SIGINT', signal);
@@ -1425,8 +1432,7 @@ const trialsOf = (env: Env, suite: string) => join(stateFolder(env), 'bench-tria
 function retainTrial(env: Env, suite: string, id: string, kept: { diff: string; transcript: string; checks: string }, keep: number): string {
   const folder = trialsOf(env, suite);
   mkdirSync(join(folder, id), { recursive: true, mode: 0o700 });
-  // git's output comes trimmed, and git apply refuses a patch whose last line has no newline.
-  writeFileSync(join(folder, id, 'diff.patch'), kept.diff === '' ? '' : `${kept.diff}\n`, { mode: 0o600 });
+  writeFileSync(join(folder, id, 'diff.patch'), kept.diff, { mode: 0o600 });
   writeFileSync(join(folder, id, 'transcript.txt'), redact(kept.transcript), { mode: 0o600 });
   writeFileSync(join(folder, id, 'checks.txt'), redact(kept.checks), { mode: 0o600 });
   for (const old of readdirSync(folder).toSorted().slice(0, -keep)) rmSync(join(folder, old), { recursive: true, force: true });
@@ -1567,10 +1573,12 @@ async function main() {
   if (command === 'report') {
     const since = values.since === undefined ? undefined : sinceOf(values.since);
     const all = benchLines(process.env);
-    // --latest: each suite's newest suite run alone, its lines sharing its started time.
+    // --latest: each suite's newest suite run alone, per repository (a line without one: that of its title's owner/repo#n), its lines
+    // sharing its started time; a line without started belongs to none.
+    const runOf = (r: Run) => JSON.stringify([(r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() ?? null, r.suite]);
     const newest = new Map<string, string>();
-    for (const r of all) if (r.started > (newest.get(r.suite) ?? '')) newest.set(r.suite, r.started);
-    const runs = values.latest ? all.filter((r) => r.started === newest.get(r.suite)) : all;
+    for (const r of all) if (typeof r.started === 'string' && r.started > (newest.get(runOf(r)) ?? '')) newest.set(runOf(r), r.started);
+    const runs = values.latest ? all.filter((r) => typeof r.started === 'string' && r.started === newest.get(runOf(r))) : all;
     const table = reportLines(reportByRisk(runs, given, since)), after = keptLines(runs, process.env, given, since);
     const lines = [...(table.length > 1 ? table : []), ...after];
     console.log(lines.length ? lines.join('\n') : `no run in ${join(stateFolder(), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);

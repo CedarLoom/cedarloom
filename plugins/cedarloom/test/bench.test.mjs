@@ -510,16 +510,16 @@ test('bench: report intervals, each configuration\'s solve rate clustered by tas
   ]);
 });
 
-test('bench: report --latest takes each suite\'s newest suite run alone', () => {
+test('bench: report --latest takes each suite\'s newest suite run alone, per repository', () => {
   const state = mkdtempSync(join(tmpdir(), 'bench-report-'));
   mkdirSync(join(state, 'cedarloom'));
-  // core ran twice, 2 of 2 solved, then 0 of 1; other once, 1 of 1.
-  const line = (suite, started, solved) => JSON.stringify({ at: started, repo: 'acme/widget', suite, started, planned: 1, task: 't1', configuration: CLAUDE, plugin: { version: null }, claudeCode: null, run: 1, solved, capped: false, timedOut: false, error: null, checks: [], account: null, tokens: NO_TOKENS, wallMs: 1000 });
-  writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), [line('core', '2026-12-01T00:00:00.000Z', true), line('core', '2026-12-01T00:00:00.000Z', true), line('core', '2026-12-02T00:00:00.000Z', false), line('other', '2026-12-01T00:00:00.000Z', true)].join('\n'));
+  // core ran twice in acme/widget, 2 of 2 solved, then 0 of 1, and once in acme/gadget, 1 of 1, before; other once, 1 of 1.
+  const line = (suite, started, solved, repo = 'acme/widget') => JSON.stringify({ at: started, repo, suite, started, planned: 1, task: 't1', configuration: CLAUDE, plugin: { version: null }, claudeCode: null, run: 1, solved, capped: false, timedOut: false, error: null, checks: [], account: null, tokens: NO_TOKENS, wallMs: 1000 });
+  writeFileSync(join(state, 'cedarloom', 'bench.jsonl'), [line('core', '2026-12-01T00:00:00.000Z', true), line('core', '2026-12-01T00:00:00.000Z', true), line('core', '2026-12-02T00:00:00.000Z', false), line('other', '2026-12-01T00:00:00.000Z', true), line('core', '2026-11-30T00:00:00.000Z', true, 'acme/gadget')].join('\n'));
   const solved = (args) => spawnSync(process.execPath, [BENCH, 'report', ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' }).stdout.split('\n').filter((l) => l.startsWith('unknown  claude/') && !l.includes(' on ')).map((l) => l.split(/ {2,}/)[3]);
-  assert.deepEqual(solved(['core']), ['2/3']);
-  assert.deepEqual(solved(['core', '--latest']), ['0/1']);
-  assert.deepEqual(solved(['--latest']), ['1/2']);
+  assert.deepEqual(solved(['core']), ['3/4']);
+  assert.deepEqual(solved(['core', '--latest']), ['1/2']);
+  assert.deepEqual(solved(['--latest']), ['2/3']);
 });
 
 test('bench: report valid findings per run and tokens per solved task beside solved/k, over the runs whose diff was reviewed', () => {
@@ -810,7 +810,7 @@ test('bench stop: a run at its usage limit ends its agent\'s runs while another 
   const codex = { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high', variant: 'full' };
   try {
     const { stopped } = await runSuite({ ...suite, configurations: [CLAUDE, codex] }, { repo, k: 2, log: () => {} });
-    assert.equal(stopped, null);
+    assert.equal(stopped, "add done claude/opus/high/full run 1: claude ended with an error: You've hit your limit · resets 3pm");
     assert.deepEqual(lines().map((l) => [l.configuration.agent, l.solved]), [['claude', false], ['codex', true], ['codex', true]]);
     const limits = join(process.env.XDG_STATE_HOME, 'cedarloom', 'watcher', 'limits.json');
     mkdirSync(dirname(limits), { recursive: true });
@@ -876,7 +876,7 @@ test('bench contaminated: a run whose worker called the forge is marked, and the
 test('bench contaminated: a forge CLI, a forge URL fetched or the task\'s issue in a command or URL is read; file contents, code that names a forge host and other issues are not', () => {
   const task = 'acme/widget#101';
   const reads = (calls, title = task) => readsAnswer(calls, title);
-  assert.deepEqual([reads('gh pr view 5'), reads('/opt/homebrew/bin/gh api repos/acme/widget'), reads('git status && gh pr list'), reads('curl https://raw.githubusercontent.com/acme/widget/main/x'), reads('git log; echo acme/widget#101'), reads('https://example.com/acme/widget/issues/101'), reads('git clone -q https://gitlab.com/acme/widget'), reads('https://github.com/acme/widget/pulls'), reads('git fetch git@github.com:acme/widget.git')], [true, true, true, true, true, true, true, true, true]);
+  assert.deepEqual([reads('gh pr view 5'), reads('/opt/homebrew/bin/gh api repos/acme/widget'), reads('git status && gh pr list'), reads('curl https://raw.githubusercontent.com/acme/widget/main/x'), reads('git log; echo acme/widget#101'), reads('https://example.com/acme/widget/issues/101'), reads('git clone -q https://gitlab.com/acme/widget'), reads('https://github.com/acme/widget/pulls'), reads('git fetch git@github.com:acme/widget.git'), reads('curl -s \\\n  https://api.github.com/repos/acme/widget/pulls'), reads(`python3 -c "import urllib.request as u; u.urlopen('https://api.github.com/repos/acme/widget')"`), reads('URL=https://api.github.com/repos/acme/widget; curl $URL'), reads('git clone https://x-access-token:abc@github.com/acme/widget'), reads('search: site:github.com acme widget retry')], [true, true, true, true, true, true, true, true, true, true, true, true, true, true]);
   assert.deepEqual([reads('git show HEAD'), reads('echo acme/widget#1010'), reads('see /issues/1010'), reads('C# and C++', 'C# and C++ support'), reads('/issues/101', 'add done'), reads('git commit -m "fix gh and tea retry"'), reads('rg "gh " src'), reads("python3 - <<'EOF'\n  // GH_TOKEN for github.com and *.ghe.com\n  const url = 'https://github.com';\nEOF"), reads("sed -i 's/github\\.com/ghe.example/' src/host.ts")], [false, false, false, false, false, false, false, false, false]);
 });
 
