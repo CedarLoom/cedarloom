@@ -173,7 +173,7 @@ const structuredCompareRows: EditableRow[] = [
   rowWithSet('hooks', [true, false], 'claude plugin enable cedarloom'),
 ];
 
-// Model roles with a command reviewer and derived verifier, and two scheduled runs.
+// Model roles with a command reviewer and derived verifier.
 const agents = {
   repo: 'acme/app',
   agents: ['claude', 'codex', 'antigravity', 'opencode'],

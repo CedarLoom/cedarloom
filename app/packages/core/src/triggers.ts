@@ -27,6 +27,13 @@ const FilterEntry = z.string().regex(/^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]{0,2
 // The merges to the default branch since the watcher last fired it that fire a merges trigger.
 const MergeCount = z.int().min(1).max(100);
 
+// A candidate its runs' build steps run on: agent, model and optional effort, as models.build takes it.
+const TriggerModel = z.strictObject({
+  agent: z.string().regex(/^[a-z]+$/),
+  model: z.string().min(1).max(200),
+  effort: z.string().min(1).max(32).optional(),
+});
+
 const RunWindow = z.strictObject({
   runs: z.int().min(1).max(100),
   minutes: z.int().min(1).max(10_080),
@@ -58,6 +65,8 @@ const TriggerRow = z.object({
   activeHours: z.string().nullable(),
   timezone: z.string().nullable(),
   maxRunsPerWindow: RunWindow.nullable(),
+  // The candidates its runs' build steps run on, null where it names none.
+  models: z.array(TriggerModel).nullable(),
   // A schedule trigger's next time (ISO 8601), else null.
   nextDue: z.string().nullable(),
   // A merges trigger's merges still to come before it fires, else null, also where the default branch was not read.
@@ -197,6 +206,7 @@ const TriggerDefinition = z.strictObject({
   activeHours: ActiveHours.optional(),
   timezone: Timezone.optional(),
   maxRunsPerWindow: RunWindow.optional(),
+  models: z.array(TriggerModel).min(1).optional(),
 });
 
 /** Request body for `POST /api/triggers/preview`: the draft trigger `cedarloom triggers preview` dry-runs. */
@@ -206,11 +216,17 @@ export type TriggerPreviewBody = z.infer<typeof TriggerPreviewBody>;
 /** Request body for `PUT /api/triggers/:name`: full definition in user/local scope, narrowing override in project scope. */
 export const TriggerPutBody = z.union([
   TriggerDefinition.extend({ scope: z.enum(['user', 'owner', 'local']) }),
-  // A default trigger's override at user or local scope: its switch and hours alone (plugins/cedarloom/core/triggers.mts).
+  // A default trigger's override at user, owner or local scope: a label trigger's switch and hours, a run trigger's also its time or
+  // count, zone, run limit and models (plugins/cedarloom/core/triggers.mts).
   z.strictObject({
     scope: z.enum(['user', 'owner', 'local']),
     enabled: z.boolean(),
     activeHours: ActiveHours.optional(),
+    timezone: Timezone.optional(),
+    at: TriggerAt.optional(),
+    count: MergeCount.optional(),
+    maxRunsPerWindow: RunWindow.optional(),
+    models: z.array(TriggerModel).min(1).optional(),
   }),
   z
     .strictObject({

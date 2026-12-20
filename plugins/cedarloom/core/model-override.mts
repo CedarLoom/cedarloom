@@ -19,8 +19,9 @@ type Scope = OverrideStep | 'task';
 // What an override asks of one scope: a target (an agent, a model with or without its agent, or a grade), an effort, or both.
 type Pick = { agent?: Agent; model?: string; grade?: Grade; effort?: string };
 type Asked = Partial<Record<Scope, Pick>>;
-// Where an override comes from: a tracker label, or the owner's `cedarloom model set` on this machine, from the CLI or the app.
-export const OVERRIDE_SOURCES = ['label', 'cli', 'app'] as const;
+// Where an override comes from: a tracker label, the owner's `cedarloom model set` on this machine, from the CLI or the app, or the
+// models of the flow trigger that started the run (by: its name).
+export const OVERRIDE_SOURCES = ['label', 'cli', 'app', 'trigger'] as const;
 export type Source = { from: (typeof OVERRIDE_SOURCES)[number]; by?: string; asked: Asked; text: string[] };
 type Model = Candidate & { effort?: string };
 // One step's models as the run's start records them: its candidates, where they came from and what asked for them.

@@ -290,9 +290,9 @@ test('cli: config set --scope refuses a key the scope may not hold with the scop
     assert.ok(refused.stderr.includes(project), refused.stderr);
     assert.equal(existsSync(project), false);
   }
-  // A local value is checked under the project config: a project run time earlier than the local one is refused there.
-  writeFileSync(project, JSON.stringify({ schedules: { runs: { maintain: { time: { at: 'Tue 04:00' } } } } }));
-  const local = set('--scope', 'local', 'schedules.runs.maintain.time.at', 'Wed 04:00');
+  // A local value is checked under the project config: a project trigger time earlier than the local one is refused there.
+  writeFileSync(project, JSON.stringify({ flow: { triggers: { maintain: { at: 'Tue 04:00' } } } }));
+  const local = set('--scope', 'local', 'flow.triggers.maintain.at', 'Wed 04:00');
   assert.equal(local.status, 1);
   assert.match(local.stderr, /a project config may only name a later or rarer time/);
 });

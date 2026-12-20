@@ -5,15 +5,23 @@ import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
 import { dataOf, Failed, failureOf, useAnswer } from './load.tsx';
 import { text } from './message.ts';
-import { type DraftField, type TriggerDraft, type TriggerEvent, type TriggerRow, withEvent } from './trigger-draft.ts';
+import {
+  type DraftField,
+  isRunDefault,
+  type TriggerDraft,
+  type TriggerEvent,
+  type TriggerRow,
+  withEvent,
+} from './trigger-draft.ts';
 import {
   ActiveHoursField,
   CountField,
+  type FieldProps,
   FilterFields,
   LimitsFields,
+  ModelsField,
   ScheduleFields,
   TimezoneField,
-  type FieldProps,
 } from './trigger-fields.tsx';
 import { TriggerPreviewPanel } from './trigger-preview.tsx';
 
@@ -251,6 +259,7 @@ const DefinitionFields = ({
       {clock && <ScheduleFields {...fields} />}
       {clock && <TimezoneField {...fields} />}
       {draft.trigger === 'merges' && <CountField {...fields} error={errorOn(error, 'count')} />}
+      <ModelsField {...fields} />
     </>
   );
 };
@@ -322,16 +331,47 @@ const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode 
   );
 };
 
-/** A default trigger's form: its switch and active hours, all a layer may set on it. */
+/** A default trigger's form: a label trigger's switch and active hours, a run trigger's also its time or count, limits and models,
+ * all a layer may set on it. */
 const BuiltinForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => {
   const { draft, busy, error, onChange } = props;
   const fields = { draft, busy, patch: (update: Partial<TriggerDraft>) => onChange({ ...draft, ...update }) };
+  if (!isRunDefault(draft)) {
+    return (
+      <Stack gap="sm">
+        <FormHead {...props} fields={fields} failed={null} />
+        <ActiveHoursField {...fields} />
+        {error?.field === 'form' && <Failed message={error.message} focus />}
+      </Stack>
+    );
+  }
   return (
     <Stack gap="sm">
       <FormHead {...props} fields={fields} failed={null} />
-      <ActiveHoursField {...fields} />
+      <RunDefaultFields {...props} fields={fields} />
       {error?.field === 'form' && <Failed message={error.message} focus />}
     </Stack>
+  );
+};
+
+// A run trigger's own fields: its time (with its zone) or count, limits and models, as the layer may set them.
+const RunDefaultFields = (props: ModalProps & { draft: TriggerDraft; fields: FieldProps }): ReactNode => {
+  const { draft, error, fields } = props;
+  const isProject = draft.scope === 'project';
+  const clock = draft.trigger === 'schedule';
+  return (
+    <>
+      {clock && (isProject ? <ProjectSchedule {...fields} base={props.base} /> : <ScheduleFields {...fields} />)}
+      {clock && !isProject && <TimezoneField {...fields} />}
+      {!clock && <CountField {...fields} error={errorOn(error, 'count')} />}
+      <LimitsFields
+        key={draft.scope}
+        {...fields}
+        error={errorOn(error, 'limits')}
+        withTimezone={!clock && !isProject}
+      />
+      {!isProject && <ModelsField {...fields} />}
+    </>
   );
 };
 
