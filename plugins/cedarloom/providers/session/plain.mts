@@ -16,7 +16,7 @@ import { executable, hookFreeGit } from '../../core/git.mts';
 import { startTime } from '../../core/lock.mts';
 import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { parseQuestion, type Question } from '../../core/question.mts';
-import { stateFolder } from '../../core/state.mts';
+import { stateFolder, userFolder } from '../../core/state.mts';
 import { PROVIDER_ENV } from '../../watcher/policy.mjs';
 import { links, originMatch } from '../../core/registry.mts';
 import { configHome, containerLine, resolveConfig } from '../../core/config.mts';
@@ -307,7 +307,7 @@ export function accountOf(worker: Worker, value: string | undefined, boxName = '
 // Extension agent plugins load via --plugin-dir. When account is set, lists plugins inside that cswap session profile (never
 // leaking cswap stderr/emails on failure) and switches every non-builtin profile plugin off, because CedarLoom and extension
 // agent plugins load via --plugin-dir. Claude Code's own plugins (@builtin) stay as they are. A listing that fails fails the start.
-// reads: the folders of earlier flow steps' outputs (start --read), which Claude Code reads as working folders beside the worktree.
+// reads: the folders of earlier flow steps' outputs (start --read), which Claude Code may read and not edit (a Read rule of each).
 export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = 60_000, account?: string, reads: string[] = []) {
   let raw: string;
   if (account !== undefined) {
@@ -331,7 +331,18 @@ export function workerSettings(worktree: string, extraEnabled: string[] = [], ms
   if (!Array.isArray(listed) || listed.some((p) => typeof (p as { id?: unknown } | null)?.id !== 'string')) throw new Error('claude plugin list --json printed no list of plugins with ids');
   const off = (listed as { id: string }[]).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   const on = account !== undefined ? [] : [CEDARLOOM, ...extraEnabled];
-  return { permissions: { deny: DENY, ...(reads.length ? { additionalDirectories: reads } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+  return { permissions: { deny: DENY, ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+}
+
+// Refuses a start --read folder that is no absolute path of a folder, or a link, or that holds or lies in the session providers' job
+// folders or the user's CedarLoom config folder: a worker reads each.
+export function checkReads(reads: readonly string[]) {
+  const closed = [join(STATE, 'session'), userFolder()].map((p) => realOr(p));
+  for (const folder of reads) {
+    if (!isAbsolute(folder) || !lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`usage: --read ${folder}: must be the absolute path of a folder, no link`);
+    const found = realOr(folder);
+    if (closed.some((c) => found === c || found.startsWith(`${c}/`) || c.startsWith(`${found}/`))) throw new Error(`usage: --read ${folder}: holds or lies in the session providers' job folders or the CedarLoom config folder`);
+  }
 }
 
 // What a provider's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
@@ -347,7 +358,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   const strings = Object.fromEntries(['repo', 'branch', 'base', 'merge', 'worktree', 'brief-file', 'agent', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
   const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' }, read: { type: 'string', multiple: true } }, strict: true });
   const { 'worktrees-beside-clone': beside, read: reads = [], ...rest } = parsed;
-  for (const folder of reads) if (!isAbsolute(folder) || !lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`usage: --read ${folder}: must be the absolute path of a folder, no link`);
+  checkReads(reads);
   const values = rest as Record<string, string | undefined>;
   const { repo, branch, base, merge, worktree: given, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');

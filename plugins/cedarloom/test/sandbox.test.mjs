@@ -234,7 +234,7 @@ test('step output paths: plain start and continue --sandbox srt give srt each --
   mkdirSync(secret, { recursive: true });
   const refused = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--read', secret], { PATH, HOME: join(root, 'home') });
   assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /holds or lies in a secret folder/);
+  assert.match(refused.stderr, /or a secret folder, which no worker reads/);
   assert.equal(existsSync(kept), false);
 });
 
@@ -1620,8 +1620,8 @@ test('step output read container: a worker\'s container binds the folders of ear
     const job = { dir, worktree, repo: root, plugin: PLUGIN, plugins: [], read: [], configHome, outputs: [outputs], domains: [], program: realpathSync(join(bin, name)), git: { gh: 'gh', name: 't', email: 't@example.com' } };
     const spec = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, job, WRAP_TOKENS).args.at(-1));
     assert.deepEqual(spec.mounts.filter((m) => m.includes(outputs)), [`type=bind,source=${outputs},target=${outputs},readonly`], name);
-    // A folder that holds the home folder is bound nowhere.
-    assert.throws(() => box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [dirname(realpathSync(homedir()))] }, WRAP_TOKENS), /holds the home or job folder/, name);
+    // A folder that holds the home folder, or lies in the worktree, is bound nowhere.
+    for (const folder of [dirname(realpathSync(homedir())), join(worktree, '.cedarloom')]) assert.throws(() => box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [folder] }, WRAP_TOKENS), /which no worker reads/, `${name} ${folder}`);
   }
 });
 
