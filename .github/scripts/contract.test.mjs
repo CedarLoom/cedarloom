@@ -27,7 +27,7 @@ const merged = (issue, pr, opened, at) => ({ event: 'closed', at, repo: REPO, is
 const { home, cli: inHome } = setup(JSON.stringify({
   features: { bench: true, judge: true, kaizen: true },
   watch: { repos: { [REPO]: {} } },
-  flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/default' } } },
+  flow: { triggers: { nightly: { enabled: true, trigger: 'schedule', at: 'Mon 04:00', flow: 'builtin/build' } } },
 }));
 const clone = join(home, 'widget');
 execFileSync('git', ['init', '-q', clone]);
@@ -85,7 +85,7 @@ writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO
 // Run b3's journal, as the watcher writes it (core/journal.mts): started, with its build step running, a review verdict and the build's recorded result.
 mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
 writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
-  { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
+  { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/build', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
   { seq: 2, at: ago(2), event: 'step.started', step: 'build', kind: 'skill' },
   { seq: 3, at: ago(1), event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'c'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'r1' },
   { seq: 4, at: ago(1), event: 'artifact.recorded', id: 'art-b3-result', name: 'result.json', kind: 'result', sha256: 'e'.repeat(64), bytes: 18, path: `artifacts/${'e'.repeat(64)}-result.json`, step: 'build' },
@@ -94,7 +94,7 @@ writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
 const head = 'd'.repeat(40);
 mkdirSync(join(watcher, 'runs', 'flow-30'), { recursive: true, mode: 0o700 });
 writeFileSync(join(watcher, 'runs', 'flow-30', 'journal.jsonl'), jsonl([
-  { seq: 1, at: ago(1), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: 30, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`] },
+  { seq: 1, at: ago(1), event: 'run.started', repo: REPO, template: 'builtin/build', risk: 'routine', issue: 3, pr: 30, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`] },
   { seq: 2, at: ago(1), event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head, summary: 'Waits for the owner.' },
 ]), { mode: 0o600 });
 writeFileSync(join(watcher, 'watcher.log'), [`${ago(3)} info ${REPO}#3: claimed`, `${ago(1)} warn ${REPO}#2: checks red`].join('\n') + '\n');
@@ -120,7 +120,7 @@ writeFileSync(join(flows, 'triage.flow.json'), triage('triage'));
 const flowFile = join(home, 'fresh.flow.json');
 writeFileSync(flowFile, triage('fresh'));
 const triggerFile = join(home, 'draft.trigger.json');
-writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', flow: 'builtin/default' }));
+writeFileSync(triggerFile, JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', flow: 'builtin/build' }));
 
 // GitHub through the provider: a default branch without cedarloom.json; any other call fails, as offline.
 fakeHost(home, (capability, operation, repo, args) => (operation === 'defaultBranch' ? { name: 'main', head: null, files: args[1].map(() => null) } : undefined));
@@ -174,7 +174,7 @@ const DOCUMENTS = [
   ['run-log', () => ['run', 'log', 'b3', '--from', '26', '--json']],
   ['flow-list', () => ['flow', 'list', '--json'], 1],
   ['flow-catalog', () => ['flow', 'catalog', '--json']],
-  ['flow-show', () => ['flow', 'show', 'builtin/default', '--json']],
+  ['flow-show', () => ['flow', 'show', 'builtin/build', '--json']],
   ['flow-validate', () => ['flow', 'validate', flowFile, '--scope', 'user', '--json']],
   ['flow-preview', () => ['flow', 'preview', flowFile, '--scope', 'user', '--json']],
   ['flow-save', () => ['flow', 'save', flowFile, '--scope', 'user', '--expect', 'none', '--json']],

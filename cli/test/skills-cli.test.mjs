@@ -24,12 +24,12 @@ test('config skills: the triggers and flows scripts refuse an invalid change wit
   spawnSync('git', ['-C', repo, 'init', '-q']);
   const run = (script, args, input) => spawnSync(process.execPath, [join(plugin, 'skills', script), ...args], { cwd: repo, env, input, encoding: 'utf8' });
 
-  const noTime = run('triggers/scripts/set.mts', ['nightly', '-'], JSON.stringify({ enabled: true, trigger: 'schedule', flow: 'builtin/default' }));
+  const noTime = run('triggers/scripts/set.mts', ['nightly', '-'], JSON.stringify({ enabled: true, trigger: 'schedule', flow: 'builtin/build' }));
   assert.equal(noTime.status, 1);
   assert.match(noTime.stderr, /flow\.triggers\.nightly\.at: required for a trigger on schedule/);
-  const nightly = run('triggers/scripts/set.mts', ['nightly', '-'], JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', timezone: 'UTC', flow: 'builtin/default' }));
+  const nightly = run('triggers/scripts/set.mts', ['nightly', '-'], JSON.stringify({ enabled: true, trigger: 'schedule', at: 'daily 04:00', timezone: 'UTC', flow: 'builtin/build' }));
   assert.equal(nightly.status, 0, nightly.stderr);
-  assert.deepEqual(Object.fromEntries(['name', 'layer', 'trigger', 'at', 'flow', 'flowName'].map((k) => [k, JSON.parse(nightly.stdout)[k]])), { name: 'nightly', layer: 'user', trigger: 'schedule', at: 'daily 04:00', flow: 'builtin/default', flowName: 'Default' });
+  assert.deepEqual(Object.fromEntries(['name', 'layer', 'trigger', 'at', 'flow', 'flowName'].map((k) => [k, JSON.parse(nightly.stdout)[k]])), { name: 'nightly', layer: 'user', trigger: 'schedule', at: 'daily 04:00', flow: 'builtin/build', flowName: 'Build' });
 
   const flow = { schemaVersion: 1, id: 'quick', name: 'Quick', description: 'One read-only step.', entry: 'look', steps: [
     { id: 'look', kind: 'skill', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'done' } },

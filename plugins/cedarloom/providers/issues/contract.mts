@@ -5,7 +5,7 @@
 // cached, supported REST reads use conditional ETag requests. Each operation throws on a failed call, with "HTTP 404" in the error on
 // missing labels or resources. A state is OPEN or CLOSED.
 import type { AnswerInput } from '../../core/question.mts';
-import type { HostedProvider, ProviderEnv } from '../../core/registry.mts';
+import type { HostedProvider, ProviderEnv, Support } from '../../core/registry.mts';
 import type { EventReader, TriggerEvent } from '../../core/trigger-events.mts';
 import { AZURE_ENV, FORGEJO_ENV, GH_ENV, GITEA_ENV, GL_ENV } from '../repository/contract.mts';
 
@@ -18,16 +18,70 @@ const GITHUB_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled',
 const FORGE_EVENTS: readonly TriggerEvent[] = ['issue.opened', 'issue.labeled', 'issue.unlabeled', 'issue.commented', 'issue.closed', 'issue.reopened'];
 const BOARD_EVENTS: readonly TriggerEvent[] = [...FORGE_EVENTS, 'issue.assigned', 'issue.status-changed'];
 
+// The matrix rows of an issue provider beside its operations and events (docs/providers/matrix.md), each by its description.
+export const ISSUE_FEATURES = {
+  selfHosted: 'A self-hosted instance, through the host variable',
+  doctorLogin: "cedarloom doctor checks the issue provider's login",
+  pullRequestLabels: "The watcher's labels and comments reach the repository's pull request",
+} as const;
+export type IssueRow = keyof IssueProvider | TriggerEvent | keyof typeof ISSUE_FEATURES;
+
+const ANSWER = { level: 'unbuilt', note: 'cedarloom answer reads questions through the GitHub issue provider alone; the host has comments and label history', issue: 2525 } as const;
+const LOGIN = { level: 'unbuilt', note: "the issue contract has no login operation; cedarloom doctor checks the repository provider's", issue: 2525 } as const;
+const NO_PULLS = { level: 'none', note: 'the tracker has no pull requests' } as const;
+const LABELS_GAP = (note: string, source?: string): Support => ({ level: 'unbuilt', note, ...(source ? { source } : {}), issue: 2526 });
+const UNROUTED = LABELS_GAP("the tracker has no pull requests; the repository's own provider would serve them");
+const NO_STATUS = { level: 'host', note: 'issues have no workflow status' } as const;
+const GITEA_API = 'https://gitea.com/swagger.v1.json';
+const FORGEJO_API = 'https://codeberg.org/swagger.v1.json';
+const GITEA_SUPPORT = (api: string): Partial<Record<IssueRow, Support>> => ({
+  'issue.assigned': { level: 'unbuilt', note: 'the issue timeline records assignee changes', source: api, issue: 2527 },
+  'issue.matched': { level: 'unbuilt', note: 'the issue search takes a query (q)', source: api, issue: 2527 },
+  'issue.status-changed': NO_STATUS,
+  close: { level: 'emulated', note: 'a duplicate gets the duplicate label and is closed' },
+  questionRead: { ...ANSWER, source: api },
+  doctorLogin: LOGIN,
+});
+
 // The issue providers by name: whether each is experimental, whether the guard refuses its owner steps (guarded), the variables of its
-// CLI and the trigger events it reports.
-export const ISSUE_PROVIDERS: Record<string, HostedProvider> = {
-  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_EVENTS },
-  linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'] },
-  jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'] },
-  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: FORGE_EVENTS },
-  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS },
-  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS },
-  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS },
+// CLI, the trigger events it reports and the matrix rows it does not support natively.
+export const ISSUE_PROVIDERS: Record<string, HostedProvider<IssueRow>> = {
+  github: { experimental: false, guarded: true, env: GH_ENV, supportedEvents: GITHUB_EVENTS, support: {
+    'issue.status-changed': { ...NO_STATUS, source: 'https://docs.github.com/en/rest/issues/issues' },
+  } },
+  linear: { experimental: true, guarded: true, env: LINEAR_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'], support: {
+    commentPullRequest: NO_PULLS,
+    questionRead: { ...ANSWER, source: 'https://linear.app/developers/graphql' },
+    doctorLogin: { ...LOGIN, source: 'https://linear.app/developers/graphql' },
+    pullRequestLabels: UNROUTED,
+    selfHosted: { level: 'host', note: 'Linear is a cloud service; LINEAR_HOST only moves the API host' },
+  } },
+  jira: { experimental: true, guarded: true, env: JIRA_ENV, supportedEvents: [...BOARD_EVENTS, 'issue.matched'], support: {
+    commentPullRequest: NO_PULLS,
+    createLabel: { level: 'emulated', note: 'a label exists once an issue carries it' },
+    labelNames: LABELS_GAP('the labels API lists every label', 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-labels/'),
+    questionRead: { ...ANSWER, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-comments/' },
+    doctorLogin: { ...LOGIN, source: 'https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-myself/' },
+    pullRequestLabels: UNROUTED,
+  } },
+  gitlab: { experimental: true, guarded: true, env: GL_ENV, supportedEvents: FORGE_EVENTS, support: {
+    'issue.assigned': { level: 'unbuilt', note: 'issues have assignees, and system notes record a change', source: 'https://docs.gitlab.com/api/notes/', issue: 2527 },
+    'issue.matched': { level: 'unbuilt', note: 'the issue list takes search, label, assignee and milestone filters', source: 'https://docs.gitlab.com/api/issues/', issue: 2527 },
+    'issue.status-changed': { level: 'unbuilt', note: 'work item statuses (Premium)', source: 'https://docs.gitlab.com/user/work_items/status/', issue: 2527 },
+    questionRead: { ...ANSWER, source: 'https://docs.gitlab.com/api/notes/' },
+    doctorLogin: LOGIN,
+    pullRequestLabels: LABELS_GAP('addLabel writes the issue of that number; a merge request has its own iid and labels', 'https://docs.gitlab.com/api/merge_requests/'),
+  } },
+  gitea: { experimental: true, guarded: true, env: GITEA_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_SUPPORT(GITEA_API) },
+  forgejo: { experimental: true, guarded: true, env: FORGEJO_ENV, supportedEvents: FORGE_EVENTS, support: GITEA_SUPPORT(FORGEJO_API) },
+  azure: { experimental: true, guarded: true, env: AZURE_ENV, supportedEvents: BOARD_EVENTS, support: {
+    'issue.matched': { level: 'unbuilt', note: 'WIQL queries work items', source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.1', issue: 2527 },
+    createLabel: { level: 'emulated', note: 'a tag exists once a work item carries it' },
+    labelNames: LABELS_GAP('the tags API lists every tag', 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/tags/list?view=azure-devops-rest-7.1'),
+    questionRead: { ...ANSWER, source: 'https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/comments/get-comments?view=azure-devops-rest-7.1-preview' },
+    doctorLogin: LOGIN,
+    pullRequestLabels: LABELS_GAP('addLabel tags the work item of that number; a pull request has labels of its own', 'https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-labels/create?view=azure-devops-rest-7.1'),
+  } },
 };
 
 // A text someone wrote: an issue's or pull request's body, or a comment. author: a login, null for a deleted account; association: the

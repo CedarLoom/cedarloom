@@ -272,9 +272,9 @@ test('cli: config set scope project writes the repository\'s cedarloom.json, and
 test('cli: config set owner scope writes the user config\'s section of the origin\'s owner, case aside, which each of its repositories takes', () => {
   const { file, env } = setup('{\n  "owners": {\n    "ACME": {\n      "merge": true\n    }\n  }\n}\n');
   const { set } = inRepository(env);
-  const toOwner = set('--scope', 'owner', 'flow.triggers.ready.enabled', 'true');
+  const toOwner = set('--scope', 'owner', 'flow.triggers.build.enabled', 'true');
   assert.equal(toOwner.status, 0, toOwner.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: { ACME: { merge: true, flow: { triggers: { ready: { enabled: true } } } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { owners: { ACME: { merge: true, flow: { triggers: { build: { enabled: true } } } } } });
   const refused = set('--scope', 'owner', 'maxWorkers', '2');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /owners\["ACME"\]\.maxWorkers: unknown key/);
@@ -2773,11 +2773,11 @@ test('cli: queue: an outside entry the last poll reached is listed in starts by 
   assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [reached], unreached: ['o/lo#5'] });
 });
 
-// A user config with the default trigger ready on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
+// A user config with the default trigger build on that watches acme/site and owner me, and a fake host: acme/site's issue 5 is ready and 6 has
 // cl:needs-human; acme/other, where the login is an admin, is not watched; the login only reads me/dots of the watched owner me. writes()
 // lists the labels added and the issues filed.
 function filing() {
-  const { home, cli } = setup(JSON.stringify({ flow: { triggers: { ready: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
+  const { home, cli } = setup(JSON.stringify({ flow: { triggers: { build: { enabled: true } } }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
   const issue = (labels) => ({ state: 'OPEN', stateReason: null, title: 't', body: '', labels: labels.map((name) => ({ name })), milestone: null, createdAt: '', updatedAt: '' });
   const host = fakeHost(home, hostAnswer, {
     items: { 'acme/site#5': issue([]), 'acme/site#6': issue(['cl:needs-human']), 'acme/site#9': issue(['cl:deferred']), 'acme/site#10': { ...issue([]), state: 'CLOSED' }, 'acme/other#7': issue([]), 'me/dots#8': issue([]) },
@@ -3104,7 +3104,7 @@ function ownerGate() {
     mkdirSync(run, { recursive: true, mode: 0o700 });
     const at = '2026-12-16T10:00:00.000Z';
     writeFileSync(join(run, 'journal.jsonl'), [
-      { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'] },
+      { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'] },
       { event: 'pr.pushed', pr: 9, headSha: a },
       { event: 'gate.opened', gateId: `owner-${a}`, kind: 'owner', headSha: a },
     ].map((e, i) => `${JSON.stringify({ seq: i + 1, at, ...e })}\n`).join(''), { mode: 0o600 });

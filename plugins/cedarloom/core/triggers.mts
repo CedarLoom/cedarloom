@@ -78,7 +78,7 @@ function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
       }
     }
   }
-  if (flow !== undefined && !(typeof flow === 'string' && TEMPLATE_ID.test(flow))) found.push(`${path}.flow: must be a flow id, as builtin/default`);
+  if (flow !== undefined && !(typeof flow === 'string' && TEMPLATE_ID.test(flow))) found.push(`${path}.flow: must be a flow id, as builtin/build`);
   if (step !== undefined && !(typeof step === 'string' && STEP_ID.test(step))) found.push(`${path}.step: must be a step id`);
   if (activeHours !== undefined && !(typeof activeHours === 'string' && HOURS.test(activeHours) && activeHours.slice(0, 5) !== activeHours.slice(6))) {
     found.push(`${path}.activeHours: must be a window of time as HH:MM-HH:MM, its start and end different`);
@@ -231,12 +231,12 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
   return { triggers, errors };
 }
 
-// The default triggers, the default layer's. The label triggers: the ready label starts flow.default, the shape label builtin/shape;
-// the watcher's labelled-issue read starts them (watcher/issues.mts), which the worker cap and limits pace, so a layer sets only their
-// switch and activeHours, their event, label and flow coming from labels and flow.default, each set in one place. The run triggers:
+// The default triggers, the default layer's. The label triggers: build, where the ready label starts flow.default, and shape, where the
+// shape label starts builtin/shape; the watcher's labelled-issue read starts them (watcher/issues.mts), which the worker cap and limits
+// pace, so a layer sets only their switch and activeHours, their event, label and flow coming from labels and flow.default, each set in one place. The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
 // (watcher/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit, models and precheck.
-export const LABEL_TRIGGERS = ['ready', 'shape'] as const;
+export const LABEL_TRIGGERS = ['build', 'shape'] as const;
 const RUN_TRIGGERS = { maintain: 'builtin/maintain', backlog: 'builtin/backlog' } as const;
 // The default run trigger a trigger name is or is the -merges twin of: the pair shares its last start; else null.
 export const runPair = (name: string): keyof typeof RUN_TRIGGERS | null => {
@@ -249,7 +249,7 @@ const RUN_MERGES = 25;
 export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, 'maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const;
 const LABEL_FIELDS = ['enabled', 'activeHours'];
 const RUN_FIELDS = ['enabled', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
-const BOUND: Record<string, string> = { trigger: 'is its own', filter: 'comes from labels.ready or labels.shape', flow: 'is its own, or flow.default for ready', step: 'is the flow\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
+const BOUND: Record<string, string> = { trigger: 'is its own', filter: 'comes from labels.ready or labels.shape', flow: 'is its own, or flow.default for build', step: 'is the flow\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
 // Each starts on: resolveConfig switches off the ones no layer switches (defaultsOff), so this layer's on is no off vote under mergeTriggers.
 export function defaultTriggers(labels: { ready: string; shape: string }, flow: string): Record<string, TriggerSpec> {
   const runs = Object.entries(RUN_TRIGGERS).flatMap(([name, template]) => [
@@ -257,7 +257,7 @@ export function defaultTriggers(labels: { ready: string; shape: string }, flow: 
     [`${name}-merges`, { enabled: true, trigger: 'merges', count: RUN_MERGES, flow: template }],
   ] as [string, TriggerSpec][]);
   return {
-    ready: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.ready] }, flow },
+    build: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.ready] }, flow },
     shape: { enabled: true, trigger: 'issue.labeled', filter: { labels: [labels.shape] }, flow: 'builtin/shape' },
     ...Object.fromEntries(runs),
   };
@@ -322,7 +322,7 @@ export const TRIGGERS_SCHEMA = {
           }])),
           description: 'Event filters: only the fields the event declares in the event catalog.',
         },
-        flow: { type: 'string', pattern: TEMPLATE_ID.source, description: 'The id of the flow to run, as builtin/default.' },
+        flow: { type: 'string', pattern: TEMPLATE_ID.source, description: 'The id of the flow to run, as builtin/build.' },
         step: { type: 'string', pattern: STEP_ID.source, description: 'Optional step id to start at.' },
         activeHours: { type: 'string', pattern: HOURS.source, description: 'Time window as HH:MM-HH:MM, in timezone.' },
         timezone: { type: 'string', description: 'IANA time zone of at and activeHours, as Europe/Berlin; without it the watcher machine\'s local time.' },

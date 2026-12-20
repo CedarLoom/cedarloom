@@ -57,12 +57,12 @@ const flowAnswers: Answers = {
     200,
     {
       templates: [
-        { id: 'builtin/deliver', name: 'Deliver', layer: 'builtin', file: '/flows/Deliver.flow.json', planHash: HASH },
+        { id: 'builtin/build', name: 'Build', layer: 'builtin', file: '/flows/Build.flow.json', planHash: HASH },
         { id: 'quick', name: 'Quick', layer: 'user', file: '/flows/Quick.flow.json', planHash: HASH },
       ],
     },
   ],
-  'GET /api/flows/show?id=builtin/deliver': () => [200, flowShown('builtin/deliver', 'Deliver', 'builtin')],
+  'GET /api/flows/show?id=builtin/build': () => [200, flowShown('builtin/build', 'Build', 'builtin')],
   'GET /api/flows/show?id=quick': () => [200, flowShown('quick', 'Quick', 'user')],
   'GET /api/flows/catalog': () => [200, { skills: [], scripts: [], modelRoles: [], instructions: [], variables: [] }],
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
@@ -107,8 +107,8 @@ test('flows canvas: a built-in flow lists its steps top to bottom, groups its si
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
-  const canvas = page.getByRole('application', { name: 'Flow diagram for Deliver' });
+  await changesWith(page, flowAnswers, '/flows?id=builtin/build');
+  const canvas = page.getByRole('application', { name: 'Flow diagram for Build' });
   await expect(canvas.getByRole('group', { name: /^Step ready \(script\)/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await Promise.all(
@@ -143,7 +143,7 @@ test('flows canvas: the wheel scrolls the page, the outline follows it and jumps
 }) => {
   await page.setViewportSize({ width: 1280, height: 400 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
+  await changesWith(page, flowAnswers, '/flows?id=builtin/build');
   const viewport = page.locator('.react-flow__viewport');
   const outline = page.getByRole('navigation', { name: 'Steps in order' });
   // The flow shrinks to the width of the page view.
@@ -229,7 +229,7 @@ test('flows canvas: at 1280px the templates sit in a row above the flow and the 
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver');
+  await changesWith(page, flowAnswers, '/flows?id=builtin/build');
   const canvas = page.locator('.flows-canvas');
   await expect(canvas).toBeVisible();
   // Beside the step panel and the sidebar the flow still has room for a column of steps.
@@ -248,7 +248,7 @@ test('flows panel: a built-in shows the selected step to read, and Duplicate to 
   page,
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
-  await changesWith(page, flowAnswers, '/flows?id=builtin/deliver&step=build');
+  await changesWith(page, flowAnswers, '/flows?id=builtin/build&step=build');
   const panel = flowPanel(page);
   await expect(panel.locator('input, select, textarea')).toHaveCount(0);
   await panel.getByRole('button', { name: 'gate', exact: true }).click();
