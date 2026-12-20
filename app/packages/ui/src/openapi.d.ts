@@ -5867,7 +5867,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/bypass': {
+  '/api/human-at-never': {
     parameters: {
       query?: never;
       header?: never;
@@ -5889,7 +5889,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['OwnerAskBypass'];
+            'application/json': components['schemas']['HumanAtNever'];
           };
         };
         /** @description Default Response */
@@ -10182,17 +10182,17 @@ export interface components {
         task: string;
         reason: string;
         /** @enum {string} */
-        ask: 'balanced' | 'auto' | 'bypass';
+        ask: 'elevated' | 'critical' | 'never';
         /** @enum {string} */
-        asks: 'strict' | 'balanced' | 'auto';
+        asks: 'every' | 'elevated' | 'critical';
         choice: string;
         url: string | null;
         /** @enum {string} */
         risk: 'routine' | 'elevated' | 'critical';
       }[];
     };
-    OwnerAskBypassInput: {
-      bypass: boolean;
+    HumanAtNeverInput: {
+      never: boolean;
     };
     ExtensionListInput: {
       id: string;
@@ -15092,17 +15092,17 @@ export interface components {
         task: string;
         reason: string;
         /** @enum {string} */
-        ask: 'balanced' | 'auto' | 'bypass';
+        ask: 'elevated' | 'critical' | 'never';
         /** @enum {string} */
-        asks: 'strict' | 'balanced' | 'auto';
+        asks: 'every' | 'elevated' | 'critical';
         choice: string;
         url: string | null;
         /** @enum {string} */
         risk: 'routine' | 'elevated' | 'critical';
       }[];
     };
-    OwnerAskBypass: {
-      bypass: boolean;
+    HumanAtNever: {
+      never: boolean;
     };
     ExtensionList: {
       id: string;

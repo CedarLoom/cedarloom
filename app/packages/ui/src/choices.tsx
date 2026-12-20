@@ -57,9 +57,11 @@ const rowOf = (made: ChoiceMade, marks: Marks<ChoiceMade>, picked: Picked) => {
       <When time={at} />
     </Box>,
     <ItemLink item={task} />,
-    <StatusBadge kind="ask" status={ask}>
-      {text('ui.choices.level', { level: ask })}
-    </StatusBadge>,
+    <Box component="span" style={{ whiteSpace: 'nowrap' }}>
+      <StatusBadge kind="ask" status={ask}>
+        {text('ui.choices.level', { level: ask })}
+      </StatusBadge>
+    </Box>,
     <StatusBadge kind="risk" status={risk}>
       {text('ui.choices.risk', { risk })}
     </StatusBadge>,

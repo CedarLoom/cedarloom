@@ -60,11 +60,11 @@ const RED_RISK = 'critical' as const;
 type RedState = { paused: true } | { none: string } | { adopted: number } | { branch: string; pr?: number; end?: { reason: string; rerun?: { cause: string; reran: string[] } } };
 function redText(repo: string, oid: string, state: RedState) {
   const { needsHuman } = labelsOf(repo);
-  const rules = `is critical work: it merges once green and past the review of the critical gates, by the usual rules, unless a merge check of its \`ownerAsk\` level holds it: then it gets \`${needsHuman}\` and you merge it`;
+  const rules = `is critical work: it merges once green and past the review of the critical gates, by the usual rules, unless a merge check of its \`humanAt\` level holds it: then it gets \`${needsHuman}\` and you merge it`;
   let what: string;
   if ('paused' in state) what = 'The repository is paused (`watch.paused`), so no fix flow run starts: fix it yourself.';
   else if ('none' in state) what = `No fix flow run can start (${state.none}): fix it yourself.`;
-  else if ('adopted' in state) what = `The watcher adopted #${state.adopted} as the fix, so no fix flow run starts. It passes the red hold and merges by the usual rules, unless a merge check of its \`ownerAsk\` level holds it or it has \`${needsHuman}\`. If it fails a check or closes, a fix flow run starts.`;
+  else if ('adopted' in state) what = `The watcher adopted #${state.adopted} as the fix, so no fix flow run starts. It passes the red hold and merges by the usual rules, unless a merge check of its \`humanAt\` level holds it or it has \`${needsHuman}\`. If it fails a check or closes, a fix flow run starts.`;
   else if (state.end?.rerun) {
     const { cause, reran } = state.end.rerun;
     const rerun = reran.length ? `The watcher reran ${reran.join(', ')} once. If the commit stays red after it, fix it yourself.` : 'The watcher did not rerun them all: the commit was no longer the newest, GitHub refused a rerun, the runs could not be read, or each was rerun before (its log says which). Fix it yourself.';

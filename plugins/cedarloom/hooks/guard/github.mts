@@ -172,7 +172,7 @@ export function optionValues(args: string[], short: string, long: string, bools 
 // none, so every label a call names counts as one.
 let owners: OwnerLabels | null = null;
 export const ownerLabels = (names: OwnerLabels | null) => { owners = names; };
-// The owner's label names a session may not set at any ownerAsk level: removalOk, planAccepted and uncapped; and every label of the
+// The owner's label names a session may not set at any humanAt level: removalOk, planAccepted and uncapped; and every label of the
 // model and effort prefixes (overrideLabel).
 const refused = (o: OwnerLabels) => [...o.removalOk, ...o.planAccepted, ...o.uncapped];
 // Whether label values (each a comma-separated list) name an owner's label.

@@ -21,7 +21,7 @@ import {
   cliCompat,
   type CommandOutput,
   extractCliVersion,
-  type OwnerAskBypass,
+  type HumanAtNever,
   type CapChange,
   type HoldChange,
   type ModelChange,
@@ -67,7 +67,7 @@ import {
   ChoiceQuery,
   ChoicesDocument,
   ChoicesMade,
-  ConfigBypass,
+  ConfigNever,
   type ExtensionActionPath,
   type ExtensionActionRun,
   type ExtensionRunState,
@@ -1102,9 +1102,9 @@ export const choicesMade = async (exec: Exec, { since }: ChoiceQuery): Promise<O
   return read.ok ? { ok: true, value: { choices: read.value } } : read;
 };
 
-/** Whether `cedarloom config show --json` gives ownerAsk bypass. */
-export const ownerAskBypass = (exec: Exec): Promise<Opened<OwnerAskBypass>> =>
-  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigBypass);
+/** Whether `cedarloom config show --json` gives humanAt never. */
+export const humanAtNever = (exec: Exec): Promise<Opened<HumanAtNever>> =>
+  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigNever);
 
 /** The open pull requests labeled needs-owner in the repositories of these owners, whoever opened them. */
 export const needsOwner = async (exec: Exec, owners: readonly string[]): Promise<Opened<NeedsOwner>> => {

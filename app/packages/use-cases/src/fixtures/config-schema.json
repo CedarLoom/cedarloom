@@ -926,7 +926,7 @@
                       "type": "array",
                       "maxItems": 5,
                       "items": {
-                        "title": "{ ext, bypass }",
+                        "title": "{ ext, atNever }",
                         "type": "object",
                         "additionalProperties": false,
                         "patternProperties": {
@@ -939,10 +939,10 @@
                             "pattern": "^[a-z][a-z0-9-]{0,62}[a-z0-9]/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
                             "description": "An approved extension's check, <extension id>/<check>, that names merge.before among its points. An extension you have not approved holds the merge."
                           },
-                          "bypass": {
+                          "atNever": {
                             "enum": ["hold", "merge"],
                             "default": "hold",
-                            "description": "At ownerAsk bypass: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
+                            "description": "At humanAt never: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
                           }
                         }
                       },
@@ -1140,10 +1140,10 @@
           "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
           "examples": ["low"]
         },
-        "ownerAsk": {
-          "enum": ["strict", "balanced", "auto"],
-          "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
-          "examples": ["strict"]
+        "humanAt": {
+          "enum": ["every", "elevated", "critical"],
+          "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. every sends every stop to the owner; elevated and critical take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set every for a repository where every stop should wait for you. never is set only as the user config's top-level humanAt.",
+          "examples": ["every"]
         },
         "limits": {
           "type": "object",
@@ -3485,10 +3485,10 @@
                                 "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
                                 "description": "An approved extension's check, <extension id>/<check>."
                               },
-                              "bypass": {
+                              "atNever": {
                                 "enum": ["hold", "merge"],
                                 "default": "hold",
-                                "description": "At ownerAsk bypass: hold keeps the pull request open on its hold; merge merges past it and names the step."
+                                "description": "At humanAt never: hold keeps the pull request open on its hold; merge merges past it and names the step."
                               }
                             },
                             "description": "A run or ext step.",
@@ -3686,13 +3686,13 @@
       "x-scopes": ["user", "local"],
       "x-effect": ["security"]
     },
-    "ownerAsk": {
-      "enum": ["bypass"],
-      "description": "bypass overrides every repository's ownerAsk level and turns allowRemovals on unless you set it; a repository's level goes on its watch entry or in its project config.",
+    "humanAt": {
+      "enum": ["never"],
+      "description": "never overrides every repository's humanAt level and turns allowRemovals on unless you set it; a repository's level goes on its watch entry or in its project config.",
       "x-scopes": ["user", "project"],
       "x-effect": ["security", "merging"],
       "x-project": {
-        "$ref": "#/$defs/project/properties/ownerAsk"
+        "$ref": "#/$defs/project/properties/humanAt"
       }
     },
     "kaizen": {
@@ -4672,10 +4672,10 @@
                         "pattern": "^(?!(?:con|nul|aux|prn|com[1-9]|lpt[1-9])\\/)[a-z][a-z0-9-]{0,62}[a-z0-9]\\/(?:[a-z][a-z0-9-]{0,62}[a-z0-9]|[a-z])$",
                         "description": "An approved extension's check, <extension id>/<check>."
                       },
-                      "bypass": {
+                      "atNever": {
                         "enum": ["hold", "merge"],
                         "default": "hold",
-                        "description": "At ownerAsk bypass: hold keeps the pull request open on its hold; merge merges past it and names the step."
+                        "description": "At humanAt never: hold keeps the pull request open on its hold; merge merges past it and names the step."
                       }
                     },
                     "description": "A run or ext step.",
@@ -5915,7 +5915,7 @@
     },
     "allowRemovals": {
       "type": "boolean",
-      "description": "true lets a session remove issues and their requirements without your consent, false keeps each removal yours; unset, on at ownerAsk bypass and off at the other levels.",
+      "description": "true lets a session remove issues and their requirements without your consent, false keeps each removal yours; unset, on at humanAt never and off at the other levels.",
       "x-scopes": ["user"],
       "x-effect": ["security"]
     },
@@ -5958,8 +5958,8 @@
                   "enum": ["high", "normal", "low"],
                   "description": "Its priority in the watcher's start order."
                 },
-                "ownerAsk": {
-                  "enum": ["strict", "balanced", "auto"],
+                "humanAt": {
+                  "enum": ["every", "elevated", "critical"],
                   "description": "How much the watcher asks the owner there."
                 },
                 "enabled": {
@@ -6012,8 +6012,8 @@
                           "enum": ["high", "normal", "low"],
                           "description": "Its priority in the watcher's start order."
                         },
-                        "ownerAsk": {
-                          "enum": ["strict", "balanced", "auto"],
+                        "humanAt": {
+                          "enum": ["every", "elevated", "critical"],
                           "description": "How much the watcher asks the owner there."
                         },
                         "enabled": {
@@ -6082,8 +6082,8 @@
                   "enum": ["high", "normal", "low"],
                   "description": "Its priority in the watcher's start order."
                 },
-                "ownerAsk": {
-                  "enum": ["strict", "balanced", "auto"],
+                "humanAt": {
+                  "enum": ["every", "elevated", "critical"],
                   "description": "How much the watcher asks the owner there."
                 },
                 "enabled": {
