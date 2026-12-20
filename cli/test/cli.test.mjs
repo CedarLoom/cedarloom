@@ -1230,7 +1230,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
 });
 
 test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
-  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } }, reviewBots: { logins: ['coderabbitai[bot]'] } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const job = (fields) => ({ sessionProvider: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
@@ -1261,6 +1261,8 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   }));
   const followUp = (author, n) => ({ author, association: 'OWNER', body: `CedarLoom follow-up ${n} of 6 at ${'a'.repeat(40)}: CI red: checks. A worker is on it.`, at: '', url: '' });
   const failed = { checks: [ranCheck('o/r', 1, 'FAILURE')] };
+  // A pending commit status by its author: a review bot's goes to botChecks, out of checks.
+  const status = (name, by) => ({ name, workflow: null, state: 'pending', conclusion: null, runId: null, startedAt: '', completedAt: '', url: '', by });
   const merged = (n, title, closedAt) => ({ number: n, title, url: `https://github.com/o/r/pull/${n}`, headRefName: `b${n}`, headRefOid: 'abc', isCrossRepository: false, labels: [], createdAt: '2020-01-01T00:00:00Z', closedAt });
   const item = (number, title, state) => ({ number, title, state, author: 'me', association: 'OWNER', body: '', at: '', url: '', labels: [], repo: 'o/r', pullRequest: false });
   // The open pull requests of the login, not another's; #12, which the host does not read (a deleted issue), keeps its hold.
@@ -1268,7 +1270,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     open: { 'o/r': [
       openPr('o/r', 4, 'BLOCKED', { title: `A title long enough to be cut ${'x'.repeat(80)}`, labels: [], ...failed }),
       openPr('o/r', 3, 'BLOCKED', { title: 'Three', reviewDecision: 'CHANGES_REQUESTED', ...failed }),
-      openPr('o/r', 6, 'BLOCKED', { title: 'Six', ...failed }),
+      openPr('o/r', 6, 'BLOCKED', { title: 'Six', checks: [ranCheck('o/r', 6), status('CodeRabbit', 'app/coderabbitai'), status('deploy', 'someone')] }),
       openPr('o/r', 5, 'BLOCKED', { title: 'Not mine', author: { login: 'someone' } }),
     ] },
     comments: { 'o/r#3': [followUp('me', 1), followUp('someone', 2), followUp('me', 2)] },
@@ -1300,8 +1302,9 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   assert.deepEqual(o.pullRequests.map((p) => [p.number, p.createdAt, p.checks, p.mergeState, p.review, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
     [3, '2026-01-01T00:00:00Z', 'failure', 'blocked', 'changes_requested', 2, 'cl:needs-human: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (cl:needs-human)'],
     [4, '2026-01-01T00:00:00Z', 'failure', 'blocked', null, 0, null, false, null, 'wait: merge is off'],
-    [6, '2026-01-01T00:00:00Z', 'failure', 'blocked', null, 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
+    [6, '2026-01-01T00:00:00Z', 'pending', 'blocked', null, 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
   ]);
+  assert.deepEqual(o.pullRequests.map((p) => p.botChecks), [[], [], ['CodeRabbit']]);
   assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
   assert.deepEqual(o.actions, { days: [{ day: day(0), counts: { unclassified: 2, merge: 1 } }, { day: day(1), counts: { unclassified: 1 } }] });
   assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [

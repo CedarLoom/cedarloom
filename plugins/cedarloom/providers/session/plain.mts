@@ -109,7 +109,8 @@ export function mergeInto(worktree: string, commit: string) {
 
 const psBin = () => { try { return program('ps'); } catch (e) { if (existsSync('/bin/ps')) return '/bin/ps'; throw e; } };
 export { startTime };
-export const running = (job: { pid: number; started: string }) => startTime(job.pid) === job.started;
+// A leader that exited is no longer running while it waits to be reaped, which nothing does in a container without an init.
+export const running = (job: { pid: number; started: string }) => startTime(job.pid, { excludeExited: true }) === job.started;
 // The worker leads its own process group (detached), so the group id is its pid. False when the group is gone: macOS answers EPERM for a
 // group of zombies only.
 export const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {

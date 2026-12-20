@@ -15,6 +15,7 @@ const pull = {
   title: 'Add the export',
   url: 'https://github.com/acme/app/pull/20',
   checks: 'success',
+  botChecks: [],
   mergeState: 'clean',
   review: null,
   watcher: null,

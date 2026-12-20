@@ -236,6 +236,8 @@ export const WatcherOverview = z.object({
     z.object({
       ...PullRequest,
       checks: z.string(),
+      // The review bots' checks not green, which the watcher does not wait on and checks leaves out.
+      botChecks: z.array(z.string()),
       mergeState: z.string(),
       // approved, changes_requested or review_required; null where no review is required.
       review: z.string().nullable(),

@@ -481,6 +481,7 @@ function mapStatusToCheck(s: AzureStatus): Check {
     startedAt: s.creationDate ?? '',
     completedAt: pending ? '' : (s.updatedDate ?? s.creationDate ?? ''),
     url: s.targetUrl ?? '',
+    by: null,
   };
 }
 
@@ -514,6 +515,7 @@ function mapPolicyEvalToCheck(e: AzurePolicyEval, prUrl: string): Check | null {
     startedAt: e.startedDate ?? '',
     completedAt: pending ? '' : (e.completedDate ?? ''),
     url: prUrl,
+    by: null,
   };
 }
 

@@ -58,7 +58,8 @@ export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): 
 }
 // A check of a pull request's head as the repository provider gives it (the plugin's repository contract): workflow null for a commit
 // status, conclusion null while pending.
-export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string };
+// by: who wrote it, read where the provider says (the plugin's Check); pulls.json's list read leaves it out.
+export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by?: string | null };
 // A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
 type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
 // A pull request that may be a needs-human step, or a merge step whatever merge says (ownersMerge): no session label on it, and the

@@ -206,6 +206,7 @@ export const overview = {
       title: 'Add the export',
       url: 'https://github.com/acme/app/pull/20',
       checks: 'pending',
+      botChecks: ['CodeRabbit'],
       mergeState: 'blocked',
       review: null,
       watcher: 'skip: its follow-up worker runs',

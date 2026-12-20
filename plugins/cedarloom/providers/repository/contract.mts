@@ -102,8 +102,9 @@ export type SecurityAlert = { number: number; severity: string | null; ecosystem
 // A check of a commit: its name and the workflow (pipeline) whose run reports it, '' for a check outside one and null for a commit
 // status, which the name alone tells apart; its state, pending or completed, and once completed its conclusion: SUCCESS, SKIPPED,
 // NEUTRAL, FAILURE, TIMED_OUT, STARTUP_FAILURE, ERROR, CANCELLED, ACTION_REQUIRED or STALE, null while pending. runId: the CI run
-// that reports it, null for none; startedAt and completedAt: ISO times, '' where the provider gives none; url: the check's page.
-export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string };
+// that reports it, null for none; startedAt and completedAt: ISO times, '' where the provider gives none; url: the check's page; by:
+// who wrote it, an account's login or app/<slug> for an app, null where the read does not say.
+export type Check = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by: string | null };
 // The combined state of a commit's checks: SUCCESS, FAILURE, ERROR, PENDING or EXPECTED; null for a commit without checks.
 export type CheckState = string | null;
 

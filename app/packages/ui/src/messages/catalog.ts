@@ -166,6 +166,7 @@ export const MESSAGE_IDS = [
   'ui.changes.refresh',
   'ui.chart.week',
   'ui.checks',
+  'ui.checks.bots',
   'ui.choices.filter',
   'ui.choices.level',
   'ui.choices.link',
@@ -1073,6 +1074,7 @@ export interface MessagePlaceholders {
   'ui.changes.refresh': never;
   'ui.chart.week': 'week';
   'ui.checks': 'checks';
+  'ui.checks.bots': 'checks';
   'ui.choices.filter': 'filter';
   'ui.choices.level': 'level';
   'ui.choices.link': never;
