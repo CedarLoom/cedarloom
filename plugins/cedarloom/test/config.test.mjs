@@ -136,8 +136,8 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   const none = resolveConfig(setup());
   assert.deepEqual(none.models.review, [{ grade: 'frontier', ...reviewRole('opus', 'high', 'default') }]);
   assert.deepEqual(none.verifier, candidate('claude', 'opus', 'high'));
-  // A project list that names the default grade's candidates is the same reviewer.
-  assert.deepEqual(resolveConfig(setup({ project: { models: { review: [pair('opus', 'high')] } } })).models.review, none.models.review);
+  // A project list that names the default grade's candidates is the same reviewer, kept once and marked as one a later layer sets too.
+  assert.deepEqual(resolveConfig(setup({ project: { models: { review: [pair('opus', 'high')] } } })).models.review, [{ ...none.models.review[0], shadowed: true }]);
 
   // Two grades with the same Claude row stay distinct when opencode is enabled and their open-model lists differ, and collapse when those match or opencode is absent.
   const sameClaude = { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'opus', effort: 'high' } };
@@ -154,7 +154,7 @@ test('config: reviewers: the user list replaces the default in its order, repo l
   });
   const both = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(both.models.review, [
-    reviewRole('opus', 'high', 'user'),
+    { ...reviewRole('opus', 'high', 'user'), shadowed: true },
     { candidates: [{ ...candidate('codex', 'gpt-5-codex', 'high'), run: ['codex', 'exec', '--json', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-5-codex', '-c', 'model_reasoning_effort="high"', '-'] }, { ...candidate('claude', 'sonnet', 'medium'), run: claudeRun('sonnet', 'medium') }], layer: 'user' },
     { command: 'my-review --json', run: "test -r review.txt && cat review.txt | sh -c 'my-review --json'", layer: 'local' },
     role('fable', 'max', 'project'),

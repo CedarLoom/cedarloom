@@ -23,7 +23,6 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import { timeText, tokensText } from './task-format.ts';
-import type { WatchedRepos } from './watched-repos.ts';
 
 type Picks = components['schemas']['BenchRunPicks'];
 type Suites = components['schemas']['BenchSuites']['suites'];
@@ -339,28 +338,25 @@ const stateText = (state: BenchState | null): string => {
  */
 export const BenchRunPanel = ({
   client,
-  watched,
+  clones,
   state,
 }: {
   client: Api;
-  watched: WatchedRepos;
+  clones: string[];
   state: BenchState | null;
-}): ReactNode => {
-  const clones = (dataOf(watched.answered)?.repos ?? []).filter(({ clone }) => clone !== null).map(({ repo }) => repo);
-  return (
-    <Section title={text('ui.bench.section', { section: 'run' })}>
-      <Paper withBorder radius="md" p="md">
-        <Stack gap="md">
-          <Text size="sm" c="dimmed" mih="1.5rem">
-            {stateText(state)}
-          </Text>
-          {clones.length === 0 ? (
-            <Text>{text('ui.bench.run.no-clone')}</Text>
-          ) : (
-            <InRepo client={client} clones={clones} state={state} />
-          )}
-        </Stack>
-      </Paper>
-    </Section>
-  );
-};
+}): ReactNode => (
+  <Section title={text('ui.bench.section', { section: 'run' })}>
+    <Paper withBorder radius="md" p="md">
+      <Stack gap="md">
+        <Text size="sm" c="dimmed" mih="1.5rem">
+          {stateText(state)}
+        </Text>
+        {clones.length === 0 ? (
+          <Text>{text('ui.bench.run.no-clone')}</Text>
+        ) : (
+          <InRepo client={client} clones={clones} state={state} />
+        )}
+      </Stack>
+    </Paper>
+  </Section>
+);
