@@ -270,7 +270,9 @@
                   "enum": [
                     "variant",
                     "layer",
-                    "flat"
+                    "flat",
+                    "effort",
+                    "pair"
                   ]
                 }
               },

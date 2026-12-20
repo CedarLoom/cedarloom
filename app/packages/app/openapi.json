@@ -5690,7 +5690,7 @@
                           "models.review.critical"
                         ]
                       },
-                      "reason": { "type": "string", "enum": ["variant", "layer", "flat"] }
+                      "reason": { "type": "string", "enum": ["variant", "layer", "flat", "effort", "pair"] }
                     },
                     "required": ["key", "reason"]
                   }
@@ -14439,7 +14439,7 @@
                           "models.review.critical"
                         ]
                       },
-                      "reason": { "type": "string", "enum": ["variant", "layer", "flat"] }
+                      "reason": { "type": "string", "enum": ["variant", "layer", "flat", "effort", "pair"] }
                     },
                     "required": ["key", "reason"],
                     "additionalProperties": false

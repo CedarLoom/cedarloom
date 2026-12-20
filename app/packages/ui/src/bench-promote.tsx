@@ -1,4 +1,4 @@
-import { Button, Paper, SimpleGrid, Stack, Table, Text } from '@mantine/core';
+import { Box, Button, Paper, Stack, Table, Text } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { SentAnswer, useSent } from './action.tsx';
@@ -17,6 +17,9 @@ type Promote = components['schemas']['BenchPromote'];
 type Class = Promote['classes'][number];
 type Change = Class['changes'][number];
 type Candidate = Change['current'][number];
+
+/** How often the bench page reads its runs and the comparison again, so a running suite's runs show as they end, in milliseconds. */
+export const EVERY_MS = 15_000;
 
 const COLUMNS = ['configuration', 'solved', 'rate', 'tokens', 'minutes', 'verdict'] as const;
 
@@ -126,8 +129,11 @@ const Changes = ({
 const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite: string }): ReactNode => {
   const queries = useQueryClient();
   const { sent, send } = useSent();
-  const read = useAnswer(['bench-promote', repo, suite], () =>
-    client.GET('/api/bench/promote', { params: { query: { repo, suite } } }),
+  const read = useAnswer(
+    ['bench-promote', repo, suite],
+    () =>
+      client.GET('/api/bench/promote', { params: { query: { repo, suite } } }),
+    EVERY_MS,
   );
   // A set change leaves its class without a suggestion, so the answer shows here and not under the class.
   // Apply sends the changes it showed, which the server sets only while bench promote still suggests them.
@@ -138,7 +144,7 @@ const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite:
         client.POST('/api/bench/promote', {
           body: { repo, suite, risk, changes: changes.map(({ key, value }) => ({ key, value })) },
         }),
-      () => text('ui.bench.promote.applied', { risk }),
+      () => text('ui.bench.promote.applied', { risk: text('ui.bench.promote.risk', { risk }) }),
     );
     await queries.invalidateQueries({ queryKey: ['bench-promote', repo, suite], exact: true });
     return done;
@@ -185,41 +191,45 @@ const Picked = ({ client, clones }: { client: Api; clones: string[] }): ReactNod
     client.GET('/api/bench/suites', { params: { query: { repo: shownRepo } } }),
   );
   return (
-    <Shown {...suites}>
-      {(listed) => {
-        const names = listed.suites.map(({ name }) => name);
-        const shownSuite = suite !== null && names.includes(suite) ? suite : (names[0] ?? null);
-        return (
-          <WithFindings findings={listed.findings}>
-            <Stack gap="md">
-              <SimpleGrid cols={{ base: 1, md: 3 }}>
-                <Choice
-                  name={text('ui.bench.run.repo')}
-                  value={shownRepo}
-                  values={clones}
-                  label={(name) => name}
-                  choose={setRepo}
-                />
+    <Stack gap="md">
+      <Box maw={360}>
+        <Choice
+          name={text('ui.bench.run.repo')}
+          value={shownRepo}
+          values={clones}
+          label={(name) => name}
+          choose={setRepo}
+        />
+      </Box>
+      <Shown {...suites}>
+        {(listed) => {
+          const names = listed.suites.map(({ name }) => name);
+          const shownSuite = suite !== null && names.includes(suite) ? suite : (names[0] ?? null);
+          return (
+            <WithFindings findings={listed.findings}>
+              <Stack gap="md">
                 {shownSuite !== null && (
-                  <Choice
-                    name={text('ui.bench.filter', { filter: 'suite' })}
-                    value={shownSuite}
-                    values={names}
-                    label={(name) => name}
-                    choose={setSuite}
-                  />
+                  <Box maw={360}>
+                    <Choice
+                      name={text('ui.bench.filter', { filter: 'suite' })}
+                      value={shownSuite}
+                      values={names}
+                      label={(name) => name}
+                      choose={setSuite}
+                    />
+                  </Box>
                 )}
-              </SimpleGrid>
-              {shownSuite === null ? (
-                <Text>{text('ui.bench.run.no-suite')}</Text>
-              ) : (
-                <Comparison key={`${shownRepo}/${shownSuite}`} client={client} repo={shownRepo} suite={shownSuite} />
-              )}
-            </Stack>
-          </WithFindings>
-        );
-      }}
-    </Shown>
+                {shownSuite === null ? (
+                  <Text>{text('ui.bench.run.no-suite')}</Text>
+                ) : (
+                  <Comparison key={`${shownRepo}/${shownSuite}`} client={client} repo={shownRepo} suite={shownSuite} />
+                )}
+              </Stack>
+            </WithFindings>
+          );
+        }}
+      </Shown>
+    </Stack>
   );
 };
 

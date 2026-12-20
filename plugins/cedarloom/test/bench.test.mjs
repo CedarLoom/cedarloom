@@ -1001,6 +1001,26 @@ test('bench promote: the cheapest configuration not significantly worse than the
   assert.deepEqual([variant.changes, variant.held, layer.changes, layer.held], [[], [{ key: 'models.build.elevated', reason: 'variant' }], [], [{ key: 'models.build.elevated', reason: 'layer' }]]);
 });
 
+test('bench promote: a change already applied is not suggested again, and the build and reviewer changes are taken together or held together', () => {
+  const haiku = { agent: 'claude', model: 'haiku', effort: 'low' };
+  const sonnet = { ...CLAUDE, model: 'sonnet', review: haiku };
+  const runs = [...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(sonnet, Array(8).fill(1), { tokens: 1000 })];
+  const at = (build, review) => (risk, role) => (role === 'build' ? { candidates: [build], held: null } : review);
+  // The pick's build model is set and its reviewer is the only one: nothing is left to suggest.
+  const [done] = promote(runs, promoteSuite(8), 'acme/widget', at({ agent: 'claude', model: 'sonnet', effort: 'high' }, { candidates: [haiku], held: null }));
+  assert.deepEqual([done.changes, done.held], [[], []]);
+  // Another reviewer stays installed beside it: the reviewer change is still due.
+  const [more] = promote(runs, promoteSuite(8), 'acme/widget', at({ agent: 'claude', model: 'sonnet', effort: 'high' }, { candidates: [haiku], held: null, more: true }));
+  assert.deepEqual(more.changes.map((c) => c.key), ['models.review.elevated']);
+  // A held reviewer holds the build change too, as the pair was measured together.
+  const [pair] = promote(runs, promoteSuite(8), 'acme/widget', at(CLAUDE, { candidates: [CLAUDE], held: 'layer' }));
+  assert.deepEqual([pair.changes, pair.held], [[], [{ key: 'models.build.elevated', reason: 'pair' }, { key: 'models.review.elevated', reason: 'layer' }]]);
+  // A pick that ran without an effort is no config candidate.
+  const bare = { agent: 'claude', model: 'sonnet', variant: 'full' };
+  const [effort] = promote([...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(bare, Array(8).fill(1), { tokens: 1000 })], promoteSuite(8), 'acme/widget', () => ({ candidates: [CLAUDE], held: null }));
+  assert.deepEqual([effort.changes, effort.held], [[], [{ key: 'models.build.elevated', reason: 'effort' }]]);
+});
+
 test('bench promote apply: the suggested changes are the models.build and models.review rows of their class, which the loader reads as those candidates', () => {
   const sonnet = { ...CLAUDE, model: 'sonnet', review: { agent: 'claude', model: 'sonnet', effort: 'medium' } };
   const runs = [...heldoutRuns(CLAUDE, Array(8).fill(1), { tokens: 5000 }), ...heldoutRuns(sonnet, Array(8).fill(1), { tokens: 1000 })];

@@ -9123,7 +9123,7 @@ export interface components {
             | 'models.review.elevated'
             | 'models.review.critical';
           /** @enum {string} */
-          reason: 'variant' | 'layer' | 'flat';
+          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'pair';
         }[];
       }[];
     };
@@ -13934,7 +13934,7 @@ export interface components {
             | 'models.review.elevated'
             | 'models.review.critical';
           /** @enum {string} */
-          reason: 'variant' | 'layer' | 'flat';
+          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'pair';
         }[];
       }[];
     };

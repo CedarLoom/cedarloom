@@ -19,7 +19,7 @@ import {
   type Unseparated,
 } from './bench-measures.ts';
 import { Matrix } from './bench-matrix.tsx';
-import { BenchPromotePanel } from './bench-promote.tsx';
+import { BenchPromotePanel, EVERY_MS } from './bench-promote.tsx';
 import { BenchRunPanel } from './bench-run.tsx';
 import { agentColor } from './chart-color.ts';
 import { ChartFrame, type Ticks } from './chart-frame.tsx';
@@ -354,9 +354,6 @@ const Suites = ({
     </Stack>
   );
 };
-
-// How often the page reads the runs again, so a running suite's runs show as they end.
-const EVERY_MS = 15_000;
 
 // The Run panel, then the runs of one read, which the panel reads the latest suite run's state from.
 const BenchPage = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => {

@@ -239,7 +239,7 @@
       ]
     ],
     "ui.bench.promote.about": [
-      "Per risk class of the suite's held-out runs: each configuration's solve rate with its 95% interval, and tokens and minutes per solved task. The pick is the cheapest configuration as good as the best: the 95% interval of their difference reaches at most ",
+      "Per risk class of the suite's held-out runs: each configuration's solve rate with its 95% interval, and tokens and minutes per solved task. The pick is the cheapest configuration as good as the best: on 6 shared tasks or more, the 95% interval of their difference and its mean less 3 over the tasks each reach at most ",
       ["margin"],
       " below 0."
     ],
@@ -275,7 +275,9 @@
             "the pick is not a full configuration of the installed plugin, so its models alone were not measured."
           ],
           "layer": ["an owner, local or project config sets it, which a user config change would not override."],
-          "other": ["your user config sets it as one list for every risk class. Set it per class to take this change."]
+          "flat": ["your user config sets it as one list for every risk class. Set it per class to take this change."],
+          "effort": ["the pick ran without an effort, which a Claude or Codex candidate needs. Run it with one."],
+          "other": ["its build model and reviewer were measured together, and the other of them is held."]
         }
       ]
     ],

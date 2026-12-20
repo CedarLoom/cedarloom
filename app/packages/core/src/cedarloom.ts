@@ -934,7 +934,7 @@ export const BenchPromote = z.object({
           value: PromoteValue,
         }),
       ),
-      held: z.array(z.object({ key: PromoteKey, reason: z.enum(['variant', 'layer', 'flat']) })),
+      held: z.array(z.object({ key: PromoteKey, reason: z.enum(['variant', 'layer', 'flat', 'effort', 'pair']) })),
     }),
   ),
 });
