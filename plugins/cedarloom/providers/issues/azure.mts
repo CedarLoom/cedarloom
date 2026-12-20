@@ -762,21 +762,16 @@ export const azureIssues = (run: Run = httpRunner()): IssueProvider => {
 
     questionRead: () => { throw new Error('questionRead is unsupported on Azure DevOps: cedarloom answer reads questions on GitHub'); },
     triggerEvents: (...ask) => trackerEvents(() => issues, 'Azure DevOps')(...ask),
-    commentPullRequest: (repo, n, body) => {
-      const { base, project, gitRepo } = targetOf(repo);
-      const { data } = json<{ id: number }>(
-        run,
-        'POST',
-        `${base}/${encodeURIComponent(project)}/_apis/git/repositories/${encodeURIComponent(gitRepo)}/pullrequests/${n}/threads?api-version=${API_VERSION}`,
-        { headers: authHeaders(), body: { comments: [{ parentCommentId: 0, content: body, commentType: 1 }], status: 1 } },
-      );
-      return `${base}/${encodeURIComponent(project)}/_git/${encodeURIComponent(gitRepo)}/pullrequest/${n}?_a=overview&discussionId=${data.id}`;
-    },
 
     events: (repo, n, cached) => readUpdates(repo, n, cached),
     timeline: (repo, n) => readUpdates(repo, n, false),
 
-    labelNames: () => null,
+    // The project's tags; the docs show both a bare list and one wrapped in value.
+    labelNames: (repo) => {
+      const { base, project } = targetOf(repo);
+      const tags = getJson<{ name: string }[] | { value?: { name: string }[] }>(`${base}/${encodeURIComponent(project)}/_apis/wit/tags?api-version=${API_VERSION}`);
+      return (Array.isArray(tags) ? tags : tags.value ?? []).map((t) => t.name);
+    },
     blockers: (repo, n, cached) => linked(repo, n, PREDECESSOR_REL, cached),
     blocking: (repo, n) => linked(repo, n, SUCCESSOR_REL, false),
 

@@ -172,12 +172,12 @@ export function merge(repo: string, n: number, head: string, base: string, queue
     // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.
     try { repositoryOf(repo).disableAutoMerge(repo, n); } catch { /* none on, or still not reachable */ }
     const line = `not confirmed merged (${message(e)}); auto-merge may be on: check it; labelled ${labelsOf(repo).needsHuman}`;
-    ownerLabel(repo, n, line);
+    ownerLabel(repo, n, 'pull request', line);
     return line;
   }
   if (after.autoMerge) {
     const line = `not merged: the merge command turned on auto-merge, turned off again; labelled ${labelsOf(repo).needsHuman}`;
-    ownerLabel(repo, n, line);
+    ownerLabel(repo, n, 'pull request', line);
     return line;
   }
   if (after.state === 'MERGED') return `merged ${head}`;
@@ -188,13 +188,13 @@ export function merge(repo: string, n: number, head: string, base: string, queue
     let out = 'taken out again';
     try { repositoryOf(repo).dequeuePullRequest(repo, n); } catch (e) { out = `not taken out (${message(e)}): check the queue`; }
     const line = `not queued: its head was ${queued} after the enqueue, not the judged ${head}; ${out}; labelled ${labelsOf(repo).needsHuman}`;
-    ownerLabel(repo, n, line);
+    ownerLabel(repo, n, 'pull request', line);
     return line;
   }
   if (!failed) return `not merged (${after.state})`;
   const line = `not merged (${after.state}): ${failed}; labelled ${labelsOf(repo).needsHuman}`;
   // A merge GitHub refused (a method the repository forbids, say) would fail on every poll: the owner takes it.
-  if (after.state === 'OPEN') ownerLabel(repo, n, line);
+  if (after.state === 'OPEN') ownerLabel(repo, n, 'pull request', line);
   return line;
 }
 // The run a pull request's next run continues in (startWorker): its newest job, once the watcher stopped it at its usage cap and handled
@@ -812,7 +812,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     return signed.get(branch) === true;
   };
   // A label set frees the pull request's open slot for this poll's starts (scoped); a failed call keeps it.
-  const ownerTakes = (pr: Pr, reason: string, step: OwnerStep = 'needs-human') => { ownerLabel(repo, pr.number, reason, null, step); pr.labels = [...pr.labels, { name: names.needsHuman }]; };
+  const ownerTakes = (pr: Pr, reason: string, step: OwnerStep = 'needs-human') => { ownerLabel(repo, pr.number, 'pull request', reason, null, step); pr.labels = [...pr.labels, { name: names.needsHuman }]; };
   // The clone's worktrees and the working folders of this machine's processes, read once a cl:session pull request needs them.
   let worktrees: Worktree[] | undefined;
   let folders: string[] | undefined;
@@ -929,7 +929,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const seen = seenAt(pr);
       if (staleSession(pr, { running, waiting: waits, mergers, hours: cfg.sessionHours, now: Date.now(), seen, labels: names })) {
         comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined, names.session, names.needsHuman));
-        dropLabel(repo, pr.number, names.session);
+        dropLabel(repo, pr.number, 'pull request', names.session);
         pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.session));
         poll.sessionSeen.delete(key(repo, pr.number));
         log(`${at}: ${names.session} removed, no worker on it and quiet for ${seen === undefined ? `${cfg.sessionHours} hours` : `${WORKTREE_MINUTES} minutes, no process in its worktree`}`);
@@ -1094,7 +1094,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (f.resume) {
               if (waiting) { provider(waiting.sessionProvider, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
               if (takenNow()) return hold('skip: taken');
-              ownerLift(repo, pr.number);
+              ownerLift(repo, pr.number, 'pull request');
               pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
             }
             if (!regenerating && resolvedRoom) startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, resolvedRoom), redCi: cfg.flow.points.followUp.redCi, reviewAfter: ours ? reviewAfterOf(riskOf(), cfg) : null }, resolvedRoom, poll);
@@ -1136,7 +1136,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const said = d.comment;
         defaulted({ repo, n: pr.number, ask: 'never', ...d.took }, () => comment(repo, pr.number, said));
       } else if (d.action === 'lift') {
-        ownerLift(repo, pr.number);
+        ownerLift(repo, pr.number, 'pull request');
         pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
       } else if (d.action === 'merge' && !wait.merges) {
         line = 'wait: green, merges once its head was first seen 3 minutes ago';
@@ -1259,7 +1259,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       poll.handled.push({ repo, number: pr.number });
       note(poll, at, message(e), 'error');
       // A rate limit pauses the budget, which the next poll waits out.
-      if (!(e instanceof NextPoll) && !budget.paused()) ownerStep('step failed', repo, pr.number);
+      if (!(e instanceof NextPoll) && !budget.paused()) ownerStep('step failed', repo, pr.number, 'pull request');
     }
     if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
   }

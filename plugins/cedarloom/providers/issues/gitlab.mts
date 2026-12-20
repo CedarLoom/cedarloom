@@ -503,11 +503,6 @@ export const gitlabIssues = (run: Run = httpRunner()): IssueProvider => {
 
     questionRead: () => { throw new Error('questionRead is unsupported on GitLab: cedarloom answer reads questions on GitHub'); },
     triggerEvents: (...ask) => trackerEvents(() => issues, 'GitLab')(...ask),
-    commentPullRequest: (repo, n, body) => {
-      const { base, api, headers } = config();
-      const { data } = json<GitLabNote>(run, 'POST', `${api}${project(repo)}/merge_requests/${n}/notes`, { headers, body: { body } });
-      return `${base}/${repo}/-/merge_requests/${n}#note_${data.id}`;
-    },
 
     events: (repo, n, cached) => readEvents(repo, n, cached),
     timeline: (repo, n) => readEvents(repo, n, false),

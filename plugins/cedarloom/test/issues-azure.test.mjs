@@ -152,7 +152,7 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
       'work-item', statesResp, 'comment-create', 'work-item',
       'work-item', 'work-item',
       'work-item', 'work-item', 'work-item', 'work-item', 'work-item',
-      'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create', 'pr-thread-create',
+      'comments', JSON.stringify({ status: 304, headers: {}, body: '' }), 'comment-create',
       'updates', 'updates',
       'work-item', 'batch-blockers', 'work-item', 'work-item', 'work-item',
     ]);
@@ -188,10 +188,6 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     assert.deepEqual(c2, c1);
     assert.equal(calls[15].headers['If-None-Match'], '"az-cmt-1"');
     assert.equal(p.comment(repo, 294, 'Note'), 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_apis/wit/workItems/294/comments/51');
-    assert.equal(
-      p.commentPullRequest(repo, 22, 'PR note'),
-      'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_git/WebRepo/pullrequest/22?_a=overview&discussionId=77',
-    );
     const expectedEvents = [
       { event: 'labeled', label: 'cl:ready', actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-16T03:03:28.97Z' },
       { event: 'labeled', label: 'auth', actor: 'fabrikamfiber4@hotmail.com', at: '2019-01-16T03:03:28.97Z' },
@@ -203,9 +199,9 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
     assert.deepEqual(p.timeline(repo, 294), expectedEvents);
     assert.deepEqual(p.blockers(repo, 294, false), [{ repo, number: 152, state: 'OPEN' }]);
     p.addBlocker(repo, 294, '152');
-    assert.deepEqual(calls[22].body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
+    assert.deepEqual(calls[21].body, [{ op: 'add', path: '/relations/-', value: { rel: 'System.LinkTypes.Dependency-Reverse', url: 'https://tfs.internal.example/tfs/DefaultCollection/Fabrikam-Fiber-Git/_apis/wit/workItems/152' } }]);
     p.removeBlocker(repo, 294, '152');
-    assert.deepEqual(calls[24].body, [
+    assert.deepEqual(calls[23].body, [
       { op: 'test', path: '/rev', value: 5 },
       { op: 'remove', path: '/relations/0' },
     ]);
@@ -218,6 +214,18 @@ test('azure writes, Server collection URL, tags, updates, Predecessor and Duplic
       { op: 'test', path: '/rev', value: 5 },
       { op: 'add', path: '/fields/System.Tags', value: 'cl:ready; auth; retry-tag' },
     ]);
+  },
+));
+
+test('azure labelNames lists the project\'s tags, bare or wrapped in value', () => withEnv(
+  { AZURE_DEVOPS_ORG_URL: undefined, AZURE_DEVOPS_EXT_PAT: 'az-pat' },
+  () => {
+    const tags = (body) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(body) });
+    const { run, calls } = replay([tags({ count: 2, value: [{ id: 'a', name: 'auth' }, { id: 'b', name: 'cl:ready' }] }), tags([{ id: 'c', name: 'ui' }])]);
+    const p = azureIssues(run);
+    assert.deepEqual(p.labelNames('fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git'), ['auth', 'cl:ready']);
+    assert.deepEqual(p.labelNames('fabrikam/Fabrikam-Fiber-Git/Fabrikam-Fiber-Git'), ['ui']);
+    assert.equal(calls[0].url, 'https://dev.azure.com/fabrikam/Fabrikam-Fiber-Git/_apis/wit/tags?api-version=7.1');
   },
 ));
 

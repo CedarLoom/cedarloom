@@ -156,6 +156,8 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     if (path.endsWith('/pullrequests/22/statuses')) return respond(fixture('repo-statuses.json'));
     if (req.method === 'PUT' && path.includes('/pullrequests/22/reviewers/')) return JSON.stringify({ status: 200, headers: {}, body: '{}' });
     if (req.method === 'GET' && path.endsWith('/pullrequests/22/threads')) return respond(fixture('repo-threads.json'));
+    if (req.method === 'POST' && path.endsWith('/pullrequests/22/threads')) return respond(fixture('pr-thread-create.json'));
+    if (path.endsWith('/pullrequests/22/labels')) return JSON.stringify({ status: 200, headers: {}, body: JSON.stringify(req.method === 'GET' ? { count: 0, value: [] } : { id: 'a1', name: 'cl:needs-human', active: true }) });
     if (req.method === 'POST' && path.endsWith('/pullrequests/22/threads/102/comments')) return respond(fixture('repo-thread-comment.json'));
     if (req.method === 'PATCH' && path.endsWith('/pullrequests/22/threads/101')) return JSON.stringify({ status: 200, headers: {}, body: '{}' });
     if (req.method === 'GET' && path.endsWith('/build/builds/501/timeline')) return respond(fixture('repo-build-timeline.json'));
@@ -325,6 +327,9 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     assert.equal('autoCompleteSetBy' in patchMerge.body, false);
     assert.equal('bypassPolicy' in patchMerge.body, false);
     assert.equal(on.pullRequest(repo, 22).autoMerge, false);
+    call('addPullRequestLabel', repo, 22, 'cl:needs-human');
+    assert.throws(() => call('removePullRequestLabel', repo, 22, 'cl:needs-human'), /HTTP 404/);
+    assert.equal(call('commentPullRequest', repo, 22, 'Note'), 'https://dev.azure.com/acme/web/_git/app/pullrequest/22?_a=overview&discussionId=77');
 
     // Assert every single RepositoryProvider operation was exercised.
     const missing = Object.keys(on).filter((k) => !exercised.has(k));
@@ -429,6 +434,29 @@ test('azure repository: HTTP 429 Retry-After pauses across separate hosted() cal
     assert.throws(() => hosted({ repository: 'azure', issues: 'azure' }, { repository: sharedRun }).repository.login(), /HTTP 429/);
     assert.throws(() => hosted({ repository: 'azure', issues: 'azure' }, { repository: sharedRun }).repository.login(), /HTTP 429/);
     assert.equal(hostedAttempts, 1);
+  });
+});
+
+test('azure repository: pull request 22 takes labels and comments on its own, never work item 22', () => {
+  withEnv({ AZURE_DEVOPS_ORG_URL: undefined }, () => {
+    const { run, calls } = makeFakeRun((req) => {
+      if (req.method === 'GET') return respond({ status: 200, headers: {}, body: { count: 1, value: [{ id: 'a1', name: 'cl:needs-human', active: true }] } });
+      if (req.url.includes('/threads')) return respond(fixture('pr-thread-create.json'));
+      return respond({ status: req.method === 'DELETE' ? 204 : 200, headers: {}, body: req.method === 'DELETE' ? '' : { id: 'a1', name: 'cl:needs-human', active: true } });
+    });
+    const on = azureRepository(run);
+    on.addPullRequestLabel('acme/web/app', 22, 'cl:needs-human');
+    on.removePullRequestLabel('acme/web/app', 22, 'cl:needs-human');
+    assert.throws(() => on.removePullRequestLabel('acme/web/app', 22, 'absent'), /HTTP 404/);
+    assert.equal(on.commentPullRequest('acme/web/app', 22, 'PR note'), 'https://dev.azure.com/acme/web/_git/app/pullrequest/22?_a=overview&discussionId=77');
+    const pr = 'https://dev.azure.com/acme/web/_apis/git/repositories/app/pullrequests/22';
+    assert.deepEqual(calls.map((c) => [c.method, c.url, c.body]), [
+      ['POST', `${pr}/labels?api-version=7.1`, { name: 'cl:needs-human' }],
+      ['GET', `${pr}/labels?api-version=7.1`, undefined],
+      ['DELETE', `${pr}/labels/cl%3Aneeds-human?api-version=7.1`, undefined],
+      ['GET', `${pr}/labels?api-version=7.1`, undefined],
+      ['POST', `${pr}/threads?api-version=7.1`, { comments: [{ parentCommentId: 0, content: 'PR note', commentType: 1 }], status: 1 }],
+    ]);
   });
 });
 

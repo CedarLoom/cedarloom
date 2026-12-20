@@ -300,6 +300,11 @@ export type RepositoryProvider = RepositoryLinks & {
   editPullRequestBody(repo: string, n: number, body: string): void;
   mergePullRequest(repo: string, n: number, head: string): void;
   disableAutoMerge(repo: string, n: number): void;
+  // Adds a label to pull request n, which repo gets where it has none of that name; removes one, and throws an HTTP 404 where it has
+  // none; comments on it and returns the comment's link. A pull request's own number, which on GitLab and Azure DevOps is no issue's.
+  addPullRequestLabel(repo: string, n: number, name: string): void;
+  removePullRequestLabel(repo: string, n: number, name: string): void;
+  commentPullRequest(repo: string, n: number, body: string): string;
   // Whether pull request n's base requires a merge queue, whether n is in it and how many entries that queue holds; enqueues it, pinned to head, and returns the pull
   // request's head after the enqueue, or null for no queue entry (the queue then merges it by its own merge method); takes it out of
   // the queue.

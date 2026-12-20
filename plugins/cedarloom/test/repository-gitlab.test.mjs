@@ -104,6 +104,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
     'projects/:id/repository/tree': [...API['projects/:id/repository/tree'], { id: 'lnk1', name: 'link', type: 'blob', path: 'files/link', mode: '120000' }],
     'PUT projects/:id/merge_requests/:n': {},
     [`POST ${MR}/discussions/:n/notes`]: { id: 9 },
+    [`POST ${MR}/notes`]: { id: 306 },
   });
   const exercised = new Set();
   const callOp = (op, ...args) => { exercised.add(op); return on[op](...args); };
@@ -195,6 +196,9 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   assert.equal(callOp('recentPullRequestChecks', 'o/r').length, 6);
   assert.equal(typeof callOp('pullRequestDigest', 'o/r', [133]), 'string');
   assert.ok(Array.isArray(callOp('triggerEvents', 'o/r', 'pr.conflicted', {}, '2026-01-01T00:00:00Z')));
+  callOp('addPullRequestLabel', 'o/r', 133, 'cl:needs-human');
+  assert.throws(() => callOp('removePullRequestLabel', 'o/r', 133, 'cl:needs-human'), /HTTP 404/);
+  assert.equal(callOp('commentPullRequest', 'o/r', 133, 'Note'), 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_306');
 
   // Verify every single operation on the provider was exercised.
   const missing = Object.keys(on).filter((k) => !exercised.has(k));
@@ -241,6 +245,22 @@ test('gitlab injection guards: resolveThread and mrAt refuse crafted paths and f
   ]) assert.throws(() => on.resolveThread(bad), /invalid GitLab discussion thread id/);
   assert.throws(() => on.pullRequestState('o/r', '1/merge'), /invalid merge request number/);
   assert.throws(() => on.pullRequestState('o/r', '../1'), /invalid merge request number/);
+});
+
+test('gitlab pull request labels and notes: a merge request takes them by its own iid, never the issue of that number', () => {
+  const { on, calls } = provider({ ...changed(MR, { labels: ['cl:needs-human'] }), 'PUT projects/:id/merge_requests/:n': {}, [`POST ${MR}/notes`]: { id: 306 } });
+  on.addPullRequestLabel('o/r', 133, 'cl:needs-human');
+  on.removePullRequestLabel('o/r', 133, 'cl:needs-human');
+  assert.throws(() => on.removePullRequestLabel('o/r', 133, 'absent'), /HTTP 404/);
+  assert.equal(on.commentPullRequest('o/r', 133, '/close'), 'https://gitlab.com/marcel.amirault/test-project/-/merge_requests/133#note_306');
+  assert.deepEqual(calls, [
+    { call: 'PUT projects/o%2Fr/merge_requests/133', body: { add_labels: 'cl:needs-human' } },
+    { call: 'projects/o%2Fr/merge_requests/133' },
+    { call: 'PUT projects/o%2Fr/merge_requests/133', body: { remove_labels: 'cl:needs-human' } },
+    { call: 'projects/o%2Fr/merge_requests/133' },
+    { call: 'projects/o%2Fr/merge_requests/133' },
+    { call: 'POST projects/o%2Fr/merge_requests/133/notes', body: { body: '\\/close' } },
+  ]);
 });
 
 test('gitlab texts: no line of a description or reply runs as a quick action', () => {

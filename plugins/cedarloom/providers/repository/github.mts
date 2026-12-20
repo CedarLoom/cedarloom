@@ -366,6 +366,10 @@ export const github = (run: Run): RepositoryProvider => {
     editPullRequestBody: (repo, n, body) => { run(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], body); },
     mergePullRequest: (repo, n, head) => { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); },
     disableAutoMerge: (repo, n) => { gh('pr', 'merge', String(n), '-R', repo, '--disable-auto'); },
+    // A pull request is an issue to the labels API, which creates a label repo lacks.
+    addPullRequestLabel: (repo, n, name) => { gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`); },
+    removePullRequestLabel: (repo, n, name) => { gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${encodeURIComponent(name)}`); },
+    commentPullRequest: (repo, n, body) => run(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], body).trim(),
     mergeQueue: (repo, n) => {
       const [required, queued, entries] = graphql(QUEUE, { ...ownerName(repo), n }, { jq: '.data.repository.pullRequest | .isMergeQueueEnabled, .isInMergeQueue, (.mergeQueue.entries.totalCount // 0)' }).split('\n');
       return { required: required === 'true', queued: queued === 'true', entries: Number(entries) || 0 };

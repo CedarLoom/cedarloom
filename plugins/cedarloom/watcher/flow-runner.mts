@@ -1701,7 +1701,7 @@ export function queueFlowSteps(poll: Poll, repos: [string, string | undefined][]
           writeJobs(poll.jobs);
         }
         if (asked && state.issue !== null) {
-          try { ownerLift(issueHome(state), state.issue); } catch (e) { note(poll, at, `${labelsOf(repo).needsHuman} not removed: ${message(e)}`, 'warn'); }
+          try { ownerLift(issueHome(state), state.issue, 'issue'); } catch (e) { note(poll, at, `${labelsOf(repo).needsHuman} not removed: ${message(e)}`, 'warn'); }
         }
         note(poll, at, `${what} ${asked ? `continued worker ${asked.job}, answered, as` : 'started worker'} ${job.job}`);
       } catch (e) {
