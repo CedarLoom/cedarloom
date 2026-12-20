@@ -2032,8 +2032,9 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
     }
   }
   // A builtin/maintain step's drafts are kept for the run's end, which files them; drafts that cannot be kept fail the step.
-  if (!broken && transition !== 'fail' && state.template === 'builtin/maintain' && Array.isArray(s.result?.drafts)) {
-    try { recordJson(runId, `drafts-${id}-${occurrence}.json`, DRAFTS, job.flow.step, s.result.drafts.slice(0, MAX_DRAFTS)); } catch (e) { [transition, reason] = ['fail', `its drafts were not kept: ${message(e).split('\n')[0] ?? ''}`]; }
+  if (!broken && transition !== 'fail' && state.template === 'builtin/maintain') {
+    if (!Array.isArray(s.result?.drafts)) [transition, reason] = ['fail', 'its result has no drafts list'];
+    else try { recordJson(runId, `drafts-${id}-${occurrence}.json`, DRAFTS, job.flow.step, s.result.drafts.slice(0, MAX_DRAFTS)); } catch (e) { [transition, reason] = ['fail', `its drafts were not kept: ${message(e).split('\n')[0] ?? ''}`]; }
   }
   // A worker that failed outside its work, as a build worker can, earns the run's issue its one retry (issues.mts flowEnded).
   const failure = transition === 'fail' && !broken && !job.stopped && !job.refused ? workerFailure(job, s) : null;

@@ -360,6 +360,10 @@ msgid "bench.state-unreadable"
 msgstr "{path} enthält keinen Bench-Laufzustand, den diese App lesen kann, daher fehlt der Fortschritt des letzten Suite-Laufs."
 
 #. js-lingui-explicit-id
+msgid "bench.no-suggestion"
+msgstr "Der Bench schlägt die bestätigte Änderung für {risk}-Arbeit in der Suite {suite} nicht mehr vor. Prüfen Sie seinen Vergleich erneut."
+
+#. js-lingui-explicit-id
 msgid "bench.running"
 msgstr "Die Suite {suite} läuft seit {started}. Starten Sie einen weiteren Bench-Lauf, wenn sie endet."
 

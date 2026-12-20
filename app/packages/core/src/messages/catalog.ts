@@ -30,6 +30,7 @@ export const MESSAGE_IDS = [
   'attention.verdict',
   'attention.watcher-restarted',
   'attention.watcher-stopped',
+  'bench.no-suggestion',
   'bench.running',
   'bench.state-unreadable',
   'bench.truncated',
@@ -148,6 +149,7 @@ export interface MessagePlaceholders {
   'attention.verdict': 'complete' | 'problems' | 'waiting';
   'attention.watcher-restarted': 'cause' | 'count';
   'attention.watcher-stopped': never;
+  'bench.no-suggestion': 'risk' | 'suite';
   'bench.running': 'started' | 'suite';
   'bench.state-unreadable': 'path';
   'bench.truncated': 'line' | 'path';
