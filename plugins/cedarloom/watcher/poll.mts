@@ -37,7 +37,7 @@ import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolv
 import { recordRedCi, redCiContext } from './start-points.mts';
 import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, labelTimes, ownerIssue, prOf, texts } from './ends.mts';
 import { closeRed, failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, rerunAll, rerunLogs, withLogs } from './red.mts';
-import { factsOf, flowHooks, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
+import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { labelRisk } from './ready.mts';
 import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze } from './runs.mts';
@@ -1271,6 +1271,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     prs: prs.filter((pr) => !mergedNumbers.has(pr.number)),
   });
 
+  // The next flows of chains whose runs ended (followChains), with the ready issues' read and before every other issue read, so the issue a
+  // chain's run kept goes to its next run first, whatever trigger is on.
+  if (issuesDue && !paused) try { followChains(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} flow chains`, message(e), 'error'); }
   // Shape issues with the ready issues' read, while the default trigger shape is on and within its activeHours; before them, so a shape
   // run whose claim was not labelled still holds its issue from a ready start (takenIn).
   const shape = cfg.flow.triggers['shape']!;
@@ -1279,9 +1282,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     else try { pollShape(repo, clone, base, cfg, writes, poll); } catch (e) { note(poll, `${repo} shape issues`, message(e), 'error'); }
   }
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
-  // The owner's queued issues on every poll, with the default trigger ready on or off; the labelled ones when their read is due, while
-  // ready is on and within its activeHours.
-  const ready = cfg.flow.triggers['ready']!;
+  // The owner's queued issues on every poll, with the default trigger build on or off; the labelled ones when their read is due, while
+  // build is on and within its activeHours.
+  const ready = cfg.flow.triggers['build']!;
   const readyOn = ready.enabled && inActiveHours(ready, new Date());
   const labelled = readyOn && issuesDue;
   if ((labelled || queued.length) && paused) noteHeld(poll, `${repo} ready issues`, `held: ${PAUSED}`);
@@ -1305,11 +1308,11 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (cfg.alerts.enabled && alertsDue) pollAlerts(repo, clone, base, prs, cfg, poll, paused);
 }
 // Each open plan of repo with the owner's planAccepted label (plan.mts acceptPlan): its accepted items filed as issues, labelled
-// the ready label where the default trigger ready is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
+// the ready label where the default trigger build is on and the item passes the ready check, else the plan label; then the plan closes. Each is logged.
 function pollPlans(repo: string, cfg: Config) {
   for (const n of acceptedPlans(repo, budget)) {
     try {
-      const r = acceptPlan({ repo, n, gh: budget, ready: cfg.flow.triggers['ready']!.enabled, trustedAuthors: cfg.trustedAuthors });
+      const r = acceptPlan({ repo, n, gh: budget, ready: cfg.flow.triggers['build']!.enabled, trustedAuthors: cfg.trustedAuthors });
       if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
       log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
     } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }

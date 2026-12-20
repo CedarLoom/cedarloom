@@ -27,10 +27,10 @@ import { advanceFlow, type CompletedStep, type LeafFlowStep, type MergeRunContex
 import { compileFlow, type FlowPlan } from '../core/flow-plan.mts';
 import { type AgentFlowStep, effectiveGateFor, type InstructionFile, type FanOutFlowStep, type Flow, FlowAccessError, type MergeFlowStep, type FlowTemplate, FlowValidationError, type FlowStep, type Gate, GATE_FIELDS, looser, resolveStaticScript, type Risk, RISKS, type TransitionOutcome, isAgentStep } from '../core/flow.mts';
 import { selectTemplate, type Selected, type SelectInput } from '../core/flow-select.mts';
-import { FlowNotFoundError, loadFlowById } from '../core/flows.mts';
+import { FlowNotFoundError, loadChainById, loadFlowById } from '../core/flows.mts';
 import { hookFreeGit, hookFreeGitBatch } from '../core/git.mts';
 import { MAX_DRAFTS } from './schedules.mts';
-import { appendEvent, atPlace, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
+import { appendEvent, atPlace, checkFiled, foldRunToIndexes, type JournalEvent, listRuns, readArtifact, readJournal, recordArtifact, reduceRun, runsRoot, type RunState, type WorkerFailure } from '../core/journal.mts';
 import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
@@ -362,6 +362,9 @@ export type FlowStart = {
   trigger?: { name: string; dedupKey: string } | undefined;
   // The run this one follows, where a run.ended trigger chains it (trigger-runner.mts), and its depth in the chain, from 1.
   chain?: { parentRunId: string; depth: number } | undefined;
+  // Where the run is a link of a flow chain: the chain's id and the flows still to run after this one. A start that names a chain as its
+  // template starts the chain's first flow with the rest (startFlowRun).
+  links?: { of: string; next: string[] } | undefined;
   taskKeys: string[];
   // The template's id, picked by the owner's config, and the step to start at instead of its entry.
   template: string;
@@ -456,7 +459,11 @@ export const newFlowRunId = () => `flow-${Date.now()}-${randomBytes(4).toString(
 
 // Starts a flow run of start's issue, which advanceFlowRun runs; gives its id. A template it cannot run, or a worktree it cannot add,
 // throws with no run recorded; a run whose issue body or start (START) is not recorded ends failed.
-export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
+export function startFlowRun(given: FlowStart, hooks: FlowHooks = {}): string {
+  const chained = given.links === undefined ? loadChainById(given.template, { project: null }) : null;
+  // A chain's next flows start on the issues its runs file or work on: a start of no issue has none to go on with.
+  if (chained !== null && given.issue === null) throw new FlowValidationError(`flow chain ${chained.chain.id} starts on an issue, and this start has none`);
+  const start = chained === null ? given : { ...given, template: chained.chain.chain[0]!, links: { of: chained.chain.id, next: chained.chain.chain.slice(1) } };
   const runId = start.runId ?? newFlowRunId();
   if (!isFlowRun(runId)) throw new Error(`${runId}: not a flow run's id`);
   const tree = flowWorktree(runId);
@@ -472,7 +479,7 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
   }
   // A start the journal refuses leaves no worktree behind.
   try {
-    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey }), ...(start.chain === undefined ? {} : { parentRunId: start.chain.parentRunId, chainDepth: start.chain.depth }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
+    appendEvent(runId, { event: 'run.started', repo: start.repo, template: start.template, risk: start.risk, issue: start.issue, ...(start.tracker === undefined ? {} : { tracker: start.tracker, ...(start.key ? { key: true as const } : {}) }), ...(start.queued ? { queued: true as const } : {}), ...(start.retry ? { retry: true as const } : {}), pr: null, branch: start.branch, taskKeys: start.taskKeys, planHash, ...(start.step === undefined ? {} : { entry: start.step }), ...(start.trigger === undefined ? {} : { trigger: start.trigger.name, dedupKey: start.trigger.dedupKey }), ...(start.chain === undefined ? {} : { parentRunId: start.chain.parentRunId, chainDepth: start.chain.depth }), ...(start.links === undefined ? {} : { chainOf: start.links.of, ...(start.links.next.length ? { next: start.links.next } : {}) }), ...(start.models && Object.keys(start.models).length ? { models: start.models } : {}) });
   } catch (e) {
     removeWorktree(tree);
     throw e;
@@ -546,9 +553,10 @@ async function runScript(runId: string, state: RunState, step: Extract<LeafFlowS
     try { listed = treeOf(tree, base); } catch (e) { return { outcome: 'fail', output: `the base commit was not read in the worktree, so the script did not run: ${message(e)}` }; }
     if (listed !== baseTree) return { outcome: 'fail', output: "the worktree's objects give the base commit another tree than the watcher's clone, so the script did not run" };
   }
-  // A script that reads the run's issue has none to read in a run without one, an alert fix's (alertTask): it goes on by its exit 0, as for
-  // an issue it holds nothing against.
-  if (desc.context === 'issue' && state.issue === null) return { outcome: desc.exits[0] ?? 'fail', output: 'the run has no issue to read' };
+  // A script that reads the run's issue or its body has none to read in a run without one (an alert or red fix's run, a trigger's run
+  // without an issue): it goes on by its exit 0, as for an issue it holds nothing against. A ready check so passes such a run: it has no
+  // ticket to check.
+  if ((desc.context === 'issue' || desc.context === 'issue-body') && state.issue === null) return { outcome: desc.exits[0] ?? 'fail', output: 'the run has no issue to read' };
   const { args, tmp } = contextArgs(runId, state, desc.context);
   // In a sandboxed run's repository of its own, whose git folder its workers wrote, the script's git fetches over HTTPS alone
   // (GIT_ALLOW_PROTOCOL wins over any config): an origin set to a path or another transport, also after the check of the git folder,
@@ -1807,6 +1815,11 @@ function pickOf(state: RunState, { step, place, occurrence }: AgentStep, picked:
 // (transitionOf), which the run's next advance goes on from, unless that start of the step ended already or the run did; a broken one
 // ends the run failed. A cancelled job (`cedarloom cancel`) ends its run stopped. Gives the line to log; an end it cannot record throws,
 // and the next poll records it.
+// The issues a worker's result names as filed, where checkFiled takes them; else none.
+const filedOf = (value: unknown): number[] | undefined => {
+  try { checkFiled(value); return value as number[]; } catch { return undefined; }
+};
+
 export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: Pick<Status, 'status' | 'result' | 'reason'>, hooks: FlowHooks): string {
   const { run: runId, occurrence } = job.flow, at = placeOf(job.flow), id = placeName(job.flow.step, at);
   const state = reduceRun(runId, readJournal(runId).events);
@@ -1819,7 +1832,10 @@ export function flowStepEnded(job: Job & { flow: NonNullable<Job['flow']> }, s: 
   if (starts.length !== occurrence || starts.at(-1)?.status !== 'running') return `step ${id} of flow run ${runId} ended already`;
   const step = agentStepsOf(state).find((p) => samePlace(job, p));
   if (!step) return `step ${id} of flow run ${runId} is left to the run's advance, which ends the run`;
-  const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string; selectedIndex?: number; failure?: WorkerFailure }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...placeFields(at) });
+  // The issues it says it filed go with its end where they are a list checkFiled takes: a chain's next run checks each issue before it
+  // starts on it.
+  const filed = filedOf(s.result?.filed);
+  const ended = (fields: { outcome: 'ok' | 'failed'; transition?: TransitionOutcome; reason?: string; selectedIndex?: number; failure?: WorkerFailure }) => appendEvent(runId, { event: 'step.ended', step: job.flow.step, ...fields, ...(filed === undefined ? {} : { filed }), ...placeFields(at) });
   // A hand-off step's work comes into the run's worktree before it is judged; work that cannot come fails the step.
   const handed = job.flow.handOff;
   let judged: ReturnType<typeof transitionOf>;

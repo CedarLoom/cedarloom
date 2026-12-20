@@ -44,7 +44,7 @@ export const FLOW: Flow & { conflictFollowUps: number } = {
     critical: { review: 1, fixRounds: 2, recheck: 'always', spec: true, securityReview: true },
   },
   points: { ready: { before: [] }, gate: { before: [] }, followUp: { conflict: null, redCi: [] }, merge: { before: [] }, review: { before: [], findings: [] }, pr: { before: [] } },
-  default: 'builtin/default',
+  default: 'builtin/build',
   select: [],
   triggers: {},
 };
@@ -356,7 +356,7 @@ export class FlowPlanHashMismatchError extends Error {
 
 // The shipped flow templates flow.default may name (skills/workflow/assets/flows/<name>.flow.json): not builtin/maintain or
 // builtin/backlog, which build nothing for an issue.
-export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default', 'builtin/shape', 'builtin/deliver'];
+export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/build', 'builtin/shape'];
 export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
 const SINGLE_LINE = /^[^\r\n]+$/;
@@ -1467,6 +1467,34 @@ export function validateFlowTemplate(raw: unknown, opts: ValidateFlowOptions = {
 
   verifyWriteDominance(template, { risk: opts.risk, baseFloor: effectiveFloor });
   return template;
+}
+
+// A flow chain (<id>.chain.json beside the templates): two or three flow templates, by id, that its runs follow one after another on
+// the same work, each a run of its own. A chain names no chain, itself included: the loader checks each link is a template.
+export type FlowChain = { $schema?: string | undefined; schemaVersion: 1; id: string; name: string; description: string; chain: string[] };
+// The outcomes a chain's run goes on from to its next link: done (shape files its ticket) and merged.
+export const CHAIN_GO_ON: readonly TerminalOutcome[] = ['done', 'merged'];
+const CHAIN_KEYS = ['$schema', 'schemaVersion', 'id', 'name', 'description', 'chain'];
+
+// Checks a chain document's shape; a builtin/ id only in the builtin layer.
+export function validateChain(raw: unknown, layer: FlowLayer): FlowChain {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) throw new FlowValidationError('a flow chain must be an object');
+  const c = raw as Record<string, unknown>;
+  const extra = Object.keys(c).find((k) => !CHAIN_KEYS.includes(k));
+  if (extra !== undefined) throw new FlowValidationError(`flow chain: ${JSON.stringify(extra)}: unknown key, expected one of ${CHAIN_KEYS.join(', ')}`);
+  if (c['schemaVersion'] !== 1) throw new FlowValidationError('flow chain: schemaVersion must be 1');
+  const { id, name, description, chain } = c;
+  if (typeof id !== 'string' || !TEMPLATE_ID.test(id)) throw new FlowValidationError('flow chain: id must be a flow id, as builtin/full');
+  if (id.startsWith('builtin/') !== (layer === 'builtin')) throw new FlowValidationError(`flow chain ${id}: only the builtin layer takes the builtin/ prefix`);
+  if (typeof name !== 'string' || name.trim().length === 0 || codePointLength(name) > 120 || !SINGLE_LINE.test(name)) throw new FlowValidationError(`flow chain ${id}: name must be one non-empty line of 1..120 characters`);
+  if (typeof description !== 'string' || description.trim().length === 0 || codePointLength(description) > 500) throw new FlowValidationError(`flow chain ${id}: description must be a non-empty string of 1..500 characters`);
+  if (!Array.isArray(chain) || chain.length < 2 || chain.length > 3) throw new FlowValidationError(`flow chain ${id}: chain must list 2 or 3 flow ids`);
+  for (const link of chain) {
+    if (typeof link !== 'string' || !TEMPLATE_ID.test(link)) throw new FlowValidationError(`flow chain ${id}: ${JSON.stringify(link)} is no flow id`);
+    if (link === id) throw new FlowValidationError(`flow chain ${id}: names itself`);
+  }
+  if (new Set(chain).size !== chain.length) throw new FlowValidationError(`flow chain ${id}: names a flow twice`);
+  return { ...(typeof c['$schema'] === 'string' ? { $schema: c['$schema'] } : {}), schemaVersion: 1, id, name, description, chain: chain as string[] };
 }
 
 // Code-enforced writeAccess guard for step execution.

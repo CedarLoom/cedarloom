@@ -4637,6 +4637,11 @@
                   ]
                 },
                 "trigger": { "type": ["string", "null"] },
+                "parentRunId": {
+                  "anyOf": [{ "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" }, { "type": "null" }]
+                },
+                "chainOf": { "type": ["string", "null"] },
+                "next": { "type": "array", "items": { "type": "string" } },
                 "agent": { "type": ["string", "null"] },
                 "headSha": {
                   "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
@@ -5650,9 +5655,7 @@
           },
           "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] },
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
-          "flow": {
-            "anyOf": [{ "type": "string", "enum": ["builtin/default", "builtin/deliver"] }, { "type": "null" }]
-          }
+          "flow": { "anyOf": [{ "type": "string", "enum": ["builtin/build"] }, { "type": "null" }] }
         },
         "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow"],
         "additionalProperties": false
@@ -8529,6 +8532,39 @@
                   "properties": {
                     "id": { "type": "string" },
                     "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "file": { "type": "string" },
+                    "error": { "type": "string" }
+                  },
+                  "required": ["id", "layer", "file", "error"]
+                }
+              ]
+            }
+          },
+          "chains": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "name": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user"] },
+                    "file": { "type": "string" },
+                    "chain": {
+                      "minItems": 2,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                    }
+                  },
+                  "required": ["id", "name", "layer", "file", "chain"]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user"] },
                     "file": { "type": "string" },
                     "error": { "type": "string" }
                   },
@@ -13741,6 +13777,11 @@
                   ]
                 },
                 "trigger": { "type": ["string", "null"] },
+                "parentRunId": {
+                  "anyOf": [{ "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" }, { "type": "null" }]
+                },
+                "chainOf": { "type": ["string", "null"] },
+                "next": { "type": "array", "items": { "type": "string" } },
                 "agent": { "type": ["string", "null"] },
                 "headSha": {
                   "anyOf": [{ "type": "string", "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$" }, { "type": "null" }]
@@ -14787,9 +14828,7 @@
           },
           "k": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 99 }, { "type": "null" }] },
           "mode": { "anyOf": [{ "type": "string", "enum": ["replay", "flow"] }, { "type": "null" }] },
-          "flow": {
-            "anyOf": [{ "type": "string", "enum": ["builtin/default", "builtin/deliver"] }, { "type": "null" }]
-          }
+          "flow": { "anyOf": [{ "type": "string", "enum": ["builtin/build"] }, { "type": "null" }] }
         },
         "required": ["repo", "suite", "tasks", "configs", "grade", "efforts", "k", "mode", "flow"],
         "additionalProperties": false
@@ -17758,6 +17797,41 @@
                   "properties": {
                     "id": { "type": "string" },
                     "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "file": { "type": "string" },
+                    "error": { "type": "string" }
+                  },
+                  "required": ["id", "layer", "file", "error"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "chains": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" },
+                    "name": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user"] },
+                    "file": { "type": "string" },
+                    "chain": {
+                      "minItems": 2,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": { "type": "string", "pattern": "^(?:builtin\\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$" }
+                    }
+                  },
+                  "required": ["id", "name", "layer", "file", "chain"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user"] },
                     "file": { "type": "string" },
                     "error": { "type": "string" }
                   },

@@ -2604,6 +2604,22 @@ msgid "ui.projects.empty"
 msgstr "Der Watcher beobachtet noch kein Repository."
 
 #. js-lingui-explicit-id
+msgid "ui.flows.chains-label"
+msgstr "Flow-Ketten"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.chain-links"
+msgstr "Flows, die {chain} der Reihe nach ausführt"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.chain"
+msgstr "{next, select, none {Letzter Flow der Kette {chain}} other {Kette {chain}, danach {next}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.task.live.after"
+msgstr "Nach Flow-Lauf {run}"
+
+#. js-lingui-explicit-id
 msgid "ui.flows.empty"
 msgstr "Keine Flow-Vorlagen gefunden."
 

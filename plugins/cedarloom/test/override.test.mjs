@@ -54,7 +54,7 @@ test('override record: a label value of any length or character is recorded as r
   const odd = `cl:model:${'x'.repeat(150)}‍‮`;
   const m = models([odd, 'cl:effort:review:max', 'cl:effort:build:max', 'cl:model:build:opus'], 'routine');
   const { labels, ...run } = m;
-  assert.doesNotThrow(() => validateJournalEvent({ event: 'run.started', repo: 'o/a', template: 'builtin/default', risk: 'routine', models: { ...run, ignored: [...(run.ignored ?? []), ...labels] }, seq: 1, at }));
+  assert.doesNotThrow(() => validateJournalEvent({ event: 'run.started', repo: 'o/a', template: 'builtin/build', risk: 'routine', models: { ...run, ignored: [...(run.ignored ?? []), ...labels] }, seq: 1, at }));
 });
 
 test('override: the longer of two overlapping prefixes wins, and an agent alone keeps a fast class grade', () => {

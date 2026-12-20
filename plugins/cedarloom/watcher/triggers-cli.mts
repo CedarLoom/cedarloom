@@ -10,7 +10,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, resolveConfig } from '../core/config.mts';
-import { loadFlowById } from '../core/flows.mts';
+import { loadChainById, loadFlowById } from '../core/flows.mts';
 import { listRuns, TRIGGER_NAME } from '../core/journal.mts';
 import { nextDue } from '../core/schedule-time.mts';
 import { hosted, standalone } from '../core/registry.mts';
@@ -107,7 +107,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
   // As a run loads it (watcher/flow-runner.mts), never from the repository's own folder, which a clone controls. A flow that does not
   // load leaves its trigger listed by id: the list shows the config as it is, a broken flow included.
   const flowName = (id: string) => {
-    if (!names.has(id)) { try { names.set(id, loadFlowById(id, { project: null, owner: true, env }).template.name); } catch { names.set(id, null); } }
+    if (!names.has(id)) { try { names.set(id, loadChainById(id, { project: null, env })?.chain.name ?? loadFlowById(id, { project: null, owner: true, env }).template.name); } catch { names.set(id, null); } }
     return names.get(id) ?? null;
   };
   // The default branch's newest commits, read once for the merges triggers; null where the read fails.

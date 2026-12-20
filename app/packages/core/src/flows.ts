@@ -47,9 +47,27 @@ const FlowListInvalid = z.object({
   error: z.string(),
 });
 
+/** A valid flow chain of `cedarloom flow list --json`: the flows its runs follow one after another. */
+const FlowChainValid = z.object({
+  id: FlowId,
+  name: z.string(),
+  layer: z.enum(['builtin', 'user']),
+  file: z.string(),
+  chain: z.array(FlowId).min(2).max(3),
+});
+
+/** An invalid flow chain of `cedarloom flow list --json`. */
+const FlowChainInvalid = z.object({
+  id: z.string(),
+  layer: z.enum(['builtin', 'user']),
+  file: z.string(),
+  error: z.string(),
+});
+
 /** `cedarloom flow list --json`. */
 export const FlowList = z.object({
   templates: z.array(z.union([FlowListValid, FlowListInvalid])),
+  chains: z.array(z.union([FlowChainValid, FlowChainInvalid])).optional(),
 });
 export type FlowList = z.infer<typeof FlowList>;
 

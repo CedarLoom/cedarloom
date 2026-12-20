@@ -115,6 +115,12 @@ const Dependencies = ({ task, data }: { task: MatrixTask; data: BoardMatrixData 
   </>
 );
 
+// The flow chain an open run is a link of, with the flows it still runs, and the run it follows.
+const chainLines = (run: MatrixTask['run']): string[] => [
+  ...(run?.chainOf ? [text('ui.task.live.chain', { chain: run.chainOf, next: run.next.join(', ') || 'none' })] : []),
+  ...(run?.parentRunId ? [text('ui.task.live.after', { run: run.parentRunId })] : []),
+];
+
 // The worker at work on the task and for how long, while one works or waits for the owner, and its open run's flow and step.
 const workOf = (task: MatrixTask): string[] => {
   const age = task.state === 'working' || task.state === 'needs' ? ageText(task.ageMs) : null;
@@ -122,6 +128,7 @@ const workOf = (task: MatrixTask): string[] => {
   return [
     ...(task.agent === null || age === null ? [] : [text('ui.task.live.worker', { agent: task.agent, age })]),
     ...(flow === null ? [] : [text('ui.task.live.flow', { flow, step: task.run?.step ?? 'null' })]),
+    ...chainLines(task.run),
   ];
 };
 

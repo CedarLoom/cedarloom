@@ -127,7 +127,7 @@ const slugOf = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').t
 // issue), so the issues of a repository and of its trackers never share a branch.
 export const branchStem = (tracker: string | null, number: number) => (tracker === null ? `${number}` : `${slugOf(tracker)}-${number}`);
 // The branch of an issue: fix for a bug label, else feat, its stem and a slug of the title.
-function branchOf(stem: string, title: string, labels: string[]): string {
+export function branchOf(stem: string, title: string, labels: string[]): string {
   const slug = slugOf(title).slice(0, 50).replace(/-+$/, '');
   return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${stem}-${slug || 'issue'}`;
 }

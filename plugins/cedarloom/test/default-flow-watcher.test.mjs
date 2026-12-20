@@ -44,6 +44,9 @@ case "$*" in
   *"/comments --jq"* | *"/comments --paginate"* | */dependencies/*) ;;
   "api repos/o/a/issues/2 "*) echo '{"number":2,"title":"Issue 2","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 2","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/2"}' ;;
   "api repos/o/a/issues/4 "*) echo '{"number":4,"title":"Issue 4","state":"OPEN","labels":[{"name":"cl:ready-for-agent"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 4","at":"2026-12-01T00:00:00Z","url":"https://github.com/o/a/issues/4"}' ;;
+  "api repos/o/a/issues/9 "*) echo '{"number":9,"title":"Part 9","state":"OPEN","labels":[{"name":"cl:deferred"}],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 9","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/9"}' ;;
+  "api repos/o/a/issues/8 "*) echo 'HTTP 404: Not Found' >&2; exit 1 ;;
+  "api repos/o/a/issues/6 "*) echo '{"number":6,"title":"Part 6","state":"OPEN","labels":[],"repo":"o/a","pullRequest":false,"author":"me","association":"OWNER","body":"Body 6","at":"2099-01-01T00:00:00Z","url":"https://github.com/o/a/issues/6"}' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
 esac
@@ -55,7 +58,11 @@ const { cycle } = await import('../watcher/cedarloom.mts');
 const { logAt } = await import('../watcher/common.mts');
 const { openFlowRuns, stopFlowRun } = await import('../watcher/flow-runner.mts');
 const { gitProgram } = await import('../core/git.mts');
-const { readArtifact } = await import('../core/journal.mts');
+const { appendEvent, readArtifact } = await import('../core/journal.mts');
+const { resolveConfig } = await import('../core/config.mts');
+const { startFlowRun } = await import('../watcher/flow-runner.mts');
+const { flowEnded } = await import('../watcher/issues.mts');
+const { reduceRun, readJournal } = await import('../core/journal.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
 // The log lines of one cycle with no job running, and the issues it started a flow run for.
 const run = () => {
@@ -83,22 +90,103 @@ const withOrigin = (fn) => {
   }
 };
 
-// The user config: o/a watched in its clone, on the provider above, with the ready trigger on, recheckShare 0.4 and the limits given.
-const configure = (limits) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { ready: { enabled: true } }, recheckShare: 0.4 } }));
+// The user config: o/a watched in its clone, on the provider above, with the build trigger on unless build is false, recheckShare 0.4 and the limits given.
+const configure = (limits, build = true) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { build: { enabled: build } }, recheckShare: 0.4 } }));
 // The issues of the open flow runs.
 const runIssues = () => openFlowRuns().map((r) => r.issue).sort();
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
 
-test('default flow cutover: a ready issue that flow.select leaves to builtin/default starts a flow run of it, which records the review config of the repository\'s default branch', () => withOrigin(() => {
+test('ready issue starts build: a ready issue that flow.select leaves to flow.default starts a flow run of builtin/build, which records the review config of the repository\'s default branch', () => withOrigin(() => {
   configure({ host: { maxWorkers: 1 }, repo: {} });
   writeFileSync(calls, '');
   assert.deepEqual(run().started, [2]);
   const runs = openFlowRuns().filter((r) => r.issue === 2);
-  assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.risk, r.branch, r.taskKeys]), [['o/a', 2, 'builtin/default', 'elevated', 'feat/2-issue-2', ['o/a#2']]]);
+  assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.risk, r.branch, r.taskKeys]), [['o/a', 2, 'builtin/build', 'elevated', 'feat/2-issue-2', ['o/a#2']]]);
   assert.ok(readFileSync(calls, 'utf8').split('\n').includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session'));
   // The run keeps the review config the default branch's config gave at its start, which its review steps judge freshness by.
   const start = runs[0].artifacts.find((a) => a.name === 'start.json');
   assert.equal(JSON.parse(readArtifact(runs[0].runId, start.id).toString('utf8')).review.recheckShare, 0.4);
+  stopAll();
+}));
+
+// The Shape run of builtin/full on issue n of o/a that ended done, its file step naming filed where given and an earlier step naming
+// earlier, settled by the watcher's end of a flow run (issues.mts flowEnded).
+let shaped = 0;
+const shapeEnded = (n, filed, earlier) => {
+  const runId = `flow-${Date.now()}-${(++shaped).toString(16).padStart(8, '0')}`;
+  appendEvent(runId, { event: 'run.started', repo: 'o/a', template: 'builtin/shape', risk: 'routine', issue: n, pr: null, branch: `shape/${n}`, taskKeys: [`o/a#${n}`], chainOf: 'builtin/full', next: ['builtin/build'] });
+  if (earlier) {
+    appendEvent(runId, { event: 'step.started', step: 'split', kind: 'skill' });
+    appendEvent(runId, { event: 'step.ended', step: 'split', outcome: 'ok', transition: 'ok', filed: earlier });
+  }
+  appendEvent(runId, { event: 'step.started', step: 'file', kind: 'skill' });
+  appendEvent(runId, { event: 'step.ended', step: 'file', outcome: 'ok', transition: 'ok', ...(filed ? { filed } : {}) });
+  appendEvent(runId, { event: 'run.ended', outcome: 'done' });
+  flowEnded(reduceRun(runId, readJournal(runId).events));
+  return runId;
+};
+// The open runs a chain's run started, as [issue, template, depth, chain, next].
+const followers = (parent) => openFlowRuns().filter((r) => r.parentRunId === parent).map((r) => [r.issue, r.template, r.chainDepth, r.chainOf, r.next]);
+
+test('chain full runs shape then build: a start of builtin/full starts its Shape run with Build to follow, and a done Shape run starts Build on the same issue', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 2 }, repo: {} }, false);
+  const runId = startFlowRun({ repo: 'o/a', clone, base: 'main', branch: 'shape/2', issue: 2, body: 'Body 2', risk: 'routine', labels: [], taskKeys: ['o/a#2'], template: 'builtin/full', sandbox: 'none', files: [], config: resolveConfig({ project: clone, repo: 'o/a' }) });
+  assert.deepEqual(openFlowRuns().filter((r) => r.runId === runId).map((r) => [r.template, r.chainOf, r.next]), [['builtin/shape', 'builtin/full', ['builtin/build']]]);
+  stopAll();
+  // A chain has no issue to go on with in a start of none.
+  assert.throws(() => startFlowRun({ repo: 'o/a', clone, base: 'main', branch: 'cedarloom/full', issue: null, body: '', risk: 'routine', labels: [], taskKeys: [], template: 'builtin/full', sandbox: 'none', files: [], config: resolveConfig({ project: clone, repo: 'o/a' }) }), /flow chain builtin\/full starts on an issue/);
+  writeFileSync(calls, '');
+  const parent = shapeEnded(2);
+  // The end keeps the issue claimed and leaves the next run to the poll.
+  assert.ok(Object.hasOwn(JSON.parse(readFileSync(join(dir, 'unsettled.json'), 'utf8')), parent));
+  assert.ok(readFileSync(calls, 'utf8').split('\n').includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session'));
+  run();
+  assert.deepEqual(followers(parent), [[2, 'builtin/build', 1, 'builtin/full', []]]);
+  // Started once: the next poll starts no second.
+  run();
+  assert.equal(followers(parent).length, 1);
+  stopAll();
+}));
+
+test('chain split parts: each issue the Shape run\'s last step filed gets its Build run, one an earlier step named, one gone or filed before that step gets none, and the split issue loses its claim', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} }, false);
+  const parent = shapeEnded(2, [6, 4, 8], [7]);
+  writeFileSync(calls, '');
+  const { lines } = run();
+  assert.deepEqual(followers(parent), [[6, 'builtin/build', 1, 'builtin/full', []]]);
+  assert.ok(lines.some((l) => /^o\/a#4: no builtin\/build run after flow run \S+: #4 was not filed by the step that ended the run/.test(l)), lines.join('\n'));
+  assert.ok(lines.some((l) => /^o\/a#8: no builtin\/build run after flow run /.test(l)), lines.join('\n'));
+  assert.ok(readFileSync(calls, 'utf8').split('\n').some((l) => /api -X DELETE repos\/o\/a\/issues\/2\/labels\/cl%3Asession/.test(l)), 'the split issue keeps no claim');
+  stopAll();
+}));
+
+test('chain last step: what an earlier step filed starts nothing when the step that ended the run filed none; its own issue goes on', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} }, false);
+  const parent = shapeEnded(2, undefined, [6]);
+  run();
+  assert.deepEqual(followers(parent), [[2, 'builtin/build', 1, 'builtin/full', []]]);
+  stopAll();
+}));
+
+test('chain hold: a filed part on hold waits for its Build run, and the chain run stays pending', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} }, false);
+  const parent = shapeEnded(2, [9]);
+  const { lines } = run();
+  assert.deepEqual(followers(parent), []);
+  assert.ok(lines.some((l) => /^o\/a#9: the builtin\/build run after flow run \S+ waits: it is on hold \(cl:deferred\)/.test(l)), lines.join('\n'));
+  const unsettled = join(dir, 'unsettled.json'), held = JSON.parse(readFileSync(unsettled, 'utf8'));
+  assert.ok(Object.hasOwn(held, parent));
+  delete held[parent];
+  writeFileSync(unsettled, JSON.stringify(held));
+  stopAll();
+}));
+
+test('chain dedup: with the build trigger on, an issue a chain hands to Build gets one run, the chain\'s, and another ready issue its own', () => withOrigin(() => {
+  configure({ host: { maxWorkers: 3 }, repo: {} });
+  const parent = shapeEnded(2);
+  run();
+  assert.deepEqual(openFlowRuns().filter((r) => r.issue === 2).map((r) => [r.template, r.parentRunId]), [['builtin/build', parent]]);
+  assert.deepEqual(runIssues(), [2, 4]);
   stopAll();
 }));
 

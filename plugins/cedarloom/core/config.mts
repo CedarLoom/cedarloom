@@ -826,7 +826,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     else found.push(...switchErrors(alerts['enabled'], `${prefix}alerts.enabled`, inProject), ...switchErrors(alerts['fix'], `${prefix}alerts.fix`, inProject));
   }
   // Refused in every layer, the project config's too, whose other unknown keys are only ignored: its off must not be lost.
-  if (section['readyIssues'] !== undefined) found.push(`${prefix}readyIssues: not a setting; the default trigger ready starts the issues labelled ready, switched with ${prefix}flow.triggers.ready.enabled`);
+  if (section['readyIssues'] !== undefined) found.push(`${prefix}readyIssues: not a setting; the default trigger build starts the issues labelled ready, switched with ${prefix}flow.triggers.build.enabled`);
   if (section['ownerAsk'] !== undefined) found.push(`${prefix}ownerAsk: not a setting; needsHuman sets the level`);
   if (section['humanAt'] !== undefined) found.push(`${prefix}humanAt: ${HUMAN_AT_GONE}`);
   const labels = section['labels'];

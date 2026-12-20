@@ -8651,6 +8651,9 @@ export interface components {
         startedAt?: string;
         endedAt?: string | null;
         trigger?: string | null;
+        parentRunId?: string | null;
+        chainOf?: string | null;
+        next?: string[];
         agent?: string | null;
         headSha?: string | null;
         steps?: {
@@ -9254,7 +9257,7 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: ('builtin/default' | 'builtin/deliver') | null;
+      flow: 'builtin/build' | null;
     };
     BenchPlanInput: {
       suite: string;
@@ -10755,6 +10758,23 @@ export interface components {
             id: string;
             /** @enum {string} */
             layer: 'builtin' | 'user' | 'project';
+            file: string;
+            error: string;
+          }
+      )[];
+      chains?: (
+        | {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user';
+            file: string;
+            chain: string[];
+          }
+        | {
+            id: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user';
             file: string;
             error: string;
           }
@@ -13622,6 +13642,9 @@ export interface components {
         startedAt?: string;
         endedAt?: string | null;
         trigger?: string | null;
+        parentRunId?: string | null;
+        chainOf?: string | null;
+        next?: string[];
         agent?: string | null;
         headSha?: string | null;
         steps?: {
@@ -14225,7 +14248,7 @@ export interface components {
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
       mode: ('replay' | 'flow') | null;
-      flow: ('builtin/default' | 'builtin/deliver') | null;
+      flow: 'builtin/build' | null;
     };
     BenchPlan: {
       suite: string;
@@ -15734,6 +15757,23 @@ export interface components {
             id: string;
             /** @enum {string} */
             layer: 'builtin' | 'user' | 'project';
+            file: string;
+            error: string;
+          }
+      )[];
+      chains?: (
+        | {
+            id: string;
+            name: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user';
+            file: string;
+            chain: string[];
+          }
+        | {
+            id: string;
+            /** @enum {string} */
+            layer: 'builtin' | 'user';
             file: string;
             error: string;
           }

@@ -3056,9 +3056,9 @@
                   "description": "The most of a pull request's changed lines a new head may move and still get a recheck of the moved files in place of a full review."
                 },
                 "default": {
-                  "enum": ["builtin/default"],
+                  "enum": ["builtin/build"],
                   "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
-                  "default": "builtin/default"
+                  "default": "builtin/build"
                 },
                 "points": {
                   "type": "object",
@@ -4181,9 +4181,9 @@
           "description": "The most of a pull request's changed lines a new head may move and still get a recheck of the moved files in place of a full review."
         },
         "default": {
-          "enum": ["builtin/default"],
+          "enum": ["builtin/build"],
           "description": "The flow template a run follows when no rule picks another; the user and local configs set it.",
-          "default": "builtin/default"
+          "default": "builtin/build"
         },
         "points": {
           "type": "object",
