@@ -49,8 +49,8 @@ import { markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns } from './issues.mts';
-import { storedSources } from '../core/model-override.mts';
-import { OVERRIDES, readOverrides } from './overrides.mts';
+import { gradeModels, storedSources } from '../core/model-override.mts';
+import { OVERRIDES, readOverrides, type Stored, storedOf } from './overrides.mts';
 import { noteOwnerSettings } from './owner-settings.mts';
 import { issueRisk } from './ready.mts';
 import { advanceFlowRuns, endFlowRun, flowOverrideSteps, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
@@ -68,7 +68,7 @@ const UNREAD_POLLS = 3;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
-const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>|vendor:<value>>... | model clear <owner/repo#n|KEY-n>';
+const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>|vendor:<value>>... [--expect <iso time|none>] | model clear <owner/repo#n|KEY-n> [--expect <iso time|none>]';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
 const TAKE_USAGE = 'take <owner/repo#n>';
@@ -2246,16 +2246,22 @@ function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
 // value after its prefix), by the CLI or the app, refused where one does not parse, names a step its flow lacks, or the issue's class
 // refuses it now (its Risk line, under its repository's config on its default branch): a floor, a vendor not among the agents, or a
 // model that vendor does not serve. choices returns the class, the steps of its flow and each of choicesOf the class allows alone.
-// Returns the overrides after it.
-function modelCommand(rest: string[]) {
+// With --expect <time|none> an edit is refused where the task's override is not the one set at that time (none: no override): the
+// caller built it from an override another session has changed since. Returns the overrides after it, and the grades of each
+// task's repository, which name a grade's models (gradesOf).
+function modelCommand(args: string[]) {
+  const at = args.indexOf('--expect');
+  const expect = at < 0 ? undefined : args[at + 1];
+  const rest = at < 0 ? args : args.filter((_, i) => i !== at && i !== at + 1);
+  if (at >= 0 && (expect === undefined || !rest.length)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
   const [verb = '', task = '', ...more] = rest;
-  if (verb === 'list' && rest.length === 1) return { overrides: readOverrides() };
+  if (verb === 'list' && rest.length === 1) return withGrades(readOverrides());
   const entry = entryOf(task);
   const [from = '', ...texts] = more;
-  if (!entry || !(verb === 'clear' || verb === 'choices' ? rest.length === 2 : verb === 'set' && (from === 'cli' || from === 'app') && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
+  if (!entry || (expect !== undefined && verb !== 'set' && verb !== 'clear') || !(verb === 'clear' || verb === 'choices' ? rest.length === 2 : verb === 'set' && (from === 'cli' || from === 'app') && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
   if (verb === 'choices') {
     const { cfg, risk, steps } = classOf(task, entry);
-    return { risk, steps, choices: choicesOf(steps, cfg.agents).filter((t) => { const s = storedSources([t]); return !('problems' in s) && !resolveClass(s, cfg, risk, steps).ignored; }) };
+    return { risk, steps, grades: gradeModels(cfg), choices: choicesOf(steps, cfg.agents).filter((t) => { const s = storedSources([t]); return !('problems' in s) && !resolveClass(s, cfg, risk, steps).ignored; }) };
   }
   if (verb === 'set') {
     const sources = storedSources(texts);
@@ -2270,11 +2276,25 @@ function modelCommand(rest: string[]) {
   mkdirSync(DIR, { recursive: true, mode: 0o700 });
   chmodSync(join(DIR, '..'), 0o700);
   return edited(OVERRIDES, () => {
-    const file = Object.fromEntries(Object.entries(readOverrides()).filter(([k]) => k.toLowerCase() !== task.toLowerCase()));
+    const stored = readOverrides();
+    const was = storedOf(stored, task)?.at ?? 'none';
+    if (expect !== undefined && expect !== was) throw new Error(`${task}: its override changed since you read it (${was === 'none' ? 'now none' : `now set at ${was}`}, not ${expect}): read it again`);
+    const file = Object.fromEntries(Object.entries(stored).filter(([k]) => k.toLowerCase() !== task.toLowerCase()));
     const next = verb === 'set' ? { ...file, [task]: { from: from as 'cli' | 'app', at: new Date().toISOString(), texts } } : file;
     writeJson(OVERRIDES, next);
-    return { overrides: next };
+    return withGrades(next);
   });
+}
+// The overrides with the grades of each task's repository (its config on its default branch): none for a task whose config is not read.
+function withGrades(overrides: Record<string, Stored>) {
+  const grades: Record<string, ReturnType<typeof gradeModels>> = {};
+  for (const task of Object.keys(overrides)) {
+    const entry = entryOf(task);
+    if (!entry) continue;
+    const cfg = repoConfig(mappedOf(entry.tracker)?.repo ?? entry.tracker)?.cfg;
+    if (cfg) grades[task] = gradeModels(cfg);
+  }
+  return { overrides, grades };
 }
 
 // `attention list | attention seen|resolve|restore <id>...`: the cedarloom command's read or edit of attention.json, an edit under its

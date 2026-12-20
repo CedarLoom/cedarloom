@@ -23,6 +23,24 @@
         ]
       }
     },
+    "grades": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string"
+        },
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "choices": {
       "type": "array",
       "items": {
@@ -33,6 +51,7 @@
   "required": [
     "risk",
     "steps",
+    "grades",
     "choices"
   ]
 }

@@ -1594,15 +1594,6 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "array", "items": { "type": "string" } }
           },
-          "grades": {
-            "type": "object",
-            "propertyNames": { "type": "string" },
-            "additionalProperties": {
-              "type": "object",
-              "propertyNames": { "type": "string" },
-              "additionalProperties": { "type": "array", "items": { "type": "string" } }
-            }
-          },
           "roles": {
             "type": "array",
             "items": {
@@ -1643,7 +1634,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["repo", "agents", "knownModels", "grades", "roles", "verifier"],
+        "required": ["repo", "agents", "knownModels", "roles", "verifier"],
         "additionalProperties": false
       },
       "AgentRoleEditInput": {
@@ -6444,6 +6435,19 @@
       "ModelOverridesInput": {
         "type": "object",
         "properties": {
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          },
           "overrides": {
             "type": "object",
             "properties": {},
@@ -6458,16 +6462,25 @@
             }
           }
         },
-        "required": ["overrides"]
+        "required": ["grades", "overrides"]
       },
       "ModelChoicesInput": {
         "type": "object",
         "properties": {
           "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
           "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            }
+          },
           "choices": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["risk", "steps", "choices"]
+        "required": ["risk", "steps", "grades", "choices"]
       },
       "ModelChangeInput": {
         "type": "object",
@@ -6488,9 +6501,10 @@
               "type": "string",
               "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z]{2,12}$"
             }
-          }
+          },
+          "expect": { "type": "string", "pattern": "^(?:none|\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z)$" }
         },
-        "required": ["issue", "texts"],
+        "required": ["issue", "texts", "expect"],
         "additionalProperties": false
       },
       "CliCompatInput": {
@@ -10531,15 +10545,6 @@
             "propertyNames": { "type": "string" },
             "additionalProperties": { "type": "array", "items": { "type": "string" } }
           },
-          "grades": {
-            "type": "object",
-            "propertyNames": { "type": "string" },
-            "additionalProperties": {
-              "type": "object",
-              "propertyNames": { "type": "string" },
-              "additionalProperties": { "type": "array", "items": { "type": "string" } }
-            }
-          },
           "roles": {
             "type": "array",
             "items": {
@@ -10580,7 +10585,7 @@
             "additionalProperties": false
           }
         },
-        "required": ["repo", "agents", "knownModels", "grades", "roles", "verifier"],
+        "required": ["repo", "agents", "knownModels", "roles", "verifier"],
         "additionalProperties": false
       },
       "AgentRoleEdit": {
@@ -15533,6 +15538,19 @@
       "ModelOverrides": {
         "type": "object",
         "properties": {
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": {
+                "type": "object",
+                "propertyNames": { "type": "string" },
+                "additionalProperties": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          },
           "overrides": {
             "type": "object",
             "properties": {},
@@ -15548,7 +15566,7 @@
             }
           }
         },
-        "required": ["overrides"],
+        "required": ["grades", "overrides"],
         "additionalProperties": false
       },
       "ModelChoices": {
@@ -15556,9 +15574,18 @@
         "properties": {
           "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
           "steps": { "type": "array", "items": { "type": "string", "enum": ["build", "review", "verify"] } },
+          "grades": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {
+              "type": "object",
+              "propertyNames": { "type": "string" },
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            }
+          },
           "choices": { "type": "array", "items": { "type": "string" } }
         },
-        "required": ["risk", "steps", "choices"],
+        "required": ["risk", "steps", "grades", "choices"],
         "additionalProperties": false
       },
       "ModelChange": {
@@ -15580,9 +15607,10 @@
               "type": "string",
               "pattern": "^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z]{2,12}$"
             }
-          }
+          },
+          "expect": { "type": "string", "pattern": "^(?:none|\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z)$" }
         },
-        "required": ["issue", "texts"],
+        "required": ["issue", "texts", "expect"],
         "additionalProperties": false
       },
       "CliCompat": {

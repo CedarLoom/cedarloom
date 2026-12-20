@@ -1030,11 +1030,13 @@ export const modelChoices = (exec: Exec, issue: string): Promise<Opened<ModelCho
   whole(exec, 'cedarloom', ['model', 'choices', issue, '--json'], ModelChoices);
 
 /** Sets an issue's model override as the app's with `cedarloom model set --app`, or clears it without texts; both wake the watcher. */
-export const setModel = (exec: Exec, { issue, texts }: ModelChange): Promise<Opened<ModelOverrides>> =>
+export const setModel = (exec: Exec, { issue, texts, expect }: ModelChange): Promise<Opened<ModelOverrides>> =>
   whole(
     exec,
     'cedarloom',
-    texts.length === 0 ? ['model', 'clear', issue, '--json'] : ['model', 'set', issue, ...texts, '--app', '--json'],
+    texts.length === 0
+      ? ['model', 'clear', issue, '--expect', expect, '--json']
+      : ['model', 'set', issue, ...texts, '--app', '--expect', expect, '--json'],
     ModelOverrides,
   );
 

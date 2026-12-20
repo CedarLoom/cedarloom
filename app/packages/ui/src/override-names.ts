@@ -80,3 +80,7 @@ export const candidateName = ({
   effort?: string | undefined;
 }): string =>
   [modelName(agent, model), effort === undefined ? null : valueName('effort', effort, {})].filter(Boolean).join(', ');
+
+/** The grade table of the repository of issue, ignoring case as the watcher matches it; none until read. */
+export const gradesOf = (byIssue: Readonly<Record<string, Grades>> | undefined, issue: string): Grades =>
+  Object.entries(byIssue ?? {}).find(([key]) => key.toLowerCase() === issue.toLowerCase())?.[1] ?? {};

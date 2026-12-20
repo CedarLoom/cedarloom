@@ -1,6 +1,18 @@
 {
   "risk": "elevated",
   "steps": ["build", "review", "verify"],
+  "grades": {
+    "claude": {
+      "frontier": ["opus"],
+      "standard": ["sonnet"],
+      "fast": ["haiku"]
+    },
+    "codex": {
+      "frontier": ["gpt-6.2-sol"],
+      "standard": ["gpt-6.1-terra"],
+      "fast": ["gpt-6-luna"]
+    }
+  },
   "choices": [
     "model:standard",
     "model:frontier",

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { labelSources, overrideBelow, resolveRunModels } from '../core/model-override.mts';
+import { gradeModels, labelSources, overrideBelow, resolveRunModels } from '../core/model-override.mts';
 
 const grades = {
   claude: { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'sonnet', effort: 'medium' }, fast: { model: 'haiku', effort: 'medium' } },
@@ -80,4 +80,10 @@ test('override vendor: a step takes vendor, model and effort each on its own; a 
   assert.deepEqual(models(['cl:vendor:build:claude', 'cl:model:build:codex/gpt-6-luna'], 'routine').ignored, [{ what: 'build: cl:model:build:codex/gpt-6-luna, cl:vendor:build:claude', why: 'vendor claude and target codex name two vendors' }]);
   assert.deepEqual(models(['cl:vendor:build:gemini'], 'routine'), { labels: [{ what: 'cl:vendor:build:gemini', why: 'gemini is no vendor (claude, codex, antigravity, opencode)' }] });
   assert.deepEqual(models(['cl:vendor:build:antigravity'], 'routine').ignored, [{ what: 'build: cl:vendor:build:antigravity', why: 'antigravity is not among the agents of the user config (claude, codex)' }]);
+});
+
+test('override grades: the models of each grade come from the grade table of the config given, so two configs name them differently', () => {
+  const other = { agents: ['codex'], grades: { codex: { frontier: [{ model: 'gpt-7', effort: 'high' }, { model: 'gpt-6.2-sol', effort: 'high' }] } } };
+  assert.deepEqual(gradeModels(cfg), { claude: { frontier: ['opus'], standard: ['sonnet'], fast: ['haiku'] }, codex: { frontier: ['gpt-6.2-sol'], standard: ['gpt-6.1-terra'], fast: ['gpt-6-luna'] } });
+  assert.deepEqual(gradeModels(other), { codex: { frontier: ['gpt-7', 'gpt-6.2-sol'] } });
 });

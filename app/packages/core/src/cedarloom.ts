@@ -500,8 +500,12 @@ export const QueueMove = z.strictObject({ issue: z.union([IssueRef, KeyRef]), to
 // An override text as `cedarloom model choices` offers it: a grade, an effort or a vendor, of the task or of one step.
 const ModelText = z.string().regex(/^(?:model|effort|vendor):(?:(?:build|review|verify):)?[a-z]{2,12}$/);
 
-/** `cedarloom model --json`: the owner's model overrides by task, each from the CLI or the app, when set and its texts. */
+// Each active agent's models per grade, as the grade table of a repository lists them: what names a grade.
+const GradeModels = z.record(z.string(), z.record(z.string(), z.array(z.string())));
+
+/** `cedarloom model --json`: the owner's model overrides by task, each from the CLI or the app, when set and its texts, and the grades of each task's repository. */
 export const ModelOverrides = z.object({
+  grades: z.record(z.string(), GradeModels),
   // A catchall, not a record, keeps the schema the CLI documented: an override per task key.
   overrides: z.object({}).catchall(
     z.object({
@@ -517,12 +521,18 @@ export type ModelOverrides = z.infer<typeof ModelOverrides>;
 export const ModelChoices = z.object({
   risk: ChoiceRisk,
   steps: z.array(z.enum(['build', 'review', 'verify'])),
+  grades: GradeModels,
   choices: z.array(z.string()),
 });
 export type ModelChoices = z.infer<typeof ModelChoices>;
 
 /** Sets an issue's model override to texts the choices offered (`cedarloom model set --app`), or clears it with none. */
-export const ModelChange = z.strictObject({ issue: z.union([IssueRef, KeyRef]), texts: z.array(ModelText).max(16) });
+// expect: when the override the edit is built from was set, or none: an override changed since is refused.
+export const ModelChange = z.strictObject({
+  issue: z.union([IssueRef, KeyRef]),
+  texts: z.array(ModelText).max(16),
+  expect: z.string().regex(/^(?:none|\d{4}-\d{2}-\d{2}T[\d:.]+Z)$/),
+});
 export type ModelChange = z.infer<typeof ModelChange>;
 
 /** The issue whose model choices to read. */

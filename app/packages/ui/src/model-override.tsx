@@ -5,7 +5,7 @@ import type { Api } from './api.ts';
 import { dataOf, Failed, failureOf, refusalText, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { type Grades, partsOf, scopeName, textsName, valueName } from './override-names.ts';
+import { type Grades, gradesOf, partsOf, scopeName, textsName, valueName } from './override-names.ts';
 
 type Overrides = components['schemas']['ModelOverrides'];
 type Override = Overrides['overrides'][string];
@@ -17,19 +17,12 @@ const REFRESH_MS = 60_000;
 export interface OverridesRead {
   overrides: Overrides | null;
   failure: string | null;
-  /** The grade table of the active agents, for the names; none until read. */
-  grades: Grades;
 }
 
 /** The owner's model overrides by task, shared by every Model control. */
 export const useModelOverrides = (client: Api): OverridesRead => {
   const { answered } = useAnswer(['models'], () => client.GET('/api/models'), REFRESH_MS);
-  const agents = useAnswer(
-    ['agents', 'grades'],
-    () => client.GET('/api/agents', { params: { query: {} } }),
-    REFRESH_MS,
-  );
-  return { overrides: dataOf(answered), failure: failureOf(answered), grades: dataOf(agents.answered)?.grades ?? {} };
+  return { overrides: dataOf(answered), failure: failureOf(answered) };
 };
 
 // The stored override of issue, ignoring case as the watcher matches it; null while the overrides are not read.
@@ -47,10 +40,18 @@ const lineOf = (override: Override | undefined | null, grades: Grades): string =
 };
 
 /** The override line, one line in every state, or why the overrides were not read. */
-const OverrideLine = ({ read, override }: { read: OverridesRead; override: Override | undefined | null }): ReactNode =>
+const OverrideLine = ({
+  read,
+  override,
+  grades = {},
+}: {
+  read: OverridesRead;
+  override: Override | undefined | null;
+  grades?: Grades;
+}): ReactNode =>
   read.failure === null ? (
     <Text size="sm" c="dimmed" lineClamp={1}>
-      {lineOf(override, read.grades)}
+      {lineOf(override, grades)}
     </Text>
   ) : (
     <Failed message={read.failure} focus={false} />
@@ -61,12 +62,16 @@ const useModelSend = (client: Api, issue: string) => {
   const queries = useQueryClient();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const send = async (texts: string[]): Promise<void> => {
+  const send = async (texts: string[], expect: string): Promise<void> => {
     setSending(true);
     setFailed(null);
     try {
-      const { data, error } = await client.POST('/api/models', { body: { issue, texts } });
-      if (data === undefined) return setFailed(refusalText(error));
+      const { data, error } = await client.POST('/api/models', { body: { issue, texts, expect } });
+      if (data === undefined) {
+        // A refusal may be that the override changed since it was read: it is read again.
+        void queries.invalidateQueries({ queryKey: ['models'] });
+        return setFailed(refusalText(error));
+      }
       // A read that started before the edit would answer with the overrides before it: it is cancelled and read again.
       await queries.invalidateQueries({ queryKey: ['models'] });
     } catch (error) {
@@ -76,7 +81,7 @@ const useModelSend = (client: Api, issue: string) => {
       setSending(false);
     }
   };
-  return { sending, failed, send: (texts: string[]) => void send(texts) };
+  return { sending, failed, send: (texts: string[], expect: string) => void send(texts, expect) };
 };
 
 type Kind = 'vendor' | 'model' | 'effort';
@@ -301,11 +306,13 @@ const StatusLine = ({
   failed,
   read,
   override,
+  grades,
 }: {
   refused: string | null;
   failed: string | null;
   read: OverridesRead;
   override: Override | undefined | null;
+  grades: Grades;
 }): ReactNode => {
   if (refused !== null) {
     return (
@@ -314,8 +321,24 @@ const StatusLine = ({
       </Text>
     );
   }
-  return failed === null ? <OverrideLine read={read} override={override} /> : <Failed message={failed} focus={false} />;
+  return failed === null ? (
+    <OverrideLine read={read} override={override} grades={grades} />
+  ) : (
+    <Failed message={failed} focus={false} />
+  );
 };
+
+// The stored texts of the other steps; a text of a step the flow lacks is dropped: the server refuses it, and no row clears it.
+const keptTexts = (stored: string[], scope: string, scopes: string[]): string[] =>
+  stored.filter((choice) => partsOf(choice).scope !== scope && scopes.includes(partsOf(choice).scope));
+
+const firstRefusal = (
+  scopes: string[],
+  picksFor: (scope: string) => Picks,
+  choices: ReturnType<typeof readOf>,
+  grades: ReturnType<typeof gradesOf>,
+): string | null =>
+  scopes.map((scope) => refusalOf(scope, picksFor(scope), choices, grades)).find((why) => why !== null) ?? null;
 
 /**
  * A vendor (optional, an active agent), a grade and an effort for each of issue's flow steps and for the whole task, from the
@@ -330,20 +353,19 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
   );
   const data = dataOf(listed.answered);
   const choices = data?.choices ?? failureOf(listed.answered);
+  const grades = data?.grades ?? gradesOf(read.overrides?.grades, issue);
+  const at = override?.at ?? 'none';
   const [picked, setPicked] = useState<Record<string, Picks>>({});
-  const scopes = ['task', ...(data?.steps ?? [])];
+  const scopes = stepsOf(data);
   const picksFor = (scope: string): Picks => picked[scope] ?? picksOf(stored, scope);
   const { sending, failed, send } = useModelSend(client, issue);
   // A step's picks replace its stored texts; the texts of other steps stay as stored.
   const sendScope = (scope: string, picks: Picks): void => {
-    // A stored text of a step the flow lacks is dropped: the server refuses it, and no row clears it.
-    const kept = stored.filter((choice) => partsOf(choice).scope !== scope && scopes.includes(partsOf(choice).scope));
-    send([...textsOf(scope, picks), ...kept]);
+    // The edit is refused where the override changed since this read of it, as another session may have.
+    send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], at);
     setPicked(Object.fromEntries(Object.entries(picked).filter(([key]) => key !== scope)));
   };
-  const refused = scopes
-    .map((scope) => refusalOf(scope, picksFor(scope), readOf(choices), read.grades))
-    .find((why) => why !== null);
+  const refused = firstRefusal(scopes, picksFor, readOf(choices), grades);
   return (
     <Stack gap={4}>
       {scopes.map((scope) => (
@@ -353,7 +375,7 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
           issue={issue}
           choices={choices}
           picks={picksFor(scope)}
-          grades={read.grades}
+          grades={grades}
           vendor={picksFor(scope).vendor ?? picksFor('task').vendor}
           stored={textsOf(scope, picksOf(stored, scope)).length > 0}
           sending={sending}
@@ -361,10 +383,13 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
           send={(picks) => sendScope(scope, picks)}
         />
       ))}
-      <StatusLine refused={refused ?? null} failed={failed} read={read} override={override} />
+      <StatusLine refused={refused} failed={failed} read={read} override={override} grades={grades} />
     </Stack>
   );
 };
+
+// The task and each step of the flow, once the choices are read.
+const stepsOf = (data: { steps: string[] } | null): string[] => ['task', ...(data?.steps ?? [])];
 
 // The choices once read, else none.
 const readOf = (choices: readonly string[] | string | null): readonly string[] | null =>
@@ -387,7 +412,8 @@ const cellOf = (override: Override | undefined | null, grades: Grades): string =
 /** A queue row's Model control, of a fixed width: the override's texts, or the class's models, opening the form over the table. */
 export const ModelCell = ({ client, issue, read }: { client: Api; issue: string; read: OverridesRead }): ReactNode => {
   const override = overrideOf(read, issue);
-  const label = read.failure === null ? cellOf(override, read.grades) : text('ui.model.unread');
+  const label =
+    read.failure === null ? cellOf(override, gradesOf(read.overrides?.grades, issue)) : text('ui.model.unread');
   return (
     <Popover position="bottom-end" withinPortal trapFocus>
       <Popover.Target>

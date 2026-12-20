@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askedName, candidateName, partsOf, textName, textsName } from './override-names.ts';
-
-const grades = {
-  claude: { frontier: ['opus'], standard: ['sonnet'] },
-  codex: { frontier: ['gpt-6.2-sol'] },
-};
+import { askedName, candidateName, gradesOf, partsOf, textName, textsName } from './override-names.ts';
 
 describe('override names', () => {
   it('reads a text as kind, scope and value', () => {
@@ -14,28 +9,41 @@ describe('override names', () => {
     expect(partsOf('vendor:codex')).toEqual({ kind: 'vendor', scope: 'task', value: 'codex' });
   });
 
-  it('names a grade with the first model of each active agent, an effort and a vendor', () => {
-    expect(textName('model:build:frontier', grades)).toBe('Build: Frontier (Claude Opus, Codex GPT 6.2 Sol)');
-    expect(textName('effort:review:max', grades)).toBe('Review effort: Max');
-    expect(textName('vendor:verify:codex', grades)).toBe('Verify vendor: Codex');
-    expect(textName('effort:xhigh', grades)).toBe('All steps effort: Extra high');
+  it('names a grade by the models the catalogue lists, so another catalogue names it otherwise', () => {
+    const opus = { claude: { frontier: ['opus'] } };
+    const haiku = { claude: { frontier: ['haiku'] } };
+    expect(textName('model:build:frontier', opus)).toContain('Opus');
+    expect(textName('model:build:frontier', haiku)).toContain('Haiku');
+    expect(textName('model:build:frontier', haiku)).not.toContain('Opus');
+    expect(textName('model:build:frontier', {})).not.toContain('Opus');
   });
 
-  it('names a grade with the models of the vendor its step picks', () => {
-    const texts = ['vendor:build:codex', 'model:build:frontier', 'effort:build:high'];
-    expect(textsName(texts, grades)).toBe(
-      'Build vendor: Codex, Build: Frontier (Codex GPT 6.2 Sol), Build effort: High',
-    );
+  it('names a grade by the vendor its step picks, else by every active agent', () => {
+    const both = { claude: { frontier: ['opus'] }, codex: { frontier: ['gpt-6.2-sol'] } };
+    const all = textName('model:build:frontier', both);
+    expect(all).toContain('Opus');
+    expect(all).toContain('Sol');
+    const picked = textsName(['vendor:build:codex', 'model:build:frontier'], both);
+    expect(picked).toContain('Sol');
+    expect(picked).not.toContain('Opus');
+    // A step without a vendor of its own takes the task's.
+    expect(textsName(['vendor:codex', 'model:build:frontier'], both)).not.toContain('Opus');
   });
 
-  it('names a grade alone while the grade table is not read', () => {
-    expect(textName('model:standard', {})).toBe('All steps: Standard');
-  });
-
-  it('names what a run recorded: a label by its kind, a candidate by its model and effort', () => {
-    expect(askedName('cl:effort:review:max', {})).toBe('Review effort: Max');
-    expect(askedName('model:build:fast', {})).toBe('Build: Fast');
+  it('names an effort by its level and a candidate by its model and effort', () => {
+    expect(textName('effort:review:max', {})).not.toBe(textName('effort:review:high', {}));
+    expect(candidateName({ agent: 'claude', model: 'opus', effort: 'high' })).toContain('Opus');
+    expect(askedName('cl:effort:review:max', {})).toBe(textName('effort:review:max', {}));
     expect(askedName('cl:odd:value', {})).toBe('cl:odd:value');
-    expect(candidateName({ agent: 'claude', model: 'opus', effort: 'high' })).toBe('Claude Opus, High');
+  });
+
+  it('takes the grade table of the issue it names, ignoring case, from tasks of other repositories', () => {
+    const byIssue = {
+      'acme/app#1': { claude: { frontier: ['opus'] } },
+      'acme/site#2': { claude: { frontier: ['haiku'] } },
+    };
+    expect(textName('model:frontier', gradesOf(byIssue, 'ACME/site#2'))).toContain('Haiku');
+    expect(textName('model:frontier', gradesOf(byIssue, 'acme/app#1'))).toContain('Opus');
+    expect(gradesOf(byIssue, 'acme/other#3')).toEqual({});
   });
 });

@@ -150,6 +150,10 @@ export function storedSources(texts: string[], from: 'cli' | 'app' = 'cli'): Sou
   return kinded.map((t) => ({ from, asked: picksOf([t]).asked, text: [t.what] }));
 }
 
+// Each agent's models per grade, as the grade table lists them: what the app names a grade by.
+export const gradeModels = ({ agents, grades }: { agents: Agent[]; grades: Table }): Record<string, Record<string, string[]>> =>
+  Object.fromEntries(agents.map((a) => [a, Object.fromEntries(Object.entries(grades[a] ?? {}).map(([g, rows]) => [g, [rows].flat().map((r) => r?.model ?? '')]))]));
+
 // A grade's rows on agent, each a candidate; OpenCode's grade names none, as a role's grade does (config.mts graded).
 const rowsOf = (table: Table, agent: Agent, grade: Grade): Model[] => {
   if (agent === 'opencode') return [];
