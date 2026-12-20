@@ -42,8 +42,15 @@ const BUILTIN: FlowShowResult = {
     description: 'Build and stop.',
     entry: 'build',
     steps: [
-      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      {
+        id: 'build',
+        kind: 'skill',
+        skill: 'workflow',
+        writeAccess: 'workspace',
+        role: 'build',
+        transitions: { ok: 'done' },
+      },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   },
   extensionChecks: [],
@@ -147,12 +154,12 @@ describe('flows inspector', () => {
         steps: [
           {
             id: 'build',
-            kind: 'agent',
+            kind: 'skill',
             writeAccess: 'workspace',
             skill: 'custom-unlisted',
             transitions: { ok: 'done' },
           },
-          { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+          { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
         ],
       },
     };
@@ -186,17 +193,17 @@ describe('flows inspector edits', () => {
     expect(updateStep(t, 'build', { id: 'done' })).toBe(t);
 
     // Changing kind from agent to terminal drops agent-only fields and transitions.
-    const asTerminal = updateStep(t, 'build', { kind: 'terminal' }).steps[0];
-    expect(asTerminal).toEqual({
+    const asEnd = updateStep(t, 'build', { kind: 'end' }).steps[0];
+    expect(asEnd).toEqual({
       id: 'build',
-      kind: 'terminal',
+      kind: 'end',
       writeAccess: 'read-only',
       role: 'build',
       outcome: 'done',
     });
 
     t = updateStep(
-      setTransition(setTransition(addStep(t, 'verify', 'agent'), 'build', 'ok', 'verify'), 'verify', 'ok', 'done'),
+      setTransition(setTransition(addStep(t, 'verify', 'skill'), 'build', 'ok', 'verify'), 'verify', 'ok', 'done'),
       'verify',
       { id: 'check' },
     );
@@ -221,8 +228,8 @@ const branchShape = (b: Record<string, unknown>): unknown => [
   records(b['steps']).map((st) => [st['id'], st['kind'], st['writeAccess'], st['transitions'] ?? st['outcome']]),
 ];
 const RUN_THEN_DONE = [
-  ['run', 'agent', 'read-only', { ok: 'done' }],
-  ['done', 'terminal', 'read-only', 'done'],
+  ['run', 'skill', 'read-only', { ok: 'done' }],
+  ['done', 'end', 'read-only', 'done'],
 ];
 
 it('flows kinds: a parallel, fanOut or merge step starts with the fields the format needs, and the panel offers its sources', async () => {

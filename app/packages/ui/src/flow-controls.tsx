@@ -11,6 +11,7 @@ import {
   Network,
   Redo2,
   RotateCcw,
+  ScrollText,
   ShieldCheck,
   Split,
   SquareTerminal,
@@ -40,10 +41,11 @@ export interface HistoryControls {
 }
 
 const KIND_ICON: Record<(typeof STEP_KINDS)[number], ReactNode> = {
-  agent: <Bot size={14} />,
+  skill: <Bot size={14} />,
+  instruction: <ScrollText size={14} />,
   script: <SquareTerminal size={14} />,
   gate: <ShieldCheck size={14} />,
-  terminal: <Flag size={14} />,
+  end: <Flag size={14} />,
   parallel: <Split size={14} />,
   fanOut: <Network size={14} />,
   merge: <GitMerge size={14} />,

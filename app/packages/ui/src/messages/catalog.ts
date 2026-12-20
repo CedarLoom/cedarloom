@@ -384,7 +384,6 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.outcome-placeholder',
   'ui.flows.edit.preview',
   'ui.flows.edit.preview-title',
-  'ui.flows.edit.prompt',
   'ui.flows.edit.readonly',
   'ui.flows.edit.reload',
   'ui.flows.edit.remove-branch',
@@ -402,6 +401,7 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.target',
   'ui.flows.edit.targets',
   'ui.flows.edit.template-id',
+  'ui.flows.edit.text',
   'ui.flows.edit.unchanged',
   'ui.flows.edit.write-access',
   'ui.flows.empty',
@@ -1274,7 +1274,6 @@ export interface MessagePlaceholders {
   'ui.flows.edit.outcome-placeholder': never;
   'ui.flows.edit.preview': never;
   'ui.flows.edit.preview-title': never;
-  'ui.flows.edit.prompt': never;
   'ui.flows.edit.readonly': never;
   'ui.flows.edit.reload': never;
   'ui.flows.edit.remove-branch': 'n';
@@ -1292,6 +1291,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.target': never;
   'ui.flows.edit.targets': never;
   'ui.flows.edit.template-id': never;
+  'ui.flows.edit.text': never;
   'ui.flows.edit.unchanged': never;
   'ui.flows.edit.write-access': never;
   'ui.flows.empty': never;

@@ -4,9 +4,21 @@ import { FlowDiagram } from './flow-diagram.tsx';
 import { activeRunPaths, type FlowRun, type FlowStep, layoutFlow } from './flow-layout.ts';
 import { renderView } from './render-view.ts';
 
-const BUILD: FlowStep = { id: 'build', kind: 'agent', writeAccess: 'workspace', transitions: { ok: 'review' } };
-const REVIEW: FlowStep = { id: 'review', kind: 'agent', writeAccess: 'read-only', transitions: { approved: 'done' } };
-const DONE: FlowStep = { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' };
+const BUILD: FlowStep = {
+  id: 'build',
+  kind: 'skill',
+  skill: 'workflow',
+  writeAccess: 'workspace',
+  transitions: { ok: 'review' },
+};
+const REVIEW: FlowStep = {
+  id: 'review',
+  kind: 'skill',
+  skill: 'workflow',
+  writeAccess: 'read-only',
+  transitions: { approved: 'done' },
+};
+const DONE: FlowStep = { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' };
 const STEPS: FlowStep[] = [BUILD, REVIEW, DONE];
 
 const PARALLEL_STEPS: FlowStep[] = [
@@ -96,11 +108,23 @@ const FAILING: FlowStep[] = [
     writeAccess: 'read-only',
     transitions: { ok: 'spec', rejected: 'refine', fail: 'failed' },
   },
-  { id: 'spec', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'build', fail: 'failed' } },
-  { id: 'build', kind: 'agent', writeAccess: 'workspace', transitions: { ok: 'done', fail: 'failed' } },
-  { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
-  { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
-  { id: 'refine', kind: 'terminal', writeAccess: 'read-only', outcome: 'refine' },
+  {
+    id: 'spec',
+    kind: 'skill',
+    skill: 'workflow',
+    writeAccess: 'read-only',
+    transitions: { ok: 'build', fail: 'failed' },
+  },
+  {
+    id: 'build',
+    kind: 'skill',
+    skill: 'workflow',
+    writeAccess: 'workspace',
+    transitions: { ok: 'done', fail: 'failed' },
+  },
+  { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'merged' },
+  { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
+  { id: 'refine', kind: 'end', writeAccess: 'read-only', outcome: 'refine' },
 ];
 
 const placed = (layout: ReturnType<typeof layoutFlow>, id: string) => {
@@ -135,7 +159,7 @@ it('flows layout: runs the main path top to bottom and puts terminals only side 
   ]);
 });
 
-it('flows layout: an editable step gets a new-outcome row while outcomes remain, a terminal step none', () => {
+it('flows layout: an editable step gets a new-outcome row while outcomes remain, an end step none', () => {
   const readOnly = layoutFlow(STEPS, 'build', false);
   const editable = layoutFlow(STEPS, 'build', true);
   expect(placed(editable, 'build').height).toBeGreaterThan(placed(readOnly, 'build').height);
@@ -145,8 +169,8 @@ it('flows layout: an editable step gets a new-outcome row while outcomes remain,
 it('flows layout: puts the steps of one rank side by side', () => {
   const fork: FlowStep[] = [
     { id: 'root', kind: 'gate', writeAccess: 'read-only', transitions: { approved: 'left', rejected: 'right' } },
-    { id: 'left', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'done' } },
-    { id: 'right', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'done' } },
+    { id: 'left', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'done' } },
+    { id: 'right', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'done' } },
     DONE,
   ];
   const layout = layoutFlow(fork, 'root', false);
@@ -158,8 +182,8 @@ it('flows layout: puts the steps of one rank side by side', () => {
 it('flows layout: keeps the entry at the top when a loop leads back to it', () => {
   const loop: FlowStep[] = [
     { id: 'gate', kind: 'gate', writeAccess: 'read-only', transitions: { approved: 'done', rejected: 'refine' } },
-    { id: 'refine', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'build' } },
-    { id: 'build', kind: 'agent', writeAccess: 'workspace', transitions: { ok: 'gate' } },
+    { id: 'refine', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'build' } },
+    { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', transitions: { ok: 'gate' } },
     DONE,
   ];
   const layout = layoutFlow(loop, 'refine', false);

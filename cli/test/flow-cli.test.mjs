@@ -11,8 +11,8 @@ const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 // planHashOf of template() and of it with the description below, fixed so a change of the hash fails here.
-const HASH = 'd7c93062d520f3f72f6b8b670710a0605b9bf1f980583b724340012c7a1081f5';
-const HASH2 = '51c1ec0d24d4e8712bd129576b038a422198cac067d3c85241d08b9baa7867fd';
+const HASH = '05eeab234551ba0819c0d3cf0904b82031187414e0707f3f905cbf1b2a994ad0';
+const HASH2 = 'bbe9f7b46290a71b2bdeb35fd6ef86a75758e8d9010e4eadce56d6057a104b19';
 const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find((p) => existsSync(p));
 
 // A read-only template whose one agent step runs the core workflow skill.
@@ -23,10 +23,10 @@ const template = (over = {}) => ({
   description: 'Analyze backlog and emit local proposals only.',
   entry: 'list',
   steps: [
-    { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', transitions: { ok: 'triage', fail: 'failed' } },
-    { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'failed' } },
-    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
-    { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    { id: 'list', kind: 'script', writeAccess: 'read-only', script: 'proposals-list', transitions: { ok: 'triage', fail: 'failed' } },
+    { id: 'triage', kind: 'skill', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'failed' } },
+    { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
+    { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
   ],
   ...over,
 });
@@ -252,8 +252,8 @@ test('cli flow: merge step resolve: show prints what a merge step runs on, and r
     steps: [
       { id: 'fan', kind: 'fanOut', writeAccess: 'read-only', role: 'review', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'opus', effort: 'max' }], transitions: { ok: 'm', fail: 'failed' } },
       { id: 'm', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'fan', strategy: 'combine', skill: 'workflow', agent: 'claude', model: 'opus', effort: 'max', transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   })));
   const run = (...args) => spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: home, env, encoding: 'utf8' });

@@ -71,7 +71,7 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   assert.throws(() => appendEvent('a/b', { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine' }, { env }));
 
   // Must start with run.started and a rejected non-start append must not leave an empty run dir behind.
-  assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'build', kind: 'agent' }, { env }));
+  assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'build', kind: 'skill' }, { env }));
   assert.throws(() => readdirSync(runsRoot(env)), { code: 'ENOENT' });
 
   const e1 = appendEvent(runId, {
@@ -114,10 +114,10 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   assert.throws(() => appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' }, { env }));
 
   // Invalid timestamp or schema rejected.
-  assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'build', kind: 'agent' }, { env, at: '2026-02-30T00:00:00Z' }));
-  assert.throws(() => appendEvent(runId, { event: 'step.started', step: '', kind: 'agent' }, { env }));
+  assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'build', kind: 'skill' }, { env, at: '2026-02-30T00:00:00Z' }));
+  assert.throws(() => appendEvent(runId, { event: 'step.started', step: '', kind: 'skill' }, { env }));
 
-  const e2 = appendEvent(runId, { event: 'step.started', step: 'build', kind: 'agent', skill: 'workflow' }, { env, at: '2026-12-16T10:01:00.000Z' });
+  const e2 = appendEvent(runId, { event: 'step.started', step: 'build', kind: 'skill' }, { env, at: '2026-12-16T10:01:00.000Z' });
   assert.equal(e2.seq, 2);
 
   const e3 = appendEvent(runId, { event: 'step.ended', step: 'build', outcome: 'ok', durationMs: 1200 }, { env, at: '2026-12-16T10:02:00.000Z' });
@@ -127,7 +127,7 @@ test('journal: appends schema-checked events with monotonic seq, rejects invalid
   assert.equal(e4.seq, 4);
 
   // Ended run is strictly immutable.
-  assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'extra', kind: 'agent' }, { env }));
+  assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'extra', kind: 'skill' }, { env }));
 
   // Symlinked run directory is rejected (containment).
   const outside = join(root, 'outside');
@@ -188,9 +188,9 @@ test('journal flow resume fields: step.ended records its transition, run.started
   const hash = 'a'.repeat(64), next = 'b'.repeat(64);
   const start = { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' };
   appendEvent('resumed', { ...start, planHash: hash }, { env });
-  appendEvent('resumed', { event: 'step.started', step: 'review', kind: 'agent' }, { env });
+  appendEvent('resumed', { event: 'step.started', step: 'review', kind: 'skill' }, { env });
   appendEvent('resumed', { event: 'step.ended', step: 'review', outcome: 'ok', transition: 'findings' }, { env });
-  appendEvent('resumed', { event: 'step.started', step: 'fix', kind: 'agent' }, { env });
+  appendEvent('resumed', { event: 'step.started', step: 'fix', kind: 'skill' }, { env });
   appendEvent('resumed', { event: 'step.ended', step: 'fix', outcome: 'stopped' }, { env });
   let run = reduceRun('resumed', readJournal('resumed', { env }).events);
   assert.deepEqual([run.planHash, run.steps.map((s) => s.transition)], [hash, ['findings', undefined]]);
@@ -212,7 +212,7 @@ test('journal flow resume fields: step.ended records its transition, run.started
     [{ outcome: 'stopped', transition: 'ok' }, /goes only with the outcome ok or failed/],
     [{ outcome: 'skipped', transition: 'ok' }, /goes only with the outcome ok or failed/],
   ]) {
-    appendEvent('steps', { event: 'step.started', step: 'build', kind: 'agent' }, { env });
+    appendEvent('steps', { event: 'step.started', step: 'build', kind: 'skill' }, { env });
     assert.throws(() => appendEvent('steps', { event: 'step.ended', step: 'build', ...ended }, { env }), why, JSON.stringify(ended));
     appendEvent('steps', { event: 'step.ended', step: 'build', outcome: 'stopped' }, { env });
   }
@@ -237,7 +237,7 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
   appendEvent(runId, {
     event: 'step.started',
     step: 'build',
-    kind: 'agent',
+    kind: 'skill',
     skill: 'workflow-αβγ',
   }, { env, at: '2026-12-16T10:01:00.000Z' });
 
@@ -281,13 +281,13 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
   appendEvent(badSeqTail, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendFileSync(
     journalPath(badSeqTail, env),
-    JSON.stringify({ seq: 9, at: '2026-12-16T10:01:00.000Z', event: 'step.started', step: 'build', kind: 'agent' }),
+    JSON.stringify({ seq: 9, at: '2026-12-16T10:01:00.000Z', event: 'step.started', step: 'build', kind: 'skill' }),
   );
   assert.throws(() => readJournal(badSeqTail, { env }));
 
   // Direct replay-tampering checks via reduceRun() and readJournal() (wrong seq, headSha mismatch, stale claim generation, downgrade, post-end).
   const baseStart = { seq: 1, at: '2026-12-16T10:00:00.000Z', event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'elevated' };
-  assert.throws(() => reduceRun('r', [baseStart, { seq: 3, at: '2026-12-16T10:01:00.000Z', event: 'step.started', step: 's', kind: 'agent' }]));
+  assert.throws(() => reduceRun('r', [baseStart, { seq: 3, at: '2026-12-16T10:01:00.000Z', event: 'step.started', step: 's', kind: 'skill' }]));
   assert.throws(() => reduceRun('r', [
     baseStart,
     { seq: 2, at: '2026-12-16T10:01:00.000Z', event: 'gate.opened', gateId: 'g', kind: 'owner', headSha: SHA_A },
@@ -305,12 +305,12 @@ test('journal: recovers UTF-8 truncated tails, heals missing newline on valid ta
   assert.throws(() => reduceRun('r', [
     baseStart,
     { seq: 2, at: '2026-12-16T10:01:00.000Z', event: 'run.ended', outcome: 'done' },
-    { seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'step.started', step: 'after', kind: 'agent' },
+    { seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'step.started', step: 'after', kind: 'skill' },
   ]));
   const replayPostEnd = 'run-replay-post-end';
   appendEvent(replayPostEnd, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine' }, { env, at: '2026-12-16T10:00:00.000Z' });
   appendEvent(replayPostEnd, { event: 'run.ended', outcome: 'done' }, { env, at: '2026-12-16T10:01:00.000Z' });
-  appendFileSync(journalPath(replayPostEnd, env), `${JSON.stringify({ seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'step.started', step: 'after', kind: 'agent' })}\n`);
+  appendFileSync(journalPath(replayPostEnd, env), `${JSON.stringify({ seq: 3, at: '2026-12-16T10:02:00.000Z', event: 'step.started', step: 'after', kind: 'skill' })}\n`);
   assert.throws(() => readJournal(replayPostEnd, { env }));
 
   // Corrupt newline-terminated line (interior or final) MUST fail closed.
@@ -332,7 +332,7 @@ test('journal: pure reduceRun enforces all 19 ADR 0013 event types, generation f
   const pid = proposalIdOf(fp);
 
   appendEvent(runId, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine', issue: 7, pr: 11, branch: 'feat/7', taskKeys: ['acme/app#7'] }, { env, at: '2026-12-16T10:00:00.000Z' });
-  appendEvent(runId, { event: 'step.started', step: 'review', kind: 'agent', agent: 'claude', model: 'opus', effort: 'high' }, { env, at: '2026-12-16T10:01:00.000Z' });
+  appendEvent(runId, { event: 'step.started', step: 'review', kind: 'skill', agent: 'claude', model: 'opus', effort: 'high' }, { env, at: '2026-12-16T10:01:00.000Z' });
 
   const art = recordArtifact(runId, { sourcePath: artifactSrc, name: 'review.txt', kind: 'review-report', step: 'review', id: 'art-rev-1' }, { env, at: '2026-12-16T10:01:30.000Z' });
   assert.equal(art.event.seq, 3);
@@ -820,7 +820,7 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
     holder.on('exit', (code) => reject(new Error(`holder exited early: ${code}`)));
   });
 
-  assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'blocked', kind: 'agent' }, { env, lockWaitMs: 50 }));
+  assert.throws(() => appendEvent(runId, { event: 'step.started', step: 'blocked', kind: 'skill' }, { env, lockWaitMs: 50 }));
 
   await holderDone;
 
@@ -832,7 +832,7 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
       '-e',
       `import { appendEvent } from ${JSON.stringify(JOURNAL_URL)};
        for (let i = 0; i < ${perWorker}; i++) {
-         appendEvent(${JSON.stringify(runId)}, { event: 'step.started', step: 'w${w}-' + i, kind: 'agent' });
+         appendEvent(${JSON.stringify(runId)}, { event: 'step.started', step: 'w${w}-' + i, kind: 'skill' });
        }`,
     ], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let err = '';
@@ -860,7 +860,7 @@ test('journal: withLock enforces mutual exclusion under cross-process lock conte
 test('journal: stale generation step: a step.started fenced on the claim generation a poll read is refused once a take moved it', (t) => {
   const { env } = makeEnv(t);
   const fence = (generation) => ({ keys: ['o/r#7'], generation, only: (id) => id.endsWith('.take'), unreadable: [] });
-  const step = (name, generation) => appendEvent('job', { event: 'step.started', step: name, kind: 'agent' }, { env, fence: fence(generation) });
+  const step = (name, generation) => appendEvent('job', { event: 'step.started', step: name, kind: 'skill' }, { env, fence: fence(generation) });
   appendEvent('job', { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', pr: 7, taskKeys: ['o/r#7'] }, { env });
   // The poll read no take of o/r#7 (generation 0); a take lands before the step starts.
   acquireClaim('other.take', { holder: 'owner', taskKeys: ['o/r#7'], repo: 'o/r' }, { env });

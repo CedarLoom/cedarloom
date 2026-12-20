@@ -265,7 +265,7 @@ it('flows trigger link: each /flows template header links to /triggers?flow=<id>
       name: 'Default',
       description: 'Desc',
       entry: 'done',
-      steps: [{ id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' }],
+      steps: [{ id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'merged' }],
     },
   };
   const runs: components['schemas']['RunList'] = { runs: [], findings: [] };

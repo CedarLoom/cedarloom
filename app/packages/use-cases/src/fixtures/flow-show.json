@@ -14,12 +14,12 @@
         "id": "classify",
         "kind": "script",
         "writeAccess": "read-only",
-        "scriptId": "risk-classes",
+        "script": "risk-classes",
         "transitions": { "ok": "build", "fail": "failed" }
       },
       {
         "id": "build",
-        "kind": "agent",
+        "kind": "skill",
         "writeAccess": "workspace",
         "role": "build",
         "skill": "workflow",
@@ -27,9 +27,10 @@
       },
       {
         "id": "review",
-        "kind": "agent",
+        "kind": "skill",
         "writeAccess": "read-only",
         "role": "review",
+        "skill": "workflow",
         "transitions": { "approved": "gate", "findings": "build", "fail": "failed" }
       },
       {
@@ -40,8 +41,8 @@
         "gateKind": "owner",
         "transitions": { "approved": "merged", "rejected": "failed" }
       },
-      { "id": "merged", "kind": "terminal", "writeAccess": "read-only", "outcome": "merged" },
-      { "id": "failed", "kind": "terminal", "writeAccess": "read-only", "outcome": "failed" }
+      { "id": "merged", "kind": "end", "writeAccess": "read-only", "outcome": "merged" },
+      { "id": "failed", "kind": "end", "writeAccess": "read-only", "outcome": "failed" }
     ]
   },
   "extensionChecks": [

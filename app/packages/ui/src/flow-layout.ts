@@ -5,7 +5,7 @@ export type FlowStep = components['schemas']['FlowShowResult']['template']['step
 export type FlowCheck = components['schemas']['FlowShowResult']['extensionChecks'][number];
 export type FlowRun = components['schemas']['RunList']['runs'][number];
 
-/** One outcome of a step: a side outcome (fail, rejected or escalated into a terminal step) shows as a marker. */
+/** One outcome of a step: a side outcome (fail, rejected or escalated into an end step) shows as a marker. */
 export interface OutcomeRow {
   outcome: string;
   target: string;
@@ -69,9 +69,9 @@ export const stepField = (step: Readonly<Record<string, unknown>>, key: string):
 const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
 const AGGREGATE_OUTCOMES = ['ok', 'fail'] as const;
 
-/** The schema outcomes `step` may still add: ok and fail for parallel and fanOut steps, none for a terminal step. */
+/** The schema outcomes `step` may still add: ok and fail for parallel and fanOut steps, none for an end step. */
 export const freeOutcomes = (step: FlowStep): string[] => {
-  if (step.kind === 'terminal') return [];
+  if (step.kind === 'end') return [];
   const allowed = step.kind === 'parallel' || step.kind === 'fanOut' ? AGGREGATE_OUTCOMES : TRANSITION_OUTCOMES;
   const used = new Set(transitionsOf(step).map(([outcome]) => outcome));
   return allowed.filter((name) => !used.has(name));
@@ -99,7 +99,7 @@ const lanesOf = (step: FlowStep): StepLane[] => {
   return [];
 };
 
-/** The outcomes of each step, a side outcome being fail, rejected or escalated into a terminal step. */
+/** The outcomes of each step, a side outcome being fail, rejected or escalated into an end step. */
 const outcomesOf = (step: FlowStep, terminals: ReadonlySet<string>): OutcomeRow[] =>
   transitionsOf(step).map(([outcome, target]) => ({
     outcome,
@@ -109,7 +109,7 @@ const outcomesOf = (step: FlowStep, terminals: ReadonlySet<string>): OutcomeRow[
 
 /** Height of a step card: its head, its lanes, one row per outcome and, when `addRow`, the new-outcome row. */
 const cardHeight = (step: FlowStep, outcomes: number, lanes: number, addRow: boolean): number => {
-  if (step.kind === 'terminal') return CARD.head;
+  if (step.kind === 'end') return CARD.head;
   const laneBlock = lanes === 0 ? 0 : lanes * CARD.lane + CARD.pad;
   return CARD.head + laneBlock + (outcomes + (addRow ? 1 : 0)) * CARD.row + CARD.pad;
 };
@@ -147,12 +147,12 @@ const placeTerminalLane = (lane: PlacedStep[], ranked: readonly PlacedStep[], ed
 
 /**
  * Lays a flow template out top to bottom with dagre, ranking the steps along their main outcomes, with steps of one rank
- * side by side. Side outcomes into terminal steps take no part in the ranking, and the terminal steps only they reach
+ * side by side. Side outcomes into end steps take no part in the ranking, and the end steps only they reach
  * sit in one column beside the flow. The steps come back in reading order: the ranked ones, then that column.
  */
 export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: boolean): FlowLayout => {
   const ids = new Set(steps.map((s) => s.id));
-  const terminals = new Set(steps.filter((s) => s.kind === 'terminal').map((s) => s.id));
+  const terminals = new Set(steps.filter((s) => s.kind === 'end').map((s) => s.id));
   const cards: PlacedStep[] = steps.map((step) => {
     const outcomes = outcomesOf(step, terminals);
     const lanes = lanesOf(step);

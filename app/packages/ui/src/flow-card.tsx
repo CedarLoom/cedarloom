@@ -18,7 +18,7 @@ type StepCardData = {
 
 export type StepCardNode = Node<StepCardData, 'step'>;
 
-/** The handle id a side outcome's edge enters a terminal step by, from the left. */
+/** The handle id a side outcome's edge enters an end step by, from the left. */
 export const SIDE_HANDLE = 'side';
 
 /** The handle id of a card's new-outcome row; a connection from it asks which outcome to add. */
@@ -28,7 +28,7 @@ const subtitleOf = (placed: PlacedStep): string => {
   const { step } = placed;
   const sub =
     stepField(step, 'skill') ??
-    stepField(step, 'scriptId') ??
+    stepField(step, 'script') ??
     stepField(step, 'gateKind') ??
     stepField(step, 'outcome') ??
     step.writeAccess;
@@ -105,7 +105,7 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
     <div
       className="flows-card"
       data-kind={step.kind}
-      data-terminal-outcome={stepField(step, 'outcome')}
+      data-end-outcome={stepField(step, 'outcome')}
       data-active={String(data.active)}
       data-entry={String(data.entry)}
       data-selected={String(selected)}
@@ -120,7 +120,7 @@ export const StepCard = ({ data, selected }: NodeProps<StepCardNode>): ReactNode
         isConnectableStart={false}
         className="flows-card-in"
       />
-      {step.kind === 'terminal' && (
+      {step.kind === 'end' && (
         <Handle
           type="target"
           position={Position.Left}

@@ -3,6 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
+// Orca's kind of an agent it started in one of its terminals.
+const ORCA_TERMINAL = 'terminal';
+
 // It serves only when run as the program with arguments: node --test on the plugin's folder loads every file below test/, this one
 // too, alone or in the runner's own process. A call without FAKE_ORCA fails on reading it.
 if (process.argv[1] === import.meta.filename && process.argv.length > 2) serve(process.env.FAKE_ORCA);
@@ -44,7 +47,7 @@ function serve(file) {
       const worktreeId = flag('worktree').slice('id:'.length);
       state.terminals = [{ handle: 'term_bb156068', tabId: 'ce762b9f', leafId: 'ee50f848', worktreeId, worktreePath: state.worktree.path, title: flag('agent'), connected: true, agentIdentity: flag('agent') }];
       reply({
-        outcome: { kind: 'terminal', handle: 'term_bb156068', paneKey: 'ce762b9f:ee50f848' },
+        outcome: { kind: ORCA_TERMINAL, handle: 'term_bb156068', paneKey: 'ce762b9f:ee50f848' },
         worktreeId,
         receipt: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: 'Started a terminal agent, as requested.' },
         prompt: { delivery: 'submit', outcome: 'handed-to-terminal' },

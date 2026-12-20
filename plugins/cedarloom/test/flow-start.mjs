@@ -20,8 +20,8 @@ export function sshOrigin(root, path, repo) {
 export function buildFirst(configHome) {
   mkdirSync(join(configHome, 'cedarloom', 'flows'), { recursive: true });
   writeFileSync(join(configHome, 'cedarloom', 'flows', 'build-first.flow.json'), JSON.stringify({ schemaVersion: 1, id: 'build-first', name: 'build-first', description: 'A build first.', entry: 'build', steps: [
-    { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', prompt: 'Build it.', transitions: { ok: 'built', fail: 'built' } },
-    { id: 'built', kind: 'terminal', writeAccess: 'read-only', outcome: 'escalated' },
+    { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', text: 'Build it.', transitions: { ok: 'built', fail: 'built' } },
+    { id: 'built', kind: 'end', writeAccess: 'read-only', outcome: 'escalated' },
   ] }));
 }
 
