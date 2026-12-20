@@ -24,7 +24,7 @@ import { authorLogin, trusts } from './precheck.mjs';
 import { issueRisk } from './ready.mts';
 import { readyHold } from './start-points.mts';
 import { admitted, queue } from './starts.mts';
-import { advanceCursor, dropUnread, dropUnstarted, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
+import { advanceCursor, dropUnread, dropUnstarted, passEvent, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './watch.mts';
 
 // The subject kind of each event category with an issue, pull request or flow run; the others' runs start with no issue.
@@ -64,11 +64,36 @@ type Due = Omit<EventMatch, 'subject'> & { subject: EventSubject | null; cursor?
 const HISTORY = 100;
 // The hours a schedule or merges trigger's open run holds them: one open longer, waiting on a gate nobody can name, holds them no more.
 const HOLD_HOURS = 24;
-// How long a precheck may run.
+// How long a precheck may run, and how many a trigger runs a poll.
 const PRECHECK_MS = 30_000;
+const MAX_PRECHECKS = 5;
+// Runs its second argument with the rest as arguments in a process group of its own and exits with its status; after its first argument's
+// milliseconds, or once the command ends, it kills the group, so no process the command started outlives it. 124: out of time; 127: it
+// did not start.
+const GROUP_RUN = `const { spawn } = require('node:child_process');
+const [ms, file, ...args] = process.argv.slice(1);
+const c = spawn(file, args, { stdio: 'ignore', detached: true });
+const end = (code) => { try { process.kill(-c.pid, 'SIGKILL'); } catch {} process.exit(code); };
+const t = setTimeout(() => end(124), Number(ms));
+c.on('error', () => { clearTimeout(t); process.exit(127); });
+c.on('exit', (code) => { clearTimeout(t); end(code ?? 125); });`;
+// Runs a trigger's precheck in cwd, in the flow points' step environment (no token, git without its system or global config, gh with an
+// empty config folder), within PRECHECK_MS: its exit status, or null with why where it did not end by an exit.
+export function runPrecheck(run: string[], cwd: string): { status: number | null; error: string | null } {
+  const file = program(run[0] ?? '', process.env['PATH']);
+  if (!file) return { status: null, error: `${run[0] ?? ''} not found on PATH` };
+  const gh = mkdtempSync(join(tmpdir(), 'cedarloom-precheck-'));
+  try {
+    const r = spawnSync(process.execPath, ['-e', GROUP_RUN, String(PRECHECK_MS), file, ...run.slice(1)], { cwd, env: stepEnv(process.env, gh), stdio: 'ignore', timeout: PRECHECK_MS + 5000, killSignal: 'SIGKILL', windowsHide: true });
+    if (r.error) return { status: null, error: r.error.message };
+    if (r.status === 124) return { status: null, error: `ran past ${PRECHECK_MS / 1000} seconds` };
+    if (r.status === 127) return { status: null, error: 'did not start' };
+    return { status: r.status, error: r.signal ? `ended by ${r.signal}` : null };
+  } finally { rmSync(gh, { recursive: true, force: true }); }
+}
 // The failed runs in a row of trigger name of repo, newest first, back to a run that did not fail or a manual one (cedarloom triggers
 // run), which resets it; with the newest run's start.
-function failedRow(repo: string, name: string, runs: RunState[]): { row: number; last: string | null } {
+export function failedRow(repo: string, name: string, runs: RunState[]): { row: number; last: string | null } {
   const mine = runs.filter((r) => same(r.repo, repo) && r.trigger === name && r.startedAt !== null).sort((a, b) => Date.parse(b.startedAt!) - Date.parse(a.startedAt!));
   let row = 0;
   for (const r of mine) {
@@ -79,7 +104,7 @@ function failedRow(repo: string, name: string, runs: RunState[]): { row: number;
 }
 // Why a schedule trigger backs off from its due time at, or null: after 2 failed runs in a row it fires on every 2nd due time since its
 // newest run's start (last), after 3 on every 4th, after 4 or more on every 8th.
-function backedOff(spec: TriggerSpec, at: string, { row, last }: { row: number; last: string | null }): string | null {
+export function backedOff(spec: TriggerSpec, at: string, { row, last }: { row: number; last: string | null }): string | null {
   if (row < 2 || last === null) return null;
   const every = Math.min(2 ** (row - 1), 8);
   let due = 0;
@@ -144,16 +169,7 @@ const IO: TriggerIo = {
   start: (start) => { startFlowRun(start, flowHooks); },
   history: (repo) => repositoryOf(repo).defaultBranch(repo, [])?.head ?? null,
   room: (poll, role) => admitted(poll, role),
-  precheck: (run, cwd) => {
-    const file = program(run[0] ?? '', process.env['PATH']);
-    if (!file) return { status: null, error: `${run[0] ?? ''} not found on PATH` };
-    // The step environment of the flow points: no token, git without its system or global config, gh with an empty config folder.
-    const gh = mkdtempSync(join(tmpdir(), 'cedarloom-precheck-'));
-    try {
-      const r = spawnSync(file, run.slice(1), { cwd, env: stepEnv(process.env, gh), stdio: 'ignore', timeout: PRECHECK_MS, killSignal: 'SIGKILL', windowsHide: true });
-      return r.error ? { status: null, error: (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT' ? `ran past ${PRECHECK_MS / 1000} seconds` : r.error.message } : { status: r.status, error: r.signal ? `ended by ${r.signal}` : null };
-    } finally { rmSync(gh, { recursive: true, force: true }); }
-  },
+  precheck: (run, cwd) => runPrecheck(run, cwd),
   later: (poll, repo, title, run) => queue(poll, { repo, work: 'scheduled', at: `${repo} ${title}`, title }, (hold) => {
     const line = run();
     // A hold counts in the start order; a fire that found nothing due starts nothing and holds nothing.
@@ -229,7 +245,7 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   const matches = read.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const started = startedKeys(repo, name);
   const recent = startsOf();
-  let last = cursor, held: string | null = null, fired = false;
+  let last = cursor, held: string | null = null, fired = false, prechecked = 0;
   const later = (m: Due) => { const t = m.cursor ?? m.at; if (m.cursor !== undefined || last === null || Date.parse(t) > Date.parse(last)) last = t; };
   for (const m of matches) {
     // An event that started its run already, read again from the cursor's second or replayed, passes before any hold or check.
@@ -270,11 +286,13 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     }
     const hold = readyHold(cfg.flow.points.ready.before, { repo, issue: subject === 'pull-request' ? null : n, title: found.title, labels: found.labels, risk, branch });
     if (hold !== null) { held = said(`held: ${hold}`); break; }
-    // The precheck, last: exit 1 skips the event with no session; exit 0 starts it, and so does any other end (fails open).
+    // The precheck, last: exit 1 skips the event with no session, marked passed so a later read passes it; exit 0 starts it, and so does
+    // any other end (fails open). At most MAX_PRECHECKS a poll, as each may take PRECHECK_MS and the poll waits for it.
     if (spec.precheck !== undefined) {
+      if (prechecked++ >= MAX_PRECHECKS) { held = said(`held: ${MAX_PRECHECKS} prechecks ran this poll`); break; }
       const checked = io.precheck(spec.precheck, clone());
       note(poll, where, checked.status === 0 ? 'precheck run' : checked.status === 1 ? 'precheck skip' : `precheck error: ${checked.error ?? `exit ${checked.status}`}, so it runs`, checked.status === 0 || checked.status === 1 ? 'info' : 'warn');
-      if (checked.status === 1) { dropUnstarted(repo, name, m.key); later(m); continue; }
+      if (checked.status === 1) { dropUnstarted(repo, name, m.key); passEvent(repo, name, m.key); later(m); continue; }
     }
     const start: FlowStart = {
       repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, body: found.body, risk, labels: found.labels,

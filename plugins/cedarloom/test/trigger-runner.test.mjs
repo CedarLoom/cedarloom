@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -379,10 +379,10 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   assert.deepEqual(quiet.starts.map((s) => s.trigger.name), ['first', 'second']);
 });
 
-test('trigger precheck: exit 1 starts no session and logs skip; exit 0 and exit 2 start the run', () => {
+test('trigger precheck: exit 1 starts no session and logs skip, and the skipped event stays skipped; exit 0 and exit 2 start the run', () => {
   const cfg = configure({ checked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default', precheck: ['check-it', '--fast'] } });
   const p = poll();
-  const statuses = [1, 0, 2];
+  const statuses = [1, 0, 2, 0];
   const ran = [];
   const { starts, io: given } = io([issueEvent(41, 5), issueEvent(42, 6), issueEvent(43, 7)], { precheck: (run) => { ran.push(run); return { status: statuses.shift(), error: null }; } });
   fire(cfg, p, T(0), io([]).io);
@@ -390,6 +390,9 @@ test('trigger precheck: exit 1 starts no session and logs skip; exit 0 and exit 
   assert.deepEqual(starts.map((s) => s.issue), [42, 43]);
   assert.deepEqual(ran[0], ['check-it', '--fast']);
   for (const said of ['precheck skip', 'precheck run', 'precheck error: exit 2, so it runs']) assert.ok(lines.some((l) => l.includes(said)), `${said}: ${lines.join('\n')}`);
+  // Read again, the skipped event passes: a later precheck that would start it is never asked.
+  fire(cfg, p, T(20), given);
+  assert.deepEqual(starts.map((s) => s.issue), [42, 43]);
 });
 
 test('trigger backoff: two failed runs in a row double the due times skipped, capped at every 8th, and a completed run resets it', () => {
@@ -409,4 +412,17 @@ test('trigger backoff: two failed runs in a row double the due times skipped, ca
   }
   // Two failures: every 2nd due time; three: every 4th; four or more: every 8th; then a done run starts the next due time.
   assert.deepEqual(hours, [1, 2, 4, 8, 16, 17]);
+});
+
+test('precheck runs: its exit status in the clone, and no process it started outlives it', async () => {
+  const { runPrecheck } = await import('../watcher/trigger-runner.mts');
+  const dir = mkdtempSync(join(tmpdir(), 'precheck-'));
+  assert.deepEqual(runPrecheck(['sh', '-c', 'test -f marker'], dir), { status: 1, error: null });
+  writeFileSync(join(dir, 'marker'), '');
+  assert.deepEqual(runPrecheck(['sh', '-c', 'test -f marker'], dir), { status: 0, error: null });
+  assert.equal(runPrecheck(['no-such-precheck-program'], dir).status, null);
+  // A background process it left is killed with its group.
+  runPrecheck(['sh', '-c', 'sleep 60 & echo $! > pid; exit 2'], dir);
+  const pid = Number(readFileSync(join(dir, 'pid'), 'utf8'));
+  assert.throws(() => process.kill(pid, 0));
 });

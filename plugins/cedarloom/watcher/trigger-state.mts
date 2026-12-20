@@ -23,7 +23,8 @@ const EVENT = /^[a-z]+(?:\.[a-z]+(?:-[a-z]+)*)?$/;
 const MAX_SEEN = 1000;
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
-type Seen = { runId: string; at: string; state: 'starting' | 'started' };
+// passed: an event its trigger's precheck skipped, which no run starts and a later read passes as it does a started one.
+type Seen = { runId: string; at: string; state: 'starting' | 'started' } | { runId: null; at: string; state: 'passed' };
 // event: the trigger's event its cursor was read for; none for an entry no cursor of an event was written to.
 type Entry = { cursor: string | null; event?: string; seen: Record<string, Seen> };
 type TriggerFile = { repos: Record<string, Record<string, Entry>> };
@@ -69,7 +70,9 @@ function read(file: string): TriggerFile {
       if (entry['cursor'] !== null && !(typeof entry['cursor'] === 'string' && CURSOR.test(entry['cursor']))) throw bad();
       if (entry['event'] !== undefined && !(typeof entry['event'] === 'string' && EVENT.test(entry['event']))) throw bad();
       for (const [key, seen] of Object.entries(entry['seen'])) {
-        if (!DEDUP_KEY.test(key) || !isObject(seen) || typeof seen['runId'] !== 'string' || typeof seen['at'] !== 'string' || (seen['state'] !== 'starting' && seen['state'] !== 'started')) throw bad();
+        if (!DEDUP_KEY.test(key) || !isObject(seen) || typeof seen['at'] !== 'string') throw bad();
+        if (seen['state'] === 'passed') { if (seen['runId'] !== null) throw bad(); continue; }
+        if (typeof seen['runId'] !== 'string' || (seen['state'] !== 'starting' && seen['state'] !== 'started')) throw bad();
         validateRunId(seen['runId']);
       }
       repos[repo][trigger] = { cursor: entry['cursor'], ...(entry['event'] === undefined ? {} : { event: entry['event'] }), seen: dict(entry['seen'] as Record<string, Seen>) };
@@ -97,9 +100,9 @@ const entryOf = (state: TriggerFile, repo: string, trigger: string): Entry => {
   return (triggers[trigger] ??= { cursor: null, seen: dict() });
 };
 
-// Keeps the MAX_SEEN newest started keys; a starting one stays until its run is settled.
+// Keeps the MAX_SEEN newest started or passed keys; a starting one stays until its run is settled.
 function prune(entry: Entry): void {
-  const started = Object.entries(entry.seen).filter(([, s]) => s.state === 'started').sort(([, a], [, b]) => b.at.localeCompare(a.at));
+  const started = Object.entries(entry.seen).filter(([, s]) => s.state !== 'starting').sort(([, a], [, b]) => b.at.localeCompare(a.at));
   for (const [key] of started.slice(MAX_SEEN)) delete entry.seen[key];
 }
 
@@ -143,12 +146,12 @@ export function advanceCursor(repo: string, trigger: string, event: string, curs
   });
 }
 
-// The keys of a repository's trigger whose run started: marked started, or left starting with their run's run.started written.
+// The keys of a repository's trigger a read passes: marked started or passed, or left starting with their run's run.started written.
 export function startedKeys(repo: string, trigger: string, opts: Options = {}): Set<string> {
   check(repo, trigger);
   const env = opts.env ?? process.env;
   const seen = read(triggerStateFile(env)).repos[repoKey(repo)]?.[trigger]?.seen ?? {};
-  return new Set(Object.entries(seen).filter(([key, s]) => s.state === 'started' || startedFor(s.runId, repo, trigger, key, env)).map(([key]) => key));
+  return new Set(Object.entries(seen).filter(([key, s]) => s.state !== 'starting' || startedFor(s.runId, repo, trigger, key, env)).map(([key]) => key));
 }
 
 // Drops key of a repository's trigger where its start left it starting without its run's run.started, as a start that threw does, so
@@ -184,6 +187,21 @@ export function dropUnread(repo: string, trigger: string, given: ReadonlySet<str
   });
 }
 
+// Marks key of a repository's trigger passed: an event its precheck skipped, so a later read of it passes it, as a started one; a key
+// already marked stays as it is.
+export function passEvent(repo: string, trigger: string, key: string, opts: Options = {}): void {
+  check(repo, trigger);
+  if (!DEDUP_KEY.test(key)) throw new Error(`trigger state: dedupKey ${key}: 1 to 256 printable ASCII characters without a space`);
+  const env = opts.env ?? process.env;
+  edit(env, (state) => {
+    const entry = entryOf(state, repo, trigger);
+    if (entry.seen[key]) return;
+    entry.seen[key] = { runId: null, at: opts.at ?? new Date().toISOString(), state: 'passed' };
+    prune(entry);
+    write(triggerStateFile(env), state);
+  });
+}
+
 // Starts the run of a trigger's event once: start(runId) appends the run's run.started, with this repository, trigger and dedupKey, as
 // its first write, and a start that wrote none throws. A key already started, or left starting with its run's run.started written,
 // starts nothing and gives that run's id; the cursor stays, for the caller to move with advanceCursor. A start that throws leaves the
@@ -204,6 +222,7 @@ export function startTriggered(
     const entry = entryOf(state, repo, trigger);
     settle(entry, repo, trigger, env, { except: dedupKey });
     const prior = entry.seen[dedupKey];
+    if (prior?.state === 'passed') return { started: false, runId: '' };
     if (prior && (prior.state === 'started' || startedFor(prior.runId, repo, trigger, dedupKey, env))) {
       if (prior.state === 'starting') {
         entry.seen[dedupKey] = { ...prior, state: 'started' };

@@ -27,7 +27,6 @@ const FilterEntry = z.string().regex(/^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]{0,2
 // The merges to the default branch since the watcher last fired it that fire a merges trigger.
 const MergeCount = z.int().min(1).max(100);
 
-// A candidate its runs' build steps run on: agent, model and optional effort, as models.build takes it.
 // A precheck: a program on PATH and its arguments, which only the user config sets.
 const Precheck = z
   .array(z.string().max(1000))
@@ -35,6 +34,7 @@ const Precheck = z
   .max(50)
   .refine((run) => /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/.test(run[0] ?? ''), 'the first entry is a program name');
 
+// A candidate its runs' build steps run on: agent, model and optional effort, as models.build takes it.
 const TriggerModel = z.strictObject({
   agent: z.string().regex(/^[a-z]+$/),
   model: z.string().min(1).max(200),

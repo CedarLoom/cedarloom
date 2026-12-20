@@ -242,10 +242,8 @@ export const isRunDefault = (draft: Pick<TriggerDraft, 'builtin' | 'trigger'>): 
   draft.builtin && (draft.trigger === 'schedule' || draft.trigger === 'merges');
 
 // The draft's precheck as a trigger takes it, user config only; none where it names none.
-const precheckOf = (draft: TriggerDraft): { precheck?: string[] } => {
-  const run = draft.precheck.map((a) => a.trim()).filter((a) => a !== '');
-  return draft.scope === 'user' && run.length > 0 ? { precheck: run } : {};
-};
+const precheckOf = (draft: TriggerDraft): { precheck?: string[] } =>
+  draft.scope === 'user' && draft.precheck.length > 0 ? { precheck: [...draft.precheck] } : {};
 
 // The draft's models as a trigger takes them; undefined for none.
 const modelsOf = (draft: TriggerDraft) =>

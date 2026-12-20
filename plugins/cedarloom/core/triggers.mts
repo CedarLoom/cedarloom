@@ -42,8 +42,8 @@ const REQUIRED = ['enabled', 'trigger', 'flow'] as const;
 // U+1F468 U+200D U+1F4BB), no space at either end.
 const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
 const MAX_FILTER = 50;
-// A precheck's program: its name, which the watcher looks up on PATH.
-const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
+// A program's name, which the watcher looks up on PATH: a precheck's and a flow point run step's (core/config.mts).
+export const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 // The merges a merges trigger counts before it fires: no more than the newest 100 commits of the default branch, which the provider
 // reads, can show.
@@ -237,7 +237,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 // the watcher's labelled-issue read starts them (watcher/issues.mts), which the worker cap and limits pace, so a layer sets only their
 // switch and activeHours, their event, label and flow coming from labels and flow.default, each set in one place. The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
-// (watcher/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit and models.
+// (watcher/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit, models and precheck.
 export const LABEL_TRIGGERS = ['ready', 'shape'] as const;
 const RUN_TRIGGERS = { maintain: 'builtin/maintain', backlog: 'builtin/backlog' } as const;
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' } as const;
@@ -332,7 +332,7 @@ export const TRIGGERS_SCHEMA = {
           },
         },
         precheck: {
-          type: 'array', minItems: 1, maxItems: MAX_FILTER, prefixItems: [{ type: 'string', pattern: PROGRAM.source }], items: { type: 'string' },
+          type: 'array', minItems: 1, maxItems: MAX_FILTER, prefixItems: [{ type: 'string', pattern: PROGRAM.source, maxLength: 1000 }], items: { type: 'string', maxLength: 1000 },
           description: 'User config only: a program on PATH and its arguments the watcher runs in the repository\'s clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it.',
         },
         models: {

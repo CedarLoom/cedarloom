@@ -25,7 +25,7 @@ import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mt
 import { cloneOf, watchEntries } from './common.mts';
 import { newFlowRunId, startFlowRun } from './flow-runner.mts';
 import { flowHooks } from './issues.mts';
-import { runsEnded } from './trigger-runner.mts';
+import { backedOff, failedRow, runsEnded } from './trigger-runner.mts';
 
 const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
 
@@ -250,6 +250,9 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     if (!row.supported && row.unsupportedReason !== null) reasons.push(row.unsupportedReason);
     if (!inActiveHours(spec, now)) reasons.push(`outside activeHours ${spec.activeHours ?? ''}`);
     if (!withinRunWindow(spec, recentStartsOf(repo, name, env), now)) reasons.push('maxRunsPerWindow reached');
+    // A schedule backing off after failed runs passes its next due time.
+    const backoff = repo !== null && spec.trigger === 'schedule' && row.nextDue !== null ? backedOff(spec, row.nextDue, failedRow(repo, name, listRuns({ env }).runs)) : null;
+    if (backoff !== null) reasons.push(backoff);
     const wouldRun = reasons.length === 0;
     const payload = {
       name: row.name,
