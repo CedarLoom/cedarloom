@@ -2838,6 +2838,7 @@
       " config."
     ],
     "ui.triggers.empty": ["No flow triggers match."],
+    "ui.triggers.err.count": ["Merges must be a whole number from 1 to 1000."],
     "ui.triggers.err.duplicate": [
       "A trigger named ",
       ["name"],
@@ -2852,6 +2853,10 @@
     "ui.triggers.field.authors": ["Authors"],
     "ui.triggers.field.branches": ["Branches"],
     "ui.triggers.field.conclusions": ["Conclusions"],
+    "ui.triggers.field.count": ["Merges"],
+    "ui.triggers.field.count-hint": [
+      "How many merges to the default branch since its last start fire it; bots' merges do not count."
+    ],
     "ui.triggers.field.day-of-month": ["Day of the month"],
     "ui.triggers.field.enabled": ["Enabled"],
     "ui.triggers.field.event": ["Event"],
@@ -2897,6 +2902,7 @@
     "ui.triggers.narrow-time": ["Name a later or rarer time"],
     "ui.triggers.preview.clone": ["Pick a watched repository clone to see what this trigger would match."],
     "ui.triggers.preview.incomplete": ["Complete the event and its fields to see what this trigger would match."],
+    "ui.triggers.preview.merges": ["Fires after ", ["count"], " merges to the default branch"],
     "ui.triggers.preview.more": ["and ", ["count"], " more"],
     "ui.triggers.preview.next": ["Next run: ", ["at"]],
     "ui.triggers.preview.since": ["Matched in the last 7 days: ", ["count"]],

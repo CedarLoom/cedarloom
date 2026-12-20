@@ -190,7 +190,7 @@ if (args[0] === 'issue' && args[1] === 'list' && args.includes('ready')) {
   const labeled = preview([draft]);
   assert.equal(labeled.status, 0, labeled.stderr);
   assert.deepEqual(JSON.parse(labeled.stdout), {
-    repo: 'acme/app', trigger: 'issue.labeled', state: true, since: null, nextDue: null,
+    repo: 'acme/app', trigger: 'issue.labeled', state: true, since: null, nextDue: null, mergesLeft: null,
     matches: [{ key: 'issue:42', at: '2026-12-17T09:12:00Z', subject: { kind: 'issue', number: 42, title: 'Search drops accents', url: 'https://github.com/acme/app/issues/42' } }],
   });
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').map((line) => line.split(' ').slice(0, 2).join(' ')), ['issue list']);

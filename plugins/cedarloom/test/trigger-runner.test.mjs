@@ -26,7 +26,7 @@ const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(mi
 const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });
 // The I/O of the triggers: the provider gives events whatever the cursor, as a replay would, or with strict those after it, as GitHub's do; the issues and pull requests read as
 // given; start records the run's run.started as startFlowRun does, and each start.
-const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false } = {}) => {
+const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false, history = () => null } = {}) => {
   const starts = [];
   return {
     starts,
@@ -35,6 +35,7 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
       issue: (repo, n) => ({ number: n, repo, state: 'OPEN', pullRequest: false, author: 'writer', association: 'MEMBER', body: 'Fix the thing.\n', title: `Issue ${n}`, labels: [{ name: 'bug' }], ...issue }),
       pull: (repo, n) => ({ number: n, state: 'OPEN', author: { login: 'watcher' }, body: 'A change.\n', headRefName: `feat/${n}-x`, baseRefName: 'main', isCrossRepository: false, labels: [], ...pull }),
       head: () => head,
+      history: () => history(),
       start: (s) => {
         if (start) start(s);
         starts.push(s);
@@ -276,4 +277,25 @@ test('schedule trigger failed start: a due time whose start failed is given up o
   assert.deepEqual(starts.map((s) => s.trigger.dedupKey), ['schedule:2026-12-20T12:00:00.000Z']);
   assert.ok(lines.some((l) => /trigger flaky schedule:2026-12-20T11:00:00\.000Z: no run: its start failed, and its event is past/.test(l)), lines.join('\n'));
   assert.equal(triggerCursor('o/r', 'flaky'), '2026-12-20T12:00:00.000Z');
+});
+
+test('merges trigger fires: a merges trigger with count 3 fires once after the third merge to the default branch since its last start, bots\' merges left out', () => {
+  const cfg = configure({ merged: { enabled: true, trigger: 'merges', count: 3, flow: 'builtin/default' } });
+  const p = poll();
+  const commit = (oid, bot = false) => ({ oid, bot });
+  let commits = [commit('h0')];
+  const { starts, io: given } = io([], { history: () => ({ oid: commits[0].oid, history: commits }) });
+  // Seen the first time, it counts from the head.
+  fire(cfg, p, T(0), given);
+  assert.equal(triggerCursor('o/r', 'merged'), 'h0');
+  commits = [commit('h2'), commit('h1'), ...commits];
+  fire(cfg, p, T(1), given);
+  commits = [commit('h3', true), ...commits];
+  fire(cfg, p, T(2), given);
+  assert.equal(starts.length, 0);
+  commits = [commit('h4'), ...commits];
+  fire(cfg, p, T(3), given);
+  fire(cfg, p, T(4), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.trigger.dedupKey, s.body]), [[null, 'merges:h4', 'Flow trigger merged fired on merges: 3 merges came to the default branch, up to h4\n']]);
+  assert.equal(triggerCursor('o/r', 'merged'), 'h4');
 });

@@ -453,6 +453,7 @@
               "properties": {
                 "enabled": { "const": false, "description": "A project config may only switch a trigger off; switch it on in the user or local config." },
                 "at": { "type": "string", "description": "A later or rarer schedule time than the user or local config names." },
+                "count": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "For a merges trigger: a higher count of merges than the user or local config names." },
                 "filter": {
                   "type": "object",
                   "description": "Narrower event filters: only the fields the trigger's event declares in the event catalog (cedarloom triggers events), each list the trigger's own with names dropped, or a list where it has none.",

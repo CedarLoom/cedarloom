@@ -3149,6 +3149,14 @@ msgid "ui.triggers.field.conclusions"
 msgstr "Ergebnisse"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.field.count"
+msgstr "Merges"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.count-hint"
+msgstr "Wie viele Merges in den Standardbranch seit seinem letzten Start ihn auslösen; Merges von Bots zählen nicht."
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.templates"
 msgstr "Vorlagen"
 
@@ -3179,6 +3187,10 @@ msgstr "Treffer der letzten 7 Tage: {count}"
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.next"
 msgstr "Nächster Lauf: {at}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.merges"
+msgstr "Löst nach {count} Merges in den Standardbranch aus"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.more"
@@ -3311,6 +3323,10 @@ msgstr "Der Name muss aus 2 bis 64 Kleinbuchstaben, Ziffern oder Bindestrichen b
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.window"
 msgstr "Das Ratenlimit erfordert positive ganze Zahlen für Läufe und Minuten."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.count"
+msgstr "Merges müssen eine ganze Zahl von 1 bis 1000 sein."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.project-empty"

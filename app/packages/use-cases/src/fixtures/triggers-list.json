@@ -14,6 +14,7 @@
       "flowName": "Default",
       "step": null,
       "at": "Mon 04:00",
+      "count": null,
       "filter": null,
       "activeHours": "02:00-06:00",
       "timezone": null,
@@ -21,7 +22,8 @@
         "runs": 1,
         "minutes": 1440
       },
-      "nextDue": "2026-12-21T04:00:00.000Z"
+      "nextDue": "2026-12-21T04:00:00.000Z",
+      "mergesLeft": null
     },
     {
       "name": "ready",
@@ -36,13 +38,17 @@
       "flowName": "Default",
       "step": null,
       "at": null,
+      "count": null,
       "filter": {
-        "labels": ["cl:ready-for-agent"]
+        "labels": [
+          "cl:ready-for-agent"
+        ]
       },
       "activeHours": null,
       "timezone": null,
       "maxRunsPerWindow": null,
-      "nextDue": null
+      "nextDue": null,
+      "mergesLeft": null
     },
     {
       "name": "ready-issues",
@@ -57,13 +63,17 @@
       "flowName": "Default",
       "step": "build",
       "at": null,
+      "count": null,
       "filter": {
-        "labels": ["ready"]
+        "labels": [
+          "ready"
+        ]
       },
       "activeHours": null,
       "timezone": null,
       "maxRunsPerWindow": null,
-      "nextDue": null
+      "nextDue": null,
+      "mergesLeft": null
     }
   ]
 }

@@ -139,6 +139,11 @@ export const TRIGGER_EVENTS = {
     description: 'A flow run of the repository ends, of one of the templates and with one of the outcomes where they are set: the run it starts follows it, at most 3 runs after the run that started the chain. A stopped run starts none.',
     filter: [{ key: 'templates', required: false, values: 'names' }, { key: 'outcomes', required: false, values: 'names', options: CHAINED_OUTCOMES }],
   },
+  merges: {
+    category: 'code', capability: 'watcher', state: false,
+    description: 'Its count of merges to the default branch comes since its last start, bots\' merges left out: it fires once, and counts again from there.',
+    filter: [],
+  },
   schedule: {
     category: 'schedule', capability: 'clock', state: false,
     description: 'A time comes, as at names it: every few hours, every day, on weekdays, on a weekday, every 2 weeks or on a day of the month.',

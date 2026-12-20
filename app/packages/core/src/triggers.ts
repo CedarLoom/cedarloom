@@ -24,6 +24,9 @@ const ActiveHours = z.string().regex(/^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3])
 // eslint-disable-next-line no-control-regex
 const FilterEntry = z.string().regex(/^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]{0,253}[^\s\x00-\x1f\x7f])?$/);
 
+// The merges to the default branch since its last start that fire a merges trigger.
+const MergeCount = z.int().min(1).max(1000);
+
 const RunWindow = z.strictObject({
   runs: z.int().min(1).max(100),
   minutes: z.int().min(1).max(10_080),
@@ -50,12 +53,15 @@ const TriggerRow = z.object({
   flowName: z.string().nullable(),
   step: z.string().nullable(),
   at: z.string().nullable(),
+  count: z.int().nullable(),
   filter: TriggerFilter.nullable(),
   activeHours: z.string().nullable(),
   timezone: z.string().nullable(),
   maxRunsPerWindow: RunWindow.nullable(),
   // A schedule trigger's next time (ISO 8601), else null.
   nextDue: z.string().nullable(),
+  // A merges trigger's merges still to come before it fires, else null, also where the default branch was not read.
+  mergesLeft: z.int().nullable(),
 });
 
 /** `cedarloom triggers list --json`. */
@@ -106,7 +112,7 @@ const EventSubject = z.object({
 });
 
 /** `cedarloom triggers preview <file|-> --json`: a draft trigger's matches, each with the dedup key a run starts once for; since is
- * null for a state event and a schedule, nextDue (ISO 8601) set for a schedule alone. */
+ * null for a state event, a schedule and merges, nextDue (ISO 8601) set for a schedule alone, mergesLeft for a merges trigger alone. */
 export const TriggerPreview = z.object({
   repo: z.string().nullable(),
   trigger: TriggerKind,
@@ -114,6 +120,7 @@ export const TriggerPreview = z.object({
   since: z.string().nullable(),
   matches: z.array(z.object({ key: z.string(), at: z.string(), subject: EventSubject })),
   nextDue: z.string().nullable(),
+  mergesLeft: z.int().nullable(),
 });
 export type TriggerPreview = z.infer<typeof TriggerPreview>;
 
@@ -185,6 +192,7 @@ const TriggerDefinition = z.strictObject({
   flow: FlowId,
   step: StepId.optional(),
   at: TriggerAt.optional(),
+  count: MergeCount.optional(),
   filter: TriggerFilterInput.optional(),
   activeHours: ActiveHours.optional(),
   timezone: Timezone.optional(),
@@ -209,6 +217,7 @@ export const TriggerPutBody = z.union([
       scope: z.literal('project'),
       enabled: z.literal(false).optional(),
       at: TriggerAt.optional(),
+      count: MergeCount.optional(),
       filter: TriggerFilterInput.optional(),
       activeHours: ActiveHours.optional(),
       maxRunsPerWindow: RunWindow.optional(),
@@ -218,6 +227,7 @@ export const TriggerPutBody = z.union([
       (v) =>
         v.enabled !== undefined ||
         v.at !== undefined ||
+        v.count !== undefined ||
         v.filter !== undefined ||
         v.activeHours !== undefined ||
         v.maxRunsPerWindow !== undefined,

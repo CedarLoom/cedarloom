@@ -16,6 +16,7 @@ import { nextDue } from '../core/schedule-time.mts';
 import { hosted, standalone } from '../core/registry.mts';
 import { type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '../core/trigger-events.mts';
 import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerLayer, type TriggerSpec, validateTrigger, withinRunWindow } from '../core/triggers.mts';
+import { mergesSince } from './schedules.mts';
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from './policy.mjs';
 import { readyHold } from './start-points.mts';
@@ -44,11 +45,14 @@ type TriggerRow = {
   flowName: string | null;
   step: string | null;
   at: string | null;
+  count: number | null;
   filter: Record<string, string[]> | null;
   activeHours: string | null;
   timezone: string | null;
   maxRunsPerWindow: { runs: number; minutes: number } | null;
   nextDue: string | null;
+  // A merges trigger's merges to the default branch still to come before it fires, null for another or where the branch was not read.
+  mergesLeft: number | null;
 };
 
 // A row's flow as text: its display name, then its id.
@@ -67,7 +71,8 @@ function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
 const PREVIEW_DAYS = 7;
 
 // A draft trigger's matches, as a dry run that writes nothing: for a state event what holds now, for another what happened in the
-// last PREVIEW_DAYS days, through the provider that reports it, or the run journal for run.ended; for a schedule no match but its next time.
+// last PREVIEW_DAYS days, through the provider that reports it, or the run journal for run.ended; for a schedule no match but its next time,
+// and for a merges trigger the merges it waits for, all of its count, as it counts from its first sight.
 function preview(source: string, repo: string | null, providers: { issues: string; repository: string }, now: Date) {
   let draft: unknown;
   try { draft = JSON.parse(readFileSync(source === '-' ? 0 : source, 'utf8')); } catch (e) {
@@ -78,12 +83,13 @@ function preview(source: string, repo: string | null, providers: { issues: strin
   const spec = draft as TriggerSpec;
   const { capability, state } = TRIGGER_EVENTS[spec.trigger];
   if (capability === 'clock') {
-    return { repo, trigger: spec.trigger, state, since: null, matches: [] as EventMatch[], nextDue: new Date(nextDue(spec.at ?? '', spec.timezone, now.getTime())).toISOString() };
+    return { repo, trigger: spec.trigger, state, since: null, matches: [] as EventMatch[], nextDue: new Date(nextDue(spec.at ?? '', spec.timezone, now.getTime())).toISOString(), mergesLeft: null };
   }
+  if (spec.trigger === 'merges') return { repo, trigger: spec.trigger, state, since: null, matches: [] as EventMatch[], nextDue: null, mergesLeft: spec.count ?? null };
   if (repo === null) throw new Error('no repository found here; run inside a git repository clone');
   const since = new Date(now.getTime() - PREVIEW_DAYS * 86_400_000).toISOString();
-  const matches = capability === 'watcher' ? runsEnded(repo, 'draft', spec.filter ?? {}, since).matches : hosted(providers, standalone())[capability].triggerEvents(repo, spec.trigger as TriggerEvent, spec.filter ?? {}, since);
-  return { repo, trigger: spec.trigger, state, since: state ? null : since, matches, nextDue: null };
+  const matches = spec.trigger === 'run.ended' ? runsEnded(repo, 'draft', spec.filter ?? {}, since).matches : hosted(providers, standalone())[capability as 'issues' | 'repository'].triggerEvents(repo, spec.trigger as TriggerEvent, spec.filter ?? {}, since);
+  return { repo, trigger: spec.trigger, state, since: state ? null : since, matches, nextDue: null, mergesLeft: null };
 }
 
 function buildRows(env: NodeJS.ProcessEnv, now: Date): {
@@ -100,6 +106,19 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
   const flowName = (id: string) => {
     if (!names.has(id)) { try { names.set(id, loadFlowById(id, { project: null, owner: true, env }).template.name); } catch { names.set(id, null); } }
     return names.get(id) ?? null;
+  };
+  // The default branch's newest commits, read once for the merges triggers; null where the read fails.
+  let branch: { oid: string; history: { oid: string; bot: boolean }[] } | null | undefined;
+  const history = () => {
+    if (branch === undefined) { try { branch = repo === null ? null : hosted(providers, standalone()).repository.defaultBranch(repo, [])?.head ?? null; } catch { branch = null; } }
+    return branch;
+  };
+  // A trigger seen the first time counts from the head then: all of its count is left.
+  const mergesLeft = (spec: TriggerSpec, cursor: string | null) => {
+    if (spec.trigger !== 'merges' || spec.count === undefined) return null;
+    if (cursor === null) return spec.count;
+    const head = history();
+    return head === null ? null : Math.max(0, spec.count - mergesSince(head.history, cursor));
   };
   const rows = Object.entries(cfg.flow.triggers)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -119,12 +138,14 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         flowName: flowName(spec.flow),
         step: spec.step ?? null,
         at: spec.at ?? null,
+        count: spec.count ?? null,
         filter: cleanFilter(spec.filter),
         activeHours: spec.activeHours ?? null,
         timezone: spec.timezone ?? null,
         maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
         // The poll fires the first time after the cursor, at its first read once that time came: a past one is due now.
         nextDue: spec.at === undefined ? null : new Date(nextDue(spec.at, spec.timezone, Math.min(Date.parse(cursor ?? '') || now.getTime(), now.getTime()))).toISOString(),
+        mergesLeft: mergesLeft(spec, cursor),
       };
     });
   return { repo, cfg, rows };
@@ -190,7 +211,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
 
   if (sub === 'preview') {
     const found = preview(name ?? '-', repo, { issues: cfg.providers.issues, repository: cfg.providers.repository }, now);
-    const head = found.nextDue !== null ? `${found.trigger}: next at ${found.nextDue}` : `${found.trigger}: ${found.matches.length} ${found.state ? 'match now' : `since ${found.since ?? ''}`}`;
+    const head = found.nextDue !== null ? `${found.trigger}: next at ${found.nextDue}` : found.mergesLeft !== null ? `${found.trigger}: fires after ${found.mergesLeft} merges` : `${found.trigger}: ${found.matches.length} ${found.state ? 'match now' : `since ${found.since ?? ''}`}`;
     emit(found, [head, ...found.matches.map((m) => `${m.at} ${m.subject.kind} ${m.subject.number ?? ''} ${m.subject.title ?? ''} ${m.subject.url}`.replace(/ +/g, ' '))]);
     return;
   }
@@ -198,7 +219,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (sub === 'list') {
     const lines = rows.length === 0
       ? ['no flow triggers configured']
-      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${shownFlow(r)}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}`);
+      : rows.map((r) => `${r.name} (${r.layer}): ${r.enabled ? 'enabled' : 'disabled'}, ${r.trigger}${r.supported ? '' : ' [unsupported]'} -> ${shownFlow(r)}${r.step ? `:${r.step}` : ''}${r.cursor ? ` cursor=${r.cursor}` : ''}${r.nextDue ? ` next=${r.nextDue}` : ''}${r.mergesLeft !== null ? ` merges-left=${r.mergesLeft}` : ''}`);
     emit({ repo, triggers: rows }, lines);
     return;
   }

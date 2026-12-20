@@ -8,11 +8,12 @@ import { text } from './message.ts';
 import { type DraftField, type TriggerDraft, type TriggerEvent, type TriggerRow, withEvent } from './trigger-draft.ts';
 import {
   ActiveHoursField,
-  type FieldProps,
+  CountField,
   FilterFields,
   LimitsFields,
   ScheduleFields,
   TimezoneField,
+  type FieldProps,
 } from './trigger-fields.tsx';
 import { TriggerPreviewPanel } from './trigger-preview.tsx';
 
@@ -249,6 +250,7 @@ const DefinitionFields = ({
       <FlowFields {...fields} flows={flows} steps={steps} error={errorOn(error, 'flow')} />
       {clock && <ScheduleFields {...fields} />}
       {clock && <TimezoneField {...fields} />}
+      {draft.trigger === 'merges' && <CountField {...fields} error={errorOn(error, 'count')} />}
     </>
   );
 };
@@ -300,7 +302,10 @@ const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode 
     <Stack gap="sm">
       <FormHead {...props} fields={fields} failed={failureOf(answered)} />
       {isProject ? (
-        clock && <ProjectSchedule {...fields} base={props.base} />
+        <>
+          {clock && <ProjectSchedule {...fields} base={props.base} />}
+          {draft.trigger === 'merges' && <CountField {...fields} error={errorOn(error, 'count')} />}
+        </>
       ) : (
         <DefinitionFields data={props} fields={fields} events={events} error={error} onChange={onChange} />
       )}

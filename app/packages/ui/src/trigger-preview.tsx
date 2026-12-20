@@ -25,6 +25,8 @@ const useSettled = <T,>(value: T, ms: number): T => {
 const Matches = ({ found }: { found: TriggerPreview }): ReactNode => {
   if (found.nextDue !== null)
     return <Text size="sm">{text('ui.triggers.preview.next', { at: timeText(found.nextDue) })}</Text>;
+  if (found.mergesLeft !== null)
+    return <Text size="sm">{text('ui.triggers.preview.merges', { count: found.mergesLeft })}</Text>;
   const count = found.matches.length;
   return (
     <Stack gap={2}>

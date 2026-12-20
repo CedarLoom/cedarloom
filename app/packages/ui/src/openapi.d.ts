@@ -10084,6 +10084,7 @@ export interface components {
         flowName: string | null;
         step: string | null;
         at: string | null;
+        count: number | null;
         filter: {
           [key: string]: string[];
         } | null;
@@ -10094,6 +10095,7 @@ export interface components {
           minutes: number;
         } | null;
         nextDue: string | null;
+        mergesLeft: number | null;
       }[];
     };
     TriggerEventsInput: {
@@ -10139,6 +10141,7 @@ export interface components {
         };
       }[];
       nextDue: string | null;
+      mergesLeft: number | null;
     };
     TriggerPreviewBodyInput: {
       enabled: boolean;
@@ -10146,6 +10149,7 @@ export interface components {
       flow: string;
       step?: string;
       at?: string;
+      count?: number;
       filter?: {
         [key: string]: string[];
       };
@@ -10214,6 +10218,7 @@ export interface components {
           flow: string;
           step?: string;
           at?: string;
+          count?: number;
           filter?: {
             [key: string]: string[];
           };
@@ -10238,6 +10243,7 @@ export interface components {
           /** @constant */
           enabled?: false;
           at?: string;
+          count?: number;
           filter?: {
             [key: string]: string[];
           };
@@ -14789,6 +14795,7 @@ export interface components {
         flowName: string | null;
         step: string | null;
         at: string | null;
+        count: number | null;
         filter: {
           [key: string]: string[];
         } | null;
@@ -14799,6 +14806,7 @@ export interface components {
           minutes: number;
         } | null;
         nextDue: string | null;
+        mergesLeft: number | null;
       }[];
     };
     TriggerEvents: {
@@ -14844,6 +14852,7 @@ export interface components {
         };
       }[];
       nextDue: string | null;
+      mergesLeft: number | null;
     };
     TriggerPreviewBody: {
       enabled: boolean;
@@ -14851,6 +14860,7 @@ export interface components {
       flow: string;
       step?: string;
       at?: string;
+      count?: number;
       filter?: {
         [key: string]: string[];
       };
@@ -14919,6 +14929,7 @@ export interface components {
           flow: string;
           step?: string;
           at?: string;
+          count?: number;
           filter?: {
             [key: string]: string[];
           };
@@ -14943,6 +14954,7 @@ export interface components {
           /** @constant */
           enabled?: false;
           at?: string;
+          count?: number;
           filter?: {
             [key: string]: string[];
           };

@@ -75,6 +75,18 @@
               "null"
             ]
           },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "filter": {
             "anyOf": [
               {
@@ -139,6 +151,18 @@
               "string",
               "null"
             ]
+          },
+          "mergesLeft": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -154,11 +178,13 @@
           "flowName",
           "step",
           "at",
+          "count",
           "filter",
           "activeHours",
           "timezone",
           "maxRunsPerWindow",
-          "nextDue"
+          "nextDue",
+          "mergesLeft"
         ]
       }
     }
