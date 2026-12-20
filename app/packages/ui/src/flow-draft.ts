@@ -1,8 +1,9 @@
 import { FlowShow, type JsonValue } from '@cedarloom/core';
 import type { Api } from './api.ts';
 import { cloneQuery } from './config-clone.ts';
-import type { FlowStep } from './flow-layout.ts';
+import { type FlowStep, transitionsOf } from './flow-layout.ts';
 import { refusalText } from './load.tsx';
+import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 
 export type FlowShowResult = components['schemas']['FlowShowResult'];
@@ -22,7 +23,95 @@ export interface FlowDraft {
   dirty: boolean;
 }
 
-export const STEP_KINDS = ['skill', 'instruction', 'script', 'gate', 'end', 'parallel', 'fanOut', 'merge'] as const;
+/** The palette's groups: the steps that run something, then the control steps around them. */
+export const STEP_GROUPS = {
+  steps: ['script', 'skill', 'instruction'],
+  control: ['gate', 'parallel', 'fanOut', 'merge', 'end'],
+} as const;
+export const STEP_KINDS = [...STEP_GROUPS.steps, ...STEP_GROUPS.control] as const;
+/** The message of each step kind's name, and of each palette group's. */
+export const KIND_LABELS = {
+  script: 'ui.flows.kind.script',
+  skill: 'ui.flows.kind.skill',
+  instruction: 'ui.flows.kind.instruction',
+  gate: 'ui.flows.kind.gate',
+  parallel: 'ui.flows.kind.parallel',
+  fanOut: 'ui.flows.kind.fanOut',
+  merge: 'ui.flows.kind.merge',
+  end: 'ui.flows.kind.end',
+} as const satisfies Record<(typeof STEP_KINDS)[number], string>;
+export const GROUP_LABELS = { steps: 'ui.flows.palette.steps', control: 'ui.flows.palette.control' } as const;
+/** The name of a step's kind as the editor shows it; a kind the format does not know shows as it is. */
+const isKind = (kind: string): kind is keyof typeof KIND_LABELS => Object.hasOwn(KIND_LABELS, kind);
+export const kindLabel = (kind: string): string => (isKind(kind) ? text(KIND_LABELS[kind]) : kind);
+
+/** A script step's form: a registered CedarLoom script, or the owner's command (run), which the other form's keys leave. */
+export const scriptMode = (command: boolean): Record<string, unknown> =>
+  command ? { script: undefined, args: undefined, run: [''] } : { run: undefined, exits: undefined, script: '' };
+
+/** An instruction step's form: a file of its layer's instructions folder, or inline text, which the other form's key leaves. */
+export const instructionMode = (file: boolean): Record<string, unknown> =>
+  file ? { text: undefined, file: '' } : { file: undefined, text: '' };
+
+/** The steps of template that always run before stepId: stepId cannot be reached from the entry without passing them. */
+const earlierSteps = (template: FlowTemplate, stepId: string): string[] => {
+  const byId = new Map(template.steps.map((s) => [s.id, s]));
+  const reachesWithout = (blocked: string): boolean => {
+    const seen = new Set<string>();
+    const queue = [template.entry];
+    while (queue.length > 0) {
+      const id = queue.shift() ?? '';
+      if (id === blocked || seen.has(id)) continue;
+      if (id === stepId) return true;
+      seen.add(id);
+      const step = byId.get(id);
+      if (step) queue.push(...transitionsOf(step).map(([, to]) => to));
+    }
+    return false;
+  };
+  return template.steps.filter((s) => s.id !== stepId && !reachesWithout(s.id)).map((s) => s.id);
+};
+
+/** A variable a step's placeholder may name there, and whether it is untrusted, reaching a worker as data alone. */
+export interface StepVariable {
+  name: string;
+  untrusted: boolean;
+}
+
+// The step kinds that record each field a later step may name, as core/flow.mts FIELD_KINDS checks them: a parallel or fanOut step's
+// branches and targets end on their own, so it records none.
+const FIELD_KINDS = {
+  outcome: new Set(['skill', 'instruction', 'script', 'gate', 'merge']),
+  output: new Set(['script']),
+  summary: new Set(['skill', 'instruction', 'merge']),
+};
+
+// The variables of an earlier step of kind that a placeholder may name where it sits.
+const stepVariables = (id: string, kind: string, where: 'run' | 'text'): StepVariable[] => [
+  ...(FIELD_KINDS.outcome.has(kind) ? [{ name: `steps.${id}.outcome`, untrusted: false }] : []),
+  ...(FIELD_KINDS.output.has(kind) ? [{ name: `steps.${id}.output`, untrusted: false }] : []),
+  ...(FIELD_KINDS.summary.has(kind) && where === 'text' ? [{ name: `steps.${id}.summary`, untrusted: true }] : []),
+];
+
+/**
+ * The variables a placeholder of stepId may name in its command's arguments (`run`: safe ones alone) or in its text (`text`): the
+ * catalog's run variables, then each earlier step's outcome, a script step's output and, in text, a worker step's summary.
+ */
+export const variablesAt = (
+  template: FlowTemplate,
+  stepId: string,
+  catalog: FlowCatalog | null,
+  where: 'run' | 'text',
+): StepVariable[] => {
+  const own = (catalog?.variables ?? [])
+    .filter((v) => !v.name.startsWith('steps.'))
+    .map((v) => ({ name: v.name, untrusted: v.class === 'untrusted' }));
+  const earlier = earlierSteps(template, stepId).flatMap((id) =>
+    stepVariables(id, template.steps.find((s) => s.id === id)?.kind ?? '', where),
+  );
+  return [...own, ...earlier].filter((v) => where === 'text' || !v.untrusted);
+};
+
 export const WRITE_ACCESS = ['read-only', 'workspace'] as const;
 export const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
 export const TERMINAL_OUTCOMES = [
@@ -94,7 +183,7 @@ const REQUIRED_STEP_KEYS = new Set(['id', 'kind', 'writeAccess']);
 const KIND_FIELDS: Record<string, readonly string[]> = {
   skill: ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions'],
   instruction: ['role', 'modelRole', 'agent', 'model', 'effort', 'text', 'file', 'transitions'],
-  script: ['role', 'script', 'args', 'transitions'],
+  script: ['role', 'script', 'args', 'run', 'exits', 'transitions'],
   gate: ['role', 'gateKind', 'transitions'],
   end: ['role', 'outcome'],
   parallel: ['role', 'branches', 'transitions'],

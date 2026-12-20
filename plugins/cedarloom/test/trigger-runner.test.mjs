@@ -442,6 +442,17 @@ test('background trigger holds: a schedule trigger starts nothing while a ready 
   assert.deepEqual(quiet.starts.map((s) => s.trigger.name), ['first', 'second']);
 });
 
+test('background room by risk: a schedule trigger without models checks room on its risk class\'s build candidates', () => {
+  const cfg = configure({ nightly: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/maintain' } }, { models: { build: { routine: [{ agent: 'claude', model: 'haiku', effort: 'medium' }], elevated: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }], critical: [{ agent: 'claude', model: 'opus', effort: 'high' }] } } });
+  const asked = [];
+  const run = io([]);
+  run.io.room = (p, { build }) => { asked.push(build.candidates.map((c) => c.model)); return { fits: true, line: '', room: 80 }; };
+  const p = poll();
+  fire(cfg, p, new Date('2026-12-20T10:10:00Z'), run.io);
+  fire(cfg, p, new Date('2026-12-20T11:05:00Z'), run.io);
+  assert.deepEqual([asked, run.starts.map((s) => s.risk)], [[['sonnet']], ['elevated']]);
+});
+
 test('trigger precheck: exit 1 starts no session and logs skip, and the skipped event stays skipped; exit 0 and exit 2 start the run', () => {
   const cfg = configure({ checked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build', precheck: ['check-it', '--fast'] } });
   const p = poll();

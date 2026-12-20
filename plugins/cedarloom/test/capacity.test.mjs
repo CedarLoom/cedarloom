@@ -425,6 +425,18 @@ test('host capacity: hard threshold pauses follow-ups and resumes them once read
   assert.deepEqual(jobs[1].waited, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:11:00.000Z' }]);
 });
 
+test('host capacity: a follow-up paused 30 minutes resumes under the same pressure and is not paused again', () => {
+  const jobs = [{ job: 'f1', sessionProvider: 'plain', repo: 'o/r', pr: 2, followUp: true, branch: 'feat/2-b', started: '2026-12-15T10:00:00.000Z' }];
+  const running = new Set(['o/r#2']), calls = [];
+  const act = (job, cmd) => { calls.push([job.job, cmd]); return cmd === 'pause' ? { paused: true } : { resumed: true }; };
+  const hard = { config: CONFIG, machine: machine({ free: 0, pressure: 4 }) };
+  throttleFollowUps(jobs, running, hard, act, Date.parse('2026-12-15T10:05:00.000Z'));
+  assert.equal(throttleFollowUps(jobs, running, hard, act, Date.parse('2026-12-15T10:34:59.000Z')), false);
+  assert.equal(throttleFollowUps(jobs, running, hard, act, Date.parse('2026-12-15T10:35:00.000Z')), true);
+  assert.equal(throttleFollowUps(jobs, running, hard, act, Date.parse('2026-12-15T10:40:00.000Z')), false);
+  assert.deepEqual([calls, jobs[0].paused, jobs[0].waited], [[['f1', 'pause'], ['f1', 'resume']], undefined, [{ cause: 'unwatched', from: '2026-12-15T10:05:00.000Z', to: '2026-12-15T10:35:00.000Z' }]]);
+});
+
 test('host capacity: measured CPU use decides over the load average, which stands in only where CPU use is unread', () => {
   // The Mac of 2026-12-19: load 29.7 on 18 cores while every process together kept a quarter of the cores busy, memory normal.
   const mac = machine({ total: 36 * GiB, available: 12 * GiB, free: 4 * GiB, compressor: 2 * GiB, cores: 18, load: 29.7, cpu: 0.25 });

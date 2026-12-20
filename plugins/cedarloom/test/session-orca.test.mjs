@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -206,6 +206,24 @@ test('orca provider: start adds a repository Orca does not know, skips repositor
   assert.match(helper.stderr, /remote\.origin\.url names a remote helper/);
 });
 
+test('step output paths: orca start takes --read, as its worker reads each folder of earlier steps\' outputs on the host, and refuses a relative path, a file or a link', () => {
+  const { provider, repo, root } = setup();
+  const outputs = join(root, 'run.out', 'a');
+  mkdirSync(outputs, { recursive: true });
+  writeFileSync(join(root, 'file'), '');
+  symlinkSync(outputs, join(root, 'link'));
+  const start = (branch, folder) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', branch, '--brief-file', join(root, 'brief.md'), '--read', folder], { env: provider.env, encoding: 'utf8' });
+  const read = start('feat/read', outputs);
+  assert.equal(read.status, 0, read.stderr);
+  // Claude Code may read it and not edit it.
+  assert.deepEqual(JSON.parse(readFileSync(join(JSON.parse(read.stdout).worktree, '.claude', 'settings.local.json'), 'utf8')).permissions.allow, [`Read(/${outputs}/**)`]);
+  for (const folder of ['run.out/a', join(root, 'file'), join(root, 'link'), join(root, 'gone')]) {
+    const refused = start('feat/refused', folder);
+    assert.equal(refused.status, 2, folder);
+    assert.match(refused.stderr, /--read .*: must be the absolute path of a folder, no link/);
+  }
+});
+
 test('orca provider: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
   const { orca, job, worktree } = setup();
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes(`--name=repo-12-${job.slice(0, 8)}`));
@@ -245,7 +263,7 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
 test('orca provider: capabilities reports needsYou and link only', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
   for (const a of ['claude', 'codex', 'antigravity']) {
-    assert.deepEqual(JSON.parse(cap('--agent', a).stdout), { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false, worktree: true });
+    assert.deepEqual(JSON.parse(cap('--agent', a).stdout), { permissionMode: false, plugins: false, worktreesBesideClone: false, terminalCommand: false, needsYou: true, limit: false, link: true, account: false, worktree: true, read: true });
   }
   assert.equal(cap('--agent', 'opencode').status, 2);
 });
