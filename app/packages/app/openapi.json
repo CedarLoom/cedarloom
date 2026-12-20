@@ -8237,7 +8237,7 @@
             "minItems": 1,
             "maxItems": 50,
             "type": "array",
-            "items": { "type": "string", "maxLength": 1000 }
+            "items": { "type": "string", "maxLength": 1000, "pattern": "^[^\\0]*$" }
           }
         },
         "required": ["enabled", "trigger", "flow"],
@@ -8381,7 +8381,7 @@
                 "minItems": 1,
                 "maxItems": 50,
                 "type": "array",
-                "items": { "type": "string", "maxLength": 1000 }
+                "items": { "type": "string", "maxLength": 1000, "pattern": "^[^\\0]*$" }
               },
               "scope": { "type": "string", "enum": ["user", "owner", "local"] }
             },
@@ -8430,7 +8430,7 @@
                 "minItems": 1,
                 "maxItems": 50,
                 "type": "array",
-                "items": { "type": "string", "maxLength": 1000 }
+                "items": { "type": "string", "maxLength": 1000, "pattern": "^[^\\0]*$" }
               }
             },
             "required": ["scope", "enabled"],
@@ -17433,7 +17433,7 @@
             "minItems": 1,
             "maxItems": 50,
             "type": "array",
-            "items": { "type": "string", "maxLength": 1000 }
+            "items": { "type": "string", "maxLength": 1000, "pattern": "^[^\\0]*$" }
           }
         },
         "required": ["enabled", "trigger", "flow"],
@@ -17582,7 +17582,7 @@
                 "minItems": 1,
                 "maxItems": 50,
                 "type": "array",
-                "items": { "type": "string", "maxLength": 1000 }
+                "items": { "type": "string", "maxLength": 1000, "pattern": "^[^\\0]*$" }
               },
               "scope": { "type": "string", "enum": ["user", "owner", "local"] }
             },
@@ -17631,7 +17631,7 @@
                 "minItems": 1,
                 "maxItems": 50,
                 "type": "array",
-                "items": { "type": "string", "maxLength": 1000 }
+                "items": { "type": "string", "maxLength": 1000, "pattern": "^[^\\0]*$" }
               }
             },
             "required": ["scope", "enabled"],
