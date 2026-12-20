@@ -25,6 +25,9 @@
       "maxOpenPullRequests": 3
     }
   ],
+  "actions": {
+    "days": [{ "day": "2026-11-19", "counts": { "unclassified": 3, "dependencies": 1 } }]
+  },
   "inProgress": [
     {
       "kind": "coordinator",
