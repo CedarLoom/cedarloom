@@ -117,8 +117,8 @@ esac; }
 
 // A push releases its own commit; a manual run with a tag finishes the release of that tag's commit, and only a tag of main.
 test('release.yml finishes the release of the commit of a tag on main, and of nothing else', () => {
-  assert.deepEqual(releaseCommit({ tag: '' }), { status: 0, output: 'sha=aaaa\n', env: 'SHA=aaaa\n', stdout: '' });
-  assert.deepEqual(releaseCommit({ tag: 'v0.57.0' }), { status: 0, output: 'sha=c0ffee\n', env: 'SHA=c0ffee\n', stdout: '' });
+  assert.deepEqual(releaseCommit({ tag: '' }), { status: 0, output: 'revision=aaaa\n', env: 'SHA=aaaa\n', stdout: '' });
+  assert.deepEqual(releaseCommit({ tag: 'v0.57.0' }), { status: 0, output: 'revision=c0ffee\n', env: 'SHA=c0ffee\n', stdout: '' });
   assert.deepEqual(releaseCommit({ tag: 'v0.57.0', compare: 'identical' }).status, 0);
   for (const bad of [{ tag: 'v0.57' }, { tag: 'main' }, { tag: 'v0.57.0', ref: 'refs/heads/other' }, { tag: 'v0.57.0', compare: 'diverged' }, { tag: 'v0.57.0', compare: 'behind' }, { tag: 'v0.57.0', tagObject: 'beef' }])
     assert.equal(releaseCommit(bad).status, 1, JSON.stringify(bad));
