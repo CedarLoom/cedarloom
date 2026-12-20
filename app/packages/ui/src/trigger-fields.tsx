@@ -122,6 +122,8 @@ const FILTER_LABELS: Record<string, keyof MessagePlaceholders> = {
   statuses: 'ui.triggers.field.statuses',
   workflows: 'ui.triggers.field.workflows',
   conclusions: 'ui.triggers.field.conclusions',
+  templates: 'ui.triggers.field.templates',
+  outcomes: 'ui.triggers.field.outcomes',
   query: 'ui.triggers.field.query',
 };
 

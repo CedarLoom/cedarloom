@@ -3149,6 +3149,14 @@ msgid "ui.triggers.field.conclusions"
 msgstr "Conclusions"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.field.templates"
+msgstr "Templates"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.outcomes"
+msgstr "Outcomes"
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.query"
 msgstr "Query"
 

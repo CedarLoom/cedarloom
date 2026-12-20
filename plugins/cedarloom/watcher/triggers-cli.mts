@@ -243,17 +243,17 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (row.builtin) throw new Error(`trigger ${name}: a default trigger; the watcher's read of labelled issues starts it for each labelled issue`);
   if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
   if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
+  const runId = newFlowRunId();
   const hold = readyHold(cfg.flow.points.ready.before, {
     repo,
-    issue: 0,
+    issue: null,
     title: name,
     labels: spec.filter?.labels ?? [],
     risk: 'routine',
-    branch: 'main',
+    branch: `cedarloom/${runId}`,
   });
   if (hold !== null) throw new Error(`trigger ${name}: held by ${hold}`);
   const at = now.toISOString();
-  const runId = newFlowRunId();
   const dedupKey = `manual:${runId}`;
   // Manual runs leave the trigger's event cursor untouched (null stays null) so unseen provider events are not skipped.
   const cursor = row.cursor;

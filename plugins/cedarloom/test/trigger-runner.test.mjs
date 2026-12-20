@@ -223,3 +223,14 @@ test('flow chain dedup: a run.ended read again starts no second chained run', ()
   fire(cfg, p, T(41), given);
   assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.chain]), [[null, 'cedarloom/once-flow-6-shape004', { parentRunId: 'flow-6-shape004', depth: 1 }]]);
 });
+
+test('flow chain stopped: a run you stopped starts no chained run unless outcomes names stopped, and a merged run on its closed issue does', () => {
+  const cfg = configure({ stops: { enabled: true, trigger: 'run.ended', filter: { templates: ['t/stop'] }, flow: 'builtin/default' } });
+  const p = poll();
+  fire(cfg, p, T(0), io([]).io);
+  endedRun('flow-7-stop0001', 't/stop', 'stopped', 24);
+  endedRun('flow-8-stop0002', 't/stop', 'merged', 25);
+  const { starts, io: given } = io([], { issue: { state: 'CLOSED' } });
+  fire(cfg, p, T(40), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.chain]), [[25, { parentRunId: 'flow-8-stop0002', depth: 1 }]]);
+});

@@ -134,7 +134,7 @@ export const TRIGGER_EVENTS = {
   },
   'run.ended': {
     category: 'runs', capability: 'watcher', state: false,
-    description: 'A flow run of the repository ends, of one of the templates and with one of the outcomes where they are set: the run it starts follows it, as a chain of at most 3 runs.',
+    description: 'A flow run of the repository ends, of one of the templates and with one of the outcomes where they are set: the run it starts follows it, at most 3 runs after the run that started the chain. A stopped run is one only where outcomes names stopped.',
     filter: [{ key: 'templates', required: false, values: 'names' }, { key: 'outcomes', required: false, values: 'names', options: TERMINAL_OUTCOMES }],
   },
   schedule: {
