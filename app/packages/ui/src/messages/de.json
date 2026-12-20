@@ -1624,6 +1624,7 @@
     "ui.flows.panel.duplicate": ["Zum Bearbeiten duplizieren"],
     "ui.flows.panel.go-to": ["Zu Schritt ", ["id"]],
     "ui.flows.panel.settings": ["Flow-Einstellungen"],
+    "ui.flows.resolved-instruction": ["Anweisungsdatei"],
     "ui.flows.resolved-skill": ["Aufgelöster Skill"],
     "ui.flows.tab": [["tab", "select", { "diagram": ["Diagramm"], "definition": ["Definition"], "other": [["tab"]] }]],
     "ui.flows.transitions": ["Übergänge"],

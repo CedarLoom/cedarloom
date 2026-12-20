@@ -215,11 +215,11 @@ export const USAGE = `usage: cedarloom <command>
                                    a later proposal of it opens again, naming the dismissed one in recurrenceOf
   proposals restore <id> [--json]  restore a dismissed local proposal to open
   flow list [--json]               list the flow templates: builtin, user and project, each with its planHash or why it is invalid
-  flow catalog [--json]            list what template steps can name: skills that resolve, static scripts and model roles
+  flow catalog [--json]            list what template steps can name: skills that resolve, static scripts, model roles and instruction files
   flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
   flow validate <file|-> [--scope user|project] [--json]
                                    check a flow template file (or stdin for -) for the user or project folder (project by default)
-  flow resolve <id> [--json]       print the skill each skill or merge step of a flow template resolves to
+  flow resolve <id> [--json]       print the skill each skill or merge step of a flow template resolves to, and each instruction step's file
   flow preview <file|-> [--scope user|project] [--json]
                                    compare a flow template file (or stdin for -) with the saved template of its id: planHash and steps changed
   flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
