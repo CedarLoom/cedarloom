@@ -79,8 +79,8 @@ const GROUPS = {
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
     ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs', '.github/scripts/token-budget-repo.test.mjs'), node('.github/scripts/token-budget.mjs', 'check', '--budget-only')]],
   ],
-  // The plugin's scripts and hooks, and bundled extensions, under Node.js alone: no app and no install.
-  plugin: [['Plugin tests', [tests(
+  // The plugin's scripts and hooks, and bundled extensions, under Node.js with the packages the release bundles (yaml): no app.
+  plugin: [['Plugin tests', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], tests(
     ...readdirSync(join(root, 'plugins')).flatMap(p => [`plugins/${p}/test`, `plugins/${p}/core`, `plugins/${p}/watcher`]),
     ...(existsSync(join(root, 'extensions')) ? readdirSync(join(root, 'extensions')).map(e => `extensions/${e}/test`) : []),
   )]]],

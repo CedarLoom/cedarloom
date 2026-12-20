@@ -146,7 +146,7 @@ jobs:
       - name: Install each plugin and the bundle into an empty config
         run: node --test .github/scripts/plugin-install.test.mjs
 
-  # The plugins' scripts and hooks under Node.js alone: no app and no install.
+  # The plugins' scripts and hooks under Node.js with the packages the release bundles (yaml): no app.
   plugin-tests:
     needs: release-pr
     if: ${{ !cancelled() && needs.release-pr.outputs.light != 'true' }}
@@ -168,6 +168,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+      # pnpm by the hash in .github/tools/package-lock.json.
+      - name: Install pnpm
+        run: npm ci --prefix .github/tools --no-audit --no-fund && echo "$PWD/.github/tools/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Plugin tests
         run: node .github/scripts/check.mjs --only plugin --shard ${{ matrix.shard }}/4
 

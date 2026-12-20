@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { offences, scan } from './plugin-boundary.mjs';
+import { guardPackages, offences, scan } from './plugin-boundary.mjs';
 
 const P = 'plugins/one';
 const names = (path, text) => offences(`${P}/${path}`, text, P);
@@ -47,6 +47,18 @@ test('imports must stay inside the plugin or name a Node built-in or the Claude 
   assert.deepEqual(names('a.mjs', "const m = module.createRequire(import.meta.url)('left-pad');"), ['import-outside']);
   assert.deepEqual(names('a.mjs', "const m = createRequire(new URL(import.meta.url))('left-pad');"), ['import-outside']);
   assert.deepEqual(names('x/a.mjs', "const load = createRequire(import.meta.url);\nconst data = load('../b.json'); const fs = load('node:fs');"), []);
+});
+
+test('a package the release bundles may be imported, any other may not', () => {
+  assert.deepEqual(names('x/a.mts', "import { parseDocument } from 'yaml';\nimport { x } from 'yaml/util';"), []);
+  assert.deepEqual(names('x/a.mts', "import x from 'yaml-like';"), ['import-outside']);
+});
+
+test('nothing the guard imports, itself included, imports a bundled package', () => {
+  const guard = 'plugins/one/hooks/guard/guard.mts';
+  assert.deepEqual(guardPackages({ [guard]: "import { a } from '../../core/a.mts';", 'plugins/one/core/a.mts': "import { b } from './b.mts';", 'plugins/one/core/b.mts': "import 'yaml';" }), ['plugins/one/core/b.mts']);
+  assert.deepEqual(guardPackages({ [guard]: "import { parseDocument } from 'yaml';" }), [guard]);
+  assert.deepEqual(guardPackages({ [guard]: "import 'node:fs';", 'plugins/one/lint.mts': "import 'yaml';" }), []);
 });
 
 test('Orca is found outside the orchestration parts of a plugin, and passes in them', () => {

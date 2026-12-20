@@ -4,7 +4,7 @@
 
 Commands run on the host. The dev container in `.devcontainer/` is an option for a contributor who wants the toolchain isolated: `devcontainer up --docker-path podman --workspace-folder .`, then `devcontainer exec --docker-path podman --workspace-folder . <command>`; git still runs on the host, since the container mounts the git metadata read-only.
 
-The plugin (in `plugins/cedarloom/`, Node.js alone, no install): `node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/*.test.mjs`.
+The plugin (in `plugins/cedarloom/`, after `pnpm install`): `node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/*.test.mjs`.
 
 The CLI (in `cli/`): `node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mjs`.
 

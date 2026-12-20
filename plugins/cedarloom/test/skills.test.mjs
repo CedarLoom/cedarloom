@@ -9,6 +9,7 @@ import {
   resolveSkillFile,
   skillsVersion,
 } from '../core/skills.mts';
+import { loadExternalSkills } from '../core/external-skills.mts';
 
 function writeSkill(pluginRoot, skillName) {
   const dir = join(pluginRoot, 'skills', skillName);
@@ -85,4 +86,22 @@ test('skills: resolves single cedarloom-skills root plugin across hosts and igno
 
   const agyShape = writeSkill(join(agyEnv.ANTIGRAVITY_HOME, 'plugins', 'cedarloom-skills'), 'shape');
   assert.equal(resolveSkillFile('shape', { env: agyEnv, startDir }), agyShape);
+});
+
+test('loadExternalSkills reads a quoted description with a colon and the flag that closes the model out', () => {
+  const root = mkdtempSync(join(tmpdir(), 'external-skills-'));
+  try {
+    writeFileSync(join(root, 'package.json'), '{}');
+    mkdirSync(join(root, 'skills', 'a'), { recursive: true });
+    mkdirSync(join(root, 'skills', 'b'), { recursive: true });
+    writeFileSync(join(root, 'skills', 'a', 'SKILL.md'), '---\nname: a\ndescription: "Does a: well. Use when asked."\ndisable-model-invocation: true\n---\n\nBody of a.\n');
+    writeFileSync(join(root, 'skills', 'b', 'SKILL.md'), '---\nname: b\ndescription: >-\n  Does b\n  twice.\n---\nBody of b.\n');
+    const { skills } = loadExternalSkills({ skillsDir: root });
+    assert.deepEqual(skills.map(({ name, description, autoinvoke, content }) => ({ name, description, autoinvoke, content })), [
+      { name: 'a', description: 'Does a: well. Use when asked.', autoinvoke: false, content: 'Body of a.\n' },
+      { name: 'b', description: 'Does b twice.', autoinvoke: true, content: 'Body of b.\n' },
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
