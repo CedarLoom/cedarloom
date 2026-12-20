@@ -3,9 +3,9 @@
 // GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
 import { execFileSync } from 'node:child_process';
 import { executable } from '../../core/git.mts';
-import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mjs';
-import { validLogin } from '../../watcher/precheck.mjs';
-import { AGENT_LINE } from '../../watcher/thread.mjs';
+import { escaped, keep, RATE_LIMIT, watcherEnv } from '../../watcher/policy.mts';
+import { validLogin } from '../../watcher/precheck.mts';
+import { AGENT_LINE } from '../../watcher/thread.mts';
 import { githubRepositoryEvents } from './github-events.mts';
 import type { AlertKind, Check, DefaultBranch, ListedPullRequest, OpenPullRequest, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
 type RunOptions = { tool?: string; program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' | 'echo' };

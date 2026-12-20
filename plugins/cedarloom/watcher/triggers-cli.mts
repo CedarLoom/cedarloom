@@ -19,7 +19,7 @@ import { DEFAULT_TRIGGERS, eventSupport, LABEL_TRIGGERS, inActiveHours, type Tri
 import type { Candidate } from './account-usage.mts';
 import { mergesSince } from './schedules.mts';
 import { help } from '../core/help.mts';
-import { escaped, printableJson } from './policy.mjs';
+import { escaped, printableJson } from './policy.mts';
 import { readyHold } from './start-points.mts';
 import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mts';
 import { cloneOf, watchEntries } from './common.mts';

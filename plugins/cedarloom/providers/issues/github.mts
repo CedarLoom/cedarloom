@@ -1,6 +1,6 @@
 // The GitHub issue provider (contract.mts), through gh. It owns no runner and no budget: it runs on a runner of
 // providers/repository/github.mts. In the watcher that is the one budget, which counts and gates issue and repository calls alike.
-import { escaped, RATE_LIMIT } from '../../watcher/policy.mjs';
+import { escaped, RATE_LIMIT } from '../../watcher/policy.mts';
 import { conditional, parsed } from '../repository/github.mts';
 import type { Run } from '../repository/contract.mts';
 import { githubIssueEvents } from './github-events.mts';

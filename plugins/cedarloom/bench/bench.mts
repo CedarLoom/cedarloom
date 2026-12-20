@@ -35,7 +35,7 @@ import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, wor
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
 import type { SolvedIssue } from '../providers/issues/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
-import { escaped } from '../watcher/policy.mjs';
+import { escaped } from '../watcher/policy.mts';
 import { ENTRY } from '../watcher/queue.mts';
 import { riskClass } from '../watcher/watch.mts';
 import { firstTry, fold, median, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';

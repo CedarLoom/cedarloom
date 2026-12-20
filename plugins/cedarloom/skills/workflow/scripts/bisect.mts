@@ -18,7 +18,7 @@ import { gitEnv, resolveConfig } from '../../../core/config.mts';
 import { POINTS, validateBisectArgs } from '../../../core/flow.mts';
 import { hookFreeGit, program } from '../../../core/git.mts';
 import { help } from '../../../core/help.mts';
-import { escaped } from '../../../watcher/policy.mjs';
+import { escaped } from '../../../watcher/policy.mts';
 
 const USAGE = 'usage: node bisect.mts --good <ref> --bad <ref>';
 const STEP_MS = POINTS['gate.before'].timeout * 1000;

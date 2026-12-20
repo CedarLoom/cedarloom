@@ -18,7 +18,7 @@ import { claudeDependencyPluginDirs } from '../../core/skills.mts';
 import { parseQuestion, type Question } from '../../core/question.mts';
 import { checkFiled } from '../../core/journal.mts';
 import { stateFolder } from '../../core/state.mts';
-import { PROVIDER_ENV } from '../../watcher/policy.mjs';
+import { PROVIDER_ENV } from '../../watcher/policy.mts';
 import { links, originMatch } from '../../core/registry.mts';
 import { configHome, containerLine, resolveConfig } from '../../core/config.mts';
 import { MAX_STEPS } from '../../core/flow.mts';

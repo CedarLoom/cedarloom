@@ -17,7 +17,7 @@ import { help } from '../core/help.mts';
 import { hosted, REPO_NAME, runner } from '../core/registry.mts';
 import type { Issue, IssueProvider, Post } from '../providers/issues/contract.mts';
 import type { Run } from '../providers/repository/contract.mts';
-import { childEnv, RATE_LIMIT } from './policy.mjs';
+import { childEnv, RATE_LIMIT } from './policy.mts';
 import { checkProposal, ProposalBadInput, recordProposals, type ProposalInput } from './proposals.mts';
 import { ownImages } from '../core/images.mts';
 

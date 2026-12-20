@@ -8,7 +8,7 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { escaped, printableJson } from '../watcher/policy.mjs';
+import { escaped, printableJson } from '../watcher/policy.mts';
 import { readJobs } from '../watcher/common.mts';
 import { help } from './help.mts';
 import { validateRunId } from './journal.mts';

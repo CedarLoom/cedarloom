@@ -3,8 +3,8 @@
 // contract against the responses GitLab's API docs record (test/fixtures/gitlab/, https://docs.gitlab.com/api/rest/).
 // shortcut: REST reads one merge request, pipeline or commit at a time, without conditional requests; move the polled reads to GraphQL before GitLab leaves experimental.
 import { executable } from '../../core/git.mts';
-import { validLogin } from '../../watcher/precheck.mjs';
-import { AGENT_LINE } from '../../watcher/thread.mjs';
+import { validLogin } from '../../watcher/precheck.mts';
+import { AGENT_LINE } from '../../watcher/thread.mts';
 import type { AlertKind, Check, CheckState, CiRun, ComparedFile, OpenPullRequest, Page, PullRequestRef, RepositoryLinks, RepositoryProvider, Ruleset, Run } from './contract.mts';
 import { mayBeNamed } from './contract.mts';
 import { repositoryEvents } from './events.mts';
