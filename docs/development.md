@@ -9,7 +9,7 @@ Every workflow:
 - Has `permissions: {}` at the top and per job, `timeout-minutes` on every job and a `concurrency` group that cancels superseded pull request runs.
 - Runs its jobs only in `CedarLoom/cedarloom` (`if: github.repository == 'CedarLoom/cedarloom'`), so a fork or a copy runs none. `dependency-review` also skips in a private repository, CodeQL and Scorecard in one that is not public.
 - Pins its actions to commit SHAs with a version comment. Dependabot (`.github/dependabot.yml`) updates the `uses:` pins, the root `package.json` with the workspace catalog, `site/package.json` and the Python tools of `app/tools` weekly.
-- Installs pnpm and the dev container CLI with `npm ci` from `.github/tools`, whose `package-lock.json` pins each by hash; `packageManager` in the root `package.json` names the same pnpm (the `pnpm version` step of `check.mjs`). Installs packages with that pnpm, by `pnpm install --frozen-lockfile --ignore-scripts`. The root, `site/` and `.github/claude-code` each have their own `pnpm-lock.yaml`.
+- Installs pnpm, the dev container CLI and esbuild (the [plugin bundle](releasing.md#plugin-bundle)) with `npm ci` from `.github/tools`, whose `package-lock.json` pins each by hash; `packageManager` in the root `package.json` names the same pnpm (the `pnpm version` step of `check.mjs`). Installs packages with that pnpm, by `pnpm install --frozen-lockfile --ignore-scripts`. The root, `site/` and `.github/claude-code` each have their own `pnpm-lock.yaml`.
 
 The required checks:
 
@@ -55,6 +55,7 @@ The live sandbox tests in `plugins/cedarloom/test/sandbox.test.mjs` run on macOS
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md), then `plugins/cedarloom/lint.mts`, the instruction lint of `cedarloom lint`, over the repository: an error fails, warnings print,
   - plugin boundary,
+  - the plugin bundle (`plugin-bundle.test.mjs`, which builds the bundle of the pinned packages from the lockfile with the esbuild of `.github/tools`; [Releasing](releasing.md#plugin-bundle)),
   - generated docs and agent files ([Agents](plugins/index.md#agents)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
   - stale docs (`docs-check.mjs`): a repository path in backticks in `README.md`, `cli/README.md`, `docs/`, `site/docs/` or a plugin skill that names no tracked file or folder (a path counts when its first folder is tracked at the root, beside the file or at its plugin's root, and not under `.cedarloom/`, the folder CedarLoom writes in a clone; the script lists the paths the docs name in other repositories), a command of the CLI's usage text that no command heading of `cli/README.md` names, or a heading there for a command the usage text lacks, and a page in `docs/` that no other tracked Markdown page links and the site does not publish (`site/repo-links.ts`).
