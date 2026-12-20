@@ -11,6 +11,6 @@ import { stateFolder } from './state.mts';
 // the guard then refuses the command, so no removal passes unrecorded.
 export function logRemoval(repo: string, issue: string, command: string, env: NodeJS.ProcessEnv = process.env) {
   const dir = join(stateFolder(env), 'watcher');
-  mkdirSync(dir, { recursive: true });
-  appendFileSync(join(dir, 'watcher.log'), `${stamp('warn', escaped(`${repo}#${issue}: removal or body edit passed by allowRemovals: ${redact(command).slice(0, 500)}`))}\n`);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  appendFileSync(join(dir, 'watcher.log'), `${stamp('warn', escaped(`${repo}#${issue}: removal or body edit passed by allowRemovals: ${redact(command).slice(0, 500)}`))}\n`, { mode: 0o600 });
 }

@@ -20,6 +20,7 @@ const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
   health: { running: true, pid: 4242, polled: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },
   limits: [{ name: 'host', workers: 2, open: 0, starting: 0, maxOpenPullRequests: 10 }],
+  actions: null,
   inProgress: [
     {
       kind: 'worker',

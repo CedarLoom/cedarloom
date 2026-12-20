@@ -107,6 +107,47 @@
             ]
           }
         },
+        "actions": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "days": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "string"
+                      },
+                      "counts": {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    },
+                    "required": [
+                      "day",
+                      "counts"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "days"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "inProgress": {
           "type": "array",
           "items": {
@@ -556,6 +597,7 @@
         "since",
         "health",
         "limits",
+        "actions",
         "inProgress",
         "pullRequests",
         "merged",

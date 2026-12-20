@@ -1585,7 +1585,7 @@ msgstr "Auswahl wiederherstellen ({count})"
 
 #. js-lingui-explicit-id
 msgid "ui.health.section"
-msgstr "{section, select, problems {Fehlgeschlagene Prüfungen und Warnungen} limits {Grenzen je Bereich} held {Zurückgehaltene Starts nach Grund, letzte 7 Tage} checks {Alle Prüfungen} other {{section}}}"
+msgstr "{section, select, problems {Fehlgeschlagene Prüfungen und Warnungen} limits {Grenzen je Bereich} held {Zurückgehaltene Starts nach Grund, letzte 7 Tage} checks {Alle Prüfungen} actions {Aktionen nach außen je Tag} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.none"
