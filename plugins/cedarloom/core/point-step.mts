@@ -41,7 +41,8 @@ export function groupEnd(stderr: string, nonce: string): { status: number | null
   const mark = `\n${END_MARK}${nonce} `;
   const at = stderr.lastIndexOf(mark);
   if (at < 0) return { status: null, why: '', said: stderr };
-  const how = stderr.slice(at + mark.length).trim();
+  // The line after the mark alone: a process that left the group may print after it.
+  const how = (stderr.slice(at + mark.length).split('\n')[0] ?? '').trim();
   const exit = /^exit (\d+)$/.exec(how);
   return { status: exit ? Number(exit[1]) : null, why: exit ? '' : how, said: stderr.slice(0, at) };
 }
