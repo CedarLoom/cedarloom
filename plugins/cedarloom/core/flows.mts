@@ -1,7 +1,7 @@
 // Where flow templates live (docs/decisions/0013-flow-templates-and-run-journal.md), and `cedarloom flow` on them through core/flow.mts.
 // Builtin templates: the workflow skill's assets/flows/<name>.flow.json, id builtin/<name>. User templates: <user folder>/flows/<id>.flow.json
 // ($XDG_CONFIG_HOME/cedarloom/flows). Project templates: <repository top>/.cedarloom/flows/<id>.flow.json. An id in both the project and
-// the user folder is the project's. A template may only tighten flow.gates: a user template the user config's, a project template the
+// the user folder is the user's. A template may only tighten flow.gates: a user template the user config's, a project template the
 // user, local and project config's, and a project template is checked tighten-only in the rest too.
 // Usage: node core/flows.mts list [--json]
 //        node core/flows.mts catalog [--json]

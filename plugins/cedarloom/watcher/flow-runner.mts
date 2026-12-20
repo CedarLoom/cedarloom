@@ -472,7 +472,8 @@ export function startFlowRun(start: FlowStart, hooks: FlowHooks = {}): string {
     // The pick read a project template from the base branch: a run whose worktree, a continued branch, holds other flow files follows none of them.
     if (layer === 'project') {
       const git = hookFreeGit(tree), flowsAt = (rev: string) => { try { return git('rev-parse', '--verify', `${rev}:.cedarloom/flows`).trim(); } catch { return ''; } };
-      if (flowsAt('HEAD') !== flowsAt(`refs/remotes/origin/${start.base}`)) throw new FlowValidationError(`template ${start.template} is a project template, and ${start.branch} changes .cedarloom/flows against ${start.base}`);
+      // A branch behind a base that changed them holds the files of its merge base, which changes nothing.
+      if (flowsAt('HEAD') !== flowsAt(`refs/remotes/origin/${start.base}`) && flowsAt('HEAD') !== flowsAt(head)) throw new FlowValidationError(`template ${start.template} is a project template, and ${start.branch} changes .cedarloom/flows against ${start.base}`);
     }
     baseTree = comparesBase(plan.steps) ? treeOf(start.clone, head) : null;
   } catch (e) {
@@ -1091,9 +1092,11 @@ function escalate(runId: string): string | null {
   // A pick of no rule, flow.default, leaves the run's own: the run started on its first pick.
   const at = { git: hookFreeGit(tree), ref: `refs/remotes/origin/${runStart(state).baseBranch ?? ''}`, modelFloor: modelFloors(models) };
   const picked = pickTemplate(flow, { risk: toRisk, repo, paths: files, labels: runStart(state).labels }, at);
+  // A template the base branch no longer holds is as good as a looser one: the run keeps its own.
+  const looserPick = (id: string) => { try { return looserThan(id, template, flow, at); } catch (e) { if (e instanceof FlowValidationError) return true; throw e; } };
   // A template the run's own plan refuses, or one the worktree holds otherwise than the base branch, as a project template of a worker's may, is not taken.
   const fits = (id: string) => { try { return planOf(id, tree, repo, toRisk, undefined).planHash === pickable(id, flow, at).planHash; } catch (e) { if (e instanceof FlowValidationError || e instanceof FlowNotFoundError) return false; throw e; } };
-  const next = picked.layer !== 'default' && picked.template !== template && !looserThan(picked.template, template, flow, at) && fits(picked.template) ? picked.template : template;
+  const next = picked.layer !== 'default' && picked.template !== template && !looserPick(picked.template) && fits(picked.template) ? picked.template : template;
   if (toRisk === risk && next === template) return null;
   const reason = toRisk !== risk ? (sensitive.length ? `it changed ${sensitive.slice(0, 5).map((f) => escaped(f)).join(', ')}${sensitive.length > 5 ? ' and more' : ''}, which are sensitive` : `${FOOTPRINT_REASON} ${lines === Infinity ? 'unreadable' : `${lines} changed lines`}, over the ${threshold} above which merged changes needed a later fix twice as often`) : `flow.select picks ${next} for the files it changed`;
   appendEvent(runId, { event: 'run.escalated', fromRisk: risk, toRisk, reason, changedPaths: files, ...(next === template ? {} : { template: next, planHash: pickable(next, flow, at).planHash }) });
