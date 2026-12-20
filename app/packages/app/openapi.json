@@ -69,6 +69,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -530,6 +531,7 @@
                             "attention.verdict",
                             "attention.watcher-restarted",
                             "attention.watcher-stopped",
+                            "bench.no-suggestion",
                             "bench.running",
                             "bench.state-unreadable",
                             "bench.truncated",
@@ -677,6 +679,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -816,6 +819,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -1015,6 +1019,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -1162,6 +1167,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -1304,6 +1310,7 @@
               "attention.verdict",
               "attention.watcher-restarted",
               "attention.watcher-stopped",
+              "bench.no-suggestion",
               "bench.running",
               "bench.state-unreadable",
               "bench.truncated",
@@ -1440,6 +1447,7 @@
               "attention.verdict",
               "attention.watcher-restarted",
               "attention.watcher-stopped",
+              "bench.no-suggestion",
               "bench.running",
               "bench.state-unreadable",
               "bench.truncated",
@@ -1814,6 +1822,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -2000,6 +2009,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -2192,6 +2202,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -2798,6 +2809,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -2978,6 +2990,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -4681,6 +4694,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -5078,6 +5092,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -5444,6 +5459,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -5623,6 +5639,226 @@
         },
         "required": ["suite", "tasks", "configurations", "k", "runs", "estimate"]
       },
+      "BenchPromoteInput": {
+        "type": "object",
+        "properties": {
+          "suite": { "type": "string" },
+          "margin": { "type": "number" },
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "risk": { "type": "string", "enum": ["routine", "elevated", "critical", "unknown"] },
+                "configurations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "configuration": { "type": "string" },
+                      "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "runs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "rate": { "type": ["number", "null"] },
+                      "low": { "type": ["number", "null"] },
+                      "high": { "type": ["number", "null"] },
+                      "tokensPerSolved": { "type": ["number", "null"] },
+                      "minutesPerSolved": { "type": ["number", "null"] },
+                      "verdict": { "type": "string", "enum": ["best", "as good", "worse", "undecided"] },
+                      "k": {
+                        "anyOf": [
+                          { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "configuration",
+                      "tasks",
+                      "runs",
+                      "solved",
+                      "rate",
+                      "low",
+                      "high",
+                      "tokensPerSolved",
+                      "minutesPerSolved",
+                      "verdict",
+                      "k"
+                    ]
+                  }
+                },
+                "pick": { "type": ["string", "null"] },
+                "decided": { "type": "boolean" },
+                "k": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "undecided": {
+                  "anyOf": [{ "type": "string", "enum": ["alone", "tasks", "cheaper"] }, { "type": "null" }]
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "scope": { "type": "string", "const": "user" },
+                      "key": {
+                        "type": "string",
+                        "enum": [
+                          "models.build.routine",
+                          "models.build.elevated",
+                          "models.build.critical",
+                          "models.review.routine",
+                          "models.review.elevated",
+                          "models.review.critical"
+                        ]
+                      },
+                      "current": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"]
+                        }
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "agent": { "type": "string" },
+                                "model": { "type": "string" },
+                                "effort": { "type": "string" }
+                              },
+                              "required": ["agent", "model"]
+                            }
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "agent": { "type": "string" },
+                                  "model": { "type": "string" },
+                                  "effort": { "type": "string" }
+                                },
+                                "required": ["agent", "model"]
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["scope", "key", "current", "value"]
+                  }
+                },
+                "held": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "enum": [
+                          "models.build.routine",
+                          "models.build.elevated",
+                          "models.build.critical",
+                          "models.review.routine",
+                          "models.review.elevated",
+                          "models.review.critical"
+                        ]
+                      },
+                      "reason": { "type": "string", "enum": ["variant", "layer", "flat", "effort", "sized", "pair"] }
+                    },
+                    "required": ["key", "reason"]
+                  }
+                }
+              },
+              "required": ["risk", "configurations", "pick", "decided", "k", "undecided", "changes", "held"]
+            }
+          }
+        },
+        "required": ["suite", "margin", "classes"]
+      },
+      "BenchPromoteApplyInput": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "suite": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+          "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "changes": {
+            "minItems": 1,
+            "maxItems": 2,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "models.build.routine",
+                    "models.build.elevated",
+                    "models.build.critical",
+                    "models.review.routine",
+                    "models.review.elevated",
+                    "models.review.critical"
+                  ]
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": { "type": "string" },
+                          "model": { "type": "string" },
+                          "effort": { "type": "string" }
+                        },
+                        "required": ["agent", "model"],
+                        "additionalProperties": false
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"],
+                          "additionalProperties": false
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "required": ["key", "value"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["repo", "suite", "risk", "changes"],
+        "additionalProperties": false
+      },
       "BenchStartedInput": {
         "type": "object",
         "properties": { "started": { "type": "boolean", "const": true } },
@@ -5692,6 +5928,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -6011,6 +6248,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -6667,6 +6905,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -7522,6 +7761,7 @@
                   "attention.verdict",
                   "attention.watcher-restarted",
                   "attention.watcher-stopped",
+                  "bench.no-suggestion",
                   "bench.running",
                   "bench.state-unreadable",
                   "bench.truncated",
@@ -8401,6 +8641,7 @@
                       "attention.verdict",
                       "attention.watcher-restarted",
                       "attention.watcher-stopped",
+                      "bench.no-suggestion",
                       "bench.running",
                       "bench.state-unreadable",
                       "bench.truncated",
@@ -8778,6 +9019,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -9239,6 +9481,7 @@
                             "attention.verdict",
                             "attention.watcher-restarted",
                             "attention.watcher-stopped",
+                            "bench.no-suggestion",
                             "bench.running",
                             "bench.state-unreadable",
                             "bench.truncated",
@@ -9386,6 +9629,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -9525,6 +9769,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -9724,6 +9969,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -9871,6 +10117,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -10013,6 +10260,7 @@
               "attention.verdict",
               "attention.watcher-restarted",
               "attention.watcher-stopped",
+              "bench.no-suggestion",
               "bench.running",
               "bench.state-unreadable",
               "bench.truncated",
@@ -10149,6 +10397,7 @@
               "attention.verdict",
               "attention.watcher-restarted",
               "attention.watcher-stopped",
+              "bench.no-suggestion",
               "bench.running",
               "bench.state-unreadable",
               "bench.truncated",
@@ -10532,6 +10781,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -10719,6 +10969,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -10911,6 +11162,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -11528,6 +11780,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -11710,6 +11963,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -13486,6 +13740,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -13899,6 +14154,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -14278,6 +14534,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -14460,6 +14717,234 @@
         "required": ["suite", "tasks", "configurations", "k", "runs", "estimate"],
         "additionalProperties": false
       },
+      "BenchPromote": {
+        "type": "object",
+        "properties": {
+          "suite": { "type": "string" },
+          "margin": { "type": "number" },
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "risk": { "type": "string", "enum": ["routine", "elevated", "critical", "unknown"] },
+                "configurations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "configuration": { "type": "string" },
+                      "tasks": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "runs": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "solved": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+                      "rate": { "type": ["number", "null"] },
+                      "low": { "type": ["number", "null"] },
+                      "high": { "type": ["number", "null"] },
+                      "tokensPerSolved": { "type": ["number", "null"] },
+                      "minutesPerSolved": { "type": ["number", "null"] },
+                      "verdict": { "type": "string", "enum": ["best", "as good", "worse", "undecided"] },
+                      "k": {
+                        "anyOf": [
+                          { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "configuration",
+                      "tasks",
+                      "runs",
+                      "solved",
+                      "rate",
+                      "low",
+                      "high",
+                      "tokensPerSolved",
+                      "minutesPerSolved",
+                      "verdict",
+                      "k"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "pick": { "type": ["string", "null"] },
+                "decided": { "type": "boolean" },
+                "k": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "undecided": {
+                  "anyOf": [{ "type": "string", "enum": ["alone", "tasks", "cheaper"] }, { "type": "null" }]
+                },
+                "changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "scope": { "type": "string", "const": "user" },
+                      "key": {
+                        "type": "string",
+                        "enum": [
+                          "models.build.routine",
+                          "models.build.elevated",
+                          "models.build.critical",
+                          "models.review.routine",
+                          "models.review.elevated",
+                          "models.review.critical"
+                        ]
+                      },
+                      "current": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "agent": { "type": "string" },
+                                "model": { "type": "string" },
+                                "effort": { "type": "string" }
+                              },
+                              "required": ["agent", "model"],
+                              "additionalProperties": false
+                            }
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "agent": { "type": "string" },
+                                  "model": { "type": "string" },
+                                  "effort": { "type": "string" }
+                                },
+                                "required": ["agent", "model"],
+                                "additionalProperties": false
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["scope", "key", "current", "value"],
+                    "additionalProperties": false
+                  }
+                },
+                "held": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "enum": [
+                          "models.build.routine",
+                          "models.build.elevated",
+                          "models.build.critical",
+                          "models.review.routine",
+                          "models.review.elevated",
+                          "models.review.critical"
+                        ]
+                      },
+                      "reason": { "type": "string", "enum": ["variant", "layer", "flat", "effort", "sized", "pair"] }
+                    },
+                    "required": ["key", "reason"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["risk", "configurations", "pick", "decided", "k", "undecided", "changes", "held"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["suite", "margin", "classes"],
+        "additionalProperties": false
+      },
+      "BenchPromoteApply": {
+        "type": "object",
+        "properties": {
+          "repo": {
+            "type": "string",
+            "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+          },
+          "suite": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+          "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] },
+          "changes": {
+            "minItems": 1,
+            "maxItems": 2,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "models.build.routine",
+                    "models.build.elevated",
+                    "models.build.critical",
+                    "models.review.routine",
+                    "models.review.elevated",
+                    "models.review.critical"
+                  ]
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "agent": { "type": "string" },
+                          "model": { "type": "string" },
+                          "effort": { "type": "string" }
+                        },
+                        "required": ["agent", "model"],
+                        "additionalProperties": false
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "agent": { "type": "string" },
+                            "model": { "type": "string" },
+                            "effort": { "type": "string" }
+                          },
+                          "required": ["agent", "model"],
+                          "additionalProperties": false
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "required": ["key", "value"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["repo", "suite", "risk", "changes"],
+        "additionalProperties": false
+      },
       "BenchStarted": {
         "type": "object",
         "properties": { "started": { "type": "boolean", "const": true } },
@@ -14530,6 +15015,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -14865,6 +15351,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -15541,6 +16028,7 @@
                     "attention.verdict",
                     "attention.watcher-restarted",
                     "attention.watcher-stopped",
+                    "bench.no-suggestion",
                     "bench.running",
                     "bench.state-unreadable",
                     "bench.truncated",
@@ -16426,6 +16914,7 @@
                   "attention.verdict",
                   "attention.watcher-restarted",
                   "attention.watcher-stopped",
+                  "bench.no-suggestion",
                   "bench.running",
                   "bench.state-unreadable",
                   "bench.truncated",
@@ -17330,6 +17819,7 @@
                       "attention.verdict",
                       "attention.watcher-restarted",
                       "attention.watcher-stopped",
+                      "bench.no-suggestion",
                       "bench.running",
                       "bench.state-unreadable",
                       "bench.truncated",
@@ -20220,6 +20710,61 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/promote": {
+      "get": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}(?:\\/(?!\\.\\.?(?:\\/|#|$))[A-Za-z0-9._][A-Za-z0-9._-]{0,99}){1,2}$"
+            },
+            "in": "query",
+            "name": "repo",
+            "required": true
+          },
+          {
+            "schema": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$" },
+            "in": "query",
+            "name": "suite",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchPromote" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      },
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchPromoteApplyInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchPromote" } } }
           },
           "4XX": {
             "description": "Default Response",
