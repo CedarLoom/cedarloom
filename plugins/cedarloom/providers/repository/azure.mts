@@ -1164,8 +1164,11 @@ export const azureRepository = (customRun?: Run, now: () => number = Date.now): 
         const meta = getRepoMeta(repo);
         return (reqJson<{ value?: AzureBuild[] }>('GET', `${t.projectApi}/build/builds?repositoryId=${enc(meta.id)}&repositoryType=TfsGit&statusFilter=completed&minTime=${enc(since)}&queryOrder=finishTimeDescending&$top=100&api-version=${API_VERSION}`).value ?? [])
           .map((b) => ({
-            id: b.id, attempt: 1, workflow: b.definition?.name ?? b.buildNumber ?? String(b.id), branch: b.sourceBranch ? stripRef(b.sourceBranch) : null,
+            // A pull request's build runs on refs/pull/<n>/merge: its branch is the pull request's source branch.
+            id: b.id, attempt: 1, workflow: b.definition?.name ?? b.buildNumber ?? String(b.id), branch: b.triggerInfo?.['pr.sourceBranch'] ? stripRef(b.triggerInfo['pr.sourceBranch']) : b.sourceBranch ? stripRef(b.sourceBranch) : null,
             conclusion: mapBuildResult(b.result), at: b.lastChangedDate ?? b.finishTime ?? '', url: b['_links']?.web?.href ?? azureLinks.webUrl(repo, { kind: 'run', number: b.id }), number: b.id,
+            // A pull request's build whose source branch it does not name counts as a fork's.
+            fork: b.triggerInfo?.['pr.isFork']?.toLowerCase() === 'true' || (!b.triggerInfo?.['pr.sourceBranch'] && (b.sourceBranch ?? '').startsWith('refs/pull/')),
           }));
       },
     }, 'Azure DevOps')(...ask),

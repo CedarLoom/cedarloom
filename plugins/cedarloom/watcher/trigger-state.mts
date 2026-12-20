@@ -158,6 +158,25 @@ export function dropUnstarted(repo: string, trigger: string, key: string, opts: 
   });
 }
 
+// Drops the keys of a repository's trigger left starting without their run's run.started but those in given, the events the caller read
+// again, and returns them: a start that threw of an event no read gives again (a due time or a head a later one replaced, a manual run)
+// would hold back every other key. A start holds the lock until its run.started is written, so a key left starting here is no start
+// under way.
+export function dropUnread(repo: string, trigger: string, given: ReadonlySet<string>, opts: Options = {}): string[] {
+  check(repo, trigger);
+  const env = opts.env ?? process.env;
+  // Read first without the lock: most polls have nothing to drop.
+  const seen = read(triggerStateFile(env)).repos[repoKey(repo)]?.[trigger]?.seen ?? {};
+  if (!Object.entries(seen).some(([key, s]) => s.state === 'starting' && !given.has(key))) return [];
+  return edit(env, (state) => {
+    const entry = entryOf(state, repo, trigger);
+    const dropped = Object.entries(entry.seen).filter(([key, s]) => s.state === 'starting' && !given.has(key) && !startedFor(s.runId, repo, trigger, key, env)).map(([key]) => key);
+    for (const key of dropped) delete entry.seen[key];
+    if (dropped.length) write(triggerStateFile(env), state);
+    return dropped;
+  });
+}
+
 // Starts the run of a trigger's event once: start(runId) appends the run's run.started, with this repository, trigger and dedupKey, as
 // its first write, and a start that wrote none throws. A key already started, or left starting with its run's run.started written,
 // starts nothing and gives that run's id; the cursor stays, for the caller to move with advanceCursor. A start that throws leaves the

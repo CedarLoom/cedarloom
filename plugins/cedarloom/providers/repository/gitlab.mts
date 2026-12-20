@@ -340,9 +340,19 @@ export const gitlab = (run: Run): RepositoryProvider => {
       releases: (repo) => all<{ tag_name: string; name: string | null; released_at: string | null; upcoming_release?: boolean; _links?: { self?: string } }>(`${at(repo)}/releases?order_by=released_at&sort=desc`, 100).map((r) => ({
         id: r.tag_name, title: r.name || r.tag_name, url: r['_links']?.self ?? '', at: r.upcoming_release ? null : r.released_at,
       })),
-      runs: (repo, since) => all<Pipeline & { iid?: number }>(`${at(repo)}/pipelines?scope=finished&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((p) => ({
-        id: p.id, attempt: 1, workflow: workflowOf(p), branch: p.ref, conclusion: CONCLUSIONS[p.status]?.replaceAll('_', '-') ?? null, at: p.updated_at, url: p.web_url, number: p.iid ?? p.id,
-      })),
+      runs: (repo, since) => {
+        // A merge request's pipeline runs on refs/merge-requests/<n>/head: its branch is the merge request's source branch, read once
+        // per merge request, and a fork's merge request runs a fork's code. One whose merge request it cannot read counts as a fork's.
+        const mrs = new Map<string, MergeRequest | null>();
+        return all<Pipeline & { iid?: number }>(`${at(repo)}/pipelines?scope=finished&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((p) => {
+          const n = /^refs\/merge-requests\/(\d+)\//.exec(p.ref)?.[1];
+          const mr = n === undefined ? undefined : mrs.has(n) ? mrs.get(n)! : mrs.set(n, unless([403, 404], null, () => mergeRequest(repo, n))).get(n)!;
+          return {
+            id: p.id, attempt: 1, workflow: workflowOf(p), branch: mr?.source_branch ?? p.ref, conclusion: CONCLUSIONS[p.status]?.replaceAll('_', '-') ?? null, at: p.updated_at, url: p.web_url, number: p.iid ?? p.id,
+            fork: mr === null || (mr !== undefined && cross(mr)),
+          };
+        });
+      },
     }, 'GitLab')(...ask),
     pullRequests: (repo, { state, head, author: by, limit = 30 }) => all<MergeRequest>(`${at(repo)}/merge_requests?state=${state === 'open' ? 'opened' : state}&order_by=created_at&sort=desc${head === undefined ? '' : `&source_branch=${encodeURIComponent(head)}`}${by === undefined ? '' : `&author_username=${encodeURIComponent(by)}`}`, limit).map(refOf),
     openPullRequestList: (repo, limit) => opened(repo, limit).map((mr) => {
