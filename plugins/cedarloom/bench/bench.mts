@@ -988,18 +988,22 @@ type Session = Awaited<ReturnType<typeof work>>;
 // as one session (session, on cap tokens and the time left of timeoutMs); a pull request step passes, as the task's checks grade the
 // run's end instead, and an owner gate is approved. The run's end leaves its final commit checked out in clone. rounds: the fix steps
 // it started.
-async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, dir: string, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>): Promise<Session & { rounds: number }> {
+async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: string, dir: string, config: ReturnType<typeof resolveConfig>, cap: number, timeoutMs: number, session: (w: Worker, prompt: string, cwd: string, cap: number, timeoutMs: number) => Promise<Session>, interrupted: () => boolean): Promise<Session & { rounds: number; halted?: string }> {
   const previous = process.env['XDG_STATE_HOME'];
   process.env['XDG_STATE_HOME'] = join(dir, 'state');
-  const out: Session & { rounds: number } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', rounds: 0 };
+  const out: Session & { rounds: number; halted?: string } = { tokens: usageOf({}), account: null, capped: false, timedOut: false, error: null, halt: false, calls: '', transcript: '', rounds: 0 };
   const deadline = Date.now() + timeoutMs;
   let head: string | null = null;
   try {
     const hooks: FlowHooks = { pullRequest: (_state, step) => ({ outcome: step.kind === 'gate' ? 'approved' : 'ok' }), approve: () => true, ending: (state) => { head = git(flowWorktree(state.runId), 'rev-parse', 'HEAD'); } };
     const asked = (m: Reviewer) => ({ candidates: [{ agent: m.agent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }) }], from: 'cli' as const, asked: [`bench ${modelLabel(m)}`] });
     const runId = startFlowRun({ repo: 'bench/local', clone, base: 'main', branch: 'bench', issue: null, body: prompt, risk, labels: [], models: { build: asked(c), ...(c.review === undefined ? {} : { review: asked(c.review) }) }, taskKeys: [], template: c.flow!, sandbox: 'none', files: [], config }, hooks);
+    // The run's work so far, left checked out in clone, for a run that ends early as for one that ends.
+    const land = () => git(clone, 'checkout', '-q', '--detach', git(flowWorktree(runId), 'rev-parse', 'HEAD'));
     for (;;) {
+      if (interrupted()) return out;
       const state = await advanceFlowRun(runId, hooks);
+      if (interrupted()) return out;
       if (state.status === 'ended') {
         // A run that ended with work to grade (merged past its gates, done, or escalated as a reviewer gave up) is graded; any other
         // ends with an error naming the step that failed it: no session or no finished work stands behind it.
@@ -1011,14 +1015,17 @@ async function flowWork(c: Configuration, risk: Risk, prompt: string, clone: str
       const steps = localSteps(runId, config, hooks);
       if (!steps.length) throw new Error('the flow run waits at no agent step');
       for (const step of steps) {
+        if (interrupted()) return out;
         const left = deadline - Date.now(), budget = cap - spent(out.tokens);
         if (left <= 0 || budget <= 0) [out.timedOut, out.capped] = [left <= 0, budget <= 0];
         const { agent: a, model, effort } = step.candidates[0]!;
         const ran = out.timedOut || out.capped ? null : await session(workerOf({ agent: a, 'permission-mode': config.workerPermissionMode, model, effort }), step.brief, step.tree, budget, left);
         if (step.role === 'fix' && ran !== null) out.rounds++;
+        if (ran?.halt) out.halted = a;
         if (ran !== null) Object.assign(out, { tokens: sumOf(out.tokens, ran.tokens), account: out.account ?? ran.account, capped: ran.capped, timedOut: ran.timedOut, error: ran.error, halt: ran.halt, calls: out.calls + ran.calls, transcript: (out.transcript + ran.transcript).slice(-TRANSCRIPT_MAX) });
         if (ran === null || ran.capped || ran.timedOut || ran.error !== null) {
           step.end({ status: 'failed', result: null, reason: out.error ?? (out.capped ? 'its token cap was spent' : 'its time was spent') });
+          land();
           return out;
         }
         let result: Status['result'] = null;
@@ -1126,7 +1133,7 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
             return s;
           };
           const risk = riskOf(task, suite);
-          const ran: Session & { rounds?: number } = c.flow === undefined ? await session(w, h.prompt, clone, suite.tokenCap, timeoutMs) : await flowWork(c, risk === 'unknown' ? 'elevated' : risk, task.prompt, clone, dir, config, suite.tokenCap, timeoutMs, session);
+          const ran: Session & { rounds?: number; halted?: string } = c.flow === undefined ? await session(w, h.prompt, clone, suite.tokenCap, timeoutMs) : await flowWork(c, risk === 'unknown' ? 'elevated' : risk, task.prompt, clone, dir, config, suite.tokenCap, timeoutMs, session, () => interrupted);
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
@@ -1160,10 +1167,11 @@ async function suiteRuns(suite: Suite, { repo, k, maxTokens = null, now = () => 
           runs.push(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}${run.contaminated ? ', contaminated' : ''}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
           if (ran.halt) {
-            out.set(c.agent, `${task.title} ${labelOf(c)} run ${i}: ${run.error}`);
+            const limited = ran.halted ?? c.agent;
+            out.set(limited, `${task.title} ${labelOf(c)} run ${i}: ${run.error}`);
             if (suite.configurations.every((o) => refused.has(labelOf(o)) || out.has(o.agent))) return { runs, stopped: [...out.values()].join('; '), refused };
-            log(`${c.agent}: no further run: ${run.error}`);
-            break;
+            log(`${limited}: no further run: ${run.error}`);
+            if (limited === c.agent) break;
           }
         } catch (e) {
           if (interrupted) return { runs, stopped: 'interrupted', refused };

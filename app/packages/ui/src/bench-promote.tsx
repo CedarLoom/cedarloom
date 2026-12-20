@@ -11,7 +11,7 @@ import { Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { percentText, tokensText } from './task-format.ts';
+import { numberText, percentText, tokensText } from './task-format.ts';
 
 type Promote = components['schemas']['BenchPromote'];
 type Class = Promote['classes'][number];
@@ -67,7 +67,7 @@ const ClassTable = ({ configurations }: { configurations: Class['configurations'
             </Table.Td>
             <Table.Td>{tokensText(row.tokensPerSolved)}</Table.Td>
             <Table.Td>{row.minutesPerSolved ?? text('ui.tasks.none')}</Table.Td>
-            <Table.Td>{row.roundsPerRun === null ? text('ui.tasks.none') : row.roundsPerRun.toFixed(1)}</Table.Td>
+            <Table.Td>{numberText(row.roundsPerRun)}</Table.Td>
             <Table.Td>{text('ui.bench.promote.verdict', { verdict: row.verdict, k: row.k ?? 0 })}</Table.Td>
           </Table.Tr>
         ))}
