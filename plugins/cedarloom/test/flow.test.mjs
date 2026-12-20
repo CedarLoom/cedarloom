@@ -730,9 +730,11 @@ test('flow: loadFlowById loads each shipped template and a user or project templ
   mkdirSync(flows, { recursive: true });
   const put = (template) => writeFileSync(join(flows, `${template.id}.flow.json`), JSON.stringify(template));
   put(readOnlyTriageTemplate());
-  assert.equal(loadFlowById('triage-proposals', { project, env }).layer, 'project');
-  // The owner's pick never loads the repository's template of its id.
-  assert.equal(loadFlowById('triage-proposals', { project, env, owner: true }).layer, 'user');
+  // The repository's template never replaces the user's of its id, and one the user has none of loads from the repository, not for the owner's pick.
+  assert.equal(loadFlowById('triage-proposals', { project, env }).layer, 'user');
+  put(readOnlyTriageTemplate({ id: 'repo-triage' }));
+  assert.equal(loadFlowById('repo-triage', { project, env }).layer, 'project');
+  assert.throws(() => loadFlowById('repo-triage', { project, env, owner: true }), /not found/);
   // A project template runs at the watcher's points: no script that is not watcher-safe, no step below the owner's model of its role.
   const steps = readOnlyTriageTemplate().steps;
   put(readOnlyTriageTemplate({ id: 'stale-first', steps: [{ ...steps[0], script: 'stale-check' }, ...steps.slice(1)] }));

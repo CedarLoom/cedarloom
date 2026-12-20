@@ -1,7 +1,7 @@
 // Where flow templates live (docs/decisions/0013-flow-templates-and-run-journal.md), and `cedarloom flow` on them through core/flow.mts.
 // Builtin templates: the workflow skill's assets/flows/<name>.flow.json, id builtin/<name>. User templates: <user folder>/flows/<id>.flow.json
 // ($XDG_CONFIG_HOME/cedarloom/flows). Project templates: <repository top>/.cedarloom/flows/<id>.flow.json. An id in both the project and
-// the user folder is the project's. A template may only tighten flow.gates: a user template the user config's, a project template the
+// the user folder is the user's. A template may only tighten flow.gates: a user template the user config's, a project template the
 // user, local and project config's, and a project template is checked tighten-only in the rest too.
 // Usage: node core/flows.mts list [--json]
 //        node core/flows.mts catalog [--json]
@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { modelFloors, projectFolder, resolveConfig } from './config.mts';
 import { extensionChecks } from './point-step.mts';
-import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowLayer, type FlowTemplate, validateChain, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder } from './flow.mts';
+import { type AgentFlowStep, type MergeFlowStep, type FlowChain, type FlowFloor, type FlowLayer, type ModelFloor, type FlowTemplate, validateChain, deleteFlowTemplate, loadFlowTemplate, MAX_FLOW_BYTES, MODEL_ROLES, planHashOf, previewFlowTemplate, saveFlowTemplate, STATIC_SCRIPT_IDS, STATIC_SCRIPTS, TEMPLATE_ID, validateFlowTemplate, FlowValidationError, isAgentStep, instructionFilesOf, isInstructionName, readInstructionFile, readInstructionFiles, type InstructionFile, type InstructionFolder, RUN_VARIABLES, STEP_VARIABLE_FIELDS, variableOf } from './flow.mts';
 import { gitProgram, hookFreeGit } from './git.mts';
 import { help } from './help.mts';
 import { resolvableSkills, resolveStepSkill } from './skill-resolve.mts';
@@ -124,14 +124,15 @@ function instructionNames(folder: string, under = ''): string[] {
 // No template of the id in any layer it was looked for in.
 export class FlowNotFoundError extends Error {}
 
-// The template of id: a builtin/ id from the builtin folder, any other the project's, else the user's; owner: never the project's.
+// The template of id: a builtin/ id from the builtin folder, any other the user's, else the project's, which so never replaces a template
+// of the owner's; owner: never the project's, whose folder is then not read.
 function findFlow(id: string, w: Where, owner = false): Found {
-  const found = templateFiles(w).filter((f) => f.id === id && !(owner && f.layer === 'project')).at(-1);
+  const found = templateFiles({ ...w, project: null }).find((f) => f.id === id) ?? (owner || w.project === null ? undefined : templateFiles(w).find((f) => f.id === id));
   if (!found) throw new FlowNotFoundError(`flow template ${id}: not found`);
   return found;
 }
 
-// The template of id as a run takes it: a builtin/ id from the builtin folder, any other the project's, else the user's, checked for its
+// The template of id as a run takes it: a builtin/ id from the builtin folder, any other the user's, else the project's, checked for its
 // layer as load checks it (a project one with its folder refusing links, held to the watcher's points and the config's model roles).
 // project: the repository top, null outside one. owner: the builtin and user templates alone, for a pick of the owner's config.
 // instructions: also read the instruction files its steps name, as a run's start records them; a later read of the template reads none,
@@ -141,6 +142,30 @@ export function loadFlowById(id: string, opts: { project: string | null; env?: N
   const found = findFlow(id, w, opts.owner);
   const loaded = load(found, w);
   return { ...loaded, layer: found.layer, instructions: opts.instructions ? readInstructionFiles(loaded.template, instructionFolder(found.layer, found.folder, w)) : [] };
+}
+
+// The template of id a run is picked for, as loadFlowById finds it, but the project's file from the repository's commit at.ref and not its
+// folder: a builtin or user template of the id first, else the file at that commit, which at.fetch brings up to date first. It is a plain file
+// of at most MAX_FLOW_BYTES (a link, or a folder in its place, is refused), held to at.flow, the config's gates, at.modelFloor and the
+// watcher's points, so it may only add or tighten steps. Its instruction files are checked where the run starts, from the worktree.
+export function loadFlowAtRef(id: string, at: { git: (...args: string[]) => string; ref: string; flow: FlowFloor; modelFloor: ModelFloor; fetch?: () => void }, env: NodeJS.ProcessEnv = process.env): { template: FlowTemplate; planHash: string } {
+  try { return loadFlowById(id, { project: null, env, owner: true }); } catch (e) { if (!(e instanceof FlowNotFoundError) || id.startsWith('builtin/') || !TEMPLATE_ID.test(id)) throw e; }
+  const path = `.cedarloom/flows/${id}${SUFFIX}`;
+  at.fetch?.();
+  let known = true;
+  try { at.git('rev-parse', '--verify', '--quiet', `${at.ref}^{commit}`); } catch { known = false; }
+  const entry = known ? at.git('ls-tree', '--long', at.ref, '--', path).trim() : '';
+  if (entry === '') throw new FlowNotFoundError(`flow template ${id}: not found`);
+  const [, blob, size] = /^100(?:644|755) blob ([0-9a-f]+) +(\d+)\t/.exec(entry) ?? [];
+  if (blob === undefined || Number(size) > MAX_FLOW_BYTES) throw new FlowValidationError(`${path}: not a plain file of at most ${MAX_FLOW_BYTES} bytes`);
+  let raw: unknown;
+  // shortcut: git decodes the blob leniently, so a replacement character stands for a byte UTF-8 refuses, and a template that holds one is refused too.
+  const text = at.git('cat-file', 'blob', blob);
+  if (text.includes('\uFFFD')) throw new FlowValidationError(`${path}: not UTF-8`);
+  try { raw = JSON.parse(text); } catch (e) { throw new FlowValidationError(`${path}: invalid JSON (${(e as Error).message})`); }
+  const template = validateFlowTemplate(raw, { layer: 'project', baseFloor: at.flow, watcherContext: true, modelFloor: at.modelFloor });
+  if (template.id !== id) throw new FlowValidationError(`${path}: its id ${template.id} is not ${id}, the id its file name gives`);
+  return { template, planHash: planHashOf(template) };
 }
 
 // A chain file loaded and checked: its id the one its file name gives and no template's, and each link a builtin or user template that
