@@ -89,14 +89,13 @@ const FIELD_KINDS = {
 // The variables of an earlier step of kind that a placeholder may name where it sits.
 const stepVariables = (id: string, kind: string, where: 'run' | 'text'): StepVariable[] => [
   ...(FIELD_KINDS.outcome.has(kind) ? [{ name: `steps.${id}.outcome`, untrusted: false }] : []),
-  ...(FIELD_KINDS.output.has(kind) && where === 'run' ? [{ name: `steps.${id}.output`, untrusted: false }] : []),
+  ...(FIELD_KINDS.output.has(kind) ? [{ name: `steps.${id}.output`, untrusted: false }] : []),
   ...(FIELD_KINDS.summary.has(kind) && where === 'text' ? [{ name: `steps.${id}.summary`, untrusted: true }] : []),
 ];
 
 /**
- * The variables a placeholder of stepId may name in its command's arguments (`run`: safe ones alone) or in its text (`text`: no output
- * file, which no worker reads yet): the catalog's run variables, then each earlier step's outcome, a script step's output and a worker
- * step's summary.
+ * The variables a placeholder of stepId may name in its command's arguments (`run`: safe ones alone) or in its text (`text`): the
+ * catalog's run variables, then each earlier step's outcome, a script step's output and, in text, a worker step's summary.
  */
 export const variablesAt = (
   template: FlowTemplate,
