@@ -200,9 +200,12 @@ jobs:
     environment: release
     timeout-minutes: 10
     # One group for every release: the job builds its commit on the current stable and moves stable, so two releases never overlap.
+    # queue: max keeps every waiting release, one at a time in order: by default a third arrival replaces the one pending, and the
+    # dropped release's npm job never publishes.
     concurrency:
       group: ${{ github.workflow }}-plugin-ref
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       id-token: write

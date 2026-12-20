@@ -155,17 +155,20 @@ export function claudeUserMarketplaceRef(market: string, repo: string, ref: stri
   if (source['ref'] === ref) return declared;
   if (from && !(typeof source['ref'] === 'string' && from.test(source['ref']))) return undefined;
   // A source tag v<x.y.z> has no bundled packages: the declaration moves to the generated plugin ref once.
-  if (from && typeof source['ref'] === 'string' && /^v\d/.test(source['ref'])) console.error(`${market} in ${file} moved from ${source['ref']} to ${ref}, which holds the bundled packages`);
+  const notice = from && typeof source['ref'] === 'string' && /^v\d/.test(source['ref'])
+    ? `${market} in ${file} moved from ${source['ref']} to ${ref}, which holds the bundled packages` : undefined;
   source['ref'] = ref;
   // Written beside the file a link names and renamed over it, so a failed write never leaves the user's settings half written
   // and a settings file linked from elsewhere stays linked.
   const target = realpathSync(file);
   const next = `${target}.cedarloom-${process.pid}`;
   try {
-    writeFileSync(next, `${JSON.stringify(doc, null, 2)}\n`);
+    // Private from creation: the file holds the user's settings before it takes their mode.
+    writeFileSync(next, `${JSON.stringify(doc, null, 2)}\n`, { mode: 0o600 });
     // Set after the write: the umask filters a mode given to it.
     chmodSync(next, statSync(target).mode & 0o7777);
     renameSync(next, target);
+    if (notice) console.error(notice);
   } catch (e) {
     rmSync(next, { force: true });
     throw e;
