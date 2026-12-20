@@ -4,7 +4,7 @@
 // start reads its credentials and probes the sandbox, and hands the tokens to the window's runner (`boxed`) through a FIFO in the job
 // folder, so the launch script and the disk hold none.
 // Usage: node terminal.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> --permission-mode <mode>
-//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--account <n>] [--sandbox none|srt] [--worktrees-beside-clone] | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
+//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--account <n>] [--sandbox none|srt] [--worktrees-beside-clone] [--read <folder>]... | status <job> | stop <job> | pause <job> | resume <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` and `boxed <job folder>` are the launch script's own calls.
 import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync, writeSync } from 'node:fs';
@@ -80,7 +80,7 @@ function start(argv: string[]) {
   let account: string | undefined;
   let boxed: ReturnType<typeof sandboxOf> | undefined;
   const excluded = [...EXCLUDED];
-  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given }) => {
+  return startJob(argv, jobsDir(), excluded, ({ job, dir, worktree, gitDir, repo, branch, worker, brief, values, given, reads }) => {
     const launch = prefix(values['terminal-command']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
@@ -106,7 +106,7 @@ function start(argv: string[]) {
     // worker on them waits unseen.
     // With the deny rules and plugin allowlist of a plain worker; extension agent plugins (and CedarLoom under cswap --account)
     // load via --plugin-dir after --settings, and under srt its wrap passes them.
-    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, [], boxed ? PLUGINS_MS : undefined, account), ...settings }, null, 2)}\n`);
+    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, [], boxed ? PLUGINS_MS : undefined, account, reads), ...settings }, null, 2)}\n`);
     const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json'), ...(boxed ? [] : (account ? [...new Set([PLUGIN, ...claudeDependencyPluginDirs(), ...dirs])] : dirs).flatMap((d) => ['--plugin-dir', d]))] : [];
     const cliArgs = agent(worker.agent).args(worker, 'session', PROMPT, extra);
     const execArgv = account ? (() => { const w = accountsProvider('cswap').wrap!(account, cliArgs); return [w.file, ...w.args]; })() : [cli, ...cliArgs];
@@ -118,7 +118,7 @@ function start(argv: string[]) {
         // The sandbox job and the variables its runner wraps the CLI with, as the plain provider's launch has them; the probe refuses a
         // sandbox that does not start for this job before any window opens.
         stageKey(dir, boxed.credentials.key);
-        const boxJob = boxJobOf(dir, worktree, repo, boxed);
+        const boxJob = boxJobOf(dir, worktree, repo, boxed, reads);
         const env = { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: states };
         const run = { file: cli, args: cliArgs, env: Object.fromEntries(Object.entries(env).filter(([k]) => runEnv(k))) };
         probe(boxed.box, boxJob, cli, boxed.credentials.tokens, run.env);
@@ -383,7 +383,7 @@ function cleanup(id: string, mode: Mode) {
 
 function capabilities(argv: string[]): Capabilities {
   const a = capabilitiesAgent(argv);
-  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude', worktree: true };
+  return { permissionMode: true, plugins: a === 'claude', worktreesBesideClone: true, terminalCommand: true, needsYou: a === 'claude', limit: false, link: false, account: a === 'claude', worktree: true, read: true };
 }
 
 async function main() {

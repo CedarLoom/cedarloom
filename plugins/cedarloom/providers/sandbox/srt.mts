@@ -108,6 +108,24 @@ const srtTemp = (dir: string) => (LINUX ? `/tmp/cedarloom-srt-${basename(dir)}` 
 // offline: a flow run's command step (srtStep): no host at all.
 type Layout = { dir: string; worktree: string; hostHome: string; srt: string; read: string[]; domains: string[]; port?: number | undefined; offline?: true };
 
+// The folders of earlier steps' outputs a worker reads (SandboxJob.outputs), each by its real path and the path given, which the worker's
+// text names: refused where it holds the home folder, or holds or lies in the job folder, the worktree or a secret folder. The sandbox
+// opens each to the worker at the path given.
+export function outputReads({ outputs = [], dir, worktree }: Pick<SandboxJob, 'outputs' | 'dir' | 'worktree'>): { real: string; at: string }[] {
+  const resolved = (path: string) => {
+    const found = real(path);
+    if (!found) throw new Error(`sandbox: ${path} does not resolve`);
+    return found;
+  };
+  const hostHome = resolved(homedir());
+  const closed = [resolved(dir), resolved(worktree), ...SECRET_HOME.map((name) => join(hostHome, name)), ...SECRET_PATHS];
+  return outputs.map((at) => {
+    const found = resolved(at);
+    if (within(hostHome, found) || closed.some((c) => within(found, c) || within(c, found))) throw new Error(`sandbox: ${at} holds the home folder, or holds or lies in the job folder, the worktree or a secret folder, which no worker reads`);
+    return { real: found, at };
+  });
+}
+
 // The srt settings of a layout. Reads are denied from / down, then allowed where the worker needs them, with the secret folders denied
 // again. In srt an allow beats a broader deny, so this throws on an allow that holds the home folder or the job folder, one in the
 // signing folder but its key, a domain that is no host name, and an open network without a proxy port. srt's own proxy serves the open
@@ -428,7 +446,7 @@ export const srt: SandboxProvider = {
     if (app) writeAppGh(dir, gh, PROVIDER_ENV['github']!.token(command.env['GH_HOST'] || undefined));
     const hostHome = must(homedir());
     const reach = reachOf(command.env, [command.file, gh], hostHome, [dir]);
-    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
+    const read = [must(job.plugin), ...job.plugins.map(must), ...job.read.map(must), ...outputReads(job).map((o) => o.real), ...configReads(job.configHome), ...reach.read, ...(app ? [app] : [])];
     writeSettings(dir, srtSettings({ dir, worktree: must(job.worktree), hostHome, srt: dirname(dirname(job.program)), read, domains: job.domains, port: job.port }));
     const args = [...[job.plugin, ...job.plugins].flatMap((d) => ['--plugin-dir', must(d)]), ...command.args];
     const git = gitEnv(helper, host, key, job.git, join(dir, 'home'));

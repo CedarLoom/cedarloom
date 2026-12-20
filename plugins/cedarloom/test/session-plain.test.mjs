@@ -10,7 +10,7 @@ import { codexHome } from './codex-home.mjs';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
-const { cloneOriginUrl, pluginDirs, readResult, startTime } = await import(SCRIPT);
+const { boxJobOf, cloneOriginUrl, pluginDirs, readResult, startTime } = await import(SCRIPT);
 
 // A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
@@ -529,6 +529,25 @@ test('plain provider: start worktree: a start in a worktree its caller made runs
   for (const more of [['--worktree', join(given, '.cedarloom')], ['--worktree', given, '--base', 'main']]) assert.throws(() => start('clean', ...more), { status: 2 }, more.join(' '));
 });
 
+test('step output paths: plain start --read records each folder of earlier steps\' outputs in its job, and refuses a relative path, a file or a link', async () => {
+  const { root, start, ended } = slotted();
+  const outputs = [join(root, 'run.out', 'a'), join(root, 'run.out', 'b')];
+  for (const folder of outputs) mkdirSync(folder, { recursive: true });
+  const job = start('clean', ...outputs.flatMap((folder) => ['--read', folder]));
+  const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job.job);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8')).reads, outputs);
+  // Claude Code may read them and not edit them.
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions.allow, outputs.map((folder) => `Read(/${folder}/**)`));
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions.deny.slice(-2), outputs.map((folder) => `Edit(/${folder}/**)`));
+  // A sandboxed launch gives its sandbox the same folders, which it reads and never writes.
+  assert.deepEqual(boxJobOf(root, join(root, 'w'), join(root, 'repo'), { dirs: [] }, outputs).outputs, outputs);
+  await ended(job.job);
+  writeFileSync(join(root, 'file'), '');
+  symlinkSync(outputs[0], join(root, 'link'));
+  // Nor a folder that holds or lies in the session providers' job folders.
+  for (const folder of ['run.out/a', join(root, 'file'), join(root, 'link'), join(root, 'gone'), join(root, 'state'), dir, '/']) assert.throws(() => start('clean', '--read', folder), { status: 2 }, folder);
+});
+
 test('plain provider: slots apart while running: two jobs started on one clone get different slots', async () => {
   const { root, start, ended } = slotted();
   const jobs = [start('clean', '--worktrees-beside-clone'), start('clean', '--worktrees-beside-clone')];
@@ -874,9 +893,9 @@ sleep 300 >/dev/null 2>&1 &
 
 test('plain provider: capabilities reports each flag per agent and refuses an unknown agent', () => {
   const cap = (...args) => spawnSync(process.execPath, [SCRIPT, 'capabilities', ...args], { encoding: 'utf8' });
-  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true, worktree: true });
-  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true });
-  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false, worktree: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'claude').stdout), { permissionMode: true, plugins: true, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: true, worktree: true, read: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'codex').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: true, account: false, worktree: true, read: true });
+  assert.deepEqual(JSON.parse(cap('--agent', 'antigravity').stdout), { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: true, link: false, account: false, worktree: true, read: true });
   assert.equal(cap('--agent', 'gemini').status, 2);
   assert.equal(cap().status, 2);
 });
