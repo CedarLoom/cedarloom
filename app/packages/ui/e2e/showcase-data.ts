@@ -773,6 +773,12 @@ const overview = {
     { name: `repo ${TIDE}`, workers: 1, open: 2, starting: 0, maxWorkers: 1, maxOpenPullRequests: 3 },
     { name: `repo ${FIELD}`, workers: 1, open: 0, starting: 1, maxOpenPullRequests: 3 },
   ],
+  actions: {
+    days: [
+      { day: '2026-12-10', counts: { unclassified: 14, dependencies: 2, merge: 1 } },
+      { day: '2026-12-09', counts: { unclassified: 21, removals: 1 } },
+    ],
+  },
   inProgress: [
     {
       kind: 'worker',
