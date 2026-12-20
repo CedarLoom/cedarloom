@@ -42,7 +42,7 @@ const QUICK_LABEL = new Set(['label', 'labels', 'relabel', 'board_move']);
 const QUICK_NAMES = /"([^"]*)"|([^\s,()~"]+)/g;
 
 // The category of the quick actions in a text, or null: a merge or approval (also /submit_review approve); a pipeline run or a tag;
-// unless allow (ownerAsk bypass), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
+// unless allow (allowRemovals), a duplicate, move, promotion or status; a label set that names an owner's label (ownerLabel), a label by
 // number, labels the guard cannot read, or labels copied from another issue (/copy_metadata). quoted: the text is GraphQL or JSON
 // source, where a name sits between escaped quotes, so any label set is refused.
 export function quickCategory(text: string, allow: boolean, quoted = false) {

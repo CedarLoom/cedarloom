@@ -1791,6 +1791,33 @@
         }
       ]
     ],
+    "ui.model.choice": [
+      ["scope", "select", { "task": ["All steps"], "build": ["Build"], "review": ["Review"], "other": ["Verify"] }],
+      ": ",
+      ["value"]
+    ],
+    "ui.model.class": ["Risk class models"],
+    "ui.model.clear": ["Clear"],
+    "ui.model.current": [
+      "Override ",
+      ["texts"],
+      ", set ",
+      ["from", "select", { "app": ["in the app"], "other": ["from the CLI"] }]
+    ],
+    "ui.model.default": ["Class default"],
+    "ui.model.ignored": ["Ignored"],
+    "ui.model.loading": ["Reading the choices…"],
+    "ui.model.none": ["No choice its risk class allows"],
+    "ui.model.not-waiting": ["Its model is set while it waits to start, in the queue"],
+    "ui.model.open": ["Model of ", ["issue"], ": ", ["label"]],
+    "ui.model.pick": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }], " for ", ["issue"]],
+    "ui.model.placeholder": [["kind", "select", { "model": ["Model"], "other": ["Effort"] }]],
+    "ui.model.reading": ["Reading the override…"],
+    "ui.model.set": ["Set"],
+    "ui.model.source": [
+      ["from", "select", { "class": ["Risk class"], "label": ["Label by ", ["by"]], "cli": ["CLI"], "other": ["App"] }]
+    ],
+    "ui.model.unread": ["Override not read"],
     "ui.nav": ["Views"],
     "ui.nav.close": ["Close the views"],
     "ui.nav.group": [
@@ -2434,6 +2461,7 @@
       ]
     ],
     "ui.settings.remove": ["Remove"],
+    "ui.settings.resolved": ["Resolved: ", ["value"], "."],
     "ui.settings.role-grade": ["Grade for ", ["key"]],
     "ui.settings.role-mode": ["Mode for ", ["key"]],
     "ui.settings.role-mode-option": [
@@ -2673,6 +2701,7 @@
         "section",
         "select",
         {
+          "models": ["Models of its runs"],
           "trends": ["Trends per week"],
           "phases": ["Time per phase"],
           "owner": ["Owner time, apart from agent time"],

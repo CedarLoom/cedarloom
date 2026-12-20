@@ -862,11 +862,19 @@ test('config: the project config from stdin at a commit, so a working-tree edit 
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
 });
 
-test('config: allowRemovals is refused in every layer, its message naming ownerAsk: bypass', () => {
+test('config: allowRemovals defaults to on at ownerAsk bypass alone, the user config\'s value overrides the level, and only its top level sets it', () => {
+  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' });
+  const of = (user) => { const r = resolved(user); return [r.allowRemovals, r.sources.allowRemovals]; };
+  const auto = { watch: { repos: { 'owner/repo': { ownerAsk: 'auto' } } } };
+  assert.deepEqual(of({ ownerAsk: 'bypass' }), [true, 'default']);
+  assert.deepEqual(of(auto), [false, 'default']);
+  assert.deepEqual(of({ ownerAsk: 'bypass', allowRemovals: false }), [false, 'user']);
+  assert.deepEqual(of({ ...auto, allowRemovals: true }), [true, 'user']);
   for (const [files, message] of [
-    [{ user: { allowRemovals: true } }, /: allowRemovals: not a setting; .* only at ownerAsk: bypass/],
-    [{ project: { allowRemovals: true } }, /cedarloom\.json: allowRemovals: not a setting; .* only at ownerAsk: bypass/],
-    [{ user: { repos: { 'owner/repo': { allowRemovals: true } } } }, /allowRemovals: not a setting; .* only at ownerAsk: bypass/],
+    [{ user: { allowRemovals: 'yes' } }, /allowRemovals/],
+    [{ project: { allowRemovals: true } }, /cedarloom\.json: allowRemovals/],
+    [{ user: { repos: { 'owner/repo': { allowRemovals: true } } } }, /repos\["owner\/repo"\]\.allowRemovals/],
+    [{ user: { watch: { repos: { 'owner/repo': { allowRemovals: true } } } } }, /allowRemovals/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 

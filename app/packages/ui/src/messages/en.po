@@ -557,7 +557,7 @@ msgstr "Download {name}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} steps {Steps of its runs} verdicts {Review verdicts} artifacts {Files its runs recorded} templates {Runs per template} other {{section}}}"
+msgstr "{section, select, models {Models of its runs} trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} steps {Steps of its runs} verdicts {Review verdicts} artifacts {Files its runs recorded} templates {Runs per template} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -1682,6 +1682,10 @@ msgstr "Not set"
 #. js-lingui-explicit-id
 msgid "ui.settings.held"
 msgstr "{held, select, set {Set in this config.} hidden {Set in this config; its value is a secret and stays hidden.} other {Not set in this config.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.resolved"
+msgstr "Resolved: {value}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.decided"
@@ -3391,6 +3395,70 @@ msgstr "Goal: {goal}"
 #. js-lingui-explicit-id
 msgid "ui.task.live.done"
 msgstr "Done when"
+
+#. js-lingui-explicit-id
+msgid "ui.model.choice"
+msgstr "{scope, select, task {All steps} build {Build} review {Review} other {Verify}}: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.class"
+msgstr "Risk class models"
+
+#. js-lingui-explicit-id
+msgid "ui.model.current"
+msgstr "Override {texts}, set {from, select, app {in the app} other {from the CLI}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.pick"
+msgstr "{kind, select, model {Model} other {Effort}} for {issue}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.placeholder"
+msgstr "{kind, select, model {Model} other {Effort}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.loading"
+msgstr "Reading the choices…"
+
+#. js-lingui-explicit-id
+msgid "ui.model.none"
+msgstr "No choice its risk class allows"
+
+#. js-lingui-explicit-id
+msgid "ui.model.reading"
+msgstr "Reading the override…"
+
+#. js-lingui-explicit-id
+msgid "ui.model.unread"
+msgstr "Override not read"
+
+#. js-lingui-explicit-id
+msgid "ui.model.not-waiting"
+msgstr "Its model is set while it waits to start, in the queue"
+
+#. js-lingui-explicit-id
+msgid "ui.model.set"
+msgstr "Set"
+
+#. js-lingui-explicit-id
+msgid "ui.model.clear"
+msgstr "Clear"
+
+#. js-lingui-explicit-id
+msgid "ui.model.open"
+msgstr "Model of {issue}: {label}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.default"
+msgstr "Class default"
+
+#. js-lingui-explicit-id
+msgid "ui.model.source"
+msgstr "{from, select, class {Risk class} label {Label by {by}} cli {CLI} other {App}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.ignored"
+msgstr "Ignored"
 
 #. js-lingui-explicit-id
 msgid "ui.hold.action"

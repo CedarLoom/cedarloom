@@ -579,11 +579,11 @@ function gitCategory(args: string[]) {
 }
 
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests (merge on | off writes the config); cedarloom model
-// set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list reads;
+// set | clear sets or clears a task's model override (the CLI's and the watcher script's alike), and only its list and choices read;
 // cedarloom ext approve approves outside extension code and ext grant lets the app run an action without asking (always the owner's step); issue edit and issue split cannot set owner-only labels.
 function cliCategory(args: string[]) {
   if (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '')) return CLI_MERGE;
-  if (args[0] === 'model' && args.slice(1).some((a) => a !== '--json' && a !== 'list')) return CLI_MODEL;
+  if (args[0] === 'model' && !['choices', 'list'].includes(args.slice(1).find((a) => a !== '--json') ?? 'list')) return CLI_MODEL;
   if (args[0] === 'ext' && (args[1] === 'approve' || args[1] === 'grant')) return CLI_EXT_APPROVE;
   if (args[0] === 'issue' && (args[1] === 'edit' || args[1] === 'split')) {
     const flag = args[1] === 'edit' ? 'add-label' : 'label';
@@ -597,7 +597,7 @@ const callCategory = ([capability = '', operation = '']: string[]) =>
   (capability === 'repository' || capability === 'issues') && (OPERATIONS[capability].writes as readonly string[]).includes(operation) ? CALL_WRITE : null;
 
 // The judge of each program the guard reads, by its name: the category of a call's words after the program, or null. command: the
-// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: ownerAsk is bypass, which skips the
+// whole tool command, read for GraphQL mutations so a query in a here-document counts too; allow: allowRemovals, which skips the
 // removal categories (REMOVALS) and nothing else.
 type Judge = (args: string[], command: string, allow: boolean) => string | null;
 const JUDGES: Record<string, Judge> = {
@@ -628,7 +628,7 @@ function removalTarget(call: string, origin: () => string | undefined): [string,
   return [flag ?? endpoint ?? url ?? (/^(?:gh|glab|gt|fj|tea) /.test(call) ? origin() : undefined) ?? '?', REMOVAL_ISSUE.exec(call)?.[1] ?? '?'];
 }
 
-// The refusal for a tool command, or null, and each removal it lets through because allow holds (ownerAsk is bypass). consent: whether
+// The refusal for a tool command, or null, and each removal it lets through because allow holds (allowRemovals). consent: whether
 // the owner consented to the command's removal.
 async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>) {
   const removals = new Set<string>();
@@ -665,7 +665,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     const input = JSON.parse(typeof rawInput === 'function' ? await rawInput() : rawInput);
     const command = input?.tool_input?.command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
-    const allow = !('warning' in loaded) && loaded.settings.bypass;
+    const allow = !('warning' in loaded) && loaded.settings.allowRemovals;
     // A config it could not load names no owner's label: every label a call names counts as one.
     ownerLabels('warning' in loaded ? null : loaded.settings.owners);
     // The consent lookup runs once per command, and only for a removal it would refuse.
@@ -673,7 +673,7 @@ export async function runGuard(rawInput: string | (() => Promise<string>), optio
     if (typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit, options.cwd ?? '.', options.env ?? process.env))) {
       const found = await refusal(command, allow, (calls) => (consent ??= consented(command, calls, runGh)));
       reason = found.reason;
-      // Each removal that passes at bypass goes in the watcher log before it runs; a failed write refuses the command (the catch below).
+      // Each removal that passes by allowRemovals goes in the watcher log before it runs; a failed write refuses the command (the catch below).
       const folder = typeof input?.cwd === 'string' ? input.cwd : options.cwd ?? '.';
       for (const call of found.removals) logRemoval(...removalTarget(call, () => { try { return 'warning' in loaded ? undefined : loaded.config.originRepo(folder); } catch { return undefined; } }), call, options.env);
     }
