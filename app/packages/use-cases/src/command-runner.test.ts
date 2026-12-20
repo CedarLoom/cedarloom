@@ -111,12 +111,32 @@ describe('startIn', () => {
       expect(await startIn(bin)('cedarloom', [])).toBeNull();
     },
   );
+
+  it.skipIf(process.platform === 'win32')('fails with what a command that refuses its arguments said', async () => {
+    const { bin } = withCedarloom('#!/bin/sh\necho "no task X" >&2\nexit 1\n');
+    vi.stubEnv('PATH', bin);
+    expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toEqual({ exitCode: 1, stderr: 'no task X\n' });
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'answers started once a command runs past the first moments',
+    async () => {
+      const { bin } = withCedarloom('#!/bin/sh\n/bin/sleep 4\necho "late" >&2\nexit 1\n');
+      vi.stubEnv('PATH', bin);
+      expect(await startIn(bin)('cedarloom', ['bench', 'run'])).toBe('started');
+    },
+    10_000,
+  );
 });
 
 describe('alive', () => {
-  it('tells a running process from one that ended', () => {
+  it('tells a running process from one that ended, and from one that began after the run started', () => {
     const { pid } = spawnSync(process.execPath, ['-e', '']);
-    expect([alive(process.pid), alive(pid)]).toEqual([true, false]);
+    expect([
+      alive(process.pid, new Date().toISOString()),
+      alive(pid, new Date().toISOString()),
+      alive(process.pid, '2000-01-01T00:00:00.000Z'),
+    ]).toEqual([true, false, false]);
   });
 });
 

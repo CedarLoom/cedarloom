@@ -1,6 +1,7 @@
 // The cedarloom command line: its usage text, the parse of its arguments into a Command, and the edit a config command makes to
 // the user config.
 import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 
 // As the loader checks them (the plugin's registry.mts REPO_NAME): owner/repo or org/project/repo (without .git), a GitHub login.
 export const REPO = /^(?!.*\.[Gg][Ii][Tt]$)[A-Za-z0-9_][A-Za-z0-9._-]*(?:\/(?!\.\.?(?:\/|$))[A-Za-z0-9._-]+){1,2}$/;
@@ -130,10 +131,11 @@ export const USAGE = `usage: cedarloom <command>
   queue move <issue> <pos>         move a queued issue to position pos
   queue remove <issue>             take an issue out of the queue
   model [--json]                   the model overrides you set, each task's, with where and when you set it
-  model set <issue> <text>... [--json]
+  model set <issue> <text>... [--app] [--json]
                                    run issue on another model or effort: model:[<step>:]<target>, effort:[<step>:]<effort>, as the
                                    cl:model and cl:effort labels name them; refused below the floor of the issue's risk class
   model clear <issue> [--json]     drop an issue's override; its labels count again
+  model choices <issue> [--json]   the issue's risk class and each model:<grade> and effort:<effort>, of the task or a step, it allows
   attention list [--json]          your seen and resolved marks on the entries that ask for you, each with when you set it
   attention seen|resolve|restore <id>... [--json]
                                    mark entries seen (off Home, the bell and badges), resolved (out of their list too) or new again
@@ -291,10 +293,41 @@ export type Command =
   | { name: 'triggers toggle'; enable: boolean; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'triggers remove'; trigger: string; scope: ConfigScope; json: boolean }
   | { name: 'run'; args: string[] }
-  | { name: 'model'; verb: 'list' | 'set' | 'clear'; issue: string; texts: string[]; json: boolean }
+  | { name: 'model'; verb: 'list' | 'choices' | 'set' | 'clear'; issue: string; texts: string[]; app: boolean; json: boolean }
   | { name: 'attention'; verb: 'list' | 'seen' | 'resolve' | 'restore'; ids: string[]; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 export class Usage extends Error {}
+// What a command takes: a flag alone, or a value, once unless multiple. A value is plain (not empty, not starting with -), text (not
+// empty, not starting with --) or any. short: the flag is -n, not --n.
+type Spec = Record<string, { value?: 'plain' | 'text' | 'any'; multiple?: true; short?: true }>;
+// The command's flags and positionals, checked against spec, in the order given; throws Usage(usage) for an unknown or repeated flag,
+// a missing or empty value, an inline value (--since=7d), a -- and more than max positionals. literal: -- ends the flags and a
+// positional may be empty; dash: a lone - is a positional.
+function scan(argv: string[], spec: Spec, usage: string, { max = 0, literal = false, dash = false } = {}) {
+  const options = Object.fromEntries(Object.entries(spec).map(([name, o]) => [name, { type: o.value ? 'string' : 'boolean', ...(o.short ? { short: name } : {}) } as const]));
+  const { tokens } = parseArgs({ args: argv, options, allowPositionals: true, strict: false, tokens: true });
+  const given: [string, string | undefined][] = [], positionals: string[] = [];
+  for (const t of tokens) {
+    if (t.kind === 'option-terminator' && literal) continue;
+    if (t.kind === 'positional') {
+      if (!literal && (!t.value || (t.value === '-' && !dash))) throw new Usage(usage);
+      positionals.push(t.value);
+      continue;
+    }
+    if (t.kind === 'option-terminator') throw new Usage(usage);
+    const o = Object.hasOwn(spec, t.name) ? spec[t.name] : undefined, v = t.value;
+    // The argument is the flag alone: not --since=7d, not a group such as -fn, not the other spelling of a short or a long flag.
+    if (!o || argv[t.index] !== (o.short ? '-' : '--') + t.name) throw new Usage(usage);
+    if (!o.multiple && given.some(([name]) => name === t.name)) throw new Usage(`${t.rawName} given twice; ${usage}`);
+    if (o.value ? v === undefined || (o.value !== 'any' && (!v || v.startsWith(o.value === 'plain' ? '-' : '--'))) : v !== undefined) throw new Usage(usage);
+    given.push([t.name, v]);
+  }
+  if (positionals.length > max) throw new Usage(usage);
+  const all = (name: string) => given.filter(([n]) => n === name).map(([, v]) => v ?? '');
+  // The flags with their values as the command line spells them, in the order given.
+  const forwarded = (skip: string[] = []) => given.filter(([n]) => !skip.includes(n)).flatMap(([n, v]) => [(spec[n]?.short ? '-' : '--') + n, ...(v === undefined ? [] : [v])]);
+  return { positionals, has: (name: string) => given.some(([n]) => n === name), one: (name: string) => all(name).at(-1), all, forwarded };
+}
 // The config files config set writes, named as the loader names its layers.
 const SCOPES = ['user', 'project', 'owner', 'local'] as const;
 type ConfigScope = (typeof SCOPES)[number];
@@ -305,39 +338,29 @@ const repoArg = (value: string | undefined) => {
 // scores and improvements: --json, --since, and for scores --repo and --owner, any number of each.
 function scoresArgs(first: 'scores' | 'improvements', argv: string[]): Command {
   // The plugin's score.mts and improve.mts check the --since, --repo and --owner values.
-  const c: Command = { name: first, json: false, args: [] };
-  const scoped = first === 'scores' ? ['--since', '--repo', '--owner'] : ['--since'];
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i] ?? '', value = argv[i + 1];
-    if (arg === '--json' && !c.json) c.json = true;
-    else if (scoped.includes(arg) && value) { c.args.push(arg, value); i += 1; }
-    else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]${first === 'scores' ? ' [--repo <owner/repo>]... [--owner <owner>]...' : ''}`);
-  }
-  return c;
+  const usage = `${first} [--json] [--since <number>m|h|d or a date]${first === 'scores' ? ' [--repo <owner/repo>]... [--owner <owner>]...' : ''}`;
+  const many = { value: 'text', multiple: true } as const;
+  const s = scan(argv, { json: {}, since: many, ...(first === 'scores' ? { repo: many, owner: many } : {}) }, usage);
+  return { name: first, json: s.has('json'), args: s.forwarded(['json']) };
 }
 // gate: approve or reject, the task, then --head, --reason and --json, each once.
 function gateArgs(argv: string[]): Command {
-  const [verb = '', task = '', ...flags] = argv, args = [verb, task], seen = new Set<string>(), usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
+  const [verb = '', task = '', ...flags] = argv, usage = 'gate approve|reject <owner/repo#n> [--head <sha>] [--reason <text>] [--json]';
   if (!['approve', 'reject'].includes(verb) || !ISSUE.test(task)) throw new Usage(usage);
-  for (let i = 0; i < flags.length; i++) {
-    const flag = flags[i] ?? '', value = flags[i + 1];
-    if (seen.has(flag)) throw new Usage(`gate: ${flag} given twice`);
-    seen.add(flag);
-    if ((flag === '--head' || flag === '--reason') && value !== undefined && !value.startsWith('--')) args.push(flag, flags[++i] ?? '');
-    else if (flag !== '--json') throw new Usage(usage);
-  }
-  return { name: 'gate', args, ...(seen.has('--json') ? { json: true as const } : {}) };
+  const s = scan(flags, { head: { value: 'text' }, reason: { value: 'text' }, json: {} }, usage);
+  return { name: 'gate', args: [verb, task, ...s.forwarded(['json'])], ...(s.has('json') ? { json: true as const } : {}) };
 }
-// model's arguments: [--json], set <issue> <text>... or clear <issue>, each with --json once.
+// model's arguments: [--json], choices <issue>, set <issue> <text>... or clear <issue>, each with --json once, set also with --app
+// once, the app's own call.
 function modelArgs(argv: string[]): Command {
-  const usage = 'model [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--json] | model clear <owner/repo#n | KEY-n> [--json]';
-  const json = argv.includes('--json'), words = argv.filter((a) => a !== '--json');
-  if (argv.length - words.length > 1) throw new Usage(usage);
+  const usage = 'model [--json] | model choices <owner/repo#n | KEY-n> [--json] | model set <owner/repo#n | KEY-n> <model:[<step>:]<target> | effort:[<step>:]<effort>>... [--app] [--json] | model clear <owner/repo#n | KEY-n> [--json]';
+  const json = argv.includes('--json'), app = argv.includes('--app'), words = argv.filter((a) => a !== '--json' && a !== '--app');
+  if (argv.length - words.length !== Number(json) + Number(app)) throw new Usage(usage);
   const [verb, issue = '', ...texts] = words;
-  if (verb === undefined) return { name: 'model', verb: 'list', issue, texts, json };
-  if (!(verb === 'set' ? texts.length > 0 : verb === 'clear' && !texts.length)) throw new Usage(usage);
+  if (verb === undefined && !app) return { name: 'model', verb: 'list', issue, texts, app, json };
+  if (!(verb === 'set' ? texts.length > 0 : (verb === 'clear' || verb === 'choices') && !texts.length && !app)) throw new Usage(usage);
   if (!(ISSUE.test(issue) || ENTRY.test(issue))) throw new Usage(`not an issue as owner/repo#number or KEY-number: ${issue || '(none)'}`);
-  return { name: 'model', verb: verb === 'set' ? 'set' : 'clear', issue, texts, json };
+  return { name: 'model', verb: verb === 'set' ? 'set' : verb === 'clear' ? 'clear' : 'choices', issue, texts, app, json };
 }
 // attention's arguments: list [--json], or seen, resolve or restore, then one or more entry ids and --json once.
 function attentionArgs([verb = '', ...rest]: string[]): Command {
@@ -379,48 +402,29 @@ export function parse(argv: string[]): Command {
   if (first === 'model') return modelArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   if (first === 'score') {
-    const flags = argv.slice(2);
-    if (!second || !ISSUE.test(second) || flags.some((f, i) => !['--dry-run', '--json'].includes(f) || flags.indexOf(f) !== i)) throw new Usage('score <owner/repo#n> [--dry-run] [--json]');
-    return { name: 'score', target: second, dryRun: flags.includes('--dry-run'), json: flags.includes('--json') };
+    const usage = 'score <owner/repo#n> [--dry-run] [--json]', flags = scan(argv.slice(2), { 'dry-run': {}, json: {} }, usage);
+    if (!second || !ISSUE.test(second)) throw new Usage(usage);
+    return { name: 'score', target: second, dryRun: flags.has('dry-run'), json: flags.has('json') };
   }
   if (first === 'handback') {
     const usage = 'handback <owner/repo#n> [--push | --discard] [--stage build|review|merge] [--summary <text>] [--json]';
-    const flags = argv.slice(2);
-    let summary: string | undefined;
-    let stage: string | undefined;
-    const seen: string[] = [];
-    for (let i = 0; i < flags.length; i++) {
-      const f = flags[i] ?? '';
-      if (!['--push', '--discard', '--json', '--summary', '--stage'].includes(f) || seen.includes(f)) throw new Usage(usage);
-      seen.push(f);
-      if (f === '--summary') {
-        summary = flags[++i];
-        if (summary === undefined) throw new Usage(usage);
-      }
-      if (f === '--stage') {
-        stage = flags[++i];
-        if (!['build', 'review', 'merge'].includes(stage ?? '')) throw new Usage(usage);
-      }
-    }
-    if (seen.includes('--push') && seen.includes('--discard')) throw new Usage(`--push and --discard exclude each other: ${usage}`);
+    const flags = scan(argv.slice(2), { push: {}, discard: {}, json: {}, summary: { value: 'any' }, stage: { value: 'plain' } }, usage);
+    const summary = flags.one('summary'), stage = flags.one('stage');
+    if (stage !== undefined && !['build', 'review', 'merge'].includes(stage)) throw new Usage(usage);
+    if (flags.has('push') && flags.has('discard')) throw new Usage(`--push and --discard exclude each other: ${usage}`);
     if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
-    return { name: 'handback', task: second, push: seen.includes('--push'), discard: seen.includes('--discard'), json: seen.includes('--json'), ...(summary === undefined ? {} : { summary }), ...(stage === undefined ? {} : { stage }) };
+    return { name: 'handback', task: second, push: flags.has('push'), discard: flags.has('discard'), json: flags.has('json'), ...(summary === undefined ? {} : { summary }), ...(stage === undefined ? {} : { stage }) };
   }
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
     case 'start':
-      if (argv.length > 2 || (second !== undefined && second !== '--debug')) throw new Usage('start [--debug]');
-      return { name: 'start', debug: second === '--debug' };
+      return { name: 'start', debug: scan(argv.slice(1), { debug: {} }, 'start [--debug]').has('debug') };
     case 'stop': case 'statusline': case 'poll': case 'update':
       count(1);
       return { name: first };
-    case 'status':
-      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('status [--json]');
-      return { name: 'status', json: second === '--json' };
-    case 'list':
-      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('list [--json]');
-      return { name: 'list', json: second === '--json' };
+    case 'status': case 'list': case 'doctor': case 'mishaps': case 'usage': case 'accounts':
+      return { name: first, json: scan(argv.slice(1), { json: {} }, `${first} [--json]`).has('json') };
     case 'resources': return resourcesArgs(argv.slice(1));
     case 'cap':
       count(3);
@@ -428,10 +432,9 @@ export function parse(argv: string[]): Command {
       if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
       return { name: 'cap', task: second, value: third ?? '' };
     case 'take': {
-      const flags = argv.slice(2);
-      if (flags.some((f) => f !== '--json' && f !== '--open') || new Set(flags).size < flags.length) throw new Usage('take <owner/repo#n> [--json] [--open]');
+      const flags = scan(argv.slice(2), { json: {}, open: {} }, 'take <owner/repo#n> [--json] [--open]');
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
-      return { name: 'take', task: second, json: flags.includes('--json'), open: flags.includes('--open') };
+      return { name: 'take', task: second, json: flags.has('json'), open: flags.has('open') };
     }
     case 'cancel':
       count(2);
@@ -446,50 +449,24 @@ export function parse(argv: string[]): Command {
       count(2);
       if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
       return { name: first, issue: second };
-    case 'doctor':
-      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
-      return { name: 'doctor', json: second === '--json' };
-    case 'usage':
-    case 'accounts':
-      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage(`${first} [--json]`);
-      return { name: first, json: second === '--json' };
     case 'clean': {
-      const flags = argv.slice(1);
-      if (flags.some((f) => f !== '--dry-run' && f !== '--json') || new Set(flags).size !== flags.length) throw new Usage('clean [--dry-run] [--json]');
-      return { name: 'clean', dryRun: flags.includes('--dry-run'), json: flags.includes('--json') };
+      const flags = scan(argv.slice(1), { 'dry-run': {}, json: {} }, 'clean [--dry-run] [--json]');
+      return { name: 'clean', dryRun: flags.has('dry-run'), json: flags.has('json') };
     }
-    case 'mishaps':
-      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('mishaps [--json]');
-      return { name: 'mishaps', json: second === '--json' };
     case 'overview': {
-      const c: Command = { name: 'overview', json: false, since: 24 * HOUR };
-      for (let i = 1; i < argv.length; i++) {
-        const since = argv[i] === '--since' ? /^([1-9]\d{0,5})([mhd])$/.exec(argv[i + 1] ?? '') : null;
-        if (argv[i] === '--json') c.json = true;
-        else if (since) { c.since = Number(since[1]) * { m: HOUR / 60, h: HOUR, d: 24 * HOUR }[since[2] as 'm' | 'h' | 'd']; i++; }
-        else throw new Usage('overview [--json] [--since <number>m|h|d]');
-      }
-      return c;
+      const usage = 'overview [--json] [--since <number>m|h|d]', flags = scan(argv.slice(1), { json: { multiple: true }, since: { value: 'text', multiple: true } }, usage), text = flags.one('since');
+      const since = text === undefined ? null : /^([1-9]\d{0,5})([mhd])$/.exec(text);
+      if (text !== undefined && !since) throw new Usage(usage);
+      return { name: 'overview', json: flags.has('json'), since: since ? Number(since[1]) * { m: HOUR / 60, h: HOUR, d: 24 * HOUR }[since[2] as 'm' | 'h' | 'd'] : 24 * HOUR };
     }
     case 'tasks': case 'choices': {
       // The plugin's watcher/tasks.mts and watcher/choices.mts check the --since value.
-      const args: string[] = [];
-      for (let i = 1; i < argv.length; i++) {
-        if (argv[i] === '--json') args.push('--json');
-        else if (argv[i] === '--since' && argv[i + 1]) args.push('--since', argv[++i] ?? '');
-        else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
-      }
-      return { name: first, args };
+      const many = { multiple: true } as const;
+      return { name: first, args: scan(argv.slice(1), { json: many, since: { value: 'text', ...many } }, `${first} [--json] [--since <number>m|h|d or a date]`).forwarded() };
     }
     case 'lint': {
-      const c: Command = { name: 'lint', path: process.cwd(), json: false };
-      let path = false;
-      for (const arg of argv.slice(1)) {
-        if (arg === '--json' && !c.json) c.json = true;
-        else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
-        else throw new Usage('lint [<path>] [--json]');
-      }
-      return c;
+      const flags = scan(argv.slice(1), { json: {} }, 'lint [<path>] [--json]', { max: 1 }), [path] = flags.positionals;
+      return { name: 'lint', path: path === undefined ? process.cwd() : resolve(path), json: flags.has('json') };
     }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
@@ -552,24 +529,11 @@ export function parse(argv: string[]): Command {
 // answer <owner/repo#n> <letter> [<text>] [--question <id>]; unknown flags fail Usage so a typo is never posted as text.
 const ANSWER_USAGE = 'answer <owner/repo#n> <letter> [<text>] [--question <id>]';
 function answerArgs(argv: string[]): Extract<Command, { name: 'answer' }> {
-  const positional: string[] = [];
-  let question: string | undefined;
-  let options = true;
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i] ?? '';
-    if (options && arg === '--') { options = false; continue; }
-    if (options && arg === '--question') {
-      const value = argv[i + 1];
-      if (question !== undefined || !value || value.startsWith('-')) throw new Usage(ANSWER_USAGE);
-      question = value;
-      i += 1;
-      continue;
-    }
-    if (options && arg.startsWith('-')) throw new Usage(ANSWER_USAGE);
-    positional.push(arg);
-  }
-  const [target, rawLetter, rawText, ...rest] = positional;
-  if (!target || !rawLetter || rest.length > 0) throw new Usage(ANSWER_USAGE);
+  const s = scan(argv, { question: { value: 'plain' } }, ANSWER_USAGE, { max: 3, literal: true });
+  const question = s.one('question');
+  const positional = s.positionals;
+  const [target, rawLetter, rawText] = positional;
+  if (!target || !rawLetter) throw new Usage(ANSWER_USAGE);
   if (!ISSUE.test(target)) throw new Usage(`not a pull request or issue as owner/repo#number: ${target}`);
   if (!/^[A-Da-d]$/.test(rawLetter)) throw new Usage(`not an option letter (A to D): ${rawLetter}`);
   const text = rawText?.trim();
@@ -578,143 +542,73 @@ function answerArgs(argv: string[]): Extract<Command, { name: 'answer' }> {
 // The logs arguments; the plugin's watcher script checks the --since and --level values.
 // setup's options, each at most once, in any order; --apply alone, since the plan file names the path and the agents.
 function setupArgs(argv: string[]): Command {
-  const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: process.cwd(), yes: false };
-  const usage = new Usage('setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>] [--plan <file>] | setup --apply <file>');
-  let path = false;
-  const rest = [...argv];
-  while (rest.length) {
-    const arg = rest.shift() ?? '';
-    const value = ['--agents', '--plan', '--apply'].includes(arg) ? rest.shift() : undefined;
-    const agents = arg === '--agents' ? value?.split(',') : undefined;
-    if (arg === '--yes' && !c.yes) c.yes = true;
-    else if (agents && !c.agents && agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) c.agents = agents;
-    else if ((arg === '--plan' || arg === '--apply') && value && c[arg.slice(2) as 'plan' | 'apply'] === undefined) c[arg.slice(2) as 'plan' | 'apply'] = resolve(value);
-    else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
-    else throw usage;
-  }
-  if (c.apply !== undefined && (path || c.yes || c.agents || c.plan !== undefined)) throw usage;
+  const usage = 'setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>] [--plan <file>] | setup --apply <file>';
+  const s = scan(argv, { yes: {}, agents: { value: 'plain' }, plan: { value: 'plain' }, apply: { value: 'plain' } }, usage, { max: 1 });
+  const agents = s.one('agents')?.split(','), [path] = s.positionals;
+  if (agents && !agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) throw new Usage(usage);
+  const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: path === undefined ? process.cwd() : resolve(path), yes: s.has('yes') };
+  if (agents) c.agents = agents;
+  for (const key of ['plan', 'apply'] as const) { const file = s.one(key); if (file !== undefined) c[key] = resolve(file); }
+  if (c.apply !== undefined && (path !== undefined || c.yes || c.agents || c.plan !== undefined)) throw new Usage(usage);
   return c;
 }
 // resources [--json [--since <t>]]: --since adds the watcher's readings since then to the JSON.
 function resourcesArgs(argv: string[]): Command {
-  let json = false, since: string | undefined;
-  for (let i = 0; i < argv.length; i++) {
-    const value = argv[i + 1] ?? '';
-    if (argv[i] === '--json' && !json) json = true;
-    else if (argv[i] === '--since' && since === undefined && value && !value.startsWith('-')) { since = value; i++; }
-    else throw new Usage('resources [--json [--since <t>]]');
-  }
-  if (since !== undefined && !json) throw new Usage('resources [--json [--since <t>]]');
-  return { name: 'resources', json, ...(since === undefined ? {} : { since }) };
+  const usage = 'resources [--json [--since <t>]]', s = scan(argv, { json: {}, since: { value: 'plain' } }, usage), since = s.one('since');
+  if (since !== undefined && !s.has('json')) throw new Usage(usage);
+  return { name: 'resources', json: s.has('json'), ...(since === undefined ? {} : { since }) };
 }
 function logsArgs(argv: string[]): Command {
-  let follow = false, json = false, lines = '50';
-  const args: string[] = [];
-  for (let i = 0; i < argv.length; i++) {
-    const value = argv[i + 1] ?? '';
-    if (argv[i] === '-f') follow = true;
-    else if (argv[i] === '--json' && !json) json = true;
-    else if (argv[i] === '-n' && /^\d+$/.test(value)) { lines = value; i++; }
-    else if ((argv[i] === '--since' || argv[i] === '--level') && value && !value.startsWith('-')) { args.push(argv[i] ?? '', value); i++; }
-    else throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
-  }
-  if (json && !follow) return { name: 'logs json', args: [...args, '-n', lines] };
-  if (json || args.length) throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
-  return { name: 'logs', follow, lines: Number(lines) };
+  const usage = `logs [-f] [-n <lines>] | ${LOGS_USAGE}`;
+  const s = scan(argv, { f: { short: true, multiple: true }, n: { short: true, value: 'plain', multiple: true }, json: {}, since: { value: 'plain', multiple: true }, level: { value: 'plain', multiple: true } }, usage);
+  const lines = s.one('n') ?? '50', args = s.forwarded(['f', 'n', 'json']);
+  if (!/^\d+$/.test(lines)) throw new Usage(usage);
+  if (s.has('json') && !s.has('f')) return { name: 'logs json', args: [...args, '-n', lines] };
+  if (s.has('json') || args.length) throw new Usage(usage);
+  return { name: 'logs', follow: s.has('f'), lines: Number(lines) };
 }
 // The measures' arguments for the plugin's kaizen.mts, which checks their values.
 function measures(args: string[]): Command {
-  const c: Command = { name: 'measures', json: false, args: [] };
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    if (arg === '--json' && !c.json) c.json = true;
-    else if (arg === '--rows') c.args.push(arg);
-    else if (['--since', '--by', '--repo', '--owner'].includes(arg) && args[i + 1]) c.args.push(arg, args[++i]!);
-    else throw new Usage(MEASURES_USAGE);
-  }
-  return c;
+  const many = { value: 'text', multiple: true } as const;
+  const s = scan(args, { json: {}, rows: { multiple: true }, since: many, by: many, repo: many, owner: many }, MEASURES_USAGE);
+  return { name: 'measures', json: s.has('json'), args: s.forwarded(['json']) };
 }
 // The report's arguments; scan.mts checks the values.
 function report(args: string[]): Command {
-  const c: Command = { name: 'report', since: '7d', hashProjects: false, json: false };
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? '', value = args[i + 1];
-    if (i === 0 && ['24h', '7d', '30d', 'all'].includes(arg)) c.since = arg;
-    else if (arg === '--hash-projects') c.hashProjects = true;
-    else if (arg === '--json' && !c.json) c.json = true;
-    else if (value && !value.startsWith('--') && (arg === '--since' || arg === '--agent' || arg === '--project')) {
-      if (arg === '--since') c.since = value;
-      else c[arg === '--agent' ? 'agent' : 'project'] = value;
-      i++;
-    } else throw new Usage(`report: not an argument here: ${arg}`);
-  }
-  return c;
+  const usage = 'report [24h | 7d | 30d | all] [--since <period or date>] [--agent <agent>] [--project <name>] [--hash-projects] [--json]';
+  const s = scan(args, { since: { value: 'text', multiple: true }, agent: { value: 'text', multiple: true }, project: { value: 'text', multiple: true }, 'hash-projects': { multiple: true }, json: {} }, usage, { max: 1 });
+  const [period] = s.positionals, agent = s.one('agent'), project = s.one('project');
+  // A period leads the arguments: report --json 7d is not one.
+  if (period !== undefined && (args[0] !== period || !['24h', '7d', '30d', 'all'].includes(period))) throw new Usage(`report: not an argument here: ${period}`);
+  return { name: 'report', since: s.one('since') ?? period ?? '7d', hashProjects: s.has('hash-projects'), json: s.has('json'), ...(agent === undefined ? {} : { agent }), ...(project === undefined ? {} : { project }) };
 }
 // bench's arguments: init; run [<suite>] [--task <t>]... [--config <c>]... [--grade <g>] [--effort <e>[,<e>]...] [--k <n>] [--split <split>] [--risk <class>] [--compare <version>] [--dry-run [--json]]; add or remove <owner/repo#n> [--suite <name>]
 // [--scope <scope>], add also [--dry-run] [--json]; list [--json]; suggest [--repo <owner/repo>] [--pick <n>]; report [<suite>]
 // [--since <t>]; clean; screen [<suite>]; rescore [<suite>] [--missing] [--scorer <name>]. bench.mts checks the suite, the split, the version and the option values.
 function bench(args: string[]): Command {
-  const [sub, issue, ...options] = args;
-  // Each option of rest once: one of valued with a value, one of flags alone.
-  const only = (rest: string[], valued: string[], flags: string[] = []) => {
-    const seen = new Set<string>();
-    for (let i = 0; i < rest.length; i++) {
-      const option = rest[i]!, value = rest[i + 1];
-      if (seen.has(option)) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
-      if (valued.includes(option) && value && !value.startsWith('-')) i++;
-      else if (!flags.includes(option)) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
-      seen.add(option);
-    }
-    return { name: 'bench', args } as const;
-  };
+  const [sub, issue] = args, rest = args.slice(1);
+  const plain = { value: 'plain' } as const;
+  // The options of rest, each once, and at most max names.
+  const only = (spec: Spec, max = 0, usage = `bench ${sub}: not an argument here`) => { scan(rest, spec, usage, { max }); return { name: 'bench', args } as const; };
   if (sub === 'add' || sub === 'remove') {
     if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
-    return only(options, ['--suite', '--scope'], sub === 'add' ? ['--dry-run', '--json'] : []);
+    scan(args.slice(2), { suite: plain, scope: plain, ...(sub === 'add' ? { 'dry-run': {}, json: {} } : {}) }, `bench ${sub}: not an argument here`);
+    return { name: 'bench', args };
   }
   if ((sub === 'init' || sub === 'clean') && args.length === 1) return { name: 'bench', args };
-  if (sub === 'list') return only(args.slice(1), [], ['--json']);
-  if (sub === 'suggest') return only(args.slice(1), ['--repo', '--pick']);
-  if (sub === 'rescore') {
-    let suite = false;
-    for (let i = 1; i < args.length; i++) {
-      const arg = args[i] ?? '';
-      if (arg === '--missing' && !args.slice(1, i).includes(arg)) continue;
-      if (arg === '--scorer' && !args.slice(1, i).includes(arg) && args[i + 1] && !args[i + 1]!.startsWith('-')) { i++; continue; }
-      if (!suite && arg && !arg.startsWith('-')) suite = true;
-      else throw new Usage(`bench rescore: not an argument here: ${arg}; bench rescore [<suite>] [--missing] [--scorer checks|findings]`);
-    }
-    return { name: 'bench', args };
-  }
-  if (sub === 'screen') {
-    if (args.length > 2 || args[1]?.startsWith('-')) throw new Usage(`bench screen: not an argument here: ${args[1]}; bench screen [<suite name or file>]`);
-    return { name: 'bench', args };
-  }
-  if (sub === 'report') {
-    let suite = false, since = false, latest = false;
-    for (let i = 1; i < args.length; i++) {
-      const arg = args[i] ?? '', value = args[i + 1] ?? '';
-      if (arg === '--since' && !since && value && !value.startsWith('-')) { since = true; i++; }
-      else if (arg === '--latest' && !latest) latest = true;
-      else if (!suite && arg && !arg.startsWith('-')) suite = true;
-      else throw new Usage(`bench report: not an argument here: ${arg}; bench report [<suite>] [--since <number>m|h|d or a date] [--latest]`);
-    }
-    return { name: 'bench', args };
-  }
+  if (sub === 'list') return only({ json: {} });
+  if (sub === 'suggest') return only({ repo: plain, pick: plain });
+  if (sub === 'rescore') return only({ missing: {}, scorer: plain }, 1, 'bench rescore: not an argument here; bench rescore [<suite>] [--missing] [--scorer checks|findings]');
+  if (sub === 'screen') return only({}, 1, 'bench screen: not an argument here; bench screen [<suite name or file>]');
+  if (sub === 'report') return only({ since: plain, latest: {} }, 1, 'bench report: not an argument here; bench report [<suite>] [--since <number>m|h|d or a date] [--latest]');
   if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--task <title>]... [--config <agent>:<model>[:<effort>]]... [--grade <grade>] [--effort <level>[,<level>]...] [--k <n>] [--split dev|heldout|all] [--risk routine|elevated|critical] [--compare <version>] [--dry-run [--json]], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>], bench rescore [<suite>] [--missing] [--scorer checks|findings], bench screen [<suite name or file>], bench clean or bench report [<suite>] [--since <t>]');
   // --task and --config repeat; every other option once.
-  const seen = new Set<string>(), repeat = ['--task', '--config'], valued = [...repeat, '--split', '--risk', '--compare', '--grade', '--effort'];
-  let suite = false;
-  for (let i = 1; i < args.length; i++) {
-    const arg = args[i] ?? '', value = args[i + 1] ?? '';
-    const once = !seen.has(arg) || repeat.includes(arg);
-    seen.add(arg);
-    if (arg === '--k' ? once && /^[1-9]\d?$/.test(value) : valued.includes(arg) && once && /^[^-]/.test(value)) i++;
-    else if ((arg === '--dry-run' || arg === '--json') && once) continue;
-    else if (!suite && arg && !arg.startsWith('-')) suite = true;
-    else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99, --task a task title or owner/repo#n, --config <agent>:<model>[:<effort>], --grade fast, standard or frontier`);
-  }
-  if (seen.has('--json') && !seen.has('--dry-run')) throw new Usage('bench run --json prints the plan: give --dry-run with it');
-  return { name: 'bench run', args: args.slice(1) };
+  const many = { value: 'plain', multiple: true } as const;
+  const s = scan(rest, { task: many, config: many, split: plain, risk: plain, compare: plain, grade: plain, effort: plain, k: plain, 'dry-run': {}, json: {} },
+    'bench run: not an argument here; --k takes 1 to 99, --task a task title or owner/repo#n, --config <agent>:<model>[:<effort>], --grade fast, standard or frontier', { max: 1 });
+  if (s.has('k') && !/^[1-9]\d?$/.test(s.one('k') ?? '')) throw new Usage('bench run: --k takes 1 to 99');
+  if (s.has('json') && !s.has('dry-run')) throw new Usage('bench run --json prints the plan: give --dry-run with it');
+  return { name: 'bench run', args: rest };
 }
 // ext's arguments: add <git url | catalog id> [--commit <sha>], list [--json] [--catalog], approve <id> [--yes | --confirm <id>],
 // update <id> [--commit <sha>], set <id> <key> <value>, grant <id> <action>, revoke <id> <action>, run <id> <command> [--row <json>] [--input <json>] [--json], view <id> <view>
@@ -722,83 +616,27 @@ function bench(args: string[]): Command {
 // ext.mts checks the URL, commit, catalog, command, setting, row, input and id values.
 function ext(args: string[]): Command {
   const [sub, ...rest] = args;
-  if (sub === 'add') {
-    let target = false, commit = false;
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
-      if (arg === '--commit' && !commit && value && !value.startsWith('-')) { commit = true; i++; }
-      else if (!target && arg && !arg.startsWith('-')) target = true;
-      else throw new Usage('ext add <git url | catalog id> [--commit <sha>]');
-    }
-    if (!target) throw new Usage('ext add <git url | catalog id> [--commit <sha>]');
-    return { name: 'ext', args };
-  }
-  if (sub === 'list') {
-    let json = false, catalog = false;
-    for (const arg of rest) {
-      if (arg === '--json' && !json) json = true;
-      else if (arg === '--catalog' && !catalog) catalog = true;
-      else throw new Usage('ext list [--json] [--catalog]');
-    }
-    return { name: 'ext', args };
-  }
-  if (sub === 'approve') {
-    let id = false, yes = false, confirm = false;
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
-      if (arg === '--yes' && !yes && !confirm) yes = true;
-      else if (arg === '--confirm' && !yes && !confirm && value && !value.startsWith('-')) { confirm = true; i++; }
-      else if (!id && arg && !arg.startsWith('-')) id = true;
-      else throw new Usage('ext approve <id> [--yes | --confirm <id>]');
-    }
-    if (!id) throw new Usage('ext approve <id> [--yes | --confirm <id>]');
-    return { name: 'ext', args };
-  }
-  if (sub === 'update') {
-    let id = false, commit = false;
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
-      if (arg === '--commit' && !commit && value && !value.startsWith('-')) { commit = true; i++; }
-      else if (!id && arg && !arg.startsWith('-')) id = true;
-      else throw new Usage('ext update <id> [--commit <sha>]');
-    }
-    if (!id) throw new Usage('ext update <id> [--commit <sha>]');
-    return { name: 'ext', args };
-  }
+  const plain = { value: 'plain' } as const, text = { value: 'any' } as const;
+  // The usage of sub's form; rest holds its flags and exactly names positionals.
+  const form = (usage: string, spec: Spec, names: number, refused?: (s: ReturnType<typeof scan>) => boolean) => {
+    const s = scan(rest, spec, usage, { max: names });
+    if (s.positionals.length !== names || refused?.(s)) throw new Usage(usage);
+    return { name: 'ext', args } as const;
+  };
+  if (sub === 'add') return form('ext add <git url | catalog id> [--commit <sha>]', { commit: plain }, 1);
+  if (sub === 'list') return form('ext list [--json] [--catalog]', { json: {}, catalog: {} }, 0);
+  if (sub === 'approve') return form('ext approve <id> [--yes | --confirm <id>]', { yes: {}, confirm: plain }, 1, (s) => s.has('yes') && s.has('confirm'));
+  if (sub === 'update') return form('ext update <id> [--commit <sha>]', { commit: plain }, 1);
   if (sub === 'set') {
     if (rest.length !== 3 || !rest[0] || rest[0].startsWith('-') || !rest[1] || rest[1].startsWith('-') || !rest[2]) {
       throw new Usage('ext set <id> <key> <value>');
     }
     return { name: 'ext', args };
   }
-  if (sub === 'run') {
-    let id = false, command = false, json = false, input = false, row = false, commit = false;
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '';
-      if (arg === '--json' && !json) json = true;
-      else if (arg === '--input' && !input && rest[i + 1] !== undefined) { input = true; i++; }
-      else if (arg === '--row' && !row && rest[i + 1] !== undefined) { row = true; i++; }
-      else if (arg === '--commit' && !commit && rest[i + 1] !== undefined) { commit = true; i++; }
-      else if (!id && arg && !arg.startsWith('-')) id = true;
-      else if (!command && arg && !arg.startsWith('-')) command = true;
-      else throw new Usage('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]');
-    }
-    if (!id || !command) throw new Usage('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]');
-    return { name: 'ext', args };
-  }
-  if (sub === 'grant' || sub === 'revoke') {
-    // grant takes --commit <sha> beside its two names.
-    const flag = sub === 'grant' ? rest.indexOf('--commit') : -1;
-    const names = flag < 0 ? rest : rest.filter((_, k) => k !== flag && k !== flag + 1);
-    const given = flag < 0 || (rest[flag + 1] !== undefined && !rest[flag + 1]!.startsWith('-'));
-    if (!given || names.length !== 2 || names.some((arg) => !arg || arg.startsWith('-'))) throw new Usage(sub === 'grant' ? 'ext grant <id> <action> [--commit <sha>]' : 'ext revoke <id> <action>');
-    return { name: 'ext', args };
-  }
-  if (sub === 'view') {
-    const names = rest.filter((arg) => arg !== '--json');
-    if (names.length !== 2 || rest.length - names.length > 1 || names.some((arg) => !arg || arg.startsWith('-'))) throw new Usage('ext view <id> <view> [--json]');
-    return { name: 'ext', args };
-  }
+  if (sub === 'run') return form('ext run <id> <command> [--commit <sha>] [--row <json>] [--input <json>] [--json]', { json: {}, input: text, row: text, commit: text }, 2);
+  if (sub === 'grant') return form('ext grant <id> <action> [--commit <sha>]', { commit: plain }, 2);
+  if (sub === 'revoke') return form('ext revoke <id> <action>', {}, 2);
+  if (sub === 'view') return form('ext view <id> <view> [--json]', { json: {} }, 2);
   if (sub === 'remove') {
     if (rest.length !== 1 || !rest[0] || rest[0].startsWith('-')) throw new Usage('ext remove <id>');
     return { name: 'ext', args };
@@ -810,82 +648,48 @@ function backlogArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub, ...rest] = args;
   if (sub === 'fetch') {
-    let repo: string | undefined, state: string | undefined, trustedOnly = false;
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
-      if (arg === '--trusted-only' && !trustedOnly) trustedOnly = true;
-      else if (arg === '--state' && state === undefined && ['open', 'closed', 'all'].includes(value)) { state = value; i++; }
-      else if (repo === undefined && arg && !arg.startsWith('-')) repo = repoArg(arg);
-      else throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]');
-    }
-    if (repo === undefined) throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]');
-    return { name: 'backlog', args: ['fetch', repo, ...(state === undefined ? [] : ['--state', state]), ...(trustedOnly ? ['--trusted-only'] : [])] };
+    const usage = 'backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only]';
+    const s = scan(rest, { state: { value: 'plain' }, 'trusted-only': {} }, usage, { max: 1 });
+    const [repo] = s.positionals, state = s.one('state');
+    if (repo === undefined || (state !== undefined && !['open', 'closed', 'all'].includes(state))) throw new Usage(usage);
+    return { name: 'backlog', args: ['fetch', repoArg(repo), ...(state === undefined ? [] : ['--state', state]), ...(s.has('trusted-only') ? ['--trusted-only'] : [])] };
   }
   if (sub === 'apply') {
-    let plan: string | undefined, apply = false;
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
-      if (arg === '--apply' && !apply) apply = true;
-      else if (arg === '--plan' && plan === undefined && value && !value.startsWith('-')) { plan = resolve(value); i++; }
-      else throw new Usage('backlog apply --plan <file> [--apply]');
-    }
-    if (plan === undefined) throw new Usage('backlog apply --plan <file> [--apply]');
-    return { name: 'backlog', args: ['apply', '--plan', plan, ...(apply ? ['--apply'] : [])] };
+    const usage = 'backlog apply --plan <file> [--apply]';
+    const s = scan(rest, { plan: { value: 'plain' }, apply: {} }, usage), plan = s.one('plan');
+    if (plan === undefined) throw new Usage(usage);
+    return { name: 'backlog', args: ['apply', '--plan', resolve(plan), ...(s.has('apply') ? ['--apply'] : [])] };
   }
   if (sub === 'propose') {
-    let file: string | undefined, dryRun = false;
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '';
-      if (arg === '--dry-run' && !dryRun) dryRun = true;
-      else if (file === undefined && arg && !arg.startsWith('-')) file = resolve(arg);
-      else throw new Usage('backlog propose <file> [--dry-run]');
-    }
-    if (file === undefined) throw new Usage('backlog propose <file> [--dry-run]');
-    return { name: 'backlog', args: ['propose', file, ...(dryRun ? ['--dry-run'] : [])] };
+    const usage = 'backlog propose <file> [--dry-run]';
+    const s = scan(rest, { 'dry-run': {} }, usage, { max: 1 }), [file] = s.positionals;
+    if (file === undefined) throw new Usage(usage);
+    return { name: 'backlog', args: ['propose', resolve(file), ...(s.has('dry-run') ? ['--dry-run'] : [])] };
   }
   throw new Usage('backlog fetch <owner/repo> [--state open|closed|all] [--trusted-only], backlog apply --plan <file> [--apply] or backlog propose <file> [--dry-run]');
 }
 // proposals's arguments: list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin <origin>] [--json], file <id> [--json], dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json], restore <id> [--json].
 function proposalsArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
-  const [sub, ...rest] = args;
+  const [sub, ...rest] = args, plain = { value: 'plain' } as const;
   if (sub === 'list') {
-    let status: string | undefined, repo: string | undefined, origin: string | undefined, json = false;
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '', value = rest[i + 1] ?? '';
-      if (arg === '--json' && !json) json = true;
-      else if (arg === '--status' && status === undefined && ['open', 'filed', 'dismissed', 'all'].includes(value)) { status = value; i++; }
-      else if (arg === '--repo' && repo === undefined && value && !value.startsWith('-')) { repo = repoArg(value); i++; }
-      else if (arg === '--origin' && origin === undefined && ['backlog', 'kaizen', 'maintain'].includes(value)) { origin = value; i++; }
-      else throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json]');
-    }
-    return { name: 'proposals', args: ['list', ...(status === undefined ? [] : ['--status', status]), ...(repo === undefined ? [] : ['--repo', repo]), ...(origin === undefined ? [] : ['--origin', origin]), ...(json ? ['--json'] : [])] };
+    const usage = 'proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json]';
+    const s = scan(rest, { status: plain, repo: plain, origin: plain, json: {} }, usage);
+    const status = s.one('status'), repo = s.one('repo'), origin = s.one('origin');
+    if ((status !== undefined && !['open', 'filed', 'dismissed', 'all'].includes(status)) || (origin !== undefined && !['backlog', 'kaizen', 'maintain'].includes(origin))) throw new Usage(usage);
+    return { name: 'proposals', args: ['list', ...(status === undefined ? [] : ['--status', status]), ...(repo === undefined ? [] : ['--repo', repoArg(repo)]), ...(origin === undefined ? [] : ['--origin', origin]), ...(s.has('json') ? ['--json'] : [])] };
   }
   if (sub === 'file' || sub === 'restore') {
-    let id: string | undefined, json = false;
     const usage = `proposals ${sub} <id> [--json]`;
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '';
-      if (arg === '--json' && !json) json = true;
-      else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
-      else throw new Usage(usage);
-    }
+    const s = scan(rest, { json: {} }, usage, { max: 1 }), [id] = s.positionals;
     if (id === undefined) throw new Usage(usage);
-    return { name: 'proposals', args: [sub, id, ...(json ? ['--json'] : [])] };
+    return { name: 'proposals', args: [sub, id, ...(s.has('json') ? ['--json'] : [])] };
   }
   if (sub === 'dismiss') {
-    let id: string | undefined, type: string | undefined, reason: string | undefined, json = false;
     const usage = 'proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json]';
-    for (let i = 0; i < rest.length; i++) {
-      const arg = rest[i] ?? '', value = rest[i + 1];
-      if (arg === '--json' && !json) json = true;
-      else if (arg === '--type' && type === undefined && value !== undefined && ['wontfix', 'fixed', 'wrong'].includes(value)) { type = value; i++; }
-      else if (arg === '--reason' && reason === undefined && value !== undefined && value !== '' && !value.startsWith('-')) { reason = value; i++; }
-      else if (id === undefined && arg && !arg.startsWith('-')) id = arg;
-      else throw new Usage(usage);
-    }
-    if (id === undefined) throw new Usage(usage);
-    return { name: 'proposals', args: ['dismiss', id, ...(type === undefined ? [] : ['--type', type]), ...(reason === undefined ? [] : ['--reason', reason]), ...(json ? ['--json'] : [])] };
+    const s = scan(rest, { type: plain, reason: plain, json: {} }, usage, { max: 1 }), [id] = s.positionals, type = s.one('type'), reason = s.one('reason');
+    if (id === undefined || (type !== undefined && !['wontfix', 'fixed', 'wrong'].includes(type))) throw new Usage(usage);
+    return { name: 'proposals', args: ['dismiss', id, ...(type === undefined ? [] : ['--type', type]), ...(reason === undefined ? [] : ['--reason', reason]), ...(s.has('json') ? ['--json'] : [])] };
   }
   throw new Usage('proposals list [--status open|filed|dismissed|all] [--repo <owner/repo>] [--origin backlog|kaizen|maintain] [--json], proposals file <id> [--json], proposals dismiss <id> [--type wontfix|fixed|wrong] [--reason <text>] [--json] or proposals restore <id> [--json]');
 }
@@ -896,16 +700,8 @@ const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 function flowArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub = '', ...rest] = args;
-  const positional: string[] = [], options: string[] = [];
-  let json = false;
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i] ?? '', value = rest[i + 1];
-    if (arg === '--json' && !json) json = true;
-    else if ((arg === '--scope' || arg === '--expect') && !options.includes(arg) && value && !value.startsWith('-')) { options.push(arg, value); i++; }
-    else if (arg === '-' && (sub === 'validate' || sub === 'preview' || sub === 'save')) positional.push(arg);
-    else if (arg && !arg.startsWith('-')) positional.push(arg);
-    else throw new Usage(FLOW_USAGE);
-  }
+  const s = scan(rest, { json: {}, scope: { value: 'plain' }, expect: { value: 'plain' } }, FLOW_USAGE, { max: 1, dash: sub === 'validate' || sub === 'preview' || sub === 'save' });
+  const positional = s.positionals, options = s.forwarded(['json']), json = s.has('json');
   const named = (o: string) => options.includes(o);
   const ok = sub === 'list' || sub === 'catalog' ? !positional.length && !options.length
     : sub === 'show' || sub === 'resolve' ? positional.length === 1 && !options.length
@@ -924,16 +720,10 @@ const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 function triggersArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
   const [sub = '', ...rest] = args;
-  let nameArg: string | undefined;
-  let scope: ConfigScope | undefined;
-  let json = false;
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i] ?? '', value = rest[i + 1];
-    if (arg === '--json' && !json) json = true;
-    else if (arg === '--scope' && scope === undefined && value && SCOPES.includes(value as ConfigScope)) { scope = value as ConfigScope; i++; }
-    else if (arg && (!arg.startsWith('-') || (arg === '-' && sub === 'preview')) && nameArg === undefined) nameArg = arg;
-    else throw new Usage(TRIGGERS_USAGE);
-  }
+  const s = scan(rest, { json: {}, scope: { value: 'plain' } }, TRIGGERS_USAGE, { max: 1, dash: sub === 'preview' });
+  const [nameArg] = s.positionals, json = s.has('json'), given = s.one('scope');
+  if (given !== undefined && !SCOPES.includes(given as ConfigScope)) throw new Usage(TRIGGERS_USAGE);
+  const scope = given as ConfigScope | undefined;
   if ((sub === 'list' || sub === 'events') && nameArg === undefined && scope === undefined) return { name: 'triggers', sub, json };
   if ((sub === 'test' || sub === 'run' || sub === 'preview') && nameArg !== undefined && scope === undefined) return { name: 'triggers', sub, nameArg, json };
   if ((sub === 'enable' || sub === 'disable') && nameArg !== undefined) {
@@ -975,15 +765,10 @@ function issueArgs(args: string[]): Command {
 // ready-check <file> [--red-first]: forwarded to the plugin's skills/workflow/scripts/text.mts ready.
 function readyCheckArgs(args: string[]): Command {
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) return { name: 'help' };
-  let file: string | undefined;
-  let redFirst = false;
-  for (const arg of args) {
-    if (arg === '--red-first' && !redFirst) redFirst = true;
-    else if (!file && arg && !arg.startsWith('-')) file = resolve(arg);
-    else throw new Usage('ready-check <file> [--red-first]');
-  }
+  const s = scan(args, { 'red-first': {} }, 'ready-check <file> [--red-first]', { max: 1 }), [file] = s.positionals;
   if (!file) throw new Usage('ready-check <file> [--red-first]');
-  return { name: 'ready-check', file, redFirst };
+  const redFirst = s.has('red-first');
+  return { name: 'ready-check', file: resolve(file), redFirst };
 }
 // kaizen improve <read|group|rank|file|report> [args...]: forwarded to the plugin's monitor/improve.mts.
 function kaizenArgs(args: string[]): Command {
@@ -1125,13 +910,8 @@ function todoArgs(args: string[]): Extract<Command, { name: 'todo' }> {
     if (!second || args.length > 3) throw new Usage('todo [--json | --script <file>] [--refresh]');
     return { name: 'todo', json: false, refresh: false, check: { kind: second, target: third ?? '' } };
   }
-  let json = false, refresh = false;
-  let script: string | undefined;
-  for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--json' && !json && script === undefined) json = true;
-    else if (args[i] === '--refresh' && !refresh) refresh = true;
-    else if (args[i] === '--script' && !json && script === undefined && args[i + 1]) script = resolve(args[++i] ?? '');
-    else throw new Usage('todo [--json | --script <file>] [--refresh]');
-  }
-  return { name: 'todo', json, refresh, ...(script === undefined ? {} : { script }) };
+  const usage = 'todo [--json | --script <file>] [--refresh]';
+  const s = scan(args, { json: {}, refresh: {}, script: { value: 'plain' } }, usage), script = s.one('script');
+  if (s.has('json') && script !== undefined) throw new Usage(usage);
+  return { name: 'todo', json: s.has('json'), refresh: s.has('refresh'), ...(script === undefined ? {} : { script: resolve(script) }) };
 }
