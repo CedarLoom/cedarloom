@@ -16,11 +16,13 @@ const plugin = join(root, 'plugins/cedarloom');
 
 // The role whose model each agent runs on; verify runs on the verifier, the strongest reviewer.
 const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: 'review' };
-// Per hook script, the tool its PreToolUse entry guards on each agent; null leaves the script out on that agent. Codex runs no
-// question switch: it has no question or plan tool to refuse and no prompt-expansion hook.
+// Per hook script and Claude Code matcher, the tool its PreToolUse entry guards on each agent; null leaves the entry out on that agent.
+// Codex runs no question switch: it has no question or plan tool to refuse and no prompt-expansion hook. The guard of the owner's files
+// judges Claude Code's file tools alone: the other agents' file tools and their inputs are unverified.
 const TOOLS = {
-  'hooks/guard/guard.mts': { codex: 'Bash', antigravity: 'run_command', opencode: 'shell' },
-  'hooks/ask/ask.mts': { codex: null, antigravity: 'ask_question', opencode: 'question' },
+  'hooks/guard/guard.mts Bash|Monitor|PowerShell': { codex: 'Bash', antigravity: 'run_command', opencode: 'shell' },
+  'hooks/guard/guard.mts Write|Edit|MultiEdit|NotebookEdit': { codex: null, antigravity: null, opencode: null },
+  'hooks/ask/ask.mts AskUserQuestion|EnterPlanMode': { codex: null, antigravity: 'ask_question', opencode: 'question' },
 };
 // The scripts that take the agent they run on.
 const AGENT_ARG = ['core/config.mts', 'hooks/ask/ask.mts', 'hooks/guard/guard.mts', 'hooks/working-rules.mts'];
@@ -55,11 +57,12 @@ export function handlers(agent) {
       for (const { args, onFailure } of group.hooks) {
         const script = args[0].replace('${CLAUDE_PLUGIN_ROOT}/', '');
         const rest = AGENT_ARG.includes(script) ? [...args.slice(1), '--agent', agent] : args.slice(1);
+        const entry = `${script} ${group.matcher}`;
         if (event === 'PreToolUse') {
-          if (!(script in TOOLS)) throw new Error(`${script}: add its ${agent} tool to TOOLS in agent-files.mjs`);
-          if (TOOLS[script][agent] === null) continue;
+          if (!(entry in TOOLS)) throw new Error(`${entry}: add its ${agent} tool to TOOLS in agent-files.mjs`);
+          if (TOOLS[entry][agent] === null) continue;
         }
-        const tool = event === 'PreToolUse' ? TOOLS[script][agent] : undefined;
+        const tool = event === 'PreToolUse' ? TOOLS[entry][agent] : undefined;
         out.push({ event, matcher: tool ? `^${tool}$` : group.matcher, tool, script, args: rest, block: onFailure === 'block' });
       }
     }
