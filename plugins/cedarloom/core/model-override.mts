@@ -6,7 +6,7 @@ import { EFFORTS, rank } from '../providers/agent/claude.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import type { Candidate } from '../watcher/account-usage.mts';
 import { escaped } from '../watcher/policy.mjs';
-import type { AgentFlowStep, FlowStep, MergeFlowStep, Risk } from './flow.mts';
+import { type AgentFlowStep, type FlowStep, isAgentStep, type MergeFlowStep, type Risk } from './flow.mts';
 
 const GRADE_ORDER = ['fast', 'standard', 'frontier'] as const;
 type Grade = (typeof GRADE_ORDER)[number];
@@ -24,14 +24,14 @@ export const overrideStep = (step: AgentFlowStep | MergeFlowStep): OverrideStep 
   const role = step.modelRole ?? (step.role === 'recheck' ? 'verify' : REVIEWS.has(step.role ?? '') ? 'review' : 'build');
   return role === 'build' || role === 'review' || role === 'verify' ? role : null;
 };
-// The step roles of a flow plan that an override sets: those of its agent and merge steps, parallel branches too, that name no agent and
+// The step roles of a flow plan that an override sets: those of its skill, instruction and merge steps, parallel branches too, that name no agent and
 // model of their own, in the order of OVERRIDE_STEPS.
 export function overrideSteps(plan: { steps: readonly FlowStep[] }): OverrideStep[] {
   const found = new Set<OverrideStep>();
   const walk = (steps: readonly FlowStep[]): void => {
     for (const s of steps) {
       if (s.kind === 'parallel') s.branches.forEach((b) => walk(b.steps));
-      else if ((s.kind === 'agent' || s.kind === 'merge') && !(s.agent !== undefined && s.model !== undefined)) { const role = overrideStep(s); if (role) found.add(role); }
+      else if ((isAgentStep(s) || s.kind === 'merge') && !(s.agent !== undefined && s.model !== undefined)) { const role = overrideStep(s); if (role) found.add(role); }
     }
   };
   walk(plan.steps);
