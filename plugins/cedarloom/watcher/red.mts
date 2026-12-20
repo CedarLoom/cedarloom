@@ -1,7 +1,7 @@
 // A red default branch: its failed runs and their logs, the owner issue that names it, the flow run that repairs it and that run's
 // end, and its close once the branch is green again; and the owner issues of failed scheduled and deploy runs (pollWorkflows).
 import { runs } from '../providers/agent/contract.mts';
-import { type CiRun } from '../providers/tracker/repository-contract.mts';
+import { type CiRun } from '../providers/tracker/contract.mts';
 import { quote } from '../core/question.mts';
 import { budget } from '../core/registry.mts';
 import { authorLogin } from '../core/precheck.mts';

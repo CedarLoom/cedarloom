@@ -1,13 +1,13 @@
-// The Azure DevOps repository provider (../repository-contract.mts), for Azure DevOps Services (dev.azure.com) and Azure DevOps Server
+// The Azure DevOps repository provider (../contract.mts), for Azure DevOps Services (dev.azure.com) and Azure DevOps Server
 // (collection URL in AZURE_DEVOPS_ORG_URL). Keeps its contract against Azure DevOps REST API 7.1 (test/fixtures/azure/repo-*.json).
 import { createHash } from 'node:crypto';
 import { gitProgram, hookFreeGit } from '../../../core/git.mts';
 import { checkStates } from '../../../core/merge.mts';
 import { byAgent } from '../../../core/thread.mts';
-import type { Post } from '../issues-contract.mts';
+import type { Post } from '../contract.mts';
 import { conditionalGet, httpError, httpRunner, isNotFound, json, text as httpText } from '../http.mts';
-import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, RequiredReviewer, Ruleset, Run, RunJob, RunStep, Thread } from '../repository-contract.mts';
-import { mayBeNamed } from '../repository-contract.mts';
+import type { Check, CheckState, CiRun, ComparedFile, DefaultBranch, ListedPullRequest, OpenPullRequest, OpenPullRequests, OwnedRepository, Page, PullRequest, PullRequestRef, RepositoryLinks, ReviewComment, RepositoryProvider, RequiredReviewer, Ruleset, Run, RunJob, RunStep, Thread } from '../contract.mts';
+import { mayBeNamed } from '../contract.mts';
 import { repositoryEvents } from '../repository-events.mts';
 
 const API_VERSION = '7.1';

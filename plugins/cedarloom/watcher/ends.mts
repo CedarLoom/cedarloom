@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { type Dirent, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { LabelHistory } from '../providers/tracker/issues-contract.mts';
+import type { LabelHistory } from '../providers/tracker/contract.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { formatQuestion, quote, type Question } from '../core/question.mts';
 import { unguarded } from '../core/registry.mts';
@@ -19,10 +19,11 @@ import { ENTRY } from './queue.mts';
 import { capOf, keysOf, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { read as readTasks, type Event, type WaitCause } from './tasks.mts';
 import { TOOK, capStopped, type Text } from './watch.mts';
-import { addLabel, append, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, type Limit, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
+import { addLabel, append, CAPS, CHOICES, type Config, DIR, dropLabel, edited, HOUR, type Job, label, labelsOf, LIMITS, live, loader, log, type Memory, message, namesOf, note, type OwnerStep, ownerStep, ownRepository, type Poll, readJson, remember, replaceJobIfNotCancelled, repoConfig, repositoryOf, sameLabel, syncCancelled, TASKS, trackerOf, unlabel, VERSION, writeJobs, writeJson } from './common.mts';
 import { nonColabCandidates, type AnyCandidate } from './colab-routing.mts';
 import { runStarted, takeMoved } from './run-journal.mts';
 import { accountArgs, activeOf, admitted, capabilitiesOf, ended, endWaits, hoursOf, kindOf, leftOf, pickedAccountOf, pluginArgs, provider, quietOf, sandboxArgs, sandboxOf, workerArgs } from './starts.mts';
+import type { Limit } from '../providers/session/contract.mts';
 
 // Whether job's task is taken now, as the poll marked it (markTaken).
 export const isTaken = (job: Pick<Job, 'takenAt' | 'released'>) => job.takenAt !== undefined && job.released === undefined;

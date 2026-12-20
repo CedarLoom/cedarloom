@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../../core/git.mts';
-import type { RepositoryProvider, Ruleset } from '../../../providers/tracker/repository-contract.mts';
+import type { RepositoryProvider, Ruleset } from '../../../providers/tracker/contract.mts';
 import { resolveConfig } from '../../../core/config.mts';
 import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
 import { help } from '../../../core/help.mts';

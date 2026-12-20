@@ -102,7 +102,7 @@ export function labelSources(labels: string[], prefixes: { model: string; effort
     const last = added.filter((e) => e.label.toLowerCase() === name.toLowerCase()).at(-1);
     if (!last) { ignored.push({ what, why: 'its addition is not in the label history read' }); continue; }
     // A provider that cannot date a label's change (GitLab, Gitea, Forgejo) gives a time after any addition: a rename by someone
-    // without write access could have made it, so it counts for nothing (providers/tracker/issues-contract.mts LabelHistory).
+    // without write access could have made it, so it counts for nothing (providers/tracker/contract.mts LabelHistory).
     if (Date.parse(last.labelUpdatedAt) > Date.parse(last.at)) { ignored.push({ what, why: 'the label was changed after its addition, as a rename to it would' }); continue; }
     if (last.actor === null || !trusted(last.actor)) { ignored.push({ what, why: `added by ${shownLabel(last.actor ?? 'no actor')}, who has no write access` }); continue; }
     if (ran(last.at)) { ignored.push({ what, why: 'added while a job of its task ran, as a worker could have' }); continue; }

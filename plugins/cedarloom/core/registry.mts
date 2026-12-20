@@ -4,16 +4,17 @@ import { createRequire } from 'node:module';
 import { isExtensionProvider } from '../extensions/manifest.mts';
 import { ACCOUNTS_PROVIDERS } from '../providers/accounts/contract.mts';
 import { AGENTS } from '../providers/agent/contract.mts';
-import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/tracker/issues-contract.mts';
+import { ISSUE_PROVIDERS, type IssueProvider } from '../providers/tracker/contract.mts';
 import { githubIssues } from '../providers/tracker/github/issues.mts';
 import { azureLinks, azureRepository } from '../providers/tracker/azure/repository.mts';
-import { REPOSITORY_PROVIDERS, type RepositoryLinks, type RepositoryProvider, type Run } from '../providers/tracker/repository-contract.mts';
+import { REPOSITORY_PROVIDERS, type RepositoryLinks, type RepositoryProvider, type Run } from '../providers/tracker/contract.mts';
 import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '../providers/tracker/gitea/repository.mts';
 import { budget, ghProgram, github, githubLinks } from '../providers/tracker/github/repository.mts';
 import { glabProgram, gitlab, gitlabLinks } from '../providers/tracker/gitlab/repository.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
-import { command, PROVIDERS } from '../providers/session/run.mts';
+import { command } from '../providers/session/run.mts';
 import type { TriggerEvent } from './trigger-events.mts';
+import { PROVIDERS } from '../providers/session/contract.mts';
 
 // A repository or issue provider's status: experimental, untested against a live account; guarded, the guard refuses its owner
 // steps (merges, releases, token reads, removals and owner labels), without which the watcher starts no worker on it.

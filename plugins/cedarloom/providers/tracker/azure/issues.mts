@@ -1,9 +1,9 @@
-// The Azure DevOps Boards issue provider (../issues-contract.mts), for Azure DevOps Services and Server (_apis/wit).
+// The Azure DevOps Boards issue provider (../contract.mts), for Azure DevOps Services and Server (_apis/wit).
 // A repository is "org/project/repo" (or "org/project" / "project" when AZURE_DEVOPS_ORG_URL names the organization or collection).
-import type { Run } from '../repository-contract.mts';
-import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../issues-contract.mts';
+import type { Run } from '../contract.mts';
+import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
 import { trackerEvents } from '../issue-events.mts';
-import { UNKNOWN_EDITOR, type Editor } from '../issues-contract.mts';
+import { UNKNOWN_EDITOR, type Editor } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, parseSearch } from '../http.mts';
 
 type AzureIdentity = { displayName?: string; uniqueName?: string; id?: string } | null;

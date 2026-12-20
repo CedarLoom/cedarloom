@@ -5,7 +5,7 @@
 // page, as the issue events do (providers/tracker/github/issue-events.mts).
 import { after, anyOf, type EventFilter, type EventMatch, type EventReader } from '../../../core/trigger-events.mts';
 import { issueEvents, type Read } from './issue-events.mts';
-import type { RepositoryProvider } from '../repository-contract.mts';
+import type { RepositoryProvider } from '../contract.mts';
 import { branchOf, pr, type PullItem, type ReleaseItem, repositoryEvents, type RunItem } from '../repository-events.mts';
 
 type RawPull = PullItem & { updated: string };
