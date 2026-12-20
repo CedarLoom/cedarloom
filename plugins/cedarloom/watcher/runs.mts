@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { running as workerRuns, startTime } from '../providers/session/plain.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
 import { budget } from '../core/registry.mts';
-import { burn, parseUsageSamples } from '../core/account-usage.mts';
+import { burn, parseUsageSamples } from '../shared/account-usage.mts';
 import { HARD_MAX, measure, readings as hostReadings } from './capacity.mts';
 import { escaped } from '../core/policy.mts';
 import { agentPost } from '../core/thread.mts';

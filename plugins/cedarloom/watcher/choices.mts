@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Action } from '../core/config.mts';
-import { NEEDS_HUMAN, rankOf, REPO_LEVELS, type Level, type NeedsHuman } from '../core/order.mts';
+import { NEEDS_HUMAN, rankOf, REPO_LEVELS, type Level, type NeedsHuman } from '../shared/order.mts';
 import { rows, since, tasksFile } from './tasks.mts';
 
 const RISKS = ['routine', 'elevated', 'critical'] as const;

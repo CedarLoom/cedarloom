@@ -13,7 +13,7 @@ import { classModels, overrideBelow } from '../core/model-override.mts';
 import type { Item } from '../providers/issues/contract.mts';
 import type { PullRequest } from '../providers/repository/contract.mts';
 import { eventSupport, inActiveHours, LABEL_TRIGGERS, runPair, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
-import type { Candidate } from '../core/account-usage.mts';
+import type { Candidate } from '../shared/account-usage.mts';
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type FlowStart } from './flow-runner.mts';
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '../core/journal.mts';
 import { CHANGE_PAGE, issueChange, mergesSince } from './schedules.mts';

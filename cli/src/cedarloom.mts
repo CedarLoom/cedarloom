@@ -1099,7 +1099,7 @@ const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 // The state of a pull request head's checks: none, success (allGreen), failure where a run ended not green, else pending.
 // shortcut: an older failed run of a check that runs again reads as failure; pick the newest run of each, as allGreen does, if that misleads.
 const checksState = (checks: PrCheck[]) => (!checks.length ? 'none' : allGreen(checks) ? 'success' : checks.some((c) => c.state === 'completed' && !GOOD.includes(c.conclusion ?? '')) ? 'failure' : 'pending');
-// A scope's use against its limits after the watcher's last poll (Scope in the plugin's core/order.mts): the host has no maxWorkers there.
+// A scope's use against its limits after the watcher's last poll (Scope in the plugin's shared/order.mts): the host has no maxWorkers there.
 type Scope = { name: string; maxWorkers?: number; maxOpenPullRequests: number; workers: number; open: number; starting: number };
 type Overview = Awaited<ReturnType<typeof overview>>;
 // The causes a task waits for, as the plugin's watcher/tasks.mts gives them (docs/monitor.md#task-records).

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applied, next, parse } from '../watcher/caps.mts';
 import { limitsBlock } from '../watcher/starts.mts';
-import { capsOf, measure, smooth } from '../core/metrics.mts';
+import { capsOf, measure, smooth } from '../shared/metrics.mts';
 
 const row = (model, over) => ({ agent: 'claude', model, account: null, subagent: false, reviewer: false, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, ...over });
 // An ended event of a job of kind with the token rows given.

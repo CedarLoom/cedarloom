@@ -2,7 +2,7 @@
 // watcher's state folder, apart from jobs.json, which each poll rewrites. Its keys are owner/repo#n in lower case, the issue or pull
 // request the owner named; at: when the owner set it (ISO). A metric's number (metrics.mts): each job's cap of that metric, in place of
 // the job's own; a metric it leaves out keeps the job's own cap. unlimited: no cap of any metric.
-import { METRICS, type Metric, type Metrics } from '../core/metrics.mts';
+import { METRICS, type Metric, type Metrics } from '../shared/metrics.mts';
 
 export type Cap = { at: string; unlimited?: true } & Metrics;
 export type Caps = Record<string, Cap>;

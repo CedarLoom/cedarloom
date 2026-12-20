@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { burn, nextUsageSamples, parseUsageSamples, routed, snapshotOf, usageTerms } from '../core/account-usage.mts';
+import { burn, nextUsageSamples, parseUsageSamples, routed, snapshotOf, usageTerms } from '../shared/account-usage.mts';
 import { parseAgyUsage } from '../providers/agent/antigravity.mts';
 import { parseCswap, parseCswapConfig } from '../providers/accounts/cswap.mts';
 import { parseCodexAuth, parseCodexRateLimits } from '../providers/agent/codex.mts';

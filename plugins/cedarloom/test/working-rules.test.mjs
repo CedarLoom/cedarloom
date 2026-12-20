@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -70,9 +70,11 @@ test('working rules hook: gives a subagent Safe by default and Claims carry evid
 test('working rules hook: a missing rules file adds nothing, warns the user and the session starts', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'working-rules-')));
   mkdirSync(join(root, 'hooks'));
+  mkdirSync(join(root, 'core'));
   copyFileSync(HOOK, join(root, 'hooks', 'working-rules.mts'));
-  copyFileSync(new URL('../core/hook-config.mts', import.meta.url), join(root, 'hooks', 'hook-config.mts'));
-  symlinkSync(fileURLToPath(new URL('../core', import.meta.url)), join(root, 'core'));
+  copyFileSync(new URL('../core/hook-config.mts', import.meta.url), join(root, 'core', 'hook-config.mts'));
+  const core = fileURLToPath(new URL('../core', import.meta.url));
+  for (const name of readdirSync(core)) if (name !== 'hook-config.mts') symlinkSync(join(core, name), join(root, 'core', name));
   const r = spawnSync(process.execPath, [join(root, 'hooks', 'working-rules.mts')], { input: JSON.stringify(SESSION), env: ENV, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const warning = `cedarloom: cannot read ${join(root, 'instructions', 'global.md')} (ENOENT), the working rules were not added`;

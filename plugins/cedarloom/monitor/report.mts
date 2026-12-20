@@ -10,7 +10,7 @@ import { parseArgs } from 'node:util';
 import { hosted, runner } from '../core/registry.mts';
 import { hookSettings, resolveConfig, USAGE_REPO } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
-import { holds, readLog } from '../core/log.mts';
+import { holds, readLog } from '../shared/log.mts';
 import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from '../watcher/tasks.mts';
 
 const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.

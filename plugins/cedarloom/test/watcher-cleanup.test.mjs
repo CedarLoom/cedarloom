@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { jobContainers, removeContainers } from '../providers/session/plain.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, jobsAt, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
-import { readLog, rotate } from '../core/log.mts';
+import { readLog, rotate } from '../shared/log.mts';
 import { decide, salvage } from '../providers/session/salvage.mts';
 import { clonedRepo, gitAt, initRepo, plainJob } from './git-repo.mjs';
 

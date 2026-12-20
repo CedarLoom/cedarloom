@@ -51,7 +51,7 @@ import { CHECK_DEFINITION_NAMES, CHECK_DEFINITIONS, escaped } from '../core/poli
 import { sensitiveFiles } from './watch.mts';
 import { agentPost } from '../core/thread.mts';
 import { admitted, capabilitiesOf, endWaits, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker, workerFailure } from './starts.mts';
-import { sessionOf } from '../core/order.mts';
+import { sessionOf } from '../shared/order.mts';
 import { nonColabCandidates } from './colab-routing.mts';
 import { gitFolderState, snapshotWorktree, verifyWriteAccess, type WorktreeSnapshot } from './write-access.mts';
 

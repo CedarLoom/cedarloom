@@ -1,7 +1,7 @@
 // The watcher's supervisor (docs/watcher/index.md#start-and-stop): runs the watcher as its child and starts it again after an end no stop
 // asked for, with one log line per such end. Only calls that Windows has too: no ps, no process groups and no SIGUSR1.
 import { spawn, type ChildProcess } from 'node:child_process';
-import { parsed } from '../core/log.mts';
+import { parsed } from '../shared/log.mts';
 
 const MINUTE = 60_000;
 // The restarts within WINDOW after which the supervisor gives up.

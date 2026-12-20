@@ -379,7 +379,7 @@ export async function labelsFor(repo: string): Promise<Labels> {
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
 export type Resolved = { agents: string[]; accounts?: Record<string, { provider: string; layer: 'user' | 'default' }>; extensions?: string[]; models?: { build?: { candidates?: { agent: string }[] } }; providers?: Record<string, string>; experimental?: string[]; merge: boolean; sensitivePaths: string[]; answers: Record<string, Record<string, string>>; flow: { triggers: { build: { enabled: boolean } } }; labels: Labels; session: string; sandbox?: string; workers?: { antigravityToken?: unknown }; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
-// Whether the watcher touches repo, as enabledOf in the plugin's core/order.mts decides: its own entry's enabled, else its owner's, else true.
+// Whether the watcher touches repo, as enabledOf in the plugin's shared/order.mts decides: its own entry's enabled, else its owner's, else true.
 export function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
   const own = (repos: Record<string, WatchEntry> | undefined) => Object.entries(repos ?? {}).find(([k]) => same(k, repo))?.[1]?.enabled;

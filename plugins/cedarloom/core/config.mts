@@ -28,8 +28,8 @@ import { host as githubHost } from '../providers/repository/github.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './registry.mts';
 import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, PROGRAM, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from './hook-config.mts';
-import { roomOf, urgencyOf, type Usage } from './account-usage.mts';
-import { onlyInLowerLevel } from './model-pick.mts';
+import { roomOf, urgencyOf, type Usage } from '../shared/account-usage.mts';
+import { onlyInLowerLevel } from '../shared/model-pick.mts';
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, MODELS, rank, WORKER_MODES } from '../providers/agent/claude.mts';
 import { AGENT_ACCOUNTS_PROVIDERS, pickAccountsProvider, type AccountProviderName, type AccountsConfig } from '../providers/accounts/contract.mts';
@@ -37,10 +37,10 @@ import { readAccounts } from '../providers/accounts/run.mts';
 import { openRoutes } from '../providers/model/run.mts';
 import { AGENTS, agent, LOW, VENDOR_MODEL, type Agent, type AgentUsage } from '../providers/agent/contract.mts';
 import { OPENCODE_MODEL } from '../providers/agent/opencode.mts';
-import { CAPS, METRICS, WAIT_HOURS, type Metric } from './metrics.mts';
-import { LEVELS, type LogLevel } from './log.mts';
+import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../shared/metrics.mts';
+import { LEVELS, type LogLevel } from '../shared/log.mts';
 import { HOURS, MERGE_HOURS } from './grade.mts';
-import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from './order.mts';
+import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from '../shared/order.mts';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
@@ -304,7 +304,7 @@ type Resolved = {
   pluginAgent: string;
   accounts: Record<Agent, { provider: AccountProviderName; layer: 'user' | 'default' }>;
   usage: { lines: Record<Agent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
-  // The usage metrics whose caps stop a watcher's job (core/metrics.mts), each switched on or off, waits, the hours of waits
+  // The usage metrics whose caps stop a watcher's job (shared/metrics.mts), each switched on or off, waits, the hours of waits
   // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
   caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
   maxWorkers: number | 'auto';

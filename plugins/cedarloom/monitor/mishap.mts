@@ -10,7 +10,7 @@ import { originRepo, Refused } from '../core/config.mts';
 import { withLock } from '../core/lock.mts';
 import { REPO_NAME } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
-import { holds, parsed, readLog } from '../core/log.mts';
+import { holds, parsed, readLog } from '../shared/log.mts';
 import { read, type Event } from '../watcher/tasks.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'];

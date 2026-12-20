@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { resolveConfig } from '../core/config.mts';
 import { parseAgyUsage } from '../providers/agent/antigravity.mts';
 import { parseCswap, parseCswapConfig } from '../providers/accounts/cswap.mts';
-import { bucketKeyOf, isFableFull, pickModel } from '../core/model-pick.mts';
+import { bucketKeyOf, isFableFull, pickModel } from '../shared/model-pick.mts';
 import { issueRisk } from '../watcher/ready.mts';
 
 const H = 3_600_000, NOW = Date.parse('2026-12-16T12:00:00Z');

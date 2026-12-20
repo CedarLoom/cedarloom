@@ -4,7 +4,7 @@
 import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
 import { EFFORTS, rank } from '../providers/agent/claude.mts';
 import { AGENTS, type Agent } from '../providers/agent/contract.mts';
-import type { Candidate } from './account-usage.mts';
+import type { Candidate } from '../shared/account-usage.mts';
 import { escaped } from './policy.mts';
 import type { Risk } from './flow.mts';
 

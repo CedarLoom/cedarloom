@@ -41,6 +41,8 @@ flowchart LR
 
 | Part | Where | What it does | Runs when |
 |---|---|---|---|
+| Core | [core](../plugins/cedarloom/core) | The config loader and schema, the provider registry, the state folder, and the merge, trust and grade rules that hooks, providers and the watcher share. Owner-only: a change merges only by the owner. | Loaded by every other part. |
+| Shared | [shared](../plugins/cedarloom/shared) | Helpers that merge on green: the start order, usage metrics, log files, the model pick and account usage. | Loaded by core and the parts above it. |
 | Hooks | [hooks](../plugins/cedarloom/hooks) | Add the working rules, the model line and the agent notes at session start; refuse the question tool while away; refuse owner-only `gh` calls (the guard); add the mishap line. | The agent runs them at session start, subagent start and before a tool call. Each checks its feature in `cedarloom.json` first. |
 | Skills | [skills](../plugins/cedarloom/skills) | Instructions for one kind of work. `workflow` sets the risk class and the flow; `setup`, `away`, `assistant` and the maintenance passes serve you. | A user or a brief starts them. |
 | Agents | [claude-code/agents](../plugins/cedarloom/claude-code/agents) | The workflow's subagents: `review`, `recheck`, `verify` and `research`, each with its model role and tools. | The workflow skill starts them; a watcher follow-up worker starts `recheck` on its own commits. |

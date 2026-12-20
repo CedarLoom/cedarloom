@@ -7,7 +7,7 @@ import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import { foldRunToIndexes, listRuns, runDir } from '../core/journal.mts';
 import type { Containers } from '../providers/session/plain.mts';
 import { hiddenFiles, operations } from '../providers/session/salvage.mts';
-import { dropParts } from '../core/log.mts';
+import { dropParts } from '../shared/log.mts';
 import { BRANCH } from '../core/policy.mts';
 import { claimRun } from './run-journal.mts';
 import { isFlowRun } from './flow-runner.mts';

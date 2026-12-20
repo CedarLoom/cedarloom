@@ -5,7 +5,7 @@ import { UNKNOWN_EDITOR, type Editor, type Post } from '../providers/issues/cont
 import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { byAgent } from '../core/thread.mts';
 import { ready, startsAfter } from '../skills/workflow/scripts/text.mts';
-import { SHARED, sourceOf, type Area } from '../core/order.mts';
+import { SHARED, sourceOf, type Area } from '../shared/order.mts';
 import type { Labels } from '../core/config.mts';
 import { fnmatch } from './watch.mts';
 

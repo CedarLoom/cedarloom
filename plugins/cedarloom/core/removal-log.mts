@@ -3,7 +3,7 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { escaped } from './policy.mts';
-import { stamp } from './log.mts';
+import { stamp } from '../shared/log.mts';
 import { redact } from './redact.mts';
 import { stateFolder } from './state.mts';
 

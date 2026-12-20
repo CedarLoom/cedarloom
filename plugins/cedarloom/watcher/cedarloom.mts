@@ -24,7 +24,7 @@ import { budget, calls, onRateLimit } from '../core/registry.mts';
 import { DEFAULTS as HOST_DEFAULTS, endContainers, followUpThrottle, idleJobs, measureMachine, readMachine, type HostConfig, type Machine } from './capacity.mts';
 import { keepPoll, pastReadings, readResources, type Resources } from './resources.mts';
 import { BRANCH, escaped, watcherEnv } from '../core/policy.mts';
-import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from '../core/log.mts';
+import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } from '../shared/log.mts';
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepRuns, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
@@ -36,7 +36,7 @@ import { ENTRY, entryOf, queued, refOf, resolve, type Place, type QueueEdit } fr
 import { PLANNED_REASONS, runsOf, supervise, took, type PlannedReason } from './supervisor.mts';
 import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Caps } from './caps.mts';
-import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from '../core/metrics.mts';
+import { CAPS as DEFAULT_CAPS, measure as usageOf, NAMES, onOf, type Metric } from '../shared/metrics.mts';
 import { since as sinceOf, within, type Outcome } from './tasks.mts';
 import { TOOK, capDefault, defaultComment, capStopped, labelComment, NO_TRY, OUT_OF_TIME, POLL, questionComment, QUICK_MINUTES, sensitiveFiles, pace, workerEnd, type Budget, type Pr } from './watch.mts';
 import { acquireClaim, activeClaims, appendEvent, checkSummary, effectiveClaimKeys, isStage, listRuns, readJournal, reduceRun, releaseClaim, runsRoot, type GateState, type RunState } from '../core/journal.mts';

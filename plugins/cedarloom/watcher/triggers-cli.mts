@@ -16,7 +16,7 @@ import { nextDue } from '../core/schedule-time.mts';
 import { hosted, standalone } from '../core/registry.mts';
 import { type EventMatch, TRIGGER_EVENTS, TRIGGER_KINDS, type TriggerEvent } from '../core/trigger-events.mts';
 import { DEFAULT_TRIGGERS, eventSupport, LABEL_TRIGGERS, inActiveHours, type TriggerLayer, type TriggerSpec, validateTrigger, withinRunWindow } from '../core/triggers.mts';
-import type { Candidate } from '../core/account-usage.mts';
+import type { Candidate } from '../shared/account-usage.mts';
 import { mergesSince } from './schedules.mts';
 import { help } from '../core/help.mts';
 import { escaped, printableJson } from '../core/policy.mts';
