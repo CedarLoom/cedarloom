@@ -116,7 +116,7 @@ const MORE = `${TOOK} one more follow-up instead of asking`;
 // The reason of the one more past the conflict workers' cap, with any count: a comment naming more workers marks it taken too.
 const CAP_MORE = / \(\d+ conflict follow-up workers ran /;
 // The why of the one more follow-up a count comment's reasons take (MORE), or null.
-export const moreOf = (body: string) => new RegExp(`${MORE.replace(/[()]/g, '\\$&')} \\(([^]*)\\)\\. `).exec(body)?.[1] ?? null;
+export const moreOf = (body: string) => new RegExp(`${MORE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(([^]*)\\)\\. `).exec(body)?.[1] ?? null;
 const OPEN = `${TOOK} leaving it open instead of asking at`;
 // The comment of a worker that ran out of time on a pull request, which sets the needsHuman label, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
