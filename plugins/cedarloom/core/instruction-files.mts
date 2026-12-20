@@ -140,20 +140,6 @@ export const SKILL = /(^|\/)skills\/[^/]+\/SKILL\.md$/;
 export const AGENT = /(^|\/)(\.claude|plugins\/[^/]+(\/claude-code)?)\/agents\/.+\.md$/;
 export const COMMAND = /^\.claude\/commands\/.+\.md$/;
 
-export function yamlChild(text: string, map: string, key: string) {
-  let inMap = false;
-  let indent: number | undefined;
-  for (const line of linesOf(text)) {
-    if (/^\s*(#|$)/.test(line)) continue;
-    const lead = /^ */.exec(line)![0].length;
-    if (!lead) { inMap = line.replace(/\s*(#.*)?$/, '') === `${map}:`; indent = undefined; continue; }
-    if (!inMap || lead !== (indent ??= lead)) continue;
-    const value = /^\s*([\w-]+):\s*("(?:[^"\\]|\\.)*"|.*?)(?:\s+#.*)?\s*$/.exec(line);
-    if (value?.[1] === key) return value[2];
-  }
-  return undefined;
-}
-
 const IMPORT = /(^|\s)@([\w./-]*[/.][\w/-]+)/g;
 export const importsOf = (path: string, text: string) => [...prose(linesOf(text))].flatMap(([, line]) => [...line.replace(/`[^`]*`/g, ' ').matchAll(IMPORT)].map((m) => posix.join(posix.dirname(path), m[2]!)));
 
