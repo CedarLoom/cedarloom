@@ -541,7 +541,7 @@ export function promote(all: Run[], suite: Suite, repo: string | null, current: 
     }
     // A build with sized candidates is held, even where its fallback is the pick: the reviewer would pair with a build the sizes keep.
     if (differing.length > 0 && !differing.some((d) => d.role === 'build') && chosen !== undefined && risk !== 'unknown') {
-      const was = current(risk as Exclude<Risk, 'unknown'>, 'build');
+      const was = current(risk, 'build');
       if (was.sized === true) differing.unshift({ key: `models.build.${risk}`, role: 'build', pick: pickOf(chosen), was });
     }
     // Only a full configuration without a version measured the models alone; Claude and Codex candidates need the effort the run had.
@@ -1677,7 +1677,7 @@ async function main() {
       const candidates = level.flatMap((r) => ('candidates' in r ? (role === 'build' ? r.candidates : r.candidates.slice(0, 1)) : []));
       const more = role === 'review' && (level.length !== 1 || level.some((r) => !('candidates' in r) || r.candidates.length !== 1));
       const held = level.some((r) => later.includes(r.layer) || r.shadowed === true) ? 'layer' : level.some((r) => r.layer === 'user' && r.byRisk !== true) ? 'flat' : null;
-      return { candidates, held, ...(more ? { more: true as const } : {}), ...(role === 'build' && level.some((r) => r.sized !== undefined) ? { sized: true as const } : {}) };
+      return { candidates, held, ...(more ? { more: true as const } : {}), ...(role === 'build' && level.some((r) => 'sized' in r) ? { sized: true as const } : {}) };
     };
     const classes = promote(benchLines(process.env), suite, originRepo(top) ?? null, current);
     console.log(values.json ? JSON.stringify({ suite: suite.name, margin: MARGIN, classes }, null, 2) : classes.length ? promoteLines(classes).join('\n') : `no held-out run of the suite ${suite.name} in ${join(stateFolder(), 'bench.jsonl')}`);
