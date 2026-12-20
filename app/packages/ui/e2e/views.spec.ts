@@ -6359,8 +6359,8 @@ const stepKindAnswers = (saved: { body?: unknown }): Answers => ({
   },
 });
 
-// Adds a script step and makes it the command make {{issue}}, by the keyboard.
-const addCommandStep = async (page: Page): Promise<void> => {
+// Adds a script step and switches it to a command, by the keyboard.
+const commandForm = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: /^Add step Script/ }).press('Enter');
   await expect(page).toHaveURL(/step=script-1/);
   await page
@@ -6368,6 +6368,11 @@ const addCommandStep = async (page: Page): Promise<void> => {
     .getByRole('radio', { name: 'Command' })
     .focus();
   await page.keyboard.press('Space');
+};
+
+// Adds a script step and makes it the command make {{issue}}, by the keyboard.
+const addCommandStep = async (page: Page): Promise<void> => {
+  await commandForm(page);
   await page.getByRole('textbox', { name: 'Program' }).fill('make');
   await page.getByRole('button', { name: 'Add an argument' }).press('Enter');
   await page.getByRole('button', { name: 'Insert variable into Argument 1' }).press('Enter');
@@ -6458,12 +6463,7 @@ test('flows accessible: the step kind forms, a command with its argument and exi
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
   await changesWith(page, stepKindAnswers({}), '/flows?id=quick');
-  await page.getByRole('button', { name: /^Add step Script/ }).press('Enter');
-  await page
-    .getByRole('radiogroup', { name: 'What the script step runs' })
-    .getByRole('radio', { name: 'Command' })
-    .focus();
-  await page.keyboard.press('Space');
+  await commandForm(page);
   await page.getByRole('button', { name: 'Add an argument' }).press('Enter');
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
   await expect(page.getByRole('textbox', { name: 'Exit code of row 1' })).toHaveValue('0');
@@ -6480,12 +6480,7 @@ test('flows accessible: the step kind forms, a command with its argument and exi
 test('flow exit codes: a code typed into a row stays in that row when it sorts after another row', async ({ page }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
   await changesWith(page, stepKindAnswers({}), '/flows?id=quick');
-  await page.getByRole('button', { name: /^Add step Script/ }).press('Enter');
-  await page
-    .getByRole('radiogroup', { name: 'What the script step runs' })
-    .getByRole('radio', { name: 'Command' })
-    .focus();
-  await page.keyboard.press('Space');
+  await commandForm(page);
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
   await page.getByRole('textbox', { name: 'Exit code of row 1' }).fill('5');
