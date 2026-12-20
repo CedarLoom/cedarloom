@@ -224,7 +224,6 @@ export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';
 export {
   ConfigFiles,
-  SettingsFiles,
   featureEffects,
   SchemaNode,
   type SettingField,

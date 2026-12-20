@@ -69,16 +69,15 @@ export const SchemaNode: z.ZodType<SchemaNode> = z.object({
 
 /**
  * The config files `cedarloom config show --json` names, each only where it exists, the repository of the local scope (null
- * outside one) and the layer that decides each key it lists, by cedarloom's rules.
+ * outside one), the layer that decides each key it lists, by cedarloom's rules, and allowRemovals as it resolves, whose default the
+ * ownerAsk level sets.
  */
 export const ConfigFiles = z.object({
   files: z.object({ user: z.string().optional(), project: z.string().optional() }),
   repo: z.string().nullable(),
   sources: z.record(z.string(), ConfigLayer),
+  allowRemovals: z.boolean(),
 });
-
-/** What the Settings view reads of `cedarloom config show --json`: ConfigFiles, and allowRemovals as it resolves, whose default the ownerAsk level sets. */
-export const SettingsFiles = ConfigFiles.extend({ allowRemovals: z.boolean() });
 
 /** A config file's settings, or a repository's entry of the user config; JsonValue first refuses a "__proto__" member. */
 export const SettingValues = JsonValue.pipe(z.record(z.string(), z.json()));

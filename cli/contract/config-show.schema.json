@@ -530,49 +530,6 @@
               "project"
             ]
           }
-        }
-      },
-      "required": [
-        "files",
-        "repo",
-        "sources"
-      ]
-    },
-    {
-      "type": "object",
-      "properties": {
-        "files": {
-          "type": "object",
-          "properties": {
-            "user": {
-              "type": "string"
-            },
-            "project": {
-              "type": "string"
-            }
-          }
-        },
-        "repo": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "sources": {
-          "type": "object",
-          "propertyNames": {
-            "type": "string"
-          },
-          "additionalProperties": {
-            "type": "string",
-            "enum": [
-              "default",
-              "user",
-              "owner",
-              "local",
-              "project"
-            ]
-          }
         },
         "allowRemovals": {
           "type": "boolean"
