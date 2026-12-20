@@ -12,7 +12,6 @@ import { parseCapabilities, PROVIDERS } from './contract.mts';
 
 const SELF = fileURLToPath(import.meta.url);
 
-
 // The program and its leading arguments: a name of PROVIDERS runs its provider here; an extension provider (<id>/<provider>)
 // runs through this script so extension verification, scrubbed env, limits and schema validation always apply.
 export function command(provider: string): [string, string[]] {

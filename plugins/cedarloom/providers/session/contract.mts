@@ -9,7 +9,7 @@ export const PROVIDERS = ['plain', 'terminal', 'orca'];
 
 // The capability flags a session provider's `capabilities --agent <agent>` prints, each true or false; an optional one it leaves out is
 // false.
-export const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link', 'account'] as const;
+const CAPABILITY_KEYS = ['permissionMode', 'plugins', 'worktreesBesideClone', 'terminalCommand', 'needsYou', 'limit', 'link', 'account'] as const;
 const OPTIONAL_CAPABILITY_KEYS = ['worktree'] as const;
 export type Capabilities = Record<(typeof CAPABILITY_KEYS)[number], boolean> & Partial<Record<(typeof OPTIONAL_CAPABILITY_KEYS)[number], boolean>>;
 
@@ -29,4 +29,4 @@ export function parseCapabilities(raw: unknown): Capabilities {
 // limit: the run stopped at its agent's usage limit, with the reset its output named; refused: the agent refused the worker's work, a
 // failed status that ends as a refused start (docs/providers/session.md#command).
 export type Limit = { agent: Agent; resetsAt: string | null };
-export type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: unknown } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
+export type Status = { job?: string; status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; branch?: string; sandbox?: string; repo?: string; temp?: string; session?: SessionLink | null; result: { question: Question | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[]; selectedIndex?: number; filed?: unknown } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };

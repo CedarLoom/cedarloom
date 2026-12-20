@@ -21,7 +21,7 @@ import { sandbox, type Command, type SandboxJob } from '../sandbox/contract.mts'
 import { startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import type { Worker } from '../agent/contract.mts';
-import type { Capabilities } from './contract.mts';
+import type { Capabilities, Status } from './contract.mts';
 import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns. A sandboxed job's (sandbox, box): its
@@ -30,7 +30,6 @@ import { cleanupMode, readSmall, type Mode } from './salvage.mts';
 type Boxed = { worker: Worker; job: SandboxJob; run: Command };
 // given: the worktree is its caller's (start --worktree), which cleanup keeps: when the job took it (ISO).
 type Job = { job: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string; pid?: number; started?: string; sandbox?: string; box?: Boxed };
-type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 
 const SELF = fileURLToPath(import.meta.url);
 // The time a window gets to record its worker before start fails.
@@ -64,7 +63,7 @@ function prefix(given: string | undefined): string[] {
 // The status from what the job left: the result file wins, even while the session stays open, since an interactive session does not
 // end on its own. alive: the recorded worker runs; state: what the hooks last wrote; error: why the result file was refused; writing:
 // it is no JSON yet.
-export function terminalStatus({ alive, state, result, error, writing }: { alive: boolean; state: string | null; result: Result | null; error: string | null; writing: boolean }): { status: Status; result: Result | null; reason?: string } {
+export function terminalStatus({ alive, state, result, error, writing }: { alive: boolean; state: string | null; result: Result | null; error: string | null; writing: boolean }): { status: Status['status']; result: Result | null; reason?: string } {
   if (result) return { status: result.reason === null ? 'done' : 'failed', result };
   // A worker that still runs may be writing the file: it counts once it parses.
   if (error && !(alive && writing)) return { status: 'failed', result: null, reason: error };

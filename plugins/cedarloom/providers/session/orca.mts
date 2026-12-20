@@ -8,7 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
 import { capabilitiesAgent, clearRun, continuedBrief, createdSince, git, inside, otherHolder, realOr, jobContainers, mergeArg, mergeInto, NUDGE, PR_FIELDS, program, quoted, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
-import type { Capabilities, SessionLink } from './contract.mts';
+import type { Capabilities, SessionLink, Status } from './contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
@@ -86,7 +86,7 @@ const SAFE_ARG = /^[A-Za-z0-9._:-]+$/;
 // The worker's status from Orca's agent state: working, blocked or waiting (both mean it needs a person) and done (its turn ended).
 // The agent runs while the worker's terminal names one: a terminal whose agent exited stays open at a shell, and an agent has no row until it first reports to Orca.
 // It only reads: a worker waiting at its prompt without a result file that had no nudge yet gets nudge: true, and nudge sends it.
-function jobStatus(job: Job) {
+function jobStatus(job: Job): Status {
   let matching: { state: string; paneKey: string; orcaSessionId?: string }[] = [];
   try {
     matching = orca<{ agents: { state: string; paneKey: string; orcaSessionId?: string }[] }>('agent', 'list', `--worktree=id:${job.worktreeId}`).agents
@@ -104,7 +104,7 @@ function jobStatus(job: Job) {
   }
   const sid = matching.findLast((a) => typeof a.orcaSessionId === 'string' && a.orcaSessionId)?.orcaSessionId;
   const session: SessionLink | null = sid && terminal?.handle ? { id: sid, open: `orca terminal switch --terminal ${SAFE_ARG.test(terminal.handle) ? terminal.handle : quoted(terminal.handle)}` } : null;
-  const out = (status: string, result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, session, ...(reason === undefined ? {} : { reason }) });
+  const out = (status: Status['status'], result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, session, ...(reason === undefined ? {} : { reason }) });
   if (states.some((s) => s === 'blocked' || s === 'waiting')) return out('needs-you', null, 'Orca shows an approval or a question in the worker');
   // A state Orca adds later counts as running, so cleanup never removes a worker it cannot read.
   if (states.some((s) => s !== 'done')) return out('running', null);
@@ -362,7 +362,7 @@ function continueJob(id: string, argv: string[]) {
   return { job, worktree: old.worktree, branch: old.branch, ...(left === undefined ? {} : { left }) };
 }
 
-const status = (id: string) => jobStatus(readJob(id));
+const status = (id: string): Status => jobStatus(readJob(id));
 
 // The worker's one nudge (docs/providers/session.md#command), for a status with nudge: true. It is recorded before it is sent, so that
 // no later call sends another; --wait-submit returns once its turn started, or after 20 seconds. A send that fails throws.
