@@ -27,7 +27,7 @@ test('cli run: parses show, list and artifact and refuses anything else', () => 
 const at = '2026-12-16T10:00:00.000Z';
 // A home with the plugin installed and run j1's journal of events (runs): its folder and a function that runs the CLI in it.
 const withRun = (events) => runs({ j1: events.map((e) => ({ at, ...e })) });
-const STARTED = { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId: 'j1', sessionProvider: 'plain' };
+const STARTED = { event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId: 'j1', sessionProvider: 'plain' };
 
 test('cli run show: prints the reduced run and its events from the run journal; an unknown or invalid run id fails', () => {
   const { home, cli } = withRun([STARTED, { event: 'step.started', step: 'build', kind: 'skill' }, { event: 'question.asked', questionId: 'q1', prompt: 'ok?\u009b\u202e' }]);
@@ -35,7 +35,7 @@ test('cli run show: prints the reduced run and its events from the run journal; 
   const json = cli('run', 'show', 'j1', '--json');
   assert.equal(json.status, 0, json.stderr);
   const out = JSON.parse(json.stdout);
-  assert.deepEqual([out.state.runId, out.state.status, out.state.template, out.state.issue, out.state.steps.map((s) => [s.step, s.status])], ['j1', 'open', 'builtin/default', 5, [['build', 'running']]]);
+  assert.deepEqual([out.state.runId, out.state.status, out.state.template, out.state.issue, out.state.steps.map((s) => [s.step, s.status])], ['j1', 'open', 'builtin/build', 5, [['build', 'running']]]);
   assert.deepEqual([out.events.map((e) => [e.seq, e.event]), out.recoveredTail], [[[1, 'run.started'], [2, 'step.started'], [3, 'question.asked']], false]);
 
   assert.equal(out.events[2].prompt, 'ok?\u009b\u202e');
@@ -77,7 +77,7 @@ function runs(journals) {
 test('cli run list json: prints the reduced state of each open run, and with --since each run that ended since then', () => {
   const [old, now] = ['2026-01-01T10:00:00.000Z', new Date().toISOString()];
   const head = 'a'.repeat(40);
-  const started = (jobId, at) => ({ at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'elevated', issue: 5, pr: 9, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId });
+  const started = (jobId, at) => ({ at, event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', issue: 5, pr: 9, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId });
   const { cli } = runs({
     j1: [started('j1', old), { at: old, event: 'step.started', step: 'build', kind: 'skill' }, { at: old, event: 'claim.acquired', holder: 'owner', generation: 1 }, { at: old, event: 'verdict.recorded', step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1' }, { at: old, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
     j2: [started('j2', old), { at: old, event: 'run.ended', outcome: 'done' }],
@@ -89,7 +89,7 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   assert.equal(open.status, 0, open.stderr);
   assert.deepEqual(JSON.parse(open.stdout), {
     runs: [{
-      runId: 'j1', repo: 'o/r', tracker: null, issue: 5, pr: 9, template: 'builtin/default', risk: 'elevated', step: 'build', status: 'open',
+      runId: 'j1', repo: 'o/r', tracker: null, issue: 5, pr: 9, template: 'builtin/build', risk: 'elevated', step: 'build', status: 'open',
       outcome: null, startedAt: old, endedAt: null, trigger: null, agent: null, headSha: null, steps: [{ step: 'build', status: 'running', startedAt: old, endedAt: null }],
       claim: { active: true, holder: 'owner', generation: 1, acquiredAt: old, releasedAt: null, state: 'taking', stage: null, taskKeys: [] },
       verdicts: [{ step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1', recordedAt: old, current: null }],
@@ -140,7 +140,7 @@ test('cli run artifact: writes the bytes of a recorded artifact, found by its ID
   const body = '{"outcome":"done"}\n';
   const sha = createHash('sha256').update(body).digest('hex');
   const { root, cli } = runs({ j1: [
-    { at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', jobId: 'j1' },
+    { at, event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'routine', jobId: 'j1' },
     { at, event: 'artifact.recorded', id: 'art-1', name: 'result.json', kind: 'result', sha256: sha, bytes: body.length, path: `artifacts/${sha}-result.json` },
   ] });
   const file = join(root, 'j1', 'artifacts', `${sha}-result.json`);
@@ -186,7 +186,7 @@ test('cli run verdict current: a verdict on the head the watcher last saw, or ca
   git('checkout', '-q', '-b', 'feat/5-x');
   const reviewed = commit('b.txt', '1\n');
   journal('j1', [
-    { at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'elevated', issue: 5, pr: 9, branch: 'feat/5-x', jobId: 'j1' },
+    { at, event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', issue: 5, pr: 9, branch: 'feat/5-x', jobId: 'j1' },
     { at, event: 'verdict.recorded', step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: git('rev-parse', `${reviewed}^{tree}`), baseSha: base, headSha: reviewed, ruleHash: 'r1' },
   ]);
   const seen = (head) => writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'pulls.json'), JSON.stringify({ owners: {}, repos: {}, pulls: { 'o/r#9': { number: 9, headRefName: 'feat/5-x', headRefOid: head, baseRefName: 'main' } } }));
@@ -218,8 +218,8 @@ test('cli run verdict current null: a run without a pull request, or one whose h
   const at = '2026-12-16T10:00:00.000Z';
   const verdict = { at, event: 'verdict.recorded', step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: 'd'.repeat(40), ruleHash: 'r1' };
   const { cli } = runs({
-    j1: [{ at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'elevated', issue: 5, branch: 'feat/5-x', jobId: 'j1' }, verdict],
-    j2: [{ at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'elevated', issue: 6, pr: 10, branch: 'feat/6-x', jobId: 'j2' }, verdict],
+    j1: [{ at, event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', issue: 5, branch: 'feat/5-x', jobId: 'j1' }, verdict],
+    j2: [{ at, event: 'run.started', repo: 'o/r', template: 'builtin/build', risk: 'elevated', issue: 6, pr: 10, branch: 'feat/6-x', jobId: 'j2' }, verdict],
   });
   for (const id of ['j1', 'j2']) {
     const show = cli('run', 'show', id, '--json');

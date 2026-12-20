@@ -66,6 +66,8 @@ const GROUPS = {
     ['Release workflows', [node('--test', '.github/scripts/release-workflows.test.mjs')]],
     // The docs/skills.md table is generated from the skills' front matter.
     ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
+    // The docs/providers/matrix.md tables are generated from the repository and issue provider declarations.
+    ['Provider matrix', [node('.github/scripts/provider-matrix.mjs', '--check')]],
     // The Codex, Antigravity and OpenCode files of the plugin are generated from its Claude Code hooks, agents, skills and manifest.
     ['Agent files', [node('--test', '.github/scripts/agent-files.test.mjs'), node('.github/scripts/agent-files.mjs', '--check')]],
     // The skills range of the plugin's manifest takes the latest skills release, so a skills marketplace at it still loads the plugin.

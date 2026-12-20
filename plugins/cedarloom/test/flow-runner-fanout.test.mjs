@@ -311,11 +311,18 @@ test('alert flow run: an open alert with a patched version, also one alerts.json
   }
 });
 
-test('alert flow run stale: a run without an issue, as an alert fix\'s, goes on past builtin/default\'s stale check, which reads none', async () => {
-  const runId = startFlowRun(start('builtin/default', { issue: null, taskKeys: [], alerts: ['o/r dependabot-7-fix'], body: '# Security fix\n', risk: 'critical', step: 'stale' }));
+test('alert flow run stale: a run without an issue, as an alert fix\'s, goes on past builtin/build\'s stale check, which reads none', async () => {
+  const runId = startFlowRun(start('builtin/build', { issue: null, taskKeys: [], alerts: ['o/r dependabot-7-fix'], body: '# Security fix\n', risk: 'critical', step: 'stale' }));
   const state = await advanceFlowRun(runId);
   assert.deepEqual(state.steps[0] && [state.steps[0].step, state.steps[0].status, state.steps[0].transition], ['stale', 'ok', 'ok']);
   stopFlowRun(runId);
+});
+
+test('alert flow run ready: a run without an issue, as an alert or red fix\'s, goes on past builtin/build\'s ready check, as its text is the watcher\'s own and no ticket', async () => {
+  const runId = startFlowRun(start('builtin/build', { issue: null, taskKeys: [], alerts: ['o/r dependabot-8-fix'], body: '# Security fix\n', risk: 'critical' }));
+  const state = await advanceFlowRun(runId);
+  assert.deepEqual(state.steps[0] && [state.steps[0].step, state.steps[0].status, state.steps[0].transition], ['ready', 'ok', 'ok']);
+  if (state.status !== 'ended') stopFlowRun(runId);
 });
 
 test('flow run without worktrees: a session provider without the worktree capability hands each step the run\'s head on a branch of its own, whose pushed work the run takes, and a build on Colab-only candidates runs in the run\'s worktree; each run builds, reviews and opens its pull request, its owner gate in its journal', async () => {

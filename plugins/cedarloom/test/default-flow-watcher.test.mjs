@@ -83,18 +83,18 @@ const withOrigin = (fn) => {
   }
 };
 
-// The user config: o/a watched in its clone, on the provider above, with the ready trigger on, recheckShare 0.4 and the limits given.
-const configure = (limits) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { ready: { enabled: true } }, recheckShare: 0.4 } }));
+// The user config: o/a watched in its clone, on the provider above, with the build trigger on, recheckShare 0.4 and the limits given.
+const configure = (limits) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...limits.host, session: provider, sandbox: 'none', watch: { repos: { 'o/a': { path: clone, ...limits.repo } } }, flow: { triggers: { build: { enabled: true } }, recheckShare: 0.4 } }));
 // The issues of the open flow runs.
 const runIssues = () => openFlowRuns().map((r) => r.issue).sort();
 const stopAll = () => { for (const r of openFlowRuns()) stopFlowRun(r.runId); };
 
-test('default flow cutover: a ready issue that flow.select leaves to builtin/default starts a flow run of it, which records the review config of the repository\'s default branch', () => withOrigin(() => {
+test('ready issue starts build: a ready issue that flow.select leaves to flow.default starts a flow run of builtin/build, which records the review config of the repository\'s default branch', () => withOrigin(() => {
   configure({ host: { maxWorkers: 1 }, repo: {} });
   writeFileSync(calls, '');
   assert.deepEqual(run().started, [2]);
   const runs = openFlowRuns().filter((r) => r.issue === 2);
-  assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.risk, r.branch, r.taskKeys]), [['o/a', 2, 'builtin/default', 'elevated', 'feat/2-issue-2', ['o/a#2']]]);
+  assert.deepEqual(runs.map((r) => [r.repo, r.issue, r.template, r.risk, r.branch, r.taskKeys]), [['o/a', 2, 'builtin/build', 'elevated', 'feat/2-issue-2', ['o/a#2']]]);
   assert.ok(readFileSync(calls, 'utf8').split('\n').includes('api -X POST repos/o/a/issues/2/labels -f labels[]=cl:session'));
   // The run keeps the review config the default branch's config gave at its start, which its review steps judge freshness by.
   const start = runs[0].artifacts.find((a) => a.name === 'start.json');

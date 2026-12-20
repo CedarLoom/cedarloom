@@ -1,4 +1,4 @@
-// The run journal of each job the watcher starts (core/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/default
+// The run journal of each job the watcher starts (core/journal.mts, ADR 0013): the job's run, under the job's id, on the builtin/build
 // flow. Its start records the run and its step; its end records the step's end, the worker's result file, its point steps' outputs, its
 // last gate log and its pull request's merge risk lines as artifacts, the verdicts of the worker's reviews and pr.before steps and the run's end, which carries the job's ended event, folded from there into tasks.jsonl. A take's claim lives in a run of its own (claimRun), as
 // a take outlives the job it took. The journal records; it decides nothing, so a failed write is logged and the job goes on.
@@ -21,7 +21,7 @@ import { type Event } from './tasks.mts';
 // Where a line of the end goes: the watcher's log, or the stderr of `cedarloom cancel`.
 type Say = (line: string, level: Level) => void;
 
-export const TEMPLATE = 'builtin/default';
+export const TEMPLATE = 'builtin/build';
 // A job's ended event (tasks.mts).
 export type Ended = Extract<Event, { event: 'ended' }>;
 // The run that holds a person's take of job (`cedarloom take`).

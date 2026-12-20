@@ -17,7 +17,7 @@ export type TriggerRunResult = components['schemas']['TriggerRunResult'];
 /** Form state for adding or editing a flow trigger definition or project override. */
 export interface TriggerDraft {
   isNew: boolean;
-  // A default trigger (ready, shape): a layer sets only its switch and activeHours.
+  // A default trigger (build, shape): a layer sets only its switch and activeHours.
   builtin: boolean;
   name: string;
   scope: ConfigScope;
@@ -43,7 +43,7 @@ export interface TriggerDraft {
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 
 /** Initial draft for creating a new trigger, pre-filling `flow` when filtered. */
-export const emptyDraft = (flow = 'builtin/default', scope: ConfigScope = 'user'): TriggerDraft => ({
+export const emptyDraft = (flow = 'builtin/build', scope: ConfigScope = 'user'): TriggerDraft => ({
   isNew: true,
   builtin: false,
   name: '',
