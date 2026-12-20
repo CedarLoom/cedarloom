@@ -1092,7 +1092,18 @@
         "actions": {
           "type": "object",
           "propertyNames": {
-            "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+            "enum": [
+              "questions",
+              "merge",
+              "sensitivePaths",
+              "closes",
+              "removals",
+              "cappedStop",
+              "release",
+              "dispatch",
+              "dependencies",
+              "configEdits"
+            ]
           },
           "additionalProperties": {
             "anyOf": [
@@ -3458,7 +3469,18 @@
     "actions": {
       "type": "object",
       "propertyNames": {
-        "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+        "enum": [
+          "questions",
+          "merge",
+          "sensitivePaths",
+          "closes",
+          "removals",
+          "cappedStop",
+          "release",
+          "dispatch",
+          "dependencies",
+          "configEdits"
+        ]
       },
       "additionalProperties": {
         "anyOf": [
@@ -3501,7 +3523,18 @@
       "additionalProperties": {
         "type": "object",
         "propertyNames": {
-          "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+          "enum": [
+            "questions",
+            "merge",
+            "sensitivePaths",
+            "closes",
+            "removals",
+            "cappedStop",
+            "release",
+            "dispatch",
+            "dependencies",
+            "configEdits"
+          ]
         },
         "additionalProperties": {
           "anyOf": [
@@ -5623,7 +5656,18 @@
                 "actions": {
                   "type": "object",
                   "propertyNames": {
-                    "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+                    "enum": [
+                      "questions",
+                      "merge",
+                      "sensitivePaths",
+                      "closes",
+                      "removals",
+                      "cappedStop",
+                      "release",
+                      "dispatch",
+                      "dependencies",
+                      "configEdits"
+                    ]
                   },
                   "additionalProperties": {
                     "anyOf": [
@@ -5721,7 +5765,18 @@
                         "actions": {
                           "type": "object",
                           "propertyNames": {
-                            "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+                            "enum": [
+                              "questions",
+                              "merge",
+                              "sensitivePaths",
+                              "closes",
+                              "removals",
+                              "cappedStop",
+                              "release",
+                              "dispatch",
+                              "dependencies",
+                              "configEdits"
+                            ]
                           },
                           "additionalProperties": {
                             "anyOf": [
@@ -5835,7 +5890,18 @@
                 "actions": {
                   "type": "object",
                   "propertyNames": {
-                    "enum": ["questions", "merge", "sensitivePaths", "closes", "removals", "cappedStop"]
+                    "enum": [
+                      "questions",
+                      "merge",
+                      "sensitivePaths",
+                      "closes",
+                      "removals",
+                      "cappedStop",
+                      "release",
+                      "dispatch",
+                      "dependencies",
+                      "configEdits"
+                    ]
                   },
                   "additionalProperties": {
                     "anyOf": [
