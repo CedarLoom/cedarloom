@@ -72,6 +72,7 @@ const SHOWN: FlowShowResult = {
     { point: 'gate', extension: 'cswap', check: 'quota-check', layer: 'user', attached: true, why: null },
   ],
   resolvedSteps: [{ step: 'build', skill: 'workflow', layer: 'core', path: '/p/SKILL.md', sha256: 'a'.repeat(64) }],
+  resolvedInstructions: [],
   resolveError: null,
 };
 const RUNS_INITIAL: RunList = {

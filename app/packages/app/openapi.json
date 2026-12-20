@@ -8539,9 +8539,21 @@
               "required": ["id", "writeAccess", "watcherSafe"]
             }
           },
-          "modelRoles": { "type": "array", "items": { "type": "string" } }
+          "modelRoles": { "type": "array", "items": { "type": "string" } },
+          "instructions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": { "type": "string" },
+                "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              },
+              "required": ["file", "layer", "sha256"]
+            }
+          }
         },
-        "required": ["skills", "scripts", "modelRoles"]
+        "required": ["skills", "scripts", "modelRoles", "instructions"]
       },
       "FlowShowResultInput": {
         "type": "object",
@@ -8604,6 +8616,25 @@
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
                   "required": ["step", "skill", "layer", "path", "sha256"]
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "resolvedInstructions": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "step": { "type": "string" },
+                    "file": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "path": { "type": "string" },
+                    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  },
+                  "required": ["step", "file", "layer", "path", "sha256"]
                 }
               },
               { "type": "null" }
@@ -8752,7 +8783,17 @@
             ]
           }
         },
-        "required": ["id", "layer", "file", "planHash", "template", "extensionChecks", "resolvedSteps", "resolveError"]
+        "required": [
+          "id",
+          "layer",
+          "file",
+          "planHash",
+          "template",
+          "extensionChecks",
+          "resolvedSteps",
+          "resolvedInstructions",
+          "resolveError"
+        ]
       },
       "FlowDraftBodyInput": {
         "type": "object",
@@ -17704,9 +17745,22 @@
               "additionalProperties": false
             }
           },
-          "modelRoles": { "type": "array", "items": { "type": "string" } }
+          "modelRoles": { "type": "array", "items": { "type": "string" } },
+          "instructions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": { "type": "string" },
+                "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+              },
+              "required": ["file", "layer", "sha256"],
+              "additionalProperties": false
+            }
+          }
         },
-        "required": ["skills", "scripts", "modelRoles"],
+        "required": ["skills", "scripts", "modelRoles", "instructions"],
         "additionalProperties": false
       },
       "FlowShowResult": {
@@ -17771,6 +17825,26 @@
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
                   },
                   "required": ["step", "skill", "layer", "path", "sha256"],
+                  "additionalProperties": false
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "resolvedInstructions": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "step": { "type": "string" },
+                    "file": { "type": "string" },
+                    "layer": { "type": "string", "enum": ["builtin", "user", "project"] },
+                    "path": { "type": "string" },
+                    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                  },
+                  "required": ["step", "file", "layer", "path", "sha256"],
                   "additionalProperties": false
                 }
               },
@@ -17920,7 +17994,17 @@
             ]
           }
         },
-        "required": ["id", "layer", "file", "planHash", "template", "extensionChecks", "resolvedSteps", "resolveError"],
+        "required": [
+          "id",
+          "layer",
+          "file",
+          "planHash",
+          "template",
+          "extensionChecks",
+          "resolvedSteps",
+          "resolvedInstructions",
+          "resolveError"
+        ],
         "additionalProperties": false
       },
       "FlowDraftBody": {

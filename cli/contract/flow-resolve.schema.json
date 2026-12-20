@@ -44,10 +44,48 @@
           "sha256"
         ]
       }
+    },
+    "instructions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "description": "The step's id; a step in a parallel branch is <parallel step>/<branch>/<step>.",
+            "type": "string"
+          },
+          "file": {
+            "type": "string"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "user",
+              "project"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "step",
+          "file",
+          "layer",
+          "path",
+          "sha256"
+        ]
+      }
     }
   },
   "required": [
     "id",
-    "steps"
+    "steps",
+    "instructions"
   ]
 }
