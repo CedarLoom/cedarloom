@@ -254,7 +254,9 @@ jobs:
           COMMIT: ${{ steps.ref.outputs.commit }}
         run: |
           git push origin "$COMMIT:refs/tags/$TAG"
-          git push origin "$COMMIT:refs/heads/stable"
+          # A rerun after a newer release moved stable finds this commit in it.
+          git fetch --no-tags origin stable
+          git merge-base --is-ancestor "$COMMIT" FETCH_HEAD || git push origin "$COMMIT:refs/heads/stable"
       # The archive of the commit, which anyone can regenerate: git archive --format=tar <ref> (docs/releasing.md#plugin-bundle).
       - name: Archive the generated commit
         env:
@@ -268,7 +270,8 @@ jobs:
   # The cedarloom command (cli/) of the release, to npm by trusted publishing: npm trades the job's OIDC token for a short-lived
   # publish token and signs the provenance; no npm token is stored (docs/releasing.md#npm).
   npm:
-    needs: release
+    # cedarloom update installs the plugin ref of the version npm lists, so the CLI follows the ref.
+    needs: [release, plugin-ref]
     if: ${{ github.repository == 'CedarLoom/cedarloom' && needs.release.outputs.version != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10

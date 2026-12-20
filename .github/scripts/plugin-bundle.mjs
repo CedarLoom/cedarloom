@@ -38,7 +38,11 @@ function licenseFiles(folder) {
 /** Bundles the dependencies of the repository at root into out; returns the manifest it wrote. */
 export async function bundle({ root, out }) {
   if (existsSync(out) && readdirSync(out).length) throw new Error(`${out} is not empty`);
-  const { build, version: esbuildVersion } = createRequire(new URL('../tools/package.json', import.meta.url))('esbuild');
+  let esbuild;
+  try { esbuild = createRequire(new URL('../tools/package.json', import.meta.url))('esbuild'); } catch (error) {
+    throw new Error(`esbuild is not installed: run npm ci --prefix .github/tools (${error.message})`);
+  }
+  const { build, version: esbuildVersion } = esbuild;
   const names = Object.keys(readJson(join(root, 'package.json')).dependencies ?? {}).sort();
   const lock = parse(readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'));
   const locked = lock.importers?.['.']?.dependencies ?? {};
@@ -65,9 +69,9 @@ export async function bundle({ root, out }) {
     for (const input of Object.keys(built.metafile.inputs)) {
       const found = packageOf(input.replaceAll('\\', '/'));
       if (found === null) throw new Error(`${name}: bundled ${input}, which lies in no package`);
-      bundled.set(found.name, found.folder);
+      bundled.set(found.folder, found.name);
     }
-    for (const [dep, depFolder] of [...bundled].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    for (const [depFolder, dep] of [...bundled].sort(([a], [b]) => (a < b ? -1 : 1))) {
       const meta = readJson(join(root, depFolder, 'package.json'));
       const entryOfLock = lock.packages?.[`${dep}@${meta.version}`];
       const integrity = entryOfLock?.resolution?.integrity;
@@ -84,13 +88,13 @@ export async function bundle({ root, out }) {
   const manifest = { generatedBy: '.github/scripts/plugin-bundle.mjs', esbuild: esbuildVersion, packages };
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, manifestName), `${JSON.stringify(manifest, null, 2)}\n`);
-  await sameExports({ root, out, names });
   return manifest;
 }
 
-// The bundle gives Node the names the package gives it: the same exports in the namespace of an import of either.
-async function sameExports({ root, out, names }) {
-  for (const name of names) {
+// The bundle gives Node the names the package gives it: the same exports in the namespace of an import of either. It runs the code
+// of each package, so the tests run it and the release job, which holds the attestation token, does not.
+export async function sameExports({ root, out }) {
+  for (const name of Object.keys(readJson(join(root, 'package.json')).dependencies ?? {})) {
     const source = await import(pathToFileURL(createRequire(join(root, 'package.json')).resolve(name)).href);
     const built = await import(pathToFileURL(join(realpathSync(out), name, 'index.cjs')).href);
     const keys = (ns) => Object.keys(ns).sort().join(',');

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { bundle } from './plugin-bundle.mjs';
+import { bundle, sameExports } from './plugin-bundle.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const put = (root, path, text) => {
@@ -67,10 +67,11 @@ test('plugin bundle: an installed version that differs from the lockfile, and a 
   }
 });
 
-test('plugin bundle: the bundled yaml loads by name from a plugin folder with the exports of the package', async () => {
+test('plugin bundle: each bundled dependency of the repository exports the names of its package, and yaml loads by name from a plugin folder', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'plugin-bundle-yaml-'));
   try {
     await bundle({ root: repo, out: join(dir, 'plugin/node_modules') });
+    await sameExports({ root: repo, out: join(dir, 'plugin/node_modules') });
     writeFileSync(join(dir, 'plugin/read.mts'), "import { parse } from 'yaml';\nconsole.log(JSON.stringify(parse('a: [1, 2]\\nb: x')));\n");
     const run = spawnSync(process.execPath, [join(dir, 'plugin/read.mts')], { encoding: 'utf8' });
     assert.equal(run.stdout.trim(), '{"a":[1,2],"b":"x"}', run.stderr);

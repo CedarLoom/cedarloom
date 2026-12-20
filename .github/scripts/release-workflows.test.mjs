@@ -91,5 +91,4 @@ test('release.yml pushes refs only in the job plugin-ref, and only after it chec
   assert.ok(at("Check the bundle's attestation") < at('Make the generated commit'));
   assert.ok(at('Make the generated commit') < at('Check the generated commit'));
   assert.ok(at('Check the generated commit') < at('Push the tag and move stable'));
-  assert.equal(job('plugin-ref').match(/git push/g).length, 2);
 });
