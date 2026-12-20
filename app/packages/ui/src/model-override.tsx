@@ -62,7 +62,7 @@ const useModelSend = (client: Api, issue: string) => {
   const queries = useQueryClient();
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
-  const send = async (texts: string[], expect: string): Promise<void> => {
+  const send = async (texts: string[], expect: string): Promise<boolean> => {
     setSending(true);
     setFailed(null);
     try {
@@ -70,10 +70,12 @@ const useModelSend = (client: Api, issue: string) => {
       if (data === undefined) {
         // A refusal may be that the override changed since it was read: it is read again.
         void queries.invalidateQueries({ queryKey: ['models'] });
-        return setFailed(refusalText(error));
+        setFailed(refusalText(error));
+        return false;
       }
       // A read that started before the edit would answer with the overrides before it: it is cancelled and read again.
       await queries.invalidateQueries({ queryKey: ['models'] });
+      return true;
     } catch (error) {
       setFailed(text('ui.unreachable'));
       throw error;
@@ -81,7 +83,7 @@ const useModelSend = (client: Api, issue: string) => {
       setSending(false);
     }
   };
-  return { sending, failed, send: (texts: string[], expect: string) => void send(texts, expect) };
+  return { sending, failed, send };
 };
 
 type Kind = 'vendor' | 'model' | 'effort';
@@ -360,10 +362,11 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
   const picksFor = (scope: string): Picks => picked[scope] ?? picksOf(stored, scope);
   const { sending, failed, send } = useModelSend(client, issue);
   // A step's picks replace its stored texts; the texts of other steps stay as stored.
-  const sendScope = (scope: string, picks: Picks): void => {
+  const sendScope = async (scope: string, picks: Picks): Promise<void> => {
     // The edit is refused where the override changed since this read of it, as another session may have.
-    send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], at);
-    setPicked(Object.fromEntries(Object.entries(picked).filter(([key]) => key !== scope)));
+    const accepted = await send([...textsOf(scope, picks), ...keptTexts(stored, scope, scopes)], at);
+    // The picks stay until the server accepts them: a refused edit leaves them to be corrected.
+    if (accepted) setPicked((now) => Object.fromEntries(Object.entries(now).filter(([key]) => key !== scope)));
   };
   const refused = firstRefusal(scopes, picksFor, readOf(choices), grades);
   return (
@@ -380,7 +383,7 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
           stored={textsOf(scope, picksOf(stored, scope)).length > 0}
           sending={sending}
           change={(picks) => setPicked({ ...picked, [scope]: picks })}
-          send={(picks) => sendScope(scope, picks)}
+          send={(picks) => void sendScope(scope, picks)}
         />
       ))}
       <StatusLine refused={refused} failed={failed} read={read} override={override} grades={grades} />
