@@ -206,7 +206,11 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conf
     'repository/commits/s9': { id: 's9', message: 'm', committed_date: OLD, author_email: null, parent_ids: [] },
     'merge_requests?': [mr(1, { labels: ['ship'], created_at: NEW }), mr(2, { merged_at: NEW }), mr(3, { closed_at: NEW, target_branch: 'dev' })],
     'releases?': [{ tag_name: 'v2', name: '', released_at: NEW, _links: { self: 'r2' } }, { tag_name: 'v3', name: 'Next', released_at: NEW, upcoming_release: true }],
-    'pipelines?': [{ id: 11, iid: 4, status: 'failed', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p11', created_at: NEW, updated_at: NEW }, { id: 12, iid: 5, status: 'success', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p12', created_at: NEW, updated_at: NEW }],
+    'pipelines?': [{ id: 11, iid: 4, status: 'failed', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p11', created_at: NEW, updated_at: NEW }, { id: 12, iid: 5, status: 'success', source: 'push', ref: 'main', sha: 's', name: null, web_url: 'p12', created_at: NEW, updated_at: NEW },
+      { id: 13, iid: 6, status: 'failed', source: 'merge_request_event', ref: 'refs/merge-requests/6/head', sha: 's', name: null, web_url: 'p13', created_at: NEW, updated_at: NEW },
+      { id: 14, iid: 7, status: 'failed', source: 'merge_request_event', ref: 'refs/merge-requests/7/head', sha: 's', name: null, web_url: 'p14', created_at: NEW, updated_at: NEW }],
+    'merge_requests/6': mr(6, { source_branch: 'cedarloom/flow-1-a1b2c3d4', source_project_id: 1, target_project_id: 1 }),
+    'merge_requests/7': mr(7, { source_branch: 'main', source_project_id: 9, target_project_id: 1 }),
   };
   const asked = [];
   const lab = withEnv({ GITLAB_HOST: 'gitlab.example.com' }, () => gitlab((args) => {
@@ -239,7 +243,7 @@ test('forge events: GitLab, Gitea and Azure DevOps read their pull request, conf
     const { run, sent } = http({
       'searchCriteria.status=active': { value: [pr(11, { mergeStatus: 'conflicts', lastMergeSourceCommit: { commitId: 'h11' } }), pr(12, { mergeStatus: 'succeeded', lastMergeSourceCommit: { commitId: 'h12' } })] },
       '/pullrequests?': { value: [pr(8, { creationDate: NEW, labels: [{ name: 'ship', active: true }] }), pr(9, { status: 'completed', closedDate: NEW }), pr(10, { status: 'abandoned', closedDate: NEW, targetRefName: 'refs/heads/dev' })] },
-      '/build/builds?': { value: [{ id: 20, status: 'completed', result: 'failed', sourceBranch: 'refs/heads/main', definition: { name: 'ci' }, lastChangedDate: NEW, _links: { web: { href: 'b20' } } }, { id: 21, status: 'completed', result: 'failed', sourceBranch: 'refs/heads/main', definition: { name: 'ci' }, lastChangedDate: NEW, triggerInfo: { 'pr.isFork': 'True' }, _links: { web: { href: 'b21' } } }] },
+      '/build/builds?': { value: [{ id: 20, status: 'completed', result: 'failed', sourceBranch: 'refs/heads/main', definition: { name: 'ci' }, lastChangedDate: NEW, _links: { web: { href: 'b20' } } }, { id: 21, status: 'completed', result: 'failed', sourceBranch: 'refs/heads/main', definition: { name: 'ci' }, lastChangedDate: NEW, triggerInfo: { 'pr.isFork': 'True' }, _links: { web: { href: 'b21' } } }, { id: 22, status: 'completed', result: 'failed', sourceBranch: 'refs/pull/3/merge', definition: { name: 'ci' }, lastChangedDate: NEW, triggerInfo: { 'pr.sourceBranch': 'refs/heads/cedarloom/flow-1-a1b2c3d4' }, _links: { web: { href: 'b22' } } }] },
       '/_apis/git/repositories/app?': { id: 'r1', name: 'app' },
     });
     const az = azureRepository(run).triggerEvents;
