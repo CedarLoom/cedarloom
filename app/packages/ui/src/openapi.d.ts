@@ -9331,6 +9331,9 @@ export interface components {
       sources: {
         [key: string]: 'default' | 'user' | 'owner' | 'local' | 'project';
       };
+      resolved: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+      };
       repo: string | null;
     };
     SettingSetInput: {
@@ -10755,6 +10758,15 @@ export interface components {
           | components['schemas']['__shared']['$defs']['schema1'][]
           | {
               [key: string]: components['schemas']['__shared']['$defs']['schema1'];
+            };
+        schema2:
+          | string
+          | number
+          | boolean
+          | null
+          | components['schemas']['__shared']['$defs']['schema2'][]
+          | {
+              [key: string]: components['schemas']['__shared']['$defs']['schema2'];
             };
       };
     };
@@ -14100,6 +14112,9 @@ export interface components {
       };
       sources: {
         [key: string]: 'default' | 'user' | 'owner' | 'local' | 'project';
+      };
+      resolved: {
+        [key: string]: components['schemas']['__shared']['$defs']['schema2'];
       };
       repo: string | null;
     };

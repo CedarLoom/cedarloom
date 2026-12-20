@@ -665,6 +665,7 @@ export const MESSAGE_IDS = [
   'ui.settings.none',
   'ui.settings.part-description',
   'ui.settings.remove',
+  'ui.settings.resolved',
   'ui.settings.role-grade',
   'ui.settings.role-mode',
   'ui.settings.role-mode-option',
@@ -1545,6 +1546,7 @@ export interface MessagePlaceholders {
   'ui.settings.none': never;
   'ui.settings.part-description': 'feature';
   'ui.settings.remove': never;
+  'ui.settings.resolved': 'value';
   'ui.settings.role-grade': 'key';
   'ui.settings.role-mode': 'key';
   'ui.settings.role-mode-option': 'mode';
