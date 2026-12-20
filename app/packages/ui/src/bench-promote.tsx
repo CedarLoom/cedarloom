@@ -125,14 +125,38 @@ const Changes = ({
   );
 };
 
+// One risk class: its table, its pick, why a change is held and the change to apply.
+const ClassEntry = ({
+  entry,
+  sending,
+  apply,
+}: {
+  entry: Class;
+  sending: boolean;
+  apply: (entry: Class) => Promise<boolean>;
+}): ReactNode => (
+  <Stack gap="xs">
+    <Text fw={600}>{text('ui.bench.promote.risk', { risk: entry.risk })}</Text>
+    <ClassTable configurations={entry.configurations} />
+    <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
+      {pickText(entry)}
+    </Text>
+    {entry.held.map(({ key, reason }) => (
+      <Text key={key} size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
+        {text('ui.bench.promote.held', { key, reason })}
+      </Text>
+    ))}
+    <Changes entry={entry} sending={sending} apply={apply} />
+  </Stack>
+);
+
 // The comparison of a suite: per risk class the table, the pick and the suggested change.
 const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite: string }): ReactNode => {
   const queries = useQueryClient();
   const { sent, send } = useSent();
   const read = useAnswer(
     ['bench-promote', repo, suite],
-    () =>
-      client.GET('/api/bench/promote', { params: { query: { repo, suite } } }),
+    () => client.GET('/api/bench/promote', { params: { query: { repo, suite } } }),
     EVERY_MS,
   );
   // A set change leaves its class without a suggestion, so the answer shows here and not under the class.
@@ -161,19 +185,7 @@ const Comparison = ({ client, repo, suite }: { client: Api; repo: string; suite:
             </Text>
             <SentAnswer sent={sent} />
             {classes.map((entry) => (
-              <Stack key={entry.risk} gap="xs">
-                <Text fw={600}>{text('ui.bench.promote.risk', { risk: entry.risk })}</Text>
-                <ClassTable configurations={entry.configurations} />
-                <Text size="sm" style={{ overflowWrap: 'anywhere' }}>
-                  {pickText(entry)}
-                </Text>
-                {entry.held.map(({ key, reason }) => (
-                  <Text key={key} size="sm" c="dimmed" style={{ overflowWrap: 'anywhere' }}>
-                    {text('ui.bench.promote.held', { key, reason })}
-                  </Text>
-                ))}
-                <Changes entry={entry} sending={sent === 'sending'} apply={apply} />
-              </Stack>
+              <ClassEntry key={entry.risk} entry={entry} sending={sent === 'sending'} apply={apply} />
             ))}
           </Stack>
         )
