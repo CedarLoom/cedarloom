@@ -51,6 +51,7 @@ import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/mo
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns } from './issues.mts';
 import { OVERRIDE_STEPS, storedSources } from '../core/model-override.mts';
 import { OVERRIDES, readOverrides } from './overrides.mts';
+import { noteOwnerSettings } from './owner-settings.mts';
 import { issueRisk } from './ready.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
 import { endAnalysis, pollLeftover, stopLeftover } from './runs.mts';
@@ -482,6 +483,7 @@ export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
   setUserConfig(cfg);
+  try { noteOwnerSettings(); } catch (e) { log(`owner settings not read: ${message(e)}`, 'warn'); }
   const on = onOf(cfg.caps);
   const { all, jobs } = readJobs();
   for (const j of all.filter((j) => !jobs.includes(j))) log(`${j.repo}${j.pr === undefined ? '' : `#${j.pr}`} worker ${j.job}: dropped from jobs.json, it names no session provider to check, stop or clean it with`, 'warn');
