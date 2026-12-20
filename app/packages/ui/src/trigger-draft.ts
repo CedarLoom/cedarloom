@@ -88,6 +88,10 @@ export const triggersQueryKey = (clone: string | undefined): readonly ['triggers
   clone ?? null,
 ];
 
+// A run limit as the draft's two text fields.
+const windowFields = (win: TriggerRow['maxRunsPerWindow']): Pick<TriggerDraft, 'runs' | 'minutes'> =>
+  win === null ? { runs: '', minutes: '' } : { runs: String(win.runs), minutes: String(win.minutes) };
+
 /** Draft populated from an existing trigger row for editing in `scope`. Project scope starts empty so only newly entered
  * narrowing fields are written and `enabled` defaults to true (disable switch off). */
 export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft => {
@@ -105,8 +109,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     filter: Object.fromEntries(Object.entries(row.filter ?? {}).map(([key, names]) => [key, [...(names ?? [])]])),
     activeHours: row.activeHours ?? '',
     timezone: row.timezone ?? '',
-    runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
-    minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
+    ...windowFields(row.maxRunsPerWindow),
     models: (row.models ?? []).map((m) => ({ agent: m.agent, model: m.model, effort: m.effort ?? null })),
     precheck: [...(row.precheck ?? [])],
   };
@@ -271,22 +274,33 @@ const builtinBody = (
       ok: true,
       body: { scope: draft.scope, enabled: draft.enabled, ...(activeHours !== '' ? { activeHours } : {}) },
     };
-  const at = draft.at.trim();
-  const timezone = draft.timezone.trim();
-  const models = modelsOf(draft);
   return {
     ok: true,
     body: {
       scope: draft.scope,
       enabled: draft.enabled,
       ...(activeHours !== '' ? { activeHours } : {}),
-      ...(timezone !== '' ? { timezone } : {}),
-      ...(at !== '' ? { at } : {}),
-      ...(count.value !== undefined ? { count: count.value } : {}),
-      ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
-      ...(models !== undefined ? { models } : {}),
+      ...runFields(draft, count.value, win.value),
       ...precheckOf(draft),
     },
+  };
+};
+
+// A run trigger's own fields of draft that are set: its zone, time, count, run limit and models.
+const runFields = (
+  draft: TriggerDraft,
+  count: number | undefined,
+  win: { runs: number; minutes: number } | undefined,
+) => {
+  const at = draft.at.trim();
+  const timezone = draft.timezone.trim();
+  const models = modelsOf(draft);
+  return {
+    ...(timezone !== '' ? { timezone } : {}),
+    ...(at !== '' ? { at } : {}),
+    ...(count !== undefined ? { count } : {}),
+    ...(win !== undefined ? { maxRunsPerWindow: win } : {}),
+    ...(models !== undefined ? { models } : {}),
   };
 };
 
@@ -295,6 +309,10 @@ export const buildPutBody = (
   draft: TriggerDraft,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } =>
   draft.builtin ? builtinBody(draft) : definitionBody(draft);
+
+// The draft's text fields that are not blank, trimmed.
+const textsOf = (draft: TriggerDraft): Partial<Record<(typeof TEXT_FIELDS)[number], string>> =>
+  Object.fromEntries(TEXT_FIELDS.flatMap((key) => (draft[key].trim() === '' ? [] : [[key, draft[key].trim()]])));
 
 const definitionBody = (
   draft: TriggerDraft,
@@ -312,8 +330,6 @@ const definitionBody = (
   const flow = draft.flow.trim();
   if (flow === '') return { ok: false, errorKey: 'ui.triggers.err.flow' };
   const models = modelsOf(draft);
-  const texts: Partial<Record<(typeof TEXT_FIELDS)[number], string>> = {};
-  for (const key of TEXT_FIELDS) if (draft[key].trim() !== '') texts[key] = draft[key].trim();
   return {
     ok: true,
     body: {
@@ -321,7 +337,7 @@ const definitionBody = (
       enabled: draft.enabled,
       trigger: draft.trigger,
       flow,
-      ...texts,
+      ...textsOf(draft),
       ...(count.value !== undefined ? { count: count.value } : {}),
       ...(filter !== undefined ? { filter } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
