@@ -10,8 +10,6 @@
 import { spawn } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { program } from '../core/git.mts';
-import { loadExternalSkills, skillsVersion } from '../core/skills.mts';
 
 type Script = { args: [string, ...string[]]; block?: true };
 type Plugin = { hooks: { SessionStart: Script[]; PreToolUse: Record<string, Script[]> }; skills: { name: string; description: string; autoinvoke: boolean }[] };
@@ -30,8 +28,10 @@ const plugin: Plugin = JSON.parse(readFileSync(new URL('opencode/plugin.json', r
 const warn = (line: string) => process.stderr.write(`${line}\n`);
 
 // A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure rejects. OpenCode runs plugins in its
-// own process, so the scripts run under the node of PATH, as on the other agents, and without blocking that process.
-function runScript([script, ...args]: Script['args'], input: object, folder: string): Promise<Output> {
+// own process, so the scripts run under the node of PATH, as on the other agents, and without blocking that process. core/git.mts
+// loads here, not at the top, so a module that fails to load fails the script's run, which refuses a guarded call, not the plugin.
+async function runScript([script, ...args]: Script['args'], input: object, folder: string): Promise<Output> {
+  const { program } = await import('../core/git.mts');
   return new Promise((resolve, reject) => {
     const node = program('node');
     if (!node) return reject(new Error('no node on PATH'));
@@ -69,6 +69,8 @@ export default {
   id: 'cedarloom',
   async setup(ctx: Context) {
     const folder = ctx.location.directory;
+    // Loaded here so that a module that fails to load costs the portable skills, not the guard's hook.
+    const skills = await import('../core/skills.mts').catch((error: Error) => { warn(`cedarloom: the skills could not load (${error.message.split('\n')[0]}); portable skills were not registered.`); });
     await ctx.skill.transform((editor) => {
       const added = new Set<string>();
       for (const { name, description, autoinvoke } of plugin.skills) {
@@ -78,8 +80,9 @@ export default {
         if (!autoinvoke) editor.update(`cedarloom-${name}`, (skill) => { skill.autoinvoke = false; });
         added.add(name);
       }
-      const pin = skillsVersion();
-      const external = loadExternalSkills();
+      if (!skills) return;
+      const pin = skills.skillsVersion();
+      const external = skills.loadExternalSkills();
       if (!external.root) {
         warn(`cedarloom: ${pin.package}@${pin.version} is not installed; portable skills (${pin.skills.join(', ')}) were not registered.`);
         return;
