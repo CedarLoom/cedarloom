@@ -11,18 +11,20 @@ import { resolveConfig } from '../core/config.mts';
 const TERMINALS = ['merged', 'stopped', 'failed', 'escalated'];
 const FLOWS = new URL('../skills/workflow/assets/flows/', import.meta.url);
 const builtin = (name) => validateFlowTemplate(JSON.parse(readFileSync(new URL(`${name}.flow.json`, FLOWS), 'utf8')), { layer: 'builtin' });
-const DEFAULT = builtin('default');
+const BUILD = builtin('build');
 
 // The plan's graph as step id -> its transitions, a terminal as its outcome.
 const graph = (plan) => Object.fromEntries(plan.steps.map((s) => [s.id, s.kind === 'end' ? s.outcome : s.transitions]));
 const flowWith = (gates = {}, rest = {}) => ({ ...FLOW, ...rest, gates: Object.fromEntries(Object.entries(FLOW.gates).map(([risk, gate]) => [risk, { ...gate, ...gates[risk] }])) });
-const ends = { ...Object.fromEntries(TERMINALS.map((t) => [t, t])), 'already-done': 'stopped' };
+const ends = { ...Object.fromEntries(TERMINALS.map((t) => [t, t])), 'already-done': 'stopped', refine: 'refine' };
 
-// Today's spine, as skills/workflow/SKILL.md, docs/review-loop.md and docs/workflow.md describe it per risk class: the stale check
-// before the review and again before the gate, where a task done elsewhere stops. At recheck blocking a fix round that fixed no Blocking
+// Today's spine, as skills/workflow/SKILL.md, docs/review-loop.md and docs/workflow.md describe it per risk class: the ready check first,
+// which sends an issue that fails it back to shaping, and the stale check before the review and again before the gate, where a task done
+// elsewhere stops. At recheck blocking a fix round that fixed no Blocking
 // finding (approved) goes on without a recheck.
 const STALE = { rejected: 'already-done', fail: 'failed' };
 const SPINE = {
+  ready: { ok: 'classify', rejected: 'refine', fail: 'failed' },
   classify: { ok: 'build', fail: 'failed' },
   build: { ok: 'stale', fail: 'failed' },
   stale: { ok: 'review', ...STALE },
@@ -40,14 +42,14 @@ const ROUTINE = { ...SPINE, stale: { ok: 'behavior', ...STALE }, behavior: { app
 // The gates' re-review edges land on the stale check, as the review and recheck they lead to drop.
 const { review: _r, fix: _f, recheck: _c, escalated: _e, ...NO_REVIEW } = { ...SPINE, stale: { ok: 'stale-again', ...STALE }, gate: { ...SPINE.gate, findings: 'stale-again', retry: 'stale-again' }, merge: { ...SPINE.merge, findings: 'stale-again', retry: 'stale-again' } };
 
-test('default flow: builtin/default compiles under the default gates into the spine of each risk class', () => {
+test('default flow: builtin/build compiles under the default gates into the spine of each risk class', () => {
   for (const [risk, spine] of [['routine', ROUTINE], ['elevated', SPINE]]) {
-    const plan = compileFlow(DEFAULT, FLOW, risk);
-    assert.equal(plan.entry, 'classify');
+    const plan = compileFlow(BUILD, FLOW, risk);
+    assert.equal(plan.entry, 'ready');
     assert.deepEqual(graph(plan), spine, risk);
     assert.deepEqual([plan.gate, plan.followUps, plan.conflictFollowUps, plan.points], [FLOW.gates[risk], 2, 3, FLOW.points], risk);
   }
-  const critical = compileFlow(DEFAULT, FLOW, 'critical');
+  const critical = compileFlow(BUILD, FLOW, 'critical');
   assert.deepEqual(graph(critical), {
     ...SPINE,
     classify: { ok: 'spec', fail: 'failed' },
@@ -62,55 +64,55 @@ test('default flow: builtin/default compiles under the default gates into the sp
 });
 
 test('default flow: flow.gates, flow.followUps and flow.points shape the plan', () => {
-  assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ routine: { review: 0 } }), 'routine')), NO_REVIEW);
+  assert.deepEqual(graph(compileFlow(BUILD, flowWith({ routine: { review: 0 } }), 'routine')), NO_REVIEW);
   // Review 0 at critical also drops the security review and its fix rounds, as review.mts refuses them.
-  const bare = compileFlow(DEFAULT, flowWith({ critical: { review: 0 } }), 'critical');
+  const bare = compileFlow(BUILD, flowWith({ critical: { review: 0 } }), 'critical');
   assert.deepEqual(graph(bare), { ...NO_REVIEW, classify: { ok: 'spec', fail: 'failed' }, spec: { ok: 'build', fail: 'failed' } });
   assert.deepEqual([bare.gate.securityReview, bare.gate.fixRounds, bare.gate.recheck], [false, 0, 'never']);
   // No recheck: a fix round goes on to the gate.
   const { recheck: _n, ...noRecheck } = SPINE;
-  assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ elevated: { recheck: 'never' } }), 'elevated')), { ...noRecheck, fix: { ok: 'stale-again', approved: 'stale-again', fail: 'failed' }, gate: { ...SPINE.gate, findings: 'stale-again' }, merge: { ...SPINE.merge, findings: 'stale-again' } });
+  assert.deepEqual(graph(compileFlow(BUILD, flowWith({ elevated: { recheck: 'never' } }), 'elevated')), { ...noRecheck, fix: { ok: 'stale-again', approved: 'stale-again', fail: 'failed' }, gate: { ...SPINE.gate, findings: 'stale-again' }, merge: { ...SPINE.merge, findings: 'stale-again' } });
   // No fix rounds: findings go on to the gate, for the owner.
   const { fix: _x, recheck: _y, ...noFix } = ROUTINE;
-  assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ routine: { fixRounds: 0 } }), 'routine')), { ...noFix, review: { approved: 'stale-again', findings: 'stale-again', fail: 'escalated' }, gate: { ...ROUTINE.gate, findings: 'stale-again' }, merge: { ...ROUTINE.merge, findings: 'stale-again' } });
+  assert.deepEqual(graph(compileFlow(BUILD, flowWith({ routine: { fixRounds: 0 } }), 'routine')), { ...noFix, review: { approved: 'stale-again', findings: 'stale-again', fail: 'escalated' }, gate: { ...ROUTINE.gate, findings: 'stale-again' }, merge: { ...ROUTINE.merge, findings: 'stale-again' } });
   // Critical without spec and security review, as a user config may set it.
-  assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ critical: { spec: false, securityReview: false } }), 'critical')), { ...SPINE, fix: { ok: 'recheck', approved: 'recheck', fail: 'failed' } });
+  assert.deepEqual(graph(compileFlow(BUILD, flowWith({ critical: { spec: false, securityReview: false } }), 'critical')), { ...SPINE, fix: { ok: 'recheck', approved: 'recheck', fail: 'failed' } });
   // A spec and a security review at routine, as a project config may tighten it: no review skip then.
-  const tight = graph(compileFlow(DEFAULT, flowWith({ routine: { spec: true, securityReview: true } }), 'routine'));
+  const tight = graph(compileFlow(BUILD, flowWith({ routine: { spec: true, securityReview: true } }), 'routine'));
   assert.deepEqual([tight.classify.ok, tight.stale.ok, tight.behavior, tight.review, tight.security.approved], ['spec', 'review', undefined, { approved: 'security', findings: 'security-findings', fail: 'escalated' }, 'stale-again']);
 
   const before = [{ run: ['oxlint'], layer: 'user' }];
-  const plan = compileFlow(DEFAULT, flowWith({}, { followUps: 0, points: { gate: { before }, followUp: { conflict: null } } }), 'routine');
+  const plan = compileFlow(BUILD, flowWith({}, { followUps: 0, points: { gate: { before }, followUp: { conflict: null } } }), 'routine');
   assert.deepEqual([plan.followUps, plan.points.gate.before], [0, before]);
 });
 
 test('default flow: a template only tightens the config and must keep its plan under the dominance rule', () => {
-  const tighter = { ...DEFAULT, id: 'mine', gates: { critical: { fixRounds: 3 }, routine: { securityReview: true } }, followUps: 5 };
+  const tighter = { ...BUILD, id: 'mine', gates: { critical: { fixRounds: 3 }, routine: { securityReview: true } }, followUps: 5 };
   const plan = compileFlow(tighter, FLOW, 'critical');
   assert.deepEqual([plan.gate.securityReview, plan.gate.fixRounds, plan.followUps, plan.template], [true, 3, 2, 'mine']);
   assert.ok(compileFlow(tighter, FLOW, 'routine').steps.some((s) => s.id === 'security'));
   // A looser gate is refused, and so are routine and elevated fix rounds other than the config's, both ways.
-  assert.throws(() => compileFlow({ ...DEFAULT, id: 'mine', gates: { critical: { securityReview: false } } }, FLOW, 'critical'), /gates\.critical\.securityReview: false is looser than true/);
+  assert.throws(() => compileFlow({ ...BUILD, id: 'mine', gates: { critical: { securityReview: false } } }, FLOW, 'critical'), /gates\.critical\.securityReview: false is looser than true/);
   for (const fixRounds of [0, 5]) {
-    for (const risk of ['routine', 'elevated']) assert.throws(() => compileFlow({ ...DEFAULT, gates: { [risk]: { fixRounds } } }, FLOW, risk), /the fix rounds of routine and elevated work are the user's to set/, `${risk} fixRounds ${fixRounds}`);
+    for (const risk of ['routine', 'elevated']) assert.throws(() => compileFlow({ ...BUILD, gates: { [risk]: { fixRounds } } }, FLOW, risk), /the fix rounds of routine and elevated work are the user's to set/, `${risk} fixRounds ${fixRounds}`);
   }
 
   // A step left out needs an approved or ok transition to pass the run on.
-  const stuck = { ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'spec' ? { ...s, transitions: { fail: 'failed' } } : s)) };
+  const stuck = { ...BUILD, steps: BUILD.steps.map((s) => (s.id === 'spec' ? { ...s, transitions: { fail: 'failed' } } : s)) };
   assert.throws(() => compileFlow(stuck, FLOW, 'routine'), /step spec cannot be left out at routine/);
   // A step whose way to an end ran through a step left out cannot be kept.
-  const loop = { ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'stale-again' ? { ...s, transitions: { ok: 'security' } } : s.id === 'security' ? { ...s, transitions: { ...s.transitions, approved: 'stale-again' } } : s)) };
+  const loop = { ...BUILD, steps: BUILD.steps.map((s) => (s.id === 'stale-again' ? { ...s, transitions: { ok: 'security' } } : s.id === 'security' ? { ...s, transitions: { ...s.transitions, approved: 'stale-again' } } : s)) };
   assert.throws(() => compileFlow(loop, FLOW, 'routine'), /steps stale-again cannot reach an end at routine/);
   // Only a fix round that fixed no Blocking finding skips the recheck, and only at recheck blocking.
-  const withFix = (transitions) => ({ ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'fix' ? { ...s, transitions } : s)) });
+  const withFix = (transitions) => ({ ...BUILD, steps: BUILD.steps.map((s) => (s.id === 'fix' ? { ...s, transitions } : s)) });
   assert.throws(() => compileFlow(withFix({ ok: 'stale-again', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /dominance \(routine\): fix step fix can reach a shipping end step without a read-only recheck step/);
   assert.throws(() => compileFlow(withFix({ approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
   // A round that fixed a Blocking finding may not reach the skip through another round either.
   assert.throws(() => compileFlow(withFix({ ok: 'fix', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
-  assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ routine: { recheck: 'always' } }), 'routine')).fix, { ok: 'recheck', approved: 'recheck', fail: 'failed' });
+  assert.deepEqual(graph(compileFlow(BUILD, flowWith({ routine: { recheck: 'always' } }), 'routine')).fix, { ok: 'recheck', approved: 'recheck', fail: 'failed' });
   // The behavior-free verdict stands in for the review only on its approved outcome, only from the behavior-free script, and never as a
   // recheck.
-  const withBehavior = (transitions, script = 'behavior-free') => ({ ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'behavior' ? { ...s, script, transitions } : s)) });
+  const withBehavior = (transitions, script = 'behavior-free') => ({ ...BUILD, steps: BUILD.steps.map((s) => (s.id === 'behavior' ? { ...s, script, transitions } : s)) });
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'gate', fail: 'review' }), FLOW, 'routine'), /workspace step build can reach a shipping end step without a passing fresh read-only review step/);
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'gate' }), FLOW, 'routine'), /without a passing fresh read-only review step/);
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'review' }, 'wait-checks'), FLOW, 'routine'), /without a passing fresh read-only review step/);
@@ -119,15 +121,15 @@ test('default flow: a template only tightens the config and must keep its plan u
   assert.throws(() => compileFlow(withFix({ ok: 'behavior', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /fix step fix can reach a shipping end step without a read-only recheck step/);
   // Elsewhere the verdict skips nothing: its approved outcome leads to the review, so the step drops.
   for (const [risk, flow] of [['elevated', FLOW], ['critical', FLOW], ['routine', flowWith({ routine: { securityReview: true } })]]) {
-    assert.ok(!compileFlow(DEFAULT, flow, risk).steps.some((s) => s.id === 'behavior'), risk);
+    assert.ok(!compileFlow(BUILD, flow, risk).steps.some((s) => s.id === 'behavior'), risk);
   }
   // A plan whose fix rounds skip the gate breaks the dominance rule.
-  const ungated = { ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'recheck' ? { ...s, transitions: { ...s.transitions, approved: 'merged' } } : s)) };
+  const ungated = { ...BUILD, steps: BUILD.steps.map((s) => (s.id === 'recheck' ? { ...s, transitions: { ...s.transitions, approved: 'merged' } } : s)) };
   assert.throws(() => compileFlow(ungated, FLOW, 'routine'), /dominance \(routine\)/);
 });
 
 test('default flow: a run follows the steps of its risk class, so the verdict skips a review only at routine', async () => {
-  const raw = JSON.parse(readFileSync(new URL('default.flow.json', FLOWS), 'utf8'));
+  const raw = JSON.parse(readFileSync(new URL('build.flow.json', FLOWS), 'utf8'));
   const OUTCOME = { classify: 'ok', build: 'ok', stale: 'ok', behavior: 'approved', 'stale-again': 'ok', review: 'approved', security: 'approved', gate: 'approved', merge: 'approved' };
   const path = async (risk) => {
     const ran = [];
@@ -135,12 +137,12 @@ test('default flow: a run follows the steps of its risk class, so the verdict sk
     assert.equal(result.terminalStepId, 'merged', risk);
     return ran;
   };
-  assert.deepEqual(await path('routine'), ['classify', 'spec', 'build', 'stale', 'behavior', 'gate', 'merge']);
+  assert.deepEqual(await path('routine'), ['ready', 'classify', 'spec', 'build', 'stale', 'behavior', 'gate', 'merge']);
   for (const risk of ['elevated', 'critical']) assert.ok((await path(risk)).includes('review'), risk);
 });
 
 test('default flow: a run ends escalated once its fix rounds are spent, however often the recheck finds more', async () => {
-  const raw = JSON.parse(readFileSync(new URL('default.flow.json', FLOWS), 'utf8'));
+  const raw = JSON.parse(readFileSync(new URL('build.flow.json', FLOWS), 'utf8'));
   const OUTCOME = { review: 'approved', security: 'findings', recheck: 'findings' };
   for (const [risk, rounds] of [['elevated', 1], ['critical', 2]]) {
     const ran = [];
@@ -242,10 +244,9 @@ test('default flow: a compiled plan follows the steps of its risk class inside p
   assert.equal(plan.steps.find((s) => s.id === 'checks').branches[0].steps[0].transitions.approved, 'a-rev');
 });
 
-test('default flow: builtin/shape and builtin/deliver name a model role on each skill step; shape runs on the standard grade until the owner approves the ticket', () => {
+test('default flow: builtin/shape and builtin/build name a model role on each skill step; shape runs on the standard grade until the owner approves the ticket', () => {
   const shape = builtin('shape');
-  const deliver = builtin('deliver');
-  for (const t of [shape, deliver]) for (const s of t.steps.filter((s) => s.kind === 'skill')) assert.ok(s.modelRole, `${t.id} ${s.id}`);
+  for (const t of [shape, BUILD]) for (const s of t.steps.filter((s) => s.kind === 'skill')) assert.ok(s.modelRole, `${t.id} ${s.id}`);
   const home = mkdtempSync(join(tmpdir(), 'cedarloom-shape-'));
   try {
     const { models } = resolveConfig({ project: home, skipProject: true, env: { HOME: home, XDG_CONFIG_HOME: join(home, 'config') } });
@@ -258,12 +259,3 @@ test('default flow: builtin/shape and builtin/deliver name a model role on each 
   assert.deepEqual([plan.ready, plan.unready, plan.approve], [{ ok: 'approve', rejected: 'unready', fail: 'failed' }, 'refine', { approved: 'file', rejected: 'stopped' }]);
 });
 
-test('default flow: builtin/deliver sends an issue that fails the ready check back to shaping, and a routine issue that passes it starts the spine without the spec', () => {
-  const deliver = builtin('deliver');
-  const routine = graph(compileFlow(deliver, FLOW, 'routine'));
-  assert.deepEqual([routine.ready, routine.refine], [{ ok: 'classify', rejected: 'refine', fail: 'failed' }, 'refine']);
-  const { ready: _r, refine: _f, ...spine } = routine;
-  assert.deepEqual(spine, ROUTINE);
-  // A critical issue is specified first.
-  assert.equal(graph(compileFlow(deliver, FLOW, 'critical')).classify.ok, 'spec');
-});

@@ -17,27 +17,27 @@ function makeEnv(t) {
   return { ...process.env, XDG_STATE_HOME: join(root, 'state') };
 }
 
-const event = (over = {}) => ({ repo: 'acme/app', trigger: 'ready', event: 'issue.labeled', dedupKey: 'acme/app#7', cursor: 'c1', ...over });
+const event = (over = {}) => ({ repo: 'acme/app', trigger: 'labelled', event: 'issue.labeled', dedupKey: 'acme/app#7', cursor: 'c1', ...over });
 // The run.started a triggered start writes.
-const started = (env, key = event()) => (runId) => appendEvent(runId, { event: 'run.started', repo: key.repo, template: 'builtin/default', risk: 'routine', trigger: key.trigger, dedupKey: key.dedupKey }, { env });
+const started = (env, key = event()) => (runId) => appendEvent(runId, { event: 'run.started', repo: key.repo, template: 'builtin/build', risk: 'routine', trigger: key.trigger, dedupKey: key.dedupKey }, { env });
 
 test('trigger dedup: one (repo, trigger, dedupKey) starts one run, and the cursor moves with it in one write', (t) => {
   const env = makeEnv(t);
-  assert.equal(triggerCursor('acme/app', 'ready', 'issue.labeled', { env }), null);
+  assert.equal(triggerCursor('acme/app', 'labelled', 'issue.labeled', { env }), null);
   assert.deepEqual(startTriggered({ ...event(), runId: 'r1' }, started(env), { env }), { started: true, runId: 'r1' });
-  assert.equal(triggerCursor('acme/app', 'ready', 'issue.labeled', { env }), 'c1');
+  assert.equal(triggerCursor('acme/app', 'labelled', 'issue.labeled', { env }), 'c1');
   // The same event again, in another case of the repository's name: no start, the first run's id.
   let called = false;
   assert.deepEqual(startTriggered({ ...event({ repo: 'Acme/App', cursor: 'c2' }), runId: 'r2' }, () => { called = true; }, { env }), { started: false, runId: 'r1' });
   assert.equal(called, false);
-  assert.equal(triggerCursor('acme/app', 'ready', 'issue.labeled', { env }), 'c1');
+  assert.equal(triggerCursor('acme/app', 'labelled', 'issue.labeled', { env }), 'c1');
   // Another key, another trigger and another repository each start.
   assert.equal(startTriggered({ ...event({ dedupKey: 'acme/app#8', cursor: 'c2' }), runId: 'r3' }, started(env, event({ dedupKey: 'acme/app#8' })), { env }).started, true);
   assert.equal(startTriggered({ ...event({ trigger: 'nightly' }), runId: 'r4' }, started(env, event({ trigger: 'nightly' })), { env }).started, true);
   assert.equal(startTriggered({ ...event({ repo: 'acme/web' }), runId: 'r5' }, started(env, event({ repo: 'acme/web' })), { env }).started, true);
-  assert.deepEqual(['ready', 'nightly'].map((trigger) => triggerCursor('acme/app', trigger, 'issue.labeled', { env })), ['c2', 'c1']);
-  advanceCursor('acme/app', 'ready', 'issue.labeled', 'c9', { env });
-  assert.equal(triggerCursor('acme/app', 'ready', 'issue.labeled', { env }), 'c9');
+  assert.deepEqual(['labelled', 'nightly'].map((trigger) => triggerCursor('acme/app', trigger, 'issue.labeled', { env })), ['c2', 'c1']);
+  advanceCursor('acme/app', 'labelled', 'issue.labeled', 'c9', { env });
+  assert.equal(triggerCursor('acme/app', 'labelled', 'issue.labeled', { env }), 'c9');
   assert.deepEqual(readdirSync(join(runsRoot(env))).sort(), ['r1', 'r3', 'r4', 'r5']);
   assert.deepEqual(readdirSync(join(runsRoot(env), '..')).filter((f) => f.startsWith('triggers.json')), ['triggers.json']);
 });
@@ -47,7 +47,7 @@ test('trigger dedup: a crash between the marks never starts the event twice, and
   // run.started written, then the start fails: the key counts as started with that run, and the cursor stays.
   assert.throws(() => startTriggered({ ...event(), runId: 'r1' }, (runId) => { started(env)(runId); throw new Error('session failed'); }, { env }), /session failed/);
   assert.deepEqual(startTriggered({ ...event({ cursor: 'c2' }), runId: 'r2' }, started(env), { env }), { started: false, runId: 'r1' });
-  assert.equal(triggerCursor('acme/app', 'ready', 'issue.labeled', { env }), null);
+  assert.equal(triggerCursor('acme/app', 'labelled', 'issue.labeled', { env }), null);
   // The start fails before run.started: the next one starts the event under its own run id.
   const key = event({ dedupKey: 'acme/app#8' });
   assert.throws(() => startTriggered({ ...key, runId: 'r3' }, () => { throw new Error('no worktree'); }, { env }), /no worktree/);
@@ -58,7 +58,7 @@ test('trigger dedup: a crash between the marks never starts the event twice, and
   // Until that event starts, the cursor stays before it: another event's start fails.
   const later = event({ dedupKey: 'acme/app#11', cursor: 'c3' });
   assert.throws(() => startTriggered({ ...later, runId: 'r8' }, started(env, later), { env }), /has not started yet/);
-  assert.equal(triggerCursor('acme/app', 'ready', 'issue.labeled', { env }), 'c1');
+  assert.equal(triggerCursor('acme/app', 'labelled', 'issue.labeled', { env }), 'c1');
   assert.throws(() => startTriggered({ ...other, runId: 'r6' }, started(env, event({ dedupKey: 'acme/app#10' })), { env }), /holds no run\.started/);
   assert.equal(startTriggered({ ...other, runId: 'r7' }, started(env, other), { env }).started, true);
   assert.equal(reduceRun('r7', readJournal('r7', { env }).events).dedupKey, 'acme/app#9');
@@ -66,10 +66,10 @@ test('trigger dedup: a crash between the marks never starts the event twice, and
   // another event keeps it.
   const stuck = event({ dedupKey: 'acme/app#12' });
   assert.throws(() => startTriggered({ ...stuck, runId: 'r11' }, () => { throw new Error('no worktree'); }, { env }), /no worktree/);
-  assert.throws(() => advanceCursor('acme/app', 'ready', 'issue.labeled', 'c4', { env }), /has not started yet/);
-  assert.throws(() => advanceCursor('acme/app', 'ready', 'issue.labeled', 'c4', { env, drop: 'acme/app#13' }), /has not started yet/);
-  advanceCursor('acme/app', 'ready', 'issue.labeled', 'c4', { env, drop: 'acme/app#12' });
-  assert.equal(triggerCursor('acme/app', 'ready', 'issue.labeled', { env }), 'c4');
+  assert.throws(() => advanceCursor('acme/app', 'labelled', 'issue.labeled', 'c4', { env }), /has not started yet/);
+  assert.throws(() => advanceCursor('acme/app', 'labelled', 'issue.labeled', 'c4', { env, drop: 'acme/app#13' }), /has not started yet/);
+  advanceCursor('acme/app', 'labelled', 'issue.labeled', 'c4', { env, drop: 'acme/app#12' });
+  assert.equal(triggerCursor('acme/app', 'labelled', 'issue.labeled', { env }), 'c4');
   assert.equal(startTriggered({ ...later, runId: 'r12' }, started(env, later), { env }).started, true);
   // A key that names a property every object has is a key like any other.
   const proto = event({ dedupKey: '__proto__' });
@@ -83,8 +83,8 @@ test('trigger dedup: processes racing on one event start one run', async (t) => 
     const child = spawn(process.execPath, ['--input-type=module', '-e', `
       import { startTriggered } from ${JSON.stringify(STATE_URL)};
       import { appendEvent } from ${JSON.stringify(JOURNAL_URL)};
-      const r = startTriggered({ repo: 'acme/app', trigger: 'ready', dedupKey: 'acme/app#7', cursor: 'c1', runId: ${JSON.stringify(runId)} },
-        (id) => appendEvent(id, { event: 'run.started', repo: 'acme/app', template: 'builtin/default', risk: 'routine', trigger: 'ready', dedupKey: 'acme/app#7' }));
+      const r = startTriggered({ repo: 'acme/app', trigger: 'labelled', dedupKey: 'acme/app#7', cursor: 'c1', runId: ${JSON.stringify(runId)} },
+        (id) => appendEvent(id, { event: 'run.started', repo: 'acme/app', template: 'builtin/build', risk: 'routine', trigger: 'labelled', dedupKey: 'acme/app#7' }));
       process.stdout.write(JSON.stringify(r));`], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '';
     child.stdout.on('data', (d) => { out += d; });
@@ -104,7 +104,7 @@ test('trigger dedup: bad input and a state file that is not one fail closed', (t
   for (const bad of [{ repo: 'acme' }, { trigger: 'Ready' }, { dedupKey: 'a key' }, { cursor: '' }, { runId: '../x' }]) {
     assert.throws(() => startTriggered({ ...run, ...bad }, started(env), { env }), undefined, JSON.stringify(bad));
   }
-  assert.throws(() => advanceCursor('acme/app', 'ready', 'issue.labeled', 'a b', { env }), /cursor/);
+  assert.throws(() => advanceCursor('acme/app', 'labelled', 'issue.labeled', 'a b', { env }), /cursor/);
   mkdirSync(join(runsRoot(env), '..'), { recursive: true });
   for (const text of ['{', '[]', '{"repos":{"Acme/App":{}}}', '{"repos":{"acme/app":{"ready":{"cursor":null,"seen":{"k":{"runId":"r","at":"t","state":"done"}}}}}}']) {
     writeFileSync(triggerStateFile(env), text);
@@ -114,6 +114,6 @@ test('trigger dedup: bad input and a state file that is not one fail closed', (t
   const elsewhere = join(runsRoot(env), '..', 'elsewhere.json');
   writeFileSync(elsewhere, '{"repos":{}}');
   symlinkSync(elsewhere, triggerStateFile(env));
-  assert.throws(() => triggerCursor('acme/app', 'ready', 'issue.labeled', { env }));
+  assert.throws(() => triggerCursor('acme/app', 'labelled', 'issue.labeled', { env }));
   assert.throws(() => readdirSync(runsRoot(env)), { code: 'ENOENT' });
 });

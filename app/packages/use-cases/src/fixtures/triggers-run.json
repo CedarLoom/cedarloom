@@ -3,7 +3,7 @@
   "repo": "acme/site",
   "started": true,
   "runId": "flow-1797670800000-a1b2c3d4",
-  "flow": "builtin/default",
+  "flow": "builtin/build",
   "step": null,
   "cursor": null
 }
