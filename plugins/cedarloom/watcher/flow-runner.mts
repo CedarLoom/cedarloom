@@ -1326,11 +1326,6 @@ function candidatesOf({ state, step, place }: AgentStep, cfg: Resolved, risk: Ri
   return { candidates: found.map(({ agent, model, effort }) => ({ agent, model, ...(effort === undefined ? {} : { effort }) })), override: false };
 }
 
-// The brief of a worker step's worker: the config facts, the issue's trusted thread (threadOf), the step's skill (none for an instruction step) and text, its write
-// access, the result file its end reads, and the rules of every worker (ready.mts workerRules). The skill resolves as the repository's
-// default branch holds it (stepSkill), as a worker of the run can write the worktree's; a skill of the repository's own comes with its
-// text, which a worker in a sandbox could not read in the clone. hand: the run's hand-off branch (handOffBranch) where the worker starts
-// on it, in a worktree of its provider's, and pushes its commits there.
 // The text of an instruction file as the run's start recorded it; a run without that record throws, which fails its step.
 function instructionOf(state: RunState, file: string): string {
   const art = state.artifacts.find((a) => a.name === INSTRUCTIONS);
@@ -1340,6 +1335,11 @@ function instructionOf(state: RunState, file: string): string {
   return text;
 }
 
+// The brief of a worker step's worker: the config facts, the issue's trusted thread (threadOf), the step's skill (none for an instruction step) and text, its write
+// access, the result file its end reads, and the rules of every worker (ready.mts workerRules). The skill resolves as the repository's
+// default branch holds it (stepSkill), as a worker of the run can write the worktree's; a skill of the repository's own comes with its
+// text, which a worker in a sandbox could not read in the clone. hand: the run's hand-off branch (handOffBranch) where the worker starts
+// on it, in a worktree of its provider's, and pushes its commits there.
 function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: string | null, facts: string, questions: boolean, hand: string | null = null): string {
   // An instruction step follows its text alone; any other worker step its skill, else the default skill, and its text.
   const skill = step.kind === 'instruction' ? null : stepSkill(step.skill, runStart(state));

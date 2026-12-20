@@ -151,7 +151,7 @@ test('cli flow: saves, previews, lists, shows and resolves templates in the proj
   for (const args of [['list'], ['show', 'triage-proposals']]) assert.equal(spawnSync(process.execPath, [CLI, 'flow', ...args], { cwd: other, env, encoding: 'utf8' }).status, 1, args.join(' '));
 });
 
-test('cli flow catalog: lists each skill that resolves with its layer; a linked skill fails it', () => {
+test('cli flow catalog: lists each skill that resolves with its layer and each readable instruction file; a linked skill fails it', () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'cli-flow-catalog-')));
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } }));
@@ -179,6 +179,23 @@ test('cli flow catalog: lists each skill that resolves with its layer; a linked 
   const { skills } = JSON.parse(out.stdout);
   assert.deepEqual(skills.filter((s) => s.layer !== 'core'), [{ name: 'mine', layer: 'user' }, { name: 'spec', layer: 'external' }, { name: 'triage-x', layer: 'external' }, { name: 'workflow', layer: 'project' }]);
   assert.deepEqual(skills.find((s) => s.name === 'setup'), { name: 'setup', layer: 'core' });
+  // Each instruction file a step could read is listed with its layer and sha256, and resolve gives a step's: a blank file, another
+  // name and a linked instructions folder are left out.
+  const instructions = join(home, 'config', 'cedarloom', 'flows', 'instructions');
+  mkdirSync(instructions, { recursive: true });
+  writeFileSync(join(instructions, 'triage.md'), 'Sort the backlog.\n');
+  writeFileSync(join(instructions, 'blank.md'), '\n');
+  writeFileSync(join(instructions, 'notes.txt'), 'x\n');
+  mkdirSync(join(home, 'elsewhere-instructions'));
+  writeFileSync(join(home, 'elsewhere-instructions', 'away.md'), 'Away.\n');
+  mkdirSync(join(repo, '.cedarloom', 'flows'), { recursive: true });
+  symlinkSync(join(home, 'elsewhere-instructions'), join(repo, '.cedarloom', 'flows', 'instructions'));
+  const SORTED = '833237b221026293b2a26624ddf3bba33268abe5ff991ae855b9f60f5ef39b8b';
+  assert.deepEqual(JSON.parse(catalog().stdout).instructions, [{ file: 'triage.md', layer: 'user', sha256: SORTED }]);
+  writeFileSync(join(home, 'config', 'cedarloom', 'flows', 'brief-me.flow.json'), JSON.stringify({ schemaVersion: 1, id: 'brief-me', name: 'Brief me', description: 'One instruction step.', entry: 'look', steps: [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', file: 'triage.md', transitions: { ok: 'done', fail: 'done' } }, { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' }] }));
+  const resolved = spawnSync(process.execPath, [CLI, 'flow', 'resolve', 'brief-me', '--json'], { cwd: repo, env, encoding: 'utf8' });
+  assert.equal(resolved.status, 0, resolved.stderr);
+  assert.deepEqual(JSON.parse(resolved.stdout).instructions, [{ step: 'look', file: 'triage.md', layer: 'user', path: join(instructions, 'triage.md'), sha256: SORTED }]);
   // A linked skill folder is refused, as a step naming it would be: the catalog fails rather than leave it out.
   skill(join(home, 'elsewhere'));
   symlinkSync(join(home, 'elsewhere'), join(home, 'config', 'cedarloom', 'skills', 'linked'));

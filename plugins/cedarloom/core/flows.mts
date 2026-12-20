@@ -11,13 +11,15 @@
 //        node core/flows.mts preview <file|-> [--scope user|project] [--json]
 //        node core/flows.mts save <file|-> --expect <planHash|none> [--scope user|project] [--json]
 //        node core/flows.mts delete <id> --expect <planHash> [--scope user|project] [--json]
-// catalog lists, reading no network, what a template's steps can name: each skill that resolves with its layer, the static scripts and
-// the model roles. validate, preview and save read the template from <file> (or stdin for `-`) and check it for the scope (project by default); preview and save compare it
+// catalog lists, reading no network, what a template's steps can name: each skill that resolves with its layer, the static scripts, the
+// model roles and each instruction file a step could read, with its layer and sha256. resolve gives the skill file of each skill and
+// merge step and the instruction file of each instruction step. validate and save read each instruction file a step names, as a run
+// reads it. validate, preview and save read the template from <file> (or stdin for `-`) and check it for the scope (project by default); preview and save compare it
 // with the template of its id in that scope's folder, and save writes it there only while that template's planHash is --expect (none:
 // no template yet). delete removes the template of <id> from that scope's folder only while its planHash is --expect; a builtin
 // template is read-only. Run in the repository: the project folder is the top of the current folder's git repository. Exit 0 ok, 1 an invalid
 // template, an unknown id, a stale --expect or a failed read, write or delete, 2 bad input.
-import { closeSync, constants, type Dirent, fstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, type Dirent, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -100,10 +102,14 @@ function load(f: Found, w: Where): { template: FlowTemplate; planHash: string } 
 const instructionFolder = (layer: FlowLayer, folder: string, w: Where): InstructionFolder =>
   layer === 'builtin' ? { folder, rootDir: folder, strictGroupWrite: false, trusted: true } : { folder, rootDir: layer === 'project' ? (w.project as string) : folder, strictGroupWrite: layer === 'user' };
 
-// The .md files below a layer's instructions folder whose names a step may give, links and other files left out, in name order.
+// The .md files below a layer's instructions folder whose names a step may give, in name order: none below an instructions folder that is
+// a link or no folder, and links, other files and folders this user cannot read left out.
 function instructionNames(folder: string, under = ''): string[] {
+  if (!under) {
+    try { if (!lstatSync(join(folder, 'instructions')).isDirectory()) return []; } catch { return []; }
+  }
   let entries: Dirent[];
-  try { entries = readdirSync(join(folder, 'instructions', under), { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+  try { entries = readdirSync(join(folder, 'instructions', under), { withFileTypes: true }); } catch { return []; }
   return entries.sort((a, b) => a.name.localeCompare(b.name)).flatMap((e) => {
     const name = under ? `${under}/${e.name}` : e.name;
     if (e.isDirectory() && name.split('/').length < 8) return instructionNames(folder, name);
