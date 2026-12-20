@@ -1,0 +1,312 @@
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import test from 'node:test';
+import { gitProgram } from '../core/git.mts';
+import { installSessionProvider } from './ext-provider.mjs';
+
+export const root = mkdtempSync(join(tmpdir(), 'cedarloom-flow-runner-'));
+process.env.XDG_STATE_HOME = join(root, 'state');
+process.env.XDG_CONFIG_HOME = join(root, 'config');
+Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
+test.after(() => rmSync(root, { recursive: true, force: true }));
+// gh answers a call whose arguments hold a part of gh.json's answers with its output; else it knows the watcher's login, logs each call to gh.log, gives issue 1 of o/r, by its owner unless gh.json sets another, with the
+// comments gh.json sets, gives the default branch, with a cedarloom.json of the humanAt gh.json sets where it sets one, and answers every other call with nothing, except as gh.json sets: of pull request 7, on the branch it names in the repository origin, which the branch's head is read from, it opens and views that, writes
+// the body it opened with, or an edit gave it, to pr-body.md, and gives its checks.
+export const ghBin = join(root, 'gh-bin');
+mkdirSync(ghBin);
+writeFileSync(join(ghBin, 'gh'), `#!${process.execPath}
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const args = process.argv.slice(2), file = (name) => ${JSON.stringify(root)} + '/' + name;
+let input = '';
+try { input = readFileSync(0, 'utf8'); } catch {}
+appendFileSync(file('gh.log'), args.join(' ') + '\\n');
+let ctl = {};
+try { ctl = JSON.parse(readFileSync(file('gh.json'), 'utf8')); } catch {}
+const head = (b) => { try { return execFileSync(${JSON.stringify(gitProgram())}, ['-C', ctl.origin, 'rev-parse', '--verify', '-q', 'refs/heads/' + b], { encoding: 'utf8' }).trim(); } catch { return null; } };
+const out = (v) => console.log(typeof v === 'string' ? v : JSON.stringify(v));
+const answer = (ctl.answers ?? []).find(([part]) => args.join(' ').includes(part));
+if (answer) out(answer[1]);
+else if (args[0] === 'api' && args[1] === 'user') out('me');
+else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1') out({ author: 'me', association: 'OWNER', body: 'Goal: build it.', at: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/1', number: 1, title: 'x', state: 'OPEN', labels: [], repo: 'o/r', pullRequest: false, ...ctl.issue });
+else if (args[0] === 'api' && args[1] === 'repos/o/r/issues/1/comments') { for (const c of ctl.comments ?? []) out(c); }
+else if (args[0] === 'api' && args[1].startsWith('repos/o/r/collaborators/')) out({ permission: 'read' });
+else if (args[1] === 'graphql' && args.join(' ').includes('defaultBranchRef')) out({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: 'a'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } }, f0: ctl.humanAt ? { text: JSON.stringify({ humanAt: ctl.humanAt }), isTruncated: false } : null } } });
+else if (ctl.origin && args[0] === 'api' && args[1].includes('/git/matching-refs/heads/')) { const b = args[1].split('/git/matching-refs/heads/')[1], h = head(b); out(h ? [{ ref: 'refs/heads/' + b, object: { sha: h } }] : []); }
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'create') { writeFileSync(file('pr-body.md'), input); out('https://github.com/o/r/pull/7'); }
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'edit') writeFileSync(file('pr-body.md'), input);
+else if (ctl.origin && args[0] === 'pr' && args[1] === 'view') out({ number: 7, url: 'https://github.com/o/r/pull/7', state: ctl.state ?? 'OPEN', author: { login: 'me' }, body: '', headRefName: ctl.branch, headRefOid: ctl.head ?? head(ctl.branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: ctl.labels ?? [], mergeStateStatus: 'BLOCKED', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergedAt: ctl.state === 'MERGED' ? new Date().toISOString() : null, mergeCommit: null });
+else if (ctl.origin && args[0] === 'api' && args[1] === 'graphql' && args.join(' ').includes('statusCheckRollup')) { for (const c of ctl.checks ?? []) out(c); }
+else out('[]');
+`, { mode: 0o755 });
+export const gh = (ctl) => { writeFileSync(join(root, 'gh.json'), JSON.stringify(ctl)); writeFileSync(join(root, 'gh.log'), ''); };
+process.env.PATH = `${ghBin}${delimiter}${process.env.PATH}`;
+// A session provider that starts worker job-<n> in the worktree its caller names, keeping its brief as brief-<job>, or continues a
+// worker as job-<n> in its worktree, logging each start, continue and stop, and refuses one in a worktree that
+// another job's folder names until that job's cleanup, as the built-in providers do; a worker's status is the file status-<job>.json,
+// else running.
+export const calls = join(root, 'provider.log');
+writeFileSync(calls, '');
+export const provider = installSessionProvider(`import { appendFileSync, copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+const file = (name) => ${JSON.stringify(root)} + '/' + name;
+const at = (name) => args[args.indexOf(name) + 1];
+const status = (id) => { try { return JSON.parse(readFileSync(file('status-' + id + '.json'), 'utf8')); } catch { return { status: 'running', result: null }; } };
+const holder = (tree) => file('holder-' + tree.replaceAll('/', '_'));
+if (args[0] === 'start') {
+  if (existsSync(holder(at('--worktree')))) { console.error('the worktree is held by job ' + readFileSync(holder(at('--worktree')), 'utf8') + ': clean it up first'); process.exit(1); }
+  appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+  const job = 'job-' + readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').filter(Boolean).length;
+  writeFileSync(holder(at('--worktree')), job);
+  writeFileSync(file(job), at('--worktree'));
+  copyFileSync(at('--brief-file'), file('brief-' + job));
+  console.log(JSON.stringify({ job, worktree: at('--worktree') }));
+} else if (args[0] === 'continue') {
+  appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+  const job = 'job-' + readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').filter(Boolean).length, tree = readFileSync(file(args[1]), 'utf8');
+  writeFileSync(holder(tree), job);
+  writeFileSync(file(job), tree);
+  if (args.includes('--brief-file')) copyFileSync(at('--brief-file'), file('brief-' + job));
+  console.log(JSON.stringify({ job, worktree: tree }));
+} else if (args[0] === 'cleanup') {
+  rmSync(holder(readFileSync(file(args[1]), 'utf8')), { force: true });
+  console.log(JSON.stringify({ removed: true }));
+} else {
+  if (args[0] === 'stop') appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
+  console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true }
+  : args[0] === 'status' ? { job: args[1], ...status(args[1]) } : { job: args[1], stopped: true }));
+}
+`);
+export const status = (job, s) => writeFileSync(join(root, `status-${job}.json`), JSON.stringify(s));
+export const { advanceFlowRun, flowWorktree, openFlowRuns, pickTemplate, RERUN_ASKED, startFlowRun, stopFlowRun } = await import('../watcher/flow-runner.mts');
+export const { resolveConfig } = await import('../core/config.mts');
+export const { acquireClaim, appendEvent, readJournal, recordArtifact, reduceRun, releaseClaim } = await import('../core/journal.mts');
+export const { cycle } = await import('../watcher/cedarloom.mts');
+export const { QUESTION } = await import('../core/question.mts');
+export const { ruleHashOf, VERDICTS } = await import('../core/verdict.mts');
+export const { AGENT_LINE } = await import('../watcher/thread.mjs');
+export const { flowEnded } = await import('../watcher/issues.mts');
+export const watcher = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(watcher, { recursive: true });
+writeFileSync(join(watcher, 'jobs.json'), '[]');
+
+export const flows = join(root, 'config', 'cedarloom', 'flows');
+mkdirSync(flows, { recursive: true });
+export const template = (id, entry, steps, gates) => writeFileSync(join(flows, `${id}.flow.json`), JSON.stringify({ schemaVersion: 1, id, name: id, description: id, entry, steps, ...(gates ? { gates } : {}) }));
+export const end = (id, outcome) => ({ id, kind: 'end', writeAccess: 'read-only', outcome });
+// A ready check of the issue body, then the owner's gate.
+template('check-approve', 'ready', [
+  { id: 'ready', kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: 'approve', rejected: 'approve', fail: 'failed' } },
+  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'stopped' } },
+  end('done', 'done'), end('stopped', 'stopped'), end('failed', 'failed'),
+]);
+// A ready check without a transition for rejected, which the check gives; a git-bisect, a workspace script.
+template('no-rejected', 'ready', [
+  { id: 'ready', kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: 'done', fail: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
+template('bisect', 'find', [
+  { id: 'find', kind: 'script', writeAccess: 'workspace', script: 'git-bisect', args: ['--good', 'main', '--bad', 'main'], transitions: { ok: 'found', fail: 'failed' } },
+  end('found', 'escalated'), end('failed', 'failed'),
+]);
+// Two ready checks side by side, a parallel step.
+export const branch = (id) => ({ id, entry: `${id}-check`, steps: [{ id: `${id}-check`, kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: `${id}-end`, rejected: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, 'done')] });
+template('two', 'both', [
+  { id: 'both', kind: 'parallel', writeAccess: 'read-only', branches: [branch('one'), branch('two')], transitions: { ok: 'done', fail: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
+// The behavior-free check, on the commit the run started at.
+template('behavior', 'check', [
+  { id: 'check', kind: 'script', writeAccess: 'read-only', script: 'behavior-free', transitions: { approved: 'done', ok: 'done', fail: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
+
+export let n = 0;
+// A clone of a repository of one commit on main.
+export function clone() {
+  const origin = join(root, `origin-${++n}`), dir = join(root, `clone-${n}`);
+  mkdirSync(origin);
+  const git = (...args) => execFileSync(gitProgram(), ['-C', origin, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q', '-b', 'main');
+  writeFileSync(join(origin, 'a.md'), 'a\n');
+  mkdirSync(join(origin, 'src'));
+  writeFileSync(join(origin, 'src', 'a.js'), 'x\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'one');
+  execFileSync(gitProgram(), ['clone', '-q', origin, dir]);
+  return dir;
+}
+// A clone as clone() makes, whose HTTPS origin, as a sandboxed run needs, the user's git config sends to its local repository.
+export const https = () => {
+  const dir = clone(), url = `https://git.example.invalid/o/r-${n}.git`;
+  execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', url]);
+  mkdirSync(process.env.HOME, { recursive: true });
+  appendFileSync(join(process.env.HOME, '.gitconfig'), `[url "${join(root, `origin-${n}`)}"]\n\tinsteadOf = ${url}\n`);
+  return dir;
+};
+export const start = (id, extra = {}) => ({ repo: 'o/r', clone: clone(), base: 'main', branch: 'cedarloom/1-x', issue: 1, body: 'not a ready spec\n', risk: 'routine', labels: [], taskKeys: ['o/r#1'], template: id, sandbox: 'none', files: [], config: resolveConfig({ project: null, repo: 'o/r' }), ...extra });
+export const stateOf = (runId) => reduceRun(runId, readJournal(runId).events);
+export const startsOf = (runId, step) => readJournal(runId).events.filter((e) => e.event === 'step.started' && e.step === step).length;
+// Stops each open run of runIds and drops their jobs, so no later poll starts or reads their steps.
+export const drop = (...runIds) => {
+  for (const r of runIds) if (stateOf(r).status !== 'ended') stopFlowRun(r);
+  writeFileSync(join(watcher, 'jobs.json'), JSON.stringify(jobs().filter((j) => !runIds.includes(j.flow?.run))));
+};
+
+// o/r, watched in a clone of its own, whose workers run on the session provider above. A run starts from another clone, as this one's
+// origin is on GitHub.
+export const watched = join(root, 'watched');
+mkdirSync(watched);
+execFileSync(gitProgram(), ['-C', watched, 'init', '-q']);
+execFileSync(gitProgram(), ['-C', watched, 'remote', 'add', 'origin', 'https://github.com/o/r.git']);
+mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: provider, watch: { repos: { 'o/r': { path: watched } } } }));
+// The host's CPU use, load, memory and usage hold no start, and small seeded memory samples keep Linux runners with low os.freemem() from holding parallel starts under the 3 GiB default seed.
+mkdirSync(watcher, { recursive: true });
+writeFileSync(join(watcher, 'host.json'), JSON.stringify({ maxWorkers: 4, memory: { reservePct: 0, compressorPct: 90, hardCompressorPct: 95, minFreeMiB: 0, hardMinFreeMiB: 0 }, cpu: { holdPct: 100, hardPct: 100 }, load: { holdPerCore: 20, hardPerCore: 20 }, usage: { enabled: false } }));
+export const seedNow = Date.now();
+writeFileSync(join(watcher, 'worker-memory.json'), JSON.stringify({
+  swap: [],
+  reserves: [],
+  matched: [],
+  samples: Array.from({ length: 20 }, (_, i) => ({ pid: i + 1, bytes: 1024, at: seedNow - 60_000 })),
+}));
+// One watcher poll, each with the memory of a watcher just started; the provider's starts, each a line of its arguments.
+export const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), retried: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Map(), machine: { incident: null } });
+export const poll = () => {
+  const log = console.log;
+  console.log = () => {};
+  try { cycle(memory()); } finally { console.log = log; }
+};
+export const starts = () => readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('start '));
+export const jobs = () => JSON.parse(readFileSync(join(watcher, 'jobs.json'), 'utf8'));
+// A skill step that builds and one that then looks, the run going to the owner as no checks gate follows, and a look alone; each step
+// on its own agent and model.
+export const skillStep = (id, writeAccess, ok) => ({ id, kind: 'skill', skill: 'workflow', writeAccess, agent: 'claude', model: 'opus', text: `Do ${id}.`, transitions: { ok, fail: 'failed' } });
+template('skill-build', 'build', [skillStep('build', 'workspace', 'look'), skillStep('look', 'read-only', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
+template('skill-look', 'look', [skillStep('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
+template('instruction-look', 'look', [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', text: 'List the stale issues by age.', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')]);
+// A build whose security review runs where the gates of its run's class ask for one: critical work, not routine; and one whose
+// template asks for it at routine too.
+export const guarded = [
+  skillStep('build', 'workspace', 'security'),
+  { id: 'security', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'built', findings: 'failed', fail: 'failed' } },
+  end('built', 'escalated'), end('failed', 'failed'),
+];
+template('guarded', 'build', guarded);
+// A reviewed build: a valid standing ends it built, a fail found.
+template('reviewed', 'build', [
+  { ...skillStep('build', 'workspace', 'review'), role: 'build' },
+  { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'built', findings: 'found', fail: 'failed' } },
+  end('built', 'escalated'), end('found', 'stopped'), end('failed', 'failed'),
+]);
+template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
+// Two tries at a build side by side, each on its own model; the same, then a pick of one, which the owner's gate follows, a pick that
+// changes nothing, or a combination of them.
+export const fan = (next) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', text: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
+template('fan', 'fan', [fan('built'), end('built', 'escalated'), end('failed', 'failed')]);
+export const merge = (strategy, ok, id = strategy, writeAccess = 'workspace') => ({ id, kind: 'merge', writeAccess, from: 'fan', strategy, transitions: { ok, fail: 'failed' } });
+template('fan-pick', 'fan', [
+  fan('pick'), merge('pick', 'approve'),
+  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'built', rejected: 'failed' } },
+  end('built', 'escalated'), end('failed', 'failed'),
+]);
+template('fan-look', 'fan', [fan('look'), merge('pick', 'built', 'look', 'read-only'), end('built', 'escalated'), end('failed', 'failed')]);
+template('fan-combine', 'fan', [fan('combine'), merge('combine', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
+// A build beside a look, each branch's skill step on its own worker; the build's branch, unreviewed, ends escalated, and so does the run.
+export const leg = (id, writeAccess) => ({ id, entry: `${id}-step`, steps: [{ ...skillStep(`${id}-step`, writeAccess, `${id}-end`), transitions: { ok: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, writeAccess === 'workspace' ? 'escalated' : 'done')] });
+template('pair', 'both', [
+  { id: 'both', kind: 'parallel', writeAccess: 'workspace', branches: [leg('make', 'workspace'), leg('look', 'read-only')], transitions: { ok: 'built', fail: 'built' } },
+  end('built', 'escalated'),
+]);
+// A checks gate.
+template('merged', 'merge', [
+  { id: 'merge', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'merged', transitions: { approved: 'done', rejected: 'stopped' } },
+  end('done', 'merged'), end('stopped', 'stopped'),
+]);
+// A build whose pull request a checks gate opens.
+template('shipped', 'build', [
+  { ...skillStep('build', 'workspace', 'checks'), role: 'build' },
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
+  end('done', 'escalated'), end('failed', 'failed'),
+]);
+// A checks gate whose head no longer stands by the run's verdicts goes back to the recheck where it suffices, else to the review, whose
+// findings a fix takes.
+template('rereview', 'checks', [
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', findings: 'recheck', retry: 'review', rejected: 'failed' } },
+  { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'checks', findings: 'fix', fail: 'failed' } },
+  { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', agent: 'claude', model: 'opus', text: 'Recheck.', transitions: { approved: 'checks', findings: 'fix', fail: 'failed' } },
+  { ...skillStep('fix', 'workspace', 'recheck'), role: 'fix' },
+  end('done', 'done'), end('failed', 'failed'),
+]);
+template('checks', 'checks', [
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
+
+// A run of id whose build's worker commits file holding text in the run's worktree and ends done; gives the run's state after the next advance.
+export async function built(file, id = 'guarded', text = 'x\n', untracked = {}) {
+  const runId = startFlowRun(start(id));
+  await advanceFlowRun(runId);
+  poll();
+  const tree = flowWorktree(runId);
+  mkdirSync(join(tree, file, '..'), { recursive: true });
+  writeFileSync(join(tree, file), text);
+  execFileSync(gitProgram(), ['-C', tree, 'add', file]);
+  execFileSync(gitProgram(), ['-C', tree, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'build']);
+  for (const [name, body] of Object.entries(untracked)) writeFileSync(join(tree, name), body);
+  status(jobs().find((j) => j.flow.run === runId).job, { status: 'done', result: { summary: 'built', reason: null } });
+  poll();
+  return advanceFlowRun(runId);
+}
+
+// The worktree each worker of the run started in, by the step its job names (with its target), as the provider's start log gives it.
+export const startedIn = (runId) => Object.fromEntries(jobs().filter((j) => j.flow.run === runId).map((j) => [`${j.flow.step}${j.flow.target === undefined ? '' : `.t${j.flow.target}`}`, j.worktree]));
+
+// o/r, watched in a clone whose origin, an SSH alias that names o/r, reaches its local repository through a fake ssh, which the
+// environment keeps until the caller's done(); gh's answers for a poll of o/r and of issue 5 of o/tracker, a ready issue of size S by me.
+export const queuedTracker = () => {
+  const dir = clone(), origin = join(root, `origin-${n}`), ssh = join(ghBin, 'fake-ssh');
+  writeFileSync(ssh, `#!/bin/sh\ncase "$*" in *receive-pack*) exec '${gitProgram()}' receive-pack '${origin}' ;; *) exec '${gitProgram()}' upload-pack '${origin}' ;; esac\n`, { mode: 0o755 });
+  execFileSync(gitProgram(), ['-C', dir, 'remote', 'set-url', 'origin', 'ghalias:o/r.git']);
+  Object.assign(process.env, { GIT_SSH_COMMAND: ssh, GIT_SSH_VARIANT: 'simple' });
+  const head = { name: 'main', target: { oid: 'd'.repeat(40), statusCheckRollup: { state: 'SUCCESS' }, history: { nodes: [] } } };
+  const issue = { state: 'OPEN', title: 'Issue 5', createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z', body: '**Goal:** A thing works.\n\n**Done when:**\n- It works. Check: `true`\n\n**Size:** S\n', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [] } };
+  const answers = [
+    ['r0: repository', { data: { r0: { defaultBranchRef: head } } }],
+    ['files(first: 100)', { data: { repository: {} } }],
+    ['defaultBranchRef', { data: { repository: { defaultBranchRef: head, f0: null, f1: null, f2: null, f3: null } } }],
+    ['userContentEdits', { data: { repository: { issueOrPullRequest: { userContentEdits: { pageInfo: { hasNextPage: false }, nodes: [] } } } } }],
+    ['closedByPullRequestsReferences', { data: { repository: { issue } } }],
+    ['api repos/o/tracker/issues/5 --jq', { author: 'me', association: 'OWNER', body: issue.body, at: '2026-12-08T00:00:00Z', url: 'https://github.com/o/tracker/issues/5', number: 5, title: 'Issue 5', state: 'OPEN', labels: [], repo: 'o/tracker', pullRequest: false }],
+  ];
+  const done = () => {
+    delete process.env.GIT_SSH_COMMAND;
+    delete process.env.GIT_SSH_VARIANT;
+  };
+  return { dir, origin, issue, answers, done };
+};
+
+// A build step on the build role, whose candidates the run's class, its issue's size and a retry pick.
+template('sized', 'build', [{ id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', text: 'Build it.', transitions: { ok: 'built', fail: 'failed' } }, end('built', 'escalated'), end('failed', 'failed')]);
+
+// A look at an alert fix's task in the build role, which writes nothing, so the template needs no review; the checks gate that opens its
+// pull request, then the owner's gate.
+template('alert-fix', 'build', [
+  { ...skillStep('build', 'read-only', 'checks'), role: 'build' },
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'approve', rejected: 'failed' } },
+  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'failed' } },
+  end('done', 'done'), end('failed', 'failed'),
+]);
+
+// A build on the build role's candidates, its review, the checks gate that opens its pull request, then the owner's gate, without the
+// security review a shipping end needs at critical.
+template('handed', 'build', [
+  { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', text: 'Build it.', transitions: { ok: 'review', fail: 'failed' } },
+  { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'checks', findings: 'failed', fail: 'failed' } },
+  { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'approve', rejected: 'failed' } },
+  { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'failed' } },
+  end('done', 'escalated'), end('failed', 'failed'),
+]);
