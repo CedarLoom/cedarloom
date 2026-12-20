@@ -31,7 +31,7 @@ const read: SettingsRead = {
   values: { user: shownUser, owner: {}, local: { daysKept: 14 }, project: { merge: true } },
   hidden: { user: hidden, owner: [], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'local' },
-  resolved: { allowRemovals: false },
+  resolved: { actions: { removals: { routine: 'notify', elevated: 'ask', critical: 'ask' } } },
   repo: 'acme/app',
 };
 

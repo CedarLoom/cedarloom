@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -425,7 +425,7 @@ test('guard: every other workflow dispatch stays refused', async () => {
 // A gh on PATH that shows the issues given ({ "<n>": { labels, body } }) for gh issue view <n> and fails for any other call, and a
 // user config of machine; returns the hook's answer to a command, whose log() is the watcher log it wrote (in a folder of its own,
 // run from one that is no git repository).
-function removalGuard(issues = {}, machine = {}) {
+function removalGuard(issues = {}, machine = {}, origin = null) {
   const bin = mkdtempSync(join(tmpdir(), 'guard-gh-'));
   writeFileSync(join(bin, 'issues.json'), JSON.stringify(issues));
   writeFileSync(join(bin, 'gh'), [
@@ -441,6 +441,7 @@ function removalGuard(issues = {}, machine = {}) {
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify(machine));
   const state = mkdtempSync(join(tmpdir(), 'guard-removal-state-'));
   const folder = mkdtempSync(join(tmpdir(), 'guard-removal-folder-'));
+  if (origin) { execFileSync('git', ['init', '--quiet', folder]); execFileSync('git', ['-C', folder, 'remote', 'add', 'origin', `https://github.com/${origin}.git`]); }
   const run = (command) =>
     decideHook(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', cwd: folder, tool_input: { command } }), { env: { PATH: `${bin}:${process.env.PATH}`, XDG_CONFIG_HOME: home, XDG_STATE_HOME: state } });
   run.log = () => { try { return readFileSync(join(state, 'cedarloom', 'watcher', 'watcher.log'), 'utf8'); } catch { return ''; } };
@@ -481,7 +482,7 @@ test('guard: a removal refused without consent, in each form', async () => {
   ]) assert.equal(await guard(command), null, command);
 });
 
-test('guard: a removal passes with consent: the owner\'s label on the issue, or allowRemovals', async () => {
+test('guard: a removal passes with consent: the owner\'s label on the issue, or actions.removals', async () => {
   const guard = removalGuard({ 5: { labels: ['bug', 'CL:Removal-OK'] }, 6: { labels: ['bug'] } });
   for (const command of ['gh issue close 5 -R o/r --reason "not planned"', 'gh issue close 5 --repo=o/r -r duplicate -c "The owner rejected it."']) assert.equal(await guard(command), null, command);
   for (const command of [
@@ -533,7 +534,7 @@ test('guard: a removal passes with consent: the owner\'s label on the issue, or 
   assert.equal(await scoped('gh issue close 6 -R acme/b --reason "not planned"'), null);
 });
 
-test('guard: allowRemovals, by default on at humanAt never alone, passes each tracker\'s removal and logs it once; off refuses it', async () => {
+test('guard: actions.removals, by default passing at humanAt never alone, passes each tracker\'s removal where every watch entry passes it and logs it once; ask refuses it', async () => {
   const removals = [
     ['gh issue close 5 -R o/r --reason "not planned"', REMOVED],
     ['glab issue delete 7 -R g/p', /refused a removal of a GitLab issue/],
@@ -547,13 +548,21 @@ test('guard: allowRemovals, by default on at humanAt never alone, passes each tr
     for (const [command, message] of removals) assert.match(await refused(command) ?? '', message, `${level}: ${command}`);
     assert.equal(refused.log(), '');
   }
-  // An explicit value beats the level's default both ways.
-  const forbidden = removalGuard({}, { humanAt: 'never', allowRemovals: false });
-  for (const [command, message] of removals) assert.match(await forbidden(command) ?? '', message, `never, allowRemovals false: ${command}`);
+  // An explicit answer beats the level's row both ways.
+  const forbidden = removalGuard({}, { humanAt: 'never', actions: { removals: 'ask' } });
+  for (const [command, message] of removals) assert.match(await forbidden(command) ?? '', message, `never, removals ask: ${command}`);
   assert.equal(forbidden.log(), '');
-  const allowed = removalGuard({}, { watch: { repos: { 'o/r': { humanAt: 'critical' } } }, allowRemovals: true });
+  const allowed = removalGuard({}, { watch: { repos: { 'o/r': { humanAt: 'critical' } } }, actions: { removals: 'allow' } });
   assert.equal(await allowed('gh issue close 5 -R o/r --reason "not planned"'), null);
   assert.match(allowed.log(), / warn o\/r#5: .*: gh issue close 5 -R o\/r --reason not planned$/m);
+  // No repository the call shows decides: one watch entry that asks refuses every removal, whatever -R, GH_REPO or the clone says.
+  const scoped = removalGuard({}, { humanAt: 'never', watch: { repos: { 'o/x': { actions: { removals: 'ask' } } } } }, 'o/r');
+  assert.match(await scoped('gh issue close 5 -R o/r --reason "not planned"') ?? '', REMOVED);
+  assert.match(await scoped('gh issue close 5 --comment "repos/o/r" -R o/x --reason "not planned"') ?? '', REMOVED);
+  assert.match(await scoped('gh issue close 5 --reason "not planned"') ?? '', REMOVED);
+  assert.match(await scoped('GH_REPO=o/x gh issue close 5 --reason "not planned"') ?? '', REMOVED);
+  assert.match(await scoped('gh issue close 5 -R o/x --reason "not planned"') ?? '', REMOVED);
+  assert.match(await scoped('acli jira workitem delete --key ENG-12') ?? '', /refused a removal of a Jira work item/);
   const never = removalGuard({}, { humanAt: 'never' });
   for (const [command] of removals) assert.equal(await never(command), null, command);
   // A call made twice in one command (here through a shell) is one line.
@@ -815,7 +824,8 @@ test('guard: requests to the API of gh\'s host, GitHub Enterprise Server or Clou
 test('guard: a session changes no owner setting: config set of one outside the project scope, merge on, watch add and resume are refused', async () => {
   for (const command of [
     'cedarloom config set humanAt never',
-    'cedarloom config set allowRemovals true',
+    'cedarloom config set actions.removals allow',
+    `cedarloom config set levels '{"mine":{"merge":"allow"}}'`,
     'cedarloom config set --scope local merge true',
     'cedarloom config set --scope=owner workerPermissionMode bypassPermissions',
     'cedarloom config set repos.o/r.merge true',
