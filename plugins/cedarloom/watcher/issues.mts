@@ -9,7 +9,7 @@ import type { Editor, LabelHistory, Post } from '../providers/issues/contract.mt
 import { type Usage } from './account-usage.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { buildFor, configFacts, overrideLabel, type Facts } from '../core/config.mts';
+import { buildFor, configFacts, levelAt, overrideLabel, type Facts } from '../core/config.mts';
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
 import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type RunModels, type Source } from '../core/model-override.mts';
@@ -18,7 +18,7 @@ import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { refOf } from './queue.mts';
-import { branchStem, criticalIssue, filesOf, issueRisk, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
+import { branchStem, filesOf, issueRisk, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
 import { addLabel, ALERTS, TASKS, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
@@ -160,7 +160,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
   // Only such an issue pick() would start waits so, read again next poll: one held for another reason keeps that reason.
   // An open area keeps Infinity room in this pass so one held issue never hides another in the same area; an already-full area keeps 0.
-  const alone = (i: (typeof issues)[number]) => (retried(i) ? 'a retry' : criticalIssue(i.body) ? 'critical work' : null);
+  const alone = (i: (typeof issues)[number]) => (retried(i) ? 'a retry' : taskRisk(home, inside, i.number, i.body, i.labels.map((l) => l.name), poll) === 'critical' ? 'critical work' : null);
   const pullStates = new Map<string, ReturnType<typeof pullState>>();
   const pull = (ref: string) => {
     const k = ref.toLowerCase();
@@ -475,17 +475,21 @@ export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'ag
   return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors);
 }
 // The class of issue n of home over its Risk line by its risk labels (labelRisk): a lower one counts only on the repository's own
-// tracker (inside), where the watcher's login added it last; an outside tracker's accounts are never the watcher's.
+// tracker (inside), where the watcher's login added it last (ownerAdded); an outside tracker's accounts are never the watcher's.
 export const taskRisk = (home: string, inside: boolean, n: number, body: string, labels: string[], poll: Pick<Poll, 'self'>) =>
-  labelRisk(issueRisk(body), labels, labelsOf(home).risk, (label) => inside && lastLabeler(home, n, label)?.toLowerCase() === (poll.self ||= ownRepository().login()).toLowerCase());
-// The login of the account that added label to issue n of repo last, null where no labeled event names one.
-export const lastLabeler = (repo: string, n: number, label: string) =>
-  trackerOf(repo).timeline(repo, n).filter((e) => e.event === 'labeled' && e.label?.toLowerCase() === label.toLowerCase()).at(-1)?.actor ?? null;
+  labelRisk(issueRisk(body), labels, labelsOf(home).risk, (label) => inside && ownerAdded(home, n, label, poll));
+// Whether the watcher's login added label to issue or pull request n of repo last, the label unchanged since, as a rename to it would
+// change it; a provider that cannot date a label's change never says so (providers/issues/contract.mts LabelHistory).
+export function ownerAdded(repo: string, n: number, label: string, poll: Pick<Poll, 'self'>) {
+  const last = trackerOf(repo).labelled([{ repo, number: n }])[0]?.added.filter((e) => e.label.toLowerCase() === label.toLowerCase()).at(-1);
+  return last !== undefined && Date.parse(last.labelUpdatedAt) <= Date.parse(last.at) && last.actor?.toLowerCase() === (poll.self ||= ownRepository().login()).toLowerCase();
+}
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
   const known = poll.labelers.get(at);
   if (known?.updatedAt === updatedAt) return known.login;
-  const login = lastLabeler(repo, n, label);
+  const login = trackerOf(repo).timeline(repo, n)
+    .filter((e) => e.event === 'labeled' && e.label?.toLowerCase() === label.toLowerCase()).at(-1)?.actor ?? null;
   poll.labelers.set(at, { updatedAt, login });
   return login;
 };
@@ -630,7 +634,7 @@ export function flowEnded(state: RunState, again = false) {
     const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
-    const ask = failure ? askOf(repo, 'questions') : 'every';
+    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'routine') : 'every';
     let retried = false;
     if (failure && ask !== 'every' && !again) {
       try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }

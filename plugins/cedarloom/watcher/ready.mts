@@ -40,10 +40,6 @@ export function labelRisk(own: Risk, labels: string[], prefix: string, owner: (l
   return top >= RISKS.indexOf(own) || owner(`${start}${RISKS[top]}`) ? RISKS[top]! : own;
 }
 
-// Whether an issue's body names its risk class critical, as `Risk: critical`, also in Markdown emphasis: its worker starts as critical
-// work. A wider match only makes work wait for the first candidate, the safe side.
-export const criticalIssue = (body: string) => issueRisk(body) === 'critical';
-
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
 // a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.
 export const paths = (body: string): string[] =>

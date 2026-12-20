@@ -263,7 +263,7 @@ The watcher watches every repository with an entry in `watch` and every reposito
 
 ### Levels and actions
 
-A level is a table: for each action and each risk class (`routine`, `elevated`, `critical`), the answer `ask` (the owner does it or approves it), `notify` (CedarLoom does it and lists it in `cedarloom choices`) or `allow` (CedarLoom does it and logs it in `watcher.log` only, with no comment, but for the retry comment, which the watcher reads to retry once). A built-in level asks from the class it names up and notifies below it; `never` notifies at every class. `release` is opt-in: it asks at every built-in level, `never` included, until `actions` sets its row. Each check reads its action's row at its own class:
+A level is a table: for each action and each risk class (`routine`, `elevated`, `critical`), the answer `ask` (the owner does it or approves it), `notify` (CedarLoom does it and lists it in `cedarloom choices`) or `allow` (CedarLoom does it and logs it in `watcher.log` only, with no comment, but for the retry comment, which the watcher reads to retry once). A built-in level asks from the class it names up and notifies below it; `never` notifies at every class. `release` is opt-in: it asks at every built-in level, `never` included, until `actions` sets its row. Each check reads its action's row at its own class, or at its task's class where that is higher ([Risk label](start-order.md#risk-label)):
 
 | Action | What it decides | Class |
 |---|---|---|

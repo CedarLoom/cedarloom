@@ -58,7 +58,8 @@ export function giteaApiCategory({ method, endpoint, fields, input }: ApiRequest
   if (parts[0] !== 'repos') return null;
   const [first, second, third] = parts.slice(3);
   if (first === undefined) return GT_ADMIN;
-  const number = /^\d+$/.test(second ?? '');
+  // An issue number as written, or one the shell fills in.
+  const number = /^\d+$/.test(second ?? '') || /[$`]/.test(second ?? '') || endpoint.includes(FILLED);
   if (first === 'pulls' && number && (third === 'merge' || (third === 'reviews' && ['dismissals', 'undismissals'].includes(parts[7] ?? '')))) return MERGE;
   if ((first === 'releases' || first === 'tags' || (first === 'actions' && second === 'runs' && parts.at(-1) === 'approve')) && held(RELEASE)) return RELEASE;
   if ((first === 'actions' && second === 'workflows' && parts.at(-1) === 'dispatches') && held(DISPATCH)) return DISPATCH;

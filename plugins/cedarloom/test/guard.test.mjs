@@ -553,6 +553,17 @@ test('guard: on GitHub a session adds cl:risk:critical alone of the risk labels 
     'gh api -X DELETE repos/o/r/labels/cl:risk:critical',
     `gh api graphql -f query='mutation { removeLabelsFromLabelable(input: {labelableId: "I_1", labelIds: ["L_1"]}) { clientMutationId } }'`,
     `gh api graphql -f query='mutation { clearLabelsFromLabelable(input: {labelableId: "I_1"}) { clientMutationId } }'`,
+    // An issue by repository id, by an escaped or shell-filled number, and a label from a file.
+    "gh api repositories/212613049/issues/6/labels -f 'labels[]=cl:risk:routine'",
+    'gh api -X DELETE repositories/212613049/issues/6/labels/cl:risk:critical',
+    'gh api -X DELETE repos/o/r/issues/%36/labels/cl:risk:critical',
+    'gh api -X DELETE "repos/o/r/issues/$N/labels"',
+    "curl -X PATCH https://api.github.com/repos/o/r/issues/$N -d '{\"labels\":[\"bug\"]}'",
+    "gh api repos/o/r/issues/6/labels -F 'labels[]=@/tmp/l'",
+    'glab api -X PUT "projects/1/issues/$N" -f labels=bug',
+    'gt api -X DELETE "repos/o/r/issues/$N/labels"',
+    "az rest --method patch --uri https://dev.azure.com/o/p/_apis/wit/tags/cl:risk:critical --body @rename.json",
+    "az rest --method delete --uri 'https://dev.azure.com/o/p/_apis/wit/tags/%7B0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b%7D'",
   ]) for (const g of [guard, never]) assert.match(await g(command) ?? '', /refused a change that sets an owner's label/, command);
   for (const command of [
     'gh issue edit 6 --add-label cl:risk:critical',

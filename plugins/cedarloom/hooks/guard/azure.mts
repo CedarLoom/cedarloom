@@ -38,7 +38,7 @@ const set = (uses: string[][]) => uses.some((v) => !v.length || v.some((x) => x.
 const tagsRefused = (values: string[]) => values.some(unread) || ownerLabel(values.map((v) => v.replaceAll(';', ',')));
 // Whether a tag or label named in a path may be a risk label: by id (a GUID), which the guard cannot resolve, by a risk label's name,
 // or filled in by the shell; a path with no name below names every one.
-const namedRisk = (endpoint: string, name: string | undefined) => name === undefined || endpoint.includes(FILLED) || /^[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}$/.test(name) || riskLabelIn([name]);
+const namedRisk = (endpoint: string, name: string | undefined) => name === undefined || endpoint.includes(FILLED) || /^\{?[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}\}?$/.test(name) || riskLabelIn([name]);
 // A work item field name as Azure DevOps matches it: case-insensitive, with or without System.
 const fieldName = (name: string) => name.trim().toLowerCase().replace(/^\/?fields\//, '').replace(/^system\./, '');
 
@@ -57,8 +57,9 @@ function fieldsCategory(fields: { name: string; value: string }[], update: boole
 function patches(value: unknown): { name: string; value: string }[] {
   if (Array.isArray(value)) return value.flatMap(patches);
   if (!value || typeof value !== 'object') return [];
-  const { path, value: set } = value as { path?: unknown; value?: unknown };
-  const own = typeof path === 'string' ? [{ name: path, value: typeof set === 'string' ? set : JSON.stringify(set ?? '') }] : [];
+  const { path, from, value: set } = value as { path?: unknown; from?: unknown; value?: unknown };
+  // A move or copy's from names a field it reads, and a move empties it.
+  const own = [path, from].flatMap((name) => (typeof name === 'string' ? [{ name, value: typeof set === 'string' ? set : JSON.stringify(set ?? '') }] : []));
   return [...own, ...Object.values(value).flatMap(patches)];
 }
 
@@ -98,12 +99,13 @@ export function azureApiCategory({ method, endpoint, fields, input, own }: ApiRe
       body = undefined;
     }
     if (body === undefined) return AZ_UNREAD;
-    // A path part holding $ names the type of a new work item (workitems/$Bug).
-    return fieldsCategory(patches(body), resource === '$batch' || !(parts[2] ?? '').startsWith('$'), allow);
+    // A path part holding $ names the type of a new work item (workitems/$Bug), which a POST creates; a PATCH there updates the work
+    // item the shell fills in.
+    return fieldsCategory(patches(body), resource === '$batch' || !(parts[2] ?? '').startsWith('$') || method === 'PATCH', allow);
   }
   if (area === 'wit' && resource === 'tags' && tagsRefused(named('name'))) return LABEL;
   // A risk tag deleted or renamed leaves every work item that carries it.
-  if (area === 'wit' && resource === 'tags' && (method === 'DELETE' || named('name').length) && namedRisk(endpoint, parts[2])) return LABEL;
+  if (area === 'wit' && resource === 'tags' && (method === 'DELETE' || input || named('name').length) && namedRisk(endpoint, parts[2])) return LABEL;
   if (((area === 'pipelines' && resource === 'approvals') || area === 'release' || area === 'packaging') && held(RELEASE)) return RELEASE;
   if (((area === 'pipelines' && parts[2] === 'runs') || (area === 'build' && resource === 'builds' && method === 'POST')) && held(DISPATCH)) return DISPATCH;
   if (repository && (parts.length <= 3 || (parts[3] === 'refs' && method === 'PATCH'))) return AZ_ADMIN;

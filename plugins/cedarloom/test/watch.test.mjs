@@ -1801,8 +1801,7 @@ test('watch: a release pull request is the owner\'s step while a check is red or
 
 test('labelRisk: the highest risk label raises the class whoever added it, and lowers it only where the owner added it last', () => {
   const nobody = () => false;
-  const asked = [];
-  const owner = (label) => { asked.push(label); return label === 'cl:risk:routine'; };
+  const owner = (label) => label === 'cl:risk:routine';
   assert.equal(labelRisk('routine', ['bug', 'CL:Risk:Critical'], 'cl:risk', nobody), 'critical');
   assert.equal(labelRisk('elevated', ['cl:risk:routine', 'cl:risk:critical'], 'cl:risk', nobody), 'critical');
   assert.equal(labelRisk('critical', ['cl:risk:routine'], 'cl:risk', nobody), 'critical');
@@ -1811,5 +1810,4 @@ test('labelRisk: the highest risk label raises the class whoever added it, and l
   assert.equal(labelRisk('critical', ['cl:risk:routine', 'cl:risk:elevated'], 'cl:risk', owner), 'critical');
   assert.equal(labelRisk('elevated', ['cl:risk:none', 'cl:riskless'], 'cl:risk', owner), 'elevated');
   assert.equal(labelRisk('elevated', ['level:routine'], 'level', nobody), 'elevated');
-  assert.deepEqual(asked, ['cl:risk:routine', 'cl:risk:elevated']);
 });

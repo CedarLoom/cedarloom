@@ -194,7 +194,7 @@ export function gitlabApiCategory({ method: sent, endpoint, fields, input, unrea
   }
   // A risk label taken off an existing issue, merge request or epic (remove_labels), and its labels replaced (labels), which may drop one.
   const removed = values.filter((f) => f.key === 'remove_labels').map((f) => f.value);
-  if ([issue, mr, find('epics')].some((n) => n >= 0 && /^\d+$/.test(parts[n + 1] ?? '') && parts.length === n + 2) && (riskLabelIn(removed) || values.some((f) => f.key === 'labels'))) return LABEL;
+  if ([issue, mr, find('epics')].some((n) => n >= 0 && /^\d+$|[$`]/.test(parts[n + 1] ?? '') && parts.length === n + 2) && (riskLabelIn(removed) || values.some((f) => f.key === 'labels'))) return LABEL;
   // A label renamed to an owner's label puts it on every issue and merge request that carries the label; GitLab renames with a PUT.
   const renames = values.filter((f) => f.key === 'new_name').map((f) => f.value);
   const labels = find('labels');

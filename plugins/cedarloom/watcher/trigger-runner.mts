@@ -9,7 +9,7 @@ import { DEFAULT_TRIGGERS, eventSupport, inActiveHours, type TriggerSpec, within
 import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type FlowStart } from './flow-runner.mts';
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '../core/journal.mts';
 import { mergesSince } from './schedules.mts';
-import { type Config, homeOf, key, labelsOf, log, message, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
+import { type Config, homeOf, key, labelsOf, log, message, namesOf, note, type Poll, repositoryOf, sameLabel, trackerOf } from './common.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
 import { flowHooks, taskRisk } from './issues.mts';
@@ -185,7 +185,7 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     }
     const branch = found.branch ?? triggerBranch(name, n!);
     // A run of no subject takes the default risk class: its text is the watcher's own, with the provider's link in it.
-    const risk = n === null ? (parent === null && subject === undefined ? 'elevated' : issueRisk(found.body)) : taskRisk(repo, true, n, found.body, found.labels, poll);
+    const risk = n === null ? (parent === null && subject === undefined ? 'elevated' : issueRisk(found.body)) : taskRisk(repo, subject !== 'pull-request' || namesOf(repo).issues === 'github', n, found.body, found.labels, poll);
     const hold = readyHold(cfg.flow.points.ready.before, { repo, issue: subject === 'pull-request' ? null : n, title: found.title, labels: found.labels, risk, branch });
     if (hold !== null) { note(poll, at, `held: ${hold}`); break; }
     const start: FlowStart = {

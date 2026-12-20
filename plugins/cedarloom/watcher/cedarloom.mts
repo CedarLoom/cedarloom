@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { levelAt } from '../core/config.mts';
 import { appBotLogin, configuredApp, jobContainers, program, readJob, removeContainers, RESULT, running as workerRuns, startTime } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { PROVIDERS, type SessionLink } from '../providers/session/run.mts';
@@ -811,7 +812,7 @@ export function cycle(memory: Memory) {
           else running.add(live(job));
           continue;
         }
-        const { question, taken } = workerEnd(s, false, () => askOf(job.repo, 'questions'));
+        const { question, taken } = workerEnd(s, false, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'routine'));
         if (question && job.flow.asks) {
           if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); } }
           // The label first, as adding it again changes nothing: a poll that fails between the two posts the question once.
@@ -910,7 +911,7 @@ export function cycle(memory: Memory) {
         const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${labelsOf(job.repo).uncapped}\`.`;
         // Looser than every, a capped worker's pull request with no red check takes the default: no needs-human, the usual rules. At never
         // every worker out of time does, also with a red check and after answering trusted text.
-        const level = askOf(job.repo, 'cappedStop');
+        const level = levelAt(askOf(job.repo, 'cappedStop'), job.role?.risk ?? 'routine');
         const ask = level === 'never' || (job.capped !== undefined && !job.requested) ? level : 'every';
         const viewed = ask === 'every' ? null : repositoryOf(job.repo).pullRequest(job.repo, job.pr);
         const view = viewed && { labels: viewed.labels, checks: repositoryOf(job.repo).commitChecks(job.repo, viewed.headRefOid) };
@@ -951,7 +952,7 @@ export function cycle(memory: Memory) {
       }
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
       // its result. `stop` is the owner's: no comment on its pull request.
-      const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => askOf(job.repo, 'questions'));
+      const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => levelAt(askOf(job.repo, 'questions'), job.role?.risk ?? 'routine'));
       // Its humanAt read can take a while: a take meanwhile holds its label, comments and end.
       if (takeLanded(job)) continue;
       // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;

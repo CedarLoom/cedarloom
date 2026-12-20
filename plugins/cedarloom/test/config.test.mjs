@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
+import { buildFor, configFacts, levelAt, modelLine, pickReviewer, resolveConfig } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -1399,4 +1399,13 @@ test('config: bench.retainTrials user only: the user config sets it, a project c
     [{ project: { bench: { retainTrials: 2 } } }, /cedarloom\.json: bench: set it in the user or local config/],
     [{ user: { bench: { retainTrials: -1 } } }, /bench\.retainTrials: must be a whole number from 0 to 1000/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {
+  assert.equal(levelAt('elevated', 'routine'), 'elevated');
+  assert.equal(levelAt('elevated', 'elevated'), 'every');
+  assert.equal(levelAt('critical', 'elevated'), 'critical');
+  assert.equal(levelAt('critical', 'critical'), 'every');
+  assert.equal(levelAt('never', 'critical'), 'never');
+  assert.equal(levelAt('every', 'routine'), 'every');
 });

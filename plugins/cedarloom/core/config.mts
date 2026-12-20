@@ -1039,6 +1039,9 @@ export function answersOf(level: string, levels: Record<string, Overrides>, over
 // critical asks, else never. The watcher's checks compare this level as they compare humanAt.
 export const levelFor = (answers: Answers, action: Action): HumanAt =>
   answers[action].routine === 'ask' ? 'every' : answers[action].elevated === 'ask' ? 'elevated' : answers[action].critical === 'ask' ? 'critical' : 'never';
+// The level a check below critical compares for a task of class risk: every where the action's row (level, levelFor) asks at that
+// class, so the check asks, as it reads its row at the higher of its own class and the task's; else level.
+export const levelAt = (level: HumanAt, risk: Risk): HumanAt => (level !== 'never' && HUMAN_AT.indexOf(level) <= RISKS.indexOf(risk) ? 'every' : level);
 
 // The errors of a row at path: one answer, or an object of risk classes to answers in which no class answers looser than one below it.
 function rowErrors(value: unknown, path: string): string[] {

@@ -84,6 +84,8 @@ function ghRequest(args: string[]): ApiRequest {
       const value = field[2] ?? args[++i] ?? '';
       if (field[1] === '--input') input = true;
       else fields.push(value);
+      // -F key=@file reads the value from a file or stdin, which the guard does not read.
+      if ((field[1] === '-F' || field[1] === '--field') && /^[^=]*=@/.test(value)) input = true;
       // A query= value the shell fills in reads as an empty word or carries the mark FILLED.
       if (field[1] === '--input' || value === 'query=' || (value.startsWith('query=') && value.includes(FILLED)) || ((field[1] === '-F' || field[1] === '--field') && /^query=(@|[\s\S]*(:(owner|repo|branch)\b|\{(owner|repo|branch)\}))/.test(value))) unread = true;
     } else if (API_VALUES.has(a)) i++;
@@ -99,8 +101,12 @@ function ghRequest(args: string[]): ApiRequest {
 // them from input.
 export function apiCategory({ method, endpoint, fields, input, unread, own: text }: ApiRequest, command: string, allow: boolean) {
   // No #fragment is sent; GitHub Enterprise Server serves REST at /api/v3, GraphQL at /api/graphql and uploads at /api/uploads.
-  const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean) ?? [];
+  // Each part decoded as GitHub reads it, so %36 is 6; repositories/<id>/ serves what repos/<owner>/<repo>/ does.
+  const parts = endpoint.replaceAll(FILLED, '').toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean).map(decoded) ?? [];
   if (parts[0] === 'api' && (parts[1] === 'v3' || parts[1] === 'uploads')) parts.splice(0, 2);
+  if (parts[0] === 'repositories' && parts.length > 1) parts.splice(0, 2, 'repos', '', '');
+  // An issue number as written, or one the shell fills in.
+  const item = (part: string | undefined) => part !== undefined && (/^\d+$/.test(part) || /[$`]/.test(part) || endpoint.includes(FILLED));
   if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
   if (parts.join('/') === 'graphql') {
     const own = mutations(text);
@@ -115,10 +121,10 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
   }
   if (method === 'GET' || method === 'HEAD') return null;
   // The label name a path names past its parts' first n, decoded, or FILLED where the shell fills any of the path in.
-  const nameFrom = (n: number) => (endpoint.includes(FILLED) ? FILLED : decoded(parts.slice(n).join('/')));
+  const nameFrom = (n: number) => (endpoint.includes(FILLED) ? FILLED : parts.slice(n).join('/'));
   // A risk label taken off an issue or pull request, or every label (a DELETE of labels), and labels replaced (a PUT of labels, labels
   // on an issue's write), which may drop one; and a risk label deleted or renamed, which leaves every issue that carries it.
-  if (parts[0] === 'repos' && parts[3] === 'issues' && /^\d+$/.test(parts[4] ?? '')) {
+  if (parts[0] === 'repos' && parts[3] === 'issues' && item(parts[4])) {
     if (parts[5] === 'labels' && (method === 'PUT' || (method === 'DELETE' && (parts.length === 6 || riskLabelIn([nameFrom(6)]))))) return LABEL;
     if (parts.length === 5 && fields.some((f) => /^labels(\[|=|$)/.test(f))) return LABEL;
   }
@@ -126,7 +132,7 @@ export function apiCategory({ method, endpoint, fields, input, unread, own: text
   // repos/<owner>/<repo>/issues[/<n>[/labels]]: a field's key and value, the value in lower case as GitHub matches label names.
   if (parts[0] === 'repos' && parts[3] === 'issues' && parts.length <= 6) {
     const sent = fields.map((f) => { const at = f.indexOf('='); return at < 0 ? { key: f, value: '' } : { key: f.slice(0, at), value: f.slice(at + 1) }; });
-    const issue = parts.length === 5 && /^\d+$/.test(parts[4] ?? '');
+    const issue = parts.length === 5 && item(parts[4]);
     if (!allow && issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value))) return REMOVAL;
     if (!allow && issue && (input || sent.some((f) => f.key === 'body'))) return BODY;
     // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's, and a plan
@@ -210,8 +216,6 @@ export const holdsOwnerLabel = (text: string) => {
   return [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped, ...[...owners.model, ...owners.effort].map((p) => `${p}:`)].some((name) => lower.includes(name)) ||
     owners.risk.some((p) => lower.split(`${p}:`).slice(1).some((after) => !after.startsWith('critical')));
 };
-// Whether a text names a risk label anywhere, ignoring case; any text does while no config was loaded.
-export const holdsRiskLabel = (text: string) => owners === null || owners.risk.some((p) => text.toLowerCase().includes(`${p}:`));
 // Whether a gh issue or pr call adds an owner's label (edit --add-label, create -l/--label) or removes a risk label (edit --remove-label).
 const addsOwnerLabel = (sub: string | undefined, rest: string[]) => (sub === 'edit' && (ownerLabel(optionValues(rest, '', 'add-label')) || riskLabelIn(optionValues(rest, '', 'remove-label')))) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label')));
 
