@@ -65,8 +65,8 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 | Layout | Why not |
 |---|---|
 | `.mts` beside a committed, `tsc`-emitted `.mjs` | Every conversion doubles the diff with a reprinted file, needs a drift check, an orphan check, `.gitattributes` lines and a reprint diff to show the reprint changes no behavior, and the file users run is collapsed in review. `rewriteRelativeImportExtensions` would let the sources import `.mts` and `tsc` emit `.mjs` imports, but the doubled diff and the drift check stay. It runs on any Node.js 22 and adds no latency. |
-| Sources on `main`, a CI build on release that publishes the built plugins to `stable` | The code users run is built by the release job and never reviewed. `main` and the release tags would not run as checked out, and `stable` would carry build commits that are not on `main`, so the release flow, the validator and the install test would need a second path for the built tree. |
-| Bundling (for example esbuild) | The scripts import only Node built-ins and each other, so there is nothing to bundle; it adds a dependency and leaves the same choice between a committed and a built output. |
+| Sources on `main`, a CI build on release that publishes the built plugins to `stable` | The code users run is built by the release job and never reviewed. The one build the release does is the bundle of the pinned packages ([Releasing](releasing.md#plugin-bundle)); the plugin's own scripts reach `stable` as on `main`. `main` and the release tags would not run as checked out, and `stable` would carry build commits that are not on `main`, so the release flow, the validator and the install test would need a second path for the built tree. |
+| Bundling the plugin's own scripts (for example with esbuild) | The scripts import only Node built-ins, each other and the pinned packages, so the scripts have nothing to bundle; the release bundles the packages alone ([Releasing](releasing.md#plugin-bundle)). |
 
 ## Strictness
 
