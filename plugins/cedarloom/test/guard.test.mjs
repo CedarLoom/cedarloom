@@ -888,6 +888,8 @@ test('guard: a session changes no owner setting: config set of one outside the p
   for (const command of [
     'cedarloom config set needsHuman never',
     'cedarloom config set actions.removals allow',
+    'cedarloom config set actions.ciPaths allow',
+    `cedarloom config set ownerPaths.ciPaths.allow '[".github/workflows"]'`,
     `cedarloom config set levels '{"mine":{"merge":"allow"}}'`,
     'cedarloom config set --scope local merge true',
     'cedarloom config set --scope=owner workerPermissionMode bypassPermissions',
@@ -923,6 +925,7 @@ test('guard: a session changes no owner setting: config set of one outside the p
   ]) assert.match(await guard(command) ?? '', /refused a change of a user or local config setting/, command);
   for (const command of [
     `cedarloom config set --scope project sensitivePaths '["docs/"]'`,
+    `cedarloom config set --scope project ownerPaths.ciPaths.block '["deploy"]'`,
     'cedarloom config show --json',
     'cedarloom merge off o/r',
     'cedarloom watch remove o/r',

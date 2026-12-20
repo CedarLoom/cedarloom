@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { gitProgram, hookFreeGit, program } from './git.mts';
 import { escaped } from '../watcher/policy.mts';
+import { OWNER_KIND_NAMES, OWNER_KINDS, type OwnerKind } from '../watcher/owner-paths.mts';
 import { EXTENSION_PROVIDER, ID, parseUrl } from '../extensions/manifest.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { NETWORK } from '../providers/sandbox/container.mts';
@@ -97,7 +98,7 @@ export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
 const LABEL_ROLES = Object.keys(LABELS) as LabelRole[];
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'ownerPaths', 'trustedAuthors', 'reviewBots', 'alerts', 'resumeOnReply', 'daysKept', 'dispatchWorkflows', 'scoring', 'bench', 'providers', 'labels', 'flow'];
 // workerPermissionMode, workers, session, sandbox, sandboxDomains, sandboxNetwork and terminalCommand are user-only: a project config must
 // not raise what a worker may do, take it out of its sandbox, open its network or name a command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -286,6 +287,8 @@ type Resolved = {
   mode: string;
   merge: boolean;
   sensitivePaths: string[];
+  // The built-in owner-only list's allow and block paths by kind, added up over the layers (watcher/owner-paths.mts).
+  ownerPaths: OwnerPaths;
   trustedAuthors: string[];
   // The review bots whose threads and texts the watcher's follow-ups fix, and whether they do at each risk class of a pull request.
   reviewBots: { logins: string[]; fix: Record<Risk, boolean> };
@@ -785,6 +788,17 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
+  const owned = section['ownerPaths'];
+  if (owned !== undefined) {
+    const bad = unknownKeys(owned, `${prefix}ownerPaths`, [...OWNER_KIND_NAMES], ignored);
+    if (bad.length || !isObject(owned)) found.push(...bad);
+    else for (const [kind, lists] of entries(owned)) {
+      const worse = unknownKeys(lists, `${prefix}ownerPaths.${kind}`, ['allow', 'block'], ignored);
+      if (worse.length || !isObject(lists)) { found.push(...worse); continue; }
+      for (const [list, paths] of entries(lists)) if (!isPaths(paths)) found.push(`${prefix}ownerPaths.${kind}.${list}: ${PATHS}`);
+      if (layer === 'project' && lists['allow'] !== undefined) found.push(`ownerPaths.${kind}.allow: a project config may only add to the block list; set allow in the user or local config`);
+    }
+  }
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   const dispatch = section['dispatchWorkflows'];
   if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
@@ -913,14 +927,16 @@ const oneOf = (value: unknown, list: readonly string[], path: string) => (value 
 const askErrors = (value: unknown, path: string, named: string[] = []) => (value === 'never' ? [`${path}: "never" is set only as the user config's top-level needsHuman`]
   : value === 'every' && !named.includes(value) ? [`${path}: "every" is now "always"`] : oneOf(value, [...REPO_LEVELS, ...named], path));
 
+export type OwnerPaths = Record<OwnerKind, { allow: string[]; block: string[] }>;
 // The actions a needsHuman level answers for (docs/watcher/config.md#needs-human). Each is judged at the risk class of its check: questions
 // (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at routine; every other stop at
-// critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), closes (as completed on passing
+// critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), the six kinds of the built-in owner-only list (ciPaths, hookPaths,
+// gatePaths, trustPaths, providerPaths and supplyChainPaths, watcher/owner-paths.mts: critical, asked at every built-in level), closes (as completed on passing
 // checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
 // releases and tags and the watcher's merge of a release pull request, critical, asked at every built-in level), dispatch (the guard's workflow and pipeline runs outside dispatchWorkflows, critical), dependencies (a
 // merge that adds a package.json dependency, critical) and configEdits (the guard's cedarloom config set of a key that is no owner
 // setting, outside the project scope, critical). Owner labels and owner settings are no action: they stay the owner's at every level.
-export const ACTIONS = ['questions', 'merge', 'sensitivePaths', 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits'] as const;
+export const ACTIONS = ['questions', 'merge', 'sensitivePaths', ...OWNER_KIND_NAMES, 'closes', 'removals', 'cappedStop', 'release', 'dispatch', 'dependencies', 'configEdits'] as const;
 export type Action = (typeof ACTIONS)[number];
 // The actions the guard decides for a session, which cannot tell the repository a call reaches: each passes only where every context of
 // the user config passes it (passesEverywhere).
@@ -935,6 +951,7 @@ export type Answers = Record<Action, AnswerRow>;
 // A row as the config writes it: one answer for every class, or some classes' answers over the row below it.
 type RowSet = Answer | Partial<AnswerRow>;
 const BUILT_IN: readonly string[] = NEEDS_HUMAN;
+const OPT_IN: readonly Action[] = ['release', ...OWNER_KIND_NAMES];
 // A built-in level's row: ask from the class it names up, notify below; never notifies at every class.
 const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r, i) => [r, i >= rankOf(level) ? 'ask' : 'notify'])) as AnswerRow;
 const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : { ...base, ...set });
@@ -942,9 +959,9 @@ const ALLOW_ROW = rowOver(presetRow('never'), 'allow');
 const stricter = (a: Answer, b: Answer) => (ANSWERS.indexOf(a) >= ANSWERS.indexOf(b) ? a : b);
 type Overrides = Partial<Record<Action, RowSet>>;
 // action's row of level (a built-in one, else a table of levels, whose missing cells take always's), then replaced by each layer of
-// overrides in turn, the most specific last. release asks at every built-in level, never included: only actions passes it.
+// overrides in turn, the most specific last. release and the owner-only kinds ask at every built-in level, never included: only actions passes them.
 const mergedRow = (level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], a: Action): AnswerRow =>
-  overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(a === 'release' ? 'always' : level as NeedsHuman) : rowOver(presetRow('always'), levels[level]?.[a]));
+  overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(OPT_IN.includes(a) ? 'always' : level as NeedsHuman) : rowOver(presetRow('always'), levels[level]?.[a]));
 // The error of a merged row at path in which a higher class answers looser than a lower one, else null.
 const disorder = (row: AnswerRow, path: string) => (RISKS.some((r, i) => i > 0 && ANSWERS.indexOf(row[r]) < ANSWERS.indexOf(row[RISKS[i - 1] as Risk]))
   ? `${path}: resolves to ${RISKS.map((r) => `${r} ${row[r]}`).join(', ')}, a higher risk class looser than a lower one; set the lower classes too` : null);
@@ -1956,6 +1973,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const kaizen = { unusedFenceDays: (user['kaizen'] as { unusedFenceDays?: number } | undefined)?.unusedFenceDays ?? UNUSED_FENCE_DAYS };
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
+  const ownerPaths = Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, Object.fromEntries((['allow', 'block'] as const).map((list) => [list, [...new Set(found.flatMap(({ settings }) => (settings['ownerPaths'] as Partial<Record<OwnerKind, Partial<Record<'allow' | 'block', string[]>>>> | undefined)?.[kind]?.[list] ?? []))]]))])) as OwnerPaths;
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
   const reviewBots = {
     logins: [...new Set(found.flatMap(({ settings }) => (settings['reviewBots'] as { logins?: string[] } | undefined)?.logins ?? []))],
@@ -2025,6 +2043,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     mode,
     merge,
     sensitivePaths,
+    ownerPaths,
     trustedAuthors,
     reviewBots,
     dispatchWorkflows,
@@ -2417,6 +2436,7 @@ function main() {
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
+  for (const kind of OWNER_KIND_NAMES) console.log(`ownerPaths.${kind}: allow ${list(result.ownerPaths[kind].allow)}; block ${list(result.ownerPaths[kind].block)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`reviewBots: ${list(result.reviewBots.logins)}; fix at ${RISKS.map((r) => `${r} ${result.reviewBots.fix[r] ? 'on' : 'off'}`).join(', ')}`);
   const layerOf = (key: string) => result.sources[`flow.${key}`];
@@ -2525,6 +2545,7 @@ const EFFECTS: Record<string, Effect[]> = {
   needsHuman: ['security', 'merging'],
   resumeOnReply: ['merging'],
   sensitivePaths: ['merging'],
+  ownerPaths: ['security', 'merging'],
   mergeHours: ['merging'],
   watch: ['security', 'merging'],
 };
@@ -2532,7 +2553,7 @@ const EFFECTS: Record<string, Effect[]> = {
 // what steers its sessions; EFFECTS's keys but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (hooks/guard/guard-core.mts); a project config, a file
 // only the owner merges (watcher/policy.mts OWNER_ONLY), may change them only through a pull request. The watcher notes each change.
-export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
+export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'ownerPaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
 function settingPath(path: string[]): string[] {
@@ -2621,6 +2642,10 @@ export function configSchema(): Schema {
     mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
     merge: bool('true lets the watcher merge where no layer turns it off.', d.merge),
     sensitivePaths: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.sensitivePaths, description: 'Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.' },
+    ownerPaths: fields(Object.fromEntries(OWNER_KIND_NAMES.map((kind) => [kind, fields({
+      allow: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.ownerPaths[kind].allow, description: `Built-in ${kind} entries the watcher no longer holds, at or under each path; they add up over the layers. A project config may not set it.` },
+      block: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.ownerPaths[kind].block, description: `Paths held as ${kind} besides the built-in ones; they add up over the layers, a project config's too.` },
+    }, `The built-in owner-only list of the ${kind} kind (${OWNER_KINDS[kind].paths.length} paths, ${OWNER_KINDS[kind].names.length} names): the row actions.${kind} decides it.`)])), 'The allow and block lists of each kind of the built-in owner-only list.'),
     trustedAuthors: { type: 'array', items: strings, default: d.trustedAuthors, description: 'Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.' },
     reviewBots: fields({
       logins: { type: 'array', items: strings, default: d.reviewBots.logins, description: 'The review bots whose threads and texts the watcher\'s follow-ups fix; they add up over the layers.' },
