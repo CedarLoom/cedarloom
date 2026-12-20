@@ -342,14 +342,14 @@ export const gitlab = (run: Run): RepositoryProvider => {
       })),
       runs: (repo, since) => {
         // A merge request's pipeline runs on refs/merge-requests/<n>/head: its branch is the merge request's source branch, read once
-        // per merge request, and a fork's merge request runs a fork's code.
-        const mrs = new Map<string, MergeRequest>();
+        // per merge request, and a fork's merge request runs a fork's code. One whose merge request it cannot read counts as a fork's.
+        const mrs = new Map<string, MergeRequest | null>();
         return all<Pipeline & { iid?: number }>(`${at(repo)}/pipelines?scope=finished&order_by=updated_at&sort=desc&updated_after=${encodeURIComponent(since)}`, 100).map((p) => {
           const n = /^refs\/merge-requests\/(\d+)\//.exec(p.ref)?.[1];
-          const mr = n === undefined ? null : mrs.get(n) ?? mrs.set(n, mergeRequest(repo, n)).get(n)!;
+          const mr = n === undefined ? undefined : mrs.has(n) ? mrs.get(n)! : mrs.set(n, unless([403, 404], null, () => mergeRequest(repo, n))).get(n)!;
           return {
             id: p.id, attempt: 1, workflow: workflowOf(p), branch: mr?.source_branch ?? p.ref, conclusion: CONCLUSIONS[p.status]?.replaceAll('_', '-') ?? null, at: p.updated_at, url: p.web_url, number: p.iid ?? p.id,
-            fork: mr !== null && cross(mr),
+            fork: mr === null || (mr !== undefined && cross(mr)),
           };
         });
       },

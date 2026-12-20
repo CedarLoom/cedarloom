@@ -36,12 +36,12 @@ export function runsEnded(repo: string, trigger: string, filter: EventFilter, si
   return { matches, runs };
 }
 // A schedule trigger's event: the latest time it came due after its cursor, by now, once; the times it missed before that, while the
-// watcher was off, start nothing. From 32 days back at most, as every schedule comes due within 31 days; a cursor ahead of now, which a
-// clock set ahead left, counts as none, so the schedule fires its latest time again, once by its key.
+// watcher was off, start nothing. From 32 days back at most, as every schedule comes due within 31 days; a cursor over an hour ahead of
+// now, which a clock set ahead left, counts as none, so the schedule fires its latest time again, once by its key.
 function lastDue(spec: TriggerSpec, cursor: string, now: Date): Due[] {
   let due: number | null = null;
   const back = now.getTime() - 32 * 86_400_000, set = Date.parse(cursor);
-  const from = set > now.getTime() ? back : Math.max(set, back);
+  const from = set > now.getTime() + 3_600_000 ? back : Math.max(set, back);
   for (let t = nextDue(spec.at ?? '', spec.timezone, from); t <= now.getTime(); t = nextDue(spec.at ?? '', spec.timezone, t)) due = t;
   if (due === null) return [];
   const at = new Date(due).toISOString();

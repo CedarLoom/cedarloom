@@ -106,6 +106,7 @@ test('github repository events: each kind from recorded API answers, filtered by
       { id: 103, run_attempt: 1, name: 'docs', head_branch: 'main', conclusion: 'failure', updated_at: NEW, html_url: 'w103', run_number: 9 },
       { id: 104, run_attempt: 1, name: 'ci', head_branch: 'main', conclusion: 'timed_out', updated_at: NEW, html_url: 'w104', run_number: 10, head_repository: { full_name: 'x/r' }, repository: { full_name: 'o/r' } },
       { id: 105, run_attempt: 1, name: 'ci', head_branch: 'cedarloom/flow-1-a1b2c3d4', conclusion: 'timed_out', updated_at: NEW, html_url: 'w105', run_number: 11 },
+      { id: 106, run_attempt: 1, name: 'ci', event: 'merge_group', head_branch: 'gh-readonly-queue/main/pr-7-abc', conclusion: 'timed_out', updated_at: NEW, html_url: 'w106', run_number: 12 },
     ] },
     'repos/o/r/branches/release%2F1': { name: 'release/1', commit: { sha: 's1', commit: { committer: { date: NEW } } }, _links: { html: 'b1' } },
     'repos/o/r/branches/main': { name: 'main', commit: { sha: 's2', commit: { committer: { date: OLD } } }, _links: { html: 'b2' } },
