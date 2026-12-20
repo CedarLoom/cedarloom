@@ -34,7 +34,10 @@ const CATALOG = {
   scripts: [{ id: 'stale-check', writeAccess: 'read-only', watcherSafe: true }],
   modelRoles: ['build', 'review'],
   instructions: [],
-  variables: [{ name: 'repo', class: 'safe' }, { name: 'steps.<id>.summary', class: 'untrusted' }],
+  variables: [
+    { name: 'repo', class: 'safe' },
+    { name: 'steps.<id>.summary', class: 'untrusted' },
+  ],
 };
 const SHOWN = {
   id: 'builtin/default',
