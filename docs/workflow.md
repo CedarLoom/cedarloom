@@ -89,11 +89,11 @@ A step's text, an instruction file and a command's arguments take `{{name}}` pla
 | `{{risk}}` | `routine`, `elevated` or `critical` | safe |
 | `{{run}}` | the run's id | safe |
 | `{{steps.<id>.outcome}}` | the transition an earlier step took | safe |
-| `{{steps.<id>.output}}` | the path of a file holding an earlier script or command step's output | safe |
+| `{{steps.<id>.output}}` | the path of a file holding an earlier script or command step's output | safe path; the file's text is untrusted |
 | `{{steps.<id>.summary}}` | the summary an earlier worker wrote | untrusted |
 
 - A safe value is checked against its pattern when filled, and none starts with `-`. A command's argument takes safe variables only, each inside that one argument, as no shell splits it; a registered script's `args` take none.
-- A worker step's text and instruction file take every variable; an untrusted value goes in a fenced block headed as data, never instructions. An output is a copy of the file in a folder of the step's own, which the step's worker reads and does not write: its sandbox (srt, podman or docker) gets that folder read-only, and a session provider without the `read` capability refuses such a step.
+- A worker step's text and instruction file take every variable; an untrusted value goes in a fenced block headed as data, never instructions. An output is the path of a copy of the file, marked as data, never instructions, in a folder of the step's own beside the run's worktree, one per parallel branch and fanOut target. A sandboxed worker (srt, podman or docker) reads that folder and cannot write it; a worker in no sandbox, or on Orca, can, though no other step reads its copy. The watcher fails such a step on a session provider without the `read` capability. A command's output reaches a worker only as such a file: what the command prints, an issue's comments included, is data to it.
 - Issue and pull request text is no variable: workers get it only through their brief's trusted thread.
 - A step variable names a step of the same graph, or under a parallel step one that always runs before that parallel step; a parallel or fanOut step records none of its own, a script or command step no summary and a worker step no output. A run checks its placeholders again on the steps its risk keeps, from where it starts.
 - Every `{{...}}` is a placeholder, in text, instruction files and arguments alike: none holds such a pair literally.

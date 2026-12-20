@@ -202,6 +202,42 @@ test('srt sandbox refuses instead of running unsandboxed', () => {
   }
 });
 
+test('step output paths: plain start and continue --sandbox srt give srt each --read folder to read, and refuse one that holds a secret folder', (t) => {
+  const { root, clone, bin, brief, plain } = setup();
+  t.after(() => removeRoot(root));
+  const state = join(root, 'state');
+  // An srt whose probe keeps the settings file it was given, then fails, so the start ends there.
+  const fake = fakeSrt(join(root, 'kept'), '0.0.83');
+  const kept = join(root, 'kept.json');
+  writeFileSync(fake.cli, `import { copyFileSync } from 'node:fs';\nif (process.argv[2] === '--version') { console.log('0.0.83'); process.exit(0); }\ncopyFileSync(process.argv[process.argv.indexOf('--settings') + 1], ${JSON.stringify(kept)});\nprocess.exit(71);\n`, { mode: 0o755 });
+  const tools = join(root, 'tools');
+  mkdirSync(tools);
+  for (const tool of ['socat', 'rg', 'bwrap']) writeFileSync(join(tools, tool), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  symlinkSync(installed('git'), join(tools, 'git'));
+  const PATH = [fake.bin, bin, tools].join(delimiter);
+  const outputs = join(root, 'run.out', 'look');
+  mkdirSync(outputs, { recursive: true });
+  const read = () => { const { filesystem } = JSON.parse(readFileSync(kept, 'utf8')); rmSync(kept); return filesystem; };
+  const started = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--read', outputs], { PATH });
+  assert.equal(started.status, 3, started.stderr);
+  const first = read();
+  assert.deepEqual([first.allowRead.includes(outputs), first.allowWrite.some((p) => outputs.startsWith(p))], [true, false]);
+  // A continue gives the folders its job recorded again.
+  const { id } = cloneJob(state, clone);
+  const job = join(state, 'cedarloom', 'session', 'plain', id, 'job.json');
+  writeFileSync(job, JSON.stringify({ ...JSON.parse(readFileSync(job, 'utf8')), reads: [outputs] }));
+  const continued = plain(['continue', id, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--brief-file', brief], { PATH });
+  assert.equal(continued.status, 3, continued.stderr);
+  assert.ok(read().allowRead.includes(outputs));
+  // A folder that holds a secret folder of the home folder starts nothing.
+  const secret = join(root, 'home', '.ssh');
+  mkdirSync(secret, { recursive: true });
+  const refused = plain(['start', '--repo', clone, '--branch', 'main', '--brief-file', brief, '--agent', 'claude', '--permission-mode', 'auto', '--sandbox', 'srt', '--read', secret], { PATH, HOME: join(root, 'home') });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /holds or lies in a secret folder/);
+  assert.equal(existsSync(kept), false);
+});
+
 test('start worktree sandbox: under srt a linked worktree of the clone, and the clone itself, are refused before anything starts, and a repository of its own goes on to the sandbox and stays after its failed start', () => {
   const { root, clone, bin, marker, brief, plain, jobs } = setup();
   // An srt and the fake CLIs, with fakes of srt's Linux tools and the real git: the probe fails, as no real srt runs.
@@ -1584,6 +1620,8 @@ test('step output read container: a worker\'s container binds the folders of ear
     const job = { dir, worktree, repo: root, plugin: PLUGIN, plugins: [], read: [], configHome, outputs: [outputs], domains: [], program: realpathSync(join(bin, name)), git: { gh: 'gh', name: 't', email: 't@example.com' } };
     const spec = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, job, WRAP_TOKENS).args.at(-1));
     assert.deepEqual(spec.mounts.filter((m) => m.includes(outputs)), [`type=bind,source=${outputs},target=${outputs},readonly`], name);
+    // A folder that holds the home folder is bound nowhere.
+    assert.throws(() => box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [dirname(realpathSync(homedir()))] }, WRAP_TOKENS), /holds the home or job folder/, name);
   }
 });
 

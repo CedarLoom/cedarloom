@@ -1,5 +1,5 @@
 // The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
+// Usage: node orca.mts capabilities --agent <agent> | start --repo <path> --branch <name> [--base <name>] [--merge <commit>] [--worktree <path>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--read <folder>]... | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -15,8 +15,9 @@ import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 
 // nudged: nudge sent the worker its one nudge.
 // given: the worktree is its caller's (start --worktree), when the job took it (ISO): cleanup closes the worker's terminal, removes the
-// containers created since and keeps the worktree. settings: the job wrote the worker settings there, which cleanup removes.
-type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean; given?: string; settings?: true };
+// containers created since and keeps the worktree. settings: the job wrote the worker settings there, which cleanup removes. reads: the
+// folders of earlier flow steps' outputs (start --read), which the worker settings open to Claude Code and continue opens again.
+type Job = { job: string; repo: string; worktreeId: string; worktree: string; gitDir: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean; given?: string; settings?: true; reads?: string[] };
 type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
@@ -158,9 +159,9 @@ const worktreeName = (repo: string, branch: string, job: string) =>
   [basename(repo).toLowerCase().replace(/[^a-z0-9_-]/g, '').replace(/^[-_]+/, ''), /(?:^|\/)(\d+)(?=-|\/|$)/.exec(branch)?.[1], job.slice(0, 8)].filter(Boolean).join('-');
 
 // Writes a Claude Code worker's settings to SETTINGS in the worktree, replacing the job's earlier copy. The worktree is the branch's: a tracked file there, or a link at .claude, is refused.
-function writeSettings(worktree: string) {
+function writeSettings(worktree: string, reads: string[] = []) {
   if (git(worktree, 'ls-files', '--', SETTINGS)) throw new Error(`the branch tracks ${SETTINGS}, where the worker settings go`);
-  const settings = `${JSON.stringify(workerSettings(worktree), null, 2)}\n`;
+  const settings = `${JSON.stringify(workerSettings(worktree, [], undefined, undefined, reads), null, 2)}\n`;
   const folder = join(worktree, '.claude');
   mkdirSync(folder, { recursive: true });
   if (!lstatSync(folder).isDirectory()) throw new Error('.claude in the worktree is no folder');
@@ -201,7 +202,7 @@ const WORKER_OPTIONS = ['agent', 'permission-mode', 'model', 'effort', 'brief-fi
 const strings = (names: string[]) => Object.fromEntries(names.map((o) => [o, { type: 'string' as const }]));
 
 function start(argv: string[]) {
-  // --read names folders of earlier flow steps' outputs: an Orca worker runs in no sandbox and reads them as they are.
+  // --read names folders of earlier flow steps' outputs: an Orca worker runs in no sandbox and reads them on the host.
   const { values: parsed } = parseArgs({ args: argv, options: { ...strings(['repo', 'branch', 'base', 'merge', 'worktree', ...WORKER_OPTIONS]), read: { type: 'string', multiple: true } }, strict: true });
   const { read: reads = [], ...rest } = parsed;
   const values = rest as Record<string, string | undefined>;
@@ -240,7 +241,7 @@ function start(argv: string[]) {
     orca('repo', 'add', `--path=${repo}`);
   }
   excludeFiles(repo);
-  if (given !== undefined) return startIn(given, repo, branch, worker, brief);
+  if (given !== undefined) return startIn(given, repo, branch, worker, brief, reads);
 
   const job = randomUUID();
   const name = worktreeName(repo, branch, job);
@@ -254,11 +255,11 @@ function start(argv: string[]) {
     // --setup=skip: the branch's orca.yaml setup scripts would run on the host, outside the worker's hooks.
     created = orca<{ worktree: { id: string; path: string } }>('worktree', 'create', `--repo=path:${repo}`, `--name=${name}`, `--base-branch=refs/remotes/origin/${from}`, '--no-parent', '--setup=skip');
     // The worktree's git folder, read before anything runs in it: cleanup's git goes through it (salvage.mts Checkout).
-    const record: Job = { job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, gitDir: git(created.worktree.path, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false };
+    const record: Job = { job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, gitDir: git(created.worktree.path, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false, ...(reads.length ? { reads } : {}) };
     // Recorded before the launch, so a worktree whose removal fails keeps a job that stop and cleanup reach.
     writeJob(record);
     if (merge !== undefined) mergeInto(record.worktree, merge);
-    if (worker.agent === 'claude') writeSettings(record.worktree);
+    if (worker.agent === 'claude') writeSettings(record.worktree, record.reads);
     launch(record, worker, brief);
   } catch (e) {
     // Undone here, as the caller gets no job id. Removing the worktree stops its terminals. A create whose reply was lost or refused may still have made one: it is found by its name.
@@ -278,7 +279,7 @@ function start(argv: string[]) {
 // The result file an earlier job left goes (clearRun). It refuses a worktree with an agent running, or with worker settings in place,
 // which may be its caller's own. A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost,
 // and takes the job's folder and the worker settings.
-function startIn(worktree: string, repo: string, branch: string, worker: Worker, brief: string) {
+function startIn(worktree: string, repo: string, branch: string, worker: Worker, brief: string, reads: string[]) {
   // The session providers' folders hold every built-in provider's job folders and slots, as the folder beside the clone holds the plain
   // and terminal providers' slots there.
   if ([dirname(jobsDir()), `${dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'))}.worktrees`].some((own) => inside(realOr(worktree), realOr(own)))) throw new Error(`--worktree ${worktree} lies in the session providers' own folders`);
@@ -290,7 +291,7 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
   const shown = orca<{ worktree: { id: string; path: string } }>('worktree', 'show', `--worktree=path:${worktree}`);
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  const record: Job = { job, repo, worktreeId: shown.worktree.id, worktree: shown.worktree.path, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false, given: new Date().toISOString(), ...(worker.agent === 'claude' ? { settings: true as const } : {}) };
+  const record: Job = { job, repo, worktreeId: shown.worktree.id, worktree: shown.worktree.path, gitDir: git(worktree, 'rev-parse', '--absolute-git-dir'), paneKey: '', branch, stopped: false, given: new Date().toISOString(), ...(worker.agent === 'claude' ? { settings: true as const } : {}), ...(reads.length ? { reads } : {}) };
   const terminals = terminalsOf(record);
   if (terminals.some((t) => t.agentIdentity)) throw new Error(`--worktree ${worktree}: an agent runs in it`);
   const before = new Set(terminals.map(paneOf));
@@ -299,7 +300,7 @@ function startIn(worktree: string, repo: string, branch: string, worker: Worker,
     clearRun(record.worktree);
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     writeJob(record);
-    if (worker.agent === 'claude') writeSettings(record.worktree);
+    if (worker.agent === 'claude') writeSettings(record.worktree, record.reads);
     launch(record, worker, brief);
   } catch (e) {
     rmSync(dir, { recursive: true, force: true });
@@ -335,7 +336,7 @@ function continueJob(id: string, argv: string[]) {
     old.settings = true;
     writeJob(old);
   }
-  if (worker.agent === 'claude') writeSettings(old.worktree);
+  if (worker.agent === 'claude') writeSettings(old.worktree, old.reads);
   const open = workerTerminal(old);
   if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
   // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.

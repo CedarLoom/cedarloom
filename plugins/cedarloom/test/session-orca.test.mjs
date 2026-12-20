@@ -215,6 +215,8 @@ test('step output paths: orca start takes --read, as its worker reads each folde
   const start = (branch, folder) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', branch, '--brief-file', join(root, 'brief.md'), '--read', folder], { env: provider.env, encoding: 'utf8' });
   const read = start('feat/read', outputs);
   assert.equal(read.status, 0, read.stderr);
+  // Claude Code reads it as a working folder beside its worktree.
+  assert.deepEqual(JSON.parse(readFileSync(join(JSON.parse(read.stdout).worktree, '.claude', 'settings.local.json'), 'utf8')).permissions.additionalDirectories, [outputs]);
   for (const folder of ['run.out/a', join(root, 'file'), join(root, 'link'), join(root, 'gone')]) {
     const refused = start('feat/refused', folder);
     assert.equal(refused.status, 2, folder);

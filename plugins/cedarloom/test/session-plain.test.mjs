@@ -534,7 +534,10 @@ test('step output paths: plain start --read records each folder of earlier steps
   const outputs = [join(root, 'run.out', 'a'), join(root, 'run.out', 'b')];
   for (const folder of outputs) mkdirSync(folder, { recursive: true });
   const job = start('clean', ...outputs.flatMap((folder) => ['--read', folder]));
-  assert.deepEqual(JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job.job, 'job.json'), 'utf8')).reads, outputs);
+  const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job.job);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8')).reads, outputs);
+  // Claude Code reads them as working folders beside its worktree.
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions.additionalDirectories, outputs);
   // A sandboxed launch gives its sandbox the same folders, which it reads and never writes.
   assert.deepEqual(boxJobOf(root, join(root, 'w'), join(root, 'repo'), { dirs: [] }, outputs).outputs, outputs);
   await ended(job.job);
