@@ -61,7 +61,7 @@ function start(job: Job, step: string, jobs: Job[], takes?: TakesSnapshot) {
   const at = { at: job.started };
   const taskKeys = keysOf(job, jobs);
   appendEvent(job.job, { event: 'run.started', repo: job.repo, template: TEMPLATE, risk: riskOf(job), issue: job.issue ?? null, ...outsideOf(job), pr: job.pr ?? null, branch: job.branch, taskKeys, jobId: job.job, sessionProvider: job.sessionProvider, ...who(job) }, at);
-  appendEvent(job.job, { event: 'step.started', step, kind: 'agent', ...who(job) }, { ...at, ...(takes ? { fence: fenceOf(takes, taskKeys) } : {}) });
+  appendEvent(job.job, { event: 'step.started', step, kind: 'skill', ...who(job) }, { ...at, ...(takes ? { fence: fenceOf(takes, taskKeys) } : {}) });
 }
 
 // Records the start of job, which runs step of the flow (its kind: build, follow-up, conflict, fix or schedule), its step only while

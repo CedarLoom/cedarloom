@@ -379,18 +379,18 @@
   box-shadow: 0 0 0 1px var(--cl-accent);
 }
 
-.flows-card[data-kind="terminal"] {
+.flows-card[data-kind="end"] {
   border-style: dashed;
   background: var(--cl-raised);
 }
 
-.flows-card[data-terminal-outcome="failed"],
-.flows-card[data-terminal-outcome="stopped"] {
+.flows-card[data-end-outcome="failed"],
+.flows-card[data-end-outcome="stopped"] {
   border-color: var(--cl-danger);
 }
 
-.flows-card[data-terminal-outcome="done"],
-.flows-card[data-terminal-outcome="merged"] {
+.flows-card[data-end-outcome="done"],
+.flows-card[data-end-outcome="merged"] {
   border-color: var(--cl-success);
 }
 

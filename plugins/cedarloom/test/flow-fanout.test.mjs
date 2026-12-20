@@ -22,7 +22,7 @@ function multiVendorReviewTemplate() {
     description: 'Builds once, fans out review across Claude, Codex and Antigravity, merges findings, fixes and gates.',
     entry: 'build',
     steps: [
-      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review-fanout', fail: 'failed' } },
+      { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review-fanout', fail: 'failed' } },
       {
         id: 'review-fanout',
         kind: 'fanOut',
@@ -44,13 +44,13 @@ function multiVendorReviewTemplate() {
         strategy: 'combine',
         transitions: { ok: 'sec-review', findings: 'sec-findings', fail: 'failed' },
       },
-      { id: 'sec-review', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'fix' } },
-      { id: 'sec-findings', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
-      { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck', fail: 'failed' } },
-      { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'failed' } },
+      { id: 'sec-review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'fix' } },
+      { id: 'sec-findings', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
+      { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck', fail: 'failed' } },
+      { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'failed' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   };
 }
@@ -82,11 +82,11 @@ function fanOutPickBuildTemplate() {
         strategy: 'pick',
         transitions: { ok: 'review', fail: 'failed' },
       },
-      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec-review' } },
-      { id: 'sec-review', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+      { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec-review' } },
+      { id: 'sec-review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   };
 }

@@ -20,7 +20,7 @@ export type FlowPlan = {
 
 // Whether a step runs in a run of risk under gate.
 function runs(step: FlowStep, risk: Risk, gate: Gate): boolean {
-  if (step.kind === 'script' && step.scriptId === 'behavior-free') return skipsReview(risk, gate);
+  if (step.kind === 'script' && step.script === 'behavior-free') return skipsReview(risk, gate);
   if (step.role === 'spec' || (step.kind === 'gate' && step.gateKind === 'spec')) return gate.spec;
   if (step.role === 'review') return gate.review > 0;
   if (step.role === 'securityReview') return gate.securityReview;
@@ -46,22 +46,22 @@ export function compileFlow(template: FlowTemplate, flow: Flow, risk: Risk): Flo
     if (!step) throw new FlowValidationError(`unknown transition target ${id}`);
     if (runs(step, risk, gate)) return id;
     if (seen.includes(id)) throw new FlowValidationError(`steps ${seen.join(', ')} pass the run on in a circle at ${risk}`);
-    const on = step.kind === 'terminal' ? undefined : (step.transitions.approved ?? step.transitions.ok);
+    const on = step.kind === 'end' ? undefined : (step.transitions.approved ?? step.transitions.ok);
     if (on === undefined) throw new FlowValidationError(`step ${id} cannot be left out at ${risk}: it has no approved or ok transition`);
     return landing(on, [...seen, id]);
   };
-  const kept = [...byId.values()].filter((s) => runs(s, risk, gate)).map((s): FlowStep => (s.kind === 'terminal' ? s : { ...s, transitions: Object.fromEntries(Object.entries(s.transitions).map(([outcome, to]) => [outcome, landing(to)])) }));
+  const kept = [...byId.values()].filter((s) => runs(s, risk, gate)).map((s): FlowStep => (s.kind === 'end' ? s : { ...s, transitions: Object.fromEntries(Object.entries(s.transitions).map(([outcome, to]) => [outcome, landing(to)])) }));
   const entry = landing(template.entry);
   const reached = new Set([entry]);
   for (const id of reached) {
     const step = kept.find((s) => s.id === id);
-    if (step && step.kind !== 'terminal') for (const to of Object.values(step.transitions)) reached.add(to);
+    if (step && step.kind !== 'end') for (const to of Object.values(step.transitions)) reached.add(to);
   }
   const steps = kept.filter((s) => reached.has(s.id));
-  const ending = new Set(steps.filter((s) => s.kind === 'terminal').map((s) => s.id));
+  const ending = new Set(steps.filter((s) => s.kind === 'end').map((s) => s.id));
   for (let grew = true; grew; ) {
     grew = false;
-    for (const s of steps) if (!ending.has(s.id) && s.kind !== 'terminal' && Object.values(s.transitions).some((to) => ending.has(to))) {
+    for (const s of steps) if (!ending.has(s.id) && s.kind !== 'end' && Object.values(s.transitions).some((to) => ending.has(to))) {
       ending.add(s.id);
       grew = true;
     }

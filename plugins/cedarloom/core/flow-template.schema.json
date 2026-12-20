@@ -99,14 +99,14 @@
         "retry": { "$ref": "#/$defs/stepId" }
       }
     },
-    "agentStep": {
+    "skillStep": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "writeAccess", "transitions"],
+      "required": ["id", "kind", "writeAccess", "skill", "transitions"],
       "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
-        "kind": { "const": "agent" },
+        "kind": { "const": "skill" },
         "writeAccess": { "$ref": "#/$defs/writeAccess" },
         "role": {
           "type": "string",
@@ -116,7 +116,32 @@
           "type": "string",
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
         },
-        "prompt": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "modelRole": {
+          "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
+          "type": "string",
+          "enum": ["build", "review", "verify", "light", "judge", "improve", "analyze"]
+        },
+        "agent": { "type": "string", "enum": ["claude", "codex", "antigravity", "opencode"] },
+        "model": { "description": "A model the agent's workers take.", "type": "string", "minLength": 1 },
+        "effort": { "description": "An effort the agent's workers take; Antigravity takes none.", "type": "string", "minLength": 1 },
+        "transitions": { "$ref": "#/$defs/transitions" }
+      }
+    },
+    "instructionStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "writeAccess", "text", "transitions"],
+      "dependentRequired": { "agent": ["model"], "model": ["agent"], "effort": ["model"] },
+      "properties": {
+        "id": { "$ref": "#/$defs/stepId" },
+        "kind": { "const": "instruction" },
+        "writeAccess": { "$ref": "#/$defs/writeAccess" },
+        "role": {
+          "type": "string",
+          "enum": ["spec", "build", "fix", "triage", "judge", "analyze"]
+        },
+        "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "modelRole": {
           "description": "The config's model role the step runs on; the step's own agent, model and effort win over it.",
           "type": "string",
@@ -131,7 +156,7 @@
     "scriptStep": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "writeAccess", "scriptId", "transitions"],
+      "required": ["id", "kind", "writeAccess", "script", "transitions"],
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "script" },
@@ -140,7 +165,7 @@
           "type": "string",
           "enum": ["triage", "judge", "analyze"]
         },
-        "scriptId": { "$ref": "#/$defs/staticScriptId" },
+        "script": { "$ref": "#/$defs/staticScriptId" },
         "args": {
           "type": "array",
           "items": {
@@ -167,13 +192,13 @@
         "transitions": { "$ref": "#/$defs/transitions" }
       }
     },
-    "terminalStep": {
+    "endStep": {
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "writeAccess", "outcome"],
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
-        "kind": { "const": "terminal" },
+        "kind": { "const": "end" },
         "writeAccess": { "const": "read-only" },
         "role": {
           "type": "string",
@@ -187,10 +212,11 @@
     },
     "flowStep": {
       "oneOf": [
-        { "$ref": "#/$defs/agentStep" },
+        { "$ref": "#/$defs/skillStep" },
+        { "$ref": "#/$defs/instructionStep" },
         { "$ref": "#/$defs/scriptStep" },
         { "$ref": "#/$defs/gateStep" },
-        { "$ref": "#/$defs/terminalStep" },
+        { "$ref": "#/$defs/endStep" },
         { "$ref": "#/$defs/parallelStep" },
         { "$ref": "#/$defs/fanOutStep" },
         { "$ref": "#/$defs/mergeStep" }
@@ -280,7 +306,7 @@
           "type": "string",
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
         },
-        "prompt": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "targets": {
           "type": "array",
           "minItems": 2,
@@ -320,7 +346,7 @@
           "type": "string",
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
         },
-        "prompt": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "text": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "transitions": { "$ref": "#/$defs/transitions" }
       }
     }

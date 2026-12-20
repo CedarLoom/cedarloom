@@ -132,7 +132,8 @@ const matchesResolved = (shown: FlowShow, resolved: FlowResolve): boolean => {
   if (resolved.id !== shown.id) return false;
   const agents = new Map(
     shown.template.steps
-      .filter((s) => s.kind === 'agent')
+      // An instruction step has no skill to resolve; a merge step without one runs the default.
+      .filter((s) => s.kind === 'skill' || s.kind === 'merge')
       .map((s) => [s.id, typeof s['skill'] === 'string' ? s['skill'] : DEFAULT_STEP_SKILL]),
   );
   return resolved.steps.every((r) => agents.get(r.step) === r.skill);

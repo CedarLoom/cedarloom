@@ -61,15 +61,15 @@ function canonicalDefaultTemplate(overrides = {}) {
     description: 'Build, review, security review, fix, recheck, gate and ship.',
     entry: 'build',
     steps: [
-      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', skill: 'workflow', transitions: { ok: 'review', fail: 'failed' } },
-      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security-review', findings: 'security-findings' } },
-      { id: 'security-review', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'fix' } },
-      { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck', fail: 'failed' } },
-      { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'failed' } },
+      { id: 'build', kind: 'skill', writeAccess: 'workspace', role: 'build', skill: 'workflow', transitions: { ok: 'review', fail: 'failed' } },
+      { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security-review', findings: 'security-findings' } },
+      { id: 'security-review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'fix' } },
+      { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck', fail: 'failed' } },
+      { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'failed' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
-      { id: 'security-findings', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'security-findings', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
     ],
     ...overrides,
   };
@@ -83,20 +83,35 @@ function readOnlyTriageTemplate(overrides = {}) {
     description: 'Analyze backlog and emit local proposals only.',
     entry: 'list',
     steps: [
-      { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', transitions: { ok: 'triage', fail: 'failed' } },
-      { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'backlog', transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'list', kind: 'script', writeAccess: 'read-only', script: 'proposals-list', transitions: { ok: 'triage', fail: 'failed' } },
+      { id: 'triage', kind: 'skill', writeAccess: 'read-only', role: 'triage', skill: 'backlog', transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
     ...overrides,
   };
 }
 
+test('flow: step kinds skill instruction: a skill step names its skill, an instruction step runs its text alone, and the old keys fail naming the key', () => {
+  const withStep = (step) => readOnlyTriageTemplate({ steps: [readOnlyTriageTemplate().steps[0], { id: 'triage', writeAccess: 'read-only', transitions: { ok: 'done', fail: 'failed' }, ...step }, ...readOnlyTriageTemplate().steps.slice(2)] });
+  const stepOf = (step) => validateFlowTemplate(withStep(step), { layer: 'user' }).steps[1];
+  assert.deepEqual(stepOf({ kind: 'skill', skill: 'backlog', text: 'Sort the backlog.' }), { id: 'triage', kind: 'skill', writeAccess: 'read-only', skill: 'backlog', text: 'Sort the backlog.', transitions: { ok: 'done', fail: 'failed' } });
+  assert.deepEqual(stepOf({ kind: 'instruction', text: 'List the stale issues.' }), { id: 'triage', kind: 'instruction', writeAccess: 'read-only', text: 'List the stale issues.', transitions: { ok: 'done', fail: 'failed' } });
+  assert.throws(() => stepOf({ kind: 'skill' }), /\.skill: required for a skill step/);
+  assert.throws(() => stepOf({ kind: 'instruction' }), /\.text: required for an instruction step/);
+  assert.throws(() => stepOf({ kind: 'instruction', text: 'x', skill: 'backlog' }), /unknown key skill/);
+  for (const role of ['review', 'recheck', 'securityReview']) assert.throws(() => stepOf({ kind: 'instruction', text: 'x', role }), new RegExp(`role: instruction steps cannot declare role=${role}`));
+  // The removed forms sit in a fixture of their own, the one file the old-form check of CedarLoom/cedarloom#2306 leaves out.
+  for (const { step, error } of JSON.parse(readFileSync(new URL('fixtures/removed-step-forms.json', import.meta.url), 'utf8'))) {
+    assert.throws(() => stepOf(step), new RegExp(error), JSON.stringify(step));
+  }
+});
+
 test('flow: flow-template.schema.json targets real plugin scripts and matches runtime range and enum validation', () => {
   const schema = JSON.parse(readFileSync(SCHEMA_FILE, 'utf8'));
   assert.equal(schema.properties.schemaVersion.const, 1);
   assert.deepEqual(schema.$defs.staticScriptId.enum, [...STATIC_SCRIPT_IDS]);
-  assert.deepEqual(schema.$defs.agentStep.properties.modelRole.enum, [...MODEL_ROLES]);
+  for (const def of ['skillStep', 'instructionStep']) assert.deepEqual(schema.$defs[def].properties.modelRole.enum, [...MODEL_ROLES], def);
   for (const id of STATIC_SCRIPT_IDS) {
     const desc = resolveStaticScript(id);
     const target = join(PLUGIN_ROOT, desc.scriptPath);
@@ -137,7 +152,7 @@ test('flow: flow-template.schema.json targets real plugin scripts and matches ru
     g.steps.push({ id: 'other-gate', kind: 'gate', writeAccess: 'read-only', gateKind, transitions: { ok: 'done', fail: 'failed' } });
     assert.equal(validateFlowTemplate(g, { layer: 'user' }).steps.at(-1).gateKind, gateKind);
   }
-  for (const outcome of schema.$defs.terminalStep.properties.outcome.enum) {
+  for (const outcome of schema.$defs.endStep.properties.outcome.enum) {
     const t = readOnlyTriageTemplate({ id: `term-${outcome}` });
     t.steps[2] = { ...t.steps[2], outcome };
     assert.equal(validateFlowTemplate(t, { layer: 'user' }).steps[2].outcome, outcome);
@@ -184,10 +199,10 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
     assert.throws(() => validateFlowTemplate(badTermKey, { layer: 'builtin' }), FlowValidationError);
   }
 
-  // Unknown and removed static scriptIds rejected.
+  // Unknown and removed static script ids rejected.
   for (const badId of ['rm-rf', 'gate', 'text-pr']) {
     const badScriptId = readOnlyTriageTemplate();
-    badScriptId.steps[0] = { ...badScriptId.steps[0], scriptId: badId };
+    badScriptId.steps[0] = { ...badScriptId.steps[0], script: badId };
     assert.throws(() => validateFlowTemplate(badScriptId, { layer: 'user' }), FlowValidationError);
   }
 
@@ -198,8 +213,8 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
 
   const downgradedBacklogFetch = readOnlyTriageTemplate({
     steps: [
-      { id: 'fetch', kind: 'script', writeAccess: 'read-only', scriptId: 'backlog-fetch', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'fetch', kind: 'script', writeAccess: 'read-only', script: 'backlog-fetch', transitions: { ok: 'done' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
     ],
     entry: 'fetch',
   });
@@ -207,8 +222,8 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
 
   const validBacklogFetch = readOnlyTriageTemplate({
     steps: [
-      { id: 'fetch', kind: 'script', writeAccess: 'workspace', scriptId: 'backlog-fetch', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'fetch', kind: 'script', writeAccess: 'workspace', script: 'backlog-fetch', transitions: { ok: 'done' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
     ],
     entry: 'fetch',
   });
@@ -226,8 +241,8 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
   }
   const disallowedArgsOnNoArgScript = readOnlyTriageTemplate({
     steps: [
-      { id: 'risk', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', args: ['--extra'], transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'risk', kind: 'script', writeAccess: 'read-only', script: 'risk-classes', args: ['--extra'], transitions: { ok: 'done' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
     ],
     entry: 'risk',
   });
@@ -251,7 +266,7 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
   fakeTerminalRole.steps[2] = { ...fakeTerminalRole.steps[2], role: 'review' };
   assert.throws(() => validateFlowTemplate(fakeTerminalRole, { layer: 'user' }), FlowValidationError);
 
-  // Gate or terminal step with writeAccess=workspace rejected.
+  // Gate or end step with writeAccess=workspace rejected.
   const badGate = canonicalDefaultTemplate();
   badGate.steps[5] = { ...badGate.steps[5], writeAccess: 'workspace' };
   assert.throws(() => validateFlowTemplate(badGate, { layer: 'builtin' }), FlowValidationError);
@@ -267,17 +282,17 @@ test('flow: validates canonical templates, enforces static script allowlist, arg
 
   // Isolated unreachable step.
   const unreachable = readOnlyTriageTemplate();
-  unreachable.steps.push({ id: 'orphan', kind: 'terminal', writeAccess: 'read-only', outcome: 'stopped' });
+  unreachable.steps.push({ id: 'orphan', kind: 'end', writeAccess: 'read-only', outcome: 'stopped' });
   assert.throws(() => validateFlowTemplate(unreachable, { layer: 'user' }), FlowValidationError);
 
   // Isolated dead-end loop (done and failed remain reachable from list, while spin-a <-> spin-b cannot reach any terminal).
   const deadEnd = readOnlyTriageTemplate({
     steps: [
-      { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', transitions: { ok: 'done', fail: 'failed', retry: 'spin-a' } },
-      { id: 'spin-a', kind: 'agent', writeAccess: 'read-only', role: 'triage', transitions: { ok: 'spin-b' } },
-      { id: 'spin-b', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'spin-a' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'list', kind: 'script', writeAccess: 'read-only', script: 'proposals-list', transitions: { ok: 'done', fail: 'failed', retry: 'spin-a' } },
+      { id: 'spin-a', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'triage', transitions: { ok: 'spin-b' } },
+      { id: 'spin-b', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'spin-a' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   });
   assert.throws(() => validateFlowTemplate(deadEnd, { layer: 'user' }), FlowValidationError);
@@ -288,7 +303,7 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   // the gate, would ship them.
   const unfixed = canonicalDefaultTemplate({ id: 'unfixed-findings' });
   unfixed.steps.at(-1).transitions = { ok: 'gate', findings: 'gate' };
-  assert.throws(() => validateFlowTemplate(unfixed, { layer: 'project', risk: 'critical' }), /review step review \(findings path\) can reach a shipping terminal without a fix step that writes/);
+  assert.throws(() => validateFlowTemplate(unfixed, { layer: 'project', risk: 'critical' }), /review step review \(findings path\) can reach a shipping end step without a fix step that writes/);
   const recheckShips = canonicalDefaultTemplate({ id: 'recheck-ships' });
   recheckShips.steps[4] = { ...recheckShips.steps[4], transitions: { ok: 'gate', findings: 'gate' } };
   assert.throws(() => validateFlowTemplate(recheckShips, { layer: 'project' }), /recheck step recheck \(findings path\)/);
@@ -301,8 +316,8 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
       description: 'Bypasses review and gate',
       entry: 'build',
       steps: [
-        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'end' } },
-        { id: 'end', kind: 'terminal', writeAccess: 'read-only', outcome },
+        { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'end' } },
+        { id: 'end', kind: 'end', writeAccess: 'read-only', outcome },
       ],
     }), FlowValidationError);
   }
@@ -315,10 +330,10 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
     description: 'Runs review and securityReview but omits gate step.',
     entry: 'build',
     steps: [
-      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review' } },
-      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
-      { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review' } },
+      { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+      { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'done' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   }), FlowValidationError);
 
@@ -330,10 +345,10 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
     description: 'Starts directly on fix',
     entry: 'fix',
     steps: [
-      { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
-      { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
+      { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
+      { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   }), FlowValidationError);
 
@@ -345,13 +360,13 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
     description: 'Runs review before any write',
     entry: 'init',
     steps: [
-      { id: 'init', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'review' } },
-      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
-      { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
-      { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
-      { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
+      { id: 'init', kind: 'script', writeAccess: 'read-only', script: 'risk-classes', transitions: { ok: 'review' } },
+      { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+      { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+      { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
+      { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   }), FlowValidationError);
 
@@ -369,10 +384,10 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
     description: 'Routine review and gate only.',
     entry: 'build',
     steps: [
-      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review' } },
-      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'gate' } },
+      { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review' } },
+      { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'gate' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   };
   assert.throws(() => validateFlowTemplate(routineOnly, { risk: 'critical' }), FlowValidationError);
@@ -410,17 +425,17 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   assert.throws(() => verifyWriteDominance(routineWeakeningSelf, { risk: 'routine', baseFloor: tighterFloor }), FlowValidationError);
   assert.throws(() => validateFlowTemplate(routineOnly, { risk: 'routine', layer: 'project', baseFloor: tighterFloor }), FlowValidationError);
 
-  // Direct verifyWriteDominance call with an unvalidated prototype scriptId fails closed via resolveStaticScript.
+  // Direct verifyWriteDominance call with an unvalidated prototype script id fails closed via resolveStaticScript.
   assert.throws(
     () => verifyWriteDominance({
       schemaVersion: 1,
       id: 'proto-script',
       name: 'Proto script',
-      description: 'Tests prototype scriptId lookup',
+      description: 'Tests prototype script lookup',
       entry: 's',
       steps: [
-        { id: 's', kind: 'script', writeAccess: 'read-only', scriptId: 'toString', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 's', kind: 'script', writeAccess: 'read-only', script: 'toString', transitions: { ok: 'done' } },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
       ],
     }),
     FlowValidationError,
@@ -442,8 +457,8 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   const unsafeWatcherScript = readOnlyTriageTemplate({
     id: 'project-watcher',
     steps: [
-      { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'stale-check', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'list', kind: 'script', writeAccess: 'read-only', script: 'stale-check', transitions: { ok: 'done' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
     ],
   });
   assert.throws(() => verifyTightenOnly(validateFlowTemplate(unsafeWatcherScript, { layer: 'project' }), FLOW, { layer: 'project', watcherContext: true }), FlowValidationError);
@@ -451,8 +466,8 @@ test('flow: 0010 post-write dominance rejects review, securityReview, recheck, g
   const argsAtWatcher = readOnlyTriageTemplate({
     id: 'project-watcher-args',
     steps: [
-      { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', args: ['--status', 'all'], transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'list', kind: 'script', writeAccess: 'read-only', script: 'proposals-list', args: ['--status', 'all'], transitions: { ok: 'done' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
     ],
   });
   assert.throws(() => validateFlowTemplate(argsAtWatcher, { layer: 'project', watcherContext: true }), FlowValidationError);
@@ -463,13 +478,13 @@ test('flow: git-bisect args: a workspace step takes --good and --bad refs once e
     id: 'find-break',
     entry: 'bisect',
     steps: [
-      { id: 'bisect', kind: 'script', writeAccess, scriptId: 'git-bisect', args, transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'stopped' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'bisect', kind: 'script', writeAccess, script: 'git-bisect', args, transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'stopped' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   });
   for (const args of [['--good', 'v1.2.0', '--bad', 'HEAD'], ['--bad', 'origin/main', '--good', 'HEAD~12'], ['--good', 'a'.repeat(40), '--bad', 'main^2']]) {
-    assert.equal(validateFlowTemplate(bisect(args), { layer: 'user' }).steps[0].scriptId, 'git-bisect', args.join(' '));
+    assert.equal(validateFlowTemplate(bisect(args), { layer: 'user' }).steps[0].script, 'git-bisect', args.join(' '));
   }
   for (const args of [[], ['--good', 'v1'], ['--good', 'v1', '--bad', 'v2', '--good', 'v3'], ['--good', 'v1', '--bad', 'v2', '--run', 'sh'], ['--good', '-v1', '--bad', 'v2'],
     ['--good', 'v1..v2', '--bad', 'v3'], ['--good', 'HEAD@{1}', '--bad', 'v2'], ['--good', 'v1 v0', '--bad', 'v2'], ['--good', 'v1:f', '--bad', 'v2'], ['--good', '.v1', '--bad', 'v2'],
@@ -511,7 +526,7 @@ test('flow: effectiveGateFor holds every template to the config\'s gates: it may
 
 test('flow: a user or project template with its own per-step models validates; an unknown role or model, or another agent in a project template, fails', () => {
   const withSteps = (id, steps) => readOnlyTriageTemplate({ id, steps: [readOnlyTriageTemplate().steps[0], ...steps, ...readOnlyTriageTemplate().steps.slice(2)] });
-  const triage = (over) => ({ id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'backlog', transitions: { ok: 'done', fail: 'failed' }, ...over });
+  const triage = (over) => ({ id: 'triage', kind: 'skill', writeAccess: 'read-only', role: 'triage', skill: 'backlog', transitions: { ok: 'done', fail: 'failed' }, ...over });
   const own = withSteps('own-models', [triage({ modelRole: 'light', agent: 'claude', model: 'opus', effort: 'max' })]);
   // The owner's model of each role a project template's steps are held to (core/config.mts modelFloors).
   const modelFloor = { build: { model: 'opus', effort: 'high' }, review: { model: 'opus', effort: 'high' }, verify: { model: 'opus', effort: 'xhigh' }, light: { model: 'sonnet', effort: 'medium' } };
@@ -538,7 +553,7 @@ test('flow: a user or project template with its own per-step models validates; a
   assert.throws(() => validateFlowTemplate(fanOut, { layer: 'project', modelFloor }), /step triage: a project template names Claude models only, not codex/);
   const haikuFanOut = withSteps('haiku-fanout', [{ ...fanOut.steps[1], role: 'review', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'haiku', effort: 'high' }] }]);
   assert.throws(() => validateFlowTemplate(haikuFanOut, { layer: 'project', modelFloor }), /runs a step on claude haiku high, below the owner's review role/);
-  const branch = (id, over) => ({ id, entry: `${id}-run`, steps: [{ id: `${id}-run`, kind: 'agent', writeAccess: 'read-only', role: 'analyze', ...over, transitions: { ok: `${id}-done`, fail: `${id}-fail` } }, { id: `${id}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' }, { id: `${id}-fail`, kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' }] });
+  const branch = (id, over) => ({ id, entry: `${id}-run`, steps: [{ id: `${id}-run`, kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', ...over, transitions: { ok: `${id}-done`, fail: `${id}-fail` } }, { id: `${id}-done`, kind: 'end', writeAccess: 'read-only', outcome: 'done' }, { id: `${id}-fail`, kind: 'end', writeAccess: 'read-only', outcome: 'failed' }] });
   const nested = withSteps('nested-codex', [{ id: 'triage', kind: 'parallel', writeAccess: 'read-only', branches: [branch('alpha', {}), branch('beta', { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' })], transitions: { ok: 'done', fail: 'failed' } }]);
   assert.equal(validateFlowTemplate(nested, { layer: 'user' }).steps[1].branches.length, 2);
   assert.throws(() => validateFlowTemplate(nested, { layer: 'project' }), /triage\/beta: step beta-run: a project template names Claude models only, not codex/);
@@ -555,7 +570,7 @@ test('flow: a user or project template with its own per-step models validates; a
   for (const [over, error] of refused) assert.throws(() => validateFlowTemplate(withSteps('bad', [triage(over)]), { layer: 'user' }), error, JSON.stringify(over));
 });
 
-test('flow: merge step model: a merge step names a modelRole and its own agent, model and effort as an agent step does, and a project template holds them to Claude and the owner\'s floor', () => {
+test('flow: merge step model: a merge step names a modelRole and its own agent, model and effort as a skill step does, and a project template holds them to Claude and the owner\'s floor', () => {
   const withMerge = (over) => ({
     schemaVersion: 1,
     id: 'merge-model',
@@ -563,11 +578,11 @@ test('flow: merge step model: a merge step names a modelRole and its own agent, 
     description: 'Two reviews, one merge.',
     entry: 'start',
     steps: [
-      { id: 'start', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'fan', fail: 'failed' } },
+      { id: 'start', kind: 'script', writeAccess: 'read-only', script: 'risk-classes', transitions: { ok: 'fan', fail: 'failed' } },
       { id: 'fan', kind: 'fanOut', writeAccess: 'read-only', role: 'review', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude', model: 'opus', effort: 'max' }], transitions: { ok: 'm', fail: 'failed' } },
       { id: 'm', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'fan', strategy: 'combine', ...over, transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   });
   const modelFloor = { build: { model: 'opus', effort: 'high' }, review: { model: 'opus', effort: 'high' }, verify: { model: 'opus', effort: 'xhigh' }, light: { model: 'sonnet', effort: 'medium' } };
@@ -615,7 +630,7 @@ test('flow: loadFlowById loads each shipped template and a user or project templ
   assert.equal(loadFlowById('triage-proposals', { project, env, owner: true }).layer, 'user');
   // A project template runs at the watcher's points: no script that is not watcher-safe, no step below the owner's model of its role.
   const steps = readOnlyTriageTemplate().steps;
-  put(readOnlyTriageTemplate({ id: 'stale-first', steps: [{ ...steps[0], scriptId: 'stale-check' }, ...steps.slice(1)] }));
+  put(readOnlyTriageTemplate({ id: 'stale-first', steps: [{ ...steps[0], script: 'stale-check' }, ...steps.slice(1)] }));
   assert.throws(() => loadFlowById('stale-first', { project, env }), FlowValidationError);
   put(readOnlyTriageTemplate({ id: 'weak-model', steps: [steps[0], { ...steps[1], role: 'review', agent: 'claude', model: 'haiku', effort: 'high' }, ...steps.slice(2)] }));
   assert.throws(() => loadFlowById('weak-model', { project, env }), /below the owner's review role/);
@@ -710,9 +725,9 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrade
   const tplB = readOnlyTriageTemplate({
     description: 'Updated triage description',
     steps: [
-      { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', args: ['--json'], transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'list', kind: 'script', writeAccess: 'read-only', script: 'proposals-list', args: ['--json'], transitions: { ok: 'done', fail: 'failed' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   });
   assert.throws(
@@ -766,8 +781,8 @@ test('flow: previewFlowTemplate and saveFlowTemplate enforce CAS, policy upgrade
   const oversized = readOnlyTriageTemplate({
     id: 'oversized-flow',
     steps: [
-      { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', prompt: hugePrompt, transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'triage', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'triage', text: hugePrompt, transitions: { ok: 'done' } },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
     ],
     entry: 'triage',
   });
@@ -878,8 +893,8 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     () => validateFlowTemplate(readOnlyTriageTemplate({
       id: 'self-loop',
       steps: [
-        { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', transitions: { ok: 'done', retry: 'list' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'list', kind: 'script', writeAccess: 'read-only', script: 'proposals-list', transitions: { ok: 'done', retry: 'list' } },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
       ],
     })),
     FlowValidationError,
@@ -888,9 +903,9 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     () => validateFlowTemplate(readOnlyTriageTemplate({
       id: 'two-node-cycle',
       steps: [
-        { id: 'list', kind: 'script', writeAccess: 'read-only', scriptId: 'proposals-list', transitions: { ok: 'triage', fail: 'done' } },
-        { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', transitions: { ok: 'done', retry: 'list' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'list', kind: 'script', writeAccess: 'read-only', script: 'proposals-list', transitions: { ok: 'triage', fail: 'done' } },
+        { id: 'triage', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'triage', transitions: { ok: 'done', retry: 'list' } },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
       ],
     })),
     FlowValidationError,
@@ -912,24 +927,24 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
               id: 'a',
               entry: 's1',
               steps: [
-                { id: 's1', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 's2', fail: 'd1' } },
-                { id: 's2', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'd1', retry: 's1' } },
-                { id: 'd1', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+                { id: 's1', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 's2', fail: 'd1' } },
+                { id: 's2', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'd1', retry: 's1' } },
+                { id: 'd1', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
               ],
             },
             {
               id: 'b',
               entry: 'b1',
               steps: [
-                { id: 'b1', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'd2' } },
-                { id: 'd2', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+                { id: 'b1', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'd2' } },
+                { id: 'd2', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
               ],
             },
           ],
           transitions: { ok: 'done', fail: 'failed' },
         },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
-        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
       ],
     }),
     FlowValidationError,
@@ -940,15 +955,15 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     id: `cycle-behind-${fix.writeAccess}-fix`,
     entry: 'rec',
     steps: [
-      { id: 'rec', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'done', findings: 'fix' } },
-      { id: 'fix', kind: 'agent', role: 'fix', ...fix },
+      { id: 'rec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'done', findings: 'fix' } },
+      { id: 'fix', kind: 'skill', skill: 'workflow', role: 'fix', ...fix },
       ...more,
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
     ],
   });
   assert.throws(() => validateFlowTemplate(recheckTo({ writeAccess: 'workspace', transitions: { ok: 'loop-a', fail: 'done' } }, [
-    { id: 'loop-a', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'loop-b', fail: 'done' } },
-    { id: 'loop-b', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'loop-a', fail: 'done' } },
+    { id: 'loop-a', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'loop-b', fail: 'done' } },
+    { id: 'loop-b', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'loop-a', fail: 'done' } },
   ])), /cycle detected/);
   assert.throws(() => validateFlowTemplate(recheckTo({ writeAccess: 'read-only', transitions: { ok: 'rec', fail: 'done' } })), /cycle detected/);
 
@@ -962,7 +977,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       entry: 'm',
       steps: [
         { id: 'm', kind: 'merge', writeAccess: 'read-only', from: 'missing', strategy: 'combine', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
       ],
     }),
     FlowValidationError,
@@ -972,12 +987,12 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       schemaVersion: 1,
       id: 'merge-from-agent',
       name: 'Merge from agent',
-      description: 'Targets an agent step rather than a fanOut.',
+      description: 'Targets a skill step rather than a fanOut.',
       entry: 'a',
       steps: [
-        { id: 'a', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'm' } },
+        { id: 'a', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'm' } },
         { id: 'm', kind: 'merge', writeAccess: 'read-only', from: 'a', strategy: 'combine', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
       ],
     }),
     FlowValidationError,
@@ -990,7 +1005,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       description: 'Has a path from entry to merge that skips the fanOut.',
       entry: 'start',
       steps: [
-        { id: 'start', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'fan', fail: 'm' } },
+        { id: 'start', kind: 'script', writeAccess: 'read-only', script: 'risk-classes', transitions: { ok: 'fan', fail: 'm' } },
         {
           id: 'fan',
           kind: 'fanOut',
@@ -1002,7 +1017,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           transitions: { ok: 'm' },
         },
         { id: 'm', kind: 'merge', writeAccess: 'read-only', from: 'fan', strategy: 'combine', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
       ],
     }),
     FlowValidationError,
@@ -1029,9 +1044,9 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           transitions: { ok: 'm' },
         },
         { id: 'm', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'fan', strategy: 'pick', transitions: { ok: 'sec' } },
-        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
       ],
     }),
     FlowValidationError,
@@ -1056,7 +1071,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           ],
           transitions: { ok: 'done' },
         },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
       ],
     }),
     FlowValidationError,
@@ -1067,26 +1082,26 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     id: prefix,
     entry: `${prefix}-build`,
     steps: [
-      { id: `${prefix}-build`, kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: `${prefix}-review` } },
-      { id: `${prefix}-review`, kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: `${prefix}-sec` } },
-      { id: `${prefix}-sec`, kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: `${prefix}-done` } },
-      { id: `${prefix}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: `${prefix}-build`, kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: `${prefix}-review` } },
+      { id: `${prefix}-review`, kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: `${prefix}-sec` } },
+      { id: `${prefix}-sec`, kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: `${prefix}-done` } },
+      { id: `${prefix}-done`, kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   });
   const lookingBranch = (prefix) => ({
     id: prefix,
     entry: `${prefix}-look`,
     steps: [
-      { id: `${prefix}-look`, kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: `${prefix}-done` } },
-      { id: `${prefix}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: `${prefix}-look`, kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: `${prefix}-done` } },
+      { id: `${prefix}-done`, kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   });
   const unreviewedWritingBranch = {
     id: 'unreviewed',
     entry: 'u-build',
     steps: [
-      { id: 'u-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'u-done' } },
-      { id: 'u-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'u-build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'u-done' } },
+      { id: 'u-done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   };
 
@@ -1106,8 +1121,8 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         transitions: { ok: 'gate', fail: 'failed' },
       },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   }, { maxWorkers: 2 });
   assert.equal(maxConcurrentWorkers(validParallelBuild), 2);
@@ -1140,8 +1155,8 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           transitions: { ok: 'gate', fail: 'failed' },
         },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
       ],
     }),
     FlowValidationError,
@@ -1164,7 +1179,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           transitions: { ok: 'gate' },
         },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
       ],
     }),
     FlowValidationError,
@@ -1186,7 +1201,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           branches: [reviewedWritingBranch('fe'), lookingBranch('be')],
           transitions: { ok: 'done' },
         },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
       ],
     }),
     FlowValidationError,
@@ -1214,7 +1229,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         },
         { id: 'pick', kind: 'merge', writeAccess: 'workspace', from: 'fan', strategy: 'pick', transitions: { ok: 'gate' } },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
       ],
     }),
     FlowValidationError,
@@ -1227,7 +1242,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     description: 'Uses 3-vendor fanOut + merge as the review checkpoint.',
     entry: 'build',
     steps: [
-      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+      { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
       {
         id: 'rev-fan',
         kind: 'fanOut',
@@ -1241,9 +1256,9 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         transitions: { ok: 'rev-merge' },
       },
       { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
-      { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+      { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   }, { maxWorkers: 3 });
   assert.equal(maxConcurrentWorkers(validFanOutReview), 3);
@@ -1267,22 +1282,22 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
               id: 'a',
               entry: 's1',
               steps: [
-                { id: 's1', kind: 'script', writeAccess: 'read-only', scriptId: 'stale-check', transitions: { ok: 'd1' } },
-                { id: 'd1', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+                { id: 's1', kind: 'script', writeAccess: 'read-only', script: 'stale-check', transitions: { ok: 'd1' } },
+                { id: 'd1', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
               ],
             },
             {
               id: 'b',
               entry: 's2',
               steps: [
-                { id: 's2', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'd2' } },
-                { id: 'd2', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+                { id: 's2', kind: 'script', writeAccess: 'read-only', script: 'risk-classes', transitions: { ok: 'd2' } },
+                { id: 'd2', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
               ],
             },
           ],
           transitions: { ok: 'done' },
         },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
       ],
     }, { layer: 'project', watcherContext: true }),
     FlowValidationError,
@@ -1293,8 +1308,8 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     id: 'w-fail',
     entry: 'w-build',
     steps: [
-      { id: 'w-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'w-failed' } },
-      { id: 'w-failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'w-build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'w-failed' } },
+      { id: 'w-failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   };
   for (const failTarget of ['done', 'gate']) {
@@ -1314,8 +1329,8 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
             transitions: { ok: 'gate', fail: failTarget },
           },
           { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-          { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-          { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+          { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+          { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
         ],
       }),
       FlowValidationError,
@@ -1342,11 +1357,11 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           ],
           transitions: { ok: 'build' },
         },
-        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-merge' } },
+        { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-merge' } },
         { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
-        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
       ],
     }),
     FlowValidationError,
@@ -1359,7 +1374,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       description: 'Routes fanOut.fail to checkpoint merge.',
       entry: 'build',
       steps: [
-        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
         {
           id: 'rev-fan',
           kind: 'fanOut',
@@ -1372,9 +1387,9 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           transitions: { ok: 'rev-merge', fail: 'rev-merge' },
         },
         { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
-        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
       ],
     }),
     FlowValidationError,
@@ -1385,19 +1400,19 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     id: 'cond',
     entry: 'c-check',
     steps: [
-      { id: 'c-check', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'c-done', fail: 'c-build' } },
-      { id: 'c-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'c-rev' } },
-      { id: 'c-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'c-sec' } },
-      { id: 'c-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'c-done' } },
-      { id: 'c-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'c-check', kind: 'script', writeAccess: 'read-only', script: 'risk-classes', transitions: { ok: 'c-done', fail: 'c-build' } },
+      { id: 'c-build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'c-rev' } },
+      { id: 'c-rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'c-sec' } },
+      { id: 'c-sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'c-done' } },
+      { id: 'c-done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   };
   const readOnlyBranch = {
     id: 'ro',
     entry: 'r-check',
     steps: [
-      { id: 'r-check', kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: 'r-done' } },
-      { id: 'r-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'r-check', kind: 'script', writeAccess: 'read-only', script: 'risk-classes', transitions: { ok: 'r-done' } },
+      { id: 'r-done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
     ],
   };
   assert.throws(
@@ -1415,12 +1430,12 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           branches: [conditionalWriteBranch, readOnlyBranch],
           transitions: { ok: 'rev' },
         },
-        { id: 'rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
-        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
-        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
-        { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
+        { id: 'rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+        { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
+        { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
       ],
     }),
     FlowValidationError,
@@ -1436,11 +1451,11 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         description: 'Ships when gate fails or is rejected.',
         entry: 'build',
         steps: [
-          { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev' } },
-          { id: 'rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
-          { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+          { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev' } },
+          { id: 'rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+          { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
           { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { ok: 'done', [badGateOutcome]: 'done' } },
-          { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+          { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
         ],
       }),
       FlowValidationError,
@@ -1457,7 +1472,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
   const overruled = canonicalDefaultTemplate({ id: 'owner-overruled' });
   overruled.steps[2] = { ...overruled.steps[2], transitions: { ok: 'owner', findings: 'fix' } };
   overruled.steps.push({ id: 'owner', kind: 'gate', writeAccess: 'read-only', gateKind: 'owner', transitions: { approved: 'gate', rejected: 'gate' } });
-  assert.throws(() => validateFlowTemplate(overruled, { layer: 'project' }), /owner \(rejected path\) can reach a shipping terminal without a passing read-only owner gate step/);
+  assert.throws(() => validateFlowTemplate(overruled, { layer: 'project' }), /owner \(rejected path\) can reach a shipping end step without a passing read-only owner gate step/);
 
   // 8. Aggregate steps (parallel / fanOut) refuse impossible transition keys or missing ok transition.
   assert.throws(
@@ -1478,7 +1493,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           ],
           transitions: { findings: 'done' },
         },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
       ],
     }),
     FlowValidationError,
@@ -1489,8 +1504,8 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     id: 'fix-fail',
     entry: 'ff-fix',
     steps: [
-      { id: 'ff-fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'ff-failed' } },
-      { id: 'ff-failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'ff-fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'ff-failed' } },
+      { id: 'ff-failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   };
   assert.throws(
@@ -1510,8 +1525,8 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           transitions: { ok: 'gate', fail: 'gate' },
         },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
       ],
     }, { risk: 'routine', layer: 'user' }),
     FlowValidationError,
@@ -1526,7 +1541,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       description: 'Routes failed review merge to securityReview and done.',
       entry: 'build',
       steps: [
-        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
         {
           id: 'rev-fan',
           kind: 'fanOut',
@@ -1547,10 +1562,10 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           strategy: 'pick',
           transitions: { ok: 'sec', fail: 'sec' },
         },
-        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
       ],
     }),
     FlowValidationError,
@@ -1566,7 +1581,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       description: 'Writes again between review fanOut and review merge before fix.',
       entry: 'build1',
       steps: [
-        { id: 'build1', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        { id: 'build1', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
         {
           id: 'rev-fan',
           kind: 'fanOut',
@@ -1578,15 +1593,15 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           ],
           transitions: { ok: 'build2', fail: 'failed' },
         },
-        { id: 'build2', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-merge' } },
+        { id: 'build2', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-merge' } },
         { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
-        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
-        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
-        { id: 'post-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
-        { id: 'post-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+        { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
+        { id: 'post-rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
+        { id: 'post-sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
       ],
     }),
     FlowValidationError,
@@ -1599,7 +1614,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       description: 'Routes failed writing parallel between review fanOut and review merge before fix.',
       entry: 'build1',
       steps: [
-        { id: 'build1', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
+        { id: 'build1', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev-fan' } },
         {
           id: 'rev-fan',
           kind: 'fanOut',
@@ -1619,13 +1634,13 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
           transitions: { ok: 'failed', fail: 'rev-merge' },
         },
         { id: 'rev-merge', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'rev-fan', strategy: 'combine', transitions: { ok: 'sec' } },
-        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
-        { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
-        { id: 'post-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
-        { id: 'post-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+        { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+        { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
+        { id: 'post-rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
+        { id: 'post-sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
         { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
       ],
     }),
     FlowValidationError,
@@ -1638,7 +1653,7 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
     description: 'Preserves build1 write guarantee across par.fail when fresh reviews run before fix.',
     entry: 'build1',
     steps: [
-      { id: 'build1', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'par' } },
+      { id: 'build1', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'par' } },
       {
         id: 'par',
         kind: 'parallel',
@@ -1646,14 +1661,14 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         branches: [failingWriteBranch, readOnlyBranch],
         transitions: { ok: 'failed', fail: 'fresh-rev' },
       },
-      { id: 'fresh-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'fresh-sec' } },
-      { id: 'fresh-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
-      { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
-      { id: 'post-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
-      { id: 'post-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
+      { id: 'fresh-rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'fresh-sec' } },
+      { id: 'fresh-sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+      { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'post-rev' } },
+      { id: 'post-rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'post-sec' } },
+      { id: 'post-sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   });
   assert.equal(validParallelRecovery.id, 'failed-parallel-fresh-review-fix');
@@ -1667,13 +1682,13 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
       description: 'Checks gate passes into owner gate whose rejected outcome still ships.',
       entry: 'build',
       steps: [
-        { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev' } },
-        { id: 'rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
-        { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'checks' } },
+        { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'rev' } },
+        { id: 'rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+        { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'checks' } },
         { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'owner', fail: 'failed' } },
         { id: 'owner', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'done' } },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
       ],
     }),
     FlowValidationError,
@@ -1695,21 +1710,21 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
               id: 'b1',
               entry: 'b1-build',
               steps: [
-                { id: 'b1-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'b1-rev' } },
-                { id: 'b1-rev', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'b1-sec' } },
-                { id: 'b1-sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'b1-checks' } },
+                { id: 'b1-build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'b1-rev' } },
+                { id: 'b1-rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'b1-sec' } },
+                { id: 'b1-sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'b1-checks' } },
                 { id: 'b1-checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'b1-owner', fail: 'b1-fail' } },
                 { id: 'b1-owner', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'b1-done', rejected: 'b1-done' } },
-                { id: 'b1-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-                { id: 'b1-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+                { id: 'b1-done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+                { id: 'b1-fail', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
               ],
             },
             readOnlyBranch,
           ],
           transitions: { ok: 'done', fail: 'failed' },
         },
-        { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-        { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+        { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+        { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
       ],
     }),
     FlowValidationError,
@@ -1717,13 +1732,13 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
 
   // 13. Polynomial validation on 25 optional review fanOut/merge diamonds (108 steps, no exponential blowup).
   const diamondSteps = [
-    { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 's0' } },
+    { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 's0' } },
   ];
   const diamondCount = 25;
   for (let i = 0; i < diamondCount; i++) {
     const next = i + 1 < diamondCount ? `s${i + 1}` : 'rev-final';
     diamondSteps.push(
-      { id: `s${i}`, kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: `f${i}`, fail: next } },
+      { id: `s${i}`, kind: 'script', writeAccess: 'read-only', script: 'risk-classes', transitions: { ok: `f${i}`, fail: next } },
       {
         id: `f${i}`,
         kind: 'fanOut',
@@ -1735,18 +1750,18 @@ test('flow: refuses cycles, merge without fanOut, writing branches skipping revi
         ],
         transitions: { ok: `d${i}`, fail: 'failed' },
       },
-      { id: `d${i}`, kind: 'script', writeAccess: 'read-only', scriptId: 'risk-classes', transitions: { ok: `m${i}`, fail: next } },
+      { id: `d${i}`, kind: 'script', writeAccess: 'read-only', script: 'risk-classes', transitions: { ok: `m${i}`, fail: next } },
       { id: `m${i}`, kind: 'merge', writeAccess: 'read-only', role: 'review', from: `f${i}`, strategy: 'combine', transitions: { ok: next } },
     );
   }
   diamondSteps.push(
-    { id: 'rev-final', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
-    { id: 'sec', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
-    { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
-    { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
+    { id: 'rev-final', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'sec' } },
+    { id: 'sec', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix' } },
+    { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck' } },
+    { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate' } },
     { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-    { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+    { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
   );
   const validatedDiamonds = validateFlowTemplate({
     schemaVersion: 1,

@@ -43,7 +43,7 @@ const SHOWN: FlowShowResult = {
     steps: [
       {
         id: 'build',
-        kind: 'agent',
+        kind: 'skill',
         writeAccess: 'workspace',
         role: 'build',
         skill: 'workflow',
@@ -51,7 +51,8 @@ const SHOWN: FlowShowResult = {
       },
       {
         id: 'review',
-        kind: 'agent',
+        kind: 'skill',
+        skill: 'workflow',
         writeAccess: 'read-only',
         role: 'review',
         transitions: { approved: 'gate', findings: 'build' },
@@ -64,7 +65,7 @@ const SHOWN: FlowShowResult = {
         gateKind: 'owner',
         transitions: { approved: 'merged' },
       },
-      { id: 'merged', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
+      { id: 'merged', kind: 'end', writeAccess: 'read-only', outcome: 'merged' },
     ],
   },
   extensionChecks: [

@@ -348,7 +348,7 @@ const onDragOver = (event: DragEvent): void => {
  * The flow diagram: React Flow with a dagre layout, the main path top to bottom. The page view is as tall as the flow,
  * scrolls with the page and has no zoom or pan, with a sticky outline of the steps beside it; Full screen is the zoom
  * and pan canvas with a minimap.
- * Side outcomes into terminal steps show as rows on their step and draw their edges while that step or its target is
+ * Side outcomes into end steps show as rows on their step and draw their edges while that step or its target is
  * hovered or selected. Moved steps keep their position for the session; the flow file holds no layout. On an editable
  * draft, steps come from the palette, outcomes connect by drag, and Delete removes the selected steps and transitions.
  */

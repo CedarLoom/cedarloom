@@ -30,7 +30,7 @@ const withRun = (events) => runs({ j1: events.map((e) => ({ at, ...e })) });
 const STARTED = { event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'routine', issue: 5, pr: null, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId: 'j1', sessionProvider: 'plain' };
 
 test('cli run show: prints the reduced run and its events from the run journal; an unknown or invalid run id fails', () => {
-  const { home, cli } = withRun([STARTED, { event: 'step.started', step: 'build', kind: 'agent' }, { event: 'question.asked', questionId: 'q1', prompt: 'ok?\u009b\u202e' }]);
+  const { home, cli } = withRun([STARTED, { event: 'step.started', step: 'build', kind: 'skill' }, { event: 'question.asked', questionId: 'q1', prompt: 'ok?\u009b\u202e' }]);
 
   const json = cli('run', 'show', 'j1', '--json');
   assert.equal(json.status, 0, json.stderr);
@@ -79,7 +79,7 @@ test('cli run list json: prints the reduced state of each open run, and with --s
   const head = 'a'.repeat(40);
   const started = (jobId, at) => ({ at, event: 'run.started', repo: 'o/r', template: 'builtin/default', risk: 'elevated', issue: 5, pr: 9, branch: 'feat/5-x', taskKeys: ['o/r#5'], jobId });
   const { cli } = runs({
-    j1: [started('j1', old), { at: old, event: 'step.started', step: 'build', kind: 'agent' }, { at: old, event: 'claim.acquired', holder: 'owner', generation: 1 }, { at: old, event: 'verdict.recorded', step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1' }, { at: old, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
+    j1: [started('j1', old), { at: old, event: 'step.started', step: 'build', kind: 'skill' }, { at: old, event: 'claim.acquired', holder: 'owner', generation: 1 }, { at: old, event: 'verdict.recorded', step: 'review', reviewer: 'claude opus high', verdict: 'pass', treeSha: 'b'.repeat(40), baseSha: 'c'.repeat(40), headSha: head, ruleHash: 'r1' }, { at: old, event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head }],
     j2: [started('j2', old), { at: old, event: 'run.ended', outcome: 'done' }],
     j3: [started('j3', now), { at: now, event: 'run.ended', outcome: 'failed' }],
     // A run folder whose run.started was never written.
@@ -108,7 +108,7 @@ test('cli run json: normalizes numeric-offset journal timestamps to UTC Z in red
   const { cli } = runs({
     j1: [
       { ...STARTED, at: '2026-12-16T11:00:00+02:00' },
-      { at: '2026-12-16T11:05:00.5+02:00', event: 'step.started', step: 'build', kind: 'agent' },
+      { at: '2026-12-16T11:05:00.5+02:00', event: 'step.started', step: 'build', kind: 'skill' },
       { at: '2026-12-16T04:10:00-05:00', event: 'step.ended', step: 'build', outcome: 'ok' },
       { at: '2026-12-16T11:15:00+02:00', event: 'gate.opened', gateId: `owner-${head}`, kind: 'owner', headSha: head },
       { at: '2026-12-16T09:20:00+00:00', event: 'claim.acquired', holder: 'owner', generation: 1 },

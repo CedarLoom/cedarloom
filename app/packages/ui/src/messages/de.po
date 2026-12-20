@@ -2812,8 +2812,8 @@ msgid "ui.flows.edit.effort"
 msgstr "Aufwand"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.edit.prompt"
-msgstr "Prompt"
+msgid "ui.flows.edit.text"
+msgstr "Text"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.script"

@@ -7,16 +7,22 @@ test.beforeAll(() => {
   target.url = served();
 });
 
-// A flow with side outcomes into terminal steps: a built-in copy, read-only, and a user copy, editable.
+// A flow with side outcomes into end steps: a built-in copy, read-only, and a user copy, editable.
 const FLOW_STEPS = [
   {
     id: 'ready',
     kind: 'script',
     writeAccess: 'read-only',
-    scriptId: 'ready-check',
+    script: 'ready-check',
     transitions: { ok: 'build', rejected: 'refine', fail: 'failed' },
   },
-  { id: 'build', kind: 'agent', writeAccess: 'workspace', transitions: { ok: 'gate', fail: 'failed' } },
+  {
+    id: 'build',
+    kind: 'skill',
+    skill: 'workflow',
+    writeAccess: 'workspace',
+    transitions: { ok: 'gate', fail: 'failed' },
+  },
   {
     id: 'gate',
     kind: 'gate',
@@ -24,9 +30,9 @@ const FLOW_STEPS = [
     gateKind: 'owner',
     transitions: { approved: 'merged', rejected: 'failed' },
   },
-  { id: 'merged', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
-  { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
-  { id: 'refine', kind: 'terminal', writeAccess: 'read-only', outcome: 'refine' },
+  { id: 'merged', kind: 'end', writeAccess: 'read-only', outcome: 'merged' },
+  { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
+  { id: 'refine', kind: 'end', writeAccess: 'read-only', outcome: 'refine' },
 ];
 const flowShown = (id: string, name: string, layer: 'builtin' | 'user') => ({
   id,
@@ -61,7 +67,7 @@ const flowAnswers: Answers = {
   'GET /api/journal': () => [200, { runs: [], findings: [] }],
 };
 
-// Wide enough that the canvas beside the step panel shows the terminal lane the drags reach.
+// Wide enough that the canvas beside the step panel shows the end lane the drags reach.
 const FLOW_VIEWPORT = { width: 1600, height: 1000 };
 const flowCard = (page: Page, id: string): Locator => page.locator(`.react-flow__node[data-id="${id}"]`);
 // The card's outcome handles, by the outcome each starts: `+` is the new-outcome handle.
@@ -303,7 +309,7 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
     ...flowAnswers,
     'POST /api/flows/validate': (): Reply => [
       409,
-      { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any terminal step', step: 'build' } },
+      { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any end step', step: 'build' } },
     ],
   };
   await page.setViewportSize(FLOW_VIEWPORT);
@@ -317,6 +323,6 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
   await expect(flowCard(page, 'build').locator('.flows-card')).toHaveAttribute('data-invalid', 'true');
   await status.click();
   await expect(page).toHaveURL(/step=build/);
-  await expect(flowPanel(page).locator('.flows-panel-error')).toContainText('cannot reach any terminal step');
+  await expect(flowPanel(page).locator('.flows-panel-error')).toContainText('cannot reach any end step');
   await accessible(page);
 });

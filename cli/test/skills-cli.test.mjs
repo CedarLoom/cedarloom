@@ -32,8 +32,8 @@ test('config skills: the triggers and flows scripts refuse an invalid change wit
   assert.deepEqual(Object.fromEntries(['name', 'layer', 'trigger', 'at', 'flow', 'flowName'].map((k) => [k, JSON.parse(nightly.stdout)[k]])), { name: 'nightly', layer: 'user', trigger: 'schedule', at: 'daily 04:00', flow: 'builtin/default', flowName: 'Default' });
 
   const flow = { schemaVersion: 1, id: 'quick', name: 'Quick', description: 'One read-only step.', entry: 'look', steps: [
-    { id: 'look', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'done' } },
-    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+    { id: 'look', kind: 'skill', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'done' } },
+    { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
   ] };
   const noEntry = run('flows/scripts/save.mts', ['-', '--expect', 'none'], JSON.stringify({ ...flow, entry: 'missing' }));
   assert.equal(noEntry.status, 1);

@@ -11,9 +11,9 @@ const branch = (id) => ({
   id,
   entry: `${id}-run`,
   steps: [
-    { id: `${id}-run`, kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: `${id}-done`, fail: `${id}-fail` } },
-    { id: `${id}-done`, kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-    { id: `${id}-fail`, kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    { id: `${id}-run`, kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: `${id}-done`, fail: `${id}-fail` } },
+    { id: `${id}-done`, kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+    { id: `${id}-fail`, kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
   ],
 });
 
@@ -26,7 +26,7 @@ const TEMPLATE = validateFlowTemplate({
   description: 'Builds, checks in parallel, reviews by fanOut, fixes and gates.',
   entry: 'build',
   steps: [
-    { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'checks', fail: 'failed' } },
+    { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'checks', fail: 'failed' } },
     { id: 'checks', kind: 'parallel', writeAccess: 'read-only', branches: [branch('lint'), branch('owner')], transitions: { ok: 'review', fail: 'failed' } },
     {
       id: 'review',
@@ -37,13 +37,13 @@ const TEMPLATE = validateFlowTemplate({
       transitions: { ok: 'pick', fail: 'failed' },
     },
     { id: 'pick', kind: 'merge', writeAccess: 'read-only', role: 'review', from: 'review', strategy: 'pick', transitions: { ok: 'security', findings: 'security-findings', fail: 'failed' } },
-    { id: 'fix', kind: 'agent', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck', fail: 'failed' } },
-    { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'fix' } },
-    { id: 'security', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'fix' } },
-    { id: 'security-findings', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
+    { id: 'fix', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'fix', transitions: { ok: 'recheck', fail: 'failed' } },
+    { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'fix' } },
+    { id: 'security', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'fix' } },
+    { id: 'security-findings', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
     { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-    { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+    { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+    { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
   ],
 });
 // Critical work: two fix rounds.
@@ -147,15 +147,15 @@ test('flow-exec resume: a fix fanOut that the recheck sends back runs in workspa
     description: 'Fixes by fanOut until the recheck passes.',
     entry: 'build',
     steps: [
-      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review', fail: 'failed' } },
-      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security', findings: 'security' } },
-      { id: 'security', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
+      { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'review', fail: 'failed' } },
+      { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security', findings: 'security' } },
+      { id: 'security', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'fix', findings: 'fix' } },
       { id: 'fix', kind: 'fanOut', writeAccess: 'workspace', role: 'fix', targets: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'codex', model: 'gpt-6.3-astra', effort: 'high' }], transitions: { ok: 'pick', fail: 'failed' } },
       { id: 'pick', kind: 'merge', writeAccess: 'read-only', from: 'fix', strategy: 'pick', transitions: { ok: 'recheck', fail: 'failed' } },
-      { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'fix' } },
+      { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', transitions: { ok: 'gate', findings: 'fix' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   }), FLOW, 'critical');
   const { answers, advance } = run(t, plan);

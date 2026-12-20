@@ -19,8 +19,8 @@ const SAMPLE = {
   description: 'Runs build and stops.',
   entry: 'build',
   steps: [
-    { id: 'build', kind: 'agent', writeAccess: 'workspace', transitions: { ok: 'done' } },
-    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
+    { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', transitions: { ok: 'done' } },
+    { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'merged' },
   ],
 };
 const LISTED = {
@@ -303,11 +303,7 @@ describe('flows write guards', () => {
 });
 
 it('flows validate: a refusal names the step the CLI message names, by index or by id, and none it does not hold', async () => {
-  const said = [
-    'flow.steps[1]: unknown key bogus',
-    'flow.step build: cannot reach any terminal step',
-    'flow.step x: no',
-  ];
+  const said = ['flow.steps[1]: unknown key bogus', 'flow.step build: cannot reach any end step', 'flow.step x: no'];
   const { send } = await start((args) =>
     args[1] === 'validate' ? { exitCode: 1, stdout: '', stderr: `${said.shift() ?? ''}\n` } : null,
   );
@@ -318,7 +314,7 @@ it('flows validate: a refusal names the step the CLI message names, by index or 
   ]);
   expect(await validate()).toEqual([
     409,
-    { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any terminal step', step: 'build' } },
+    { code: 'flow.invalid', params: { reason: 'flow.step build: cannot reach any end step', step: 'build' } },
   ]);
   expect(await validate()).toEqual([409, { code: 'flow.invalid', params: { reason: 'flow.step x: no' } }]);
 });

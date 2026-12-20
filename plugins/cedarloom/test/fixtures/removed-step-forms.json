@@ -1,0 +1,6 @@
+[
+  { "step": { "kind": "agent", "skill": "backlog" }, "error": "\\.kind: must be one of skill, instruction, script, gate, end, parallel, fanOut, merge" },
+  { "step": { "kind": "terminal", "outcome": "failed" }, "error": "\\.kind: must be one of skill, instruction, script, gate, end, parallel, fanOut, merge" },
+  { "step": { "kind": "skill", "skill": "backlog", "prompt": "Sort the backlog." }, "error": "unknown key prompt" },
+  { "step": { "kind": "script", "scriptId": "proposals-list" }, "error": "unknown key scriptId" }
+]

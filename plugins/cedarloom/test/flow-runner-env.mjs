@@ -95,31 +95,31 @@ writeFileSync(join(watcher, 'jobs.json'), '[]');
 export const flows = join(root, 'config', 'cedarloom', 'flows');
 mkdirSync(flows, { recursive: true });
 export const template = (id, entry, steps, gates) => writeFileSync(join(flows, `${id}.flow.json`), JSON.stringify({ schemaVersion: 1, id, name: id, description: id, entry, steps, ...(gates ? { gates } : {}) }));
-export const end = (id, outcome) => ({ id, kind: 'terminal', writeAccess: 'read-only', outcome });
+export const end = (id, outcome) => ({ id, kind: 'end', writeAccess: 'read-only', outcome });
 // A ready check of the issue body, then the owner's gate.
 template('check-approve', 'ready', [
-  { id: 'ready', kind: 'script', writeAccess: 'read-only', scriptId: 'ready-check', transitions: { ok: 'approve', rejected: 'approve', fail: 'failed' } },
+  { id: 'ready', kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: 'approve', rejected: 'approve', fail: 'failed' } },
   { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'stopped' } },
   end('done', 'done'), end('stopped', 'stopped'), end('failed', 'failed'),
 ]);
 // A ready check without a transition for rejected, which the check gives; a git-bisect, a workspace script.
 template('no-rejected', 'ready', [
-  { id: 'ready', kind: 'script', writeAccess: 'read-only', scriptId: 'ready-check', transitions: { ok: 'done', fail: 'failed' } },
+  { id: 'ready', kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
 ]);
 template('bisect', 'find', [
-  { id: 'find', kind: 'script', writeAccess: 'workspace', scriptId: 'git-bisect', args: ['--good', 'main', '--bad', 'main'], transitions: { ok: 'found', fail: 'failed' } },
+  { id: 'find', kind: 'script', writeAccess: 'workspace', script: 'git-bisect', args: ['--good', 'main', '--bad', 'main'], transitions: { ok: 'found', fail: 'failed' } },
   end('found', 'escalated'), end('failed', 'failed'),
 ]);
 // Two ready checks side by side, a parallel step.
-export const branch = (id) => ({ id, entry: `${id}-check`, steps: [{ id: `${id}-check`, kind: 'script', writeAccess: 'read-only', scriptId: 'ready-check', transitions: { ok: `${id}-end`, rejected: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, 'done')] });
+export const branch = (id) => ({ id, entry: `${id}-check`, steps: [{ id: `${id}-check`, kind: 'script', writeAccess: 'read-only', script: 'ready-check', transitions: { ok: `${id}-end`, rejected: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, 'done')] });
 template('two', 'both', [
   { id: 'both', kind: 'parallel', writeAccess: 'read-only', branches: [branch('one'), branch('two')], transitions: { ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
 ]);
 // The behavior-free check, on the commit the run started at.
 template('behavior', 'check', [
-  { id: 'check', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: 'done', ok: 'done', fail: 'failed' } },
+  { id: 'check', kind: 'script', writeAccess: 'read-only', script: 'behavior-free', transitions: { approved: 'done', ok: 'done', fail: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
 ]);
 
@@ -182,29 +182,30 @@ export const poll = () => {
 };
 export const starts = () => readFileSync(calls, 'utf8').split('\n').filter((l) => l.startsWith('start '));
 export const jobs = () => JSON.parse(readFileSync(join(watcher, 'jobs.json'), 'utf8'));
-// An agent step that builds and one that then looks, the run going to the owner as no checks gate follows, and a look alone; each step
+// A skill step that builds and one that then looks, the run going to the owner as no checks gate follows, and a look alone; each step
 // on its own agent and model.
-export const agent = (id, writeAccess, ok) => ({ id, kind: 'agent', writeAccess, agent: 'claude', model: 'opus', prompt: `Do ${id}.`, transitions: { ok, fail: 'failed' } });
-template('agent-build', 'build', [agent('build', 'workspace', 'look'), agent('look', 'read-only', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
-template('agent-look', 'look', [agent('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
+export const skillStep = (id, writeAccess, ok) => ({ id, kind: 'skill', skill: 'workflow', writeAccess, agent: 'claude', model: 'opus', text: `Do ${id}.`, transitions: { ok, fail: 'failed' } });
+template('skill-build', 'build', [skillStep('build', 'workspace', 'look'), skillStep('look', 'read-only', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
+template('skill-look', 'look', [skillStep('look', 'read-only', 'done'), end('done', 'done'), end('failed', 'failed')]);
+template('instruction-look', 'look', [{ id: 'look', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', text: 'List the stale issues by age.', transitions: { ok: 'done', fail: 'failed' } }, end('done', 'done'), end('failed', 'failed')]);
 // A build whose security review runs where the gates of its run's class ask for one: critical work, not routine; and one whose
 // template asks for it at routine too.
 export const guarded = [
-  agent('build', 'workspace', 'security'),
-  { id: 'security', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', agent: 'claude', model: 'opus', prompt: 'Review.', transitions: { approved: 'built', findings: 'failed', fail: 'failed' } },
+  skillStep('build', 'workspace', 'security'),
+  { id: 'security', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'built', findings: 'failed', fail: 'failed' } },
   end('built', 'escalated'), end('failed', 'failed'),
 ];
 template('guarded', 'build', guarded);
 // A reviewed build: a valid standing ends it built, a fail found.
 template('reviewed', 'build', [
-  { ...agent('build', 'workspace', 'review'), role: 'build' },
-  { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', prompt: 'Review.', transitions: { approved: 'built', findings: 'found', fail: 'failed' } },
+  { ...skillStep('build', 'workspace', 'review'), role: 'build' },
+  { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'built', findings: 'found', fail: 'failed' } },
   end('built', 'escalated'), end('found', 'stopped'), end('failed', 'failed'),
 ]);
 template('guarded-strict', 'build', guarded, { routine: { securityReview: true } });
 // Two tries at a build side by side, each on its own model; the same, then a pick of one, which the owner's gate follows, a pick that
 // changes nothing, or a combination of them.
-export const fan = (next) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', prompt: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
+export const fan = (next) => ({ id: 'fan', kind: 'fanOut', writeAccess: 'workspace', text: 'Build it.', targets: [{ agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'sonnet' }], transitions: { ok: next, fail: 'failed' } });
 template('fan', 'fan', [fan('built'), end('built', 'escalated'), end('failed', 'failed')]);
 export const merge = (strategy, ok, id = strategy, writeAccess = 'workspace') => ({ id, kind: 'merge', writeAccess, from: 'fan', strategy, transitions: { ok, fail: 'failed' } });
 template('fan-pick', 'fan', [
@@ -214,8 +215,8 @@ template('fan-pick', 'fan', [
 ]);
 template('fan-look', 'fan', [fan('look'), merge('pick', 'built', 'look', 'read-only'), end('built', 'escalated'), end('failed', 'failed')]);
 template('fan-combine', 'fan', [fan('combine'), merge('combine', 'built'), end('built', 'escalated'), end('failed', 'failed')]);
-// A build beside a look, each branch's agent step on its own worker; the build's branch, unreviewed, ends escalated, and so does the run.
-export const leg = (id, writeAccess) => ({ id, entry: `${id}-step`, steps: [{ ...agent(`${id}-step`, writeAccess, `${id}-end`), transitions: { ok: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, writeAccess === 'workspace' ? 'escalated' : 'done')] });
+// A build beside a look, each branch's skill step on its own worker; the build's branch, unreviewed, ends escalated, and so does the run.
+export const leg = (id, writeAccess) => ({ id, entry: `${id}-step`, steps: [{ ...skillStep(`${id}-step`, writeAccess, `${id}-end`), transitions: { ok: `${id}-end`, fail: `${id}-end` } }, end(`${id}-end`, writeAccess === 'workspace' ? 'escalated' : 'done')] });
 template('pair', 'both', [
   { id: 'both', kind: 'parallel', writeAccess: 'workspace', branches: [leg('make', 'workspace'), leg('look', 'read-only')], transitions: { ok: 'built', fail: 'built' } },
   end('built', 'escalated'),
@@ -227,7 +228,7 @@ template('merged', 'merge', [
 ]);
 // A build whose pull request a checks gate opens.
 template('shipped', 'build', [
-  { ...agent('build', 'workspace', 'checks'), role: 'build' },
+  { ...skillStep('build', 'workspace', 'checks'), role: 'build' },
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'escalated'), end('failed', 'failed'),
 ]);
@@ -235,9 +236,9 @@ template('shipped', 'build', [
 // findings a fix takes.
 template('rereview', 'checks', [
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'done', findings: 'recheck', retry: 'review', rejected: 'failed' } },
-  { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', prompt: 'Review.', transitions: { approved: 'checks', findings: 'fix', fail: 'failed' } },
-  { id: 'recheck', kind: 'agent', writeAccess: 'read-only', role: 'recheck', agent: 'claude', model: 'opus', prompt: 'Recheck.', transitions: { approved: 'checks', findings: 'fix', fail: 'failed' } },
-  { ...agent('fix', 'workspace', 'recheck'), role: 'fix' },
+  { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'checks', findings: 'fix', fail: 'failed' } },
+  { id: 'recheck', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'recheck', agent: 'claude', model: 'opus', text: 'Recheck.', transitions: { approved: 'checks', findings: 'fix', fail: 'failed' } },
+  { ...skillStep('fix', 'workspace', 'recheck'), role: 'fix' },
   end('done', 'done'), end('failed', 'failed'),
 ]);
 template('checks', 'checks', [
@@ -289,12 +290,12 @@ export const queuedTracker = () => {
 };
 
 // A build step on the build role, whose candidates the run's class, its issue's size and a retry pick.
-template('sized', 'build', [{ id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', prompt: 'Build it.', transitions: { ok: 'built', fail: 'failed' } }, end('built', 'escalated'), end('failed', 'failed')]);
+template('sized', 'build', [{ id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', text: 'Build it.', transitions: { ok: 'built', fail: 'failed' } }, end('built', 'escalated'), end('failed', 'failed')]);
 
 // A look at an alert fix's task in the build role, which writes nothing, so the template needs no review; the checks gate that opens its
 // pull request, then the owner's gate.
 template('alert-fix', 'build', [
-  { ...agent('build', 'read-only', 'checks'), role: 'build' },
+  { ...skillStep('build', 'read-only', 'checks'), role: 'build' },
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'approve', rejected: 'failed' } },
   { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'done'), end('failed', 'failed'),
@@ -303,8 +304,8 @@ template('alert-fix', 'build', [
 // A build on the build role's candidates, its review, the checks gate that opens its pull request, then the owner's gate, without the
 // security review a shipping end needs at critical.
 template('handed', 'build', [
-  { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', prompt: 'Build it.', transitions: { ok: 'review', fail: 'failed' } },
-  { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', prompt: 'Review.', transitions: { approved: 'checks', findings: 'failed', fail: 'failed' } },
+  { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', text: 'Build it.', transitions: { ok: 'review', fail: 'failed' } },
+  { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', agent: 'claude', model: 'opus', text: 'Review.', transitions: { approved: 'checks', findings: 'failed', fail: 'failed' } },
   { id: 'checks', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { approved: 'approve', rejected: 'failed' } },
   { id: 'approve', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'owner', transitions: { approved: 'done', rejected: 'failed' } },
   end('done', 'escalated'), end('failed', 'failed'),

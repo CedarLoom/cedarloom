@@ -4,12 +4,12 @@ Builds on [0013](0013-flow-templates-and-run-journal.md) and [0017](0017-app-in-
 
 ## Context
 
-The view drew each template with its own SVG layout code. A template of twenty steps, such as `builtin/deliver`, overflowed its box sideways, and every step's fail edge ran as a long curve into the same terminal steps, so the lower half of the diagram was crossing lines and overlapping labels. Zoom, pan, an overview and connecting steps by dragging would each have grown that code further.
+The view drew each template with its own SVG layout code. A template of twenty steps, such as `builtin/deliver`, overflowed its box sideways, and every step's fail edge ran as a long curve into the same end steps, so the lower half of the diagram was crossing lines and overlapping labels. Zoom, pan, an overview and connecting steps by dragging would each have grown that code further.
 
 ## Decision
 
 - The canvas is [React Flow](https://reactflow.dev) (`@xyflow/react`, MIT), and [dagre](https://github.com/dagrejs/dagre) (`@dagrejs/dagre`, MIT) lays it out in ranks from left to right. Both are pinned in the workspace catalog. React Flow brings zoom (wheel, pinch, buttons), pan (dragging the background, Space and drag), a minimap, keyboard focus and selection of steps and edges, moving steps, and connecting handles by dragging.
-- A side outcome is `fail`, `rejected` or `escalated` into a terminal step. It takes no part in the ranking: it shows as a row on its step (`fail → failed`), and its edge is drawn only while its step or its target is hovered or selected. A terminal step only side outcomes reach sits in one lane below the flow, each under its first source.
+- A side outcome is `fail`, `rejected` or `escalated` into an end step. It takes no part in the ranking: it shows as a row on its step (`fail → failed`), and its edge is drawn only while its step or its target is hovered or selected. An end step only side outcomes reach sits in one lane below the flow, each under its first source.
 - Each outcome of a step is a row with a source handle. Dragging a used outcome's handle to a step moves that transition; dragging the new-outcome row asks which unused outcome the schema allows to add. The canvas changes the draft through the same functions as the step panel and the Definition tab, so all three show one template.
 - The panel beside the canvas belongs to the selected step, or to the flow settings when none is selected. A built-in template shows them to read, with Duplicate to edit; a draft shows only the fields of the step's kind. A palette adds a step of a kind where it is dropped, or below the selected step with Enter.
 - Every change of a draft, from the canvas, the panel or the Definition tab, goes on one undo history kept in the page. A changed draft goes to `cedarloom flow validate` (the template on stdin) once editing pauses; the refusal names the step the CLI's message names, and the canvas marks that step.

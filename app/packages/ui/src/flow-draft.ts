@@ -22,7 +22,7 @@ export interface FlowDraft {
   dirty: boolean;
 }
 
-export const STEP_KINDS = ['agent', 'script', 'gate', 'terminal', 'parallel', 'fanOut', 'merge'] as const;
+export const STEP_KINDS = ['skill', 'instruction', 'script', 'gate', 'end', 'parallel', 'fanOut', 'merge'] as const;
 export const WRITE_ACCESS = ['read-only', 'workspace'] as const;
 export const GATE_KINDS = ['owner', 'checks', 'review', 'spec', 'merged'] as const;
 export const TERMINAL_OUTCOMES = [
@@ -70,7 +70,7 @@ export const newDraft = (scope: FlowScope, name: string, id = 'custom-flow'): Fl
     name,
     description: '',
     entry: 'start',
-    steps: [{ id: 'start', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' }],
+    steps: [{ id: 'start', kind: 'end', writeAccess: 'read-only', outcome: 'done' }],
   },
   scope,
   expect: 'none',
@@ -92,13 +92,14 @@ const renameTarget = (step: FlowStep, oldId: string, nextId: string): FlowStep =
 
 const REQUIRED_STEP_KEYS = new Set(['id', 'kind', 'writeAccess']);
 const KIND_FIELDS: Record<string, readonly string[]> = {
-  agent: ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'prompt', 'transitions'],
-  script: ['role', 'scriptId', 'args', 'transitions'],
+  skill: ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions'],
+  instruction: ['role', 'modelRole', 'agent', 'model', 'effort', 'text', 'transitions'],
+  script: ['role', 'script', 'args', 'transitions'],
   gate: ['role', 'gateKind', 'transitions'],
-  terminal: ['role', 'outcome'],
+  end: ['role', 'outcome'],
   parallel: ['role', 'branches', 'transitions'],
-  fanOut: ['role', 'skill', 'prompt', 'targets', 'transitions'],
-  merge: ['role', 'from', 'strategy', 'modelRole', 'agent', 'model', 'effort', 'skill', 'prompt', 'transitions'],
+  fanOut: ['role', 'skill', 'text', 'targets', 'transitions'],
+  merge: ['role', 'from', 'strategy', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'transitions'],
 };
 
 export const MERGE_STRATEGIES = ['pick', 'combine'] as const;
@@ -106,13 +107,13 @@ export const MERGE_STRATEGIES = ['pick', 'combine'] as const;
 /** The format's bounds on a parallel step's branches and a fanOut step's targets. */
 export const LIST_BOUNDS = { min: 2, max: 16 } as const;
 
-// A branch that runs one read-only agent step and succeeds: the smallest branch the format accepts.
+// A branch that runs one read-only skill step and succeeds: the smallest branch the format accepts.
 const branchOf = (id: string): Record<string, unknown> => ({
   id,
   entry: 'run',
   steps: [
-    { id: 'run', kind: 'agent', writeAccess: 'read-only', transitions: { ok: 'done' } },
-    { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
+    { id: 'run', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'done' } },
+    { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
   ],
 });
 
@@ -136,7 +137,8 @@ export const patchItem = (
 
 // The fields a step of each kind starts with; a fanOut step's targets wait for the user's agent and model.
 const KIND_DEFAULTS: Record<string, () => Record<string, unknown>> = {
-  terminal: () => ({ outcome: 'done' }),
+  skill: () => ({ skill: 'workflow' }),
+  end: () => ({ outcome: 'done' }),
   parallel: () => ({ branches: [branchOf('branch-1'), branchOf('branch-2')] }),
   fanOut: () => ({ targets: [{}, {}] }),
   merge: () => ({ strategy: 'pick' }),
@@ -146,9 +148,18 @@ const withKindDefaults = (step: FlowStep, kind: string): FlowStep => {
   const next: FlowStep = { ...step };
   for (const [key, value] of Object.entries(KIND_DEFAULTS[kind]?.() ?? {})) next[key] ??= value;
   // A parallel step's write access follows its branches, which start read-only.
-  if (kind === 'terminal' || kind === 'gate' || kind === 'parallel') next.writeAccess = 'read-only';
-  if (kind !== 'terminal' && !isRecord(next['transitions'])) next['transitions'] = {};
+  if (kind === 'end' || kind === 'gate' || kind === 'parallel') next.writeAccess = 'read-only';
+  if (kind !== 'end' && !isRecord(next['transitions'])) next['transitions'] = {};
   return next;
+};
+
+// The roles a step of these kinds may take, as the format checks them; skill, fanOut and merge steps take any role but gate.
+const KIND_ROLES: Record<string, readonly string[]> = {
+  instruction: ['spec', 'build', 'fix', 'triage', 'judge', 'analyze'],
+  script: ['triage', 'judge', 'analyze'],
+  end: ['triage', 'judge', 'analyze'],
+  parallel: ['triage', 'judge', 'analyze'],
+  gate: ['gate'],
 };
 
 const pruneKindFields = (step: FlowStep, kind: string): FlowStep => {
@@ -157,6 +168,10 @@ const pruneKindFields = (step: FlowStep, kind: string): FlowStep => {
   for (const [key, value] of Object.entries(step)) {
     if (!REQUIRED_STEP_KEYS.has(key) && allowed.has(key)) next[key] = value;
   }
+  // A role the new kind refuses goes, so a kind switch leaves no draft only switching back could fix.
+  const role = next['role'];
+  const roles = KIND_ROLES[kind];
+  if (typeof role === 'string' && (roles === undefined ? role === 'gate' : !roles.includes(role))) delete next['role'];
   return withKindDefaults(next, kind);
 };
 

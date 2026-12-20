@@ -74,9 +74,12 @@ test('orca provider: start worktree: the first start on a fresh state folder run
   assert.equal(existsSync(join(given, '.claude', 'settings.local.json')), true);
 });
 
+// Orca's kind of a session that runs in one of its terminals.
+const ORCA_TERMINAL = 'terminal';
+
 // An agent row as Orca 1.4.287 prints it in agent list.
 const agent = (state, paneKey = PANE) => ({
-  orcaSessionId: '14020311-c287-4b56-80af-df2ee0ad0a24', kind: 'terminal', agent: 'claude', state, worktreeId: 'repo::wt', workspace: 'wt', repo: 'repo',
+  orcaSessionId: '14020311-c287-4b56-80af-df2ee0ad0a24', kind: ORCA_TERMINAL, agent: 'claude', state, worktreeId: 'repo::wt', workspace: 'wt', repo: 'repo',
   hostId: 'local', paneKey, title: 'Worker', lastAssistantMessage: null, updatedAt: 1796470465297,
 });
 

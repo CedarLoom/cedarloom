@@ -86,7 +86,7 @@ writeFileSync(join(watcher, 'choices.jsonl'), jsonl([{ at: ago(5), task: `${REPO
 mkdirSync(join(watcher, 'runs', 'b3'), { recursive: true, mode: 0o700 });
 writeFileSync(join(watcher, 'runs', 'b3', 'journal.jsonl'), jsonl([
   { seq: 1, at: ago(2), event: 'run.started', repo: REPO, template: 'builtin/default', risk: 'routine', issue: 3, pr: null, branch: 'feat/3-widget', taskKeys: [`${REPO}#3`], jobId: 'b3', sessionProvider: 'plain' },
-  { seq: 2, at: ago(2), event: 'step.started', step: 'build', kind: 'agent' },
+  { seq: 2, at: ago(2), event: 'step.started', step: 'build', kind: 'skill' },
   { seq: 3, at: ago(1), event: 'verdict.recorded', step: 'review', reviewer: 'claude', verdict: 'pass', treeSha: 'c'.repeat(40), baseSha: 'a'.repeat(40), ruleHash: 'r1' },
   { seq: 4, at: ago(1), event: 'artifact.recorded', id: 'art-b3-result', name: 'result.json', kind: 'result', sha256: 'e'.repeat(64), bytes: 18, path: `artifacts/${'e'.repeat(64)}-result.json`, step: 'build' },
 ]), { mode: 0o600 });
@@ -107,14 +107,14 @@ const proposal = () => JSON.parse(cli('proposals', 'list', '--json').stdout).pro
 // The id of a dismissed proposal, which proposals restore takes.
 const dismissed = () => JSON.parse(cli('proposals', 'list', '--status', 'dismissed', '--json').stdout).proposals[0].id;
 
-// Flow templates: beside the builtin ones a broken user template and a user template triage, whose one agent step runs the core workflow
+// Flow templates: beside the builtin ones a broken user template and a user template triage, whose one skill step runs the core workflow
 // skill, so flow resolve finds it offline; and a template file of another id, which flow validate, preview and save take.
 const flows = join(home, 'config', 'cedarloom', 'flows');
 mkdirSync(flows, { recursive: true });
 writeFileSync(join(flows, 'broken.flow.json'), '{}');
 const triage = (id) => JSON.stringify({ schemaVersion: 1, id, name: 'Triage', description: 'Triage the backlog.', entry: 'triage', steps: [
-  { id: 'triage', kind: 'agent', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'done' } },
-  { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'proposals-only' },
+  { id: 'triage', kind: 'skill', writeAccess: 'read-only', role: 'triage', skill: 'workflow', transitions: { ok: 'done', fail: 'done' } },
+  { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'proposals-only' },
 ] });
 writeFileSync(join(flows, 'triage.flow.json'), triage('triage'));
 const flowFile = join(home, 'fresh.flow.json');

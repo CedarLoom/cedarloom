@@ -219,7 +219,7 @@ export const USAGE = `usage: cedarloom <command>
   flow show <id> [--json]          print a flow template: its steps and transitions, and the extension checks at the flow points
   flow validate <file|-> [--scope user|project] [--json]
                                    check a flow template file (or stdin for -) for the user or project folder (project by default)
-  flow resolve <id> [--json]       print the skill each agent step of a flow template resolves to
+  flow resolve <id> [--json]       print the skill each skill or merge step of a flow template resolves to
   flow preview <file|-> [--scope user|project] [--json]
                                    compare a flow template file (or stdin for -) with the saved template of its id: planHash and steps changed
   flow save <file|-> --expect <planHash|none> [--scope user|project] [--json]
