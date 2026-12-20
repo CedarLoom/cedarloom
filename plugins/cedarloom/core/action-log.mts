@@ -153,7 +153,7 @@ function table(name: string, args: string[]): [string, string[]] | null {
 const COVERS: Record<string, string> = { [MERGE]: 'merge', [CLI_MERGE]: 'merge', [RELEASE]: 'release', [LABEL]: 'ownerLabels', [CLI_SETTINGS]: 'configEdits', ...Object.fromEntries([...REMOVALS].map((c) => [c, 'removals'])) };
 
 // The action of one shell call (its words, program first), or null for a read or a local step. category: the guard judge's category
-// of the call judged as without allowRemovals, which names merges, releases, removals, owner labels and settings on every tracker;
+// of the call judged as without actions.removals, which names merges, releases, removals, owner labels and settings on every tracker;
 // any other category the guard names is unclassified.
 export function actionOf(words: string[], category: string | null = null): Action | null {
   const name = program(words[0] ?? '');

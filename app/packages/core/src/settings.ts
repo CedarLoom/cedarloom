@@ -67,16 +67,19 @@ export const SchemaNode: z.ZodType<SchemaNode> = z.object({
   writeOnly: z.boolean().optional(),
 });
 
+/** What CedarLoom does without the owner: allow, notify or ask. */
+const Answer = z.enum(['allow', 'notify', 'ask']);
+
 /**
  * The config files `cedarloom config show --json` names, each only where it exists, the repository of the local scope (null
- * outside one), the layer that decides each key it lists, by cedarloom's rules, and allowRemovals as it resolves, whose default the
- * humanAt level sets.
+ * outside one), the layer that decides each key it lists, by cedarloom's rules, and the answers it resolves per action and risk
+ * class, which the humanAt level, levels and actions set.
  */
 export const ConfigFiles = z.object({
   files: z.object({ user: z.string().optional(), project: z.string().optional() }),
   repo: z.string().nullable(),
   sources: z.record(z.string(), ConfigLayer),
-  allowRemovals: z.boolean(),
+  answers: z.record(z.string(), z.record(z.string(), Answer)),
 });
 
 /** A config file's settings, or a repository's entry of the user config; JsonValue first refuses a "__proto__" member. */
@@ -89,7 +92,7 @@ const PerScope = <T extends z.ZodType>(value: T) =>
 /**
  * The Settings view's read: the schema, each scope's settings with the secrets left out, the dotted keys of the secrets each
  * sets, the layer `cedarloom config show` names as deciding each key it lists, the value it resolves for each key whose default
- * another setting decides (allowRemovals, by the humanAt level), and the watched repository whose clone the read ran in, which
+ * other settings decide (actions, each action's answers by the humanAt level, levels and actions), and the watched repository whose clone the read ran in, which
  * the local and project scopes write; null without one.
  */
 export const SettingsRead = z.strictObject({
