@@ -662,7 +662,8 @@ export function flowEnded(state: RunState, again = false) {
     const why = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
     if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
       // At needsHuman never the issue stays open without needs-human, once said since the run started (toOwner).
-      const atNever = askOf(home, 'questions') === 'never' ? { self: ownRepository().login(), since: state.startedAt ?? '' } : undefined;
+      // An outside tracker's comments come from its own account, which no repository login names: its comment is found by its heading alone.
+      const atNever = askOf(repo, 'questions') === 'never' ? { self: state.tracker === null ? ownRepository().login() : null, since: state.startedAt ?? '' } : undefined;
       const said = !atNever && again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
       toOwner(home, issue, said ? null : `${why}; \`cedarloom run show ${state.runId}\` says why`, label, state.queued, null, atNever);
     }
@@ -783,8 +784,8 @@ function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: st
   return readyHold(cfg.flow.points.ready.before, { repo, issue: n, title: item.title, labels: item.labels.map((l) => l.name), risk, branch });
 }
 // A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
-// moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed. At
-// needsHuman never it stays open without needs-human, as at the safety stop, with one comment per run, and the poll's usual rules go on.
+// moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges no head committed before that end. At
+// needsHuman never it stays open without needs-human, as at the safety stop, with one comment per run, and a fix pushed after it goes on.
 function leavePullRequest(state: RunState) {
   const { repo, pr } = state;
   if (repo === null || pr === null || !(state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) return;
@@ -792,7 +793,7 @@ function leavePullRequest(state: RunState) {
   const heading = `${TOOK} leaving it open instead of asking: flow run ${state.runId}`;
   if (trackerOf(repo).comments(repo, pr, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${heading} ended`))) return;
   const why = `flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
-  defaulted({ repo, n: pr, kind: 'left open', ask: 'never', reason: why, ...(state.risk ? { risk: state.risk } : {}) }, () => comment(repo, pr, `${heading} ended ${state.outcome}, and \`cedarloom run show ${state.runId}\` says why. It gets no \`${labelsOf(repo).needsHuman}\`, and merges by its usual rules once nothing holds it. To take it yourself, add \`${labelsOf(repo).needsHuman}\`.`));
+  defaulted({ repo, n: pr, kind: 'left open', ask: 'never', reason: why, ...(state.risk ? { risk: state.risk } : {}) }, () => comment(repo, pr, `${heading} ended ${state.outcome}, and \`cedarloom run show ${state.runId}\` says why. It gets no \`${labelsOf(repo).needsHuman}\`, and merges by its usual rules once a fix is pushed. To take it yourself, add \`${labelsOf(repo).needsHuman}\`.`));
 }
 // The end of a flow run a user trigger started (trigger-runner.mts), which took none of the labels a ready or shape run takes: its pull
 // request goes to you as an issue run's does (leavePullRequest), and a run of an issue (home's issue, null for a pull request's or a
