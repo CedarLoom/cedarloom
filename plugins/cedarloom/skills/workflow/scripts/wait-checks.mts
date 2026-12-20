@@ -8,7 +8,7 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { Refused, resolveConfig } from '../../../core/config.mts';
+import { resolveProviders } from '../../../core/config.mts';
 import { hosted, hostProgram, REPO_NAME, runner } from '../../../core/registry.mts';
 import type { Check, RepositoryProvider } from '../../../providers/repository/contract.mts';
 import { escaped } from '../../../watcher/policy.mjs';
@@ -35,21 +35,12 @@ function failedLines(checks: Check[]): string[] {
     escaped(`${c.conclusion === 'CANCELLED' ? 'cancel' : 'fail'}: ${c.workflow ? `${c.workflow} / ` : ''}${c.name}, ${c.runId !== null ? `run ${c.runId}` : c.url || 'no link'}`));
 }
 
-// The providers of the config. A refused user config is no reason not to read a check: it warns, and the defaults apply.
-function configured(lookup: Parameters<typeof resolveConfig>[0]): ReturnType<typeof resolveConfig>['providers'] {
-  try { return resolveConfig(lookup).providers; } catch (e) {
-    if (!(e instanceof Refused) || e.file !== 'user') throw e;
-    console.error(`warning: user config refused, the default providers apply: ${escaped((e.message.split('\n')[0] ?? '').trim())}`);
-    return resolveConfig({ ...lookup, skipUser: true }).providers;
-  }
-}
-
 async function main(): Promise<number> {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { repo: { type: 'string', short: 'R' } } });
   const [pr = ''] = positionals;
   if (positionals.length !== 1 || !NUMBER.test(pr) || (values.repo !== undefined && !REPO_NAME.test(values.repo))) throw new Failed(USAGE);
   const lookup = { project: values.repo === undefined ? process.cwd() : null, ...(values.repo === undefined ? {} : { repo: values.repo }), skipProject: true };
-  const providers = configured(lookup);
+  const providers = resolveProviders(lookup);
   const program = hostProgram('repository', providers.repository);
   if (!program) throw new Failed(`${providers.repository} CLI not found on PATH`);
   const repository = hosted(providers, runner({ program, maxBuffer: 16 << 20 })).repository;
