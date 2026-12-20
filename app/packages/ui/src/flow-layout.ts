@@ -66,7 +66,8 @@ export const stepField = (step: Readonly<Record<string, unknown>>, key: string):
   return typeof value === 'string' && value !== '' ? value : undefined;
 };
 
-const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
+/** The outcomes a transition may name, as the format takes them. */
+export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
 const AGGREGATE_OUTCOMES = ['ok', 'fail'] as const;
 
 /** The schema outcomes `step` may still add: ok and fail for parallel and fanOut steps, none for an end step. */

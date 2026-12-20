@@ -3578,11 +3578,11 @@ msgstr "Exit-Codes"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.exit-code"
-msgstr "Exit-Code"
+msgstr "Exit-Code {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.exit-outcome"
-msgstr "Ausgang von Exit-Code {code}"
+msgstr "Ausgang von Exit-Code {n}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.add-exit"
@@ -3590,7 +3590,7 @@ msgstr "Exit-Code hinzufügen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.remove-exit"
-msgstr "Exit-Code {code} entfernen"
+msgstr "Exit-Code {n} entfernen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.instruction-mode"
@@ -3614,7 +3614,7 @@ msgstr "Variable einfügen"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.insert-variable-into"
-msgstr "Eine Variable in {field} einfügen"
+msgstr "Variable einfügen in {field}"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.as-data"

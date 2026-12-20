@@ -31,7 +31,13 @@ const DETAILS: Record<string, (step: FlowStep) => string | undefined> = {
     stepField(step, 'script') ??
     (Array.isArray(step['run']) ? step['run'].filter((w): w is string => typeof w === 'string').join(' ') : undefined),
   skill: (step) => stepField(step, 'skill'),
-  instruction: (step) => stepField(step, 'file') ?? stepField(step, 'text')?.split('\n')[0],
+  instruction: (step) =>
+    stepField(step, 'file') ??
+    stepField(step, 'text')
+      ?.split('\n')
+      .find((line) => line.trim() !== ''),
+  fanOut: (step) => stepField(step, 'skill'),
+  merge: (step) => stepField(step, 'skill'),
 };
 const otherDetail = (step: FlowStep): string =>
   stepField(step, 'gateKind') ?? stepField(step, 'outcome') ?? step.writeAccess;

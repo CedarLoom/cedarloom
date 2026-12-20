@@ -421,7 +421,7 @@ it('flows step kind forms: project scope offers no Command, and argument menus l
     { name: 'issue', untrusted: false },
     { name: 'steps.look.outcome', untrusted: false },
   ]);
-  // A worker's text takes the summary too, marked untrusted, and an output file no worker reads yet.
+  // A worker's text takes the summary too, marked untrusted, and no output file, which no worker reads yet.
   expect(variablesAt(template, 'report', catalog, 'text')).toEqual([
     { name: 'issue', untrusted: false },
     { name: 'steps.look.outcome', untrusted: false },
@@ -432,8 +432,6 @@ it('flows step kind forms: project scope offers no Command, and argument menus l
   const user = await renderInspector({ ...USER_SHOWN, template: command });
   expect(user).toMatch(/<input(?=[^>]*value="command")(?=[^>]*checked="")[^>]*>/);
   expect(user).not.toMatch(/<input(?=[^>]*value="command")(?=[^>]*disabled="")[^>]*>/);
-  expect(user).not.toContain('A project template runs no command');
   const project = await renderInspector({ ...USER_SHOWN, layer: 'project', template: command });
   expect(project).toMatch(/<input(?=[^>]*value="command")(?=[^>]*disabled="")[^>]*>/);
-  expect(project).toContain('A project template runs no command: a cloned repository would choose it.');
 });

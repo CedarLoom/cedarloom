@@ -1296,8 +1296,8 @@ export interface MessagePlaceholders {
   'ui.flows.edit.duplicate': never;
   'ui.flows.edit.effort': never;
   'ui.flows.edit.entry': never;
-  'ui.flows.edit.exit-code': never;
-  'ui.flows.edit.exit-outcome': 'code';
+  'ui.flows.edit.exit-code': 'n';
+  'ui.flows.edit.exit-outcome': 'n';
   'ui.flows.edit.exits': never;
   'ui.flows.edit.fan-target': 'n';
   'ui.flows.edit.file': never;
@@ -1326,7 +1326,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.reload': never;
   'ui.flows.edit.remove-argument': 'n';
   'ui.flows.edit.remove-branch': 'n';
-  'ui.flows.edit.remove-exit': 'code';
+  'ui.flows.edit.remove-exit': 'n';
   'ui.flows.edit.remove-step': never;
   'ui.flows.edit.remove-target': 'n';
   'ui.flows.edit.remove-transition': 'outcome';

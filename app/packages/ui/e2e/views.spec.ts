@@ -6325,26 +6325,26 @@ const stepKindAnswers = (saved: { body?: unknown }): Answers => ({
   },
 });
 
-test('flow step kinds: with the keyboard, a person adds Command, Skill and File steps, inserts {{issue}} into an argument, and saves', async ({
-  page,
-}) => {
-  await page.setViewportSize(FLOW_VIEWPORT);
-  const saved: { body?: unknown } = {};
-  await changesWith(page, stepKindAnswers(saved), '/flows?id=quick');
+// Adds a script step and makes it the command make {{issue}}, by the keyboard.
+const addCommandStep = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: /^Add step Script/ }).press('Enter');
   await expect(page).toHaveURL(/step=script-1/);
-  const runs = page.getByRole('radiogroup', { name: 'What the script step runs' });
-  await runs.getByRole('radio', { name: 'Command' }).focus();
+  await page
+    .getByRole('radiogroup', { name: 'What the script step runs' })
+    .getByRole('radio', { name: 'Command' })
+    .focus();
   await page.keyboard.press('Space');
   await page.getByRole('textbox', { name: 'Program' }).fill('make');
   await page.getByRole('button', { name: 'Add an argument' }).press('Enter');
-  await page.getByRole('button', { name: 'Insert a variable into Argument 1' }).press('Enter');
+  await page.getByRole('button', { name: 'Insert variable into Argument 1' }).press('Enter');
   // An argument lists the safe variables alone: no worker's summary.
   await expect(page.getByRole('menuitem', { name: /summary/ })).toHaveCount(0);
   await page.getByRole('menuitem', { name: '{{issue}}' }).press('Enter');
   await expect(page.getByRole('textbox', { name: 'Argument 1' })).toHaveValue('{{issue}}');
-  await page.getByRole('button', { name: /^Add step Skill/ }).press('Enter');
-  await expect(page).toHaveURL(/step=skill-1/);
+};
+
+// Adds an instruction step that follows the user's triage.md, by the keyboard.
+const addFileStep = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: /^Add step Instruction/ }).press('Enter');
   await expect(page).toHaveURL(/step=instruction-1/);
   await page
@@ -6353,15 +6353,66 @@ test('flow step kinds: with the keyboard, a person adds Command, Skill and File 
     .focus();
   await page.keyboard.press('Space');
   await page.getByRole('combobox', { name: 'Instruction file' }).selectOption('triage.md');
+};
+
+// Opens step from and routes outcome to target: the transition's own select where it has one, else a new transition.
+const route = async (page: Page, from: string, outcome: string, target: string): Promise<void> => {
+  await flowCard(page, from).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`step=${from}`));
+  const existing = page.getByRole('combobox', { name: outcome, exact: true });
+  if ((await existing.count()) > 0) {
+    await existing.selectOption(target);
+    return;
+  }
+  await page.getByRole('combobox', { name: 'Outcome', exact: true }).selectOption(outcome);
+  await page.getByRole('combobox', { name: 'Target', exact: true }).selectOption(target);
+  await page.getByRole('button', { name: 'Add transition' }).press('Enter');
+};
+
+test('flow step kinds: with the keyboard, a person adds Command, Skill and File steps, inserts {{issue}} into an argument, and saves', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  const saved: { body?: unknown } = {};
+  await changesWith(page, stepKindAnswers(saved), '/flows?id=quick');
+  await addCommandStep(page);
+  await page.getByRole('button', { name: /^Add step Skill/ }).press('Enter');
+  await expect(page).toHaveURL(/step=skill-1/);
+  await addFileStep(page);
+  // The new steps go on the flow's path: ready, script-1, skill-1, instruction-1, then build, each failing to failed.
+  await route(page, 'ready', 'ok', 'script-1');
+  await route(page, 'script-1', 'ok', 'skill-1');
+  await route(page, 'script-1', 'fail', 'failed');
+  await route(page, 'skill-1', 'ok', 'instruction-1');
+  await route(page, 'skill-1', 'fail', 'failed');
+  await route(page, 'instruction-1', 'ok', 'build');
+  await route(page, 'instruction-1', 'fail', 'failed');
   await page.getByRole('button', { name: 'Preview & save' }).press('Enter');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).press('Enter');
   await expect.poll(() => saved.body).toBeTruthy();
   expect(saved.body).toMatchObject({
     template: {
       steps: expect.arrayContaining([
-        expect.objectContaining({ id: 'script-1', kind: 'script', run: ['make', '{{issue}}'] }),
-        expect.objectContaining({ id: 'skill-1', kind: 'skill', skill: 'workflow' }),
-        expect.objectContaining({ id: 'instruction-1', kind: 'instruction', file: 'triage.md' }),
+        expect.objectContaining({ id: 'ready', transitions: expect.objectContaining({ ok: 'script-1' }) }),
+        expect.objectContaining({
+          id: 'script-1',
+          kind: 'script',
+          run: ['make', '{{issue}}'],
+          transitions: { ok: 'skill-1', fail: 'failed' },
+        }),
+        expect.objectContaining({
+          id: 'skill-1',
+          kind: 'skill',
+          skill: 'workflow',
+          transitions: { ok: 'instruction-1', fail: 'failed' },
+        }),
+        expect.objectContaining({
+          id: 'instruction-1',
+          kind: 'instruction',
+          file: 'triage.md',
+          transitions: { ok: 'build', fail: 'failed' },
+        }),
       ]),
     },
   });
@@ -6380,7 +6431,7 @@ test('flows accessible: the step kind forms, a command with its argument and exi
   await page.keyboard.press('Space');
   await page.getByRole('button', { name: 'Add an argument' }).press('Enter');
   await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
-  await expect(page.getByRole('textbox', { name: 'Exit code' })).toHaveValue('0');
+  await expect(page.getByRole('textbox', { name: 'Exit code 1' })).toHaveValue('0');
   await accessible(page);
   await page.getByRole('button', { name: /^Add step Instruction/ }).press('Enter');
   await page

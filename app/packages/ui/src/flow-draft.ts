@@ -45,9 +45,6 @@ export const GROUP_LABELS = { steps: 'ui.flows.palette.steps', control: 'ui.flow
 const isKind = (kind: string): kind is keyof typeof KIND_LABELS => Object.hasOwn(KIND_LABELS, kind);
 export const kindLabel = (kind: string): string => (isKind(kind) ? text(KIND_LABELS[kind]) : kind);
 
-/** The outcomes a transition may name, as the format takes them. */
-export const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
-
 /** A script step's form: a registered CedarLoom script, or the owner's command (run), which the other form's keys leave. */
 export const scriptMode = (command: boolean): Record<string, unknown> =>
   command ? { script: undefined, args: undefined, run: [''] } : { run: undefined, exits: undefined, script: '' };
@@ -81,8 +78,20 @@ export interface StepVariable {
   untrusted: boolean;
 }
 
-// The steps whose summary a later text may name: those a worker runs.
-const WORKER_KINDS = new Set(['skill', 'instruction', 'fanOut', 'merge']);
+// The step kinds that record each field a later step may name, as core/flow.mts FIELD_KINDS checks them: a parallel or fanOut step's
+// branches and targets end on their own, so it records none.
+const FIELD_KINDS = {
+  outcome: new Set(['skill', 'instruction', 'script', 'gate', 'merge']),
+  output: new Set(['script']),
+  summary: new Set(['skill', 'instruction', 'merge']),
+};
+
+// The variables of an earlier step of kind that a placeholder may name where it sits.
+const stepVariables = (id: string, kind: string, where: 'run' | 'text'): StepVariable[] => [
+  ...(FIELD_KINDS.outcome.has(kind) ? [{ name: `steps.${id}.outcome`, untrusted: false }] : []),
+  ...(FIELD_KINDS.output.has(kind) && where === 'run' ? [{ name: `steps.${id}.output`, untrusted: false }] : []),
+  ...(FIELD_KINDS.summary.has(kind) && where === 'text' ? [{ name: `steps.${id}.summary`, untrusted: true }] : []),
+];
 
 /**
  * The variables a placeholder of stepId may name in its command's arguments (`run`: safe ones alone) or in its text (`text`: no output
@@ -98,13 +107,9 @@ export const variablesAt = (
   const own = (catalog?.variables ?? [])
     .filter((v) => !v.name.startsWith('steps.'))
     .map((v) => ({ name: v.name, untrusted: v.class === 'untrusted' }));
-  const earlier: StepVariable[] = [];
-  for (const id of earlierSteps(template, stepId)) {
-    const kind = template.steps.find((s) => s.id === id)?.kind ?? '';
-    earlier.push({ name: `steps.${id}.outcome`, untrusted: false });
-    if (kind === 'script' && where === 'run') earlier.push({ name: `steps.${id}.output`, untrusted: false });
-    if (WORKER_KINDS.has(kind) && where === 'text') earlier.push({ name: `steps.${id}.summary`, untrusted: true });
-  }
+  const earlier = earlierSteps(template, stepId).flatMap((id) =>
+    stepVariables(id, template.steps.find((s) => s.id === id)?.kind ?? '', where),
+  );
   return [...own, ...earlier].filter((v) => where === 'text' || !v.untrusted);
 };
 
