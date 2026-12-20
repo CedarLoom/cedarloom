@@ -3173,6 +3173,14 @@ msgid "ui.triggers.models.add"
 msgstr "Kandidat hinzufügen"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.field.precheck"
+msgstr "Vorprüfung"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.precheck-hint"
+msgstr "Ein Programm auf dem PATH und seine Argumente, im Klon ausgeführt, bevor ein Lauf startet: Exit 0 startet ihn, 1 überspringt ihn, alles andere startet ihn. Nur in deiner Benutzerkonfiguration."
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.templates"
 msgstr "Vorlagen"
 

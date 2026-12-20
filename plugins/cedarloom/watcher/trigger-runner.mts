@@ -1,8 +1,14 @@
 // The user flow triggers the poll fires: each enabled trigger of a repository, but the default ones (pollIssues and pollShape start
 // those). A trigger reads its events since its cursor (trigger-state.mts) from the provider that reports them, from the run journals
 // for run.ended, or from its schedule, and starts its flow as a flow run on each event once, by the event's key (startTriggered).
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, anyOf, CHAINED_OUTCOMES, type EventFilter, type EventMatch, type EventSubject, TRIGGER_EVENTS, type TriggerEvent } from '../core/trigger-events.mts';
 import { nextDue } from '../core/schedule-time.mts';
+import { stepEnv } from '../core/point-step.mts';
+import { program } from '../core/git.mts';
 import type { Item } from '../providers/issues/contract.mts';
 import type { PullRequest } from '../providers/repository/contract.mts';
 import { eventSupport, inActiveHours, LABEL_TRIGGERS, type TriggerSpec, withinRunWindow } from '../core/triggers.mts';
@@ -58,6 +64,28 @@ type Due = Omit<EventMatch, 'subject'> & { subject: EventSubject | null; cursor?
 const HISTORY = 100;
 // The hours a schedule or merges trigger's open run holds them: one open longer, waiting on a gate nobody can name, holds them no more.
 const HOLD_HOURS = 24;
+// How long a precheck may run.
+const PRECHECK_MS = 30_000;
+// The failed runs in a row of trigger name of repo, newest first, back to a run that did not fail or a manual one (cedarloom triggers
+// run), which resets it; with the newest run's start.
+function failedRow(repo: string, name: string, runs: RunState[]): { row: number; last: string | null } {
+  const mine = runs.filter((r) => same(r.repo, repo) && r.trigger === name && r.startedAt !== null).sort((a, b) => Date.parse(b.startedAt!) - Date.parse(a.startedAt!));
+  let row = 0;
+  for (const r of mine) {
+    if (r.dedupKey?.startsWith('manual:') || r.status !== 'ended' || r.outcome !== 'failed') break;
+    row++;
+  }
+  return { row, last: mine[0]?.startedAt ?? null };
+}
+// Why a schedule trigger backs off from its due time at, or null: after 2 failed runs in a row it fires on every 2nd due time since its
+// newest run's start (last), after 3 on every 4th, after 4 or more on every 8th.
+function backedOff(spec: TriggerSpec, at: string, { row, last }: { row: number; last: string | null }): string | null {
+  if (row < 2 || last === null) return null;
+  const every = Math.min(2 ** (row - 1), 8);
+  let due = 0;
+  for (let t = nextDue(spec.at ?? '', spec.timezone, Date.parse(last)); t <= Date.parse(at) && due < every; t = nextDue(spec.at ?? '', spec.timezone, t)) due++;
+  return due >= every ? null : `backoff: ${row} runs failed in a row, so it fires on every ${every === 2 ? '2nd' : `${every}th`} due time`;
+}
 // The usage room in percent a schedule or merges trigger's run needs.
 const MIN_ROOM = 30;
 // A schedule or merges trigger: background work, which waits for the repository's ready issues and runs one at a time there.
@@ -102,6 +130,8 @@ export type TriggerIo = {
   history: (repo: string) => { oid: string; history: { oid: string; bot: boolean }[] } | null;
   // The room of a role's candidates under the worker cap and their usage room (starts.mts admitted).
   room: (poll: Poll, role: Role) => { fits: boolean; line: string; room: number | null };
+  // Runs a trigger's precheck in cwd: its exit status, null with why where it did not end by an exit.
+  precheck: (run: string[], cwd: string) => { status: number | null; error: string | null };
   // Runs a background trigger's fire at its turn in the start order (starts.mts queue), after the ready issues; run gives its hold
   // or what it did, null where it started a run.
   later: (poll: Poll, repo: string, title: string, run: () => string | null) => void;
@@ -114,6 +144,16 @@ const IO: TriggerIo = {
   start: (start) => { startFlowRun(start, flowHooks); },
   history: (repo) => repositoryOf(repo).defaultBranch(repo, [])?.head ?? null,
   room: (poll, role) => admitted(poll, role),
+  precheck: (run, cwd) => {
+    const file = program(run[0] ?? '', process.env['PATH']);
+    if (!file) return { status: null, error: `${run[0] ?? ''} not found on PATH` };
+    // The step environment of the flow points: no token, git without its system or global config, gh with an empty config folder.
+    const gh = mkdtempSync(join(tmpdir(), 'cedarloom-precheck-'));
+    try {
+      const r = spawnSync(file, run.slice(1), { cwd, env: stepEnv(process.env, gh), stdio: 'ignore', timeout: PRECHECK_MS, killSignal: 'SIGKILL', windowsHide: true });
+      return r.error ? { status: null, error: (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT' ? `ran past ${PRECHECK_MS / 1000} seconds` : r.error.message } : { status: r.status, error: r.signal ? `ended by ${r.signal}` : null };
+    } finally { rmSync(gh, { recursive: true, force: true }); }
+  },
   later: (poll, repo, title, run) => queue(poll, { repo, work: 'scheduled', at: `${repo} ${title}`, title }, (hold) => {
     const line = run();
     // A hold counts in the start order; a fire that found nothing due starts nothing and holds nothing.
@@ -194,6 +234,9 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   for (const m of matches) {
     // An event that started its run already, read again from the cursor's second or replayed, passes before any hold or check.
     if (started.has(m.key)) { later(m); continue; }
+    // A schedule whose runs failed in a row fires on every 2nd, 4th, then 8th due time: a time it backs off from passes.
+    const backoff = capability === 'clock' ? backedOff(spec, m.at, failedRow(repo, name, runs())) : null;
+    if (backoff !== null) { note(poll, at, backoff); later(m); continue; }
     if (!withinRunWindow(spec, recent, now)) {
       held = said(`held: ${spec.maxRunsPerWindow?.runs} runs in ${spec.maxRunsPerWindow?.minutes} minutes (maxRunsPerWindow)`);
       break;
@@ -227,6 +270,12 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     }
     const hold = readyHold(cfg.flow.points.ready.before, { repo, issue: subject === 'pull-request' ? null : n, title: found.title, labels: found.labels, risk, branch });
     if (hold !== null) { held = said(`held: ${hold}`); break; }
+    // The precheck, last: exit 1 skips the event with no session; exit 0 starts it, and so does any other end (fails open).
+    if (spec.precheck !== undefined) {
+      const checked = io.precheck(spec.precheck, clone());
+      note(poll, where, checked.status === 0 ? 'precheck run' : checked.status === 1 ? 'precheck skip' : `precheck error: ${checked.error ?? `exit ${checked.status}`}, so it runs`, checked.status === 0 || checked.status === 1 ? 'info' : 'warn');
+      if (checked.status === 1) { dropUnstarted(repo, name, m.key); later(m); continue; }
+    }
     const start: FlowStart = {
       repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, body: found.body, risk, labels: found.labels,
       taskKeys: n === null ? [] : [key(repo, n)], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,

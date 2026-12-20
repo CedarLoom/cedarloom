@@ -608,7 +608,7 @@ test('config: schedule triggers default: the four default run triggers start off
   assert.equal('schedules' in resolved(undefined, undefined), false);
   const on = resolved({ flow: { triggers: { maintain: { enabled: true, at: 'Tue 05:00', models: pair('opus', 'high') }, 'backlog-merges': { enabled: true, count: 10 } } } }).flow.triggers;
   assert.deepEqual([on.maintain.enabled, on.maintain.at, on.maintain.models, on['backlog-merges'].enabled, on['backlog-merges'].count], [true, 'Tue 05:00', pair('opus', 'high'), true, 10]);
-  assert.throws(() => resolved({ flow: { triggers: { maintain: { flow: 'builtin/default' } } } }), /flow\.triggers\.maintain\.flow: the default trigger maintain takes only enabled, activeHours, timezone, maxRunsPerWindow, models, at/);
+  assert.throws(() => resolved({ flow: { triggers: { maintain: { flow: 'builtin/default' } } } }), /flow\.triggers\.maintain\.flow: the default trigger maintain takes only enabled, activeHours, timezone, maxRunsPerWindow, models, precheck, at/);
   assert.throws(() => resolved({ flow: { triggers: { maintain: { models: pair('opus', 'huge') } } } }), /flow\.triggers\.maintain\.models\[0\]\.effort: must be one of/);
   assert.throws(() => resolved(undefined, { flow: { triggers: { maintain: { models: pair('opus', 'high') } } } }), /flow\.triggers\.maintain\.models: a project config may not set it/);
 });

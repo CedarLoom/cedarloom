@@ -262,3 +262,12 @@ test('merges trigger count: a merges trigger without count, or with 0 or 101, is
   assert.deepEqual(mergeTriggers(user, { audit: { count: 10 } }, 'project').errors, ['flow.triggers.audit.count: 10 is lower than 20 from the layers before it; a project config may only raise it']);
   assert.equal(mergeTriggers(user, { audit: { count: 30 } }, 'project').triggers.audit.count, 30);
 });
+
+test('precheck user only: a trigger\'s precheck is refused in the owner, local and project config, and a malformed one anywhere', () => {
+  const checked = { enabled: true, trigger: 'issue.opened', flow: 'builtin/default', precheck: ['has-work', '--repo'] };
+  assert.deepEqual(mergeTriggers({}, { checked }, 'user').errors, []);
+  for (const layer of ['owner', 'local']) assert.deepEqual(mergeTriggers({}, { checked }, layer).errors, ['flow.triggers.checked.precheck: only the user config sets it, as it runs a command on this machine']);
+  const user = mergeTriggers({}, { checked: { ...checked, precheck: undefined } }, 'user').triggers;
+  assert.ok(mergeTriggers(user, { checked: { precheck: ['has-work'] } }, 'project').errors.includes('flow.triggers.checked.precheck: only the user config sets it, as it runs a command on this machine'));
+  assert.match(mergeTriggers({}, { checked: { ...checked, precheck: ['has work'] } }, 'user').errors[0], /precheck: must be a program on PATH and its arguments/);
+});

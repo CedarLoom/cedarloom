@@ -20,6 +20,7 @@ import {
   FilterFields,
   LimitsFields,
   ModelsField,
+  PrecheckField,
   ScheduleFields,
   TimezoneField,
 } from './trigger-fields.tsx';
@@ -260,6 +261,7 @@ const DefinitionFields = ({
       {clock && <TimezoneField {...fields} />}
       {draft.trigger === 'merges' && <CountField {...fields} error={errorOn(error, 'count')} />}
       <ModelsField {...fields} />
+      {draft.scope === 'user' && <PrecheckField {...fields} />}
     </>
   );
 };
@@ -360,6 +362,7 @@ const BuiltinForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => 
         withTimezone={!clock && !isProject}
       />
       {!isProject && <ModelsField {...fields} />}
+      {draft.scope === 'user' && <PrecheckField {...fields} />}
       {error?.field === 'form' && <Failed message={error.message} focus />}
     </Stack>
   );

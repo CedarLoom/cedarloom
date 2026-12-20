@@ -52,6 +52,7 @@ type TriggerRow = {
   timezone: string | null;
   maxRunsPerWindow: { runs: number; minutes: number } | null;
   models: TriggerSpec['models'] | null;
+  precheck: string[] | null;
   nextDue: string | null;
   // A merges trigger's merges to the default branch still to come before it fires, null for another or where the branch was not read.
   mergesLeft: number | null;
@@ -149,6 +150,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         timezone: spec.timezone ?? null,
         maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
         models: spec.models ?? null,
+        precheck: spec.precheck ?? null,
         // The poll fires the first time after the cursor, at its first read once that time came: a past one is due now.
         nextDue: spec.at === undefined ? null : new Date(nextDue(spec.at, spec.timezone, Math.min(Date.parse(cursor ?? '') || now.getTime(), now.getTime()))).toISOString(),
         mergesLeft: mergesLeft(spec, cursor),

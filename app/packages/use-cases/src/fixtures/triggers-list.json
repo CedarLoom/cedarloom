@@ -23,6 +23,7 @@
         "minutes": 1440
       },
       "models": null,
+      "precheck": null,
       "nextDue": "2026-12-21T04:00:00.000Z",
       "mergesLeft": null
     },
@@ -49,6 +50,7 @@
       "timezone": null,
       "maxRunsPerWindow": null,
       "models": null,
+      "precheck": null,
       "nextDue": null,
       "mergesLeft": null
     },
@@ -75,6 +77,7 @@
       "timezone": null,
       "maxRunsPerWindow": null,
       "models": null,
+      "precheck": null,
       "nextDue": null,
       "mergesLeft": null
     }

@@ -3079,6 +3079,10 @@
     "ui.triggers.field.name": ["Name"],
     "ui.triggers.field.names-hint": ["Nach jedem Namen Enter drücken."],
     "ui.triggers.field.outcomes": ["Ausgänge"],
+    "ui.triggers.field.precheck": ["Vorprüfung"],
+    "ui.triggers.field.precheck-hint": [
+      "Ein Programm auf dem PATH und seine Argumente, im Klon ausgeführt, bevor ein Lauf startet: Exit 0 startet ihn, 1 überspringt ihn, alles andere startet ihn. Nur in deiner Benutzerkonfiguration."
+    ],
     "ui.triggers.field.project-disable": ["In Projektkonfiguration deaktivieren"],
     "ui.triggers.field.query": ["Suche"],
     "ui.triggers.field.query-hint": [

@@ -36,6 +36,8 @@ export interface TriggerDraft {
   minutes: string;
   // The candidates its runs' build steps run on, in order; none: the build role's.
   models: CandidateItem[];
+  // The command run in the clone before a run starts, a program and its arguments; user config only.
+  precheck: string[];
 }
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
@@ -58,6 +60,7 @@ export const emptyDraft = (flow = 'builtin/default', scope: ConfigScope = 'user'
   runs: '',
   minutes: '',
   models: [],
+  precheck: [],
 });
 
 /** Validation error message keys returned by `buildPutBody`. */
@@ -105,6 +108,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     runs: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.runs),
     minutes: row.maxRunsPerWindow === null ? '' : String(row.maxRunsPerWindow.minutes),
     models: (row.models ?? []).map((m) => ({ agent: m.agent, model: m.model, effort: m.effort ?? null })),
+    precheck: [...(row.precheck ?? [])],
   };
   return scope === 'project'
     ? {
@@ -119,6 +123,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
         runs: '',
         minutes: '',
         models: [],
+        precheck: [],
       }
     : full;
 };
@@ -236,6 +241,12 @@ const TEXT_FIELDS = ['step', 'at', 'activeHours', 'timezone'] as const;
 export const isRunDefault = (draft: Pick<TriggerDraft, 'builtin' | 'trigger'>): boolean =>
   draft.builtin && (draft.trigger === 'schedule' || draft.trigger === 'merges');
 
+// The draft's precheck as a trigger takes it, user config only; none where it names none.
+const precheckOf = (draft: TriggerDraft): { precheck?: string[] } => {
+  const run = draft.precheck.map((a) => a.trim()).filter((a) => a !== '');
+  return draft.scope === 'user' && run.length > 0 ? { precheck: run } : {};
+};
+
 // The draft's models as a trigger takes them; undefined for none.
 const modelsOf = (draft: TriggerDraft) =>
   draft.models.length === 0
@@ -276,6 +287,7 @@ const builtinBody = (
       ...(count.value !== undefined ? { count: count.value } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
       ...(models !== undefined ? { models } : {}),
+      ...precheckOf(draft),
     },
   };
 };
@@ -316,6 +328,7 @@ const definitionBody = (
       ...(filter !== undefined ? { filter } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
       ...(models !== undefined ? { models } : {}),
+      ...precheckOf(draft),
     },
   };
 };
