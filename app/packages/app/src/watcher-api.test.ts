@@ -1788,7 +1788,8 @@ const SETTINGS_SCHEMA = readFileSync(
   'utf8',
 );
 const PROJECT = '/work/acme/app/cedarloom.json';
-const shownFiles = (files: object) => JSON.stringify({ files, repo: 'acme/app', sources: { merge: 'user' } });
+const shownFiles = (files: object) =>
+  JSON.stringify({ files, repo: 'acme/app', sources: { merge: 'user' }, allowRemovals: false });
 const NTFY = 'https://ntfy.example/secret-topic';
 const configs = {
   [USER]: JSON.stringify({
@@ -1849,6 +1850,7 @@ describe('settings apply', () => {
       },
       hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
       sources: { merge: 'user' },
+      resolved: { allowRemovals: false },
       repo: 'acme/app',
     });
     expect(Object.keys(body.values.user)).toEqual(['merge', 'watch']);

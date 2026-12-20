@@ -37,7 +37,7 @@ const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 export const TRIGGER_NAME = /^[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const DEDUP_KEY = /^[\x21-\x7e]{1,256}$/;
 // The deepest a chain of runs started by run.ended goes.
-const MAX_CHAIN_DEPTH = 3;
+export const MAX_CHAIN_DEPTH = 3;
 const SAFE_BASENAME = /^[A-Za-z0-9._-]{1,128}$/;
 const HASH_HEX = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const SHA256_HEX = /^[0-9a-f]{64}$/;

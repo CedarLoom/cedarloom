@@ -2461,6 +2461,7 @@
       ]
     ],
     "ui.settings.remove": ["Remove"],
+    "ui.settings.resolved": ["Resolved: ", ["value"], "."],
     "ui.settings.role-grade": ["Grade for ", ["key"]],
     "ui.settings.role-mode": ["Mode for ", ["key"]],
     "ui.settings.role-mode-option": [
@@ -2891,6 +2892,7 @@
     "ui.triggers.field.minutes": ["Window (minutes)"],
     "ui.triggers.field.name": ["Name"],
     "ui.triggers.field.names-hint": ["Press Enter after each name."],
+    "ui.triggers.field.outcomes": ["Outcomes"],
     "ui.triggers.field.project-disable": ["Disable in project config"],
     "ui.triggers.field.query": ["Query"],
     "ui.triggers.field.query-hint": [
@@ -2904,6 +2906,7 @@
     "ui.triggers.field.statuses": ["Statuses"],
     "ui.triggers.field.step": ["Step"],
     "ui.triggers.field.step-entry": ["The flow's first step"],
+    "ui.triggers.field.templates": ["Templates"],
     "ui.triggers.field.time": ["Time"],
     "ui.triggers.field.timezone": ["Time zone"],
     "ui.triggers.field.timezone-machine": ["The watcher machine's time"],

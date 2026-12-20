@@ -79,6 +79,7 @@ const read: SettingsRead = {
   },
   hidden: { user: ['notify.ntfy'], owner: [], local: [], project: [] },
   sources: { merge: 'user', daysKept: 'user' },
+  resolved: { allowRemovals: false },
   repo: 'acme/app',
 };
 
