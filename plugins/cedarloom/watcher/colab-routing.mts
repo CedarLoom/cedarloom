@@ -58,7 +58,7 @@ export type PlanColabInput = {
   candidates: readonly AnyCandidate[];
   pool: ColabPoolState;
   hasRunningColabJob: boolean;
-  // Disallow Colab for special roles (Claude-only schedules, red fixes, critical work, retries, judges, continueLimited, capped worktrees).
+  // Disallow Colab for special roles (the Claude-only analysis, red fixes, critical work, retries, judges, continueLimited, capped worktrees).
   disallowColab?: boolean;
   now?: number;
 };
