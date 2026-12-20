@@ -346,7 +346,8 @@ export class FlowPlanHashMismatchError extends Error {
   }
 }
 
-// The shipped flow templates (skills/workflow/assets/flows/<name>.flow.json), the ones flow.default may name.
+// The shipped flow templates flow.default may name (skills/workflow/assets/flows/<name>.flow.json): not builtin/maintain or
+// builtin/backlog, which build nothing for an issue.
 export const BUILTIN_TEMPLATES: readonly string[] = ['builtin/default', 'builtin/shape', 'builtin/deliver'];
 export const TEMPLATE_ID = /^(?:builtin\/)?[a-z][a-z0-9-]{0,62}[a-z0-9]$/;
 export const STEP_ID = /^[a-z][a-z0-9-]{0,63}$/;
