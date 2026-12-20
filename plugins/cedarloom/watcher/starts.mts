@@ -29,7 +29,7 @@ import { inAreas } from './ready.mts';
 import { applied, capOf, keysOf, overrides, parse as parseCaps, type Cap, type Caps } from './caps.mts';
 import { capsOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
 import { modelMismatch, read as readTasks, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
-import { benchLines, MARGIN, withinMargin } from '../bench/bench.mts';
+import { benchLines, MARGIN, withinMargin } from '../bench/lines.mts';
 import { CAPPED, hasLabel } from './watch.mts';
 import { type Ended, runEnded, runStarted, stepEnded, takeMoved } from './run-journal.mts';
 import type { WorkerFailure } from '../core/journal.mts';

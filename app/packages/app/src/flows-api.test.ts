@@ -83,7 +83,7 @@ const machineOf = (makeExec: (folder: string | null) => Exec): Machine => ({
   version: '0.49.0',
   bench: '/state/bench.jsonl',
   benchState: '/state/bench-run.json',
-  alive: () => false,
+  alive: async () => false,
   startIn: () => async () => null,
   watcher: '/state/watcher',
   spawn: () => null,

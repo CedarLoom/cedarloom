@@ -2022,7 +2022,7 @@ export function deleteFlowTemplate(
 export const POINT_STEP_KINDS = ['run', 'container', 'ext'] as const;
 type PointStepKind = (typeof POINT_STEP_KINDS)[number];
 export type PointLayer = 'user' | 'owner' | 'local' | 'project';
-type Point = { runner: string; kinds: Partial<Record<PointStepKind, PointLayer[]>>; effects: string; timeout: number; fails: 'closed' | 'open' | 'open, closed at critical' | 'closed, bypass per step' };
+type Point = { runner: string; kinds: Partial<Record<PointStepKind, PointLayer[]>>; effects: string; timeout: number; fails: 'closed' | 'open' | 'open, closed at critical' | 'closed, atNever per step' };
 export const MAX_STEPS = 5;
 const EVERY: PointLayer[] = ['user', 'owner', 'local', 'project'];
 const OWNERS: PointLayer[] = ['user', 'owner', 'local'];
@@ -2034,7 +2034,7 @@ export const POINTS = {
   'pr.before': { runner: 'gate.mts, after the gate passed', kinds: { run: EVERY, ext: EVERY }, effects: 'a failed gate, so the session opens no pull request', timeout: 300, fails: 'closed' },
   'followUp.redCi': { runner: 'the watcher, before a follow-up on red checks starts', kinds: { run: OWNERS, ext: EVERY }, effects: 'context for the follow-up', timeout: 30, fails: 'open' },
   'followUp.conflict': { runner: 'the watcher, in the dev container of a conflict in generated files only', kinds: { container: ['project'] }, effects: 'regenerated generated files, pushed once its gate passes', timeout: 1800, fails: 'open' },
-  'merge.before': { runner: 'the watcher, after the built-in merge checks', kinds: { run: OWNERS, ext: EVERY }, effects: 'a hold', timeout: 30, fails: 'closed, bypass per step' },
+  'merge.before': { runner: 'the watcher, after the built-in merge checks', kinds: { run: OWNERS, ext: EVERY }, effects: 'a hold', timeout: 30, fails: 'closed, atNever per step' },
 } as const satisfies Record<string, Point>;
 export type PointName = keyof typeof POINTS;
 export const POINT_NAMES = Object.keys(POINTS) as PointName[];
@@ -2047,8 +2047,8 @@ export type Conflict = { steps: ContainerStep[]; gate: ContainerStep };
 // A step of a point core/point-step.mts runs: run, a program on PATH and its arguments, or ext, an approved extension's check
 // (<extension id>/<check>), with the layer that set it.
 export type PointStep = ({ run: string[] } | { ext: string }) & { layer: PointLayer };
-// A merge.before step's bypass: at ownerAsk bypass, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).
-export const BYPASSES = ['hold', 'merge'] as const;
-export type MergeStep = PointStep & { bypass: (typeof BYPASSES)[number] };
+// A merge.before step's atNever: at humanAt never, whether its hold keeps the pull request open (hold) or the merge goes past it (merge).
+export const AT_NEVER = ['hold', 'merge'] as const;
+export type MergeStep = PointStep & { atNever: (typeof AT_NEVER)[number] };
 // The points as resolved: each step with the layer that set it, the layers in order user, owner, local, project.
 export type Points = { ready: { before: PointStep[] }; gate: { before: (RunStep & { layer: PointLayer })[] }; followUp: { conflict: (Conflict & { layer: 'project' }) | null; redCi: PointStep[] }; merge: { before: MergeStep[] }; review: { before: PointStep[]; findings: PointStep[] }; pr: { before: PointStep[] } };

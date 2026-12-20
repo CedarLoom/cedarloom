@@ -30,7 +30,7 @@ import { onOf } from './metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from './grade.mts';
 import { botThreads, closing, FIX_DAYS, fixesAfter, fold, read as readTasks, REVERT_DAYS, reverts, roundGate, type BotThread, type Event, type RoundGate } from './tasks.mts';
 import { acceptedPlans, acceptPlan } from './plan.mts';
-import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, BYPASS, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, isRelease, releaseCause } from './watch.mts';
+import { brief, isOwnAuthor, movedReviews, reviewAfterOf, reviewBrief, reviewLine, riskClass, sensitiveFiles, TOOK, conflictedFiles, mergeConflicts, generatedOnly, moreOf, namedHead, changedOwners, codeOwners, conflicted, countLine, decide, fixesBots, greenWait, held, heldThreads, hasLabel, lastPost, isRed, PAUSED, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, sessionEnd, skipReason, staleSession, startedLine, WORKTREE_MINUTES, wantsReview, type Decision, type Pr, type StepLog, type Text, type Trust, type WorkflowRun, isRelease, releaseCause } from './watch.mts';
 import { ALERTS, branchKey, edited, headChecks, own, homeOf, UNSETTLED, noTried, noTriesOf, restarted, restartsOf, type Cleaned, cleaned, cloneOf, comment, COMMIT, commitDate, type Config, cwds, DIR, dropLabel, HOUR, isPaused, type Job, key, labelsOf, log, message, namesOf, missingJob, note, noteHeld, notes, ownerLabel, ownerLift, type OwnerStep, ownerStep, type Poll, readJson, record, repoConfig, repositoryOf, type Role, sameLabel, syncCancelled, task, TASKS, trackerOf, VERSION, writeJobs, writeJson } from './common.mts';
 import { type AnyCandidate } from './colab-routing.mts';
 import { admitted, ended, endWaits, kindOf, markStopped, provider, queue, resolveRoomBeforeStart, scopeHeld, startWorker } from './starts.mts';
@@ -59,22 +59,22 @@ function prTaken(poll: Pick<Poll, 'jobs' | 'takes'>, repo: string, n: number, br
   if (poll.takes.partial && mine.length > 0 && (poll.takes.allUnreadable || mine.some((j) => poll.takes.unreadable.includes(claimRun(j.job))))) return true;
   return false;
 }
-// A default taken by a merge at bypass, said after the merge in one comment and recorded; the merge stands without its comment, so a
+// A default taken by a merge at never, said after the merge in one comment and recorded; the merge stands without its comment, so a
 // failed post (said, the log) is recorded without a link and not posted again.
-export function bypassMerged(c: Taken, body: string, said: (e: unknown) => void) {
+export function mergedAtNever(c: Taken, body: string, said: (e: unknown) => void) {
   try { defaulted(c, () => comment(c.repo, c.n, body)); } catch (e) {
     said(e);
     chose(c, null);
   }
 }
-// A count comment; a head it names is recorded first (restarted). One whose reasons take one more follow-up past the safety stop at bypass (moreOf) is a default taken. once: no
+// A count comment; a head it names is recorded first (restarted). One whose reasons take one more follow-up past the safety stop at never (moreOf) is a default taken. once: no
 // later poll posts it again, so a failed post still records the default, without a link.
 export const counted = (repo: string, n: number, body: string, once = false) => {
   const named = namedHead(body);
   if (named) restarted(repo, n, named);
   const why = moreOf(body);
   if (why === null) return void comment(repo, n, body);
-  const taken: Taken = { repo, n, kind: 'safety stop', ask: 'bypass', reason: why };
+  const taken: Taken = { repo, n, kind: 'safety stop', ask: 'never', reason: why };
   try { defaulted(taken, () => comment(repo, n, body)); } catch (e) {
     if (once) chose(taken, null);
     throw e;
@@ -932,8 +932,8 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const stage = newest?.handled && newest.stage !== 'build' ? newest.stage : undefined;
       const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
-      // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
-      const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
+      // At never, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
+      const redo = cfg.humanAt === 'never' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !hasLabel(pr, names.needsHuman);
       let threads: Thread[] | undefined;
       const openThreads = () => (threads ??= reviewThreads(repo, pr.number));
       const approvedHead = hasLabel(pr, names.needsHuman) && approved(pr.headRefOid);
@@ -980,7 +980,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The review gate holds the watcher's own pull requests (reviewGate), read once its checks are green; one handed back at review
         // gets a full review whatever its verdicts say.
         const review = stage === 'review' ? () => ({ standing: { valid: false, failed: false, recheck: null }, fixRounds: cfg.flow.gates[riskOf()].fixRounds }) : ours ? () => reviewGate(repo, clone, pr, cfg, poll, riskOf()) : undefined;
-        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
+        d = decide(judged, { threads: openThreads, fixBots: () => fixesBots(cfg.reviewBots.fix, flowRuns.critical, () => (built?.issue !== undefined ? trackerOf(homeOf(built)).issue(homeOf(built), built.issue)?.body ?? null : flowIssue?.issue != null ? trackerOf(issueHome(flowIssue)).issue(issueHome(flowIssue), flowIssue.issue)?.body ?? null : null), () => repositoryOf(repo).pullRequest(repo, pr.number).body), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', names.session), last('unlabeled', names.session), last('unlabeled', names.session, last('labeled', names.session))), running, waiting: waits, needsOwner, labels: names, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', appBot: repoBot, codeOwners: owners, capRaised, redo: started, humanAt: cfg.humanAt ?? 'every', followUps: cfg.flow.followUps, redHeads: () => redHeads(pr.headRefName, pr.headRefOid), contains: (p) => red !== null && holdsRed(repo, red, p, poll) === true, restarts: restartsOf(repo, pr.number), noTries: noTriesOf(repo, pr.number), approved, ...(review ? { review } : {}), ...(newest?.takenAt !== undefined && newest.released !== undefined ? { taken: { from: newest.takenAt, to: newest.released } } : {}) });
         // Handed back at merge, it gets no follow-up: only the merge checks decide, and one it needs goes to the owner, which ends the stage.
         if (stage === 'merge' && (d.action === 'follow-up' || d.action === 'review')) {
           const why = `handed back at merge, it needs ${d.action === 'review' ? `a review follow-up: ${d.reason}` : `a follow-up for ${d.reasons.join('; ')}`}`;
@@ -1121,9 +1121,9 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           writeJobs(poll.jobs);
         }
       } else if ('took' in d && d.comment) {
-        // ownerAsk bypass leaves it open: why, once per head.
+        // humanAt never leaves it open: why, once per head.
         const said = d.comment;
-        defaulted({ repo, n: pr.number, ask: 'bypass', ...d.took }, () => comment(repo, pr.number, said));
+        defaulted({ repo, n: pr.number, ask: 'never', ...d.took }, () => comment(repo, pr.number, said));
       } else if (d.action === 'lift') {
         ownerLift(repo, pr.number);
         pr.labels = pr.labels.filter((l) => !sameLabel(l.name, names.needsHuman));
@@ -1161,7 +1161,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
           const files = typeof landed === 'string' ? landed : typeof links === 'string' ? links : landed.files;
           const manifests = typeof landed === 'string' || typeof files === 'string' ? [] : manifestHolds(repo, landed.files, tip, landed.merge);
-          const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests, cfg.sensitivePaths, cfg.ownerAsk ?? 'strict', d.pass === true);
+          const hold = mergeHold(files, typeof links === 'string' ? [] : links, manifests, cfg.sensitivePaths, cfg.humanAt ?? 'every', d.pass === true);
           // No grade holds the default branch red for its own fix; a fix the owner must merge is named as the fix, and its notice says so at once.
           // A bot's pull request, maybe the App's, waits for its login: graded without it, the App's would read as another author's;
           // so does a red fix branch's, which may be the App's own fix.
@@ -1175,7 +1175,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (hold.owner !== null) {
             line = `not merged, labelled ${names.needsHuman}: ${d.fix ? `the fix of red ${base}, ` : ''}${hold.owner}`;
             ownerTakes(pr, line, d.fix ? 'red default branch' : 'owner merge');
-          } else if (graded?.grade === 'high' && cfg.ownerAsk !== 'bypass' && !approvedHigh) {
+          } else if (graded?.grade === 'high' && cfg.humanAt !== 'never' && !approvedHigh) {
             // The comment first, once per head: one that fails leaves the label off, so the next poll posts it.
             if (!lastPost(all, poll.self ?? '', `${GRADE_HIGH} ${pr.headRefOid}:`)) comment(repo, pr.number, gradeComment(pr.headRefOid, graded, names.needsHuman));
             fence();
@@ -1186,13 +1186,13 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             ownerTakes(pr, line, 'owner merge');
           } else if (graded?.grade === 'medium' && !inHours(cfg.mergeHours, new Date())) {
             line = `wait: ${why}, merges within mergeHours ${cfg.mergeHours}`;
-          } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => verifiedTree(clone(), pr.headRefOid), base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (cfg.ownerAsk !== 'bypass' || holds.some((h) => h.step.bypass === 'hold'))) {
-            // At bypass only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
+          } else if ((holds = mergeHolds(cfg.flow.points.merge.before, { repo, pr: pr.number, head: pr.headRefOid, tree: () => verifiedTree(clone(), pr.headRefOid), base: { ref: base, sha: tip }, files: (files as ComparedFile[]).map((f) => f.path) }, (text) => note(poll, `${at} merge.before`, text, 'warn'))).length && (cfg.humanAt !== 'never' || holds.some((h) => h.step.atNever === 'hold'))) {
+            // At never only the steps set to hold keep it open, with one comment per head; elsewhere the owner takes it. Its steps ran
             // since the fence above.
             fence();
-            const named = (cfg.ownerAsk === 'bypass' ? holds.filter((h) => h.step.bypass === 'hold') : holds).map(holdLine).join('; ');
-            if (cfg.ownerAsk === 'bypass') {
-              if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${named}. It stays open while these steps hold, also at ownerAsk bypass.`);
+            const named = (cfg.humanAt === 'never' ? holds.filter((h) => h.step.atNever === 'hold') : holds).map(holdLine).join('; ');
+            if (cfg.humanAt === 'never') {
+              if (!lastPost(all, poll.self ?? '', `${MERGE_HELD} ${pr.headRefOid}:`)) comment(repo, pr.number, `${MERGE_HELD} ${pr.headRefOid}: ${named}. It stays open while these steps hold, also at humanAt never.`);
               line = `not merged: merge.before held by ${named}`;
             } else {
               line = `not merged, labelled ${names.needsHuman}: merge.before held by ${named}`;
@@ -1214,10 +1214,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             if (line.startsWith('merged ') || entered) {
               if (graded?.grade === 'medium') line += `; ${why}`;
               if (approvedHigh) line += `; the owner approved its gate at ${pr.headRefOid} past ${why}`;
-              // At bypass, the sensitive paths, weakened tests and high grade it merged past, said after the merge, so a merge that fails says nothing.
+              // At never, the sensitive paths, weakened tests and high grade it merged past, said after the merge, so a merge that fails says nothing.
               if (taken !== null) {
-                line += `; ownerAsk bypass took the merge past ${taken}`;
-                bypassMerged({ repo, n: pr.number, kind: 'merge', ask: 'bypass', reason: taken }, `${BYPASS} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
+                line += `; humanAt never took the merge past ${taken}`;
+                mergedAtNever({ repo, n: pr.number, kind: 'merge', ask: 'never', reason: taken }, `${TOOK} the merge instead of asking: ${taken}. Review it yourself.`, (e) => note(poll, `${at} humanAt never comment`, `not posted: ${message(e)}`, 'warn'));
               }
               // The watcher's own red fix past sensitive paths says so once, after the merge.
               if (hold.passed !== null) {
@@ -1246,7 +1246,7 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   poll.pulls.set(repo.toLowerCase(), {
     repo,
     polled: new Date().toISOString(),
-    ...(configRead ? { merge: cfg.merge, sensitivePaths: cfg.sensitivePaths, ownerAsk: cfg.ownerAsk } : {}),
+    ...(configRead ? { merge: cfg.merge, sensitivePaths: cfg.sensitivePaths, humanAt: cfg.humanAt } : {}),
     prs: prs.filter((pr) => !mergedNumbers.has(pr.number)),
   });
 

@@ -8,7 +8,7 @@ export const idleMachine: Machine = {
   spawn: () => null,
   bench: '',
   benchState: '',
-  alive: () => false,
+  alive: async () => false,
   startIn: () => async () => null,
   watcher: '',
   read: async () => '',

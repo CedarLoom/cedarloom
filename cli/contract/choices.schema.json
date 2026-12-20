@@ -20,17 +20,17 @@
       "ask": {
         "type": "string",
         "enum": [
-          "balanced",
-          "auto",
-          "bypass"
+          "elevated",
+          "critical",
+          "never"
         ]
       },
       "asks": {
         "type": "string",
         "enum": [
-          "strict",
-          "balanced",
-          "auto"
+          "every",
+          "elevated",
+          "critical"
         ]
       },
       "choice": {

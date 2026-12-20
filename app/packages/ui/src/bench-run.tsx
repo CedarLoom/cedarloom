@@ -29,13 +29,16 @@ type Suites = components['schemas']['BenchSuites']['suites'];
 
 // Where the configurations of a run come from: the suite file, a grade of grades, or the ones picked here.
 const SOURCES = ['suite', 'grade', 'pick'] as const;
+// How each configuration runs: as the suite sets it, as one session, or as a flow run of a flow.
+const MODES = ['suite', 'replay', 'flow'] as const;
+const FLOWS = ['builtin/default', 'builtin/deliver'] as const;
 // The efforts bench run takes; none ticked keeps each configuration's.
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 // A configuration as bench run --config takes it.
 // oxlint-disable-next-line no-control-regex -- the range refuses those characters on purpose
 const CONFIG = /^[a-z]+:[^:\s\u0000-\u001f\u007f-\u009f]+(:[\w.-]+)?$/;
 
-/** What the form holds: the suite, its picked tasks, where the configurations come from and their picks, the efforts and k. */
+/** What the form holds: the suite, its picked tasks, where the configurations come from and their picks, the efforts, k and the mode. */
 type Form = {
   suite: string;
   tasks: string[];
@@ -44,6 +47,8 @@ type Form = {
   configs: string[];
   efforts: Picks['efforts'];
   k: number | null;
+  mode: (typeof MODES)[number];
+  flow: (typeof FLOWS)[number];
 };
 type Change = (patch: Partial<Form>) => void;
 
@@ -56,6 +61,8 @@ const picksOf = (repo: string, form: Form): Picks => ({
   grade: form.source === 'grade' ? form.grade : null,
   efforts: form.efforts,
   k: form.k,
+  mode: form.mode === 'suite' ? null : form.mode,
+  flow: form.mode === 'flow' ? form.flow : null,
 });
 
 // Whether picked configurations are given and each reads as agent:model[:effort].
@@ -177,6 +184,31 @@ const ConfigFields = ({ suites, form, change }: Part): ReactNode => (
   </>
 );
 
+// How each configuration runs, the flow of a flow run, held in its place in every mode so switching moves nothing, and what the mode
+// does.
+const ModeFields = ({ form, change }: Omit<Part, 'suites'>): ReactNode => (
+  <>
+    <Choice
+      name={text('ui.bench.run.mode')}
+      value={form.mode}
+      values={MODES}
+      label={(mode) => text('ui.bench.run.mode-option', { mode })}
+      choose={(mode) => change({ mode })}
+    />
+    <Choice
+      name={text('ui.bench.run.flow')}
+      value={form.flow}
+      values={FLOWS}
+      label={(flow) => flow}
+      choose={(flow) => change({ flow })}
+      disabled={form.mode !== 'flow'}
+    />
+    <Text size="sm" c="dimmed" mih="4.5rem">
+      {text('ui.bench.run.mode-about', { mode: form.mode })}
+    </Text>
+  </>
+);
+
 // The tokens a plan would spend by earlier runs; none where no configuration ran the suite before.
 const estimateText = ({ configurations, estimate }: components['schemas']['BenchPlan']): string =>
   estimate.unestimated.length === configurations.length
@@ -222,6 +254,19 @@ const PlanLine = ({ client, picks, complete, waits, sent, start }: Plan): ReactN
   );
 };
 
+// A new form: the first suite as it sets the run.
+const firstForm = (suites: Suites): Form => ({
+  suite: suites[0]?.name ?? 'default',
+  tasks: [],
+  source: 'suite',
+  grade: 'standard',
+  configs: [],
+  efforts: [],
+  k: null,
+  mode: 'suite',
+  flow: 'builtin/default',
+});
+
 type Starting = {
   sent: Sent;
   send: ReturnType<typeof useSent>['send'];
@@ -234,15 +279,7 @@ type Fields = { client: Api; repo: string; suites: Suites; state: BenchState | n
 const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode => {
   const { sent, send, launching, launched } = starting;
   const queries = useQueryClient();
-  const [form, setForm] = useState<Form>({
-    suite: suites[0]?.name ?? 'default',
-    tasks: [],
-    source: 'suite',
-    grade: 'standard',
-    configs: [],
-    efforts: [],
-    k: null,
-  });
+  const [form, setForm] = useState<Form>(() => firstForm(suites));
   const change: Change = (patch) => setForm((prev) => ({ ...prev, ...patch }));
   const picks = picksOf(repo, form);
   const start = async (): Promise<void> => {
@@ -261,6 +298,7 @@ const RunForm = ({ client, repo, suites, state, starting }: Fields): ReactNode =
       <SimpleGrid cols={{ base: 1, md: 3 }}>
         <SuiteFields suites={suites} form={form} change={change} />
         <ConfigFields suites={suites} form={form} change={change} />
+        <ModeFields form={form} change={change} />
       </SimpleGrid>
       <PlanLine
         client={client}
@@ -333,7 +371,7 @@ const stateText = (state: BenchState | null): string => {
 
 /**
  * Starts a bench run: the repository whose clone it runs in, a suite of it or of the user, the tasks (none for the suite's dev
- * split), the configurations (the suite's, a grade's or picked), the efforts and k, and the runs they plan, from `cedarloom bench
+ * split), the configurations (the suite's, a grade's or picked), the efforts, k and the mode (replay or a flow run), and the runs they plan, from `cedarloom bench
  * run --dry-run --json`. Start runs `cedarloom bench run` on its own; while the latest suite run runs, it says so and waits.
  */
 export const BenchRunPanel = ({
