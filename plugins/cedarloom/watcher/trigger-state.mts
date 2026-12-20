@@ -1,6 +1,7 @@
-// The flow triggers' state: per repository and trigger, the cursor of the events read so far and
-// each event key (dedupKey) a run started for, in $XDG_STATE_HOME/cedarloom/watcher/triggers.json. Every change is a read, change and
-// write under triggers.json.lock, written to a new file renamed over the old one, so a reader never sees half a file.
+// The flow triggers' state: per repository and trigger, the cursor of the events read so far, each event key (dedupKey) a run started
+// for and the default branch head at its last start where its caller gave one, in $XDG_STATE_HOME/cedarloom/watcher/triggers.json.
+// Every change is a read, change and write under triggers.json.lock, written to a new file renamed over the old one, so a reader never
+// sees half a file.
 //
 // startTriggered pairs a key with its run's run.started: under the lock it marks the key starting with the run id, has the caller
 // append run.started, then marks it started and moves the cursor in one write. A key marked either way starts no second run; a key
@@ -25,8 +26,10 @@ const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 // passed: an event its trigger's precheck skipped, which no run starts and a later read passes as it does a started one.
 type Seen = { runId: string; at: string; state: 'starting' | 'started' } | { runId: null; at: string; state: 'passed' };
-// event: the trigger's event its cursor was read for; none for an entry no cursor of an event was written to.
-type Entry = { cursor: string | null; event?: string; seen: Record<string, Seen> };
+// event: the trigger's event its cursor was read for; none for an entry no cursor of an event was written to. last: the default branch
+// head and the time at its last start that gave a head.
+type Last = { head: string; at: string };
+type Entry = { cursor: string | null; event?: string; seen: Record<string, Seen>; last?: Last };
 type TriggerFile = { repos: Record<string, Record<string, Entry>> };
 type Options = { env?: NodeJS.ProcessEnv | undefined; at?: string | undefined };
 
@@ -69,13 +72,15 @@ function read(file: string): TriggerFile {
       if (!TRIGGER_NAME.test(trigger) || !isObject(entry) || !isObject(entry['seen'])) throw bad();
       if (entry['cursor'] !== null && !(typeof entry['cursor'] === 'string' && CURSOR.test(entry['cursor']))) throw bad();
       if (entry['event'] !== undefined && !(typeof entry['event'] === 'string' && EVENT.test(entry['event']))) throw bad();
+      const last = entry['last'];
+      if (last !== undefined && !(isObject(last) && typeof last['head'] === 'string' && CURSOR.test(last['head']) && typeof last['at'] === 'string' && !Number.isNaN(Date.parse(last['at'])))) throw bad();
       for (const [key, seen] of Object.entries(entry['seen'])) {
         if (!DEDUP_KEY.test(key) || !isObject(seen) || typeof seen['at'] !== 'string') throw bad();
         if (seen['state'] === 'passed') { if (seen['runId'] !== null) throw bad(); continue; }
         if (typeof seen['runId'] !== 'string' || (seen['state'] !== 'starting' && seen['state'] !== 'started')) throw bad();
         validateRunId(seen['runId']);
       }
-      repos[repo][trigger] = { cursor: entry['cursor'], ...(entry['event'] === undefined ? {} : { event: entry['event'] }), seen: dict(entry['seen'] as Record<string, Seen>) };
+      repos[repo][trigger] = { cursor: entry['cursor'], ...(entry['event'] === undefined ? {} : { event: entry['event'] }), seen: dict(entry['seen'] as Record<string, Seen>), ...(last === undefined ? {} : { last: { head: last['head'] as string, at: last['at'] as string } }) };
     }
   }
   return { repos };
@@ -129,6 +134,12 @@ export function triggerCursor(repo: string, trigger: string, event: string, opts
   check(repo, trigger);
   const entry = read(triggerStateFile(opts.env ?? process.env)).repos[repoKey(repo)]?.[trigger];
   return entry?.event === event ? entry.cursor : null;
+}
+
+// The default branch head and the time at a repository's trigger's last start that gave a head, or null.
+export function lastStart(repo: string, trigger: string, opts: Options = {}): Last | null {
+  check(repo, trigger);
+  return read(triggerStateFile(opts.env ?? process.env)).repos[repoKey(repo)]?.[trigger]?.last ?? null;
 }
 
 // Moves a trigger's cursor for event past events that start no run. drop: the key of an event left starting without its run.started that the
@@ -208,13 +219,14 @@ export function passEvent(repo: string, trigger: string, key: string, opts: Opti
 // key starting and the cursor where it was; the error goes to the caller. Another key left starting without its run.started throws,
 // until it starts or advanceCursor moves past it.
 export function startTriggered(
-  { repo, trigger, event, dedupKey, cursor, runId }: { repo: string; trigger: string; event: string; dedupKey: string; cursor?: string | null | undefined; runId: string },
+  { repo, trigger, event, dedupKey, cursor, runId, head }: { repo: string; trigger: string; event: string; dedupKey: string; cursor?: string | null | undefined; runId: string; head?: string | undefined },
   start: (runId: string) => void,
   opts: Options = {},
 ): { started: boolean; runId: string } {
   check(repo, trigger);
   if (!DEDUP_KEY.test(dedupKey)) throw new Error(`trigger state: dedupKey ${dedupKey}: 1 to 256 printable ASCII characters without a space`);
   if (cursor !== undefined && cursor !== null && !CURSOR.test(cursor)) throw new Error(`trigger state: cursor ${cursor}: 1 to 256 printable ASCII characters without a space`);
+  if (head !== undefined && !CURSOR.test(head)) throw new Error(`trigger state: head ${head}: 1 to 256 printable ASCII characters without a space`);
   validateRunId(runId);
   const env = opts.env ?? process.env;
   const file = triggerStateFile(env);
@@ -238,6 +250,7 @@ export function startTriggered(
     if (!startedFor(runId, repo, trigger, dedupKey, env)) throw new Error(`trigger state: run ${runId} holds no run.started for ${repo} ${trigger} ${dedupKey}`);
     entry.seen[dedupKey] = { runId, at, state: 'started' };
     if (cursor !== undefined && cursor !== null) Object.assign(entry, { cursor, event });
+    if (head !== undefined) entry.last = { head, at };
     prune(entry);
     write(file, state);
     return { started: true, runId };
