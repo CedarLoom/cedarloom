@@ -476,7 +476,7 @@ async function status(json: boolean) {
   console.log(`log: ${String(s['log'])}`);
   const marks = attentionCounts();
   if (marks) console.log(`attention: ${marks.seen} seen, ${marks.resolved} resolved`);
-  if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
+  if (s['humanAt'] === 'never') console.log('humanAt: never');
   const r = resourcesRead();
   if (r) {
     console.log(`${totalLine(r)}; ${resourceMachineLine(r)}`);

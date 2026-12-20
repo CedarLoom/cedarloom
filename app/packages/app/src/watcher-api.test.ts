@@ -17,7 +17,7 @@ const FIXED = {
   benchState: BENCH_STATE,
   watcher: '/state/cedarloom/watcher',
   spawn: () => null,
-  alive: (pid: number) => pid === 42,
+  alive: async (pid: number) => pid === 42,
 };
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
@@ -1417,7 +1417,8 @@ describe('the bench routes', () => {
 
 describe('the bench run routes', () => {
   it('plans a bench run of the picks with cedarloom bench run --dry-run --json in the clone, starts it there on its own, and starts none while the latest suite run runs', async () => {
-    const args = 'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2';
+    const args =
+      'bench run default --task Fix the parser --config claude:opus:high --effort medium,high --k 2 --mode flow --flow builtin/deliver';
     const plan = {
       suite: 'default',
       tasks: ['acme/app#7'],
@@ -1438,6 +1439,8 @@ describe('the bench run routes', () => {
       grade: null,
       efforts: ['medium', 'high'],
       k: 2,
+      mode: 'flow',
+      flow: 'builtin/deliver',
     };
     expect(await send('POST', '/api/bench/plan', picks)).toEqual([200, plan]);
     expect(await send('POST', '/api/bench/run', picks)).toEqual([200, { started: true }]);
@@ -1470,6 +1473,7 @@ const row = {
   high: 0.95,
   tokensPerSolved: 900,
   minutesPerSolved: 4,
+  roundsPerRun: null,
 };
 const compared = {
   suite: 'nightly',

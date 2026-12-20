@@ -5867,7 +5867,7 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/bypass': {
+  '/api/human-at-never': {
     parameters: {
       query?: never;
       header?: never;
@@ -5889,7 +5889,7 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['OwnerAskBypass'];
+            'application/json': components['schemas']['HumanAtNever'];
           };
         };
         /** @description Default Response */
@@ -9081,6 +9081,7 @@ export interface components {
             model: string;
             effort?: string;
             variant: string;
+            flow?: string;
             version?: string;
           };
         }[];
@@ -9091,6 +9092,7 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          flow?: string;
           version?: string;
         };
         run: number;
@@ -9251,6 +9253,8 @@ export interface components {
       grade: ('fast' | 'standard' | 'frontier') | null;
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
+      mode: ('replay' | 'flow') | null;
+      flow: ('builtin/default' | 'builtin/deliver') | null;
     };
     BenchPlanInput: {
       suite: string;
@@ -9279,6 +9283,7 @@ export interface components {
           high: number | null;
           tokensPerSolved: number | null;
           minutesPerSolved: number | null;
+          roundsPerRun: number | null;
           /** @enum {string} */
           verdict: 'best' | 'as good' | 'worse' | 'undecided';
           k: number | null;
@@ -9325,7 +9330,7 @@ export interface components {
             | 'models.review.elevated'
             | 'models.review.critical';
           /** @enum {string} */
-          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
+          reason: 'variant' | 'flow' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
         }[];
       }[];
     };
@@ -9371,6 +9376,7 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          flow?: string;
           version?: string;
         }[];
       }[];
@@ -10182,17 +10188,17 @@ export interface components {
         task: string;
         reason: string;
         /** @enum {string} */
-        ask: 'balanced' | 'auto' | 'bypass';
+        ask: 'elevated' | 'critical' | 'never';
         /** @enum {string} */
-        asks: 'strict' | 'balanced' | 'auto';
+        asks: 'every' | 'elevated' | 'critical';
         choice: string;
         url: string | null;
         /** @enum {string} */
         risk: 'routine' | 'elevated' | 'critical';
       }[];
     };
-    OwnerAskBypassInput: {
-      bypass: boolean;
+    HumanAtNeverInput: {
+      never: boolean;
     };
     ExtensionListInput: {
       id: string;
@@ -14037,6 +14043,7 @@ export interface components {
             model: string;
             effort?: string;
             variant: string;
+            flow?: string;
             version?: string;
           };
         }[];
@@ -14047,6 +14054,7 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          flow?: string;
           version?: string;
         };
         run: number;
@@ -14207,6 +14215,8 @@ export interface components {
       grade: ('fast' | 'standard' | 'frontier') | null;
       efforts: ('low' | 'medium' | 'high' | 'xhigh' | 'max')[];
       k: number | null;
+      mode: ('replay' | 'flow') | null;
+      flow: ('builtin/default' | 'builtin/deliver') | null;
     };
     BenchPlan: {
       suite: string;
@@ -14235,6 +14245,7 @@ export interface components {
           high: number | null;
           tokensPerSolved: number | null;
           minutesPerSolved: number | null;
+          roundsPerRun: number | null;
           /** @enum {string} */
           verdict: 'best' | 'as good' | 'worse' | 'undecided';
           k: number | null;
@@ -14281,7 +14292,7 @@ export interface components {
             | 'models.review.elevated'
             | 'models.review.critical';
           /** @enum {string} */
-          reason: 'variant' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
+          reason: 'variant' | 'flow' | 'layer' | 'flat' | 'effort' | 'sized' | 'pair';
         }[];
       }[];
     };
@@ -14327,6 +14338,7 @@ export interface components {
           model: string;
           effort?: string;
           variant: string;
+          flow?: string;
           version?: string;
         }[];
       }[];
@@ -15146,17 +15158,17 @@ export interface components {
         task: string;
         reason: string;
         /** @enum {string} */
-        ask: 'balanced' | 'auto' | 'bypass';
+        ask: 'elevated' | 'critical' | 'never';
         /** @enum {string} */
-        asks: 'strict' | 'balanced' | 'auto';
+        asks: 'every' | 'elevated' | 'critical';
         choice: string;
         url: string | null;
         /** @enum {string} */
         risk: 'routine' | 'elevated' | 'critical';
       }[];
     };
-    OwnerAskBypass: {
-      bypass: boolean;
+    HumanAtNever: {
+      never: boolean;
     };
     ExtensionList: {
       id: string;

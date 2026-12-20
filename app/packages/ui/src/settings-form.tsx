@@ -148,7 +148,7 @@ export const saveSetting = (
     const key = configKey('settings', clone);
     await queries.cancelQueries({ queryKey: key });
     queries.setQueryData<Received<SettingsRead>>(key, { answer: { data, response }, kept: null });
-    if (path.join('.') === 'ownerAsk') await queries.invalidateQueries({ queryKey: ['bypass'] });
+    if (path.join('.') === 'humanAt') await queries.invalidateQueries({ queryKey: ['humanAtNever'] });
     return null;
   });
 

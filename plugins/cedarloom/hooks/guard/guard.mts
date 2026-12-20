@@ -1,7 +1,20 @@
-// PreToolUse guard entrypoint: always runs when started or imported; implementation lives in guard-core.mts.
+// PreToolUse guard entrypoint, in Node built-ins only: the guard loads inside the try, so a guard that cannot load or decide refuses
+// the call, as Claude Code's and Codex's deny. Claude Code blocks on a failed hook only through onFailure, Codex continues the call,
+// and Antigravity's adapter and OpenCode's shim map this deny to their own. The stderr line is what `cedarloom doctor` reports.
 import { text } from 'node:stream/consumers';
-import { runGuard } from './guard-core.mts';
 
-const { stdout, stderr } = await runGuard(() => text(process.stdin), { argv: process.argv.slice(2) });
-if (stderr) process.stderr.write(stderr);
-if (stdout) process.stdout.write(stdout);
+// Read before the guard loads, so a failed load never leaves the agent's input unread; its own failure surfaces in the guard's read.
+const input = text(process.stdin);
+input.catch(() => {});
+try {
+  const { runGuard } = await import('./guard-core.mts');
+  const { stdout, stderr } = await runGuard(() => input, { argv: process.argv.slice(2) });
+  if (stderr) process.stderr.write(stderr);
+  if (stdout) process.stdout.write(stdout);
+} catch (error) {
+  const cause = String(error instanceof Error ? error.message : error).split('\n')[0];
+  const reason = `CedarLoom guard could not run (${cause}), so the call is refused. Run \`cedarloom update\` to repair it.`;
+  await input.catch(() => {});
+  process.stderr.write(`cedarloom: ${reason}\n`);
+  process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+}
