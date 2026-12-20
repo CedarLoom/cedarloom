@@ -76,7 +76,7 @@ The watcher cleans up once at start, after its first poll, then on the first pol
   - The log line starts each list with its count (running containers stopped, containers removed, images removed, volumes removed), for a leak trend, and names each kept container with the reason.
 - It lists the stopped `podman` and `docker` containers left and warns when the state folder or a watched clone has less than 20 GiB free.
 - **Run journals.** It removes the folder of each [run](index.md#start-and-stop) that ended `daysKept` days ago or more, by the user config's `daysKept`, after folding its summaries into `tasks.jsonl`, `scores.jsonl` and `proposals.jsonl` once more; also a take's released run, and a job's run whose end was never written, once `jobs.json` no longer names their job, `daysKept` days after the release or the start. A run with an active claim stays, and so does an unreadable one, which the log names.
-- **Log.** It deletes the log parts, task records, `sessions.jsonl` lines and salvage folders older than `watch.logDays` ([Log](index.md#log)).
+- **Log.** It deletes the log parts, task records, `sessions.jsonl` lines, action logs and salvage folders older than `watch.logDays` ([Log](index.md#log)).
 - **Mishaps.** While `monitor.scripts` is on in the user config, it runs `mishap.mts detect` last, which records failed worker ends, CI jobs red on many pull requests and unclassed held starts in the [mishap log](../plugins/rules.md#mishap-log); the log names each cause it recorded.
 
 ### Salvage
@@ -124,7 +124,7 @@ The watcher sends one notice, after the poll, through the same notifications as 
 - **red default branch**: it opens or updates the owner issue of a red default branch, or holds a fix of that branch for your merge.
 - **step failed**: its step on a pull request fails with an error, other than one the next poll handles: a default branch that moved during the poll, or GitHub calls paused after a rate limit.
 
-A notice holds the step's kind, `owner/repo#n` and its GitHub link, and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days.
+A notice holds the step's kind, `owner/repo#n` and its GitHub link, and no other repository text. Each step notifies once per pull request or issue: `notices.json` in the state folder remembers it for 90 days. The notice of a new unclassified kind in the [action log](../monitor.md#action-log) also holds up to three command shapes: its subcommand words and option names, with no value or operand.
 
 ### cl:needs-human in Slack
 
