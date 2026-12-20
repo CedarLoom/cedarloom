@@ -25,6 +25,8 @@ export interface TriggerDraft {
   flow: string;
   step: string;
   at: string;
+  // A merges trigger's count of merges, empty for another.
+  count: string;
   // Each filter field the event declares, by its key, with the names it lists.
   filter: Record<string, string[]>;
   activeHours: string;
@@ -46,6 +48,7 @@ export const emptyDraft = (flow = 'builtin/default', scope: ConfigScope = 'user'
   flow,
   step: '',
   at: 'Mon 04:00',
+  count: '',
   filter: {},
   activeHours: '',
   timezone: '',
@@ -55,14 +58,19 @@ export const emptyDraft = (flow = 'builtin/default', scope: ConfigScope = 'user'
 
 /** Validation error message keys returned by `buildPutBody`. */
 type DraftErrorKey =
-  'ui.triggers.err.name' | 'ui.triggers.err.window' | 'ui.triggers.err.project-empty' | 'ui.triggers.err.flow';
+  | 'ui.triggers.err.name'
+  | 'ui.triggers.err.window'
+  | 'ui.triggers.err.count'
+  | 'ui.triggers.err.project-empty'
+  | 'ui.triggers.err.flow';
 
 /** The form field a draft error belongs to; `form` for one that belongs to no single field. */
-export type DraftField = 'name' | 'flow' | 'limits' | 'form';
+export type DraftField = 'name' | 'flow' | 'count' | 'limits' | 'form';
 const FIELD_OF: Partial<Record<DraftErrorKey, DraftField>> = {
   'ui.triggers.err.name': 'name',
   'ui.triggers.err.flow': 'flow',
   'ui.triggers.err.window': 'limits',
+  'ui.triggers.err.count': 'count',
 };
 export const fieldOf = (key: DraftErrorKey): DraftField => FIELD_OF[key] ?? 'form';
 
@@ -86,6 +94,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     flow: row.flow,
     step: row.step ?? '',
     at: row.at ?? '',
+    count: row.count === null ? '' : String(row.count),
     filter: Object.fromEntries(Object.entries(row.filter ?? {}).map(([key, names]) => [key, [...(names ?? [])]])),
     activeHours: row.activeHours ?? '',
     timezone: row.timezone ?? '',
@@ -98,6 +107,7 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
         enabled: true,
         step: '',
         at: '',
+        count: '',
         filter: {},
         activeHours: '',
         timezone: '',
@@ -107,7 +117,8 @@ export const draftFromRow = (row: TriggerRow, scope: ConfigScope): TriggerDraft 
     : full;
 };
 
-/** The draft with event `event`: the filter fields it does not declare dropped, and a time only for a clock event. */
+/** The draft with event `event`: the filter fields it does not declare dropped, a time only for a clock event, and a count only for
+ * merges. */
 export const withEvent = (draft: TriggerDraft, event: TriggerEvent): TriggerDraft => {
   const declared = new Set(event.filter.map((f) => f.key));
   const clock = event.capability === 'clock';
@@ -116,6 +127,7 @@ export const withEvent = (draft: TriggerDraft, event: TriggerEvent): TriggerDraf
     trigger: event.name,
     filter: Object.fromEntries(Object.entries(draft.filter).filter(([key]) => declared.has(key))),
     at: clock ? draft.at || 'Mon 04:00' : '',
+    count: event.name === 'merges' ? draft.count || '10' : '',
   };
 };
 
@@ -167,6 +179,16 @@ const parseWindow = (
   return { ok: true, value: { runs, minutes } };
 };
 
+// A merges trigger's count, 1 to 100; undefined when empty.
+const parseCount = (raw: string): { ok: true; value: number | undefined } | { ok: false; errorKey: DraftErrorKey } => {
+  const c = raw.trim();
+  if (c === '') return { ok: true, value: undefined };
+  const count = Number(c);
+  return Number.isInteger(count) && count >= 1 && count <= 100
+    ? { ok: true, value: count }
+    : { ok: false, errorKey: 'ui.triggers.err.count' };
+};
+
 type BodyFilter = Record<string, string[]>;
 // The filter fields that list a name, trimmed; undefined when none does.
 const parseFilter = (draft: TriggerDraft): BodyFilter | undefined => {
@@ -182,6 +204,7 @@ const buildProjectBody = (
   draft: TriggerDraft,
   filter: BodyFilter | undefined,
   maxRunsPerWindow: { runs: number; minutes: number } | undefined,
+  count?: number,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
   const at = draft.at.trim();
   const activeHours = draft.activeHours.trim();
@@ -189,6 +212,7 @@ const buildProjectBody = (
     scope: 'project',
     ...(!draft.enabled ? { enabled: false as const } : {}),
     ...(at !== '' ? { at } : {}),
+    ...(count !== undefined ? { count } : {}),
     ...(filter !== undefined ? { filter } : {}),
     ...(activeHours !== '' ? { activeHours } : {}),
     ...(maxRunsPerWindow !== undefined ? { maxRunsPerWindow } : {}),
@@ -220,6 +244,10 @@ export const buildPutBody = (
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } =>
   draft.builtin ? builtinBody(draft) : definitionBody(draft);
 
+// The draft's text fields that are not blank, trimmed.
+const textsOf = (draft: TriggerDraft): Partial<Record<(typeof TEXT_FIELDS)[number], string>> =>
+  Object.fromEntries(TEXT_FIELDS.flatMap((key) => (draft[key].trim() === '' ? [] : [[key, draft[key].trim()]])));
+
 const definitionBody = (
   draft: TriggerDraft,
 ): { ok: true; body: TriggerPutBody } | { ok: false; errorKey: DraftErrorKey } => {
@@ -229,12 +257,12 @@ const definitionBody = (
   }
   const win = parseWindow(draft.runs, draft.minutes);
   if (!win.ok) return win;
+  const count = parseCount(draft.count);
+  if (!count.ok) return count;
   const filter = parseFilter(draft);
-  if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value);
+  if (draft.scope === 'project') return buildProjectBody(draft, filter, win.value, count.value);
   const flow = draft.flow.trim();
   if (flow === '') return { ok: false, errorKey: 'ui.triggers.err.flow' };
-  const texts: Partial<Record<(typeof TEXT_FIELDS)[number], string>> = {};
-  for (const key of TEXT_FIELDS) if (draft[key].trim() !== '') texts[key] = draft[key].trim();
   return {
     ok: true,
     body: {
@@ -242,7 +270,8 @@ const definitionBody = (
       enabled: draft.enabled,
       trigger: draft.trigger,
       flow,
-      ...texts,
+      ...textsOf(draft),
+      ...(count.value !== undefined ? { count: count.value } : {}),
       ...(filter !== undefined ? { filter } : {}),
       ...(win.value !== undefined ? { maxRunsPerWindow: win.value } : {}),
     },

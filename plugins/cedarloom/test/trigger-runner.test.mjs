@@ -26,7 +26,7 @@ const issueEvent = (n, minutes, key = `o/r#${n}@${minutes}`) => ({ key, at: T(mi
 const pullEvent = (n, minutes) => ({ key: `o/r!${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'pull-request', number: n, title: null, url: `https://github.com/o/r/pull/${n}` } });
 // The I/O of the triggers: the provider gives events whatever the cursor, as a replay would, or with strict those after it, as GitHub's do; the issues and pull requests read as
 // given; start records the run's run.started as startFlowRun does, and each start.
-const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false } = {}) => {
+const io = (events, { issue = {}, pull = {}, head = null, start = null, strict = false, history = () => null } = {}) => {
   const starts = [];
   return {
     starts,
@@ -35,6 +35,7 @@ const io = (events, { issue = {}, pull = {}, head = null, start = null, strict =
       issue: (repo, n) => ({ number: n, repo, state: 'OPEN', pullRequest: false, author: 'writer', association: 'MEMBER', body: 'Fix the thing.\n', title: `Issue ${n}`, labels: [{ name: 'bug' }], ...issue }),
       pull: (repo, n) => ({ number: n, state: 'OPEN', author: { login: 'watcher' }, body: 'A change.\n', headRefName: `feat/${n}-x`, baseRefName: 'main', isCrossRepository: false, labels: [], ...pull }),
       head: () => head,
+      history: () => history(),
       start: (s) => {
         if (start) start(s);
         starts.push(s);
@@ -61,13 +62,13 @@ test('trigger runner fires: a matching issue event starts one flow run of the tr
   // Seen the first time, it fires on no earlier event.
   fire(cfg, p, T(0), given);
   assert.equal(starts.length, 0);
-  assert.equal(triggerCursor('o/r', 'triage'), T(0).toISOString());
+  assert.equal(triggerCursor('o/r', 'triage', 'issue.opened'), T(0).toISOString());
   fire(cfg, p, T(10), given);
   assert.deepEqual(starts.map((s) => [s.issue, s.branch, s.template, s.trigger.name, s.trigger.dedupKey, s.taskKeys, s.continues]), [[4, 'cedarloom/triage-4', 'builtin/default', 'triage', 'o/r#4@5', ['o/r#4'], false]]);
   assert.match(starts[0].runId, /^flow-/);
   const run = reduceRun(starts[0].runId, readJournal(starts[0].runId).events);
   assert.deepEqual([run.trigger, run.dedupKey], ['triage', 'o/r#4@5']);
-  assert.equal(triggerCursor('o/r', 'triage'), T(5).toISOString());
+  assert.equal(triggerCursor('o/r', 'triage', 'issue.opened'), T(5).toISOString());
   // The provider gives the event again: it starts nothing.
   fire(cfg, p, T(20), given);
   assert.equal(starts.length, 1);
@@ -92,7 +93,7 @@ test('trigger runner holds: outside activeHours, at maxRunsPerWindow, under a re
   assert.deepEqual(starts.map((s) => s.issue), [6]);
   assert.equal(said.length, 1);
   assert.match(said[0], /1 runs in 60 minutes \(maxRunsPerWindow\)/);
-  assert.equal(triggerCursor('o/r', 'capped'), T(1).toISOString());
+  assert.equal(triggerCursor('o/r', 'capped', 'issue.labeled'), T(1).toISOString());
   const freeze = { run: ['node', '-e', 'console.log(JSON.stringify({ pass: false, text: "release freeze" }))'] };
   ({ starts, said } = held(configure({ frozen: triage }, { flow: { points: { ready: { before: [freeze] } } } }), [issueEvent(8, 1)], 'frozen'));
   assert.equal(starts.length, 0);
@@ -115,7 +116,7 @@ test('trigger runner pull request: a pull request event\'s run continues its hea
     ({ starts, io: given } = io([pullEvent(10, minutes)], { pull }));
     fire(cfg, p, T(20), given);
     assert.equal(starts.length, 0, JSON.stringify(pull));
-    assert.equal(triggerCursor('o/r', 'reviewing'), T(minutes).toISOString());
+    assert.equal(triggerCursor('o/r', 'reviewing', 'pr.ready'), T(minutes).toISOString());
   }
 });
 
@@ -177,7 +178,7 @@ test('trigger runner skips: an issue with cl:session or cl:needs-human, or one a
     const { starts, io: given } = io([issueEvent(20 + minutes, minutes)], { issue });
     fire(cfg, p, T(10), given);
     assert.equal(starts.length, 0, JSON.stringify(issue));
-    assert.equal(triggerCursor('o/r', 'skipping'), T(minutes).toISOString());
+    assert.equal(triggerCursor('o/r', 'skipping', 'issue.opened'), T(minutes).toISOString());
   }
 });
 
@@ -236,19 +237,23 @@ test('flow chain stopped: a stopped run starts no chained run, a merged run on i
   assert.deepEqual(starts.map((s) => [s.issue, s.chain]), [[25, { parentRunId: 'flow-8-stop0002', depth: 1 }]]);
 });
 
-test('schedule trigger fires: a due schedule starts one flow run of no issue, none again before its next due time, and only the latest of the times it missed', () => {
+test('schedule trigger fires: a due schedule starts one flow run of no issue, none again before its next due time or while its run is open, and only the latest of the times it missed', () => {
   const cfg = configure({ hourly: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/default' } });
   const p = poll();
   const { starts, io: given } = io([]);
   fire(cfg, p, new Date('2026-12-20T10:10:00Z'), given);
   fire(cfg, p, new Date('2026-12-20T11:05:00Z'), given);
   fire(cfg, p, new Date('2026-12-20T11:50:00Z'), given);
+  // While its run is open it starts none; once it ended, the latest time due.
+  fire(cfg, p, new Date('2026-12-20T13:30:00Z'), given);
+  assert.equal(starts.length, 1);
+  appendEvent(starts[0].runId, { event: 'run.ended', outcome: 'done' });
   fire(cfg, p, new Date('2026-12-20T14:30:00Z'), given);
   assert.deepEqual(starts.map((s) => [s.issue, s.taskKeys, s.branch === `cedarloom/${s.runId}`, s.trigger.dedupKey, s.body]), [
     [null, [], true, 'schedule:2026-12-20T11:00:00.000Z', 'Flow trigger hourly fired on schedule: every 1h came due at 2026-12-20T11:00:00.000Z\n'],
     [null, [], true, 'schedule:2026-12-20T14:00:00.000Z', 'Flow trigger hourly fired on schedule: every 1h came due at 2026-12-20T14:00:00.000Z\n'],
   ]);
-  assert.equal(triggerCursor('o/r', 'hourly'), '2026-12-20T14:00:00.000Z');
+  assert.equal(triggerCursor('o/r', 'hourly', 'schedule'), '2026-12-20T14:00:00.000Z');
 });
 
 test('subjectless trigger fires: a release.published event starts one flow run of no issue whose body holds the release link, a replay none', () => {
@@ -265,7 +270,7 @@ test('subjectless trigger fires: a release.published event starts one flow run o
 });
 
 test('schedule trigger failed start: a due time whose start failed is given up once a later one comes due, which starts its run', () => {
-  const cfg = configure({ flaky: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/default' } });
+  const cfg = configure({ 'flaky-due': { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/default' } });
   const p = poll();
   let fail = true;
   const { starts, io: given } = io([], { start: () => { if (fail) throw new Error('fetch failed'); } });
@@ -274,6 +279,64 @@ test('schedule trigger failed start: a due time whose start failed is given up o
   fail = false;
   const lines = fire(cfg, p, new Date('2026-12-20T12:05:00Z'), given);
   assert.deepEqual(starts.map((s) => s.trigger.dedupKey), ['schedule:2026-12-20T12:00:00.000Z']);
-  assert.ok(lines.some((l) => /trigger flaky schedule:2026-12-20T11:00:00\.000Z: no run: its start failed, and its event is past/.test(l)), lines.join('\n'));
-  assert.equal(triggerCursor('o/r', 'flaky'), '2026-12-20T12:00:00.000Z');
+  assert.ok(lines.some((l) => /trigger flaky-due schedule:2026-12-20T11:00:00\.000Z: no run: its start failed, and its event is past/.test(l)), lines.join('\n'));
+  assert.equal(triggerCursor('o/r', 'flaky-due', 'schedule'), '2026-12-20T12:00:00.000Z');
+});
+
+test('merges trigger fires: a merges trigger with count 3 fires once after the third merge to the default branch since the watcher last fired it, bots\' merges left out', () => {
+  const cfg = configure({ merged: { enabled: true, trigger: 'merges', count: 3, flow: 'builtin/default' } });
+  const p = poll();
+  const commit = (oid, bot = false) => ({ oid, bot });
+  let commits = [commit('0000000000000000000000000000000000000000')];
+  const { starts, io: given } = io([], { history: () => ({ oid: commits[0].oid, history: commits }) });
+  // Seen the first time, it counts from the head.
+  fire(cfg, p, T(0), given);
+  assert.equal(triggerCursor('o/r', 'merged', 'merges'), '0000000000000000000000000000000000000000');
+  commits = [commit('2222222222222222222222222222222222222222'), commit('1111111111111111111111111111111111111111'), ...commits];
+  fire(cfg, p, T(1), given);
+  commits = [commit('3333333333333333333333333333333333333333', true), ...commits];
+  fire(cfg, p, T(2), given);
+  assert.equal(starts.length, 0);
+  commits = [commit('4444444444444444444444444444444444444444'), ...commits];
+  fire(cfg, p, T(3), given);
+  fire(cfg, p, T(4), given);
+  assert.deepEqual(starts.map((s) => [s.issue, s.trigger.dedupKey, s.body]), [[null, `merges:${'4'.repeat(40)}`, `Flow trigger merged fired on merges: 3 merges came to the default branch, up to ${'4'.repeat(40)}\n`]]);
+  assert.equal(triggerCursor('o/r', 'merged', 'merges'), '4444444444444444444444444444444444444444');
+});
+
+test('merges trigger cursor: a trigger whose event changes counts its old event\'s cursor as none, so it neither fires at once nor stops', () => {
+  const p = poll();
+  const commits = Array.from({ length: 20 }, (_, i) => ({ oid: String(i % 10).repeat(40).slice(0, 39) + 'a', bot: false }));
+  const { starts, io: given } = io([], { history: () => ({ oid: commits[0].oid, history: commits }) });
+  // A schedule's time cursor, then the trigger becomes a merges trigger: it counts from the head, starting nothing.
+  fire(configure({ moved: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/default' } }), p, new Date('2026-12-20T10:10:00Z'), given);
+  fire(configure({ moved: { enabled: true, trigger: 'merges', count: 3, flow: 'builtin/default' } }), p, new Date('2026-12-20T10:20:00Z'), given);
+  assert.equal(starts.length, 0);
+  assert.equal(triggerCursor('o/r', 'moved', 'merges'), commits[0].oid);
+  // Back to a schedule: the head cursor counts as none, and the next due time fires.
+  const back = configure({ moved: { enabled: true, trigger: 'schedule', at: 'every 1h', timezone: 'UTC', flow: 'builtin/default' } });
+  fire(back, p, new Date('2026-12-20T10:30:00Z'), given);
+  fire(back, p, new Date('2026-12-20T11:05:00Z'), given);
+  assert.deepEqual(starts.map((s) => s.trigger.dedupKey), ['schedule:2026-12-20T11:00:00.000Z']);
+});
+
+test('merges trigger past: a cursor past the newest 100 commits, bots\' among them, fires a count of 100', () => {
+  const cfg = configure({ far: { enabled: true, trigger: 'merges', count: 100, flow: 'builtin/default' } });
+  const p = poll();
+  const oid = (n) => n.toString(16).padStart(40, '0');
+  let commits = [{ oid: oid(1), bot: false }];
+  const { starts, io: given } = io([], { history: () => ({ oid: commits[0].oid, history: commits }) });
+  fire(cfg, p, T(0), given);
+  commits = Array.from({ length: 100 }, (_, i) => ({ oid: oid(1000 - i), bot: i % 10 === 0 }));
+  fire(cfg, p, T(1), given);
+  assert.deepEqual(starts.map((s) => s.trigger.dedupKey), [`merges:${oid(1000)}`]);
+});
+
+test('trigger switch of time events: a trigger moved from one time-cursor event to another fires on no earlier event of the new one', () => {
+  const p = poll();
+  const { starts, io: given } = io([issueEvent(31, 5)]);
+  fire(configure({ switched: { enabled: true, trigger: 'release.published', flow: 'builtin/default' } }), p, T(0), io([]).io);
+  fire(configure({ switched: { enabled: true, trigger: 'issue.opened', flow: 'builtin/default' } }), p, T(10), given);
+  assert.equal(starts.length, 0);
+  assert.equal(triggerCursor('o/r', 'switched', 'issue.opened'), T(10).toISOString());
 });

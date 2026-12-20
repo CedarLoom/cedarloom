@@ -19,6 +19,7 @@ export type TriggerSpec = {
   enabled: boolean;
   trigger: TriggerKind;
   at?: string;
+  count?: number;
   filter?: TriggerFilter;
   flow: string;
   step?: string;
@@ -30,13 +31,16 @@ export type TriggerLayer = 'user' | 'owner' | 'local' | 'project';
 // The provider of each capability, whose supportedEvents (core/registry.mts) say which events it reports.
 export type EventProviders = { issues: string; repository: string };
 
-const FIELDS = ['enabled', 'trigger', 'at', 'filter', 'flow', 'step', 'activeHours', 'timezone', 'maxRunsPerWindow'];
+const FIELDS = ['enabled', 'trigger', 'at', 'count', 'filter', 'flow', 'step', 'activeHours', 'timezone', 'maxRunsPerWindow'];
 const REQUIRED = ['enabled', 'trigger', 'flow'] as const;
 // A label or branch name: 1 to 255 characters, no control or format character but the zero-width joiner inside a name (emoji such as
 // U+1F468 U+200D U+1F4BB), no space at either end.
 const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
 const MAX_FILTER = 50;
 const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
+// The merges a merges trigger counts before it fires: no more than the newest 100 commits of the default branch, which the provider
+// reads, can show.
+const COUNT = [1, 100] as const;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isWhole = (v: unknown, [min, max]: readonly [number, number]) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
@@ -48,10 +52,11 @@ const unknownKeys = (value: Record<string, unknown>, path: string, allowed: read
 // The errors of each field entry sets, at path; a field it leaves out is no error here.
 function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
   const found = unknownKeys(entry, path, FIELDS);
-  const { enabled, trigger, at, filter, flow, step, activeHours, timezone, maxRunsPerWindow } = entry;
+  const { enabled, trigger, at, count, filter, flow, step, activeHours, timezone, maxRunsPerWindow } = entry;
   if (enabled !== undefined && typeof enabled !== 'boolean') found.push(`${path}.enabled: must be true or false`);
   if (trigger !== undefined && !TRIGGER_KINDS.includes(trigger as TriggerKind)) found.push(`${path}.trigger: must be one of ${TRIGGER_KINDS.join(', ')}`);
   if (at !== undefined && !(typeof at === 'string' && SCHEDULE_AT.test(at))) found.push(`${path}.at: ${SCHEDULE_AT_RULE}`);
+  if (count !== undefined && !isWhole(count, COUNT)) found.push(`${path}.count: must be a whole number from ${COUNT[0]} to ${COUNT[1]}`);
   if (timezone !== undefined && !isTimezone(timezone)) found.push(`${path}.timezone: must be a time zone name the runtime knows, as "Europe/Berlin" or "UTC"`);
   if (filter !== undefined) {
     if (!isObject(filter)) found.push(`${path}.filter: must be an object`);
@@ -97,10 +102,12 @@ export function triggerShapeErrors(spec: unknown, path: string): string[] {
   const found = fieldErrors(spec, path);
   for (const key of REQUIRED) if (spec[key] === undefined) found.push(`${path}.${key}: required`);
   if (found.length) return found;
-  const { trigger, at, filter } = spec as TriggerSpec;
+  const { trigger, at, count, filter } = spec as TriggerSpec;
   const event = TRIGGER_EVENTS[trigger];
   if (event.capability === 'clock' && at === undefined) found.push(`${path}.at: required for a trigger on ${trigger}`);
   if (event.capability !== 'clock' && at !== undefined) found.push(`${path}.at: only for a schedule trigger`);
+  if (trigger === 'merges' && count === undefined) found.push(`${path}.count: required for a trigger on merges`);
+  if (trigger !== 'merges' && count !== undefined) found.push(`${path}.count: only for a merges trigger`);
   // Filter fields as the catalog declares them for the event: a required one, such as issue.labeled's labels, keeps a trigger from
   // starting a run for every such event.
   const declared: readonly string[] = event.filter.map((f) => f.key);
@@ -140,7 +147,7 @@ function within(inner: string, outer: string): boolean {
   return true;
 }
 
-// The errors of a project config's change to trigger prior at path: it may switch it off, name a later or rarer time, drop names
+// The errors of a project config's change to trigger prior at path: it may switch it off, name a later or rarer time, a higher count, drop names
 // from a filter list or add a list, narrow activeHours, and lower runs or raise minutes of maxRunsPerWindow.
 function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string): string[] {
   const found: string[] = [];
@@ -150,6 +157,8 @@ function widening(prior: TriggerSpec, given: Partial<TriggerSpec>, path: string)
   }
   if (given.at !== undefined && prior.at === undefined) found.push(`${path}.at: only for a schedule trigger`);
   else if (given.at !== undefined && prior.at !== undefined && sooner(given.at, prior.at)) found.push(`${path}.at: ${given.at} is earlier or more often than ${prior.at} from the layers before it; a project config may only name a later or rarer time`);
+  if (given.count !== undefined && prior.count === undefined) found.push(`${path}.count: only for a merges trigger`);
+  else if (given.count !== undefined && prior.count !== undefined && given.count < prior.count) found.push(`${path}.count: ${given.count} is lower than ${prior.count} from the layers before it; a project config may only raise it`);
   for (const key of FILTER_KEYS) {
     const names = given.filter?.[key], before = prior.filter?.[key];
     if (names && before && !names.every((n) => before.includes(n))) found.push(`${path}.filter.${key}: a project config may only drop names from the list the layers before it give`);
@@ -202,6 +211,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     if (given.trigger !== undefined && given.trigger !== prior.trigger) {
       const event = TRIGGER_EVENTS[merged.trigger];
       if (event.capability !== 'clock' && given.at === undefined) delete merged.at;
+      if (merged.trigger !== 'merges' && given.count === undefined) delete merged.count;
       const declared: readonly string[] = event.filter.map((f) => f.key);
       for (const key of FILTER_KEYS) if (!declared.includes(key) && given.filter?.[key] === undefined) delete merged.filter?.[key];
       if (merged.filter && Object.keys(merged.filter).length === 0) delete merged.filter;
@@ -269,6 +279,7 @@ export const TRIGGERS_SCHEMA = {
         enabled: { type: 'boolean', description: 'true switches the trigger on: the user, owner and local configs each override the ones before them; a project config may only switch it off.' },
         trigger: { enum: [...TRIGGER_KINDS], description: 'The event kind that fires this trigger.' },
         at: { type: 'string', pattern: SCHEDULE_AT.source, description: `Schedule time (${SCHEDULE_AT_RULE}), in timezone.` },
+        count: { type: 'integer', minimum: COUNT[0], maximum: COUNT[1], description: 'For a merges trigger: how many merges to the default branch since the watcher last fired it fire it, bots\' merges left out.' },
         filter: {
           type: 'object',
           additionalProperties: false,

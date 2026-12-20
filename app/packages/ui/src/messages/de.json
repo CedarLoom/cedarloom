@@ -3146,6 +3146,7 @@
       "Konfiguration gelöscht."
     ],
     "ui.triggers.empty": ["Keine passenden Flow-Auslöser."],
+    "ui.triggers.err.count": ["Merges müssen eine ganze Zahl von 1 bis 100 sein."],
     "ui.triggers.err.duplicate": [
       "Ein Auslöser namens ",
       ["name"],
@@ -3160,6 +3161,10 @@
     "ui.triggers.field.authors": ["Autoren"],
     "ui.triggers.field.branches": ["Branches"],
     "ui.triggers.field.conclusions": ["Ergebnisse"],
+    "ui.triggers.field.count": ["Merges"],
+    "ui.triggers.field.count-hint": [
+      "Wie viele Merges in den Standardbranch seit seinem letzten Auslösen durch den Watcher ihn auslösen; Merges von Bots zählen nicht."
+    ],
     "ui.triggers.field.day-of-month": ["Tag im Monat"],
     "ui.triggers.field.enabled": ["Aktiviert"],
     "ui.triggers.field.event": ["Ereignis"],
@@ -3209,6 +3214,7 @@
     "ui.triggers.preview.incomplete": [
       "Vervollständigen Sie das Ereignis und seine Felder, um zu sehen, was dieser Auslöser träfe."
     ],
+    "ui.triggers.preview.merges": ["Löst nach ", ["count"], " Merges in den Standardbranch aus"],
     "ui.triggers.preview.more": ["und ", ["count"], " weitere"],
     "ui.triggers.preview.next": ["Nächster Lauf: ", ["at"]],
     "ui.triggers.preview.since": ["Treffer der letzten 7 Tage: ", ["count"]],

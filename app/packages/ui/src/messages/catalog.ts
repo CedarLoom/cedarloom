@@ -771,6 +771,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.delete-prompt',
   'ui.triggers.deleted',
   'ui.triggers.empty',
+  'ui.triggers.err.count',
   'ui.triggers.err.duplicate',
   'ui.triggers.err.flow',
   'ui.triggers.err.name',
@@ -781,6 +782,8 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.authors',
   'ui.triggers.field.branches',
   'ui.triggers.field.conclusions',
+  'ui.triggers.field.count',
+  'ui.triggers.field.count-hint',
   'ui.triggers.field.day-of-month',
   'ui.triggers.field.enabled',
   'ui.triggers.field.event',
@@ -822,6 +825,7 @@ export const MESSAGE_IDS = [
   'ui.triggers.narrow-time',
   'ui.triggers.preview.clone',
   'ui.triggers.preview.incomplete',
+  'ui.triggers.preview.merges',
   'ui.triggers.preview.more',
   'ui.triggers.preview.next',
   'ui.triggers.preview.since',
@@ -1664,6 +1668,7 @@ export interface MessagePlaceholders {
   'ui.triggers.delete-prompt': 'layer' | 'name';
   'ui.triggers.deleted': 'layer' | 'name';
   'ui.triggers.empty': never;
+  'ui.triggers.err.count': never;
   'ui.triggers.err.duplicate': 'name';
   'ui.triggers.err.flow': never;
   'ui.triggers.err.name': never;
@@ -1674,6 +1679,8 @@ export interface MessagePlaceholders {
   'ui.triggers.field.authors': never;
   'ui.triggers.field.branches': never;
   'ui.triggers.field.conclusions': never;
+  'ui.triggers.field.count': never;
+  'ui.triggers.field.count-hint': never;
   'ui.triggers.field.day-of-month': never;
   'ui.triggers.field.enabled': never;
   'ui.triggers.field.event': never;
@@ -1715,6 +1722,7 @@ export interface MessagePlaceholders {
   'ui.triggers.narrow-time': never;
   'ui.triggers.preview.clone': never;
   'ui.triggers.preview.incomplete': never;
+  'ui.triggers.preview.merges': 'count';
   'ui.triggers.preview.more': 'count';
   'ui.triggers.preview.next': 'at';
   'ui.triggers.preview.since': 'count';

@@ -3201,6 +3201,14 @@ msgid "ui.triggers.field.conclusions"
 msgstr "Conclusions"
 
 #. js-lingui-explicit-id
+msgid "ui.triggers.field.count"
+msgstr "Merges"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.count-hint"
+msgstr "How many merges to the default branch since the watcher last fired it fire it; bots' merges do not count."
+
+#. js-lingui-explicit-id
 msgid "ui.triggers.field.templates"
 msgstr "Templates"
 
@@ -3231,6 +3239,10 @@ msgstr "Matched in the last 7 days: {count}"
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.next"
 msgstr "Next run: {at}"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.preview.merges"
+msgstr "Fires after {count} merges to the default branch"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.more"
@@ -3363,6 +3375,10 @@ msgstr "Name must be 2 to 64 lowercase letters, digits, or hyphens."
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.window"
 msgstr "Rate limit requires positive whole numbers for both runs and minutes."
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.err.count"
+msgstr "Merges must be a whole number from 1 to 100."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.err.project-empty"

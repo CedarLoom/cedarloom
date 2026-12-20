@@ -169,6 +169,19 @@ export const FilterFields = ({
 }: FieldProps & { event: TriggerEvent; optionsOf: (field: Filter) => readonly string[] | null }): ReactNode =>
   event.filter.map((field) => <FilterField key={field.key} {...fields} field={field} options={optionsOf(field)} />);
 
+/** A merges trigger's count of merges to the default branch since the watcher last fired it. */
+export const CountField = ({ draft, busy, patch, error }: FieldProps & { error: string | undefined }): ReactNode => (
+  <TextInput
+    label={text('ui.triggers.field.count')}
+    description={text('ui.triggers.field.count-hint')}
+    placeholder="10"
+    value={draft.count}
+    disabled={busy}
+    error={error}
+    onChange={(e) => patch({ count: e.currentTarget.value })}
+  />
+);
+
 /** The hours a trigger may fire in, the one field a default trigger takes beside its switch. */
 export const ActiveHoursField = ({ draft, busy, patch }: FieldProps): ReactNode => (
   <TextInput

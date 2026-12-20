@@ -8,7 +8,7 @@ The watcher starts work in two fixed ways: a switch builds issues labelled ready
 
 ## Decision
 
-- `flow.triggers` maps a trigger name (2 to 64 lowercase letters, digits and `-`, from a letter to a letter or digit) to `{ enabled, trigger, at?, filter?, flow, step?, activeHours?, timezone?, maxRunsPerWindow? }`. `enabled`, `trigger` and `flow`, the id of the flow template to run, are required. `step` starts one step of the flow.
+- `flow.triggers` maps a trigger name (2 to 64 lowercase letters, digits and `-`, from a letter to a letter or digit) to `{ enabled, trigger, at?, count?, filter?, flow, step?, activeHours?, timezone?, maxRunsPerWindow? }`. `enabled`, `trigger` and `flow`, the id of the flow template to run, are required. `step` starts one step of the flow.
 - `trigger` is a closed list, the event catalog of [0020](0020-trigger-event-catalog.md): issue, pull request, release, CI and push events, and `schedule`, each with its filter fields. A later kind, such as `run.ended` for chained runs, joins the catalog. The three this decision began with:
   - `issue.labeled` needs `filter.labels`. It matches an issue that carries one of those labels: when the label is added, and also when the trigger is switched on or the watcher starts, so open issues already labelled are not skipped. Each issue's event key (`dedupKey`) starts it once.
   - `pr.merged` matches a merged pull request, narrowed by `filter.branches` (its base branch) and `filter.labels`.

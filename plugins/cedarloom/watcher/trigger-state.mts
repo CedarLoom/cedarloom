@@ -17,12 +17,15 @@ import { edited, writeJson } from './common.mts';
 
 // A cursor: where a trigger's reading of its events got to, in the form its event source gives (a time, an event id).
 const CURSOR = /^[\x21-\x7e]{1,256}$/;
+// The event a cursor was read for, as the trigger event catalog names it.
+const EVENT = /^[a-z]+(?:\.[a-z]+(?:-[a-z]+)*)?$/;
 // The started keys kept per trigger, the newest first; its cursor keeps an older event from being read again.
 const MAX_SEEN = 1000;
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 
 type Seen = { runId: string; at: string; state: 'starting' | 'started' };
-type Entry = { cursor: string | null; seen: Record<string, Seen> };
+// event: the trigger's event its cursor was read for; none for an entry no cursor of an event was written to.
+type Entry = { cursor: string | null; event?: string; seen: Record<string, Seen> };
 type TriggerFile = { repos: Record<string, Record<string, Entry>> };
 type Options = { env?: NodeJS.ProcessEnv | undefined; at?: string | undefined };
 
@@ -64,11 +67,12 @@ function read(file: string): TriggerFile {
     for (const [trigger, entry] of Object.entries(triggers)) {
       if (!TRIGGER_NAME.test(trigger) || !isObject(entry) || !isObject(entry['seen'])) throw bad();
       if (entry['cursor'] !== null && !(typeof entry['cursor'] === 'string' && CURSOR.test(entry['cursor']))) throw bad();
+      if (entry['event'] !== undefined && !(typeof entry['event'] === 'string' && EVENT.test(entry['event']))) throw bad();
       for (const [key, seen] of Object.entries(entry['seen'])) {
         if (!DEDUP_KEY.test(key) || !isObject(seen) || typeof seen['runId'] !== 'string' || typeof seen['at'] !== 'string' || (seen['state'] !== 'starting' && seen['state'] !== 'started')) throw bad();
         validateRunId(seen['runId']);
       }
-      repos[repo][trigger] = { cursor: entry['cursor'], seen: dict(entry['seen'] as Record<string, Seen>) };
+      repos[repo][trigger] = { cursor: entry['cursor'], ...(entry['event'] === undefined ? {} : { event: entry['event'] }), seen: dict(entry['seen'] as Record<string, Seen>) };
     }
   }
   return { repos };
@@ -116,15 +120,17 @@ function settle(entry: Entry, repo: string, trigger: string, env: NodeJS.Process
   }
 }
 
-// The cursor of a repository's trigger, null before its first.
-export function triggerCursor(repo: string, trigger: string, opts: Options = {}): string | null {
+// The cursor of a repository's trigger for event, null before its first and where it was read for another event: a trigger whose
+// event changed starts as one seen the first time.
+export function triggerCursor(repo: string, trigger: string, event: string, opts: Options = {}): string | null {
   check(repo, trigger);
-  return read(triggerStateFile(opts.env ?? process.env)).repos[repoKey(repo)]?.[trigger]?.cursor ?? null;
+  const entry = read(triggerStateFile(opts.env ?? process.env)).repos[repoKey(repo)]?.[trigger];
+  return entry?.event === event ? entry.cursor : null;
 }
 
-// Moves a trigger's cursor past events that start no run. drop: the key of an event left starting without its run.started that the
+// Moves a trigger's cursor for event past events that start no run. drop: the key of an event left starting without its run.started that the
 // caller gives up; any other such key throws.
-export function advanceCursor(repo: string, trigger: string, cursor: string, opts: Options & { drop?: string } = {}): void {
+export function advanceCursor(repo: string, trigger: string, event: string, cursor: string, opts: Options & { drop?: string } = {}): void {
   check(repo, trigger);
   if (!CURSOR.test(cursor)) throw new Error(`trigger state: cursor ${cursor}: 1 to 256 printable ASCII characters without a space`);
   const env = opts.env ?? process.env;
@@ -132,6 +138,7 @@ export function advanceCursor(repo: string, trigger: string, cursor: string, opt
     const entry = entryOf(state, repo, trigger);
     settle(entry, repo, trigger, env, { drop: opts.drop });
     entry.cursor = cursor;
+    entry.event = event;
     write(triggerStateFile(env), state);
   });
 }
@@ -183,7 +190,7 @@ export function dropUnread(repo: string, trigger: string, given: ReadonlySet<str
 // key starting and the cursor where it was; the error goes to the caller. Another key left starting without its run.started throws,
 // until it starts or advanceCursor moves past it.
 export function startTriggered(
-  { repo, trigger, dedupKey, cursor, runId }: { repo: string; trigger: string; dedupKey: string; cursor?: string | null | undefined; runId: string },
+  { repo, trigger, event, dedupKey, cursor, runId }: { repo: string; trigger: string; event: string; dedupKey: string; cursor?: string | null | undefined; runId: string },
   start: (runId: string) => void,
   opts: Options = {},
 ): { started: boolean; runId: string } {
@@ -210,7 +217,7 @@ export function startTriggered(
     start(runId);
     if (!startedFor(runId, repo, trigger, dedupKey, env)) throw new Error(`trigger state: run ${runId} holds no run.started for ${repo} ${trigger} ${dedupKey}`);
     entry.seen[dedupKey] = { runId, at, state: 'started' };
-    if (cursor !== undefined && cursor !== null) entry.cursor = cursor;
+    if (cursor !== undefined && cursor !== null) Object.assign(entry, { cursor, event });
     prune(entry);
     write(file, state);
     return { started: true, runId };
