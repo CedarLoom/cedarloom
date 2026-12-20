@@ -1,7 +1,7 @@
 // The merge grade of a pull request the watcher would merge (docs/watcher/follow-ups.md#merge-grade): low merges, medium merges
 // within mergeHours, high goes to the owner. The highest of the worker's merge risk lines, the Risk mentions of its issues, whether
 // its build ran as critical work, and the revert rate of the agent that built it. Pure, with a type import alone: the watcher
-// reads the inputs, and the config loader and text.mts read its forms. A sensitive path (policy.mjs OWNER_ONLY), so that no pull
+// reads the inputs, and the config loader and text.mts read its forms. A sensitive path (policy.mts OWNER_ONLY), so that no pull
 // request lowers its own grade.
 import type { Task } from './tasks.mts';
 

@@ -7,8 +7,8 @@ import type { Selected } from '../core/flow-select.mts';
 import { runs } from '../providers/agent/contract.mts';
 import type { Editor, LabelHistory, Post } from '../providers/issues/contract.mts';
 import { type Usage } from './account-usage.mts';
-import { authorLogin, trusts } from './precheck.mjs';
-import { agentPost, byAgent } from './thread.mjs';
+import { authorLogin, trusts } from './precheck.mts';
+import { agentPost, byAgent } from './thread.mts';
 import { buildFor, configFacts, levelAt, overrideLabel, type Facts } from '../core/config.mts';
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
@@ -41,7 +41,7 @@ export const factsOf = (cfg: Config, { candidate, usage }: { candidate: AnyCandi
 // claimed once its run starts: the label off, cl:session on, and the run holds it. A read held for room makes the next poll read
 // ready issues again, so a slot that frees goes to them before a scheduled run.
 // cfg: the repository's config, whose ready label, models.build and config facts it reads, and whose trustedAuthors, with
-// writes (write access), decide whose issue text counts (precheck.mjs trusts); queued: the issues the owner's queue starts here,
+// writes (write access), decide whose issue text counts (precheck.mts trusts); queued: the issues the owner's queue starts here,
 // which need no label; labelled: the labelled ones are read too. The queued issues of an outside tracker (providers.issueMap) are read,
 // claimed and commented on in that tracker, each tracker on its own (pollTracker), and their text counts only by trustedAuthors.
 export function pollIssues(repo: string, clone: () => string, base: string, head: string | undefined, prs: Pr[], cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, queued: Queued[], labelled: boolean) {

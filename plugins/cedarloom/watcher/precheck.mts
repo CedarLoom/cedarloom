@@ -9,23 +9,26 @@ const USERNAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/;
 const EMAIL = /^[A-Za-z0-9_][A-Za-z0-9_+-]*(?:\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*$/;
 const MAX_LOGIN_LENGTH = 256;
 
-export const validLogin = (login) => typeof login === 'string' && login.length <= MAX_LOGIN_LENGTH && (USERNAME.test(login) || EMAIL.test(login));
+export const validLogin = (login: unknown): login is string => typeof login === 'string' && login.length <= MAX_LOGIN_LENGTH && (USERNAME.test(login) || EMAIL.test(login));
 
 // writes(login): true when the login has write access, as the REST API's legacy permission (maintain reads as write) that permission(login) gives or throws on; a failed lookup throws, so nobody counts on a guess.
-export const writers = (permission) => {
-  const known = new Map();
+export const writers = (permission: (login: string) => string): ((login: string | undefined) => boolean) => {
+  const known = new Map<string, boolean>();
   return (login) => {
     if (!validLogin(login)) return false;
-    if (!known.has(login)) known.set(login, ['admin', 'write'].includes(permission(login)));
-    return known.get(login);
+    const cached = known.get(login);
+    if (cached !== undefined) return cached;
+    const writes = ['admin', 'write'].includes(permission(login));
+    known.set(login, writes);
+    return writes;
   };
 };
 
 // Canonical lower-case author login, turning a GitHub App's app/<slug> into <slug>[bot]; empty for a missing or deleted account.
-export const authorLogin = (login) => (login ?? '').replace(/^app\/(.+)$/i, '$1[bot]').toLowerCase();
+export const authorLogin = (login: string | null | undefined): string => (login ?? '').replace(/^app\/(.+)$/i, '$1[bot]').toLowerCase();
 
 // The trust decision for a post (providers/issues/contract.mts Post: an issue's body or a comment): its author is the repository owner, a trustedAuthors login, or a member or collaborator with write access.
-export const trusts = (policy, writes) => {
+export const trusts = (policy: { trustedAuthors?: string[] }, writes: (login: string | undefined) => boolean): ((post: { author: string | null; association: string }) => boolean) => {
   const trusted = new Set((policy.trustedAuthors ?? []).map(authorLogin).filter(Boolean));
   return (p) => {
     const author = authorLogin(p.author);

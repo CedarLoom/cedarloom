@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { sh } from '../watcher/policy.mjs';
+import { sh } from '../watcher/policy.mts';
 
 test('policy: sh kills a command that outlives its timeout, also one that ignores SIGTERM', () => {
   const ignoring = 'process.on("SIGTERM", () => {}); setTimeout(() => {}, 4000);';

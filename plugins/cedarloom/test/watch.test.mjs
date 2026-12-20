@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mergeInto } from '../providers/session/plain.mts';
-import { superseded } from '../watcher/merge.mjs';
+import { superseded } from '../watcher/merge.mts';
 import { installSessionProvider } from './ext-provider.mjs';
 import { buildFirst, cycles, sshOrigin } from './flow-start.mjs';
 import { initRepo } from './git-repo.mjs';
 import { SPEC } from './spec.mjs';
 import { adoptRed, brief, movedReviews, reviewAfterOf, reviewBrief, namedHead, capDefault, fixesBots, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd, releaseCause } from '../watcher/watch.mts';
-import { trusts } from '../watcher/precheck.mjs';
+import { trusts } from '../watcher/precheck.mts';
 import { labelRisk, workerBrief } from '../watcher/ready.mts';
 import { acceptPlan } from '../watcher/plan.mts';
 import { claimOf, staleClaim } from '../core/claim.mts';
@@ -98,7 +98,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     ['.github/workflows/ci.yml', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
   assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/guard/gate.mts', 'src/hooks/guard/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/hooks/guard/gate.mts']);
-  const decision = ['plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/watcher/merge-checks.mjs', 'plugins/cedarloom/watcher/merge.mjs', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/watcher/precheck.mjs', 'plugins/cedarloom/watcher/thread.mjs', 'plugins/cedarloom/core/git.mts'];
+  const decision = ['plugins/cedarloom/watcher/policy.mts', 'plugins/cedarloom/watcher/merge-checks.mts', 'plugins/cedarloom/watcher/merge.mts', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/watcher/precheck.mts', 'plugins/cedarloom/watcher/thread.mts', 'plugins/cedarloom/core/git.mts'];
   assert.deepEqual(sensitiveFiles(decision, [], []), decision);
 });
 
