@@ -1,0 +1,9 @@
+{
+  "overrides": {
+    "acme/site#14": {
+      "from": "app",
+      "at": "2026-12-18T09:30:00.000Z",
+      "texts": ["model:build:frontier", "effort:review:max"]
+    }
+  }
+}

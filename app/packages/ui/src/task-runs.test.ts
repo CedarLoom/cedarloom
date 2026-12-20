@@ -45,6 +45,7 @@ const run = (steps: Run['steps'], verdicts: Run['verdicts'] = []): Run => ({
   trigger: null,
   agent: null,
   headSha: null,
+  models: null,
   steps,
   verdicts,
   artifacts: [],
@@ -115,6 +116,7 @@ it('run summary: names the trigger, agent and head commit with a link, and shows
       trigger: 'ci-red',
       agent: 'claude',
       headSha: '7a3c1d9e5b2f48061c7d0e9a3b5f2c4d6e8a1b0c',
+      models: null,
     },
   ]);
   expect(html).toContain('ci-red');
