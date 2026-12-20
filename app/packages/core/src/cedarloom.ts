@@ -522,7 +522,7 @@ export const ModelChoices = z.object({
 export type ModelChoices = z.infer<typeof ModelChoices>;
 
 /** Sets an issue's model override to texts the choices offered (`cedarloom model set --app`), or clears it with none. */
-export const ModelChange = z.strictObject({ issue: z.union([IssueRef, KeyRef]), texts: z.array(ModelText).max(8) });
+export const ModelChange = z.strictObject({ issue: z.union([IssueRef, KeyRef]), texts: z.array(ModelText).max(16) });
 export type ModelChange = z.infer<typeof ModelChange>;
 
 /** The issue whose model choices to read. */

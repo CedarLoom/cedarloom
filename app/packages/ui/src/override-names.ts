@@ -50,7 +50,8 @@ export const scopeName = (scope: string): string => text('ui.model.scope-name', 
  */
 export const textName = (choice: string, grades: Grades, texts: readonly string[] = []): string => {
   const { kind, scope, value } = partsOf(choice);
-  const vendor = texts.map(partsOf).find((p) => p.kind === 'vendor' && p.scope === scope)?.value ?? null;
+  const vendors = texts.map(partsOf).filter((p) => p.kind === 'vendor');
+  const vendor = (vendors.find((p) => p.scope === scope) ?? vendors.find((p) => p.scope === 'task'))?.value ?? null;
   return text('ui.model.named', { kind, scope: scopeName(scope), value: valueName(kind, value, grades, vendor) });
 };
 

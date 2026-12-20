@@ -12,7 +12,7 @@ import { agentPost, byAgent } from './thread.mjs';
 import { buildFor, configFacts, overrideLabel, type Facts } from '../core/config.mts';
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
-import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type RunModels, type Source } from '../core/model-override.mts';
+import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
 import { readOverrides, storedOf, type Stored } from './overrides.mts';
 import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
@@ -470,9 +470,9 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
 // The models sources set at risk under cfg: the class's candidates of each step role are their base and floor. Review's are its
 // reviewers' that run a worker, else build's (command reviewers only); verify's floor also counts review's, as a recheck merge step
 // runs on them.
-export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'agents' | 'grades'>, risk: Risk): RunModels {
+export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'agents' | 'grades'>, risk: Risk, steps?: readonly OverrideStep[]): RunModels {
   const { bases, floors } = classModels(cfg.models, risk);
-  return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors);
+  return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors, steps);
 }
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;

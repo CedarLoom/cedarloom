@@ -2255,7 +2255,7 @@ function modelCommand(rest: string[]) {
   if (!entry || !(verb === 'clear' || verb === 'choices' ? rest.length === 2 : verb === 'set' && (from === 'cli' || from === 'app') && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
   if (verb === 'choices') {
     const { cfg, risk, steps } = classOf(task, entry);
-    return { risk, steps, choices: choicesOf(steps, cfg.agents).filter((t) => { const s = storedSources([t]); return !('problems' in s) && !resolveClass(s, cfg, risk).ignored; }) };
+    return { risk, steps, choices: choicesOf(steps, cfg.agents).filter((t) => { const s = storedSources([t]); return !('problems' in s) && !resolveClass(s, cfg, risk, steps).ignored; }) };
   }
   if (verb === 'set') {
     const sources = storedSources(texts);
@@ -2263,7 +2263,7 @@ function modelCommand(rest: string[]) {
     const { cfg, risk, steps } = classOf(task, entry);
     const lacking = [...new Set(sources.flatMap((s) => Object.keys(s.asked)))].filter((scope) => scope !== 'task' && !(steps as string[]).includes(scope));
     if (lacking.length) throw new Error(`${task}: its flow has no ${lacking.join(' or ')} step to set (${steps.join(', ')})`);
-    const { ignored = [] } = resolveClass(sources, cfg, risk);
+    const { ignored = [] } = resolveClass(sources, cfg, risk, steps);
     if (ignored.length) throw new Error(`${task} (${risk}): ${ignored.map((i) => `${i.what}: ${i.why}`).join('; ')}`);
   }
   // Private repository names: the state folder is its owner's only, as the watcher's start makes it.

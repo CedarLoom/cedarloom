@@ -249,7 +249,7 @@ type Field = { pick: Pick; source: Source; what: string[] };
 // and within one scope a later source over an earlier one. The candidates its pick resolves to on the step's class candidates (bases),
 // unless it names none or, where the step is floored, runs below its floor (floors, by default its class candidates). A step the sources leave alone, or whose pick is refused, keeps
 // its class's models and is left out; ignored lists each refusal. from is the source of the step's target, else of its effort.
-export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, Model[]>, risk: Risk, cfg: { agents: Agent[]; grades: Table }, floors: Record<OverrideStep, Model[]> = bases): RunModels {
+export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, Model[]>, risk: Risk, cfg: { agents: Agent[]; grades: Table }, floors: Record<OverrideStep, Model[]> = bases, steps: readonly OverrideStep[] = OVERRIDE_STEPS): RunModels {
   const fields = new Map<string, Field>();
   for (const source of sources) for (const [scope, pick] of Object.entries(source.asked) as [Scope, Pick][]) {
     if (hasTarget(pick)) fields.set(`${scope} target`, { pick: targetPart(pick), source, what: source.text });
@@ -258,7 +258,7 @@ export function resolveRunModels(sources: Source[], bases: Record<OverrideStep, 
   }
   const out: RunModels = {};
   const ignored: { what: string; why: string }[] = [];
-  for (const step of OVERRIDE_STEPS) {
+  for (const step of steps) {
     const target = fields.get(`${step} target`) ?? fields.get('task target');
     const effort = fields.get(`${step} effort`) ?? fields.get('task effort');
     const vendor = fields.get(`${step} vendor`) ?? fields.get('task vendor');

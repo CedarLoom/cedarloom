@@ -132,6 +132,7 @@ const Picker = ({
   choices,
   picks,
   grades,
+  vendor,
   set,
 }: {
   kind: Kind;
@@ -140,6 +141,8 @@ const Picker = ({
   choices: readonly string[] | string | null;
   picks: Picks;
   grades: Grades;
+  /** The vendor the step runs on, its own or the task's, which names its grades. */
+  vendor: string | null;
   set: (value: string | null) => void;
 }): ReactNode => (
   <Select
@@ -153,7 +156,7 @@ const Picker = ({
     }
     data={valuesOf(typeof choices === 'object' ? choices : null, scope, kind, picks[kind]).map((value) => ({
       value,
-      label: valueName(kind, value, grades, kind === 'model' ? picks.vendor : null),
+      label: valueName(kind, value, grades, kind === 'model' ? vendor : null),
     }))}
     // Inside a popover, a list in a portal would close it on a click.
     comboboxProps={{ withinPortal: false }}
@@ -202,6 +205,45 @@ const StepButtons = ({
   </>
 );
 
+// The vendor, model and effort lists of one step.
+const StepPickers = ({
+  scope,
+  issue,
+  choices,
+  picks,
+  grades,
+  vendor,
+  change,
+}: {
+  scope: string;
+  issue: string;
+  choices: readonly string[] | string | null;
+  picks: Picks;
+  grades: Grades;
+  vendor: string | null;
+  change: (picks: Picks) => void;
+}): ReactNode =>
+  KINDS.map((kind) => (
+    <Picker
+      key={kind}
+      kind={kind}
+      scope={scope}
+      issue={issue}
+      choices={choices}
+      picks={picks}
+      grades={grades}
+      vendor={vendor}
+      set={(value) => change({ ...picks, [kind]: value })}
+    />
+  ));
+
+// Whether Set has something to send. Until the flow's steps are read nothing is sent: the stored texts of the steps not
+// shown would be dropped.
+const settableOf = (scope: string, picks: Picks, choices: readonly string[] | string | null, grades: Grades): boolean =>
+  readOf(choices) !== null &&
+  KINDS.some((kind) => picks[kind] !== null) &&
+  refusalOf(scope, picks, readOf(choices), grades) === null;
+
 // One flow step's row: its vendor, model and effort lists, then Set and Clear for that step alone.
 const StepRow = ({
   scope,
@@ -209,6 +251,7 @@ const StepRow = ({
   choices,
   picks,
   grades,
+  vendor,
   stored,
   sending,
   change,
@@ -219,38 +262,38 @@ const StepRow = ({
   choices: readonly string[] | string | null;
   picks: Picks;
   grades: Grades;
+  vendor: string | null;
   stored: boolean;
   sending: boolean;
   change: (picks: Picks) => void;
   send: (picks: Picks) => void;
-}): ReactNode => (
-  <Group gap="xs" wrap="nowrap" role="group" aria-label={scopeName(scope)}>
-    <Text size="sm" w={70} fw={500}>
-      {scopeName(scope)}
-    </Text>
-    {KINDS.map((kind) => (
-      <Picker
-        key={kind}
-        kind={kind}
+}): ReactNode => {
+  return (
+    <Group gap="xs" wrap="nowrap" role="group" aria-label={scopeName(scope)}>
+      <Text size="sm" w={70} fw={500}>
+        {scopeName(scope)}
+      </Text>
+      <StepPickers
         scope={scope}
         issue={issue}
         choices={choices}
         picks={picks}
         grades={grades}
-        set={(value) => change({ ...picks, [kind]: value })}
+        vendor={vendor}
+        change={change}
       />
-    ))}
-    <StepButtons
-      scope={scope}
-      issue={issue}
-      settable={KINDS.some((kind) => picks[kind] !== null) && refusalOf(scope, picks, readOf(choices), grades) === null}
-      stored={stored}
-      sending={sending}
-      send={() => send(picks)}
-      clear={() => send(NONE)}
-    />
-  </Group>
-);
+      <StepButtons
+        scope={scope}
+        issue={issue}
+        settable={settableOf(scope, picks, choices, grades)}
+        stored={stored && readOf(choices) !== null}
+        sending={sending}
+        send={() => send(picks)}
+        clear={() => send(NONE)}
+      />
+    </Group>
+  );
+};
 
 // The one line under the steps: why a step cannot be set, why a send failed, or the override as the owner reads it.
 const StatusLine = ({
@@ -311,6 +354,7 @@ const ModelForm = ({ client, issue, read }: { client: Api; issue: string; read: 
           choices={choices}
           picks={picksFor(scope)}
           grades={read.grades}
+          vendor={picksFor(scope).vendor ?? picksFor('task').vendor}
           stored={textsOf(scope, picksOf(stored, scope)).length > 0}
           sending={sending}
           change={(picks) => setPicked({ ...picked, [scope]: picks })}

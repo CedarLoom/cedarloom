@@ -6482,7 +6482,7 @@
             ]
           },
           "texts": {
-            "maxItems": 8,
+            "maxItems": 16,
             "type": "array",
             "items": {
               "type": "string",
@@ -15574,7 +15574,7 @@
             ]
           },
           "texts": {
-            "maxItems": 8,
+            "maxItems": 16,
             "type": "array",
             "items": {
               "type": "string",
