@@ -12,8 +12,9 @@ import { forgejoLinks, forgejoRepository, giteaLinks, giteaRepository } from '..
 import { budget, ghProgram, github, githubLinks } from '../providers/tracker/github/repository.mts';
 import { glabProgram, gitlab, gitlabLinks } from '../providers/tracker/gitlab/repository.mts';
 import { SANDBOXES } from '../providers/sandbox/contract.mts';
-import { command, PROVIDERS } from '../providers/session/run.mts';
+import { command } from '../providers/session/run.mts';
 import type { TriggerEvent } from './trigger-events.mts';
+import { PROVIDERS } from '../providers/session/contract.mts';
 
 // A repository or issue provider's status: experimental, untested against a live account; guarded, the guard refuses its owner
 // steps (merges, releases, token reads, removals and owner labels), without which the watcher starts no worker on it.

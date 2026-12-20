@@ -18,7 +18,7 @@ The rules, skills, agents and hooks name no agent and no runtime. Two thin layer
 ## Consequences
 
 - A new agent needs agent notes, generated agent files and a run of the session features ([Supported agents](../stack.md#supported-agents)). The config loader's `AGENTS` list must name it, and the watcher's agent lists must name it to run its workers and read its usage.
-- A new runtime needs one adapter that keeps the contract. A built-in adapter also joins `PROVIDERS` in `providers/session/run.mts`, so the user config's `session` key can name it; the key can instead name `<extension id>/<provider>`, a session provider declared by an approved extension ([0011](0011-extensions.md)).
+- A new runtime needs one adapter that keeps the contract. A built-in adapter also joins `PROVIDERS` in `providers/session/contract.mts`, so the user config's `session` key can name it; the key can instead name `<extension id>/<provider>`, a session provider declared by an approved extension ([0011](0011-extensions.md)).
 - A feature an agent cannot support shows as "no" or "partial" in the agents table and in its agent notes. The rules, skills and hooks do not branch on the agent.
 - Text for agents refers to "your agent notes" instead of a command, tool or prefix.
 - Every adapter keeps to the contract's surface, even where its runtime offers more.

@@ -31,7 +31,7 @@ import { proxyThread, startProxy } from '../sandbox/proxy.mts';
 import { removeAppToken, writeAppToken } from '../sandbox/srt.mts';
 import { apiBase, appSync, mintInChild, normalizeHost } from '../tracker/github/app.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
-import type { Capabilities, SessionLink } from './run.mts';
+import type { Capabilities, SessionLink, Status } from './contract.mts';
 import { VERDICTS } from '../../core/verdict.mts';
 import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 
@@ -1462,14 +1462,14 @@ function sessionOf(id: string, job: Job): SessionLink | null {
 }
 
 // A worker job's status names its session link, its sandbox and the repository it started from.
-function status(id: string) {
+function status(id: string): Status {
   const job = readJob<Job>(jobsDir(), id);
   const out = statusOf(id, job);
   const session = sessionOf(id, job);
   return 'script' in job ? { ...out, session: null } : { ...out, session, sandbox: job.sandbox, repo: job.repo };
 }
 
-function statusOf(id: string, job: Job) {
+function statusOf(id: string, job: Job): Status {
   // A run that only waits for the processes its CLI left (endLingering) reports the result; cleanup and continue still refuse it.
   if (running(job) && !existsSync(join(jobsDir(), id, GRACE))) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
   // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
