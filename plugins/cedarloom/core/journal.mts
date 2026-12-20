@@ -467,6 +467,8 @@ export type RunState = {
   repo: string | null;
   issue: number | null;
   pr: number | null;
+  // The head the run last pushed to its pull request (pr.pushed), null before its first push.
+  prHead: string | null;
   branch: string | null;
   template: string | null;
   // The planHash of template, null for a run that recorded none.
@@ -1153,6 +1155,7 @@ export function initialRunState(runId: string): RunState {
     repo: null,
     issue: null,
     pr: null,
+    prHead: null,
     branch: null,
     template: null,
     planHash: null,
@@ -1553,7 +1556,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
     }
     case 'pr.pushed': {
       if (state.pr !== null && state.pr !== event.pr) throw new Error(`run ${state.runId}: pull request ${event.pr} is not the run's, ${state.pr}`);
-      return { ...state, lastSeq: event.seq, pr: event.pr };
+      return { ...state, lastSeq: event.seq, pr: event.pr, prHead: event.headSha };
     }
     case 'run.ended': {
       return {
