@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileRunPlan, mergesSince, spacingHold } from '../watcher/schedules.mts';
-
-// Machine time; 7 December 2026 is a Monday.
-const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
+import { LABELS } from '../core/config.mts';
+import { fileRunPlan, issueChange, mergesSince } from '../watcher/schedules.mts';
 
 test('schedules: the merge count leaves out an app\'s commits and counts down to the stored head', () => {
   const history = [{ oid: 'c', bot: false }, { oid: 'b', bot: true }, { oid: 'a', bot: false }, { oid: 'z', bot: false }];
@@ -14,24 +12,19 @@ test('schedules: the merge count leaves out an app\'s commits and counts down to
   assert.equal(mergesSince(history, undefined), 0);
 });
 
-test('schedules: scheduled starts keep their spacing: one per poll, the next spacing minutes after the newest, the analysis included', () => {
-  const t = at(7, 4);
-  const minute = 60_000;
-  const jobs = [
-    { job: 'w-1', started: new Date(t - 60 * 60_000).toISOString() },
-    { job: 'm-1', schedule: 'maintain', started: new Date(t - 30 * 60_000).toISOString() },
-    { job: 'a-1', schedule: 'analyze', started: new Date(t).toISOString() },
-  ];
-  // A poll that began at now.
-  const hold = (list, spacing, now, begun = now) => spacingHold(list, { spacing, now, begun });
-  assert.equal(hold([], 10, t), null);
-  assert.equal(hold(jobs, 10, t + 9 * minute), 'held: the analyze run a-1 started less than 10 minutes ago');
-  assert.equal(hold(jobs, 10, t + 10 * minute), null);
-  // A worker that is no scheduled run holds nothing.
-  assert.equal(hold(jobs.slice(0, 1), 10, t), null);
-  // Without spacing, still one per poll.
-  assert.equal(hold(jobs, 0, t + minute), null);
-  assert.equal(hold(jobs, 0, t + minute, t - minute), 'held: the analyze run a-1 started this poll');
+test('schedules: the backlog change read leaves out the watcher\'s own backlog and maintain plans, closed, edited, ticked or relabelled', () => {
+  const item = (title, login, labels = []) => ({ title, user: { login }, labels });
+  const plan = (login, labels = ['cl:from-backlog', 'cl:needs-human']) => item('Plan: backlog 2026-12-14', login, labels);
+  assert.equal(issueChange([], 'cl-bot', LABELS), false);
+  assert.equal(issueChange([plan('cl-bot'), plan('CL-Bot', ['cl:from-maintain'])], 'cl-bot', LABELS), false);
+  // Someone else's plan, another source's plan, or any other issue or pull request, is a change.
+  assert.equal(issueChange([plan('mallory')], 'cl-bot', LABELS), true);
+  assert.equal(issueChange([plan('cl-bot', ['cl:from-improve', 'cl:needs-human'])], 'cl-bot', LABELS), true);
+  assert.equal(issueChange([plan('cl-bot'), item('Fix the login', 'owner')], 'cl-bot', LABELS), true);
+  // An author without a login, as the change read gives a deleted account's, is someone else.
+  assert.equal(issueChange([plan(null)], 'cl-bot', LABELS), true);
+  // A full page of 10 may hide more: a change.
+  assert.equal(issueChange(Array.from({ length: 10 }, () => plan('cl-bot')), 'cl-bot', LABELS), true);
 });
 
 test('schedules: maintain files one plan of its findings, adds a later run\'s new ones to it, and files no report issue', () => {
