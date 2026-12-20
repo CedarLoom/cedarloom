@@ -49,6 +49,11 @@ test('imports must stay inside the plugin or name a Node built-in or the Claude 
   assert.deepEqual(names('x/a.mjs', "const load = createRequire(import.meta.url);\nconst data = load('../b.json'); const fs = load('node:fs');"), []);
 });
 
+test('a package the release bundles may be imported, any other may not', () => {
+  assert.deepEqual(names('x/a.mts', "import { parseDocument } from 'yaml';\nimport { x } from 'yaml/util';"), []);
+  assert.deepEqual(names('x/a.mts', "import x from 'yaml-like';"), ['import-outside']);
+});
+
 test('Orca is found outside the orchestration parts of a plugin, and passes in them', () => {
   const orca = (path, text) => offences(path, text, path.split('/').slice(0, 2).join('/'));
   assert.deepEqual(orca('plugins/cedarloom/skills/a/SKILL.md', 'Run `orca task-create --spec-file spec.md`.'), ['orca-only-orchestration']);
