@@ -1620,6 +1620,11 @@ test('step output read container: a worker\'s container binds the folders of ear
     const job = { dir, worktree, repo: root, plugin: PLUGIN, plugins: [], read: [], configHome, outputs: [outputs], domains: [], program: realpathSync(join(bin, name)), git: { gh: 'gh', name: 't', email: 't@example.com' } };
     const spec = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, job, WRAP_TOKENS).args.at(-1));
     assert.deepEqual(spec.mounts.filter((m) => m.includes(outputs)), [`type=bind,source=${outputs},target=${outputs},readonly`], name);
+    // A folder named through a link is mounted at the name the worker's text gives.
+    const named = join(root, 'named');
+    if (!existsSync(named)) symlinkSync(outputs, named);
+    const linked = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [named] }, WRAP_TOKENS).args.at(-1));
+    assert.ok(linked.mounts.includes(`type=bind,source=${outputs},target=${named},readonly`), name);
     // A folder that holds the home folder, or lies in the worktree, is bound nowhere.
     for (const folder of [dirname(realpathSync(homedir())), join(worktree, '.cedarloom')]) assert.throws(() => box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, { ...job, outputs: [folder] }, WRAP_TOKENS), /which no worker reads/, `${name} ${folder}`);
   }

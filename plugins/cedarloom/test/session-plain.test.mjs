@@ -538,13 +538,14 @@ test('step output paths: plain start --read records each folder of earlier steps
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8')).reads, outputs);
   // Claude Code may read them and not edit them.
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions.allow, outputs.map((folder) => `Read(/${folder}/**)`));
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8')).permissions.deny.slice(-2), outputs.map((folder) => `Edit(/${folder}/**)`));
   // A sandboxed launch gives its sandbox the same folders, which it reads and never writes.
   assert.deepEqual(boxJobOf(root, join(root, 'w'), join(root, 'repo'), { dirs: [] }, outputs).outputs, outputs);
   await ended(job.job);
   writeFileSync(join(root, 'file'), '');
   symlinkSync(outputs[0], join(root, 'link'));
   // Nor a folder that holds or lies in the session providers' job folders.
-  for (const folder of ['run.out/a', join(root, 'file'), join(root, 'link'), join(root, 'gone'), join(root, 'state'), dir]) assert.throws(() => start('clean', '--read', folder), { status: 2 }, folder);
+  for (const folder of ['run.out/a', join(root, 'file'), join(root, 'link'), join(root, 'gone'), join(root, 'state'), dir, '/']) assert.throws(() => start('clean', '--read', folder), { status: 2 }, folder);
 });
 
 test('plain provider: slots apart while running: two jobs started on one clone get different slots', async () => {

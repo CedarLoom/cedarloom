@@ -307,7 +307,7 @@ export function accountOf(worker: Worker, value: string | undefined, boxName = '
 // Extension agent plugins load via --plugin-dir. When account is set, lists plugins inside that cswap session profile (never
 // leaking cswap stderr/emails on failure) and switches every non-builtin profile plugin off, because CedarLoom and extension
 // agent plugins load via --plugin-dir. Claude Code's own plugins (@builtin) stay as they are. A listing that fails fails the start.
-// reads: the folders of earlier flow steps' outputs (start --read), which Claude Code may read and not edit (a Read rule of each).
+// reads: the folders of earlier flow steps' outputs (start --read): a Read allow rule and an Edit deny rule of each, and no working folder.
 export function workerSettings(worktree: string, extraEnabled: string[] = [], ms = 60_000, account?: string, reads: string[] = []) {
   let raw: string;
   if (account !== undefined) {
@@ -331,17 +331,17 @@ export function workerSettings(worktree: string, extraEnabled: string[] = [], ms
   if (!Array.isArray(listed) || listed.some((p) => typeof (p as { id?: unknown } | null)?.id !== 'string')) throw new Error('claude plugin list --json printed no list of plugins with ids');
   const off = (listed as { id: string }[]).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
   const on = account !== undefined ? [] : [CEDARLOOM, ...extraEnabled];
-  return { permissions: { deny: DENY, ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
+  return { permissions: { deny: [...DENY, ...reads.map((folder) => `Edit(/${folder}/**)`)], ...(reads.length ? { allow: reads.map((folder) => `Read(/${folder}/**)`) } : {}) }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...on.map((id) => [id, true])]) };
 }
 
 // Refuses a start --read folder that is no absolute path of a folder, or a link, or that holds or lies in the session providers' job
 // folders or the user's CedarLoom config folder: a worker reads each.
 export function checkReads(reads: readonly string[]) {
-  const closed = [join(STATE, 'session'), userFolder()].map((p) => realOr(p));
+  // Each by its real path and as given, as a folder not made yet has no real path to compare.
+  const closed = [join(STATE, 'session'), userFolder()].flatMap((p) => [realOr(p), resolve(p)]);
   for (const folder of reads) {
     if (!isAbsolute(folder) || !lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`usage: --read ${folder}: must be the absolute path of a folder, no link`);
-    const found = realOr(folder);
-    if (closed.some((c) => found === c || found.startsWith(`${c}/`) || c.startsWith(`${found}/`))) throw new Error(`usage: --read ${folder}: holds or lies in the session providers' job folders or the CedarLoom config folder`);
+    if ([realOr(folder), resolve(folder)].some((found) => closed.some((c) => inside(found, c) || inside(c, found)))) throw new Error(`usage: --read ${folder}: holds or lies in the session providers' job folders or the CedarLoom config folder`);
   }
 }
 
