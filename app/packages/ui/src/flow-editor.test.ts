@@ -20,6 +20,7 @@ import {
   updateGate,
   updateMeta,
   updateStep,
+  variablesAt,
 } from './flow-draft.ts';
 import { record, redo, undo, historyOf } from './flow-history.ts';
 import { FlowInspector } from './flow-inspector.tsx';
@@ -386,4 +387,53 @@ it('flows merge model: a merge step takes a model role and its own agent, model 
   const html = await renderInspector({ ...USER_SHOWN, template: { ...t, steps: [merge, ...t.steps] } });
   expect(html).toContain('<option value="claude-opus-4-6" selected="">');
   expect(html).toContain('<option value="review" selected="">');
+});
+
+it('flows step kind forms: project scope offers no Command, and argument menus list no untrusted variable', async () => {
+  const look = { id: 'look', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', transitions: { ok: 'lint' } };
+  const lint = {
+    id: 'lint',
+    kind: 'script',
+    writeAccess: 'read-only',
+    run: ['make', 'lint'],
+    transitions: { ok: 'report' },
+  };
+  const report = {
+    id: 'report',
+    kind: 'instruction',
+    writeAccess: 'read-only',
+    text: 'Report.',
+    transitions: { ok: 'done' },
+  };
+  const done = { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' };
+  const steps = [look, lint, report, done];
+  const template = { ...USER_SHOWN.template, entry: 'look', steps };
+  const catalog = {
+    ...CATALOG,
+    variables: [
+      { name: 'issue', class: 'safe' as const },
+      { name: 'steps.<id>.outcome', class: 'safe' as const },
+      { name: 'steps.<id>.summary', class: 'untrusted' as const },
+    ],
+  };
+  // An argument takes safe variables alone: the run's and earlier steps' outcomes, no worker's summary.
+  expect(variablesAt(template, 'lint', catalog, 'run')).toEqual([
+    { name: 'issue', untrusted: false },
+    { name: 'steps.look.outcome', untrusted: false },
+  ]);
+  // A worker's text takes the summary too, marked untrusted, and an output file no worker reads yet.
+  expect(variablesAt(template, 'report', catalog, 'text')).toEqual([
+    { name: 'issue', untrusted: false },
+    { name: 'steps.look.outcome', untrusted: false },
+    { name: 'steps.look.summary', untrusted: true },
+    { name: 'steps.lint.outcome', untrusted: false },
+  ]);
+  const command = { ...template, steps: [lint, look, report, done] };
+  const user = await renderInspector({ ...USER_SHOWN, template: command });
+  expect(user).toMatch(/<input(?=[^>]*value="command")(?=[^>]*checked="")[^>]*>/);
+  expect(user).not.toMatch(/<input(?=[^>]*value="command")(?=[^>]*disabled="")[^>]*>/);
+  expect(user).not.toContain('A project template runs no command');
+  const project = await renderInspector({ ...USER_SHOWN, layer: 'project', template: command });
+  expect(project).toMatch(/<input(?=[^>]*value="command")(?=[^>]*disabled="")[^>]*>/);
+  expect(project).toContain('A project template runs no command: a cloned repository would choose it.');
 });

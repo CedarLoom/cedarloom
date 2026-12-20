@@ -6250,7 +6250,7 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
 }) => {
   await page.setViewportSize(FLOW_VIEWPORT);
   await changesWith(page, flowAnswers, '/flows?id=quick');
-  await page.getByRole('button', { name: /^Add a gate step/ }).press('Enter');
+  await page.getByRole('button', { name: /^Add step Gate/ }).press('Enter');
   const added = flowCard(page, 'gate-1');
   await expect(added).toHaveCount(1);
   await expect(page).toHaveURL(/step=gate-1/);
@@ -6285,6 +6285,112 @@ test('flows edit: the palette adds a step, undo and redo step through it, Delete
   await accessible(page);
 });
 
+// The flows answers with a catalog of variables and a user instruction file, and a validate, preview and save that pass; saved holds
+// the template the save sent.
+const stepKindAnswers = (saved: { body?: unknown }): Answers => ({
+  ...flowAnswers,
+  'GET /api/flows/catalog': () => [
+    200,
+    {
+      skills: [{ name: 'workflow', layer: 'core' }],
+      scripts: [{ id: 'ready-check', writeAccess: 'read-only', watcherSafe: true }],
+      modelRoles: ['build'],
+      instructions: [{ file: 'triage.md', layer: 'user', sha256: HASH }],
+      variables: [
+        { name: 'repo', class: 'safe' },
+        { name: 'issue', class: 'safe' },
+        { name: 'steps.<id>.outcome', class: 'safe' },
+        { name: 'steps.<id>.summary', class: 'untrusted' },
+      ],
+    },
+  ],
+  'POST /api/flows/validate': () => [200, { valid: true, id: 'quick', scope: 'user', planHash: HASH }],
+  'POST /api/flows/preview': () => [
+    200,
+    {
+      id: 'quick',
+      file: '/flows/Quick.flow.json',
+      previousPlanHash: HASH,
+      nextPlanHash: HASH,
+      changed: true,
+      stepsAdded: [],
+      stepsRemoved: [],
+      stepsChanged: [],
+    },
+  ],
+  'POST /api/flows/save': (request): Reply => {
+    const body: unknown = request.postDataJSON();
+    saved.body = body;
+    return [200, { id: 'quick', file: '/flows/Quick.flow.json', previousPlanHash: HASH, planHash: HASH }];
+  },
+});
+
+test('flow step kinds: with the keyboard, a person adds Command, Skill and File steps, inserts {{issue}} into an argument, and saves', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  const saved: { body?: unknown } = {};
+  await changesWith(page, stepKindAnswers(saved), '/flows?id=quick');
+  await page.getByRole('button', { name: /^Add step Script/ }).press('Enter');
+  await expect(page).toHaveURL(/step=script-1/);
+  const runs = page.getByRole('radiogroup', { name: 'What the script step runs' });
+  await runs.getByRole('radio', { name: 'Command' }).focus();
+  await page.keyboard.press('Space');
+  await page.getByRole('textbox', { name: 'Program' }).fill('make');
+  await page.getByRole('button', { name: 'Add an argument' }).press('Enter');
+  await page.getByRole('button', { name: 'Insert a variable into Argument 1' }).press('Enter');
+  // An argument lists the safe variables alone: no worker's summary.
+  await expect(page.getByRole('menuitem', { name: /summary/ })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: '{{issue}}' }).press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Argument 1' })).toHaveValue('{{issue}}');
+  await page.getByRole('button', { name: /^Add step Skill/ }).press('Enter');
+  await expect(page).toHaveURL(/step=skill-1/);
+  await page.getByRole('button', { name: /^Add step Instruction/ }).press('Enter');
+  await expect(page).toHaveURL(/step=instruction-1/);
+  await page
+    .getByRole('radiogroup', { name: 'Where the instruction comes from' })
+    .getByRole('radio', { name: 'File' })
+    .focus();
+  await page.keyboard.press('Space');
+  await page.getByRole('combobox', { name: 'Instruction file' }).selectOption('triage.md');
+  await page.getByRole('button', { name: 'Preview & save' }).press('Enter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).press('Enter');
+  await expect.poll(() => saved.body).toBeTruthy();
+  expect(saved.body).toMatchObject({
+    template: {
+      steps: expect.arrayContaining([
+        expect.objectContaining({ id: 'script-1', kind: 'script', run: ['make', '{{issue}}'] }),
+        expect.objectContaining({ id: 'skill-1', kind: 'skill', skill: 'workflow' }),
+        expect.objectContaining({ id: 'instruction-1', kind: 'instruction', file: 'triage.md' }),
+      ]),
+    },
+  });
+});
+
+test('flows accessible: the step kind forms, a command with its argument and exit code and an instruction file, pass WCAG 2.2 AA', async ({
+  page,
+}) => {
+  await page.setViewportSize(FLOW_VIEWPORT);
+  await changesWith(page, stepKindAnswers({}), '/flows?id=quick');
+  await page.getByRole('button', { name: /^Add step Script/ }).press('Enter');
+  await page
+    .getByRole('radiogroup', { name: 'What the script step runs' })
+    .getByRole('radio', { name: 'Command' })
+    .focus();
+  await page.keyboard.press('Space');
+  await page.getByRole('button', { name: 'Add an argument' }).press('Enter');
+  await page.getByRole('button', { name: 'Add an exit code' }).press('Enter');
+  await expect(page.getByRole('textbox', { name: 'Exit code' })).toHaveValue('0');
+  await accessible(page);
+  await page.getByRole('button', { name: /^Add step Instruction/ }).press('Enter');
+  await page
+    .getByRole('radiogroup', { name: 'Where the instruction comes from' })
+    .getByRole('radio', { name: 'File' })
+    .focus();
+  await page.keyboard.press('Space');
+  await accessible(page);
+});
+
 test('flows validate: a changed draft is checked after a pause, and the error marks the step it names', async ({
   page,
 }) => {
@@ -6300,7 +6406,7 @@ test('flows validate: a changed draft is checked after a pause, and the error ma
   const status = page.locator('.flows-check');
   await expect(status).toHaveAttribute('data-state', 'idle');
   const width = (await status.boundingBox())?.width;
-  await page.getByRole('button', { name: /^Add a gate step/ }).press('Enter');
+  await page.getByRole('button', { name: /^Add step Gate/ }).press('Enter');
   await expect(status).toHaveAttribute('data-state', 'invalid');
   expect((await status.boundingBox())?.width).toBe(width);
   await expect(flowCard(page, 'build').locator('.flows-card')).toHaveAttribute('data-invalid', 'true');

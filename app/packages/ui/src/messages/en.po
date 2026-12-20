@@ -2973,7 +2973,7 @@ msgstr "Add a step"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.palette.add"
-msgstr "Add a {kind} step: drag it onto the canvas or press Enter"
+msgstr "Add step {kind}: drag it onto the canvas or press Enter"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.canvas.undo"
@@ -3495,3 +3495,127 @@ msgstr "{action, select, hold {Hold the start of {task}} other {Release the star
 #. js-lingui-explicit-id
 msgid "ui.task.live.assignees"
 msgstr "Assigned to {assignees}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.steps"
+msgstr "Steps"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.palette.control"
+msgstr "Control"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.script"
+msgstr "Script"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.skill"
+msgstr "Skill"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.instruction"
+msgstr "Instruction"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.gate"
+msgstr "Gate"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.parallel"
+msgstr "Parallel"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.fanOut"
+msgstr "Fan-out"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.merge"
+msgstr "Merge"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.kind.end"
+msgstr "End"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.script-mode"
+msgstr "What the script step runs"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.script-cedarloom"
+msgstr "CedarLoom script"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.script-command"
+msgstr "Command"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.command-project"
+msgstr "A project template runs no command: a cloned repository would choose it."
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.program"
+msgstr "Program"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.arguments"
+msgstr "Arguments"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.argument"
+msgstr "Argument {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-argument"
+msgstr "Add an argument"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-argument"
+msgstr "Remove argument {n}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exits"
+msgstr "Exit codes"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-code"
+msgstr "Exit code"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.exit-outcome"
+msgstr "Outcome of exit code {code}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.add-exit"
+msgstr "Add an exit code"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.remove-exit"
+msgstr "Remove exit code {code}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.instruction-mode"
+msgstr "Where the instruction comes from"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.instruction-file"
+msgstr "File"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.instruction-inline"
+msgstr "Inline"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.file"
+msgstr "Instruction file"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.insert-variable"
+msgstr "Insert variable"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.insert-variable-into"
+msgstr "Insert a variable into {field}"
+
+#. js-lingui-explicit-id
+msgid "ui.flows.edit.as-data"
+msgstr "{name} (as data)"
