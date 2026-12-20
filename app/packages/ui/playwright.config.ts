@@ -7,7 +7,10 @@ export default defineConfig({
   ignoreSnapshots: process.env['CI'] === undefined,
   // A missing baseline is written beside the test; CI's e2e job then fails, and its artifact holds the file.
   updateSnapshots: 'missing',
-  reporter: 'list',
+  // --shard splits tests, not files, so the one spec file spreads over the shards; each worker starts its own app server.
+  fullyParallel: true,
+  // CI's shards write blobs that one job merges into the one report (`playwright merge-reports`), and list their own run.
+  reporter: process.env['CI'] === undefined ? 'list' : [['blob'], ['list']],
   projects: [
     { name: 'chromium', use: devices['Desktop Chrome'], testIgnore: 'showcase.spec.ts' },
     { name: 'firefox', use: devices['Desktop Firefox'], testIgnore: 'showcase.spec.ts' },
