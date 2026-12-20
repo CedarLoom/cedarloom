@@ -787,7 +787,7 @@ Checks a template file (or stdin when `<file>` is `-`) for that folder (project 
 
 ### `cedarloom flow resolve <id> [--json]`
 
-Prints the skill file each skill or merge step resolves to, and the instruction file each instruction step names, each with its layer and SHA-256.
+Prints the skill file each skill or merge step resolves to, and the instruction file each instruction step names, each with its layer and SHA-256; a step in a parallel branch is named `<parallel step>/<branch>/<step>`.
 
 ### `cedarloom flow preview <file|-> [--scope user|project] [--json]`
 

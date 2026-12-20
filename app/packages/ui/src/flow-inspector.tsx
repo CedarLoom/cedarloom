@@ -634,7 +634,6 @@ const READ_KEYS = [
   'outcome',
 ];
 
-// What the step resolves to and runs, shown for every template.
 // The skill file a step resolves to, or the instruction file it names, as `cedarloom flow resolve` reads them.
 const ResolvedRows = ({ shown, step }: { shown: InspectorProps['shown']; step: FlowStep }): ReactNode => {
   const resolved = shown?.resolvedSteps?.find((r) => r.step === step.id);
@@ -657,6 +656,7 @@ const ResolvedRows = ({ shown, step }: { shown: InspectorProps['shown']; step: F
   );
 };
 
+// What the step resolves to and runs, shown for every template.
 const StepFacts = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   return (
     <>

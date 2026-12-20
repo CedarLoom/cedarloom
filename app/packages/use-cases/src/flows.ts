@@ -147,12 +147,16 @@ const matchesResolved = (shown: FlowShow, resolved: FlowResolve): boolean => {
 const records = (value: unknown): Record<string, unknown>[] =>
   Array.isArray(value) ? value.filter((v): v is Record<string, unknown> => typeof v === 'object' && v !== null) : [];
 
-// The instruction file each instruction step names, the steps of parallel branches too.
-const instructionFiles = (steps: readonly Record<string, unknown>[]): [string, string][] =>
+// The instruction file each instruction step names, by its place as `cedarloom flow resolve` gives it: its id, under a parallel step
+// <parallel>/<branch>/<id>.
+const instructionFiles = (steps: readonly Record<string, unknown>[], prefix = ''): [string, string][] =>
   steps.flatMap((s) => {
     const own: [string, string][] =
-      s['kind'] === 'instruction' && typeof s['file'] === 'string' ? [[String(s['id']), s['file']]] : [];
-    return [...own, ...records(s['branches']).flatMap((b) => instructionFiles(records(b['steps'])))];
+      s['kind'] === 'instruction' && typeof s['file'] === 'string' ? [[`${prefix}${String(s['id'])}`, s['file']]] : [];
+    const branches = records(s['branches']).flatMap((b) =>
+      instructionFiles(records(b['steps']), `${prefix}${String(s['id'])}/${String(b['id'])}/`),
+    );
+    return [...own, ...branches];
   });
 
 /** Reads a flow template and its resolved agent skills; a failed or mismatched resolve keeps the template editable. */

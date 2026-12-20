@@ -641,7 +641,7 @@ test('flow: instruction file confinement: a step reads its file from its templat
   const save = (id, file) => writeFileSync(join(userFlows, `${id}.flow.json`), JSON.stringify(withFile(id, file)));
   // A name that leaves the folder fails validation, before any file is read.
   for (const file of ['../x.md', '/etc/x.md', 'team/../x.md', '.hidden.md', 'x.txt']) {
-    assert.throws(() => validateFlowTemplate(withFile('names', file), { layer: 'user' }), /flow\.step triage\.file: must be a relative path/, file);
+    assert.throws(() => validateFlowTemplate(withFile('names', file), { layer: 'user' }), /flow\.step triage: file must be a relative path/, file);
   }
   writeFileSync(join(instructions, 'team', 'triage.md'), 'Sort the backlog.\n');
   save('good', 'team/triage.md');
@@ -654,7 +654,8 @@ test('flow: instruction file confinement: a step reads its file from its templat
   symlinkSync(join(outside, 'x.md'), join(instructions, 'linked.md'));
   symlinkSync(outside, join(instructions, 'dir'));
   writeFileSync(join(instructions, 'big.md'), 'x'.repeat(64 * 1024 + 1));
-  for (const [file, why] of [['linked.md', 'ELOOP'], ['dir/x.md', 'not a real directory'], ['big.md', 'exceeds 65536 byte limit'], ['missing.md', 'does not exist']]) {
+  writeFileSync(join(instructions, 'blank.md'), ' \n\t\n');
+  for (const [file, why] of [['linked.md', 'ELOOP'], ['dir/x.md', 'not a real directory'], ['big.md', 'exceeds 65536 byte limit'], ['blank.md', 'holds no text'], ['missing.md', 'does not exist']]) {
     save('bad', file);
     assert.throws(() => loadFlowById('bad', { project: null, env, instructions: true }), new RegExp(`step triage: instruction file ${file}: .*${why}`), file);
   }

@@ -67,7 +67,9 @@ export function looser<K extends keyof Gate>(risk: Risk, field: K, value: Gate[K
 }
 
 export const MAX_FLOW_BYTES = 256 * 1024;
-export const MAX_INSTRUCTION_BYTES = 64 * 1024;
+const MAX_INSTRUCTION_BYTES = 64 * 1024;
+// The bytes a template's instruction files hold together, so a run's record of them (instructions.json) stays far below the artifact cap.
+const MAX_INSTRUCTIONS_BYTES = 512 * 1024;
 export const DEFAULT_FLOW_LOCK_WAIT_MS = 5_000;
 const MAX_FLOW_STEPS = 128;
 const MAX_PARALLEL_BRANCHES = 16;
@@ -511,7 +513,7 @@ const INSTRUCTION_FILE = /^(?:[A-Za-z0-9_][A-Za-z0-9_.-]*\/){0,7}[A-Za-z0-9_][A-
 function validateInstructionName(raw: unknown, at: string): string | undefined {
   if (raw === undefined) return undefined;
   if (typeof raw !== 'string' || !isInstructionName(raw)) {
-    throw new FlowValidationError(`${at}: must be a relative path of plain names ending in .md, without .. or a leading /`);
+    throw new FlowValidationError(`${at} must be a relative path of plain names ending in .md, without .. or a leading /`);
   }
   return raw;
 }
@@ -625,7 +627,7 @@ function validateStep(raw: unknown, idx: number, prefix: string, depth: number, 
       }
       const { skill, text } = validateSkillAndText(raw, at);
       if (kind === 'skill' && skill === undefined) throw new FlowValidationError(`${at}.skill: required for a skill step`);
-      const file = kind === 'instruction' ? validateInstructionName(raw['file'], `${prefix}step ${id}.file`) : undefined;
+      const file = kind === 'instruction' ? validateInstructionName(raw['file'], `${prefix}step ${id}: file`) : undefined;
       if (kind === 'instruction' && (text === undefined) === (file === undefined)) {
         throw new FlowValidationError(`${prefix}step ${id}: an instruction step takes exactly one of file and text`);
       }
@@ -1731,9 +1733,10 @@ function formatFlowForDisk(template: FlowTemplate): string {
 // An instruction file a template's step names, as read: its text and the sha256 of its bytes.
 export type InstructionFile = { step: string; file: string; path: string; text: string; sha256: string };
 
-// The instruction files a template's steps name, the steps of its parallel branches too.
-export function instructionFilesOf(steps: readonly FlowStep[]): { step: string; file: string }[] {
-  return steps.flatMap((s) => (s.kind === 'parallel' ? s.branches.flatMap((b) => instructionFilesOf(b.steps)) : s.kind === 'instruction' && s.file !== undefined ? [{ step: s.id, file: s.file }] : []));
+// The instruction files a template's steps name, the steps of its parallel branches too, each step by its place: its id, under a
+// parallel step <parallel>/<branch>/<id>, as a step id is unique within its own branch alone.
+export function instructionFilesOf(steps: readonly FlowStep[], prefix = ''): { step: string; file: string }[] {
+  return steps.flatMap((s) => (s.kind === 'parallel' ? s.branches.flatMap((b) => instructionFilesOf(b.steps, `${prefix}${s.id}/${b.id}/`)) : s.kind === 'instruction' && s.file !== undefined ? [{ step: `${prefix}${s.id}`, file: s.file }] : []));
 }
 
 // Reads the instruction files template names from folder's instructions folder: each folder below rootDir a real folder of the user's,
@@ -1742,10 +1745,18 @@ export function instructionFilesOf(steps: readonly FlowStep[]): { step: string; 
 // file is still opened without following a link.
 export type InstructionFolder = { folder: string; rootDir: string; strictGroupWrite: boolean; trusted?: boolean };
 export function readInstructionFiles(template: FlowTemplate, opts: InstructionFolder): InstructionFile[] {
-  return instructionFilesOf(template.steps).map(({ step, file }) => ({ step, ...readInstructionFile(file, opts, `step ${step}: `) }));
+  // A branch step's error names its place as the template's other errors do: <parallel>/<branch>: step <id>.
+  const label = (step: string) => (step.includes('/') ? `${step.slice(0, step.lastIndexOf('/'))}: step ${step.slice(step.lastIndexOf('/') + 1)}: ` : `step ${step}: `);
+  const read = instructionFilesOf(template.steps).map(({ step, file }) => ({ step, ...readInstructionFile(file, opts, label(step)) }));
+  const bytes = [...new Map(read.map((r) => [r.file, Buffer.byteLength(r.text)])).values()].reduce((a, b) => a + b, 0);
+  if (bytes > MAX_INSTRUCTIONS_BYTES) throw new FlowValidationError(`the instruction files of template ${template.id} hold ${bytes} bytes together, more than ${MAX_INSTRUCTIONS_BYTES}`);
+  return read;
 }
 
 // Whether name is an instruction file's name a step may give.
+// The file-system errors that mean an instruction file cannot be used, as no retry changes them.
+const UNUSABLE_FILE = new Set(['EACCES', 'EPERM', 'ELOOP', 'ENOTDIR', 'EISDIR', 'ENXIO']);
+
 export const isInstructionName = (name: string): boolean => name.length <= 255 && INSTRUCTION_FILE.test(name);
 
 // One instruction file below opts.folder's instructions folder, read as readInstructionFiles reads it; an error names it after label.
@@ -1757,9 +1768,13 @@ export function readInstructionFile(file: string, opts: InstructionFolder, label
     const bytes = readBoundedFlowBytes(verified?.file ?? path, MAX_INSTRUCTION_BYTES);
     if (verified !== null) assertVerifiedParentUnchanged(path, verified, { rootDir: opts.rootDir, strictGroupWrite: opts.strictGroupWrite });
     if (bytes === null) throw new FlowValidationError('does not exist');
-    return { file, path, text: UTF8_DECODER.decode(bytes), sha256: createHash('sha256').update(bytes).digest('hex') };
+    const text = UTF8_DECODER.decode(bytes);
+    if (!/\S/.test(text)) throw new FlowValidationError('holds no text');
+    return { file, path, text, sha256: createHash('sha256').update(bytes).digest('hex') };
   } catch (e) {
-    if (e instanceof FlowValidationError || e instanceof TypeError || (e as NodeJS.ErrnoException).code === 'ELOOP') {
+    // A file this user may not open, a link, or no file names the step and the file; an error that may clear up (EMFILE, EIO) is thrown
+    // as it is, so the run's start is tried again.
+    if (e instanceof FlowValidationError || e instanceof TypeError || UNUSABLE_FILE.has(String((e as NodeJS.ErrnoException).code))) {
       throw new FlowValidationError(`${label}instruction file ${file}: ${(e as Error).message}`);
     }
     throw e;
