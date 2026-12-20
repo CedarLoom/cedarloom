@@ -913,13 +913,13 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
   }
   if (pr.state !== 'OPEN' || !ours || pr.headRefOid !== push.headSha) throw new Error(`pull request #${push.pr} is no longer the run's: open, by ${login}, from ${state.branch} at ${push.headSha} into ${baseBranch}`);
   if (step.gateKind === 'checks') {
-    // A review bot's check holds no run (withoutBots).
-    const checks = read(`the checks of ${push.headSha}`, () => {
+    // A review bot's check holds no run once reported (withoutBots).
+    const { reported, checks } = read(`the checks of ${push.headSha}`, () => {
       const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
-      return checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks);
+      return { reported: all.map((c) => c.name), checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
-    const missing = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '').checks).filter((name) => !checks.some((c) => c.name === name));
-    if (!checks.length || missing.length) {
+    const missing = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '').checks).filter((name) => !reported.includes(name));
+    if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
     }

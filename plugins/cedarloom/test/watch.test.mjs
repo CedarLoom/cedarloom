@@ -419,6 +419,9 @@ test('watch: review bot check: a review bot\'s pending or failed check holds no 
   // GitHub reports a check it does not require that is not green as UNSTABLE.
   assert.equal(ready('FAILURE', { mergeStateStatus: 'UNSTABLE' }).action, 'merge');
   assert.deepEqual(decide(pr({ mergeStateStatus: 'UNSTABLE' }), ctx()), { action: 'wait', reason: 'merge state UNSTABLE' });
+  // There, as at CLEAN, the review bot's open threads are read and fixed before a merge.
+  const thread = { id: 'PRRT_1', comment: '41', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy: 'me' };
+  assert.equal(ready(null, { mergeStateStatus: 'UNSTABLE', c: { threads: () => [thread] } }).action, 'follow-up');
   assert.deepEqual(decide(pr({ checks: [run('checks', 'SUCCESS'), status(null)] }), ctx({ authored: by('collab') })), { action: 'wait', reason: 'checks not green: CodeRabbit pending' });
   assert.equal(decide(pr({ checks: [run('checks', 'SUCCESS'), status('FAILURE')] }), ctx({ authored: by('collab') })).action, 'follow-up');
   assert.deepEqual(decide(pr({ mergeStateStatus: 'BLOCKED', checks: [run('checks', 'SUCCESS'), status(null)] }), ctx({ authored: by('app/rabbit'), requiredChecks: () => ['CodeRabbit', 'checks'] })), {

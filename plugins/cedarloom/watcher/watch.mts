@@ -754,7 +754,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   // save API calls). A CLEAN pull request merges past open threads where GitHub does not require their resolution, so with review
   // bots its threads are read too, and only a review bot's count there.
   const blocked = pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
-  const read = !unready.length && (blocked || (pr.mergeStateStatus === 'CLEAN' && c.trust.reviewBots.length > 0));
+  const read = !unready.length && (blocked || (mergeable(pr.mergeStateStatus, unbotted.bots) && c.trust.reviewBots.length > 0));
   let all: Thread[] | undefined;
   const allThreads = () => (all ??= c.threads());
   // The label the watcher set for the review threads left at a head goes once none is open, the checks are green, the head moved and
