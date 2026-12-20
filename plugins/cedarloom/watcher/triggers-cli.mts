@@ -118,7 +118,10 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
     if (spec.trigger !== 'merges' || spec.count === undefined) return null;
     if (cursor === null) return spec.count;
     const head = history();
-    return head === null ? null : Math.max(0, spec.count - mergesSince(head.history, cursor));
+    if (head === null) return null;
+    // As the watcher counts: a cursor past a full page of commits is due.
+    if (head.history.length >= 100 && !head.history.some((c) => c.oid === cursor)) return 0;
+    return Math.max(0, spec.count - mergesSince(head.history, cursor));
   };
   const rows = Object.entries(cfg.flow.triggers)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -278,7 +281,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (hold !== null) throw new Error(`trigger ${name}: held by ${hold}`);
   const at = now.toISOString();
   const dedupKey = `manual:${runId}`;
-  // Manual runs leave the trigger's event cursor untouched (null stays null) so unseen provider events are not skipped.
+  // A manual run writes no cursor, so unseen events are not skipped and a cursor the poll moved meanwhile keeps its place.
   const cursor = row.cursor;
   // A flow run of no issue, on a branch of its own from the default branch, in the watched clone, which the watcher's poll advances.
   const clone = cloneOf(repo, watchEntries(cfg.watch).get(repo.toLowerCase())?.[1]);
@@ -286,7 +289,7 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   let started: { started: boolean; runId: string };
   try {
     started = startTriggered(
-      { repo, trigger: name, event: spec.trigger, dedupKey, cursor, runId },
+      { repo, trigger: name, event: spec.trigger, dedupKey, runId },
       (id) => {
         startFlowRun({ repo, clone, base, branch: `cedarloom/${id}`, issue: null, body: '', risk: 'elevated', labels: [], taskKeys: [], template: spec.flow, ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: cfg.sandbox, files: [], config: cfg, runId: id, trigger: { name, dedupKey } }, flowHooks);
       },

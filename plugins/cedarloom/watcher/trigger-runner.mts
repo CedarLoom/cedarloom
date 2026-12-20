@@ -56,7 +56,7 @@ type Due = Omit<EventMatch, 'subject'> & { subject: EventSubject | null; cursor?
 const HISTORY = 100;
 // The hours a schedule or merges trigger's open run holds it: one open longer, waiting on a gate nobody can name, holds it no more.
 const HOLD_HOURS = 24;
-// A merges trigger's event: count merges to the default branch since its cursor, the head at its last start or first sight, bots'
+// A merges trigger's event: count merges to the default branch since its cursor, the head the watcher last fired it at or first saw, bots'
 // merges left out (schedules.mts mergesSince), once per head; branch, the default branch's head and its newest commits.
 function mergesDue(spec: TriggerSpec, cursor: string, branch: { oid: string; history: { oid: string; bot: boolean }[] }, now: Date): Due[] {
   // A cursor past the newest commits the provider reads, a full page of them, lies more merges back than any count.
@@ -131,12 +131,14 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   if (!inActiveHours(spec, now)) return note(poll, at, `held: outside its activeHours ${spec.activeHours ?? ''}`);
   const branch = spec.trigger === 'merges' ? io.history(repo) : null;
   if (spec.trigger === 'merges' && branch === null) return note(poll, at, 'held: the default branch has no commit to count merges from');
-  if ((capability === 'clock' || spec.trigger === 'merges') && openFlowRuns(runs()).some((r) => same(r.repo, repo) && r.trigger === name && Date.parse(r.startedAt ?? '') > now.getTime() - HOLD_HOURS * 3_600_000)) {
+  if ((capability === 'clock' || spec.trigger === 'merges') && openFlowRuns(runs()).some((r) => same(r.repo, repo) && r.trigger === name && Math.abs(now.getTime() - Date.parse(r.startedAt ?? '')) < HOLD_HOURS * 3_600_000)) {
     return note(poll, at, 'held: a run it started is still open');
   }
   const cursor = triggerCursor(repo, name, spec.trigger);
   if (cursor === null && !state) {
     const from = branch?.oid ?? now.toISOString();
+    // A start that failed of its old event, which it reads no more, is given up first: it would hold back the new cursor.
+    for (const key of dropUnread(repo, name, new Set())) note(poll, `${at} ${key}`, 'no run: its start failed, and its event is past', 'warn');
     advanceCursor(repo, name, spec.trigger, from);
     return note(poll, at, `fires on its events from ${from}`);
   }

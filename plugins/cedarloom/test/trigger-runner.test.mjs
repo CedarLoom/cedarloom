@@ -283,7 +283,7 @@ test('schedule trigger failed start: a due time whose start failed is given up o
   assert.equal(triggerCursor('o/r', 'flaky-due', 'schedule'), '2026-12-20T12:00:00.000Z');
 });
 
-test('merges trigger fires: a merges trigger with count 3 fires once after the third merge to the default branch since its last start, bots\' merges left out', () => {
+test('merges trigger fires: a merges trigger with count 3 fires once after the third merge to the default branch since the watcher last fired it, bots\' merges left out', () => {
   const cfg = configure({ merged: { enabled: true, trigger: 'merges', count: 3, flow: 'builtin/default' } });
   const p = poll();
   const commit = (oid, bot = false) => ({ oid, bot });
