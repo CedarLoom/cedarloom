@@ -1806,6 +1806,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   const defaultFlow = lastOf(owners, ['flow', 'default'], FLOW.default);
   const mergedTriggers: Record<string, TriggerSpec> = defaultTriggers(labels, defaultFlow);
   const triggerLayer = new Map<string, TriggerLayer>();
+  const triggerPath = new Map<string, string>();
   const triggerSources: [string, Layer][] = Object.keys(mergedTriggers).map((name) => [`flow.triggers.${name}`, 'default']);
   const defaultsSwitched = new Set<string>();
   for (const { layer, path, settings } of found) {
@@ -1820,6 +1821,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       for (const name of Object.keys(raw)) {
         if (!Object.hasOwn(mergedTriggers, name)) continue;
         triggerLayer.set(name, layer);
+        triggerPath.set(name, path);
         triggerSources.push([`flow.triggers.${name}`, layer]);
       }
     }
@@ -1827,7 +1829,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
   for (const name of DEFAULT_TRIGGERS) if (!defaultsSwitched.has(name)) mergedTriggers[name]!.enabled = false;
   for (const [name, spec] of Object.entries(mergedTriggers)) {
     const errs = triggerShapeErrors(spec, `flow.triggers.${name}`);
-    if (errs.length) throw new Refused(errs.join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
+    if (errs.length) throw new Refused(errs.map((e) => `${triggerPath.get(name) ?? 'cedarloom.json'}: ${e}`).join('\n'), triggerLayer.get(name) === 'project' ? 'project' : 'user');
   }
   const flow: Flow = {
     followUps: flowValue(['followUps'], FLOW.followUps, (value, before) => (value > before ? `is looser than ${String(before)} from the layers before it; a project config may only lower it` : null)),

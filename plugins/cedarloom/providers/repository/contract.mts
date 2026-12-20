@@ -178,7 +178,7 @@ export type RepositoryProvider = RepositoryLinks & {
   // The rule types of branch's rulesets, and the required reviewers of their pull request rules.
   ruleTypes(repo: string, branch: string): string[];
   requiredReviewers(repo: string, branch: string): RequiredReviewer[];
-  // What branch's rules require of a pull request into it.
+  // What branch's rules require of a pull request into it; on GitHub, its checks by its rulesets and classic branch protection both.
   pullRequestRules(repo: string, branch: string): PullRequestRules;
   // The tag of repo's newest release, null where it has none.
   latestRelease(repo: string): string | null;

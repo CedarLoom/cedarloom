@@ -400,7 +400,7 @@ async function blocker(repo: string, n: number, pr: Pr): Promise<string> {
     ...(notGreen.length ? [`${notGreen.join(', ')} not green; the rules require these checks`] : []),
     ...(unsigned ? ['a commit without a verified signature; the rules require signed commits'] : []),
   ];
-  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} rules todo reads (thread resolution, reviews, checks, signed commits; not classic branch protection), ${threads} unresolved review thread(s)`}`);
+  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} rules todo reads (thread resolution, reviews and signed commits by its rulesets, checks by its rulesets and classic branch protection), ${threads} unresolved review thread(s)`}`);
 }
 // A read that fails (a plan without rulesets, say) keeps the step, with what was not read.
 async function blocked(repo: string, n: number, pr: Pr): Promise<string> {
