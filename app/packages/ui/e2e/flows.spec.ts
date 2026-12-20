@@ -378,19 +378,19 @@ const addFileStep = async (page: Page): Promise<void> => {
   await page.getByRole('combobox', { name: 'Instruction file' }).selectOption('triage.md');
 };
 
-// Opens step from and routes outcome to target: the transition's own select where it has one, else a new transition.
-const route = async (page: Page, from: string, outcome: string, target: string): Promise<void> => {
+// Opens step from and routes outcome to step to: the transition's own select where it has one, else a new transition.
+const route = async (page: Page, from: string, outcome: string, to: string): Promise<void> => {
   await flowCard(page, from).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`step=${from}`));
   await expect(page.getByRole('textbox', { name: 'Step ID' })).toHaveValue(from);
   const existing = page.getByRole('combobox', { name: outcome, exact: true });
   if ((await existing.count()) > 0) {
-    await existing.selectOption(target);
+    await existing.selectOption(to);
     return;
   }
   await page.getByRole('combobox', { name: 'Outcome', exact: true }).selectOption(outcome);
-  await page.getByRole('combobox', { name: 'Target', exact: true }).selectOption(target);
+  await page.getByRole('combobox', { name: 'Target', exact: true }).selectOption(to);
   await page.getByRole('button', { name: 'Add transition' }).press('Enter');
 };
 
