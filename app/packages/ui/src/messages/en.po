@@ -3418,7 +3418,7 @@ msgstr "Clear"
 
 #. js-lingui-explicit-id
 msgid "ui.model.open"
-msgstr "Model of {issue}"
+msgstr "Model of {issue}: {label}"
 
 #. js-lingui-explicit-id
 msgid "ui.model.default"

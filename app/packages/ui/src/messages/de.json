@@ -1909,7 +1909,7 @@
     "ui.model.loading": ["Auswahl wird gelesen…"],
     "ui.model.none": ["Keine Auswahl, die ihre Risikoklasse erlaubt"],
     "ui.model.not-waiting": ["Sein Modell wird gesetzt, während es auf den Start wartet, in der Warteschlange"],
-    "ui.model.open": ["Modell von ", ["issue"]],
+    "ui.model.open": ["Modell von ", ["issue"], ": ", ["label"]],
     "ui.model.pick": [["kind", "select", { "model": ["Modell"], "other": ["Aufwand"] }], " für ", ["issue"]],
     "ui.model.placeholder": [["kind", "select", { "model": ["Modell"], "other": ["Aufwand"] }]],
     "ui.model.reading": ["Vorgabe wird gelesen…"],

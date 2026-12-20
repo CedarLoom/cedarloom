@@ -321,15 +321,18 @@ const TaskHeader = ({
         {card !== undefined && <HoldTask client={client} task={card} />}
         <TaskActions task={task} client={client} />
       </Group>
-      {task.issue !== null && <TaskModel task={task} issue={task.issue} client={client} />}
+      {task.issue !== null && (
+        <Box mih={56}>
+          <TaskModel task={task} issue={task.issue} client={client} />
+        </Box>
+      )}
       {card !== undefined && <TaskSpec task={card} />}
     </>
   );
 };
 
-// The Model control of a task's issue, as the watcher keys it: the reference its start in the start order names (an
-// outside tracker's KEY-n or path#n, else owner/repo#n). A task that waits for no start, or whose repository and number two
-// starts share, has none: its override is set in the queue or with `cedarloom model set`.
+// The Model control of a task's issue, as the watcher keys it: the owner/repo#n of its one start in the start order. A
+// task that waits for no such start has none: its override is set in the queue or with `cedarloom model set`.
 const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client: Api }): ReactNode => {
   const { answered } = useAnswer(['queue'], () => client.GET('/api/queue'), RUNS_MS);
   const failure = failureOf(answered);
@@ -341,9 +344,8 @@ const TaskModel = ({ task, issue, client }: { task: Task; issue: number; client:
         {text('ui.model.reading')}
       </Text>
     );
-  const matched = starts.filter(
-    (start) => start.repo.toLowerCase() === task.repo.toLowerCase() && start.number === issue && start.issue !== null,
-  );
+  const own = `${task.repo}#${String(issue)}`.toLowerCase();
+  const matched = starts.filter((start) => start.issue?.toLowerCase() === own);
   const ref = matched.length === 1 ? matched[0]?.issue : undefined;
   if (ref === undefined || ref === null)
     return (
