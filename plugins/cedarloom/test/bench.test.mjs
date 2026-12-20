@@ -879,6 +879,10 @@ test('bench stop: a run at its usage limit ends its agent\'s runs while another 
     writeFileSync(limits, JSON.stringify({ claude: '2999-01-01T00:00:00.000Z' }));
     const { runs, refused } = await runSuite({ ...suite, configurations: [CLAUDE] }, { repo, k: 1, log: () => {} });
     assert.deepEqual([runs.length, refused.get('claude/opus/high/full')], [0, 'claude is at its usage limit until 2999-01-01T00:00:00.000Z']);
+    writeFileSync(limits, JSON.stringify({ codex: '2999-01-01T00:00:00.000Z' }));
+    const reviewed = { ...CLAUDE, flow: 'builtin/default', review: { agent: 'codex', model: 'gpt-6.2-sol', effort: 'high' } };
+    const held = await runSuite({ ...suite, configurations: [reviewed] }, { repo, k: 1, log: () => {} });
+    assert.deepEqual([held.runs.length, [...held.refused.values()]], [0, ['codex is at its usage limit until 2999-01-01T00:00:00.000Z']]);
   } finally { rmSync(user); }
 });
 
