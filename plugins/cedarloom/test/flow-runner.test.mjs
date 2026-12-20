@@ -77,7 +77,7 @@ if (args[0] === 'start') {
   console.log(JSON.stringify({ removed: true }));
 } else {
   if (args[0] === 'stop') appendFileSync(${JSON.stringify(calls)}, args.join(' ') + '\\n');
-  console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true }
+  console.log(JSON.stringify(args[0] === 'capabilities' ? { permissionMode: true, plugins: false, worktreesBesideClone: true, terminalCommand: false, needsYou: false, limit: false, link: false, account: false, worktree: true, read: true }
   : args[0] === 'status' ? { job: args[1], ...status(args[1]) } : { job: args[1], stopped: true }));
 }
 `);
@@ -579,6 +579,33 @@ test('flow runner untrusted summary as data: a worker\'s summary reaches the nex
   for (const dir of [flowWorktree(runId), root, process.cwd()]) assert.equal(existsSync(join(dir, 'x')), false, dir);
   status(next.job, { status: 'done', result: { summary: 'checked', reason: null } });
   poll();
+  drop(runId);
+});
+
+test('flow runner output placeholder in text: a skill step\'s text and an instruction file name an earlier command\'s output file, which each worker reads in a folder of its step\'s own, and the folders go with the run', async () => {
+  mkdirSync(join(flows, 'instructions'), { recursive: true });
+  writeFileSync(join(flows, 'instructions', 'check.md'), 'Check {{steps.cmd.output}}.\n');
+  template('output-text', 'cmd', [
+    { id: 'cmd', kind: 'script', writeAccess: 'read-only', run: ['sh', '-c', 'printf found'], transitions: { ok: 'look', fail: 'failed' } },
+    { ...skillStep('look', 'read-only', 'check'), text: 'Read {{steps.cmd.output}}.' },
+    { id: 'check', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', file: 'check.md', transitions: { ok: 'done', fail: 'failed' } },
+    end('done', 'done'), end('failed', 'failed'),
+  ]);
+  const runId = startFlowRun(start('output-text'));
+  const outputs = `${flowWorktree(runId)}.out`;
+  for (const [step, line] of [['look', 'Read'], ['check', 'Check']]) {
+    await advanceFlowRun(runId);
+    poll();
+    const job = jobs().find((j) => j.flow?.run === runId && j.flow.step === step);
+    const file = join(outputs, step, 'cmd.txt');
+    assert.ok(readFileSync(join(root, `brief-${job.job}`), 'utf8').includes(`${line} ${file}.`), step);
+    assert.equal(readFileSync(file, 'utf8'), 'found');
+    assert.ok(readFileSync(calls, 'utf8').split('\n').find((l) => l.includes(`brief-file`) && l.includes(`--read ${join(outputs, step)}`)), step);
+    status(job.job, { status: 'done', result: { summary: `${step} done`, reason: null } });
+    poll();
+  }
+  await advanceFlowRun(runId);
+  assert.deepEqual([stateOf(runId).status, existsSync(outputs)], ['ended', false]);
   drop(runId);
 });
 

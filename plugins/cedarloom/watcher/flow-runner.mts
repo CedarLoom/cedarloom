@@ -1356,7 +1356,7 @@ export async function advanceFlowRun(runId: string, hooks: FlowHooks = {}): Prom
         }
         const tree = branchTree(runId, plan, place.branchPath);
         if (tree !== flowWorktree(runId)) placeSide(now, tree);
-        return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree, place, namedOutputs(plan.steps).has(step.id));
+        return runScript(runId, now, step as Extract<LeafFlowStep, { kind: 'script' }>, tree, place, namedOutputs(plan.steps, (file) => instructionOf(now, file)).has(step.id));
       },
     });
     if (out.status === 'done') endFlowRun(runId, out.terminalOutcome, undefined, hooks);

@@ -1756,16 +1756,16 @@ export function variableOf(name: string): Variable | null {
 // The names inside each {{...}} of text, in order.
 const placeholdersOf = (text: string): string[] => [...text.matchAll(PLACEHOLDER)].map((m) => m[1] ?? '');
 
-// The steps whose output a command step's arguments name, in parallel branches too: only their output is kept.
-export function namedOutputs(steps: readonly FlowStep[]): Set<string> {
+// The steps whose output a later step's command arguments, text or instruction file names, in parallel branches too: only their output is
+// kept. fileText: an instruction file's text by its name.
+export function namedOutputs(steps: readonly FlowStep[], fileText: (file: string) => string): Set<string> {
   const named = new Set<string>();
   for (const step of steps) {
-    if (step.kind === 'parallel') for (const b of step.branches) for (const id of namedOutputs(b.steps)) named.add(id);
-    if (step.kind === 'script' && step.run !== undefined) {
-      for (const name of step.run.slice(1).flatMap(placeholdersOf)) {
-        const v = variableOf(name);
-        if (v?.field === 'output' && v.step !== undefined) named.add(v.step);
-      }
+    if (step.kind === 'parallel') for (const b of step.branches) for (const id of namedOutputs(b.steps, fileText)) named.add(id);
+    const texts = [...placeholderTexts(step).map(([, text]) => text), ...(step.kind === 'instruction' && step.file !== undefined ? [fileText(step.file)] : [])];
+    for (const name of texts.flatMap(placeholdersOf)) {
+      const v = variableOf(name);
+      if (v?.field === 'output' && v.step !== undefined) named.add(v.step);
     }
   }
   return named;

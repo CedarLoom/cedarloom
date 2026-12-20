@@ -205,7 +205,7 @@ function start(argv: string[]) {
   const { values: parsed } = parseArgs({ args: argv, options: { ...strings(['repo', 'branch', 'base', 'merge', 'worktree', ...WORKER_OPTIONS]), read: { type: 'string', multiple: true } }, strict: true });
   const { read: reads = [], ...rest } = parsed;
   const values = rest as Record<string, string | undefined>;
-  for (const folder of reads) if (!isAbsolute(folder)) throw new Error(`usage: --read ${folder}: must be an absolute path`);
+  for (const folder of reads) if (!isAbsolute(folder) || !lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`usage: --read ${folder}: must be the absolute path of a folder, no link`);
   const { repo, branch, base, merge, worktree: given, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');

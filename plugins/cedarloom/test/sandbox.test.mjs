@@ -24,7 +24,7 @@ const PLAIN = fileURLToPath(new URL('../providers/session/plain.mts', import.met
 const PLUGIN = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
 const { runEnv } = await import('../providers/session/plain.mts');
 const { srt, srtSettings, configFiles } = await import('../providers/sandbox/srt.mts');
-const { podman } = await import('../providers/sandbox/container.mts');
+const { docker, podman } = await import('../providers/sandbox/container.mts');
 const { startProxy } = await import('../providers/sandbox/proxy.mts');
 const MAC = process.platform === 'darwin';
 // The test tokens, which no file, argv or error of the provider may hold.
@@ -801,6 +801,27 @@ test('sandbox: srt wraps the CLI as Node.js running the pinned srt with the job\
   assert.deepEqual(readdirSync(elsewhere), ['kept']);
 });
 
+test('step output read srt: a worker reads the folders of earlier steps\' outputs and writes none of them', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-')));
+  const { id, dir, worktree } = cloneJob(join(root, 'state'), clonedRepo(root));
+  if (!MAC) t.after(() => rmSync(srtTempOf(id), { recursive: true, force: true }));
+  mkdirSync(join(dir, 'signing'));
+  writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  const fake = fakeSrt(join(root, 'srt'), '0.0.83');
+  mkdirSync(join(root, 'tools'));
+  const gh = join(root, 'tools', 'gh'), cli = join(root, 'tools', 'claude');
+  for (const file of [gh, cli]) writeFileSync(file, '#!/bin/sh\n', { mode: 0o755 });
+  const outputs = join(root, 'run.out', 'review');
+  mkdirSync(outputs, { recursive: true });
+  const job = { dir, worktree, plugin: PLUGIN, plugins: [], read: [], configHome: join(root, 'config'), outputs: [outputs], domains: ['models.example.com'], program: fake.cli, git: { gh, name: 'Owner Name', email: 'owner@example.com' } };
+  srt.wrap({ file: cli, args: [], env: { PATH: join(root, 'tools') } }, job, WRAP_TOKENS);
+  const { filesystem } = settingsFile(join(dir, 'srt.json'))[1];
+  assert.ok(filesystem.allowRead.includes(outputs), JSON.stringify(filesystem.allowRead));
+  assert.equal(filesystem.allowWrite.some((p) => outputs.startsWith(p) || p.startsWith(outputs)), false, JSON.stringify(filesystem.allowWrite));
+  // A folder that does not resolve starts nothing.
+  assert.throws(() => srt.wrap({ file: cli, args: [], env: { PATH: join(root, 'tools') } }, { ...job, outputs: [join(root, 'gone')] }, WRAP_TOKENS), /does not resolve/);
+});
+
 test('sandbox: Jira worker identity forwards JIRA_EMAIL alongside JIRA_URL and configured JIRA_API_TOKEN while dropping host tokens and local config directories', (t) => {
   const { root, clone, bin, brief, plain } = setup();
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -1547,6 +1568,23 @@ test('sandbox: a container sandbox worker with a GitHub App token runs the job\'
   assert.equal(ran.status, 0, ran.stderr);
   assert.equal(readFileSync(join(root, 'gh.txt'), 'utf8'), `${join(dir, 'app', 'gh')}\n`);
   assert.match(readFileSync(join(dir, 'app', 'gh'), 'utf8'), /\nexec '\/cedarloom-tools\/gh-2\.107\.0-x64\/bin\/gh' "\$@"\n$/);
+});
+
+test('step output read container: a worker\'s container binds the folders of earlier steps\' outputs read-only, on podman and docker', (t) => {
+  const { root, bin, configHome } = setup();
+  t.after(() => removeRoot(root));
+  const dir = join(root, 'job'), worktree = join(root, 'worktree'), outputs = join(root, 'run.out', 'review');
+  for (const folder of [join(dir, 'signing'), join(worktree, '.cedarloom'), outputs]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(dir, 'signing', 'key'), 'key\n', { mode: 0o400 });
+  writeFileSync(join(dir, 'settings.json'), '{}\n');
+  writeFileSync(join(worktree, '.cedarloom', 'brief.md'), 'do it');
+  writeFileSync(join(dir, 'container.json'), JSON.stringify({ id: 'container-id', user: 'dev', folder: worktree, arch: 'x64' }));
+  for (const [name, box] of [['podman', podman], ['docker', docker]]) {
+    fakeEngine(bin, join(root, `${name}.log`), name);
+    const job = { dir, worktree, repo: root, plugin: PLUGIN, plugins: [], read: [], configHome, outputs: [outputs], domains: [], program: realpathSync(join(bin, name)), git: { gh: 'gh', name: 't', email: 't@example.com' } };
+    const spec = JSON.parse(box.wrap({ file: join(bin, 'claude'), args: [], env: { PATH: process.env.PATH } }, job, WRAP_TOKENS).args.at(-1));
+    assert.deepEqual(spec.mounts.filter((m) => m.includes(outputs)), [`type=bind,source=${outputs},target=${outputs},readonly`], name);
+  }
 });
 
 test('sandbox: container sandbox agents: a Codex worker is refused without workers.codexToken, and with it runs its pinned CLI on its key by name, without its own sandbox, with CedarLoom in its CODEX_HOME, and commits', async (t) => {
