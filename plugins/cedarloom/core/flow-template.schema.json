@@ -164,7 +164,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "kind", "writeAccess", "transitions"],
-      "oneOf": [{ "required": ["script"], "not": { "anyOf": [{ "required": ["run"] }, { "required": ["exits"] }] } }, { "required": ["run"], "not": { "required": ["args"] } }],
+      "oneOf": [{ "required": ["script"], "not": { "anyOf": [{ "required": ["run"] }, { "required": ["exits"] }] } }, { "required": ["run"], "not": { "anyOf": [{ "required": ["script"] }, { "required": ["args"] }] } }],
       "properties": {
         "id": { "$ref": "#/$defs/stepId" },
         "kind": { "const": "script" },

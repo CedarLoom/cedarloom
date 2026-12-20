@@ -16,6 +16,29 @@ import { checkNotAt } from '../extensions/run.mts';
 import { POINT_NAMES, POINTS, type PointName, type Points, type PointStep } from './flow.mts';
 
 export const MAX_OUTPUT = 64 * 1024;
+// The line GROUP_RUN writes last on its stderr, then how its command ended: exit <status>, timeout, nostart, stopped or a signal's name.
+const END_MARK = 'cedarloom-end ';
+// Runs its third argument with the rest as arguments in a process group of its own, its output passed on where its second argument is
+// pass, else dropped; after its first argument's milliseconds, once the command ends, or once the wrapper is told to stop, it kills that
+// group, so nothing the command started outlives it. Last it writes END_MARK and how the command ended on stderr (groupEnd), after the
+// command's own output, which no process of its group can still add to.
+export const GROUP_RUN = `const { spawn } = require('node:child_process');
+const [ms, out, file, ...args] = process.argv.slice(1);
+const io = out === 'pass' ? 'inherit' : 'ignore';
+const c = spawn(file, args, { stdio: ['ignore', io, io], detached: true, windowsHide: true });
+const end = (code, how) => { try { process.kill(-c.pid, 'SIGKILL'); } catch {} process.stderr.write('\\n${END_MARK}' + how + '\\n', () => process.exit(code)); };
+const t = setTimeout(() => end(1, 'timeout'), Number(ms));
+for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => end(1, 'stopped'));
+c.on('error', () => { clearTimeout(t); end(1, 'nostart'); });
+c.on('exit', (code, signal) => { clearTimeout(t); end(code ?? 1, signal ?? 'exit ' + code); });`;
+// How a GROUP_RUN command ended, from its wrapper's stderr: its exit status, or why it has none; and the stderr before the mark.
+export function groupEnd(stderr: string): { status: number | null; why: string; said: string } {
+  const at = stderr.lastIndexOf(`\n${END_MARK}`);
+  if (at < 0) return { status: null, why: 'its runner ended without saying how', said: stderr };
+  const how = stderr.slice(at + 1 + END_MARK.length).trim();
+  const exit = /^exit (\d+)$/.exec(how);
+  return { status: exit ? Number(exit[1]) : null, why: exit ? '' : how, said: stderr.slice(0, at) };
+}
 // The variables a step keeps; extensions/run.mts keeps the same for extension code.
 const STEP_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'];
 const EXT = fileURLToPath(new URL('../extensions/ext.mts', import.meta.url));

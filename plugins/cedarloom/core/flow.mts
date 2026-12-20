@@ -223,7 +223,7 @@ export type ScriptFlowStep = {
 // (core/config.mts) and a trigger's precheck.
 export const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 // The words a run step gives at most, each at most MAX_RUN_WORD characters, and the exit codes its exits name at most.
-export const MAX_RUN_WORDS = 64;
+const MAX_RUN_WORDS = 64;
 const MAX_RUN_WORD = 4096;
 const MAX_EXITS = 16;
 // The transition of each exit code of a script step: a registered script's, or a run step's exits, by default 0 ok.

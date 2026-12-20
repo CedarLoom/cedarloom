@@ -630,9 +630,25 @@ const READ_KEYS = [
   'text',
   'file',
   'script',
+  'run',
+  'exits',
   'gateKind',
   'outcome',
 ];
+
+// A step field as a read row shows it: text as it is, a command's words joined, an exit code map as code → transition.
+const readValue = (step: FlowStep, key: string): string | undefined => {
+  const value = step[key];
+  if (Array.isArray(value)) return value.filter((w): w is string => typeof w === 'string').join(' ') || undefined;
+  if (value !== null && typeof value === 'object') {
+    return (
+      Object.entries(value)
+        .map(([code, to]) => `${code} → ${String(to)}`)
+        .join(', ') || undefined
+    );
+  }
+  return stepField(step, key);
+};
 
 // The skill file a step resolves to, or the instruction file it names, as `cedarloom flow resolve` reads them.
 const ResolvedRows = ({ shown, step }: { shown: InspectorProps['shown']; step: FlowStep }): ReactNode => {
@@ -685,7 +701,7 @@ const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
       <dl className="flows-panel-rows">
         <Row label={text('ui.flows.edit.write-access')} value={step.writeAccess} />
         {READ_KEYS.flatMap((key) => {
-          const value = stepField(step, key);
+          const value = readValue(step, key);
           return value === undefined ? [] : [<Row key={key} label={key} value={value} />];
         })}
       </dl>
