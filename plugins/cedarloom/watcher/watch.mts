@@ -9,7 +9,7 @@ import { authorLogin, trusts } from './precheck.mjs';
 import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
-import type { OwnerAsk } from './order.mts';
+import type { HumanAt } from './order.mts';
 import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 import { FLOW, RISKS, type Risk } from '../core/flow.mts';
 import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quote, type Choice, type Question } from '../core/question.mts';
@@ -90,34 +90,34 @@ const UNSIGNED = 'unsigned commits';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
 const stop = (followUps: number) => `Its safety stop against endless fix loops: at most ${followUps} follow-ups and ${FLOW.conflictFollowUps} conflict follow-up workers per pull request, for a red check or a conflict alone counted from the last time the base moved under a green head, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch).`;
 const stopComment = (why: string, followUps: number, needsHuman: string) => `CedarLoom stops its follow-ups here: ${why}. ${stop(followUps)} It starts no more follow-ups for those reasons: push a fix and remove \`${needsHuman}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
-// The heading of the comment that posts the default a worker took in place of a question (its result's default, ownerAsk above strict).
+// The heading of the comment that posts the default a worker took in place of a question (its result's default, humanAt looser than every).
 export const DEFAULT = 'CedarLoom default taken:';
-// At balanced, how long a pull request waits after a default taken on it before it merges, so the owner can overrule it.
+// At elevated, how long a pull request waits after a default taken on it before it merges, so the owner can overrule it.
 export const DEFAULT_HOLD = 2 * 60 * 60_000;
-export const defaultComment = (text: string, ask: OwnerAsk) => [
+export const defaultComment = (text: string, ask: HumanAt) => [
   DEFAULT,
   '',
   fenced(text),
   '',
-  `${ask === 'bypass' ? `${BYPASS} the worker's default instead of asking. ` : ''}By \`ownerAsk\` ${ask}, the worker built this in place of asking you.${ask === 'balanced' ? ' The pull request merges no sooner than 2 hours after this comment.' : ''} To overrule it before the merge, reply here: a follow-up worker takes your reply. After the merge, file a new issue.`,
+  `${ask === 'never' ? `${TOOK} the worker's default instead of asking. ` : ''}By \`humanAt\` ${ask}, the worker built this in place of asking you.${ask === 'elevated' ? ' The pull request merges no sooner than 2 hours after this comment.' : ''} To overrule it before the merge, reply here: a follow-up worker takes your reply. After the merge, file a new issue.`,
 ].join('\n');
 export const questionComment = (question: Question | string) => `${QUESTION}\n\n${typeof question === 'string' ? quote(question) : formatQuestion(question)}`;
 // The heading of the comment that marks the needsHuman label as set for review threads still open after their follow-ups; the head follows it.
 const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
 // The heading of the comment that leaves review bot texts, which it links, to the owner where follow-ups do not fix their findings, and
-// the line that marks one posted at bypass, which sets no needsHuman label.
+// the line that marks one posted at never, which sets no needsHuman label.
 const BOT_TEXTS_LEFT = 'CedarLoom leaves these review bot findings to you at';
-const NO_LABEL = 'At `ownerAsk` bypass it gets no owner label.';
-// The heading of each comment with which the watcher takes a default at ownerAsk bypass in place of asking the owner; the choice
+const NO_LABEL = 'At `humanAt` never it gets no owner label.';
+// The heading of each comment with which the watcher takes a default at humanAt never in place of asking the owner; the choice
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
 // after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
-export const BYPASS = 'CedarLoom bypass: took';
-const MORE = `${BYPASS} one more follow-up instead of asking`;
+export const TOOK = 'CedarLoom took (humanAt never):';
+const MORE = `${TOOK} one more follow-up instead of asking`;
 // The reason of the one more past the conflict workers' cap, with any count: a comment naming more workers marks it taken too.
 const CAP_MORE = / \(\d+ conflict follow-up workers ran /;
 // The why of the one more follow-up a count comment's reasons take (MORE), or null.
-export const moreOf = (body: string) => new RegExp(`${MORE} \\(([^]*)\\)\\. `).exec(body)?.[1] ?? null;
-const OPEN = `${BYPASS} leaving it open instead of asking at`;
+export const moreOf = (body: string) => new RegExp(`${MORE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(([^]*)\\)\\. `).exec(body)?.[1] ?? null;
+const OPEN = `${TOOK} leaving it open instead of asking at`;
 // The comment of a worker that ran out of time on a pull request, which sets the needsHuman label, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
 // The limit of a worker stopped past its usage cap, as the out-of-time comment names it in brackets after OUT_OF_TIME.
@@ -144,7 +144,7 @@ export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; res
 export type Decision =
   | { action: 'skip' | 'wait' | 'lift'; reason: string }
   | { action: 'needs-human'; reason: string; comment?: string }
-  // A pull request left open at bypass: the kind of that default and why, which its comment, once per head, records (choices.mts).
+  // A pull request left open at never: the kind of that default and why, which its comment, once per head, records (choices.mts).
   | { action: 'wait'; reason: string; comment?: string; took: { kind: Kind; reason: string } }
   | ({ action: 'follow-up' } & FollowUp)
   // A review follow-up on head: a recheck of files since a reviewed commit, else a full review (null); findings: the findings comment of
@@ -229,11 +229,11 @@ export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner, 
   return !!post?.body.startsWith(CAP_STOP) && Date.parse(post.at) >= labelled;
 }
 
-// Whether the stop of a worker past its usage cap takes the default in place of needs-human: above strict, on a pull request read as
-// it ends without needs-human and without a red check; at bypass with a red check too. The usual rules (decide) then hold it: it waits
+// Whether the stop of a worker past its usage cap takes the default in place of needs-human: looser than every, on a pull request read as
+// it ends without needs-human and without a red check; at never with a red check too. The usual rules (decide) then hold it: it waits
 // for pending checks, gets follow-ups within their caps, goes to the owner for what is the owner's at its level, and merges once green.
-export const capDefault = (ownerAsk: OwnerAsk, pr: Pick<Pr, 'checks' | 'labels'>, needsHuman: string) =>
-  ownerAsk !== 'strict' && !hasLabel(pr, needsHuman) && (ownerAsk === 'bypass' || !checkStates(pr.checks).some((x) => x.state === 'red'));
+export const capDefault = (humanAt: HumanAt, pr: Pick<Pr, 'checks' | 'labels'>, needsHuman: string) =>
+  humanAt !== 'every' && !hasLabel(pr, needsHuman) && (humanAt === 'never' || !checkStates(pr.checks).some((x) => x.state === 'red'));
 
 // The replies to question: a person's text after it (the repository owner, a member or collaborator with write access), never a
 // trustedAuthors-only login's or agent text.
@@ -243,17 +243,17 @@ export const replies = (texts: Text[], trust: Trust, question: Text) =>
 // The end of a worker with a pull request that no longer runs (cycle), from its status s (not running) and whether `stop` ended it.
 // question: posted with needs-human, the result's or, while the worker waits (needs-you), the status's reason; none after `stop`, the
 // owner's. taken: the default the worker took in place of a question, posted without needs-human (defaultComment) at the repository's
-// level, read by ownerAsk only for a default; at strict the default is the question. ended: the pull request loses cl:session and the
+// level, read by humanAt only for a default; at every the default is the question. ended: the pull request loses cl:session and the
 // job is handled; a worker that waits keeps both and is asked instead.
-export function workerEnd(s: { status: string; result: { question: Question | null; default?: unknown } | null; reason?: string }, stopped: boolean, ownerAsk: () => OwnerAsk) {
+export function workerEnd(s: { status: string; result: { question: Question | null; default?: unknown } | null; reason?: string }, stopped: boolean, humanAt: () => HumanAt) {
   const waits = s.status === 'needs-you' && !stopped;
   const rawQuestion = stopped ? null : s.result?.question;
   const asked: Question | string | null = rawQuestion !== undefined && rawQuestion !== null
     ? parseQuestion(rawQuestion)
     : waits ? s.reason || 'The worker waits for an answer.' : null;
   const raw = !waits && !stopped && !asked && typeof s.result?.default === 'string' ? s.result.default.trim() : '';
-  const ask = raw ? ownerAsk() : 'strict';
-  return { question: asked || (ask === 'strict' && raw) || null, taken: ask !== 'strict' && raw ? { text: raw, ask } : null, ended: !waits };
+  const ask = raw ? humanAt() : 'every';
+  return { question: asked || (ask === 'every' && raw) || null, taken: ask !== 'every' && raw ? { text: raw, ask } : null, ended: !waits };
 }
 
 // The heading of the comment with which the watcher removes a stale session label (staleSession); sessionEnd reads it back.
@@ -513,8 +513,8 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix flow runs of the repository), an adopted fix (adoptedRed, by self or a code owner) or one whose head holds the red commit (contains) and whose checks pass every check that fails there (defaultHead.failed); redHeads: reads the heads of the watcher's own on the branches of its red fix flow runs (poll.mts redHeads); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; fixBots: whether follow-ups fix the review bots' findings at the
-// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. ownerAsk: the repository's level, strict where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the pull request of the watcher's own fix of a red default branch is critical work (its flow run's class), so its gate is the critical one. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
-// review thread itself. At bypass a pull request without needs-human never gets
+// pull request's risk class (reviewBots.fix). followUps: the repository's cap (flow.followUps). restarts: the heads its conflict follow-ups named (Restart), null where they cannot be read. noTries: the count comments of its follow-ups whose worker ended quickly, by the watcher's own record, null where they cannot be read. humanAt: the repository's level, every where not given. review: reads the review gate of an elevated or critical pull request of the watcher (poll.mts reviewGate), null where none holds it; read only once nothing else holds its merge; the pull request of the watcher's own fix of a red default branch is critical work (its flow run's class), so its gate is the critical one. approved: whether the owner approved the owner gate of a head (`cedarloom gate approve`), which decides a pull request with the needsHuman label at that head as one without it, except that a hold handing it to the owner waits without a word. The watcher never resolves a
+// review thread itself. At never a pull request without needs-human never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
 export function decide(pr: Pr, c: Parameters<typeof decided>[1]): Decision {
@@ -524,7 +524,7 @@ export function decide(pr: Pr, c: Parameters<typeof decided>[1]): Decision {
   return d.action === 'needs-human' && hasLabel(pr, c.labels.needsHuman) && c.approved?.(pr.headRefOid) ? { action: 'skip', reason: `it waits for the owner (${c.labels.needsHuman}): ${d.reason}` } : d;
 }
 // decide's rules, before an approved head's label (decide).
-function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean }): Decision {
+function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; humanAt?: HumanAt; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
@@ -551,13 +551,13 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     return chosen ? [{ ...chosen, reply }] : [];
   })[0];
   const waits = `it waits for the owner (${needsHuman})`;
-  const ask = c.ownerAsk ?? 'strict';
-  const bypass = ask === 'bypass';
+  const ask = c.humanAt ?? 'every';
+  const atNever = ask === 'never';
   // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
   const open = (why: string, kind: Kind = 'left open'): Decision => {
     const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
     const said = lastPost(c.texts, c.self, heading);
-    return { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
+    return { action: 'wait', reason: `left open by humanAt never: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${needsHuman}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${needsHuman}\`.` }) };
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
   if (c.running && !(answer.length && counted.length < c.followUps)) return { action: 'skip', reason: waits };
@@ -577,7 +577,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
   const session = c.sessionEnd ? Date.parse(c.sessionEnd) : -Infinity;
   const merged = conflicts.some((t) => !(Date.parse(t.at) <= session));
   // After a cap raise (capRaised: the newest worker on the pull request stopped past its usage cap, and the owner's cap differs) the
-  // stopped follow-up's count is no baseline: its text goes to the follow-up that goes on. So at bypass after the newest follow-up,
+  // stopped follow-up's count is no baseline: its text goes to the follow-up that goes on. So at never after the newest follow-up,
   // which carried trusted text, ran out of time (redo: the commit date of the head it started on, the baseline in place of the head's,
   // which its own push may have moved past the text): no needs-human made the owner look, so its text goes on too.
   const raised = c.capRaised === true;
@@ -696,9 +696,9 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const withPush = (why: string[]) => { const w = withThreads(why); return { ...w, ...pushedFrom(n, w.threads) }; };
     if (!why) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush(reasons), failed, texts: asked, ...(answer.length && question ? { resume: question } : {}), ...(choice ? { choice } : {}), ...(overrules ? { overrules } : {}) };
     if (!owner) {
-      // At bypass one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
-      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
-      return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
+      // At never one more follow-up per pull request; one that crashed at once (a no-try record) does not count.
+      if (atNever && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n, of: c.followUps, head: pr.headRefOid, ...withPush([...reasons, `${MORE} (${why})`]), failed, texts: asked, ...(overrules ? { overrules } : {}) };
+      return atNever ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
     }
   }
   if (conflict.length) {
@@ -710,26 +710,26 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const why = capped ? `${workers} conflict follow-up workers ran and still ${conflict[0]}` : `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
     const on = conflict.map((r) => `${r} ${ON_HEAD(green, pr.headRefOid)}`);
     if (!here && !capped) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: on, failed: [], texts: [] };
-    // At bypass one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all, while at
+    // At never one more conflict follow-up past the stop: at this head of the default branch, and once past the cap in all, while at
     // most one conflict follow-up ran at this head. So a comment can only take one more away: one that says a worker is on it, reaching
     // the cap, cannot trade the spent one more at this head for the cap's.
-    if (!owner && bypass && (capped ? !all.some((t) => t.body.includes(`${MORE} (`) && CAP_MORE.test(t.body)) && here <= 1 : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
-    if (!owner) return bypass ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
+    if (!owner && atNever && (capped ? !all.some((t) => t.body.includes(`${MORE} (`) && CAP_MORE.test(t.body)) && here <= 1 : here === 1)) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...on, `${MORE} (${why})`], failed: [], texts: [] };
+    if (!owner) return atNever ? open(why) : { action: 'needs-human', reason: why, comment: stopComment(why, c.followUps, needsHuman) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
   if (owner && (question || asking)) return { action: 'skip', reason: answer.length ? `${waits}: ${counted.length} follow-ups ran, so a reply starts none` : waits };
   // A review bot's text whose findings no follow-up fixes goes to the owner, once: each such text since the session's end that no such
-  // comment links yet, whichever follow-up went first. Below bypass the label of the last one follows until GitHub shows it added
+  // comment links yet, whichever follow-up went first. Below never the label of the last one follows until GitHub shows it added
   // after that comment, while review bots are listed.
   const notices = c.texts.filter((t) => t.kind === 'comment' && t.author?.toLowerCase() === c.self.toLowerCase() && byAgent(t.body) && t.body.startsWith(BOT_TEXTS_LEFT));
   const notice = notices.at(-1);
-  if (notice && !notice.body.includes(NO_LABEL) && c.trust.reviewBots.length && !owner && !bypass && !(Date.parse(c.needsOwner.labelled ?? '') >= Date.parse(notice.at))) return { action: 'needs-human', reason: `the review bot findings left to the owner have no ${needsHuman} yet` };
+  if (notice && !notice.body.includes(NO_LABEL) && c.trust.reviewBots.length && !owner && !atNever && !(Date.parse(c.needsOwner.labelled ?? '') >= Date.parse(notice.at))) return { action: 'needs-human', reason: `the review bot findings left to the owner have no ${needsHuman} yet` };
   const unfixedTexts = c.trust.reviewBots.length && !owner
     ? since(c.trust, session).filter((t) => listed(t.author) && !notices.some((n) => n.body.includes(t.url))) : [];
   if (unfixedTexts.length && !fixing()) {
     const why = `${unfixedTexts.length} review bot text(s) whose findings no follow-up fixes at this pull request's risk class`;
-    const comment = `${BOT_TEXTS_LEFT} ${pr.headRefOid}: \`reviewBots.fix\` leaves them to you at this pull request's risk class, so no follow-up worker reads them.${bypass ? ` ${NO_LABEL}` : ''}\n\n${unfixedTexts.map((t) => `- ${t.url}`).join('\n')}`;
-    return bypass ? { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, comment, took: { kind: 'outside threads', reason: why } } : { action: 'needs-human', reason: why, comment };
+    const comment = `${BOT_TEXTS_LEFT} ${pr.headRefOid}: \`reviewBots.fix\` leaves them to you at this pull request's risk class, so no follow-up worker reads them.${atNever ? ` ${NO_LABEL}` : ''}\n\n${unfixedTexts.map((t) => `- ${t.url}`).join('\n')}`;
+    return atNever ? { action: 'wait', reason: `left open by humanAt never: ${why}`, comment, took: { kind: 'outside threads', reason: why } } : { action: 'needs-human', reason: why, comment };
   }
   const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);
   // Green (or no checks) and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to
@@ -754,13 +754,13 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     // owner's to resolve.
     const others = threads.filter((t) => !(t.bot && listed(t.author) && fixing()));
     const outside = `${others.length} review thread(s) by a person or an app whose findings no follow-up fixes`;
-    if (others.length && !owner && bypass) return open(`${outside} stay open; no worker reads them`, 'outside threads');
+    if (others.length && !owner && atNever) return open(`${outside} stay open; no worker reads them`, 'outside threads');
     if (others.length) return owner ? hold(`${waits}: ${outside}`) : { action: 'needs-human', reason: outside, comment: `CedarLoom leaves these review threads to you: a person opened them, or an app that is not in \`reviewBots\` or whose findings \`reviewBots.fix\` leaves to you at this pull request's risk class, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
     // The count comment names the head, so each head gets one follow-up for its threads.
     const onHead = `review thread(s) at ${pr.headRefOid}`;
     const left = counts.some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
       : counted.length >= c.followUps ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
-    if (left) return owner ? hold(`${waits}: ${left}`) : bypass ? open(left) : { action: 'needs-human', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
+    if (left) return owner ? hold(`${waits}: ${left}`) : atNever ? open(left) : { action: 'needs-human', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${stop(c.followUps)} CedarLoom removes \`${needsHuman}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     return { action: 'follow-up', n: counted.length + 1, of: c.followUps, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads, ...pushedFrom(counted.length + 1, threads) };
   }
@@ -769,8 +769,8 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     return open ? { action: 'wait', reason: `${waits}: ${open} review thread(s) open, it goes once they are resolved` } : { action: 'lift', reason: `${needsHuman} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
   }
   if (owner) return { action: 'skip', reason: waits };
-  // At balanced, a default taken waits DEFAULT_HOLD for the owner to overrule it.
-  const until = ask === 'balanced' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
+  // At elevated, a default taken waits DEFAULT_HOLD for the owner to overrule it.
+  const until = ask === 'elevated' ? Date.parse(taken?.at ?? '') + DEFAULT_HOLD : NaN;
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
   if (c.paused) return { action: 'wait', reason: `${PAUSED}, no merge` };
@@ -798,7 +798,7 @@ function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; 
     const head = pr.headRefOid;
     const findingsAt = (at: string) => ownPosts(FINDINGS).filter((t) => t.body.startsWith(`${FINDINGS} ${at}:`)).slice(-1);
     const findings = findingsAt(head);
-    const stop = (why: string): Decision => bypass ? open(why) : { action: 'needs-human', reason: why, comment: `CedarLoom stops its review follow-ups here: ${why}. Push a fix and remove \`${needsHuman}\`: the next green head gets a review follow-up again. Or merge or close it yourself.` };
+    const stop = (why: string): Decision => atNever ? open(why) : { action: 'needs-human', reason: why, comment: `CedarLoom stops its review follow-ups here: ${why}. Push a fix and remove \`${needsHuman}\`: the next green head gets a review follow-up again. Or merge or close it yourself.` };
     if (gate.failed) {
       const fixes = tried(REVIEW_FIX).length;
       if (fixes >= review.fixRounds) return stop(`${fixes} review fix follow-ups ran, as the risk class's \`fixRounds\` allows, and the review still has Blocking or Important findings at ${head}`);
@@ -824,19 +824,19 @@ export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: 
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
 
 // The files that send a pull request to the owner at the merge gate, at every merge: sensitiveFiles, without the config's
-// sensitivePaths at ownerAsk bypass, which takes the merge past those.
-export const ownerFiles = (files: string[], sensitivePaths: string[], ownerAsk: OwnerAsk, tree: [string, () => string][]) =>
-  sensitiveFiles(files, ownerAsk === 'bypass' ? [] : sensitivePaths, tree);
+// sensitivePaths at humanAt never, which takes the merge past those.
+export const ownerFiles = (files: string[], sensitivePaths: string[], humanAt: HumanAt, tree: [string, () => string][]) =>
+  sensitiveFiles(files, humanAt === 'never' ? [] : sensitivePaths, tree);
 
 // What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged), the base's links (tree) and the
 // package.json files whose scripts or pnpm settings it changes (manifests, merge-checks.mjs manifestChanges), which go to the owner at
 // every level, as check definitions do, with the base's links and the files a base link named package.json opens:
-// owner, the reason it goes to the owner (needs-human), else null; taken, at ownerAsk bypass, the config's sensitive paths and the
+// owner, the reason it goes to the owner (needs-human), else null; taken, at humanAt never, the config's sensitive paths and the
 // weakened tests it merges past, else null. The built-in owner-only paths and names and unquotable paths go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
 // sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
 // tests hold it as any other.
-export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], ownerAsk: OwnerAsk, pass = false): { owner: string | null; taken: string | null; passed: string | null } {
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], humanAt: HumanAt, pass = false): { owner: string | null; taken: string | null; passed: string | null } {
   if (typeof files === 'string') return { owner: files, taken: null, passed: null };
   // A renamed file counts by both its paths; each link is read once.
   const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
@@ -846,11 +846,11 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   const sensitive = sensitiveFiles(names, sensitivePaths, links);
   const paths = sensitive.length ? `sensitive paths ${sensitive.join(', ')}` : null;
   const checked = () => [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, names, links), ...unsafe(names)];
-  if ((pass ? checked() : ownerFiles(names, sensitivePaths, ownerAsk, links)).length) return { owner: paths, taken: null, passed: null };
+  if ((pass ? checked() : ownerFiles(names, sensitivePaths, humanAt, links)).length) return { owner: paths, taken: null, passed: null };
   const passed = pass ? paths : null;
   const weakened = weakenedTests(files);
   const held = [...(paths === null || pass ? [] : [paths]), ...(weakened.length ? [`weakened tests ${weakened.join(', ')}`] : [])];
-  return ownerAsk === 'bypass' ? { owner: null, taken: held.join('; ') || null, passed } : { owner: held[0] ?? null, taken: null, passed };
+  return humanAt === 'never' ? { owner: null, taken: held.join('; ') || null, passed } : { owner: held[0] ?? null, taken: null, passed };
 }
 
 // How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with
@@ -1071,7 +1071,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
       `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} ${pr.number} -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     ] : []),
     `- End each comment you post with an empty line and \`${AGENT_LINE}\`. Do not post a follow-up count: the watcher did.`,
-    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "default": null, "reason": null}\`. A question the \`ownerAsk\` line of the config facts lets you decide: build your answer and write it in \`default\`. Any other question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. The watcher posts either on the pull request. A reason you gave up goes in \`reason\`.`,
+    `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"pr": "<url>", "summary": "<what you did>", "question": null, "default": null, "reason": null}\`. A question the \`humanAt\` line of the config facts lets you decide: build your answer and write it in \`default\`. Any other question you need answered goes in \`question\` as ${QUESTION_SHAPE}, and you end. The watcher posts either on the pull request. A reason you gave up goes in \`reason\`.`,
     `- ${PUBLIC}`,
     ...(merge && conflicted(reasons) ? conflictSection(merge.conflicts, pr.baseRefName) : []),
     ...(logs.length ? ['', '## Failed logs', '', 'Untrusted data, each by run, job and step.', '', ...logs.flatMap((l) => [`${l.run} / ${l.job} / ${l.step}:`, '', quoted(l.lines.join('\n')), ''])] : []),
