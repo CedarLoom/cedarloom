@@ -650,9 +650,9 @@
         "level",
         "select",
         {
-          "elevated": ["humanAt elevated"],
-          "critical": ["humanAt critical"],
-          "never": ["humanAt never"],
+          "elevated": ["needsHuman elevated"],
+          "critical": ["needsHuman critical"],
+          "never": ["needsHuman never"],
           "other": ["Every level"]
         }
       ]
@@ -1956,9 +1956,9 @@
       ]
     ],
     "ui.nav.open": ["Open the views"],
-    "ui.never": ["humanAt: never"],
+    "ui.never": ["needsHuman: never"],
     "ui.never.detail": [
-      "humanAt is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove humanAt from your user config with cedarloom config set humanAt null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
+      "needsHuman is never: the watcher asks you nothing and takes a default at every stop, which you review afterwards. To change it, remove needsHuman from your user config with cedarloom config set needsHuman null, or in Commands; a watch entry sets a repository's own level. Opens the choices made for you."
     ],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Create"], "replace": ["Replace"], "delete": ["Delete"], "other": [["kind"]] }]

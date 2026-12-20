@@ -54,7 +54,7 @@ export {
   ChoicesDocument,
   ChoicesMade,
   ConfigNever,
-  HumanAtNever,
+  NeedsHumanNever,
 } from './choices.ts';
 export {
   ExtensionActionPath,

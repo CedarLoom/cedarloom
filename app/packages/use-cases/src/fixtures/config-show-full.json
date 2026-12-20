@@ -49,7 +49,7 @@
     "monitor.analyze": "user",
     "limits.maxWorkers": "user",
     "limits.maxOpenPullRequests": "user",
-    "humanAt": "user"
+    "needsHuman": "user"
   },
   "ignored": [],
   "agents": ["claude"],
@@ -319,7 +319,7 @@
   "app": { "stalePollMinutes": 10, "failedTaskHours": 24, "usageNearPoints": 5 },
   "resumeOnReply": true,
   "priority": null,
-  "humanAt": "never",
+  "needsHuman": "never",
   "answers": {
     "questions": { "routine": "notify", "elevated": "notify", "critical": "notify" },
     "merge": { "routine": "notify", "elevated": "notify", "critical": "notify" },
@@ -344,7 +344,7 @@
     "owners": {
       "acme": {
         "maxOpenPullRequests": 8,
-        "humanAt": "critical",
+        "needsHuman": "critical",
         "repos": {
           "acme/repo1": {
             "path": "/home/owner/dev/acme/repo1",
@@ -388,7 +388,7 @@
       },
       "owner2": {
         "enabled": false,
-        "humanAt": "critical",
+        "needsHuman": "critical",
         "repos": {
           "owner2/repo1": {
             "path": "/home/owner/dev/owner2/repo1",
@@ -421,7 +421,7 @@
       },
       "owner3": {
         "enabled": false,
-        "humanAt": "critical",
+        "needsHuman": "critical",
         "repos": {
           "owner3/repo1": {
             "path": "/home/owner/dev/owner3/repo1",
@@ -440,7 +440,7 @@
       },
       "owner4": {
         "enabled": false,
-        "humanAt": "critical",
+        "needsHuman": "critical",
         "repos": {
           "owner4/repo1": {
             "path": "/home/owner/dev/owner4/repo1",
@@ -453,7 +453,7 @@
       },
       "owner5": {
         "enabled": false,
-        "humanAt": "critical",
+        "needsHuman": "critical",
         "repos": {
           "owner5/repo1": {
             "enabled": false

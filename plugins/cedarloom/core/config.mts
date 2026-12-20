@@ -40,7 +40,7 @@ import { OPENCODE_MODEL } from '../providers/agent/opencode.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../watcher/log.mts';
 import { HOURS, MERGE_HOURS } from '../watcher/grade.mts';
-import { actionsOf, HOST_OPEN, limitsOf, HUMAN_AT, humanAtOf, PRIORITY, sessionOf, SHARED, type Limits, type HumanAt, type Level, type Priority, type Watch as Watched } from '../watcher/order.mts';
+import { actionsOf, HOST_OPEN, limitsOf, NEEDS_HUMAN, needsHumanOf, PRIORITY, rankOf, REPO_LEVELS, sessionOf, SHARED, type Limits, type NeedsHuman, type Level, type Priority, type Watch as Watched } from '../watcher/order.mts';
 import { mergeSelectRules, SELECT_SCHEMA, type LayeredRule, type SelectLayer } from './flow-select.mts';
 import { AT_NEVER, FLOW, FLOW_RANGES, GATE_FIELDS, looser, MAX_STEPS, MODEL_ROLES, MONITOR_ROLES, POINT_NAMES, POINTS, RECHECKS, RISKS, POINT_STEP_KINDS, BUILTIN_TEMPLATES, type Conflict, type Flow, type MergeStep, type ModelFloor, type PointLayer, type PointStep, type PointName, type Points, type Risk, type RunStep } from './flow.mts';
 import { configHome, userFolder } from './state.mts';
@@ -100,7 +100,7 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAu
 // its starts (containerEngine).
 // agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
-// metrics that stop them. levels names the owner's own humanAt levels, tables of what CedarLoom does without the owner.
+// metrics that stop them. levels names the owner's own needsHuman levels, tables of what CedarLoom does without the owner.
 const USER_ONLY = ['agents', 'accounts', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'maxNeedsOwner', 'mergeHours', 'workerPermissionMode', 'workers', 'session', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'worktreesBesideClone', 'levels', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine', 'app'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
@@ -142,17 +142,19 @@ const MODES = ['here', 'away'];
 // The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
 // organization's rules file (organizationRules), and in a repos section that repository's local rules file (localRules). A project config holds
 // neither: it must not add instructions to every session.
-// humanAt at its top level takes only never or a level of levels, which overrides every repository's level (watch entries and project
+// needsHuman at its top level takes only never or a level of levels, which overrides every repository's level (watch entries and project
 // configs take the others); actions there overrides rows of every repository's level, and a watch entry's actions its own.
-const USER_KEYS = ['$schema', 'models', 'monitor', 'owners', 'repos', 'rules', 'humanAt', 'actions', 'kaizen', ...REPO_SETTINGS, ...USER_ONLY];
+const USER_KEYS = ['$schema', 'models', 'monitor', 'owners', 'repos', 'rules', 'needsHuman', 'actions', 'kaizen', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', 'rules', ...REPO_SETTINGS];
 // An owner section holds a repos section's keys but rules: a local rules file belongs to one repository.
 const OWNER_KEYS = REPO_KEYS.filter((k) => k !== 'rules');
 // Keys settingErrors refuses in every layer with the key that replaces them, so none is an unknown or ignored key.
-const REFUSED_KEYS = ['readyIssues', 'ownerAsk', 'schedules'];
-// The project config holds only these keys; priority, humanAt, actions and limits, its repository's watcher limits, only there, as the user
+const REFUSED_KEYS = ['readyIssues', 'ownerAsk', 'humanAt', 'schedules'];
+// The refusal of a humanAt key, in any layer and on a watch entry: the key and the value it names now.
+const HUMAN_AT_GONE = 'use needsHuman; every is now always';
+// The project config holds only these keys; priority, needsHuman, actions and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. Which layer may set which step at a flow point is POINTS' (core/flow.mts).
-const PROJECT_KEYS = ['$schema', 'priority', 'humanAt', 'actions', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+const PROJECT_KEYS = ['$schema', 'priority', 'needsHuman', 'actions', 'extensions', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, labels by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
@@ -264,7 +266,7 @@ export type Features = Record<keyof typeof FEATURES, boolean>;
 type Monitor = Record<keyof typeof MONITOR, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
-  // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) and humanAt where
+  // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) and needsHuman where
   // repo names one.
   sources: Record<string, Layer>;
   ignored: string[];
@@ -329,8 +331,8 @@ type Resolved = {
   // The name of each label role (LABELS), each from the last layer that sets it.
   labels: Labels;
   priority: Priority | null;
-  // The user config's top-level humanAt, else the repository's level, null where neither is set and no repository is named.
-  humanAt: string | null;
+  // The user config's top-level needsHuman, else the repository's level, null where neither is set and no repository is named.
+  needsHuman: string | null;
   // What each action does without the owner, by risk class (answersOf): the repository's where one is named.
   answers: Answers;
   // Whether the guard passes each of its actions for a session: these answers and every context of the user config pass it at critical.
@@ -822,7 +824,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   }
   // Refused in every layer, the project config's too, whose other unknown keys are only ignored: its off must not be lost.
   if (section['readyIssues'] !== undefined) found.push(`${prefix}readyIssues: not a setting; the default trigger ready starts the issues labelled ready, switched with ${prefix}flow.triggers.ready.enabled`);
-  if (section['ownerAsk'] !== undefined) found.push(`${prefix}ownerAsk: not a setting; humanAt sets the level`);
+  if (section['ownerAsk'] !== undefined) found.push(`${prefix}ownerAsk: not a setting; needsHuman sets the level`);
+  if (section['humanAt'] !== undefined) found.push(`${prefix}humanAt: ${HUMAN_AT_GONE}`);
   const labels = section['labels'];
   if (labels !== undefined && !inProject) {
     const bad = unknownKeys(labels, `${prefix}labels`, LABEL_ROLES, ignored);
@@ -902,11 +905,12 @@ function areaErrors(areas: unknown, path: string): string[] {
 
 // The errors of a value at path that must be one of list, where set.
 const oneOf = (value: unknown, list: readonly string[], path: string) => (value !== undefined && !(list as readonly unknown[]).includes(value) ? [`${path}: must be one of ${list.join(', ')}`] : []);
-// The errors of a repository's humanAt at path: one of HUMAN_AT or, outside the project config, a level of the user config's levels
+// The errors of a repository's needsHuman at path: one of REPO_LEVELS or, outside the project config, a level of the user config's levels
 // (named); never only at the user config's top level.
-const askErrors = (value: unknown, path: string, named: string[] = []) => (value === 'never' ? [`${path}: "never" is set only as the user config's top-level humanAt`] : oneOf(value, [...HUMAN_AT, ...named], path));
+const askErrors = (value: unknown, path: string, named: string[] = []) => (value === 'never' ? [`${path}: "never" is set only as the user config's top-level needsHuman`]
+  : value === 'every' && !named.includes(value) ? [`${path}: "every" is now "always"`] : oneOf(value, [...REPO_LEVELS, ...named], path));
 
-// The actions a humanAt level answers for (docs/watcher/config.md#human-at). Each is judged at the risk class of its check: questions
+// The actions a needsHuman level answers for (docs/watcher/config.md#needs-human). Each is judged at the risk class of its check: questions
 // (worker defaults at the class their level lets a worker decide; the retry of a failed build worker at routine; every other stop at
 // critical), merge (a high-grade merge and merge.before holds, critical), sensitivePaths (critical), closes (as completed on passing
 // checks, critical), removals (the guard, critical), cappedStop (routine without a red check, critical with one), release (the guard's
@@ -927,17 +931,17 @@ type AnswerRow = Record<Risk, Answer>;
 export type Answers = Record<Action, AnswerRow>;
 // A row as the config writes it: one answer for every class, or some classes' answers over the row below it.
 type RowSet = Answer | Partial<AnswerRow>;
-const BUILT_IN: readonly string[] = [...HUMAN_AT, 'never'];
+const BUILT_IN: readonly string[] = NEEDS_HUMAN;
 // A built-in level's row: ask from the class it names up, notify below; never notifies at every class.
-const presetRow = (level: HumanAt): AnswerRow => Object.fromEntries(RISKS.map((r, i) => [r, level !== 'never' && i >= HUMAN_AT.indexOf(level) ? 'ask' : 'notify'])) as AnswerRow;
+const presetRow = (level: NeedsHuman): AnswerRow => Object.fromEntries(RISKS.map((r, i) => [r, i >= rankOf(level) ? 'ask' : 'notify'])) as AnswerRow;
 const rowOver = (base: AnswerRow, set: RowSet | undefined): AnswerRow => (set === undefined ? base : typeof set === 'string' ? Object.fromEntries(RISKS.map((r) => [r, set])) as AnswerRow : { ...base, ...set });
 const ALLOW_ROW = rowOver(presetRow('never'), 'allow');
 const stricter = (a: Answer, b: Answer) => (ANSWERS.indexOf(a) >= ANSWERS.indexOf(b) ? a : b);
 type Overrides = Partial<Record<Action, RowSet>>;
-// action's row of level (a built-in one, else a table of levels, whose missing cells take every's), then replaced by each layer of
+// action's row of level (a built-in one, else a table of levels, whose missing cells take always's), then replaced by each layer of
 // overrides in turn, the most specific last. release asks at every built-in level, never included: only actions passes it.
 const mergedRow = (level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], a: Action): AnswerRow =>
-  overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(a === 'release' ? 'every' : level as HumanAt) : rowOver(presetRow('every'), levels[level]?.[a]));
+  overrides.reduce((r, layer) => rowOver(r, layer?.[a]), BUILT_IN.includes(level) ? presetRow(a === 'release' ? 'always' : level as NeedsHuman) : rowOver(presetRow('always'), levels[level]?.[a]));
 // The error of a merged row at path in which a higher class answers looser than a lower one, else null.
 const disorder = (row: AnswerRow, path: string) => (RISKS.some((r, i) => i > 0 && ANSWERS.indexOf(row[r]) < ANSWERS.indexOf(row[RISKS[i - 1] as Risk]))
   ? `${path}: resolves to ${RISKS.map((r) => `${r} ${row[r]}`).join(', ')}, a higher risk class looser than a lower one; set the lower classes too` : null);
@@ -945,15 +949,15 @@ type Context = [level: string, layers: [path: string, Overrides | undefined][]];
 // The contexts the user config doc resolves rows in: the top level's actions over its level, then each watch entry's (repositories,
 // owners and owners' repositories) over its own level, each layer with its path.
 function contextsOf(doc: Record<string, unknown>): Context[] {
-  const top = doc['humanAt'] as string | undefined;
+  const top = doc['needsHuman'] as string | undefined;
   const watch: Watched = { owners: {}, repos: {}, ...(doc['watch'] as object | undefined) };
   const entries: [string, string][] = [
     ...Object.keys(watch.repos).map((r): [string, string] => [r, `watch.repos[${JSON.stringify(r)}]`]),
     ...Object.entries(watch.owners).flatMap(([login, o]): [string, string][] => [[`${login}/*`, `watch.owners[${JSON.stringify(login)}]`], ...Object.keys(o.repos ?? {}).map((r): [string, string] => [r, `watch.owners[${JSON.stringify(login)}].repos[${JSON.stringify(r)}]`])]),
   ];
-  return [[top ?? 'every', [['actions', doc['actions'] as Overrides]]], ...entries.map(([repo, path]): Context => {
+  return [[top ?? 'always', [['actions', doc['actions'] as Overrides]]], ...entries.map(([repo, path]): Context => {
     const [owner, own] = actionsOf(watch, repo);
-    return [top ?? humanAtOf(watch, repo), [['actions', doc['actions'] as Overrides], [`watch.owners[${JSON.stringify(repo.split('/')[0])}].actions`, owner], [`${path}.actions`, own]]];
+    return [top ?? needsHumanOf(watch, repo), [['actions', doc['actions'] as Overrides], [`watch.owners[${JSON.stringify(repo.split('/')[0])}].actions`, owner], [`${path}.actions`, own]]];
   })];
 }
 // The errors of the user config doc, valid in shape, whose rows merge out of order: each level alone and each context, each named by
@@ -976,22 +980,24 @@ const passesEverywhere = (doc: Record<string, unknown>, action: Guarded) =>
 // The answers of level, each action's row merged with each layer of overrides (mergedRow), which the user config's validation keeps
 // in order (rowOrderErrors). tighten, the project config's level and actions, only moves a cell toward ask, and each class at least
 // as far as the one below it.
-export function answersOf(level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], tighten: { humanAt?: string; actions?: Overrides } = {}): Answers {
+export function answersOf(level: string, levels: Record<string, Overrides>, overrides: (Overrides | undefined)[], tighten: { needsHuman?: string; actions?: Overrides } = {}): Answers {
   return Object.fromEntries(ACTIONS.map((a) => {
     const row = mergedRow(level, levels, overrides, a);
-    const floor = tighten.humanAt === undefined ? ALLOW_ROW : presetRow(tighten.humanAt as HumanAt);
+    const floor = tighten.needsHuman === undefined ? ALLOW_ROW : presetRow(tighten.needsHuman as NeedsHuman);
     const own = rowOver(ALLOW_ROW, tighten.actions?.[a]);
     let below: Answer = 'allow';
     return [a, Object.fromEntries(RISKS.map((r) => [r, below = stricter(stricter(stricter(row[r], floor[r]), own[r]), below)]))];
   })) as Answers;
 }
-// The built-in level an action's row reaches: every where routine asks, else elevated where elevated asks, else critical where
-// critical asks, else never. The watcher's checks compare this level as they compare humanAt.
-export const levelFor = (answers: Answers, action: Action): HumanAt =>
-  answers[action].routine === 'ask' ? 'every' : answers[action].elevated === 'ask' ? 'elevated' : answers[action].critical === 'ask' ? 'critical' : 'never';
-// The level a check below critical compares for a task of class risk: every where the action's row (level, levelFor) asks at that
+// The built-in level an action's row reaches: always where routine asks, else elevated where elevated asks, else critical where
+// critical asks, else never. The watcher's checks compare this level as they compare needsHuman.
+export const levelFor = (answers: Answers, action: Action): NeedsHuman => {
+  const from = RISKS.findIndex((r) => answers[action][r] === 'ask');
+  return NEEDS_HUMAN[from < 0 ? RISKS.length : from]!;
+};
+// The level a check below critical compares for a task of class risk: always where the action's row (level, levelFor) asks at that
 // class, so the check asks, as it reads its row at the higher of its own class and the task's; else level.
-export const levelAt = (level: HumanAt, risk: Risk): HumanAt => (level !== 'never' && HUMAN_AT.indexOf(level) <= RISKS.indexOf(risk) ? 'every' : level);
+export const levelAt = (level: NeedsHuman, risk: Risk): NeedsHuman => (rankOf(level) <= RISKS.indexOf(risk) ? 'always' : level);
 
 // The errors of a row at path: one answer, or an object of risk classes to answers in which no class answers looser than one below it.
 function rowErrors(value: unknown, path: string): string[] {
@@ -1026,17 +1032,20 @@ export function sandboxSessionWhy(sandbox: string, session: string | undefined, 
   return `${sandbox} runs the plain session provider's workers only${name === 'terminal' ? ', and the terminal one\'s under srt on Linux' : ''}`;
 }
 
-// The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, a humanAt of HUMAN_AT or of named (the user
+// The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, a needsHuman of NEEDS_HUMAN or of named (the user
 // config's levels), its actions, enabled true or false, a session provider, its limits, and a repository's path absolute.
 function watchEntryErrors(entry: unknown, path: string, allowed: string[], named: string[], sandbox?: string): string[] {
-  const bad = unknownKeys(entry, path, allowed);
-  if (bad.length || !isObject(entry)) return bad;
+  const { humanAt, ...known } = isObject(entry) ? entry : {};
+  const gone = humanAt === undefined ? [] : [`${path}.humanAt: ${HUMAN_AT_GONE}`];
+  const bad = unknownKeys(isObject(entry) ? known : entry, path, allowed);
+  if (bad.length || !isObject(entry)) return [...gone, ...bad];
   const sessionWhy = entry['session'] === undefined ? null : refusal('session', entry['session']);
   const why = !sessionWhy && sandbox !== undefined && entry['session'] !== undefined ? sandboxSessionWhy(sandbox, String(entry['session'])) : null;
   const sandboxWhy = why ? `sandbox: ${why}, and ${path}.session is ${shown(String(entry['session']))}` : null;
   return [
+    ...gone,
     ...oneOf(entry['priority'], PRIORITY, `${path}.priority`),
-    ...askErrors(entry['humanAt'], `${path}.humanAt`, named),
+    ...askErrors(entry['needsHuman'], `${path}.needsHuman`, named),
     ...actionsErrors(entry['actions'], `${path}.actions`),
     ...(entry['enabled'] !== undefined && typeof entry['enabled'] !== 'boolean' ? [`${path}.enabled: must be true or false`] : []),
     ...(sessionWhy ? [`${path}.${sessionWhy}`] : []),
@@ -1150,7 +1159,7 @@ function userErrors(doc: unknown): string[] {
   if (doc['worktreesBesideClone'] !== undefined && typeof doc['worktreesBesideClone'] !== 'boolean') found.push('worktreesBesideClone: must be true or false');
   found.push(...levelsErrors(doc['levels']), ...actionsErrors(doc['actions'], 'actions'));
   const named = isObject(doc['levels']) ? Object.keys(doc['levels']) : [];
-  if (doc['humanAt'] !== undefined && doc['humanAt'] !== 'never' && !named.includes(doc['humanAt'] as string)) found.push('humanAt: the user config takes only "never" or a level of levels here; set a repository\'s level on its watch entry');
+  if (doc['needsHuman'] !== undefined && doc['needsHuman'] !== 'never' && !named.includes(doc['needsHuman'] as string)) found.push('needsHuman: the user config takes only "never" or a level of levels here; set a repository\'s level on its watch entry');
   for (const key of ['scheduleHours', 'sessionHours']) {
     const hours = doc[key];
     if (hours !== undefined && !isWhole(hours, RANGE.hours)) found.push(`${key}: ${wholeRule(RANGE.hours)}`);
@@ -1184,7 +1193,7 @@ function userErrors(doc: unknown): string[] {
       // The owners with an entry, in lower case.
       const owners = new Set<string>();
       const activeBox = unknownBox ? undefined : typeof box === 'string' ? box : undefined;
-      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'humanAt', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'], named, activeBox))
+      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'areas'], named, activeBox))
         .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
       const ownerMap = watch['owners'];
       if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
@@ -1193,7 +1202,7 @@ function userErrors(doc: unknown): string[] {
         if (!LOGIN.test(login)) { found.push(`${at}: must name a GitHub user or organization login`); continue; }
         if (owners.has(login.toLowerCase())) found.push(`${at}: names the same owner as another key`);
         owners.add(login.toLowerCase());
-        found.push(...watchEntryErrors(entry, at, ['priority', 'humanAt', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'repos'], named, activeBox));
+        found.push(...watchEntryErrors(entry, at, ['priority', 'needsHuman', 'actions', 'enabled', 'session', 'maxWorkers', 'maxOpenPullRequests', 'repos'], named, activeBox));
         if (isObject(entry) && entry['repos'] !== undefined) found.push(...repoEntries(entry['repos'], `${at}.repos`, login));
       }
       if (watch['repos'] !== undefined) {
@@ -1356,7 +1365,7 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['humanAt'], 'humanAt'), ...actionsErrors(doc['actions'], 'actions'), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['needsHuman'], 'needsHuman'), ...actionsErrors(doc['actions'], 'actions'), ...extensionsErrors(doc['extensions']), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
 // The errors of project extensions: a list of unique catalog ids or git URLs. Never installs or fetches anything.
@@ -1667,7 +1676,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
   ('command' in a) === ('command' in b) && reviewerKey(a, agents, grades) === reviewerKey(b, agents, grades);
 
 // { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, reviewBots, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, maxNeedsOwner, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, priority, humanAt, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, app, resumeOnReply, priority, needsHuman, answers, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other agents' candidates before it. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1680,8 +1689,8 @@ const sameReviewer = (a: Reviewer, b: Reviewer, agents: Agent[], grades: Grades)
 // resumeOnReply are on only while no layer turns them off, and a project limit only lowers. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
-// layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. humanAt: never where the user config sets it, else the level of the repository repo names, its watch entry's
-// made stricter by the project config's (order.mts humanAtOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
+// layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. needsHuman: never where the user config sets it, else the level of the repository repo names, its watch entry's
+// made stricter by the project config's (order.mts needsHumanOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
 export function resolveConfig(lookup: Lookup = {}): Resolved {
   return resolveFull(lookup).result;
 }
@@ -1973,20 +1982,20 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
       : limitsOf(none, repo, committed).repo[key] !== limitsOf(none, repo).repo[key] ? 'project' : 'default';
     return [`limits.${key}`, layer];
   }) : [];
-  // humanAt: the user config's top-level level, which overrides every repository's; else, where repo names it, its watch entry's, which
+  // needsHuman: the user config's top-level level, which overrides every repository's; else, where repo names it, its watch entry's, which
   // a stricter built-in level of the project config replaces. Its source names the user config wherever the top level sets it; else the
   // project config where its level is stricter than the watch entry's, else the user config where the entry's level differs from the
   // default, else default.
-  const asked = repoFile?.settings['humanAt'] as Level | undefined;
-  const top = user['humanAt'] as string | undefined;
-  const own = repo ? humanAtOf(watch, repo) : null;
-  const level = top ?? (own !== null && asked !== undefined && (HUMAN_AT as readonly string[]).includes(own) && HUMAN_AT.indexOf(asked) < HUMAN_AT.indexOf(own as Level) ? asked : own);
-  const askSource: [string, Layer][] = top !== undefined ? [['humanAt', 'user']] : own !== null ? [['humanAt', level !== own ? 'project' : own !== humanAtOf(none, repo ?? '') ? 'user' : 'default']] : [];
+  const asked = repoFile?.settings['needsHuman'] as Level | undefined;
+  const top = user['needsHuman'] as string | undefined;
+  const own = repo ? needsHumanOf(watch, repo) : null;
+  const level = top ?? (own !== null && asked !== undefined && (REPO_LEVELS as readonly string[]).includes(own) && rankOf(asked) < rankOf(own as Level) ? asked : own);
+  const askSource: [string, Layer][] = top !== undefined ? [['needsHuman', 'user']] : own !== null ? [['needsHuman', level !== own ? 'project' : own !== needsHumanOf(none, repo ?? '') ? 'user' : 'default']] : [];
   // What each action does without the owner: the level's table, the user config's actions over it, each watch entry's over those, and
-  // the project config's humanAt (where the top level sets none) and actions, which only move a cell toward ask.
+  // the project config's needsHuman (where the top level sets none) and actions, which only move a cell toward ask.
   type Layered = NonNullable<Parameters<typeof answersOf>[2][number]>;
-  const answers = answersOf(top ?? own ?? 'every', (user['levels'] ?? {}) as Parameters<typeof answersOf>[1], [user['actions'] as Layered, ...(repo ? actionsOf(watch, repo) as Layered[] : [])],
-    { ...(top === undefined && asked !== undefined ? { humanAt: asked } : {}), ...(repoFile?.settings['actions'] === undefined ? {} : { actions: repoFile.settings['actions'] as Layered }) });
+  const answers = answersOf(top ?? own ?? 'always', (user['levels'] ?? {}) as Parameters<typeof answersOf>[1], [user['actions'] as Layered, ...(repo ? actionsOf(watch, repo) as Layered[] : [])],
+    { ...(top === undefined && asked !== undefined ? { needsHuman: asked } : {}), ...(repoFile?.settings['actions'] === undefined ? {} : { actions: repoFile.settings['actions'] as Layered }) });
   const defaultSession = (user['session'] as string | undefined) ?? 'plain';
   const session = repo ? sessionOf(watch, repo, defaultSession) : defaultSession;
   const sessionSource: [string, Layer][] = repo && session !== defaultSession ? [['session', 'user']] : [];
@@ -2049,7 +2058,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
     resumeOnReply,
     labels,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
-    humanAt: level,
+    needsHuman: level,
     answers,
     passes: Object.fromEntries(GUARDED.map((a) => [a, answers[a].critical !== 'ask' && passesEverywhere(user, a)])) as Record<Guarded, boolean>,
     extensions: (repoFile?.settings['extensions'] as string[] | undefined) ?? [],
@@ -2064,7 +2073,7 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
 const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
 
 // What modelLine() and configFacts() read of a resolved config.
-export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'humanAt' | 'answers' | 'passes' | 'flow'> & { accounts?: Resolved['accounts'] };
+export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'reviewBots' | 'needsHuman' | 'answers' | 'passes' | 'flow'> & { accounts?: Resolved['accounts'] };
 
 // Extracts the per-agent accounts provider map from a resolved config's accounts section.
 export const accountsMap = (accounts?: Resolved['accounts']): AccountsConfig | undefined =>
@@ -2162,17 +2171,17 @@ export const gatesLine = ({ gates }: Flow) => `CedarLoom gates: ${RISKS.map((r) 
   return `${r} review ${review}, fixRounds ${fixRounds}, recheck ${recheck}${spec ? ', spec' : ''}${securityReview ? ', securityReview' : ''}`;
 }).join('; ')}.`;
 
-// What a worker may decide in place of asking at each humanAt level (docs/watcher/config.md#human-at), the one place a brief takes it from.
+// What a worker may decide in place of asking at each needsHuman level (docs/watcher/config.md#needs-human), the one place a brief takes it from.
 const OWNER_STEPS = 'A critical-risk task, and a question on security, data, money, publishing, access or a gate, still goes in `question`.';
-const ASK_RULES: Record<HumanAt, string> = {
-  every: 'a question goes in `question`.',
+const ASK_RULES: Record<NeedsHuman, string> = {
+  always: 'a question goes in `question`.',
   elevated: `a question about reading the issue's text (a done check's path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as \`default\` in the result file. ${OWNER_STEPS}`,
   critical: `as elevated, and a reversible product choice with a recommendation is taken the same way, as \`default\`. ${OWNER_STEPS}`,
   never: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals while actions.removals asks, files the guard keeps from you) goes in `question`.',
 };
 
 // The config facts of a watcher's worker brief for a worker on agent (watch.mts brief, ready.mts workerBrief): the model line, the gates line, each
-// reviewer with its run line where it has one, trustedAuthors and the humanAt level with what it lets the worker decide, so the
+// reviewer with its run line where it has one, trustedAuthors and the needsHuman level with what it lets the worker decide, so the
 // worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing an agent the reading lacks is left open.
 export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
@@ -2190,7 +2199,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
     `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
     `- reviewBots: ${result.reviewBots.logins.join(', ') || 'none'}; follow-ups fix their findings at ${RISKS.filter((r) => result.reviewBots.fix[r]).join(', ') || 'no risk class'}`,
-    `- humanAt: ${result.humanAt ?? 'every'}: ${ASK_RULES[levelFor(result.answers, 'questions')]}`,
+    `- needsHuman: ${result.needsHuman ?? 'always'}: ${ASK_RULES[levelFor(result.answers, 'questions')]}`,
     `- actions.removals: ${result.passes.removals ? 'on: the guard lets you remove an issue or a Done when item without the consent label; first comment on the issue what you remove and why.' : 'off: a removal of an issue or a Done when item is the owner\'s.'}`,
   ].join('\n');
 }
@@ -2347,7 +2356,7 @@ function main() {
     for (const e of result.errors) console.error(`error: ${e}`);
     return console.log(JSON.stringify(capabilitiesOf(result), null, 2));
   }
-  // The repository: --repo, else the project folder's origin, so humanAt and limits show for the folder config show runs in.
+  // The repository: --repo, else the project folder's origin, so needsHuman and limits show for the folder config show runs in.
   const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
   const lists = new Map<Agent, string[] | undefined>();
   const { result, warnings, defaultSession } = hook ? { ...leftOut(lookup.project ?? '.', process.env, true), defaultSession: 'plain' } : { ...resolveFull({ ...lookup, listAgents: true, lists }), warnings: [] };
@@ -2458,15 +2467,15 @@ function main() {
   const on = (value: boolean) => (value ? 'on' : 'off');
   console.log(`labels: ${LABEL_ROLES.map((r) => `${r} ${shown(result.labels[r])}`).join(', ')}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
-  if (result.humanAt) console.log(`humanAt: ${result.humanAt}`);
+  if (result.needsHuman) console.log(`needsHuman: ${result.needsHuman}`);
   for (const a of ACTIONS) console.log(`actions.${a}: ${RISKS.map((r) => `${r} ${result.answers[a][r]}`).join(', ')}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}, auto ${on(result.scoring.auto)}`);
   console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}, auto ${on(result.bench.auto)}, retainTrials ${result.bench.retainTrials}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
   console.log(`watch.logDays: ${result.watch.logDays}`);
-  // An entry as its name, then off or on, its priority, humanAt, session, limits, path and area names where set.
-  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; humanAt?: string; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.humanAt === undefined ? '' : `humanAt ${e.humanAt}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
+  // An entry as its name, then off or on, its priority, needsHuman, session, limits, path and area names where set.
+  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; needsHuman?: string; session?: string; path?: string; areas?: Record<string, unknown> }, resolvedSession?: string) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.needsHuman === undefined ? '' : `needsHuman ${e.needsHuman}`, (resolvedSession ?? e.session) === undefined ? '' : `session ${shown(resolvedSession ?? e.session!)}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e, sessionOf(result.watch, r, defaultSession))).join(', ')})` : ''}`))}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e, sessionOf(result.watch, repo, defaultSession))))}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);
@@ -2506,7 +2515,7 @@ const EFFECTS: Record<string, Effect[]> = {
   reviewBots: ['merging'],
   flow: ['security', 'merging'],
   merge: ['merging'],
-  humanAt: ['security', 'merging'],
+  needsHuman: ['security', 'merging'],
   resumeOnReply: ['merging'],
   sensitivePaths: ['merging'],
   mergeHours: ['merging'],
@@ -2516,7 +2525,7 @@ const EFFECTS: Record<string, Effect[]> = {
 // what steers its sessions; EFFECTS's keys but models, monitor, rules (a rules file only adds instructions) and the flows a session picks. The guard refuses a session's cedarloom
 // config set of one, or of a key above one, in the user, owner and local scopes (hooks/guard/guard-core.mts); a project config, a file
 // only the owner merges (watcher/policy.mjs OWNER_ONLY), may change them only through a pull request. The watcher notes each change.
-export const OWNER_SETTINGS = ['humanAt', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
+export const OWNER_SETTINGS = ['needsHuman', 'levels', 'actions', 'merge', 'mergeHours', 'trustedAuthors', 'reviewBots', 'resumeOnReply', 'sensitivePaths', 'dispatchWorkflows', 'labels', 'providers', 'agents', 'session', 'extensions', 'workerPermissionMode', 'sandbox', 'sandboxDomains', 'sandboxNetwork', 'terminalCommand', 'workers', 'notify', 'caps', 'usage', 'watch', 'features.guard', 'features.rules', 'features.kaizen', 'flow.gates', 'flow.points'];
 const OWNER_PATHS = OWNER_SETTINGS.map((s) => s.split('.'));
 // A path below a repos or owners entry, from its first repository-level key: a repository name may hold dots.
 function settingPath(path: string[]): string[] {
@@ -2574,7 +2583,7 @@ export function configSchema(): Schema {
   const row: Schema = { anyOf: [answer, fields(Object.fromEntries(RISKS.map((r) => [r, { ...answer, description: `The answer for ${r} work.` }])), 'Answers by risk class; a higher class may not answer looser than a lower one.')] };
   // One field per map, keyed by action: a Settings view edits it whole, also below a repository name with dots.
   const actions = (description: string): Schema => ({ type: 'object', propertyNames: { enum: [...ACTIONS] }, additionalProperties: row, description });
-  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, humanAt: { anyOf: [{ enum: [...HUMAN_AT] }, { type: 'string', description: 'A name of levels.' }], description: 'How much the watcher asks the owner there: every, elevated, critical or a level of levels.' }, actions: actions('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.'), enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
+  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, needsHuman: { anyOf: [{ enum: [...REPO_LEVELS] }, { type: 'string', description: 'A name of levels.' }], description: `How much the watcher asks the owner there: ${REPO_LEVELS.join(', ')} or a level of levels.` }, actions: actions('Rows over its level\'s, per action; the repository\'s entry\'s over its owner\'s.'), enabled: bool('false switches it off.'), session: sessionSchema, ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
   const riskMap = (entry: Schema): Schema => fields(Object.fromEntries(RISKS.map((r) => [r, entry])), 'One entry per risk level (routine, elevated, critical).');
   const buildEntry: Schema = { anyOf: [grade, candidates({ size: { enum: [...SIZES] }, bench: { type: 'string' } })] };
@@ -2593,9 +2602,9 @@ export function configSchema(): Schema {
     }, 'The monitor\'s switches and the mishap log\'s folder.'),
     kaizen: fields({ unusedFenceDays: whole(RANGE.unusedFenceDays, 'The days a flow point step runs without a hold before kaizen.mts --propose proposes its removal.', d.kaizen.unusedFenceDays) }, 'kaizen.mts\'s settings.'),
     rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of a rules file outside any clone: in the user config the organization\'s, added to each session; in a repos section that repository\'s local one, added to its sessions alone.') }, 'The organization\'s or a repository\'s local rules.'),
-    humanAt: { anyOf: [{ enum: ['never'] }, { type: 'string', description: 'A name of levels.' }], description: 'never or a level of levels, which overrides every repository\'s humanAt level; a repository\'s level goes on its watch entry or in its project config.' },
+    needsHuman: { anyOf: [{ enum: ['never'] }, { type: 'string', description: 'A name of levels.' }], description: 'never or a level of levels, which overrides every repository\'s needsHuman level; a repository\'s level goes on its watch entry or in its project config.' },
     actions: actions('What CedarLoom does without you, per action: ask, notify or allow, or one of them per risk class, over the level\'s rows in every repository; a watch entry\'s actions go over these.'),
-    levels: { type: 'object', additionalProperties: actions('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own humanAt levels by name: tables of what CedarLoom does without you per action and risk class.' },
+    levels: { type: 'object', additionalProperties: actions('A level\'s rows per action; a row or class it leaves out asks.'), description: 'Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.' },
     features: fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
       ...bool(`The ${name} feature.`, f.default),
       'x-scopes': ['user', ...('userOnly' in f ? [] : ['owner', 'local']), ...(f.model ? [] : ['project'])],
@@ -2630,7 +2639,7 @@ export function configSchema(): Schema {
         }, 'The gate step\'s points.'),
         followUp: fields({ redCi: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the red checks as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks the watcher runs before a follow-up on red checks starts, the local config's after the user's and the project config's ext steps last; each stops after ${POINTS['followUp.redCi'].timeout} seconds. The text of each that passes goes to the follow-up's brief; one that does not pass is logged.` } }, 'The follow-up step\'s points; conflict is the project config\'s alone.'),
         merge: fields({
-          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the merge as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.'), atNever: { enum: [...AT_NEVER], default: 'hold', description: 'At humanAt never: hold keeps the pull request open on its hold; merge merges past it and names the step.' } }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks the watcher runs after its built-in merge checks, the local config's after the user's and the project config's ext steps last; each stops after ${POINTS['merge.before'].timeout} seconds and a failure holds the merge.` },
+          before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the merge as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.'), atNever: { enum: [...AT_NEVER], default: 'hold', description: 'At needsHuman never: hold keeps the pull request open on its hold; merge merges past it and names the step.' } }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks the watcher runs after its built-in merge checks, the local config's after the user's and the project config's ext steps last; each stops after ${POINTS['merge.before'].timeout} seconds and a failure holds the merge.` },
         }, 'The merge step\'s points.'),
         review: fields(Object.fromEntries((['before', 'findings'] as const).map((point) => [point, { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the review as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: point === 'before' ? `Checks review.mts before runs before the reviewers, whose text goes to them as context; each stops after ${POINTS['review.before'].timeout / 60} minutes. One that fails is a warning, and stops the review of a critical change.` : `Checks review.mts findings runs after the reviewers, which may raise a finding to Important or Blocking, never lower one; each stops after ${POINTS['review.findings'].timeout / 60} minutes. One that fails is a warning, and fails the call for a critical change.` }])), 'The review step\'s points.'),
         pr: fields({ before: { type: 'array', maxItems: MAX_STEPS, items: { ...fields({ run: { type: 'array', minItems: 1, prefixItems: [pattern(PROGRAM, 'A program\'s name on PATH.')], items: { type: 'string' }, description: 'The program and its arguments, which reads the branch as JSON on stdin and prints its verdict.' }, ext: pattern(EXTENSION_PROVIDER, 'An approved extension\'s check, <extension id>/<check>.') }, 'A run or ext step.'), oneOf: [{ required: ['run'] }, { required: ['ext'] }] }, description: `Checks gate.mts runs after the gate passed, on the committed head; each stops after ${POINTS['pr.before'].timeout / 60} minutes. One that does not pass fails the gate, so the session opens no pull request.` } }, 'The pull request step\'s points.'),

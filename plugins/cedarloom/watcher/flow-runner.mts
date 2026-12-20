@@ -885,7 +885,7 @@ function postText(runId: string, state: RunState, pr: number) {
 // at the head the run last pushed into its base branch. A checks gate reads that head's checks as the watcher judges a pull request's
 // (headChecks, checkStates) and waits until each check its base branch requires reported and every check ended: approved where each
 // passed and the head stands by the run's verdicts (restand); where one did not, the pull request follow-ups fix it as a build's (poll.mts), whose head the gate takes, and the gate waits,
-// rejected once the poll handed the pull request to the owner (cl:needs-human), which at humanAt never leaves it open past its
+// rejected once the poll handed the pull request to the owner (cl:needs-human), which at needsHuman never leaves it open past its
 // follow-ups, the gate waiting with it; a head that lacks a required check, or reports none, 10
 // minutes after its push fails the step. A
 // review gate waits for an approval or change request of that head, given after its push by a reviewer with write access: the newest
@@ -1354,7 +1354,7 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
   // An instruction step follows its text alone; any other worker step its skill, else the default skill, and its text.
   const skill = step.kind === 'instruction' ? null : stepSkill(step.skill, runStart(state));
   const where = step.kind === 'fanOut' ? `as target ${place.target} of ${step.targets.length}, each in a worktree of its own at the run's head` : place.branchPath.length ? `in parallel branch ${place.branchPath.at(-1)}, beside the step's other branches` : hand ? `in a worktree of its own on branch \`${hand}\`, which holds the run's head` : "in the run's worktree";
-  // A step outside parallel branches and fanOut targets on an issue decides by humanAt, asks its owner as a build worker does, and reports
+  // A step outside parallel branches and fanOut targets on an issue decides by needsHuman, asks its owner as a build worker does, and reports
   // its issue done while its run built nothing: a reply continues it where questions holds, else its question ends the run. Any other
   // works alone.
   const asks = topLevel({ state, step, place });
@@ -1390,7 +1390,7 @@ function briefOf({ state, step, place, occurrence, tree }: AgentStep, thread: st
     ...(REVIEWS.has(step.role ?? '') ? [`- Record each reviewer's verdict on the worktree's head as the workflow skill's review step does (\`review.mts verdict\`, into \`${VERDICTS}\`): the run goes on by the standing of its verdicts with yours, as the watcher's review gate judges a pull request, and a void one fails the step.`] : []),
     `- Last, write \`.cedarloom/result.json\` in the worktree: \`{"summary": "<one line: what you did>"${step.kind === 'merge' && step.strategy === 'pick' ? ', "selectedIndex": <the index you pick>' : ''}, "reason": null}\`, with the summary and any other field the step's text above asks for, or a reason and no summary when you could not do the step, which fails it.`,
     ...(asks ? [`- A question only the owner can answer goes in the result file as \`"question"\`: ${QUESTION_SHAPE}; then end. ${questions ? "The run waits at this step, and the owner's reply continues you here with the answer." : 'The run then ends, and its issue goes to the owner with your question.'}`] : []),
-    ...(asks ? ["- A question the `humanAt` line of the config facts lets you decide: decide it by the safest reversible option, write your answer as `\"default\"` in the result file, and finish the step."] : []),
+    ...(asks ? ["- A question the `needsHuman` line of the config facts lets you decide: decide it by the safest reversible option, write your answer as `\"default\"` in the result file, and finish the step."] : []),
     ...(asks && unbuilt(state, tree) ? [`- Every done check of the issue already passes on the default branch: change nothing, write the full SHA of \`origin/HEAD\` you ran them at as \`"done"\` in the result file, and end. The run then ends.`] : []),
     '',
     "Every worker's rules follow; where one differs from this step's lines above, as on pushing, pull requests or merging the default branch, the step's lines win.",
@@ -1418,7 +1418,7 @@ function stepSkill(name: string | undefined, { clone, base }: { clone: string | 
     return resolveStepSkill(skill, { projectRoot: folder });
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
-// Whether p is a step outside parallel branches and fanOut targets, in a run with an issue: one that decides by humanAt.
+// Whether p is a step outside parallel branches and fanOut targets, in a run with an issue: one that decides by needsHuman.
 const topLevel = ({ state, step, place }: Pick<AgentStep, 'state' | 'step' | 'place'>) => state.issue !== null && step.kind !== 'fanOut' && !place.branchPath.length;
 
 type Resolved = ReturnType<typeof resolveConfig>;

@@ -4,8 +4,11 @@ import { z } from 'zod';
 export const ChoiceRisk = z.enum(['routine', 'elevated', 'critical']);
 export type ChoiceRisk = z.infer<typeof ChoiceRisk>;
 
-/** The humanAt level that took a default: elevated, critical or never. */
-export const ChoiceLevel = z.enum(['elevated', 'critical', 'never']);
+/** The needsHuman levels, the strictest first. */
+const NeedsHuman = z.enum(['always', 'elevated', 'critical', 'never']);
+
+/** The needsHuman level that took a default: elevated, critical or never. */
+export const ChoiceLevel = NeedsHuman.exclude(['always']);
 export type ChoiceLevel = z.infer<typeof ChoiceLevel>;
 
 /**
@@ -17,7 +20,7 @@ const ChoiceMade = z.object({
   task: z.string(),
   reason: z.string(),
   ask: ChoiceLevel,
-  asks: z.enum(['every', 'elevated', 'critical']),
+  asks: NeedsHuman.exclude(['never']),
   choice: z.string(),
   url: z.url({ protocol: /^https$/ }).nullable(),
   risk: ChoiceRisk,
@@ -35,11 +38,11 @@ export type ChoiceQuery = z.infer<typeof ChoiceQuery>;
 export const ChoicesMade = z.strictObject({ choices: z.array(ChoiceMade) });
 export type ChoicesMade = z.infer<typeof ChoicesMade>;
 
-/** Whether the user config sets humanAt to never, under which the watcher asks the owner nothing. */
-export const HumanAtNever = z.strictObject({ never: z.boolean() });
-export type HumanAtNever = z.infer<typeof HumanAtNever>;
+/** Whether the user config sets needsHuman to never, under which the watcher asks the owner nothing. */
+export const NeedsHumanNever = z.strictObject({ never: z.boolean() });
+export type NeedsHumanNever = z.infer<typeof NeedsHumanNever>;
 
-/** `cedarloom config show --json`: its humanAt, never or none. */
+/** `cedarloom config show --json`: its needsHuman, never or none. */
 export const ConfigNever = z
-  .object({ humanAt: z.string().nullish() })
-  .transform(({ humanAt }): HumanAtNever => ({ never: humanAt === 'never' }));
+  .object({ needsHuman: z.string().nullish() })
+  .transform(({ needsHuman }): NeedsHumanNever => ({ never: needsHuman === 'never' }));

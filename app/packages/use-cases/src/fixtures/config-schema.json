@@ -886,7 +886,7 @@
                           "atNever": {
                             "enum": ["hold", "merge"],
                             "default": "hold",
-                            "description": "At humanAt never: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
+                            "description": "At needsHuman never: hold keeps the pull request open on this step's hold, with one comment per head; merge merges past it and names the step."
                           }
                         }
                       },
@@ -1084,10 +1084,10 @@
           "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
           "examples": ["low"]
         },
-        "humanAt": {
-          "enum": ["every", "elevated", "critical"],
-          "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. every sends every stop to the owner; elevated and critical take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set every for a repository where every stop should wait for you. never is set only as the user config's top-level humanAt.",
-          "examples": ["every"]
+        "needsHuman": {
+          "enum": ["always", "elevated", "critical"],
+          "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. always sends every stop to the owner; elevated and critical take a recorded default for a capped worker's pull request without a red check and one retry of a failed build run. Set always for a repository where every stop should wait for you. never is set only as the user config's top-level needsHuman.",
+          "examples": ["always"]
         },
         "actions": {
           "type": "object",
@@ -3257,7 +3257,7 @@
                               "atNever": {
                                 "enum": ["hold", "merge"],
                                 "default": "hold",
-                                "description": "At humanAt never: hold keeps the pull request open on its hold; merge merges past it and names the step."
+                                "description": "At needsHuman never: hold keeps the pull request open on its hold; merge merges past it and names the step."
                               }
                             },
                             "description": "A run or ext step.",
@@ -3455,7 +3455,7 @@
       "x-scopes": ["user", "local"],
       "x-effect": ["security"]
     },
-    "humanAt": {
+    "needsHuman": {
       "anyOf": [
         {
           "enum": ["never"]
@@ -3465,11 +3465,11 @@
           "description": "A name of levels."
         }
       ],
-      "description": "never or a level of levels, which overrides every repository's humanAt level; a repository's level goes on its watch entry or in its project config.",
+      "description": "never or a level of levels, which overrides every repository's needsHuman level; a repository's level goes on its watch entry or in its project config.",
       "x-scopes": ["user", "project"],
       "x-effect": ["security", "merging"],
       "x-project": {
-        "$ref": "#/$defs/project/properties/humanAt"
+        "$ref": "#/$defs/project/properties/needsHuman"
       }
     },
     "actions": {
@@ -3573,7 +3573,7 @@
         },
         "description": "A level's rows per action; a row or class it leaves out asks."
       },
-      "description": "Your own humanAt levels by name: tables of what CedarLoom does without you per action and risk class.",
+      "description": "Your own needsHuman levels by name: tables of what CedarLoom does without you per action and risk class.",
       "x-scopes": ["user"],
       "x-effect": ["security", "merging"]
     },
@@ -4376,7 +4376,7 @@
                       "atNever": {
                         "enum": ["hold", "merge"],
                         "default": "hold",
-                        "description": "At humanAt never: hold keeps the pull request open on its hold; merge merges past it and names the step."
+                        "description": "At needsHuman never: hold keeps the pull request open on its hold; merge merges past it and names the step."
                       }
                     },
                     "description": "A run or ext step.",
@@ -5653,17 +5653,17 @@
                   "enum": ["high", "normal", "low"],
                   "description": "Its priority in the watcher's start order."
                 },
-                "humanAt": {
+                "needsHuman": {
                   "anyOf": [
                     {
-                      "enum": ["every", "elevated", "critical"]
+                      "enum": ["always", "elevated", "critical"]
                     },
                     {
                       "type": "string",
                       "description": "A name of levels."
                     }
                   ],
-                  "description": "How much the watcher asks the owner there: every, elevated, critical or a level of levels."
+                  "description": "How much the watcher asks the owner there: always, elevated, critical or a level of levels."
                 },
                 "actions": {
                   "type": "object",
@@ -5762,17 +5762,17 @@
                           "enum": ["high", "normal", "low"],
                           "description": "Its priority in the watcher's start order."
                         },
-                        "humanAt": {
+                        "needsHuman": {
                           "anyOf": [
                             {
-                              "enum": ["every", "elevated", "critical"]
+                              "enum": ["always", "elevated", "critical"]
                             },
                             {
                               "type": "string",
                               "description": "A name of levels."
                             }
                           ],
-                          "description": "How much the watcher asks the owner there: every, elevated, critical or a level of levels."
+                          "description": "How much the watcher asks the owner there: always, elevated, critical or a level of levels."
                         },
                         "actions": {
                           "type": "object",
@@ -5887,17 +5887,17 @@
                   "enum": ["high", "normal", "low"],
                   "description": "Its priority in the watcher's start order."
                 },
-                "humanAt": {
+                "needsHuman": {
                   "anyOf": [
                     {
-                      "enum": ["every", "elevated", "critical"]
+                      "enum": ["always", "elevated", "critical"]
                     },
                     {
                       "type": "string",
                       "description": "A name of levels."
                     }
                   ],
-                  "description": "How much the watcher asks the owner there: every, elevated, critical or a level of levels."
+                  "description": "How much the watcher asks the owner there: always, elevated, critical or a level of levels."
                 },
                 "actions": {
                   "type": "object",

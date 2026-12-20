@@ -60,11 +60,11 @@ const run = (open) => {
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
 
-test('watcher resume: a default taken is posted on the pull request without cl:needs-human looser than every, and as a question with cl:needs-human at every', () => {
+test('watcher resume: a default taken is posted on the pull request without cl:needs-human looser than always, and as a question with cl:needs-human at always', () => {
   const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
   const kept = readFileSync(user, 'utf8');
-  const end = (humanAt) => {
-    writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(humanAt ? { humanAt } : {}) } } } }));
+  const end = (needsHuman) => {
+    writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(needsHuman ? { needsHuman } : {}) } } } }));
     writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'took', sessionProvider: providerScript, repo: 'o/a', pr: 30, followUp: true, branch: 'feat/30-x', started: new Date().toISOString() }]));
     return run([pr(30)]).gh;
   };
