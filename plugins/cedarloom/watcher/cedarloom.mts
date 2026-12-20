@@ -895,7 +895,8 @@ export function cycle(memory: Memory) {
         ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, end), end);
         job.handled = true;
         writeJobs(jobs);
-        const filed = endAnalysis(job, s, cfg, memory);
+        // Only the analysis runs as a scheduled job; any other schedule's run (a maintain or backlog run an earlier version started) files nothing.
+        const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : 'nothing filed: this version runs no scheduled job but the analysis';
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${filed}`);
         continue;
       }

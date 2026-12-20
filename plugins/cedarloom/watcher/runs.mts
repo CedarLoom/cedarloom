@@ -15,28 +15,26 @@ import { accountsMap, hookSettings } from '../core/config.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { diffReviewers, ofSplit, userSuite, withModel, type Suite } from '../bench/bench.mts';
 import { CHILD_ARGS, judges as judgesOf } from '../monitor/score.mts';
-import { fileRunPlan, spacingHold } from './schedules.mts';
+import { fileRunPlan } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, skipped, toFile, type Cause } from './analyze.mts';
 import { folder as mishapFolder } from '../monitor/mishap.mts';
 import { PAUSED } from './watch.mts';
-import { type Build, type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, type Status, trackerOf, watched, writeJson } from './common.mts';
-import { admitted, queue, scopeHeld, startWorker } from './starts.mts';
+import { type Candidate, cloneOf, type Config, DIR, exec, isPaused, type Job, KAIZEN, labelsOf, LEFTOVER, LEFTOVER_LOG, LEFTOVER_SUITE, live, loader, log, type Memory, message, MISHAP, note, noteHeld, ownerStep, ownRepository, type Poll, readJson, repositoryOf, type Role, SCHEDULES, type Status, trackerOf, watched, writeJson } from './common.mts';
+import { admitted, MIN_ROOM, queue, scopeHeld, startWorker } from './starts.mts';
+import { listRuns } from '../core/journal.mts';
+import { isFlowRun } from './flow-runner.mts';
+import { backgroundRun } from './background.mts';
 
-// The usage room in percent the analysis needs, and the minutes between two of the machine's scheduled starts.
-const MIN_ROOM = 30;
-const SPACING = 10;
 // Queues the start of the analysis of repo (pollAnalyze), after the ready issues: while no pickable ready issue of repo waits
-// (readyWaits), no other scheduled run of it runs, no scheduled run of the machine started this poll or less than SPACING minutes ago,
-// build's Claude candidates have room under the cap, the candidate's usage room is above MIN_ROOM (unknown room counts as room) and its
+// (readyWaits), no background trigger's run of it is open (backgroundRun), build's Claude candidates have room under the cap, the candidate's usage room is above MIN_ROOM (unknown room counts as room) and its
 // scope's limits have room. Then mark records the start and gives the brief, or null when the run has nothing to do; a
 // start that fails, or a brief that cannot be made, runs again on its next trigger, and one a take check holds on the next poll.
-function queueRun(poll: Poll, { repo, run, at, clone, base, build, by }: { repo: string; run: 'analyze'; at: string; clone: () => string; base: string; build: Build; by: string }, mark: () => string | null) {
+function queueRun(poll: Poll, { repo, run, at, clone, base, cfg, by }: { repo: string; run: 'analyze'; at: string; clone: () => string; base: string; cfg: Config; by: string }, mark: () => string | null) {
+  const build = cfg.models.analyze;
   queue(poll, { repo, work: 'scheduled', at, title: `${run} run` }, (hold) => {
     if (poll.readyWaits.has(repo.toLowerCase())) return hold('held: a ready issue waits');
-    const other = poll.jobs.find((j) => j.schedule !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
-    if (other) return hold(`held: the ${other.schedule} run ${other.job} runs`);
-    const spaced = spacingHold(poll.jobs, { spacing: SPACING, now: Date.now(), begun: poll.begun });
-    if (spaced) return hold(spaced);
+    const open = backgroundRun(repo, cfg, new Date(), listRuns({ only: isFlowRun }).runs);
+    if (open) return hold(`held: ${open}`);
     const room = admitted(poll, { build, claude: true });
     if (!room.fits) return hold(`held: ${room.line}`);
     if (room.room !== null && room.room <= MIN_ROOM) return hold(`held: the usage room of ${room.candidate?.agent} is not above ${MIN_ROOM}%`);
@@ -75,7 +73,7 @@ export function pollAnalyze(repo: string, clone: () => string, base: string, cfg
   if (!analyzeDue({ on, repo, last, now })) return;
   const at = `${repo} analyze run`;
   if (isPaused(cfg, repo)) return noteHeld(poll, at, `due, held: ${PAUSED}`);
-  queueRun(poll, { repo, run: 'analyze', at, clone, base, build: cfg.models.analyze, by: `its time ${ANALYZE_AT}` }, () => {
+  queueRun(poll, { repo, run: 'analyze', at, clone, base, cfg, by: `its time ${ANALYZE_AT}` }, () => {
     save(now);
     return analysisBrief(repo);
   });

@@ -16,7 +16,7 @@ import { choiceIn, formatQuestion, parseQuestion, QUESTION, QUESTION_SHAPE, quot
 import { REPO_NAME } from '../core/registry.mts';
 import { TEST_FILE } from '../core/test-files.mts';
 import type { RepositoryLinks } from '../providers/repository/contract.mts';
-import type { Labels } from '../core/config.mts';
+import type { Action, Labels } from '../core/config.mts';
 import type { Standing } from '../core/verdict.mts';
 
 // A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
@@ -33,8 +33,9 @@ export const fenced = (text: string) => {
   const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
   return `${fence}text\n${text}\n${fence}`;
 };
-// release-please's head branches: a release is the owner's to merge (merge.mjs keeps the same rule).
+// release-please's head branches: a release is the owner's to merge unless actions.release passes it (merge.mjs keeps the owner's rule).
 const RELEASE_BRANCH = 'release-please--';
+const RELEASE_MANIFEST = '.release-please-manifest.json';
 const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
 // A merge conflict alone has its own count: one follow-up per head of the default branch, as each move of it can bring a new conflict,
 // and FLOW.conflictFollowUps workers in all.
@@ -199,9 +200,9 @@ const without = (pr: Pick<Pr, 'labels'>, label: string) => pr.labels.filter((l) 
 
 // Why the watcher leaves pr alone before it reads its text, or null. The needsHuman label leaves the decision to decide, and with resume
 // (resumeOnReply on) a worker that waits for an answer (waiting) holds the pull request no more, as a reply stops it.
-export function held(pr: Pr, running: boolean, waiting: boolean, resume: boolean, mergers: string[], labels: Labels): string | null {
+export function held(pr: Pr, running: boolean, waiting: boolean, resume: boolean, mergers: string[], labels: Labels, release = false): string | null {
   const owner = hasLabel(pr, labels.needsHuman);
-  return skipReason(owner ? { ...pr, labels: without(pr, labels.needsHuman) } : pr, running && !(resume && owner && waiting), labels)
+  return skipReason(owner ? { ...pr, labels: without(pr, labels.needsHuman) } : pr, running && !(resume && owner && waiting), labels, release)
     ?? outsider(pr, mergers);
 }
 
@@ -301,13 +302,13 @@ export function sessionEnd(texts: Text[], self: string, labelled: string | null,
   return released ? previous : unlabelled;
 }
 
-// Why the watcher leaves the pull request alone this poll, or null.
-export function skipReason(pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>, running: boolean, labels: Labels): string | null {
+// Why the watcher leaves the pull request alone this poll, or null. release: actions.release passes the merge of a release pull request.
+export function skipReason(pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>, running: boolean, labels: Labels, release = false): string | null {
   if (hasLabel(pr, labels.session)) return `a session holds it (${labels.session})`;
   if (hasLabel(pr, labels.needsHuman)) return `it waits for the owner (${labels.needsHuman})`;
   if (pr.isDraft) return 'a draft';
   if (pr.isCrossRepository) return 'it comes from a fork';
-  if (pr.headRefName.startsWith(RELEASE_BRANCH)) return 'a release-please pull request: the owner merges it';
+  if (pr.headRefName.startsWith(RELEASE_BRANCH) && !release) return 'a release-please pull request: the owner merges it';
   return running ? 'its follow-up worker runs' : null;
 }
 
@@ -519,13 +520,15 @@ export function fixesBots(fix: Record<Risk, boolean>, critical: boolean, issue: 
 // while it holds), said once per head.
 export function decide(pr: Pr, c: Parameters<typeof decided>[1]): Decision {
   const d = decided(pr, c);
+  // A release pull request that actions.release passes only merges, once green: no follow-up, review or comment of its own.
+  if (isRelease(pr) && d.action !== 'merge' && d.action !== 'skip') return { action: 'skip', reason: `a release-please pull request: merges only once green (${'reason' in d ? d.reason : d.action})` };
   // An approved head keeps the label: a hold that hands an unlabelled pull request to the owner waits without a word, as the label
   // already says so.
   return d.action === 'needs-human' && hasLabel(pr, c.labels.needsHuman) && c.approved?.(pr.headRefOid) ? { action: 'skip', reason: `it waits for the owner (${c.labels.needsHuman}): ${d.reason}` } : d;
 }
 // decide's rules, before an approved head's label (decide).
-function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; humanAt?: HumanAt; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean }): Decision {
-  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels);
+function decided(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; labels: Labels; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; redHeads: () => string[]; contains: (pr: Pr) => boolean; adoptedRed?: number | null | undefined; self: string; appBot?: string | null; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; humanAt?: HumanAt; release?: boolean; now?: number; fixBots: () => boolean; followUps: number; taken?: { from: string; to: string }; restarts?: Restart[] | null; noTries?: string[] | null; review?: () => { standing: Standing; fixRounds: number } | null; approved?: (head: string) => boolean }): Decision {
+  const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...(c.appBot ? [c.appBot] : []), ...c.trust.trustedAuthors, ...c.codeOwners], c.labels, c.release);
   if (skipped) return { action: 'skip', reason: skipped };
   // A review bot's text and threads count only where follow-ups fix its findings (fixBots), asked only once one would count. Where
   // they do not, its login loses its trust, also where trustedAuthors lists it too.
@@ -827,27 +830,33 @@ export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: 
 // package.json files whose scripts or pnpm settings it changes (manifests, merge-checks.mjs manifestChanges), which go to the owner at
 // every level, as check definitions do, with the base's links and the files a base link named package.json opens:
 // owner, the reason it goes to the owner (needs-human), else null; taken, the config's sensitive paths where the sensitivePaths row
-// reaches never and the weakened tests where the merge row does, which it merges past, else null. levels: those rows' levels
-// (core/config.mts levelFor). The built-in owner-only paths and names and unquotable paths go to the owner at every level.
+// reaches never, the weakened tests where the merge row does and the dependencies it adds (added, merge-checks.mjs addedDependencies)
+// where the dependencies row does, which it merges past, else null; took, the actions of those it merges past. levels: those rows'
+// levels (core/config.mts levelFor). The built-in owner-only paths and names and unquotable paths go to the owner at every level.
 // pass: the watcher's own fix of a red default branch whose checks hold every check failing there (decide), which merges past every
 // sensitive path but an unquotable one and one that defines the checks (CHECK_DEFINITIONS, CHECK_DEFINITION_NAMES) at every level, named in passed; weakened
-// tests hold it as any other.
-export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: HumanAt; merge: HumanAt }, pass = false): { owner: string | null; taken: string | null; passed: string | null } {
-  if (typeof files === 'string') return { owner: files, taken: null, passed: null };
+// tests hold it as any other. release: a release pull request that actions.release passes, which merges past release-please's manifest,
+// owner-only otherwise.
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], manifests: string[], sensitivePaths: string[], levels: { sensitive: HumanAt; merge: HumanAt; dependencies?: HumanAt }, pass = false, added: string[] = [], release = false): { owner: string | null; taken: string | null; passed: string | null; took: Action[] } {
+  if (typeof files === 'string') return { owner: files, taken: null, passed: null, took: [] };
   // A renamed file counts by both its paths; each link is read once.
-  const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]);
+  const names = files.flatMap((f) => f.previousPath === null ? [f.path] : [f.previousPath, f.path]).filter((n) => !(release && n === RELEASE_MANIFEST));
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
   const changed = [...manifests, ...linkedManifests(names, links).map((file) => `${file} through a link`)];
-  if (changed.length) return { owner: `changed manifests ${changed.join(', ')}`, taken: null, passed: null };
+  if (changed.length) return { owner: `changed manifests ${changed.join(', ')}`, taken: null, passed: null, took: [] };
   const sensitive = sensitiveFiles(names, sensitivePaths, links);
   const paths = sensitive.length ? `sensitive paths ${sensitive.join(', ')}` : null;
   const checked = () => [...ownerOnly({ merge: { ownerOnlyPaths: CHECK_DEFINITIONS, ownerOnlyNames: CHECK_DEFINITION_NAMES } }, names, links), ...unsafe(names)];
-  if ((pass ? checked() : sensitiveFiles(names, levels.sensitive === 'never' ? [] : sensitivePaths, links)).length) return { owner: paths, taken: null, passed: null };
+  if ((pass ? checked() : sensitiveFiles(names, levels.sensitive === 'never' ? [] : sensitivePaths, links)).length) return { owner: paths, taken: null, passed: null, took: [] };
   const passed = pass ? paths : null;
   const weakened = weakenedTests(files);
-  const held: [string, HumanAt][] = [...(paths === null || pass ? [] : [[paths, levels.sensitive] as [string, HumanAt]]), ...(weakened.length ? [[`weakened tests ${weakened.join(', ')}`, levels.merge] as [string, HumanAt]] : [])];
+  const held: (readonly [string, HumanAt, Action])[] = [
+    ...(paths === null || pass ? [] : [[paths, levels.sensitive, 'sensitivePaths'] as const]),
+    ...(weakened.length ? [[`weakened tests ${weakened.join(', ')}`, levels.merge, 'merge'] as const] : []),
+    ...(added.length ? [[`new dependencies ${added.join('; ')}`, levels.dependencies ?? 'every', 'dependencies'] as const] : []),
+  ];
   const owner = held.find(([, level]) => level !== 'never')?.[0] ?? null;
-  return { owner, taken: owner === null ? held.map(([why]) => why).join('; ') || null : null, passed };
+  return owner === null && held.length ? { owner, taken: held.map(([why]) => why).join('; '), passed, took: held.map(([, , action]) => action) } : { owner, taken: null, passed, took: [] };
 }
 
 // How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with

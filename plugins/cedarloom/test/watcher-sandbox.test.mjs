@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
+import { linkBundled } from './bundled.mjs';
 import { buildFirst } from './flow-start.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
@@ -23,6 +24,7 @@ const SANDBOX = 'srt';
 const plugin = join(root, 'plugin');
 const source = fileURLToPath(new URL('..', import.meta.url));
 cpSync(source, plugin, { recursive: true, filter: (path) => path !== join(source, 'test') });
+linkBundled(plugin);
 const session = join(plugin, 'providers', 'session');
 renameSync(join(session, 'plain.mts'), join(session, 'plain-real.mts'));
 const calls = join(root, 'plain.log');

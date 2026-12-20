@@ -10,6 +10,7 @@ import { edit, parse } from '../src/command.mts';
 import { inProgress } from '../src/cedarloom.mts';
 import { mergeRun } from '../src/todo.mts';
 import { fakeHost, released, setup } from './fixtures.mjs';
+import { linkBundled } from '../../plugins/cedarloom/test/bundled.mjs';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -1468,6 +1469,7 @@ test('cli: update restarts the watcher on the new version, and its running worke
   // The new version: a copy of the plugin at another folder.
   const folder = join(home, 'new-version');
   cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
+  linkBundled(folder);
   const { bin, calls } = updatingClaude(home, folder);
   // An approved extension session provider whose one worker runs throughout.
   const extStore = join(home, 'state', 'cedarloom', 'extensions');

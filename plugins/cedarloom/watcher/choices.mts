@@ -17,7 +17,8 @@ export type Choice = { at: string; task: string; reason: string; ask: Exclude<Hu
 
 // Each default the watcher takes, by kind: the loosest level that still asks, its risk class and the choice taken. The defaults of
 // elevated (usage cap, retry) are routine; a safety stop at never elevated; outside text, sensitive paths, weakened tests
-// and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone.
+// and an issue closed in place of the owner critical. A sensitive merge is a merge taken past sensitive paths alone, a dependency merge
+// one past new dependencies alone.
 const KINDS = {
   'usage cap': ['every', 'routine', 'go on by the usual rules without the needs-human label'],
   retry: ['every', 'routine', 'one more build worker'],
@@ -28,6 +29,8 @@ const KINDS = {
   'outside threads': ['critical', 'critical', 'leave the pull request open without the needs-human label'],
   merge: ['critical', 'critical', 'merge'],
   'sensitive merge': ['critical', 'critical', 'merge'],
+  'dependency merge': ['critical', 'critical', 'merge'],
+  'release merge': ['critical', 'critical', 'merge'],
   close: ['critical', 'critical', 'close the issue as completed'],
 } as const satisfies Record<string, readonly [Level, Risk, string]>;
 // A worker's default counts by the most its level lets it decide: at elevated a reading of the issue's text, at critical a product
@@ -46,6 +49,8 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'outside threads': ['questions', 'critical'],
   merge: ['merge', 'critical'],
   'sensitive merge': ['sensitivePaths', 'critical'],
+  'dependency merge': ['dependencies', 'critical'],
+  'release merge': ['release', 'critical'],
   close: ['closes', 'critical'],
 };
 export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask'>): readonly [Action, Risk] => (c.kind === 'worker' ? ['questions', WORKER[c.ask][1]] : ROWS[c.kind]);
