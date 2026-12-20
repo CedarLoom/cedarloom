@@ -802,6 +802,8 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.name',
   'ui.triggers.field.names-hint',
   'ui.triggers.field.outcomes',
+  'ui.triggers.field.precheck',
+  'ui.triggers.field.precheck-hint',
   'ui.triggers.field.project-disable',
   'ui.triggers.field.query',
   'ui.triggers.field.query-hint',
@@ -1706,6 +1708,8 @@ export interface MessagePlaceholders {
   'ui.triggers.field.name': never;
   'ui.triggers.field.names-hint': never;
   'ui.triggers.field.outcomes': never;
+  'ui.triggers.field.precheck': never;
+  'ui.triggers.field.precheck-hint': never;
   'ui.triggers.field.project-disable': never;
   'ui.triggers.field.query': never;
   'ui.triggers.field.query-hint': never;

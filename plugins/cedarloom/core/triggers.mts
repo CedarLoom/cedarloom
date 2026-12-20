@@ -28,18 +28,22 @@ export type TriggerSpec = {
   maxRunsPerWindow?: RunWindow;
   // The candidates its runs' build steps run on, as a model override (core/model-override.mts); the config loader checks each.
   models?: TriggerModel[];
+  // A command the watcher runs in the repository's clone before a run starts: exit 0 starts it, 1 skips it, anything else starts it.
+  precheck?: string[];
 };
 export type TriggerModel = { agent: string; model: string; effort?: string };
 export type TriggerLayer = 'user' | 'owner' | 'local' | 'project';
 // The provider of each capability, whose supportedEvents (core/registry.mts) say which events it reports.
 export type EventProviders = { issues: string; repository: string };
 
-const FIELDS = ['enabled', 'trigger', 'at', 'count', 'filter', 'flow', 'step', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models'];
+const FIELDS = ['enabled', 'trigger', 'at', 'count', 'filter', 'flow', 'step', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
 const REQUIRED = ['enabled', 'trigger', 'flow'] as const;
 // A label or branch name: 1 to 255 characters, no control or format character but the zero-width joiner inside a name (emoji such as
 // U+1F468 U+200D U+1F4BB), no space at either end.
 const FILTER_NAME = /^[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}](?:(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]|\u200d){0,253}[^\s\p{Cc}\p{Cf}\p{Zl}\p{Zp}])?$/u;
 const MAX_FILTER = 50;
+// A program's name, which git.mts looks up on PATH (no folder, no leading - or .): a precheck's and a flow point run step's (core/config.mts).
+export const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 const RANGE = { runs: [1, 100], minutes: [1, 10_080] } as const;
 // The merges a merges trigger counts before it fires: no more than the newest 100 commits of the default branch, which the provider
 // reads, can show.
@@ -55,11 +59,12 @@ const unknownKeys = (value: Record<string, unknown>, path: string, allowed: read
 // The errors of each field entry sets, at path; a field it leaves out is no error here.
 function fieldErrors(entry: Record<string, unknown>, path: string): string[] {
   const found = unknownKeys(entry, path, FIELDS);
-  const { enabled, trigger, at, count, filter, flow, step, activeHours, timezone, maxRunsPerWindow, models } = entry;
+  const { enabled, trigger, at, count, filter, flow, step, activeHours, timezone, maxRunsPerWindow, models, precheck } = entry;
   if (enabled !== undefined && typeof enabled !== 'boolean') found.push(`${path}.enabled: must be true or false`);
   if (trigger !== undefined && !TRIGGER_KINDS.includes(trigger as TriggerKind)) found.push(`${path}.trigger: must be one of ${TRIGGER_KINDS.join(', ')}`);
   if (at !== undefined && !(typeof at === 'string' && SCHEDULE_AT.test(at))) found.push(`${path}.at: ${SCHEDULE_AT_RULE}`);
   if (models !== undefined && !(Array.isArray(models) && models.length > 0 && models.every((m) => isObject(m) && typeof m['agent'] === 'string' && typeof m['model'] === 'string'))) found.push(`${path}.models: must be a non-empty list of candidates { agent, model, effort }`);
+  if (precheck !== undefined && !(Array.isArray(precheck) && precheck.length >= 1 && precheck.length <= MAX_FILTER && PROGRAM.test(String(precheck[0])) && precheck.every((a) => typeof a === 'string' && a.length <= 1000 && !a.includes('\0')))) found.push(`${path}.precheck: must be a program on PATH and its arguments, as ["<program>", "<argument>", ...], at most ${MAX_FILTER} strings`);
   if (count !== undefined && !isWhole(count, COUNT)) found.push(`${path}.count: must be a whole number from ${COUNT[0]} to ${COUNT[1]}`);
   if (timezone !== undefined && !isTimezone(timezone)) found.push(`${path}.timezone: must be a time zone name the runtime knows, as "Europe/Berlin" or "UTC"`);
   if (filter !== undefined) {
@@ -194,6 +199,8 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
     const at = `${path}.${name}`;
     if (!isObject(entry)) { errors.push(`${at}: must be an object`); continue; }
     const bad = fieldErrors(entry, at);
+    // A precheck runs a command on this machine: only the user config's own triggers name one.
+    if (entry['precheck'] !== undefined && layer !== 'user') bad.push(`${at}.precheck: only the user config sets it, as it runs a command on this machine`);
     errors.push(...bad);
     const prior = Object.hasOwn(triggers, name) ? triggers[name] : undefined;
     // An entry refused for another field still switches its trigger off.
@@ -230,7 +237,7 @@ export function mergeTriggers(base: Readonly<Record<string, TriggerSpec>>, overr
 // the watcher's labelled-issue read starts them (watcher/issues.mts), which the worker cap and limits pace, so a layer sets only their
 // switch and activeHours, their event, label and flow coming from labels and flow.default, each set in one place. The run triggers:
 // maintain and backlog start builtin/maintain and builtin/backlog weekly, and their merges twins after 25 merges; the poll fires them
-// (watcher/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit and models.
+// (watcher/trigger-runner.mts), and a layer sets their switch, time or count, hours, zone, run limit, models and precheck.
 export const LABEL_TRIGGERS = ['ready', 'shape'] as const;
 const RUN_TRIGGERS = { maintain: 'builtin/maintain', backlog: 'builtin/backlog' } as const;
 // The default run trigger a trigger name is or is the -merges twin of: the pair shares its last start; else null.
@@ -243,7 +250,7 @@ const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' } as const;
 const RUN_MERGES = 25;
 export const DEFAULT_TRIGGERS = [...LABEL_TRIGGERS, 'maintain', 'backlog', 'maintain-merges', 'backlog-merges'] as const;
 const LABEL_FIELDS = ['enabled', 'activeHours'];
-const RUN_FIELDS = ['enabled', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models'];
+const RUN_FIELDS = ['enabled', 'activeHours', 'timezone', 'maxRunsPerWindow', 'models', 'precheck'];
 const BOUND: Record<string, string> = { trigger: 'is its own', filter: 'comes from labels.ready or labels.shape', flow: 'is its own, or flow.default for ready', step: 'is the flow\'s entry', maxRunsPerWindow: 'is the worker cap and limits\'' };
 // Each starts on: resolveConfig switches off the ones no layer switches (defaultsOff), so this layer's on is no off vote under mergeTriggers.
 export function defaultTriggers(labels: { ready: string; shape: string }, flow: string): Record<string, TriggerSpec> {
@@ -330,6 +337,10 @@ export const TRIGGERS_SCHEMA = {
             runs: { type: 'integer', minimum: RANGE.runs[0], maximum: RANGE.runs[1], description: 'Maximum runs allowed in the window.' },
             minutes: { type: 'integer', minimum: RANGE.minutes[0], maximum: RANGE.minutes[1], description: 'Rolling window length in minutes.' },
           },
+        },
+        precheck: {
+          type: 'array', minItems: 1, maxItems: MAX_FILTER, prefixItems: [{ type: 'string', pattern: PROGRAM.source, maxLength: 1000 }], items: { type: 'string', maxLength: 1000 },
+          description: 'User config only: a program on PATH and its arguments the watcher runs in the repository\'s clone before a run starts. Exit 0 starts the run, exit 1 skips it, any other end starts it.',
         },
         models: {
           type: 'array',

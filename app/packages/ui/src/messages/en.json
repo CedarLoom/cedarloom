@@ -3027,6 +3027,10 @@
     "ui.triggers.field.name": ["Name"],
     "ui.triggers.field.names-hint": ["Press Enter after each name."],
     "ui.triggers.field.outcomes": ["Outcomes"],
+    "ui.triggers.field.precheck": ["Precheck"],
+    "ui.triggers.field.precheck-hint": [
+      "A program on PATH and its arguments, run in the clone before a run starts: exit 0 starts it, 1 skips it, anything else starts it. Your user config only."
+    ],
     "ui.triggers.field.project-disable": ["Disable in project config"],
     "ui.triggers.field.query": ["Query"],
     "ui.triggers.field.query-hint": [

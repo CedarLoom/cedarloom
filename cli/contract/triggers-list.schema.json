@@ -180,6 +180,19 @@
               }
             ]
           },
+          "precheck": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "nextDue": {
             "type": [
               "string",
@@ -218,6 +231,7 @@
           "timezone",
           "maxRunsPerWindow",
           "models",
+          "precheck",
           "nextDue",
           "mergesLeft"
         ]
