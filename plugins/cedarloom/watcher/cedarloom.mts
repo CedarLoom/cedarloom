@@ -50,7 +50,7 @@ import { markRed } from './red.mts';
 import { emptyColabPool, reapIdleColabSession, syncColabPool } from './colab-routing.mts';
 import { folder as colabFolder, SESSION as COLAB_SESSION } from '../providers/model/colab.mts';
 import { flowHooks, holdRunSlots, openBlockers, resolveClass, settleFlowRuns } from './issues.mts';
-import { storedSources } from '../core/model-override.mts';
+import { OVERRIDE_STEPS, storedSources } from '../core/model-override.mts';
 import { OVERRIDES, readOverrides } from './overrides.mts';
 import { issueRisk } from './ready.mts';
 import { advanceFlowRuns, endFlowRun, flowStepEnded, mayEndDone, openFlowRuns, queueFlowSteps, stepRuns, stopFlowRun } from './flow-runner.mts';
@@ -68,7 +68,7 @@ const UNREAD_POLLS = 3;
 // How long start waits for the supervisor it started to name itself.
 const START_WAIT = 30_000;
 const CAP_USAGE = 'cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>';
-const MODEL_USAGE = 'model list | model set <owner/repo#n|KEY-n> <model:<value>|effort:<value>>... | model clear <owner/repo#n|KEY-n>';
+const MODEL_USAGE = 'model list | model choices <owner/repo#n|KEY-n> | model set <owner/repo#n|KEY-n> <cli|app> <model:<value>|effort:<value>>... | model clear <owner/repo#n|KEY-n>';
 const QUEUE_USAGE = 'queue add|move|remove <owner/repo#n | KEY-n> [<position>]';
 const ATTENTION_USAGE = 'attention list | attention seen|resolve|restore <id>...';
 const TAKE_USAGE = 'take <owner/repo#n>';
@@ -2224,26 +2224,38 @@ function queueCommand(rest: string[]) {
   });
 }
 
-// `model list | set <task> <text>... | clear <task>`: the cedarloom command's read or edit of overrides.json (overrides.mts), an
-// edit under its lock. set replaces the task's override with texts (model:<value>, effort:<value>, as a label's value after its prefix),
-// refused where one does not parse or the issue's class refuses it now (its Risk line, under its repository's config on its default
-// branch): a floor or a model no grade row lists. Returns the overrides after it.
+// The texts a choice list offers: each grade and effort, for the whole task and for each step.
+const CHOICES = ['', ...OVERRIDE_STEPS.map((s) => `${s}:`)].flatMap((scope) => [...['fast', 'standard', 'frontier'].map((g) => `model:${scope}${g}`), ...['medium', 'high', 'xhigh', 'max'].map((e) => `effort:${scope}${e}`)]);
+// A task's risk class, from its issue's Risk line, and its repository's config on its default branch.
+function classOf(task: string, entry: NonNullable<ReturnType<typeof entryOf>>) {
+  const mapped = mappedOf(entry.tracker);
+  if (entry.key && !mapped) throw new Error(`${entry.tracker} is not in providers.issueMap: map it to a watched repository first`);
+  const repo = mapped?.repo ?? entry.tracker;
+  const issue = trackerOf(entry.tracker).issue(entry.tracker, entry.n);
+  if (!issue) throw new Error(`${task} is no issue`);
+  const cfg = repoConfig(repo)?.cfg;
+  if (!cfg) throw new Error(`${repo}: its default branch was not read`);
+  return { cfg, risk: issueRisk(issue.body) };
+}
+// `model list | choices <task> | set <task> <cli|app> <text>... | clear <task>`: the cedarloom command's read or edit of overrides.json
+// (overrides.mts), an edit under its lock. set replaces the task's override with texts (model:<value>, effort:<value>, as a label's
+// value after its prefix), by the CLI or the app, refused where one does not parse or the issue's class refuses it now (its Risk line,
+// under its repository's config on its default branch): a floor or a model no grade row lists. choices returns the class and each of
+// CHOICES the class allows alone. Returns the overrides after it.
 function modelCommand(rest: string[]) {
-  const [verb = '', task = '', ...texts] = rest;
+  const [verb = '', task = '', ...more] = rest;
   if (verb === 'list' && rest.length === 1) return { overrides: readOverrides() };
   const entry = entryOf(task);
-  if (!entry || !(verb === 'clear' ? rest.length === 2 : verb === 'set' && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
+  const [from = '', ...texts] = more;
+  if (!entry || !(verb === 'clear' || verb === 'choices' ? rest.length === 2 : verb === 'set' && (from === 'cli' || from === 'app') && texts.length > 0)) throw new Error(`usage: cedarloom.mts ${MODEL_USAGE}`);
+  if (verb === 'choices') {
+    const { cfg, risk } = classOf(task, entry);
+    return { risk, choices: CHOICES.filter((t) => { const s = storedSources([t]); return !('problems' in s) && !resolveClass(s, cfg, risk).ignored; }) };
+  }
   if (verb === 'set') {
     const sources = storedSources(texts);
     if ('problems' in sources) throw new Error(`${task}: ${sources.problems.map((p) => `${p.what}: ${p.why}`).join('; ')}`);
-    const mapped = mappedOf(entry.tracker);
-    if (entry.key && !mapped) throw new Error(`${entry.tracker} is not in providers.issueMap: map it to a watched repository first`);
-    const repo = mapped?.repo ?? entry.tracker;
-    const issue = trackerOf(entry.tracker).issue(entry.tracker, entry.n);
-    if (!issue) throw new Error(`${task} is no issue`);
-    const cfg = repoConfig(repo)?.cfg;
-    if (!cfg) throw new Error(`${repo}: its default branch was not read`);
-    const risk = issueRisk(issue.body);
+    const { cfg, risk } = classOf(task, entry);
     const { ignored = [] } = resolveClass(sources, cfg, risk);
     if (ignored.length) throw new Error(`${task} (${risk}): ${ignored.map((i) => `${i.what}: ${i.why}`).join('; ')}`);
   }
@@ -2252,7 +2264,7 @@ function modelCommand(rest: string[]) {
   chmodSync(join(DIR, '..'), 0o700);
   return edited(OVERRIDES, () => {
     const file = Object.fromEntries(Object.entries(readOverrides()).filter(([k]) => k.toLowerCase() !== task.toLowerCase()));
-    const next = verb === 'set' ? { ...file, [task]: { at: new Date().toISOString(), texts } } : file;
+    const next = verb === 'set' ? { ...file, [task]: { from: from as 'cli' | 'app', at: new Date().toISOString(), texts } } : file;
     writeJson(OVERRIDES, next);
     return { overrides: next };
   });

@@ -636,11 +636,11 @@ test('guard: refuses cedarloom merge, however it is run, and lets the other ceda
   for (const command of ['cedarloom todo --check merge o/r#1', 'cedarloom merge off o/r', 'cedarloom merge on o/r', 'cedarloom todo --script /tmp/t.sh', 'node build.mjs merge', 'npm exec --package @cedarloom/cli --yes -- cedarloom merge off o/r', 'npx @cedarloom/cli todo --check merge o/r#1', 'npx -p @cedarloom/cli --loglevel silent cedarloom merge off o/r']) assert.equal(await guard(command), null, command);
 });
 
-test('guard: refuses cedarloom model set and clear, also through the watcher script, and lets its list pass', async () => {
-  for (const command of ['cedarloom model set o/r#1 model:opus', 'cedarloom model clear o/r#1 --json', 'cedarloom model --json set o/r#1 model:opus', 'npx @cedarloom/cli model set o/r#1 effort:max', 'node /p/watcher/cedarloom.mts model set o/r#1 model:opus']) {
+test('guard: refuses cedarloom model set and clear, also through the watcher script, and lets its list and choices pass', async () => {
+  for (const command of ['cedarloom model set o/r#1 model:opus', 'cedarloom model clear o/r#1 --json', 'cedarloom model --json set o/r#1 model:opus', 'npx @cedarloom/cli model set o/r#1 effort:max', 'node /p/watcher/cedarloom.mts model set o/r#1 cli model:opus']) {
     assert.match(await guard(command) ?? '', /cedarloom model, the owner's model override/, command);
   }
-  for (const command of ['cedarloom model', 'cedarloom model --json', 'node /p/watcher/cedarloom.mts model list']) assert.equal(await guard(command), null, command);
+  for (const command of ['cedarloom model', 'cedarloom model --json', 'cedarloom model choices o/r#1 --json', 'node /p/watcher/cedarloom.mts model list']) assert.equal(await guard(command), null, command);
 });
 
 test('guard: refuses the writes of the cedarloom command\'s call.mts, however it is run, and lets its reads pass', async () => {

@@ -22,6 +22,9 @@ import {
   type OwnerAskBypass,
   type CapChange,
   type HoldChange,
+  type ModelChange,
+  ModelChoices,
+  ModelOverrides,
   type CliFix,
   ConfigCompare,
   ConfigFeatures,
@@ -1014,6 +1017,23 @@ export const queueMove = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<
 /** Holds an issue's start with `cedarloom hold`, or lifts the hold with `cedarloom release`, which wake the watcher. */
 export const holdIssue = (exec: Exec, { issue, hold }: HoldChange): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', [hold ? 'hold' : 'release', issue]);
+
+/** The owner's model overrides by task, from `cedarloom model --json`. */
+export const modelOverrides = (exec: Exec): Promise<Opened<ModelOverrides>> =>
+  whole(exec, 'cedarloom', ['model', '--json'], ModelOverrides);
+
+/** The override texts an issue's risk class allows, from `cedarloom model choices --json`. */
+export const modelChoices = (exec: Exec, issue: string): Promise<Opened<ModelChoices>> =>
+  whole(exec, 'cedarloom', ['model', 'choices', issue, '--json'], ModelChoices);
+
+/** Sets an issue's model override as the app's with `cedarloom model set --app`, or clears it without texts; both wake the watcher. */
+export const setModel = (exec: Exec, { issue, texts }: ModelChange): Promise<Opened<ModelOverrides>> =>
+  whole(
+    exec,
+    'cedarloom',
+    texts.length === 0 ? ['model', 'clear', issue, '--json'] : ['model', 'set', issue, ...texts, '--app', '--json'],
+    ModelOverrides,
+  );
 
 /** Sets the usage caps of a task's running job and its next jobs with `cedarloom cap`, which wakes the watcher. */
 export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<string>> =>

@@ -13,6 +13,10 @@ import {
   BenchSuites,
   CapChange,
   HoldChange,
+  ModelChange,
+  ModelChoices,
+  ModelChoicesQuery,
+  ModelOverrides,
   CliCompat,
   CliFix,
   CliUpdated,
@@ -130,6 +134,9 @@ import {
   benchSuites,
   capTask,
   holdIssue,
+  modelChoices,
+  modelOverrides,
+  setModel,
   cliCompatibility,
   cliUpdate,
   configCompare,
@@ -306,6 +313,9 @@ const BODIES = {
   switched: FeatureSwitched.meta({ id: 'FeatureSwitched' }),
   cap: CapChange.meta({ id: 'CapChange' }),
   hold: HoldChange.meta({ id: 'HoldChange' }),
+  models: ModelOverrides.meta({ id: 'ModelOverrides' }),
+  modelChoices: ModelChoices.meta({ id: 'ModelChoices' }),
+  modelChange: ModelChange.meta({ id: 'ModelChange' }),
   cliCompat: CliCompat.meta({ id: 'CliCompat' }),
   cliUpdated: CliUpdated.meta({ id: 'CliUpdated' }),
   fix: CliFix.meta({ id: 'CliFix' }),
@@ -1102,6 +1112,20 @@ const proposalRoutes = (app: FastifyInstance, { exec, version }: Machine): void 
 
 // GET /api/thresholds: what makes an entry ask for the owner. GET /api/attention: the owner's seen and resolved marks.
 // POST /api/attention marks entries seen or resolved, or restores them; only checked entry ids reach the command line.
+// GET /api/models: the owner's model overrides. GET /api/model-choices: what an issue's class allows. POST /api/models sets
+// or clears one as the app's: only an issue reference and texts of the choices' form reach the command line.
+const modelRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/models', read(BODIES.models), async (_req, reply) => answer(reply, await modelOverrides(exec)));
+  const choices = { schema: { querystring: ModelChoicesQuery, response: { 200: BODIES.modelChoices, ...ERRORS } } };
+  routes.get('/api/model-choices', choices, async ({ query }, reply) =>
+    answer(reply, await modelChoices(exec, query.issue)),
+  );
+  const model = { schema: { body: BODIES.modelChange, response: { 200: BODIES.models, ...ERRORS } } };
+  routes.post('/api/models', model, async ({ body }, reply) => answer(reply, await setModel(exec, body)));
+};
+
 const attentionRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -1343,6 +1367,7 @@ export const watcherRoutes = (
   kaizenRoutes(app, machine);
   proposalRoutes(app, machine);
   attentionRoutes(app, machine);
+  modelRoutes(app, machine);
   journalRoutes(app, machine);
   flowRoutes(app, machine, lists);
   benchRoutes(app, machine, lists);

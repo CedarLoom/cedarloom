@@ -131,17 +131,46 @@ const RunSummary = ({ run, runs }: { run: Run; runs: readonly Run[] }): ReactNod
   );
 };
 
-// The steps of the runs in the order they started, then their verdicts.
+const ROLES = ['build', 'review', 'verify'] as const;
+// Each run's models per step role with their source (the risk class's where no override set them), then each override
+// text it ignored with why.
+const modelRows = ({ runId, models }: Run): [string, ...ReactNode[]][] => [
+  ...ROLES.map((role): [string, ...ReactNode[]] => {
+    const set = models?.[role];
+    return [
+      `${runId} ${role}`,
+      role,
+      set === undefined
+        ? text('ui.model.class')
+        : set.candidates.map(({ agent, model, effort }) => [agent, model, effort].filter(Boolean).join(' ')).join(', '),
+      set === undefined
+        ? text('ui.model.source', { from: 'class', by: '' })
+        : text('ui.model.source', { from: set.from, by: set.by ?? '' }),
+    ];
+  }),
+  ...(models?.ignored ?? []).map(({ what, why }, index): [string, ...ReactNode[]] => [
+    `${runId} ignored ${String(index)}`,
+    text('ui.model.ignored'),
+    what,
+    why,
+  ]),
+];
+
+// The models of the runs, then their steps in the order they started, then their verdicts.
 const RunTables = ({ runs }: { runs: readonly Run[] }): ReactNode => (
   <>
+    <Section title={text('ui.tasks.section', { section: 'models' })}>
+      <Listing columns={['step', 'model', 'source']} empty={text('ui.empty')} rows={runs.flatMap(modelRows)} />
+    </Section>
     <Section title={text('ui.tasks.section', { section: 'steps' })}>
       <Listing
-        columns={['step', 'started', 'duration', 'outcome']}
+        columns={['step', 'model', 'started', 'duration', 'outcome']}
         empty={text('ui.empty')}
         rows={runs.flatMap(({ runId, steps }) =>
-          steps.map(({ step, status, startedAt, endedAt }, index): [string, ...ReactNode[]] => [
+          steps.map(({ step, status, startedAt, endedAt, agent, model, effort }, index): [string, ...ReactNode[]] => [
             `${runId} ${String(index)}`,
             step,
+            [agent, model, effort].filter(Boolean).join(' '),
             <When key="started" time={startedAt} />,
             durationText(endedAt === null ? null : Date.parse(endedAt) - Date.parse(startedAt)),
             <StatusBadge key="outcome" kind="step" status={status}>
