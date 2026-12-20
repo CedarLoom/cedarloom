@@ -25,7 +25,7 @@ import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mt
 import { cloneOf, watchEntries } from './common.mts';
 import { newFlowRunId, startFlowRun } from './flow-runner.mts';
 import { flowHooks } from './issues.mts';
-import { runsEnded } from './trigger-runner.mts';
+import { countFrom, runsEnded } from './trigger-runner.mts';
 
 const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
 
@@ -116,14 +116,15 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
     return branch;
   };
   // A trigger seen the first time counts from the head then: all of its count is left.
-  const mergesLeft = (spec: TriggerSpec, cursor: string | null) => {
+  const mergesLeft = (name: string, spec: TriggerSpec, cursor: string | null) => {
     if (spec.trigger !== 'merges' || spec.count === undefined) return null;
     if (cursor === null) return spec.count;
     const head = history();
     if (head === null) return null;
     // As the watcher counts: a cursor past a full page of commits is due.
-    if (head.history.length >= 100 && !head.history.some((c) => c.oid === cursor)) return 0;
-    return Math.max(0, spec.count - mergesSince(head.history, cursor));
+    const from = countFrom(repo!, name, cursor, head.history);
+    if (head.history.length >= 100 && !head.history.some((c) => c.oid === from)) return 0;
+    return Math.max(0, spec.count - mergesSince(head.history, from));
   };
   const rows = Object.entries(cfg.flow.triggers)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -151,7 +152,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         models: spec.models ?? null,
         // The poll fires the first time after the cursor, at its first read once that time came: a past one is due now.
         nextDue: spec.at === undefined ? null : new Date(nextDue(spec.at, spec.timezone, Math.min(Date.parse(cursor ?? '') || now.getTime(), now.getTime()))).toISOString(),
-        mergesLeft: mergesLeft(spec, cursor),
+        mergesLeft: mergesLeft(name, spec, cursor),
       };
     });
   return { repo, cfg, rows };
