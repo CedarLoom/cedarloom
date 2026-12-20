@@ -328,7 +328,7 @@ export function continueLimited(poll: Poll) {
     try {
       // No agent is left to continue on before a restart: it ends as failed, as a continue that fails.
       const nonColab = nonColabCandidates(role.build.candidates);
-      if (nonColab.every((x) => poll.refused.has(x.agent))) throw new Error(`every candidate's agent refused a worker since the watcher started: ${[...new Set(nonColab.map((x) => x.agent))].join(', ')}`);
+      if (nonColab.every((x) => poll.refused.has(x.agent))) throw new Error(`every candidate's agent refused a worker in the last hour: ${[...new Set(nonColab.map((x) => x.agent))].join(', ')}`);
       // A provider the guard does not cover runs no worker, a continued one neither; the job waits until it is guarded. A repository
       // whose config this poll did not read gets its providers from the user and local config, the only layers that set them.
       let open = poll.unguarded.get(job.repo.toLowerCase());
@@ -385,7 +385,7 @@ export function continueLimited(poll: Poll) {
     } catch (e) {
       // Exit 3: the candidate's agent refused the worker's mode, its CLI's version or a start without the CedarLoom hooks, or the sandbox cannot run it, and the worktree stayed with the job; it waits for the next candidate.
       if ((e as { status?: unknown }).status === 3 && c) {
-        poll.refused.set(c.agent, message(e));
+        poll.refused.set(c.agent, { why: message(e), at: Date.now() });
         note(poll, at, `worker ${job.job} waits to continue after ${job.stage === 'build' ? 'its handback' : 'its usage limit'}: ${c.agent} refused it: ${message(e)}`);
         continue;
       }

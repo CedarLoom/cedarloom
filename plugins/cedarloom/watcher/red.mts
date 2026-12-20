@@ -177,7 +177,7 @@ export function fixRed(repo: string, base: string, oid: string, clone: () => str
   }
   delete mark.adopted;
   if (!nonColabCandidates(build.candidates).some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
-    const none = `models.build names no candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`;
+    const none = `models.build names no candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one in the last hour`;
     noteHeld(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`, 'merges');
     return null;
   }

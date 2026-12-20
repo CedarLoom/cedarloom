@@ -45,14 +45,13 @@ export function dockerReadings(docker: Engine): Reading[] {
   return [answers];
 }
 
-// The next incident and the notification this poll sends: one at an incident's start, one at its recovery. An incident ends only
-// on a poll that reads its failed check passing and no check failing.
+// The next incident and the notification this poll sends: one at an incident's start, one at its recovery. An incident ends on a poll
+// on which no check fails, also one that no longer reads its failed check, as once the Podman machine is stopped.
 export function step(open: Incident | null, now: Reading[]): { incident: Incident | null; notification: string | null } {
   const failed = now.find((r) => !r.ok);
   if (failed) return open ? { incident: open, notification: null } : { incident: { reading: failed, started: false }, notification: `Machine incident: ${failed.check} failed (${failed.value}). Look further: ${failed.command}` };
   if (!open) return { incident: null, notification: null };
   const { check, command } = open.reading;
   const value = now.find((r) => r.check === check)?.value;
-  if (value === undefined) return { incident: open, notification: null };
-  return { incident: null, notification: `Machine incident over: ${check} passes (${value}). Look further: ${command}` };
+  return { incident: null, notification: `Machine incident over: ${check} ${value === undefined ? 'is no longer read, and no check fails' : `passes (${value})`}. Look further: ${command}` };
 }

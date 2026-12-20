@@ -309,7 +309,8 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     const below = spec.models === undefined ? null : overrideBelow('build', spec.models as Candidate[], classModels(cfg.models, risk).floors, risk, cfg.grades);
     if (below !== null) { pass(m, where, `the trigger's models run below the floor: ${below}`, 'warn'); continue; }
     if (background(spec)) {
-      const build = spec.models ? { candidates: spec.models as Candidate[] } : cfg.models.build;
+      // Room on the candidates the run builds on: its risk class's level where levels are set (classModels).
+      const build = spec.models ? { candidates: spec.models as Candidate[] } : cfg.models.levels?.build[risk] ?? cfg.models.build;
       const busy = backgroundHold(repo, cfg, now, runs(), poll.jobs, () => io.room(poll, { build, ...(spec.models ? { override: true as const } : {}) }));
       if (busy !== null) { held = said(`held: ${busy}`); break; }
     }
