@@ -95,6 +95,8 @@ A step's text, an instruction file and a command's arguments take `{{name}}` pla
 - A safe value is checked against its pattern when filled, and none starts with `-`. A command's argument takes safe variables only, each inside that one argument, as no shell splits it; a registered script's `args` take none.
 - A worker step's text and instruction file take every variable but `output`, which only a command reads until CedarLoom/cedarloom#2452 lets workers read it; an untrusted value goes in a fenced block headed as data, never instructions.
 - Issue and pull request text is no variable: workers get it only through their brief's trusted thread.
+- A step variable names a step of the same graph, or under a parallel step one that always runs before that parallel step; a parallel or fanOut step records none of its own, a script or command step no summary and a worker step no output. A run checks its placeholders again on the steps its risk keeps, from where it starts.
+- `{{` always opens a placeholder: an argument cannot hold a literal `{{`.
 - Validation refuses an unknown placeholder, a step variable of a step that does not always run before, and an untrusted variable outside text, naming the step. A value missing at run time, or one its pattern refuses, fails the step before it runs. `cedarloom flow catalog` lists the variables with their class.
 
 ## Size

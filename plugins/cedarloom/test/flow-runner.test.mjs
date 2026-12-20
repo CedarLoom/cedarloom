@@ -549,6 +549,16 @@ test('flow runner placeholder arguments: {{branch}} fills one argument, and a va
   drop(runId, ok, dashed);
 });
 
+test('flow runner placeholder plan: a run refuses at its start a placeholder of a step its risk drops', () => {
+  // A spec step runs at critical risk alone: a routine run's plan has no spec, so its report could never be filled.
+  template('spec-summary', 'spec', [
+    { ...skillStep('spec', 'read-only', 'report'), role: 'spec' },
+    { id: 'report', kind: 'instruction', writeAccess: 'read-only', agent: 'claude', model: 'opus', text: 'Report on {{steps.spec.summary}}', transitions: { ok: 'done', fail: 'failed' } },
+    end('done', 'done'), end('failed', 'failed'),
+  ]);
+  assert.throws(() => startFlowRun(start('spec-summary')), /step report: \{\{steps\.spec\.summary\}\} names step spec, which does not always run before it/);
+});
+
 test('flow runner untrusted summary as data: a worker\'s summary reaches the next brief only as a fenced block of data, and nothing runs it', async () => {
   template('summary-data', 'look', [
     { ...skillStep('look', 'read-only', 'next') },

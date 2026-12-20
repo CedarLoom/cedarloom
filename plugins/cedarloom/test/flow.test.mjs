@@ -626,6 +626,9 @@ test('flow: placeholder validation: an unknown placeholder, a step not always ea
     [[look, check, lint(['make']), report('{{steps.report.summary}}')], /step report: \{\{steps\.report\.summary\}\} names step report, which does not always run before it/],
     [[look, check, lint(['make', '{{steps.look.summary}}']), report('Done.')], /step lint: \{\{steps\.look\.summary\}\} is untrusted/],
     [[look, check, lint(['make']), report('Read {{steps.lint.output}}.')], /step report: \{\{steps\.lint\.output\}\} is a file a command step reads: no worker step reads one yet \(CedarLoom\/cedarloom#2452\)/],
+    // A field the named step's kind never records.
+    [[look, check, lint(['make', '{{steps.look.output}}']), report('Done.')], /step lint: \{\{steps\.look\.output\}\} names step look, a skill step, which records no output/],
+    [[look, check, lint(['make']), report('{{steps.lint.summary}}')], /step report: \{\{steps\.lint\.summary\}\} names step lint, a script step, which records no summary/],
   ]) assert.throws(() => valid(steps), why);
 });
 
