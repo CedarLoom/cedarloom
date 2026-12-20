@@ -43,7 +43,7 @@ const sidebars: SidebarsConfig = {
           type: 'category',
           label: 'Providers',
           link: {type: 'doc', id: 'docs/providers/index'},
-          items: ['docs/providers/session'],
+          items: ['docs/providers/session', 'docs/providers/matrix'],
         },
         'docs/stack',
         'docs/development',
