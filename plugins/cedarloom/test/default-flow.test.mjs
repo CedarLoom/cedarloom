@@ -14,7 +14,7 @@ const builtin = (name) => validateFlowTemplate(JSON.parse(readFileSync(new URL(`
 const DEFAULT = builtin('default');
 
 // The plan's graph as step id -> its transitions, a terminal as its outcome.
-const graph = (plan) => Object.fromEntries(plan.steps.map((s) => [s.id, s.kind === 'terminal' ? s.outcome : s.transitions]));
+const graph = (plan) => Object.fromEntries(plan.steps.map((s) => [s.id, s.kind === 'end' ? s.outcome : s.transitions]));
 const flowWith = (gates = {}, rest = {}) => ({ ...FLOW, ...rest, gates: Object.fromEntries(Object.entries(FLOW.gates).map(([risk, gate]) => [risk, { ...gate, ...gates[risk] }])) });
 const ends = { ...Object.fromEntries(TERMINALS.map((t) => [t, t])), 'already-done': 'stopped' };
 
@@ -103,20 +103,20 @@ test('default flow: a template only tightens the config and must keep its plan u
   assert.throws(() => compileFlow(loop, FLOW, 'routine'), /steps stale-again cannot reach an end at routine/);
   // Only a fix round that fixed no Blocking finding skips the recheck, and only at recheck blocking.
   const withFix = (transitions) => ({ ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'fix' ? { ...s, transitions } : s)) });
-  assert.throws(() => compileFlow(withFix({ ok: 'stale-again', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /dominance \(routine\): fix step fix can reach a shipping terminal without a read-only recheck step/);
+  assert.throws(() => compileFlow(withFix({ ok: 'stale-again', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /dominance \(routine\): fix step fix can reach a shipping end step without a read-only recheck step/);
   assert.throws(() => compileFlow(withFix({ approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
   // A round that fixed a Blocking finding may not reach the skip through another round either.
   assert.throws(() => compileFlow(withFix({ ok: 'fix', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /without a read-only recheck step/);
   assert.deepEqual(graph(compileFlow(DEFAULT, flowWith({ routine: { recheck: 'always' } }), 'routine')).fix, { ok: 'recheck', approved: 'recheck', fail: 'failed' });
   // The behavior-free verdict stands in for the review only on its approved outcome, only from the behavior-free script, and never as a
   // recheck.
-  const withBehavior = (transitions, scriptId = 'behavior-free') => ({ ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'behavior' ? { ...s, scriptId, transitions } : s)) });
-  assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'gate', fail: 'review' }), FLOW, 'routine'), /workspace step build can reach a shipping terminal without a passing fresh read-only review step/);
+  const withBehavior = (transitions, script = 'behavior-free') => ({ ...DEFAULT, steps: DEFAULT.steps.map((s) => (s.id === 'behavior' ? { ...s, script, transitions } : s)) });
+  assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'gate', fail: 'review' }), FLOW, 'routine'), /workspace step build can reach a shipping end step without a passing fresh read-only review step/);
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'gate' }), FLOW, 'routine'), /without a passing fresh read-only review step/);
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', ok: 'review', fail: 'review' }, 'wait-checks'), FLOW, 'routine'), /without a passing fresh read-only review step/);
   // Without an ok outcome beside it, a change the script does not pass would have no way on.
   assert.throws(() => compileFlow(withBehavior({ approved: 'gate', fail: 'review' }), FLOW, 'routine'), /without a passing fresh read-only review step/);
-  assert.throws(() => compileFlow(withFix({ ok: 'behavior', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /fix step fix can reach a shipping terminal without a read-only recheck step/);
+  assert.throws(() => compileFlow(withFix({ ok: 'behavior', approved: 'stale-again', fail: 'failed' }), FLOW, 'routine'), /fix step fix can reach a shipping end step without a read-only recheck step/);
   // Elsewhere the verdict skips nothing: its approved outcome leads to the review, so the step drops.
   for (const [risk, flow] of [['elevated', FLOW], ['critical', FLOW], ['routine', flowWith({ routine: { securityReview: true } })]]) {
     assert.ok(!compileFlow(DEFAULT, flow, risk).steps.some((s) => s.id === 'behavior'), risk);
@@ -167,32 +167,32 @@ test('default flow: the verdict stands in for no review inside a parallel branch
             id: 'a',
             entry: 'a-build',
             steps: [
-              { id: 'a-build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'a-behavior', fail: 'a-fail' } },
-              { id: 'a-behavior', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: behaviorApproved, ok: 'a-review', fail: 'a-review' } },
-              { id: 'a-review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { approved: 'a-done', findings: 'a-fail', fail: 'a-fail' } },
-              { id: 'a-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-              { id: 'a-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+              { id: 'a-build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'a-behavior', fail: 'a-fail' } },
+              { id: 'a-behavior', kind: 'script', writeAccess: 'read-only', script: 'behavior-free', transitions: { approved: behaviorApproved, ok: 'a-review', fail: 'a-review' } },
+              { id: 'a-review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { approved: 'a-done', findings: 'a-fail', fail: 'a-fail' } },
+              { id: 'a-done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'a-fail', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
             ],
           },
           {
             id: 'b',
             entry: 'b-run',
             steps: [
-              { id: 'b-run', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'b-done', fail: 'b-fail' } },
-              { id: 'b-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-              { id: 'b-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+              { id: 'b-run', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'b-done', fail: 'b-fail' } },
+              { id: 'b-done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'b-fail', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
             ],
           },
         ],
         transitions: { ok: 'gate', fail: 'failed' },
       },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', gateKind: 'checks', transitions: { approved: 'merged', rejected: 'failed' } },
-      { id: 'merged', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'merged', kind: 'end', writeAccess: 'read-only', outcome: 'merged' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   });
   validateFlowTemplate(branch('a-review'), { risk: 'routine' });
-  assert.throws(() => validateFlowTemplate(branch('a-done'), { risk: 'routine' }), /writing branch work\/a: workspace step a-build can reach a branch-success terminal without a passing fresh read-only review step/);
+  assert.throws(() => validateFlowTemplate(branch('a-done'), { risk: 'routine' }), /writing branch work\/a: workspace step a-build can reach a branch-success end step without a passing fresh read-only review step/);
 });
 
 test('default flow: a compiled plan follows the steps of its risk class inside parallel branches too', () => {
@@ -203,7 +203,7 @@ test('default flow: a compiled plan follows the steps of its risk class inside p
     description: 'A read-only branch that would skip its analysis on the behavior-free verdict.',
     entry: 'build',
     steps: [
-      { id: 'build', kind: 'agent', writeAccess: 'workspace', role: 'build', transitions: { ok: 'checks', fail: 'failed' } },
+      { id: 'build', kind: 'skill', skill: 'workflow', writeAccess: 'workspace', role: 'build', transitions: { ok: 'checks', fail: 'failed' } },
       {
         id: 'checks',
         kind: 'parallel',
@@ -213,43 +213,43 @@ test('default flow: a compiled plan follows the steps of its risk class inside p
             id: 'a',
             entry: 'bf',
             steps: [
-              { id: 'bf', kind: 'script', writeAccess: 'read-only', scriptId: 'behavior-free', transitions: { approved: 'a-done', ok: 'a-rev', fail: 'a-fail' } },
-              { id: 'a-rev', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'a-done', fail: 'a-fail' } },
-              { id: 'a-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-              { id: 'a-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+              { id: 'bf', kind: 'script', writeAccess: 'read-only', script: 'behavior-free', transitions: { approved: 'a-done', ok: 'a-rev', fail: 'a-fail' } },
+              { id: 'a-rev', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'a-done', fail: 'a-fail' } },
+              { id: 'a-done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'a-fail', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
             ],
           },
           {
             id: 'b',
             entry: 'b-run',
             steps: [
-              { id: 'b-run', kind: 'agent', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'b-done', fail: 'b-fail' } },
-              { id: 'b-done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-              { id: 'b-fail', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+              { id: 'b-run', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'analyze', transitions: { ok: 'b-done', fail: 'b-fail' } },
+              { id: 'b-done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+              { id: 'b-fail', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
             ],
           },
         ],
         transitions: { ok: 'review', fail: 'failed' },
       },
-      { id: 'review', kind: 'agent', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security', findings: 'failed' } },
-      { id: 'security', kind: 'agent', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'failed' } },
+      { id: 'review', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'review', transitions: { ok: 'security', findings: 'failed' } },
+      { id: 'security', kind: 'skill', skill: 'workflow', writeAccess: 'read-only', role: 'securityReview', transitions: { ok: 'gate', findings: 'failed' } },
       { id: 'gate', kind: 'gate', writeAccess: 'read-only', role: 'gate', gateKind: 'checks', transitions: { ok: 'done', fail: 'failed' } },
-      { id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'done' },
-      { id: 'failed', kind: 'terminal', writeAccess: 'read-only', outcome: 'failed' },
+      { id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'done' },
+      { id: 'failed', kind: 'end', writeAccess: 'read-only', outcome: 'failed' },
     ],
   });
   const plan = compileFlow(branchy, FLOW, 'critical');
   assert.equal(plan.steps.find((s) => s.id === 'checks').branches[0].steps[0].transitions.approved, 'a-rev');
 });
 
-test('default flow: builtin/shape and builtin/deliver name a model role on each agent step; shape runs on the standard grade until the owner approves the ticket', () => {
+test('default flow: builtin/shape and builtin/deliver name a model role on each skill step; shape runs on the standard grade until the owner approves the ticket', () => {
   const shape = builtin('shape');
   const deliver = builtin('deliver');
-  for (const t of [shape, deliver]) for (const s of t.steps.filter((s) => s.kind === 'agent')) assert.ok(s.modelRole, `${t.id} ${s.id}`);
+  for (const t of [shape, deliver]) for (const s of t.steps.filter((s) => s.kind === 'skill')) assert.ok(s.modelRole, `${t.id} ${s.id}`);
   const home = mkdtempSync(join(tmpdir(), 'cedarloom-shape-'));
   try {
     const { models } = resolveConfig({ project: home, skipProject: true, env: { HOME: home, XDG_CONFIG_HOME: join(home, 'config') } });
-    assert.deepEqual(shape.steps.filter((s) => s.kind === 'agent').map((s) => [s.id, models[s.modelRole].grade]), [['plan', 'standard'], ['refine', 'standard'], ['split', 'standard'], ['file', 'standard']]);
+    assert.deepEqual(shape.steps.filter((s) => s.kind === 'skill').map((s) => [s.id, models[s.modelRole].grade]), [['plan', 'standard'], ['refine', 'standard'], ['split', 'standard'], ['file', 'standard']]);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../core/config.mts';
+import { buildFor, configFacts, levelAt, modelLine, pickReviewer, resolveConfig, resolveProviders } from '../core/config.mts';
 
 const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
@@ -608,7 +608,7 @@ test('config: schedule triggers default: the four default run triggers start off
   assert.equal('schedules' in resolved(undefined, undefined), false);
   const on = resolved({ flow: { triggers: { maintain: { enabled: true, at: 'Tue 05:00', models: pair('opus', 'high') }, 'backlog-merges': { enabled: true, count: 10 } } } }).flow.triggers;
   assert.deepEqual([on.maintain.enabled, on.maintain.at, on.maintain.models, on['backlog-merges'].enabled, on['backlog-merges'].count], [true, 'Tue 05:00', pair('opus', 'high'), true, 10]);
-  assert.throws(() => resolved({ flow: { triggers: { maintain: { flow: 'builtin/default' } } } }), /flow\.triggers\.maintain\.flow: the default trigger maintain takes only enabled, activeHours, timezone, maxRunsPerWindow, models, at/);
+  assert.throws(() => resolved({ flow: { triggers: { maintain: { flow: 'builtin/default' } } } }), /flow\.triggers\.maintain\.flow: the default trigger maintain takes only enabled, activeHours, timezone, maxRunsPerWindow, models, precheck, at/);
   assert.throws(() => resolved({ flow: { triggers: { maintain: { models: pair('opus', 'huge') } } } }), /flow\.triggers\.maintain\.models\[0\]\.effort: must be one of/);
   assert.throws(() => resolved(undefined, { flow: { triggers: { maintain: { models: pair('opus', 'high') } } } }), /flow\.triggers\.maintain\.models: a project config may not set it/);
 });
@@ -1366,6 +1366,15 @@ test('config: bench.retainTrials user only: the user config sets it, a project c
     [{ project: { bench: { retainTrials: 2 } } }, /cedarloom\.json: bench: set it in the user or local config/],
     [{ user: { bench: { retainTrials: -1 } } }, /bench\.retainTrials: must be a whole number from 0 to 1000/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('levelAt: a check below critical asks where its action asks at the task\'s class, else keeps its level', () => {
+  assert.equal(levelAt('elevated', 'routine'), 'elevated');
+  assert.equal(levelAt('elevated', 'elevated'), 'every');
+  assert.equal(levelAt('critical', 'elevated'), 'critical');
+  assert.equal(levelAt('critical', 'critical'), 'every');
+  assert.equal(levelAt('never', 'critical'), 'never');
+  assert.equal(levelAt('every', 'routine'), 'every');
 });
 
 test('resolveProviders warns on a refused user config and applies the default providers, and a refused project config still throws', () => {

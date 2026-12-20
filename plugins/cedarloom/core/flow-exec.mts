@@ -1,5 +1,5 @@
 // Runtime execution engine for flow templates with parallel branches, multi-agent fan-out, merge steps, and worker-limit accounting.
-// executeFlow runs a template from entry to a terminal step in one call. advanceFlow runs a compiled plan as far as it can: a handler
+// executeFlow runs a template from entry to an end step in one call. advanceFlow runs a compiled plan as far as it can: a handler
 // that answers STEP_PENDING stops its branch there, and a later call, given the steps completed before (onComplete hands each over
 // as it ends), replays them without running them again and calls the waiting handlers anew.
 import { lstatSync, mkdtempSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
@@ -11,6 +11,7 @@ import {
   FLOW,
   FlowAccessError,
   FlowValidationError,
+  isAgentStep,
   nextStep,
   TRANSITION_OUTCOMES,
   templateAt,
@@ -460,7 +461,7 @@ type GraphRunOutput = {
   outputs: Map<string, unknown>;
 };
 
-// Runs a graph to its terminal step; null when a step of it, or of a branch or target it started, waits.
+// Runs a graph to its end step; null when a step of it, or of a branch or target it started, waits.
 async function runGraph(
   graph: { entry: string; steps: readonly FlowStep[] },
   branchId: string | null,
@@ -494,13 +495,13 @@ async function runGraph(
     if (!cur) throw new FlowValidationError(`unknown entry step: ${graph.entry}`);
 
     for (;;) {
-      if (cur.kind !== 'terminal' && cur.role === 'fix' && resources.fixRoundsLeft-- <= 0) {
+      if (cur.kind !== 'end' && cur.role === 'fix' && resources.fixRoundsLeft-- <= 0) {
         trace.push({ stepId: cur.id, kind: cur.kind, outcome: 'escalated' });
         return { terminalStepId: cur.id, terminalOutcome: 'escalated', stepsExecuted, trace, outputs };
       }
       stepsExecuted.push(cur.id);
-      if (cur.kind === 'terminal') {
-        trace.push({ stepId: cur.id, kind: 'terminal', outcome: cur.outcome });
+      if (cur.kind === 'end') {
+        trace.push({ stepId: cur.id, kind: 'end', outcome: cur.outcome });
         return {
           terminalStepId: cur.id,
           terminalOutcome: cur.outcome,
@@ -569,7 +570,7 @@ async function runGraph(
         const at: WaitingStep = { step: step.id, branchPath: [...branchPath] };
         const { occurrence, replayed } = reach(walk, at);
         const res = await answer(walk, at, replayed, async () => {
-          const releaseLeaf = holdSlot || step.kind !== 'agent' ? null : await limiter.acquire();
+          const releaseLeaf = holdSlot || !isAgentStep(step) ? null : await limiter.acquire();
           try {
             return await opts.runStep({ step, branchId, branchPath, occurrence, writeAccess: step.writeAccess });
           } finally {
@@ -745,7 +746,7 @@ async function cleanup(resources: RunResources, cleanupWorkspace: ExecuteFlowOpt
   }
 }
 
-// Executes a validated flow template from entry to a terminal step, supporting parallel groups, fanOut workspaces,
+// Executes a validated flow template from entry to an end step, supporting parallel groups, fanOut workspaces,
 // merge steps, and bounded worker concurrency.
 export async function executeFlow(rawTemplate: unknown, opts: ExecuteFlowOptions): Promise<FlowExecutionResult> {
   const limiter = limiterOf(opts);

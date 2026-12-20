@@ -26,7 +26,7 @@ import { CONTAINER_SANDBOXES, SANDBOXES } from '../providers/sandbox/contract.mt
 import { HOST_NAME } from '../providers/sandbox/srt.mts';
 import { host as githubHost } from '../providers/repository/github.mts';
 import { HOSTED, names, originRepository, refusal, REPO_NAME, status, TRACKER_KEY, type Hosted } from './registry.mts';
-import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
+import { DEFAULT_TRIGGERS, defaultTriggerErrors, defaultTriggers, mergeTriggers, PROGRAM, TRIGGERS_SCHEMA, triggerShapeErrors, type TriggerLayer, type TriggerSpec } from './triggers.mts';
 import { RULES, styleBody, withSharedRiskClasses } from '../hooks/hook-config.mts';
 import { roomOf, urgencyOf, type Usage } from '../watcher/account-usage.mts';
 import { onlyInLowerLevel } from '../watcher/model-pick.mts';
@@ -55,8 +55,6 @@ const LIST_ROLES = ['build', 'light', ...MONITOR_ROLES] as const;
 const OPEN_MODEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/;
 // A command line: one line with a non-space character and no control or format character.
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
-// A program's name, which git.mts looks up on PATH: no folder, no leading - or ..
-const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 // A build candidate's citation of the bench run that chose it for its size: one line of 1 to 200 characters.
 const BENCH = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
 const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
@@ -91,6 +89,7 @@ export const LABELS = {
   model: 'cl:model',
   effort: 'cl:effort',
   vendor: 'cl:vendor',
+  risk: 'cl:risk',
 } as const;
 export type LabelRole = keyof typeof LABELS;
 export type Labels = Record<LabelRole, string>;
@@ -991,6 +990,9 @@ export function answersOf(level: string, levels: Record<string, Overrides>, over
 // critical asks, else never. The watcher's checks compare this level as they compare humanAt.
 export const levelFor = (answers: Answers, action: Action): HumanAt =>
   answers[action].routine === 'ask' ? 'every' : answers[action].elevated === 'ask' ? 'elevated' : answers[action].critical === 'ask' ? 'critical' : 'never';
+// The level a check below critical compares for a task of class risk: every where the action's row (level, levelFor) asks at that
+// class, so the check asks, as it reads its row at the higher of its own class and the task's; else level.
+export const levelAt = (level: HumanAt, risk: Risk): HumanAt => (level !== 'never' && HUMAN_AT.indexOf(level) <= RISKS.indexOf(risk) ? 'every' : level);
 
 // The errors of a row at path: one answer, or an object of risk classes to answers in which no class answers looser than one below it.
 function rowErrors(value: unknown, path: string): string[] {
@@ -2220,15 +2222,20 @@ function leftOut(project: string, env: Env = process.env, listAgents = false): {
 
 // The owner's labels by role, in lower case: each name the defaults, the user config or any of its owners and repos sections give the
 // role, so a session cannot add one in any repository whatever folder it runs in.
-// model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel).
-export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'model' | 'effort' | 'vendor', string[]>;
-export const overrideLabel = (o: OwnerLabels, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
+// model, effort and vendor hold prefixes: any label <prefix>:<value> is the owner's (overrideLabel). risk holds prefixes too: a label
+// <prefix>:<class> sets a task's risk class (riskLabel), so a session may add only <prefix>:critical, which lowers nothing, and remove none.
+export type OwnerLabels = Record<'removalOk' | 'planAccepted' | 'uncapped' | 'model' | 'effort' | 'vendor' | 'risk', string[]>;
+export const overrideLabel = (o: Pick<OwnerLabels, 'model' | 'effort' | 'vendor'>, name: string) => [...o.model, ...o.effort, ...o.vendor].some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
+export const riskLabel = (o: OwnerLabels, name: string) => o.risk.some((prefix) => name.toLowerCase().startsWith(`${prefix}:`));
+// Whether a session may not add a label, its name in lower case.
+export const ownerOnlyLabel = (o: OwnerLabels, name: string) =>
+  [...o.removalOk, ...o.planAccepted, ...o.uncapped].includes(name) || overrideLabel(o, name) || (riskLabel(o, name) && !o.risk.some((prefix) => name === `${prefix}:critical`));
 function ownersOf(env: Env): OwnerLabels {
   type Sections = Record<string, { labels?: Partial<Labels> } | undefined>;
   const doc = (readJson(userFile(env)) ?? {}) as { labels?: Partial<Labels>; owners?: Sections; repos?: Sections };
   const sections = [doc.labels, ...[...Object.values(doc.owners ?? {}), ...Object.values(doc.repos ?? {})].map((entry) => entry?.labels)];
   const names = (role: keyof OwnerLabels) => [...new Set([LABELS[role], ...sections.map((l) => l?.[role])].filter((n) => typeof n === 'string').map((n) => n.toLowerCase()))];
-  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), model: names('model'), effort: names('effort'), vendor: names('vendor') };
+  return { removalOk: names('removalOk'), planAccepted: names('planAccepted'), uncapped: names('uncapped'), model: names('model'), effort: names('effort'), vendor: names('vendor'), risk: names('risk') };
 }
 
 // The removalOk label name for repo alone (user and local layers, never project config), in lower case, or null if the user config is refused.

@@ -216,6 +216,20 @@ export const ModelsField = ({ draft, busy, patch }: FieldProps): ReactNode => (
   </Stack>
 );
 
+/** A precheck: the program and its arguments the watcher runs in the clone before a run starts; the user config alone sets it. */
+export const PrecheckField = ({ draft, busy, patch }: FieldProps): ReactNode => (
+  <TagsInput
+    label={text('ui.triggers.field.precheck')}
+    description={text('ui.triggers.field.precheck-hint')}
+    value={draft.precheck}
+    // Each tag one argument as typed: repeated flags and commas kept.
+    allowDuplicates
+    splitChars={[]}
+    disabled={busy}
+    onChange={(precheck) => patch({ precheck })}
+  />
+);
+
 /** The hours a trigger may fire in, the one field a default trigger takes beside its switch. */
 export const ActiveHoursField = ({ draft, busy, patch }: FieldProps): ReactNode => (
   <TextInput

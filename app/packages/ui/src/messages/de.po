@@ -2812,8 +2812,8 @@ msgid "ui.flows.edit.effort"
 msgstr "Aufwand"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.edit.prompt"
-msgstr "Prompt"
+msgid "ui.flows.edit.text"
+msgstr "Text"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.script"
@@ -3235,6 +3235,14 @@ msgstr "Die Kandidaten, auf denen die Build-Schritte seiner Läufe laufen, in Re
 #. js-lingui-explicit-id
 msgid "ui.triggers.models.add"
 msgstr "Kandidat hinzufügen"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.precheck"
+msgstr "Vorprüfung"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.precheck-hint"
+msgstr "Ein Programm auf dem PATH und seine Argumente, im Klon ausgeführt, bevor ein Lauf startet: Exit 0 startet ihn, 1 überspringt ihn, alles andere startet ihn. Nur in deiner Benutzerkonfiguration."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.templates"

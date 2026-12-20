@@ -6,6 +6,8 @@ export const DISPATCH = 'a workflow or pipeline run';
 export const ADMIN = 'a GitHub admin operation';
 export const TOKEN = 'a command that prints or changes the gh token';
 export const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot read';
+// A write to a tracker's API whose path the shell fills in: the fill may name any route, a ? in it turning the rest into a query.
+export const PATH_UNREAD = 'a write to an API path the shell fills in, which the guard cannot read';
 export const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
 // Removals, which need the owner's consent unless actions.removals passes them: closing an issue as not planned or as a duplicate, deleting it,
 // and an issue body edit that drops Done when items. BODY: a body edit the guard cannot show keeps them.
@@ -70,7 +72,7 @@ export function passingFor<T>(pass: (category: string) => boolean, judge: () => 
 export const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add their consent label (the removalOk label of the CedarLoom config) to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's consent label (removalOk).`,
-  [LABEL]: 'Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config, and the labels of its model and effort prefixes.',
+  [LABEL]: "Only the owner sets the removalOk, planAccepted and uncapped labels of the CedarLoom config and the labels of its model and effort prefixes, and lowers a task's risk label: a session may add the risk prefix's critical label and remove none.",
   [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
   [CLI_MODEL]: 'The owner sets a model override with `cedarloom model set` or in the app: tell them which task needs which model and why.',
   [CALL_WRITE]: "Make the call with the host's own CLI, which the guard reads, or leave it to the owner.",
@@ -83,6 +85,7 @@ export const NEXT: Record<string, string> = {
   [GL_REMOVAL]: 'Ask the owner: they do it on GitLab, or the owner sets actions.removals to notify or allow in the user config.',
   [GL_BODY]: 'Ask the owner: they edit it on GitLab, or the owner sets actions.removals to notify or allow in the user config.',
   [GL_UNREAD]: 'Give the text as a literal -d or -m value or a JSON body, without $ or a backtick.',
+  [PATH_UNREAD]: 'Write the path and method literally, without a shell variable or a backtick; a $ the path itself holds, such as Azure DevOps workitems/$Bug, as %24.',
   [GL_TOKEN]: 'List projects with simple=true; the owner reads and changes tokens and CI secrets themselves.',
   [GT_REMOVAL]: 'Ask the owner: they do it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.',
   [GT_BODY]: 'Ask the owner: they edit it on Gitea or Forgejo, or the owner sets actions.removals to notify or allow in the user config.',
@@ -97,3 +100,7 @@ export const NEXT: Record<string, string> = {
 // The mark the shell reader puts at the end of a word holding query=, query:= or "query" that a substitution or a parameter expansion
 // outside single quotes fills in, so a judge counts that query as unread.
 export const FILLED = '\0';
+// Whether a request's method, or a write's path before its query, holds a value the shell fills in ($, a backtick or FILLED): either
+// may stand for any route, a ? in a filled path turning the rest into a query (PATH_UNREAD). A literal $ in a path is written %24.
+const fill = (text: string) => /[$`]/.test(text) || text.includes(FILLED);
+export const filledWrite = (method: string, path: string) => fill(method) || (method !== 'GET' && method !== 'HEAD' && (fill(path.split('?')[0] ?? '') || path.includes(FILLED)));

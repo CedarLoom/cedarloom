@@ -398,7 +398,6 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.outcome-placeholder',
   'ui.flows.edit.preview',
   'ui.flows.edit.preview-title',
-  'ui.flows.edit.prompt',
   'ui.flows.edit.readonly',
   'ui.flows.edit.reload',
   'ui.flows.edit.remove-branch',
@@ -416,6 +415,7 @@ export const MESSAGE_IDS = [
   'ui.flows.edit.target',
   'ui.flows.edit.targets',
   'ui.flows.edit.template-id',
+  'ui.flows.edit.text',
   'ui.flows.edit.unchanged',
   'ui.flows.edit.write-access',
   'ui.flows.empty',
@@ -810,6 +810,8 @@ export const MESSAGE_IDS = [
   'ui.triggers.field.name',
   'ui.triggers.field.names-hint',
   'ui.triggers.field.outcomes',
+  'ui.triggers.field.precheck',
+  'ui.triggers.field.precheck-hint',
   'ui.triggers.field.project-disable',
   'ui.triggers.field.query',
   'ui.triggers.field.query-hint',
@@ -1310,7 +1312,6 @@ export interface MessagePlaceholders {
   'ui.flows.edit.outcome-placeholder': never;
   'ui.flows.edit.preview': never;
   'ui.flows.edit.preview-title': never;
-  'ui.flows.edit.prompt': never;
   'ui.flows.edit.readonly': never;
   'ui.flows.edit.reload': never;
   'ui.flows.edit.remove-branch': 'n';
@@ -1328,6 +1329,7 @@ export interface MessagePlaceholders {
   'ui.flows.edit.target': never;
   'ui.flows.edit.targets': never;
   'ui.flows.edit.template-id': never;
+  'ui.flows.edit.text': never;
   'ui.flows.edit.unchanged': never;
   'ui.flows.edit.write-access': never;
   'ui.flows.empty': never;
@@ -1722,6 +1724,8 @@ export interface MessagePlaceholders {
   'ui.triggers.field.name': never;
   'ui.triggers.field.names-hint': never;
   'ui.triggers.field.outcomes': never;
+  'ui.triggers.field.precheck': never;
+  'ui.triggers.field.precheck-hint': never;
   'ui.triggers.field.project-disable': never;
   'ui.triggers.field.query': never;
   'ui.triggers.field.query-hint': never;

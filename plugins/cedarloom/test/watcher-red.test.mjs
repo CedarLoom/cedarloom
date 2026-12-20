@@ -123,7 +123,7 @@ const redRun = (runId, ended, asked) => {
   writeFileSync(start, JSON.stringify({ red: { oid: RED, issue: 4 } }));
   recordArtifact(runId, { sourcePath: start, name: 'start.json', kind: 'run-start' });
   if (asked) {
-    appendEvent(runId, { event: 'step.started', step: 'build', kind: 'agent' });
+    appendEvent(runId, { event: 'step.started', step: 'build', kind: 'skill' });
     appendEvent(runId, { event: 'step.ended', step: 'build', outcome: 'failed', reason: asked });
   }
   appendEvent(runId, { event: 'run.ended', ...ended });

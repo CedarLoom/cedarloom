@@ -1,8 +1,14 @@
 // The user flow triggers the poll fires: each enabled trigger of a repository, but the default ones (pollIssues and pollShape start
 // those). A trigger reads its events since its cursor (trigger-state.mts) from the provider that reports them, from the run journals
 // for run.ended, or from its schedule, and starts its flow as a flow run on each event once, by the event's key (startTriggered).
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, anyOf, CHAINED_OUTCOMES, type EventFilter, type EventMatch, type EventSubject, TRIGGER_EVENTS, type TriggerEvent } from '../core/trigger-events.mts';
 import { nextDue } from '../core/schedule-time.mts';
+import { stepEnv } from '../core/point-step.mts';
+import { program } from '../core/git.mts';
 import { classModels, overrideBelow } from '../core/model-override.mts';
 import type { Item } from '../providers/issues/contract.mts';
 import type { PullRequest } from '../providers/repository/contract.mts';
@@ -12,15 +18,15 @@ import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type Fl
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '../core/journal.mts';
 import { CHANGE_PAGE, issueChange, mergesSince } from './schedules.mts';
 import { background, backgroundRun } from './background.mts';
-import { type Config, homeOf, type Job, key, labelsOf, log, message, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf } from './common.mts';
+import { type Config, homeOf, type Job, key, labelsOf, log, message, namesOf, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf } from './common.mts';
 import { FlowValidationError } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
-import { flowHooks } from './issues.mts';
+import { flowHooks, taskRisk } from './issues.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { issueRisk } from './ready.mts';
 import { readyHold } from './start-points.mts';
 import { admitted, MIN_ROOM, queue } from './starts.mts';
-import { advanceCursor, dropUnread, dropUnstarted, lastStart, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
+import { advanceCursor, dropUnread, dropUnstarted, lastStart, passEvent, startedKeys, startTriggered, triggerCursor } from './trigger-state.mts';
 import { isOwnAuthor } from './watch.mts';
 
 // The subject kind of each event category with an issue, pull request or flow run; the others' runs start with no issue.
@@ -60,6 +66,56 @@ type Due = Omit<EventMatch, 'subject'> & { subject: EventSubject | null; cursor?
 const NOTHING_DUE = 'nothing due';
 // The newest commits of the default branch the providers read.
 const HISTORY = 100;
+// How long a precheck may run, and how many a trigger runs a poll.
+const PRECHECK_MS = 30_000;
+const MAX_PRECHECKS = 5;
+// Runs its second argument with the rest as arguments in a process group of its own and exits with its status; after its first argument's
+// milliseconds, once the command ends, or once the wrapper is told to stop, it kills that group. It prints why where the command did not
+// end by an exit: timeout, nostart or the signal that ended it.
+const GROUP_RUN = `const { spawn } = require('node:child_process');
+const [ms, file, ...args] = process.argv.slice(1);
+const c = spawn(file, args, { stdio: 'ignore', detached: true, windowsHide: true });
+const end = (code, why) => { try { process.kill(-c.pid, 'SIGKILL'); } catch {} if (why) process.stdout.write(why); process.exit(code); };
+const t = setTimeout(() => end(1, 'timeout'), Number(ms));
+for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => end(1, 'stopped'));
+c.on('error', () => { clearTimeout(t); end(1, 'nostart'); });
+c.on('exit', (code, signal) => { clearTimeout(t); end(code ?? 1, signal ?? ''); });`;
+// Runs a trigger's precheck in cwd, in the flow points' step environment (no token, git without its system or global config, gh with an
+// empty config folder), within PRECHECK_MS: its exit status, or null with why where it did not end by an exit.
+export function runPrecheck(run: string[], cwd: string): { status: number | null; error: string | null } {
+  const file = program(run[0] ?? '', process.env['PATH']);
+  if (!file) return { status: null, error: `${run[0] ?? ''} not found on PATH` };
+  const gh = mkdtempSync(join(tmpdir(), 'cedarloom-precheck-'));
+  try {
+    const r = spawnSync(process.execPath, ['-e', GROUP_RUN, String(PRECHECK_MS), file, ...run.slice(1)], { cwd, env: stepEnv(process.env, gh), stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', timeout: PRECHECK_MS + 5000, killSignal: 'SIGKILL', windowsHide: true });
+    if (r.error) return { status: null, error: r.error.message };
+    const why = r.stdout.trim();
+    if (why === 'timeout') return { status: null, error: `ran past ${PRECHECK_MS / 1000} seconds` };
+    if (why === 'nostart') return { status: null, error: 'did not start' };
+    if (why !== '' || r.signal) return { status: null, error: `ended by ${why || r.signal}` };
+    return { status: r.status, error: null };
+  } finally { rmSync(gh, { recursive: true, force: true }); }
+}
+// The failed runs in a row of trigger name of repo, newest first, back to a run that did not fail or a manual one (cedarloom triggers
+// run), which resets it; with the newest run's start.
+export function failedRow(repo: string, name: string, runs: RunState[]): { row: number; last: string | null } {
+  const mine = runs.filter((r) => same(r.repo, repo) && r.trigger === name && r.startedAt !== null).sort((a, b) => Date.parse(b.startedAt!) - Date.parse(a.startedAt!));
+  let row = 0;
+  for (const r of mine) {
+    if (r.dedupKey?.startsWith('manual:') || r.status !== 'ended' || r.outcome !== 'failed') break;
+    row++;
+  }
+  return { row, last: mine[0]?.startedAt ?? null };
+}
+// Why a schedule trigger backs off from its due time at, or null: after 2 failed runs in a row it fires on every 2nd due time since its
+// newest run's start (last), after 3 on every 4th, after 4 or more on every 8th.
+export function backedOff(spec: TriggerSpec, at: string, { row, last }: { row: number; last: string | null }): string | null {
+  if (row < 2 || last === null) return null;
+  const every = Math.min(2 ** (row - 1), 8);
+  let due = 0;
+  for (let t = nextDue(spec.at ?? '', spec.timezone, Date.parse(last)); t <= Date.parse(at) && due < every; t = nextDue(spec.at ?? '', spec.timezone, t)) due++;
+  return due >= every ? null : `backoff: ${row} runs failed in a row, so it fires on every ${every === 2 ? '2nd' : `${every}th`} due time`;
+}
 // Why a background trigger of repo starts no due run now, or null: backgroundRun holds it, the weekly analysis of repo runs (a scheduled
 // job of jobs), or the candidates its run starts on (room) have no room under the worker cap or no more than MIN_ROOM percent usage room
 // left (unknown room counts as room).
@@ -116,6 +172,8 @@ export type TriggerIo = {
   history: (repo: string) => { oid: string; history: { oid: string; bot: boolean }[] } | null;
   // The room of a role's candidates under the worker cap and their usage room (starts.mts admitted).
   room: (poll: Poll, role: Role) => { fits: boolean; line: string; room: number | null };
+  // Runs a trigger's precheck in cwd: its exit status, null with why where it did not end by an exit.
+  precheck: (run: string[], cwd: string) => { status: number | null; error: string | null };
   // Whether an issue or pull request of repo other than the watcher's own plans changed since a time (schedules.mts issueChange).
   changed: (repo: string, since: string, self: string, appBot: string | null) => boolean;
   // Runs a background trigger's fire at its turn in the start order (starts.mts queue), after the ready issues; run gives its hold,
@@ -130,6 +188,7 @@ const IO: TriggerIo = {
   start: (start) => { startFlowRun(start, flowHooks); },
   history: (repo) => repositoryOf(repo).defaultBranch(repo, [])?.head ?? null,
   room: (poll, role) => admitted(poll, role),
+  precheck: (run, cwd) => runPrecheck(run, cwd),
   changed: (repo, since, self, appBot) => issueChange(trackerOf(repo).updatedSince(repo, since, CHANGE_PAGE), self, labelsOf(repo), appBot),
   later: (poll, repo, title, run) => queue(poll, { repo, work: 'scheduled', at: `${repo} ${title}`, title }, (hold, idle) => {
     const line = run();
@@ -209,13 +268,16 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
   const matches = read.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const started = startedKeys(repo, name);
   const recent = startsOf();
-  let last = cursor, held: string | null = null, fired = false;
+  let last = cursor, held: string | null = null, fired = false, prechecked = 0;
   const later = (m: Due) => { const t = m.cursor ?? m.at; if (m.cursor !== undefined || last === null || Date.parse(t) > Date.parse(last)) last = t; };
   // An event that starts no run passes, with a start of it that failed before, so it holds back no other event.
   const pass = (m: Due, where: string, why: string, level: 'info' | 'warn') => { dropUnstarted(repo, name, m.key); note(poll, where, `no run: ${why}`, level); later(m); };
   for (const m of matches) {
     // An event that started its run already, read again from the cursor's second or replayed, passes before any hold or check.
     if (started.has(m.key)) { later(m); continue; }
+    // A schedule whose runs failed in a row fires on every 2nd, 4th, then 8th due time: a time it backs off from passes.
+    const backoff = capability === 'clock' ? backedOff(spec, m.at, failedRow(repo, name, runs())) : null;
+    if (backoff !== null) { note(poll, at, backoff); later(m); continue; }
     // A default run trigger's due time starts nothing where nothing changed since the pair's last start: no merge to the default branch,
     // and for backlog no issue change either. Its time passes.
     if (spec.trigger === 'schedule' && pair !== null && shared !== null && tip !== null && mergesSince(tip.history, shared.head) === 0
@@ -242,7 +304,7 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     if ('skip' in found) { pass(m, where, found.skip, depth !== null && depth > MAX_CHAIN_DEPTH ? 'warn' : 'info'); continue; }
     const branch = found.branch ?? triggerBranch(name, n!);
     // A run of no subject takes the default risk class: its text is the watcher's own, with the provider's link in it.
-    const risk = n === null && parent === null && subject === undefined ? 'elevated' : issueRisk(found.body);
+    const risk = n === null ? (parent === null && subject === undefined ? 'elevated' : issueRisk(found.body)) : taskRisk(repo, subject !== 'pull-request' || namesOf(repo).issues === 'github', n, found.body, found.labels, poll);
     // The trigger's models take the build step, which must not run below its floor where floored (critical work).
     const below = spec.models === undefined ? null : overrideBelow('build', spec.models as Candidate[], classModels(cfg.models, risk).floors, risk, cfg.grades);
     if (below !== null) { pass(m, where, `the trigger's models run below the floor: ${below}`, 'warn'); continue; }
@@ -253,6 +315,14 @@ function fire(repo: string, name: string, spec: TriggerSpec, clone: () => string
     }
     const hold = readyHold(cfg.flow.points.ready.before, { repo, issue: subject === 'pull-request' ? null : n, title: found.title, labels: found.labels, risk, branch });
     if (hold !== null) { held = said(`held: ${hold}`); break; }
+    // The precheck, last: exit 1 skips the event with no session, marked passed so a later read passes it; exit 0 starts it, and so does
+    // any other end (fails open). At most MAX_PRECHECKS a poll, as each may take PRECHECK_MS and the poll waits for it.
+    if (spec.precheck !== undefined) {
+      if (prechecked++ >= MAX_PRECHECKS) { held = said(`held: ${MAX_PRECHECKS} prechecks ran this poll`); break; }
+      const checked = io.precheck(spec.precheck, clone());
+      note(poll, where, checked.status === 0 ? 'precheck run' : checked.status === 1 ? 'precheck skip' : `precheck error: ${checked.error ?? `exit ${checked.status}`}, so it runs`, checked.status === 0 || checked.status === 1 ? 'info' : 'warn');
+      if (checked.status === 1) { dropUnstarted(repo, name, m.key); passEvent(repo, name, m.key); later(m); continue; }
+    }
     const start: FlowStart = {
       repo, clone: clone(), base, branch, issue: subject === 'pull-request' ? null : n, body: found.body, risk, labels: found.labels,
       taskKeys: n === null ? [] : [key(repo, n)], template: spec.flow, ...(spec.models === undefined ? {} : { models: { build: { candidates: spec.models as Candidate[], from: 'trigger' as const, by: name, asked: [] } } }), ...(spec.step === undefined ? {} : { step: spec.step }), sandbox: poll.cfg.sandbox, files: [], config: cfg,

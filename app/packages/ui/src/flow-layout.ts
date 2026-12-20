@@ -5,7 +5,7 @@ export type FlowStep = components['schemas']['FlowShowResult']['template']['step
 export type FlowCheck = components['schemas']['FlowShowResult']['extensionChecks'][number];
 export type FlowRun = components['schemas']['RunList']['runs'][number];
 
-/** One outcome of a step: a side outcome (fail, rejected or escalated into a terminal step) shows as a marker. */
+/** One outcome of a step: a side outcome (fail, rejected or escalated into an end step) shows as a marker. */
 export interface OutcomeRow {
   outcome: string;
   target: string;
@@ -40,7 +40,7 @@ interface FlowLayout {
 
 /** Sizes of a step card; flows.css draws the card at the same sizes. */
 const CARD = { width: 232, head: 52, row: 24, lane: 28, pad: 8 } as const;
-const GAP = { node: 28, rank: 72, lane: 56, terminal: 24 } as const;
+const GAP = { node: 28, rank: 72, lane: 56, end: 24 } as const;
 const SIDE_OUTCOMES = new Set(['fail', 'rejected', 'escalated']);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -69,9 +69,9 @@ export const stepField = (step: Readonly<Record<string, unknown>>, key: string):
 const TRANSITION_OUTCOMES = ['ok', 'fail', 'findings', 'approved', 'rejected', 'escalated', 'retry'] as const;
 const AGGREGATE_OUTCOMES = ['ok', 'fail'] as const;
 
-/** The schema outcomes `step` may still add: ok and fail for parallel and fanOut steps, none for a terminal step. */
+/** The schema outcomes `step` may still add: ok and fail for parallel and fanOut steps, none for an end step. */
 export const freeOutcomes = (step: FlowStep): string[] => {
-  if (step.kind === 'terminal') return [];
+  if (step.kind === 'end') return [];
   const allowed = step.kind === 'parallel' || step.kind === 'fanOut' ? AGGREGATE_OUTCOMES : TRANSITION_OUTCOMES;
   const used = new Set(transitionsOf(step).map(([outcome]) => outcome));
   return allowed.filter((name) => !used.has(name));
@@ -99,17 +99,17 @@ const lanesOf = (step: FlowStep): StepLane[] => {
   return [];
 };
 
-/** The outcomes of each step, a side outcome being fail, rejected or escalated into a terminal step. */
-const outcomesOf = (step: FlowStep, terminals: ReadonlySet<string>): OutcomeRow[] =>
+/** The outcomes of each step, a side outcome being fail, rejected or escalated into an end step. */
+const outcomesOf = (step: FlowStep, ends: ReadonlySet<string>): OutcomeRow[] =>
   transitionsOf(step).map(([outcome, target]) => ({
     outcome,
     target,
-    side: SIDE_OUTCOMES.has(outcome) && terminals.has(target),
+    side: SIDE_OUTCOMES.has(outcome) && ends.has(target),
   }));
 
 /** Height of a step card: its head, its lanes, one row per outcome and, when `addRow`, the new-outcome row. */
 const cardHeight = (step: FlowStep, outcomes: number, lanes: number, addRow: boolean): number => {
-  if (step.kind === 'terminal') return CARD.head;
+  if (step.kind === 'end') return CARD.head;
   const laneBlock = lanes === 0 ? 0 : lanes * CARD.lane + CARD.pad;
   return CARD.head + laneBlock + (outcomes + (addRow ? 1 : 0)) * CARD.row + CARD.pad;
 };
@@ -130,8 +130,8 @@ const rankedLayout = (cards: readonly PlacedStep[], edges: readonly PlacedEdge[]
   }
 };
 
-// Terminal steps that only side outcomes reach sit in one column beside the flow, each level with its topmost source.
-const placeTerminalLane = (lane: PlacedStep[], ranked: readonly PlacedStep[], edges: readonly PlacedEdge[]): void => {
+// End steps that only side outcomes reach sit in one column beside the flow, each level with its topmost source.
+const placeEndLane = (lane: PlacedStep[], ranked: readonly PlacedStep[], edges: readonly PlacedEdge[]): void => {
   const byId = new Map(ranked.map((card) => [card.step.id, card]));
   const sourceY = (id: string): number =>
     Math.min(...edges.filter((e) => e.to === id).map((e) => byId.get(e.from)?.y ?? Number.POSITIVE_INFINITY));
@@ -141,20 +141,20 @@ const placeTerminalLane = (lane: PlacedStep[], ranked: readonly PlacedStep[], ed
     const wanted = sourceY(card.step.id);
     card.x = left;
     card.y = Math.max(next, Number.isFinite(wanted) ? wanted : next);
-    next = card.y + card.height + GAP.terminal;
+    next = card.y + card.height + GAP.end;
   }
 };
 
 /**
  * Lays a flow template out top to bottom with dagre, ranking the steps along their main outcomes, with steps of one rank
- * side by side. Side outcomes into terminal steps take no part in the ranking, and the terminal steps only they reach
+ * side by side. Side outcomes into end steps take no part in the ranking, and the end steps only they reach
  * sit in one column beside the flow. The steps come back in reading order: the ranked ones, then that column.
  */
 export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: boolean): FlowLayout => {
   const ids = new Set(steps.map((s) => s.id));
-  const terminals = new Set(steps.filter((s) => s.kind === 'terminal').map((s) => s.id));
+  const ends = new Set(steps.filter((s) => s.kind === 'end').map((s) => s.id));
   const cards: PlacedStep[] = steps.map((step) => {
-    const outcomes = outcomesOf(step, terminals);
+    const outcomes = outcomesOf(step, ends);
     const lanes = lanesOf(step);
     const height = cardHeight(step, outcomes.length, lanes.length, editable && freeOutcomes(step).length > 0);
     return { step, x: 0, y: 0, width: CARD.width, height, outcomes, lanes };
@@ -172,7 +172,7 @@ export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: 
   );
   const mainTargets = new Set(edges.filter((e) => !e.side).map((e) => e.to));
   const inLane = (card: PlacedStep): boolean =>
-    terminals.has(card.step.id) && !mainTargets.has(card.step.id) && edges.some((e) => e.to === card.step.id);
+    ends.has(card.step.id) && !mainTargets.has(card.step.id) && edges.some((e) => e.to === card.step.id);
   const ranked = cards.filter((card) => !inLane(card));
   rankedLayout(
     ranked,
@@ -180,7 +180,7 @@ export const layoutFlow = (steps: readonly FlowStep[], entry: string, editable: 
     entry,
   );
   const lane = cards.filter(inLane);
-  placeTerminalLane(lane, ranked, edges);
+  placeEndLane(lane, ranked, edges);
   // By the middle of the card: dagre centers the cards of one rank, so their top edges differ with their heights.
   const reading = (a: PlacedStep, b: PlacedStep): number => a.y + a.height / 2 - (b.y + b.height / 2) || a.x - b.x;
   return { steps: [...ranked.toSorted(reading), ...lane.toSorted(reading)], edges };

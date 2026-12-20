@@ -9,7 +9,7 @@ import type { Editor, LabelHistory, Post } from '../providers/issues/contract.mt
 import { type Usage } from './account-usage.mts';
 import { authorLogin, trusts } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { buildFor, configFacts, overrideLabel, type Facts } from '../core/config.mts';
+import { buildFor, configFacts, levelAt, overrideLabel, type Facts } from '../core/config.mts';
 import { read as readTasks } from './tasks.mts';
 import { keysOf } from './caps.mts';
 import { classModels, labelSources, resolveRunModels, shownIgnored, storedSources, type OverrideStep, type RunModels, type Source } from '../core/model-override.mts';
@@ -18,7 +18,7 @@ import { doneLines, goal, size } from '../skills/workflow/scripts/text.mts';
 import { areasOf, scopeRoom, sessionOf } from './order.mts';
 import { isColabCandidate, planColabRoutine, type AnyCandidate } from './colab-routing.mts';
 import { refOf } from './queue.mts';
-import { branchStem, criticalIssue, filesOf, issueRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
+import { branchStem, filesOf, issueRisk, labelRisk, paths, pick, outsideTrust, priority, PRIORITIES, tier, workerBrief } from './ready.mts';
 import { claimOf, staleClaim, staleComment } from '../core/claim.mts';
 import { fenced, reviewAfterOf, type Pr } from './watch.mts';
 import { addLabel, ALERTS, TASKS, askOf, branchKey, type Config, dropLabel, edited, homeOf, key, labelsOf, live, log, message, note, noteHeld, ownRepository, type Poll, type Queued, readJson, READY, READY_COMMENTS, record, repositoryOf, type Role, sameLabel, trackerOf, UNSETTLED, WORKER, writeJson } from './common.mts';
@@ -160,7 +160,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
   // no size's model. While none of its candidates has room it waits alone: they take no slot from the other issues and hold neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
   // Only such an issue pick() would start waits so, read again next poll: one held for another reason keeps that reason.
   // An open area keeps Infinity room in this pass so one held issue never hides another in the same area; an already-full area keeps 0.
-  const alone = (i: (typeof issues)[number]) => (retried(i) ? 'a retry' : criticalIssue(i.body) ? 'critical work' : null);
+  const alone = (i: (typeof issues)[number]) => (retried(i) ? 'a retry' : taskRisk(home, inside, i.number, i.body, i.labels.map((l) => l.name), poll) === 'critical' ? 'critical work' : null);
   const pullStates = new Map<string, ReturnType<typeof pullState>>();
   const pull = (ref: string) => {
     const k = ref.toLowerCase();
@@ -220,7 +220,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // failed only where that is the first. A size none of whose candidates can run waits alone: it holds neither a leftover run
       // (hostWaits) nor a scheduled run (readyWaits).
       const sized = size(issue.body);
-      const risk = issueRisk(issue.body);
+      const risk = taskRisk(home, inside, n, issue.body, issue.labels.map((l) => l.name), poll);
       const risky = risk === 'critical';
       const retry = retried(issue);
       const levelBuild = cfg.models.levels?.build[risk] ?? build;
@@ -254,8 +254,8 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       const has = item.labels.map((l) => l.name.toLowerCase());
       const claimed = [names.session, names.needsHuman, names.deferred].find((l) => has.includes(l.toLowerCase()));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
-      // Re-check Risk from the freshly read body, which the run starts at.
-      const freshRisk = issueRisk(item.body);
+      // Re-check Risk from the freshly read body and labels, which the run starts at.
+      const freshRisk = taskRisk(home, inside, n, item.body, item.labels.map((l) => l.name), poll);
       const freshRisky = freshRisk === 'critical';
       const freshLevelBuild = cfg.models.levels?.build[freshRisk] ?? build;
       const freshOwn = freshRisky || retry ? freshLevelBuild : buildFor(freshLevelBuild, size(item.body));
@@ -355,7 +355,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
       continue;
     }
     const branch = shapeBranch(n);
-    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: issueRisk(item.body), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
+    const runId = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk: taskRisk(repo, true, n, item.body, has, poll), labels: has, taskKeys: [key(repo, n)], template, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
     const run = reduceRun(runId, readJournal(runId).events);
     if (run.status === 'ended') { note(poll, at, `no shape run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);
@@ -415,7 +415,7 @@ const takenIn = (repo: string) => new Set(openFlowRuns().filter((r) => issueHome
 // Whether a label of home is a model override label: of the model, effort or vendor prefix (labels.model, labels.effort, labels.vendor).
 const isOverrideLabel = (home: string, name: string) => {
   const { model, effort, vendor } = labelsOf(home);
-  return overrideLabel({ removalOk: [], planAccepted: [], uncapped: [], model: [model.toLowerCase()], effort: [effort.toLowerCase()], vendor: [vendor.toLowerCase()] }, name);
+  return overrideLabel({ model: [model.toLowerCase()], effort: [effort.toLowerCase()], vendor: [vendor.toLowerCase()] }, name);
 };
 // The model override of issue n of home, task as the queue writes it (model-override.mts): the owner's stored one (overrides.json),
 // which replaces its labels, else its labels. Each label of the model, effort or vendor prefix counts where a
@@ -473,6 +473,16 @@ function runModels(home: string, n: number, task: string, labels: string[], risk
 export function resolveClass(sources: Source[], cfg: Pick<Config, 'models' | 'agents' | 'grades'>, risk: Risk, steps?: readonly OverrideStep[]): RunModels {
   const { bases, floors } = classModels(cfg.models, risk);
   return resolveRunModels(sources, bases, risk, { agents: cfg.agents, grades: cfg.grades }, floors, steps);
+}
+// The class of issue n of home over its Risk line by its risk labels (labelRisk): a lower one counts only on the repository's own
+// tracker (inside), where the watcher's login added it last (ownerAdded); an outside tracker's accounts are never the watcher's.
+export const taskRisk = (home: string, inside: boolean, n: number, body: string, labels: string[], poll: Pick<Poll, 'self'>) =>
+  labelRisk(issueRisk(body), labels, labelsOf(home).risk, (label) => inside && ownerAdded(home, n, label, poll));
+// Whether the watcher's login added label to issue or pull request n of repo last, the label unchanged since, as a rename to it would
+// change it; a provider that cannot date a label's change never says so (providers/issues/contract.mts LabelHistory).
+export function ownerAdded(repo: string, n: number, label: string, poll: Pick<Poll, 'self'>) {
+  const last = trackerOf(repo).labelled([{ repo, number: n }])[0]?.added.filter((e) => e.label.toLowerCase() === label.toLowerCase()).at(-1);
+  return last !== undefined && Date.parse(last.labelUpdatedAt) <= Date.parse(last.at) && last.actor?.toLowerCase() === (poll.self ||= ownRepository().login()).toLowerCase();
 }
 const labelerOf = (repo: string, label: string, poll: Poll) => (n: number, updatedAt: string) => {
   const at = `${key(repo, n)} ${label.toLowerCase()}`;
@@ -624,10 +634,10 @@ export function flowEnded(state: RunState, again = false) {
     const failed = ended.filter((x) => x.transition === 'fail'), last = failed.at(-1);
     const siblings = last !== undefined && ended.slice(ended.indexOf(last) + 1).every((x) => (x.branchPath?.length ?? 0) > 0 || x.target !== undefined);
     const failure = state.outcome === 'failed' && state.pr === null && label === ready && siblings && failed.every((x) => x.failure !== undefined) ? last.failure : undefined;
-    const ask = failure ? askOf(repo, 'questions') : 'every';
+    const ask = failure ? levelAt(askOf(repo, 'questions'), state.risk ?? 'routine') : 'every';
     let retried = false;
     if (failure && ask !== 'every' && !again) {
-      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
+      try { retried = retryOnce({ repo, branch: state.branch ?? '', issue, ready, ...(state.risk ? { risk: state.risk } : {}), ...(state.tracker === null ? {} : { tracker: state.tracker }), ...(state.queued ? { queued: true } : {}) }, failure, ask, ownRepository().login()); } catch (e) { log(`${home}#${issue}: flow run ${state.runId} not retried, so it goes to you: ${message(e)}`, 'warn'); }
     }
     if (retried) {
       log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by humanAt ${ask}`);

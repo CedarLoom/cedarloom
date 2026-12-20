@@ -20,6 +20,7 @@ import {
   FilterFields,
   LimitsFields,
   ModelsField,
+  PrecheckField,
   ScheduleFields,
   TimezoneField,
 } from './trigger-fields.tsx';
@@ -260,6 +261,7 @@ const DefinitionFields = ({
       {clock && <TimezoneField {...fields} />}
       {draft.trigger === 'merges' && <CountField {...fields} error={errorOn(error, 'count')} />}
       <ModelsField {...fields} />
+      {draft.scope === 'user' && <PrecheckField {...fields} />}
     </>
   );
 };
@@ -331,7 +333,7 @@ const DefinitionForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode 
   );
 };
 
-/** A default trigger's form: a label trigger's switch and active hours, a run trigger's also its time or count, limits and models,
+/** A default trigger's form: a label trigger's switch and active hours, a run trigger's also its time or count, limits, models and precheck,
  * all a layer may set on it. */
 const BuiltinForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => {
   const { draft, busy, error, onChange } = props;
@@ -371,6 +373,7 @@ const RunDefaultFields = (props: ModalProps & { draft: TriggerDraft; fields: Fie
         withTimezone={!clock && !isProject}
       />
       {!isProject && <ModelsField {...fields} />}
+      {draft.scope === 'user' && <PrecheckField {...fields} />}
     </>
   );
 };

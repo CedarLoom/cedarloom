@@ -27,6 +27,18 @@ const FilterEntry = z.string().regex(/^[^\s\x00-\x1f\x7f](?:[^\x00-\x1f\x7f]{0,2
 // The merges to the default branch since the watcher last fired it that fire a merges trigger.
 const MergeCount = z.int().min(1).max(100);
 
+// A precheck: a program on PATH and its arguments, which only the user config sets. The plugin checks the program's name
+// (plugins/cedarloom/core/triggers.mts PROGRAM) and refuses another, as the OpenAPI schema states no rule for the first entry alone.
+const Precheck = z
+  .array(
+    z
+      .string()
+      .max(1000)
+      .regex(/^[^\0]*$/),
+  )
+  .min(1)
+  .max(50);
+
 // A candidate its runs' build steps run on: agent, model and optional effort, as models.build takes it.
 const TriggerModel = z.strictObject({
   agent: z.string().regex(/^[a-z]+$/),
@@ -67,6 +79,8 @@ const TriggerRow = z.object({
   maxRunsPerWindow: RunWindow.nullable(),
   // The candidates its runs' build steps run on, null where it names none.
   models: z.array(TriggerModel).nullable(),
+  // The command it runs in the repository's clone before a run starts, null where it names none.
+  precheck: z.array(z.string()).nullable(),
   // A schedule trigger's next time (ISO 8601), else null.
   nextDue: z.string().nullable(),
   // A merges trigger's merges still to come before it fires, else null, also where the default branch was not read.
@@ -207,6 +221,7 @@ const TriggerDefinition = z.strictObject({
   timezone: Timezone.optional(),
   maxRunsPerWindow: RunWindow.optional(),
   models: z.array(TriggerModel).min(1).optional(),
+  precheck: Precheck.optional(),
 });
 
 /** Request body for `POST /api/triggers/preview`: the draft trigger `cedarloom triggers preview` dry-runs. */
@@ -227,6 +242,7 @@ export const TriggerPutBody = z.union([
     count: MergeCount.optional(),
     maxRunsPerWindow: RunWindow.optional(),
     models: z.array(TriggerModel).min(1).optional(),
+    precheck: Precheck.optional(),
   }),
   z
     .strictObject({

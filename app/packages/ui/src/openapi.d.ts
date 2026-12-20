@@ -10556,6 +10556,7 @@ export interface components {
               effort?: string;
             }[]
           | null;
+        precheck: string[] | null;
         nextDue: string | null;
         mergesLeft: number | null;
       }[];
@@ -10626,6 +10627,7 @@ export interface components {
         model: string;
         effort?: string;
       }[];
+      precheck?: string[];
     };
     TriggerEnabledInput: {
       name: string;
@@ -10700,6 +10702,7 @@ export interface components {
             model: string;
             effort?: string;
           }[];
+          precheck?: string[];
           /** @enum {string} */
           scope: 'user' | 'owner' | 'local';
         }
@@ -10720,6 +10723,7 @@ export interface components {
             model: string;
             effort?: string;
           }[];
+          precheck?: string[];
         }
       | {
           /** @constant */
@@ -15515,6 +15519,7 @@ export interface components {
               effort?: string;
             }[]
           | null;
+        precheck: string[] | null;
         nextDue: string | null;
         mergesLeft: number | null;
       }[];
@@ -15585,6 +15590,7 @@ export interface components {
         model: string;
         effort?: string;
       }[];
+      precheck?: string[];
     };
     TriggerEnabled: {
       name: string;
@@ -15659,6 +15665,7 @@ export interface components {
             model: string;
             effort?: string;
           }[];
+          precheck?: string[];
           /** @enum {string} */
           scope: 'user' | 'owner' | 'local';
         }
@@ -15679,6 +15686,7 @@ export interface components {
             model: string;
             effort?: string;
           }[];
+          precheck?: string[];
         }
       | {
           /** @constant */

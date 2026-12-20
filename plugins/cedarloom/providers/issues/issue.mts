@@ -12,7 +12,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync }
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { claimComment, claimOf, OWNER, releaseComment } from '../../core/claim.mts';
-import { hookSettings, originRepo, overrideLabel, removalOkFor, resolveConfig, type Guarded, type OwnerLabels } from '../../core/config.mts';
+import { hookSettings, originRepo, ownerOnlyLabel, removalOkFor, riskLabel, resolveConfig, type Guarded, type OwnerLabels } from '../../core/config.mts';
 import { help } from '../../core/help.mts';
 import { logRemoval } from '../../core/removal-log.mts';
 import { hosted, REPO_NAME, runner } from '../../core/registry.mts';
@@ -110,14 +110,17 @@ export function numberFromUrl(url: string, repo: string): number | null {
 }
 
 // Whether a label name in lower case is one only the owner sets: each while the owner's labels are unknown.
-const ownerOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || [...owners.removalOk, ...owners.planAccepted, ...owners.uncapped].includes(name) || overrideLabel(owners, name);
+const ownerOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || ownerOnlyLabel(owners, name);
 
-function checkLabels(labels: string[], isOwners: ((name: string) => boolean) | null): string[] {
+// Whether a label name in lower case is a risk label, which only the owner removes: each while the owner's labels are unknown.
+const riskOnly = (owners: OwnerLabels | null) => (name: string) => owners === null || riskLabel(owners, name);
+
+function checkLabels(labels: string[], isOwners: ((name: string) => boolean) | null, verb = 'set'): string[] {
   return labels.map((label) => {
     const trimmed = label.trim();
     if (!trimmed || INVALID_LABEL_CHAR.test(trimmed)) throw new BadInput(`invalid label name: ${safeLine(label)}`);
     if (isOwners?.(trimmed.toLowerCase())) {
-      throw new BadInput(`owner-only label cannot be set here: ${trimmed}`);
+      throw new BadInput(`owner-only label cannot be ${verb} here: ${trimmed}`);
     }
     return trimmed;
   });
@@ -256,7 +259,7 @@ function editCommand(rest: string[], getProvider: (repo: string) => LoadedProvid
 
   const target = parseRef(parsed.positionals[0]!);
   const addLabels = checkLabels(values['add-label'] ?? [], ownerOnly(policy.owners));
-  const removeLabels = checkLabels(values['remove-label'] ?? [], null);
+  const removeLabels = checkLabels(values['remove-label'] ?? [], riskOnly(policy.owners), 'removed');
   const body = values['body-file'] !== undefined ? readInputFile(values['body-file']) : values.body;
 
   const change: { title?: string; body?: string; addLabels?: string[]; removeLabels?: string[]; milestone?: string | null } = {};

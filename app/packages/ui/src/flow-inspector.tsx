@@ -164,22 +164,27 @@ const SkillField = ({ step, catalog, onPatch }: Pick<KindProps, 'step' | 'catalo
   <Select
     label={text('ui.flows.edit.skill')}
     value={stepField(step, 'skill') ?? ''}
-    options={['', 'workflow', ...(catalog?.skills.map((s) => s.name).filter((n) => n !== 'workflow') ?? [])]}
+    // A skill step names its skill; a fanOut or merge step may leave it to the default.
+    options={[
+      ...(step.kind === 'skill' ? [] : ['']),
+      'workflow',
+      ...(catalog?.skills.map((s) => s.name).filter((n) => n !== 'workflow') ?? []),
+    ]}
     onChange={(v) => onPatch({ skill: v })}
   />
 );
 
-const PromptField = ({ step, onPatch }: Pick<KindProps, 'step' | 'onPatch'>): ReactNode => (
+const TextField = ({ step, onPatch }: Pick<KindProps, 'step' | 'onPatch'>): ReactNode => (
   <Textarea
-    label={text('ui.flows.edit.prompt')}
+    label={text('ui.flows.edit.text')}
     size="xs"
     minRows={2}
-    value={stepField(step, 'prompt') ?? ''}
-    onChange={(e) => onPatch({ prompt: e.currentTarget.value })}
+    value={stepField(step, 'text') ?? ''}
+    onChange={(e) => onPatch({ text: e.currentTarget.value })}
   />
 );
 
-// What an agent or merge step runs on: a model role of the catalog, and its own agent, model and effort, which win over it.
+// What a skill, instruction or merge step runs on: a model role of the catalog, and its own agent, model and effort, which win over it.
 const RunsOnFields = (p: KindProps): ReactNode => (
   <>
     <Select
@@ -192,11 +197,18 @@ const RunsOnFields = (p: KindProps): ReactNode => (
   </>
 );
 
-const AgentFields = (p: KindProps): ReactNode => (
+const SkillFields = (p: KindProps): ReactNode => (
   <>
     <SkillField {...p} />
     <RunsOnFields {...p} />
-    <PromptField {...p} />
+    <TextField {...p} />
+  </>
+);
+
+const InstructionFields = (p: KindProps): ReactNode => (
+  <>
+    <RunsOnFields {...p} />
+    <TextField {...p} />
   </>
 );
 
@@ -270,7 +282,7 @@ const FanOutFields = (p: KindProps): ReactNode => {
           </fieldset>
         )}
       />
-      <PromptField {...p} />
+      <TextField {...p} />
     </>
   );
 };
@@ -349,25 +361,26 @@ const MergeFields = (p: KindProps): ReactNode => (
     />
     <SkillField {...p} />
     <RunsOnFields {...p} />
-    <PromptField {...p} />
+    <TextField {...p} />
   </>
 );
 
 const KIND_FIELDS: Record<string, (p: KindProps) => ReactNode> = {
-  agent: AgentFields,
+  skill: SkillFields,
+  instruction: InstructionFields,
   parallel: ParallelFields,
   fanOut: FanOutFields,
   merge: MergeFields,
 };
 
-// The single field a script, gate or terminal step adds to the fields every step has.
+// The single field a script, gate or end step adds to the fields every step has.
 const ONE_FIELD: Record<
   string,
   { key: string; label: keyof MessagePlaceholders; options: (c: FlowCatalog | null) => readonly string[] }
 > = {
-  script: { key: 'scriptId', label: 'ui.flows.edit.script', options: (c) => c?.scripts.map((s) => s.id) ?? [] },
+  script: { key: 'script', label: 'ui.flows.edit.script', options: (c) => c?.scripts.map((s) => s.id) ?? [] },
   gate: { key: 'gateKind', label: 'ui.flows.edit.gate-kind', options: () => GATE_KINDS },
-  terminal: { key: 'outcome', label: 'ui.flows.edit.outcome', options: () => TERMINAL_OUTCOMES },
+  end: { key: 'outcome', label: 'ui.flows.edit.outcome', options: () => TERMINAL_OUTCOMES },
 };
 
 const KindFields = (p: KindProps): ReactNode => {
@@ -607,7 +620,7 @@ const SettingsRead = ({ draft, shown, onPick }: Pick<InspectorProps, 'draft' | '
   );
 };
 
-const READ_KEYS = ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'scriptId', 'gateKind', 'outcome'];
+const READ_KEYS = ['role', 'modelRole', 'agent', 'model', 'effort', 'skill', 'text', 'script', 'gateKind', 'outcome'];
 
 // What the step resolves to and runs, shown for every template.
 const StepFacts = (p: InspectorProps & { step: FlowStep }): ReactNode => {
@@ -662,9 +675,9 @@ const StepRead = (p: InspectorProps & { step: FlowStep }): ReactNode => {
   );
 };
 
-// Gate and terminal steps are always read-only and a parallel step's write access follows its branches, so only the
+// Gate and end steps are always read-only and a parallel step's write access follows its branches, so only the
 // other kinds offer write access.
-const FIXED_ACCESS = new Set(['gate', 'terminal', 'parallel']);
+const FIXED_ACCESS = new Set(['gate', 'end', 'parallel']);
 
 const RemoveStep = ({ onRemove }: { onRemove: () => void }): ReactNode => (
   <Button size="compact-xs" variant="subtle" color="red" onClick={onRemove}>
@@ -707,7 +720,7 @@ const StepEdit = (p: InspectorProps & { step: FlowStep }): ReactNode => {
         fanOuts={p.draft.template.steps.filter((s) => s.kind === 'fanOut').map((s) => s.id)}
         onPatch={onPatch}
       />
-      {step.kind !== 'terminal' && (
+      {step.kind !== 'end' && (
         <TransitionsEditor
           step={step}
           stepIds={stepIds}

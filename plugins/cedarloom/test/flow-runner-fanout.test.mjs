@@ -260,9 +260,9 @@ test('flow runner rerun: a writing step\'s worker that asks for a rerun fails it
       return stateOf(runId).steps[0]?.reason ?? '';
     } finally { drop(runId); }
   };
-  assert.equal(await reasonOf('agent-build', { rerun: 'the runner lost its network' }), `${RERUN_ASKED}the runner lost its network`);
-  assert.ok(!(await reasonOf('agent-look', { rerun: 'the runner lost its network' })).startsWith(RERUN_ASKED));
-  assert.ok(!(await reasonOf('agent-build', { reason: `${RERUN_ASKED}no cause` })).startsWith(RERUN_ASKED));
+  assert.equal(await reasonOf('skill-build', { rerun: 'the runner lost its network' }), `${RERUN_ASKED}the runner lost its network`);
+  assert.ok(!(await reasonOf('skill-look', { rerun: 'the runner lost its network' })).startsWith(RERUN_ASKED));
+  assert.ok(!(await reasonOf('skill-build', { reason: `${RERUN_ASKED}no cause` })).startsWith(RERUN_ASKED));
 });
 
 test('alert flow run: an open alert with a patched version, also one alerts.json gives to a holder that is gone, starts a flow run whose build step carries its task, a second poll starts nothing more for it, and its pull request\'s owner gate opens in the run\'s journal', async () => {

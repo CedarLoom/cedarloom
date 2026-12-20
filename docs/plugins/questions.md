@@ -38,6 +38,7 @@ An owner question waits as an issue labeled `cl:needs-decision` in the repositor
 | `cl:plan-accepted` | you accept a [plan issue](#plan-issues): its accepted items are filed as issues; only you set it |
 | `cl:uncapped` | lifts the usage caps of its task ([Usage cap](../watcher/start-order.md#stall-and-usage-cap)); only you set it |
 | `cl:model:<target>`, `cl:effort:<effort>`, `cl:vendor:<agent>` | runs its task on other models than its risk class picks ([Model override](../watcher/start-order.md#model-override)); only you set them |
+| `cl:risk:routine`, `cl:risk:elevated`, `cl:risk:critical` | sets its task's risk class; a session may only raise it, and a class below the task's own counts only from you ([Risk label](../watcher/start-order.md#risk-label)) |
 | `cl:needs-human` | waits for you: the watcher starts no work on it until you remove the label |
 
 Rejected work is closed as not planned, with no label. `cedarloom setup` lists the labels the repository lacks and creates them once you approve.

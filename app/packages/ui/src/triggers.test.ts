@@ -53,6 +53,7 @@ const LIST: TriggerList = {
       timezone: null,
       maxRunsPerWindow: { runs: 1, minutes: 1440 },
       models: null,
+      precheck: null,
       nextDue: '2026-12-21T04:00:00.000Z',
       mergesLeft: null,
     },
@@ -75,6 +76,7 @@ const LIST: TriggerList = {
       timezone: null,
       maxRunsPerWindow: null,
       models: null,
+      precheck: null,
       nextDue: null,
       mergesLeft: null,
     },
@@ -97,6 +99,7 @@ const LIST: TriggerList = {
       timezone: null,
       maxRunsPerWindow: null,
       models: null,
+      precheck: null,
       nextDue: null,
       mergesLeft: null,
     })),
@@ -262,7 +265,7 @@ it('flows trigger link: each /flows template header links to /triggers?flow=<id>
       name: 'Default',
       description: 'Desc',
       entry: 'done',
-      steps: [{ id: 'done', kind: 'terminal', writeAccess: 'read-only', outcome: 'merged' }],
+      steps: [{ id: 'done', kind: 'end', writeAccess: 'read-only', outcome: 'merged' }],
     },
   };
   const runs: components['schemas']['RunList'] = { runs: [], findings: [] };

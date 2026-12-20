@@ -53,13 +53,18 @@ const ROWS: Record<keyof typeof KINDS, readonly [Action, Risk]> = {
   'release merge': ['release', 'critical'],
   close: ['closes', 'critical'],
 };
-export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask'>): readonly [Action, Risk] => (c.kind === 'worker' ? ['questions', WORKER[c.ask][1]] : ROWS[c.kind]);
-export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string };
+// The row, read at the higher of the kind's class and its task's (risk), where the task's is known.
+export const rowOfTaken = (c: Pick<Taken, 'kind' | 'ask' | 'risk'>): readonly [Action, Risk] => {
+  const [action, own] = c.kind === 'worker' ? (['questions', WORKER[c.ask][1]] as const) : ROWS[c.kind];
+  return [action, RISKS[Math.max(RISKS.indexOf(own), RISKS.indexOf(c.risk ?? 'routine'))]!];
+};
+export type Taken = { repo: string; n: number; kind: Kind; ask: Choice['ask']; reason: string; choice?: string; risk?: Risk };
 
 // The line of a default taken: choice, a worker's default text, in place of its kind's.
 export function choiceOf(c: Taken, url: string | null, at = new Date().toISOString()): Choice {
   const [asks, risk, choice] = c.kind === 'worker' ? [...WORKER[c.ask], ''] : KINDS[c.kind];
-  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk };
+  // Its class: the kind's, or its task's where that is higher.
+  return { at, task: `${c.repo}#${c.n}`, reason: c.reason, ask: c.ask, asks, choice: c.choice ?? choice, url, risk: c.risk && RISKS.indexOf(c.risk) > RISKS.indexOf(risk) ? c.risk : risk };
 }
 
 export const choicesFile = () => join(dirname(tasksFile()), 'choices.jsonl');

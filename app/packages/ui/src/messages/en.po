@@ -2812,8 +2812,8 @@ msgid "ui.flows.edit.effort"
 msgstr "Effort"
 
 #. js-lingui-explicit-id
-msgid "ui.flows.edit.prompt"
-msgstr "Prompt"
+msgid "ui.flows.edit.text"
+msgstr "Text"
 
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.script"
@@ -3235,6 +3235,14 @@ msgstr "The candidates its runs' build steps run on, in order; with none they ru
 #. js-lingui-explicit-id
 msgid "ui.triggers.models.add"
 msgstr "Add a candidate"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.precheck"
+msgstr "Precheck"
+
+#. js-lingui-explicit-id
+msgid "ui.triggers.field.precheck-hint"
+msgstr "A program on PATH and its arguments, run in the clone before a run starts: exit 0 starts it, 1 skips it, anything else starts it. Your user config only."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.templates"

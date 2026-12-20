@@ -32,7 +32,7 @@
     "steps": [
       {
         "step": "build",
-        "kind": "agent",
+        "kind": "skill",
         "status": "ok",
         "startedAt": "2026-12-11T09:02:00.000Z",
         "endedAt": "2026-12-11T09:48:00.000Z",
@@ -42,7 +42,7 @@
       },
       {
         "step": "follow-up",
-        "kind": "agent",
+        "kind": "skill",
         "status": "running",
         "startedAt": "2026-12-11T10:15:00.000Z",
         "endedAt": null,

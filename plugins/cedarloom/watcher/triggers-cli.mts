@@ -25,7 +25,7 @@ import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mt
 import { cloneOf, watchEntries } from './common.mts';
 import { newFlowRunId, startFlowRun } from './flow-runner.mts';
 import { flowHooks } from './issues.mts';
-import { countFrom, runsEnded } from './trigger-runner.mts';
+import { backedOff, countFrom, failedRow, runsEnded } from './trigger-runner.mts';
 
 const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
 
@@ -52,6 +52,7 @@ type TriggerRow = {
   timezone: string | null;
   maxRunsPerWindow: { runs: number; minutes: number } | null;
   models: TriggerSpec['models'] | null;
+  precheck: string[] | null;
   nextDue: string | null;
   // A merges trigger's merges to the default branch still to come before it fires, null for another or where the branch was not read.
   mergesLeft: number | null;
@@ -150,6 +151,7 @@ function buildRows(env: NodeJS.ProcessEnv, now: Date): {
         timezone: spec.timezone ?? null,
         maxRunsPerWindow: spec.maxRunsPerWindow ?? null,
         models: spec.models ?? null,
+        precheck: spec.precheck ?? null,
         // The poll fires the first time after the cursor, at its first read once that time came: a past one is due now.
         nextDue: spec.at === undefined ? null : new Date(nextDue(spec.at, spec.timezone, Math.min(Date.parse(cursor ?? '') || now.getTime(), now.getTime()))).toISOString(),
         mergesLeft: mergesLeft(name, spec, cursor),
@@ -249,6 +251,9 @@ function main(argv = process.argv.slice(2), env = process.env): void {
     if (!row.supported && row.unsupportedReason !== null) reasons.push(row.unsupportedReason);
     if (!inActiveHours(spec, now)) reasons.push(`outside activeHours ${spec.activeHours ?? ''}`);
     if (!withinRunWindow(spec, recentStartsOf(repo, name, env), now)) reasons.push('maxRunsPerWindow reached');
+    // A schedule backing off after failed runs passes its next due time.
+    const backoff = repo !== null && spec.trigger === 'schedule' && row.nextDue !== null ? backedOff(spec, row.nextDue, failedRow(repo, name, listRuns({ env }).runs)) : null;
+    if (backoff !== null) reasons.push(backoff);
     const wouldRun = reasons.length === 0;
     const payload = {
       name: row.name,

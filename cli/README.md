@@ -209,7 +209,7 @@ Reads an issue, its comments and its blockers through the configured `IssueProvi
 
 Edits an issue through the configured `IssueProvider` via the plugin's `issue.mts`: `--title <text>`, `--body <text>` or `--body-file <file>`, repeatable `--add-label <name>` and `--remove-label <name>`, and `--milestone <name>` or `--clear-milestone`, with optional `--json`.
 
-- Refuses owner-only labels (`cl:removal-ok`, `cl:plan-accepted`, `cl:uncapped`, and any `cl:model:`, `cl:effort:` or `cl:vendor:` label) with exit 2 and enforces the guard's body-edit and GitLab quick-action rules while `features.guard` is on.
+- Refuses owner-only labels (`cl:removal-ok`, `cl:plan-accepted`, `cl:uncapped`, any `cl:model:`, `cl:effort:` or `cl:vendor:` label, and `cl:risk:routine` and `cl:risk:elevated`), and removing any `cl:risk:` label, with exit 2 and enforces the guard's body-edit and GitLab quick-action rules while `features.guard` is on.
 
 ### `cedarloom issue split <ref> <file>... [--chain] [--block-parent] [--label <name>]... [--json]`
 
@@ -793,7 +793,7 @@ Checks a template file (or stdin when `<file>` is `-`) for that folder (project 
 
 ### `cedarloom flow resolve <id> [--json]`
 
-Prints the skill file each agent or merge step resolves to, with its layer and SHA-256.
+Prints the skill file each skill or merge step resolves to, with its layer and SHA-256.
 
 ### `cedarloom flow preview <file|-> [--scope user|project] [--json]`
 
@@ -841,7 +841,7 @@ Reads the output of one worker of a flow run from a byte offset, so a reader can
 
 ### `cedarloom triggers list [--json]`
 
-Prints merged `flow.triggers` entries across the default, user, owner, local and project layers (the most specific of user, owner and local sets the switch; the project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready`, `shape`, `maintain`, `maintain-merges`, `backlog` and `backlog-merges`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, its flow (`flow`, the id, and `flowName`, the flow's display name or `null` when the flow does not load; the text shows the name first, then the id), event support (`supported` and `unsupportedReason`), last cursor for its event from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json` (null before the watcher first sees it, and after its event changes), and for a schedule trigger its next time after its cursor (`nextDue`, an ISO 8601 UTC time worked out by the clock of its `timezone`, else the machine's local time; a past one is due, and the watcher's next read starts the latest time due), and for a `merges` trigger its `count` and the merges to the default branch still to come before it fires (`mergesLeft`, its whole count before the watcher first saw it, null where the default branch was not read; else null).
+Prints merged `flow.triggers` entries across the default, user, owner, local and project layers (the most specific of user, owner and local sets the switch; the project config only narrows), sorted by name, with each trigger's layer (the last layer that mentions it, `default` for a default trigger no layer changed), `builtin` (true for the default triggers `ready`, `shape`, `maintain`, `maintain-merges`, `backlog` and `backlog-merges`, [`flow.triggers`](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#flowtriggers)), enabled state, its flow (`flow`, the id, and `flowName`, the flow's display name or `null` when the flow does not load; the text shows the name first, then the id), event support (`supported` and `unsupportedReason`), last cursor for its event from `$XDG_STATE_HOME/cedarloom/watcher/triggers.json` (null before the watcher first sees it, and after its event changes), and for a schedule trigger its next time after its cursor (`nextDue`, an ISO 8601 UTC time worked out by the clock of its `timezone`, else the machine's local time; a past one is due, and the watcher's next read starts the latest time due, unless the schedule backs off after failed runs), its `models` and `precheck` (null where it names none), and for a `merges` trigger its `count` and the merges to the default branch still to come before it fires (`mergesLeft`, its whole count before the watcher first saw it, null where the default branch was not read; else null).
 
 ### `cedarloom triggers events [--json]`
 
@@ -861,7 +861,7 @@ Deletes `flow.triggers.<name>` from the selected config scope (`user` by default
 
 ### `cedarloom triggers test <name> [--json]`
 
-Runs a deterministic dry-run check of `<name>` against current repository context, config, `supportedEvents`, `activeHours` and `maxRunsPerWindow` with zero side effects (`flow.points.ready.before` hooks are not executed; their count is reported in `readyChecks`). `--json` prints `{"name", "repo", "dryRun": true, "wouldRun", "reasons", "readyChecks", ...}`.
+Runs a deterministic dry-run check of `<name>` against current repository context, config, `supportedEvents`, `activeHours`, `maxRunsPerWindow` and, for a schedule, its backoff after failed runs, with zero side effects (`flow.points.ready.before` hooks are not executed; their count is reported in `readyChecks`). `--json` prints `{"name", "repo", "dryRun": true, "wouldRun", "reasons", "readyChecks", ...}`.
 
 ### `cedarloom triggers run <name> [--json]`
 
