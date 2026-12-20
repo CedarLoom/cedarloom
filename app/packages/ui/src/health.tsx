@@ -8,7 +8,7 @@ import { CapBar } from './cap-bar.tsx';
 import { WithFindings } from './findings.tsx';
 import { type CheckList, checkList, type Gauge, heldBars, scopeLimits } from './health-measures.ts';
 import { Empty, Listing } from './listing.tsx';
-import { type Answered, dataOf, Shown, useAnswer, useKeptNote } from './load.tsx';
+import { type Answered, dataOf, type Renewed, Shown, useAnswer, useKeptNote } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { RowAction } from './row-action.tsx';
@@ -134,22 +134,45 @@ const Limits = ({ overview }: { overview: Schemas['WatcherOverview'] }): ReactNo
   />
 );
 
+// The guard's action log: the calls of each action key per day, newest first; none where it was not read.
+const Actions = ({ overview }: { overview: Renewed<Schemas['WatcherOverview']> }): ReactNode => (
+  <Section title={text('ui.health.section', { section: 'actions' })}>
+    <Shown {...overview} reads="pulls">
+      {({ actions }) => (
+        <Listing
+          columns={['day', 'action', 'count']}
+          empty={text('ui.empty')}
+          rows={(actions?.days ?? []).flatMap(({ day, counts }) =>
+            Object.entries(counts).map(([action, count]) => [`${day} ${action}`, day, action, String(count)]),
+          )}
+        />
+      )}
+    </Shown>
+  </Section>
+);
+
 // Each reason's grey bar ranks it; its count beside it says it for screen readers too.
-const Held = ({ byReason }: { byReason: Schemas['Flow']['heldByReason'] }): ReactNode => (
-  <Listing
-    columns={['reason', 'held']}
-    empty={text('ui.empty')}
-    rows={heldBars(byReason).map(({ reason, count, share }) => [
-      reason,
-      <Anchor renderRoot={(props) => <Link to="/health/held" search={{ reason }} {...props} />}>
-        {text('ui.health.reason', { key: reason.replaceAll(' ', '_').replaceAll('-', '_'), reason })}
-      </Anchor>,
-      <Group gap="xs" wrap="nowrap">
-        <div className="held-bar" style={{ width: `${String(share * 8)}rem` }} aria-hidden />
-        <Text size="sm">{String(count)}</Text>
-      </Group>,
-    ])}
-  />
+const Held = ({ flow }: { flow: Renewed<Schemas['Flow']> }): ReactNode => (
+  <Section title={text('ui.health.section', { section: 'held' })}>
+    <Shown {...flow}>
+      {({ heldByReason }) => (
+        <Listing
+          columns={['reason', 'held']}
+          empty={text('ui.empty')}
+          rows={heldBars(heldByReason).map(({ reason, count, share }) => [
+            reason,
+            <Anchor renderRoot={(props) => <Link to="/health/held" search={{ reason }} {...props} />}>
+              {text('ui.health.reason', { key: reason.replaceAll(' ', '_').replaceAll('-', '_'), reason })}
+            </Anchor>,
+            <Group gap="xs" wrap="nowrap">
+              <div className="held-bar" style={{ width: `${String(share * 8)}rem` }} aria-hidden />
+              <Text size="sm">{String(count)}</Text>
+            </Group>,
+          ])}
+        />
+      )}
+    </Shown>
+  </Section>
 );
 
 // Every check, the failed and warning ones first, with the passed ones and the advice folded.
@@ -172,7 +195,7 @@ const AllChecks = ({ checks: { shown, folded }, client }: { checks: CheckList<Ch
 /**
  * The watcher's health: tiles of the watcher, its last poll and the checks that pass; the failed and warning checks;
  * each scope's limits as meters against their caps from `cedarloom overview`; the watcher's runs of the last 7 days and
- * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; then every check, the passed ones and the advice folded, and where the cedarloom plugin lives.
+ * each account's usage against its lines; the held starts of the last 7 days by the class of their reason; the guard's action counts per day from `cedarloom overview`; then every check, the passed ones and the advice folded, and where the cedarloom plugin lives.
  * The checks are the app's own and those of `cedarloom doctor`, each shown once it answers, so the app's show without
  * the command. Each read loads on its own.
  */
@@ -216,9 +239,8 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
       </Section>
       <Uptime client={client} />
       <UsageLines client={client} />
-      <Section title={text('ui.health.section', { section: 'held' })}>
-        <Shown {...flow}>{({ heldByReason }) => <Held byReason={heldByReason} />}</Shown>
-      </Section>
+      <Held flow={flow} />
+      <Actions overview={overview} />
       {checks !== null && <AllChecks checks={checks} client={client} />}
       <Text>
         {text('ui.doctor.plugin')} <Anchor href={PLUGIN}>{PLUGIN}</Anchor>

@@ -6,7 +6,7 @@
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | cap <owner/repo#n|KEY-n> <tokens|x2|unlimited>
-//   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
+//   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | actions
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,6 +27,7 @@ import { LEVELS, logLines, readLog, rotate, stamp, type Level, type LogLevel } f
 import { notify } from '../providers/notify/contract.mts';
 import { notifyUrl, send } from '../providers/notify/url.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, expiredRuns, finished, heldPaths, jobsAt, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepRuns, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
+import { actionCounts, actionNotices } from '../core/action-log.mts';
 import { prober, waker } from './events.mts';
 import { ANSWERS, dockerReadings, readings, step, type Incident } from './machine.mts';
 import { type OwnerAsk } from './order.mts';
@@ -1568,6 +1569,7 @@ async function run(level: LogLevel) {
         } catch (e) { log(`cleanup: records older than watch.logDays not deleted: ${message(e)}`, 'warn'); }
       }
       try { rotate(DIR); } catch (e) { log(`watcher.log not rotated: ${message(e)}`, 'warn'); }
+      try { pending.push(...actionNotices()); } catch (e) { log(`action log: new kinds not noticed: ${message(e)}`, 'warn'); }
       await sendNotices(cfg.files.user);
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
       // A minute for the views due, so a slow extension delays the poll only so long; the rest run at the next poll.
@@ -2327,7 +2329,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${MODEL_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | resources [--since <t>] | list | poll | ${CAP_USAGE} | ${QUEUE_USAGE} | ${MODEL_USAGE} | ${ATTENTION_USAGE} | ${TAKE_USAGE} | ${HANDBACK_USAGE} | ${GATE_USAGE} | ${CANCEL_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run] | actions`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -2351,6 +2353,7 @@ if (isMain()) {
     else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
     else if (command === 'resources' && rest.length === 2 && rest[0] === '--since') console.log(JSON.stringify({ ...resources(), past: pastReadings(RESOURCES, sinceOf(rest[1] ?? '')) }));
     else if (command === 'sensitive' && rest.length === 1) console.log(JSON.stringify(sensitive(rest[0] ?? '')));
+    else if (command === 'actions' && !rest.length) console.log(JSON.stringify(actionCounts()));
     else if (command === 'clean' && !rest.length) console.log(JSON.stringify(cleanNow()));
     else if (command === 'clean' && rest.length === 1 && rest[0] === '--dry-run') console.log(JSON.stringify({ rows: cleanPlan() }));
     else if (command === 'clones' && rest.length === 1) console.log(JSON.stringify(clones(rest[0] ?? '')));

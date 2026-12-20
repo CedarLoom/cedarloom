@@ -1537,7 +1537,7 @@ msgstr "Restore selected ({count})"
 
 #. js-lingui-explicit-id
 msgid "ui.health.section"
-msgstr "{section, select, problems {Failed and warning checks} limits {Limits per scope} held {Held starts by reason, last 7 days} checks {All checks} other {{section}}}"
+msgstr "{section, select, problems {Failed and warning checks} limits {Limits per scope} held {Held starts by reason, last 7 days} checks {All checks} actions {Outward actions per day} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.none"

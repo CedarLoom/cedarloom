@@ -1732,6 +1732,7 @@ const healthOverview = {
     { name: 'host', workers: 1, open: 2, starting: 0, maxOpenPullRequests: 10 },
     { name: 'repo acme/site', workers: 1, open: 2, starting: 1, maxWorkers: 2, maxOpenPullRequests: 3 },
   ],
+  actions: { days: [{ day: '2026-11-19', counts: { unclassified: 3, merge: 1 } }] },
 };
 
 // The usage of the health view: the account near its 5-hour line.
@@ -1741,7 +1742,7 @@ const nearUsage = {
   agents: [{ ...usage.agents[0], accounts: [{ ...account, fiveHour: { ...account?.fiveHour, pct: 92 } }] }],
 };
 
-test('the health view lists the failing checks first, meters each scope against its caps and ranks the held starts', async ({
+test('the health view lists the failing checks first, meters each scope against its caps, ranks the held starts and counts the actions', async ({
   page,
 }) => {
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
@@ -1777,7 +1778,8 @@ test('the health view lists the failing checks first, meters each scope against 
   await expect(table(2).locator('tbody tr')).toHaveText([/^claude1.*Resets in 2 hours.*Resets in 3 days/]);
   await expect(panel.getByRole('img', { name: /^5-hour use, last 24 hours; claude account 1 92%$/ })).toHaveCount(1);
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
-  await expect(table(4).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
+  await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
+  await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
   await expect(panel.getByText('2 checks passed or gave advice')).toBeVisible();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
   await inBothSchemes(page, 'health');

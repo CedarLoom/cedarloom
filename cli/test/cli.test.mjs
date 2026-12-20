@@ -1271,6 +1271,10 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
   const ready = (number, priority, size, blockers, more = {}) => ({ number, title: `T${number}`, priority, size, ...more, blockers });
   const spec = { labels: ['cl:p1', 'area:ui'], assignees: ['ada'], risk: 'routine', goal: 'Ship it.', done: ['It ships.'] };
   writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2'], spec), ready(14, null, null, []), ready(15, null, null, [])] } }));
+  // The guard's action log: counted per day, newest first.
+  const action = (at, action) => `${JSON.stringify({ at, action, kind: 'gh issue comment', refused: false, command: 'gh issue comment 1' })}\n`;
+  writeFileSync(join(state, 'actions-2026-12-08.jsonl'), action('2026-12-08T10:00:00.000Z', 'unclassified'));
+  writeFileSync(join(state, 'actions-2026-12-09.jsonl'), action('2026-12-09T10:00:00.000Z', 'unclassified') + action('2026-12-09T11:00:00.000Z', 'merge') + action('2026-12-09T12:00:00.000Z', 'unclassified'));
   writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
 
   const out = run('overview', '--json');
@@ -1285,6 +1289,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-human reasons wit
     [6, '2026-01-01T00:00:00Z', 'failure', 'blocked', null, 0, 'worker f2 stopped at its cap', true, 'outputTokens', null],
   ]);
   assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
+  assert.deepEqual(o.actions, { days: [{ day: '2026-12-09', counts: { unclassified: 2, merge: 1 } }, { day: '2026-12-08', counts: { unclassified: 1 } }] });
   assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
     ['o/r#12', 'not picked: blocked by #6'],
     ['o/r ready issues', 'held: host: ceiling 2'],

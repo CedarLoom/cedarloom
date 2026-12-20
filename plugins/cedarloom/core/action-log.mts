@@ -1,0 +1,209 @@
+// The action log (docs/monitor.md#action-log): the guard records each shell call that reaches outside the machine or is hard to undo,
+// with the action setting that covers it or unclassified, in actions-<UTC day>.jsonl in the watcher's folder. The watcher deletes the
+// files past watch.logDays, counts them for the overview and notes each new unclassified kind to the owner once.
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { escaped } from '../watcher/policy.mjs';
+import { FILLED, CLI_MERGE, CLI_SETTINGS, LABEL, MERGE, RELEASE, REMOVALS } from '../hooks/guard/categories.mts';
+import { CLIENTS } from '../hooks/guard/http.mts';
+import { redact } from './redact.mts';
+import { stateFolder } from './state.mts';
+
+export type Action = { kind: string; action: string };
+export type ActionEntry = Action & { refused: boolean; command: string };
+
+// A program's name as the guard's program() reads it: the last path part, in lower case, without .exe.
+const program = (word: string) => (word.replaceAll(FILLED, '').split(/[/\\]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '');
+// A word that can name a subcommand, and so goes into a kind: no option, path, URL, number or text a session wrote.
+const SUB = /^[a-z][a-z0-9-]*$/;
+// The subcommand words after a program's leading options (values: the options that take the next word), up to the first other word.
+function lead(args: string[], values: Set<string> = new Set()) {
+  let i = 0;
+  while ((args[i] ?? '').startsWith('-')) i += values.has(args[i] ?? '') ? 2 : 1;
+  const out: string[] = [];
+  for (; i < args.length && SUB.test(args[i] ?? ''); i++) out.push(args[i]!);
+  return out;
+}
+// The words after the subcommand that are no option nor the value of one of values: a package manager's packages.
+function operands(args: string[], sub: string, values: Set<string> = new Set()) {
+  const out: string[] = [];
+  for (let i = args.indexOf(sub) + 1; i < args.length; i++) {
+    if (values.has(args[i]!)) i++;
+    else if (!args[i]!.startsWith('-')) out.push(args[i]!);
+  }
+  return out;
+}
+const has = (args: string[], ...options: string[]) => args.some((w) => options.some((o) => w === o || w.startsWith(`${o}=`)));
+// The value of the first of options a call gives, as --name value or --name=value.
+const valueOf = (args: string[], ...options: string[]) => {
+  for (let i = 0; i < args.length; i++) for (const o of options) {
+    if (args[i] === o) return args[i + 1] ?? '';
+    if (args[i]!.startsWith(`${o}=`)) return args[i]!.slice(o.length + 1);
+  }
+  return undefined;
+};
+
+// The action of a write to an API endpoint, by its path: a merge, a workflow dispatch, a release or tag, else unclassified.
+const endpointAction = (url: string) => /\/merges?(\?|$)/.test(url) ? 'merge' : /\/dispatches(\?|$)/.test(url) ? 'dispatch' : /\/releases(\/|\?|$)|\/(git\/refs\/)?tags(\/|\?|$)/.test(url) ? 'release' : 'unclassified';
+// gh api and glab api: a write by -X or with fields (a GraphQL call only with a mutation), at its endpoint.
+function api(args: string[]): string | null {
+  const method = (valueOf(args, '-X', '--method') ?? (has(args, '-f', '-F', '--field', '--raw-field', '--input') ? 'POST' : 'GET')).toUpperCase();
+  const endpoint = args.find((w) => !w.startsWith('-') && w !== 'api' && /\/|^graphql$/.test(w)) ?? '';
+  if (endpoint === 'graphql') return args.some((w) => /\bmutation\b/.test(w)) ? 'unclassified' : null;
+  return ['GET', 'HEAD'].includes(method) ? null : endpointAction(endpoint);
+}
+
+// The verbs of the tracker CLIs that write, as the subcommand after the noun (gh issue close) or alone (tea comment).
+const VERBS = new Set(['create', 'new', 'edit', 'update', 'comment', 'note', 'close', 'reopen', 'delete', 'remove', 'merge', 'review', 'approve', 'ready', 'lock', 'unlock', 'transfer', 'pin', 'unpin', 'transition', 'assign', 'set', 'rename', 'archive', 'unarchive', 'fork', 'upload', 'run', 'rerun', 'cancel', 'enable', 'disable', 'add', 'sync', 'develop']);
+const TRACKERS = new Set(['gh', 'glab', 'tea', 'fj', 'gt', 'az', 'acli']);
+// Container and VM commands, and the subcommands that only read; a management word (docker image, compose) takes the next as the verb.
+const CONTAINERS = new Set(['docker', 'podman', 'colima', 'limactl', 'multipass', 'vagrant']);
+const MANAGED = new Set(['compose', 'container', 'image', 'volume', 'network', 'system', 'machine', 'buildx', 'context']);
+const READS = new Set(['ps', 'images', 'inspect', 'logs', 'version', 'info', 'stats', 'top', 'events', 'history', 'port', 'diff', 'search', 'ls', 'list', 'status', 'config', 'df', 'help']);
+const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
+// The package managers' install verbs: an action only with packages named, so an install from the lock file stays a local build.
+const INSTALLS: Record<string, string[]> = { npm: ['install', 'i', 'add'], pnpm: ['install', 'i', 'add'], yarn: ['add', 'install'], bun: ['add', 'install', 'i'], pip: ['install'], pip3: ['install'], cargo: ['add', 'install'], go: ['get', 'install'], gem: ['install'], brew: ['install'] };
+const PUBLISH = new Set(['npm', 'pnpm', 'yarn', 'bun', 'cargo']);
+const PIP_FILES = new Set(['-r', '--requirement', '-e', '--editable', '-c', '--constraint']);
+
+// [action, the subcommand words of its kind] of one call by the table, or null for a read or a local step.
+// shortcut: the verbs and subcommands are read by name, not by each CLI's grammar (an option value before the subcommand, a read verb
+// some CLI names like a write); read the CLI's own grammar where a kind comes out wrong in the log.
+function table(name: string, args: string[]): [string, string[]] | null {
+  if (TRACKERS.has(name)) {
+    const words = lead(args);
+    if ((name === 'gh' || name === 'glab') && words[0] === 'api') { const found = api(args); return found === null ? null : [found, ['api']]; }
+    // The verb follows its noun (gh issue close), third in az and acli (az boards work-item delete); tea comment has none.
+    const at = words.findIndex((w, i) => i >= (name === 'tea' ? 0 : 1) && i < (name === 'az' || name === 'acli' ? 3 : 2) && VERBS.has(w));
+    if (at < 0) return null;
+    const verb = words[at]!, noun = words[at - 1] ?? '', kind = words.slice(0, at + 1);
+    if (verb === 'merge') return ['merge', kind];
+    if (/^releases?$/.test(noun)) return ['release', kind];
+    if (name === 'gh' && noun === 'workflow' && verb === 'run') return ['dispatch', kind];
+    return ['unclassified', kind];
+  }
+  if (name === 'git') {
+    const words = lead(args, GIT_VALUES);
+    const sub = words[0] ?? '', rest = args.slice(args.indexOf(sub) + 1), kind = [sub];
+    if (sub === 'push') return [has(rest, '--tags', '--follow-tags') || rest.some((w) => /^[+:]?refs\/tags\//.test(w)) ? 'release' : 'unclassified', kind];
+    if (sub === 'tag') return has(rest, '-d', '--delete') || (!has(rest, '-l', '--list', '-n', '--contains', '--no-contains', '--points-at', '--merged', '--no-merged', '-v', '--verify') && rest.some((w) => !w.startsWith('-'))) ? ['release', kind] : null;
+    if (sub === 'branch') return has(rest, '-d', '-D', '--delete', '-m', '-M', '--move', '-c', '-C', '--copy') ? ['unclassified', kind] : null;
+    if (sub === 'send-email') return ['unclassified', kind];
+    // shortcut: a git config write is told from a read by its write options or two operands; read its options' values if one misleads.
+    if (sub === 'config' && has(rest, '--global', '--system')) {
+      const reads = ['get', 'list', 'get-all', 'get-regexp'].includes(words[1] ?? '') || has(rest, '--get', '--get-all', '--get-regexp', '-l', '--list');
+      const writes = ['set', 'unset', 'rename-section', 'remove-section', 'edit'].includes(words[1] ?? '') || has(rest, '--unset', '--unset-all', '--add', '--replace-all', '--rename-section', '--remove-section', '-e', '--edit');
+      return writes || (!reads && rest.filter((w) => !w.startsWith('-')).length >= 2) ? ['configEdits', kind] : null;
+    }
+    return null;
+  }
+  if (name === 'cedarloom') {
+    const words = lead(args);
+    if (words[0] === 'config' && words[1] === 'set') return ['configEdits', ['config', 'set']];
+    if (words[0] === 'merge') return [['on', 'off'].includes(words[1] ?? '') ? 'configEdits' : 'merge', ['merge']];
+    return null;
+  }
+  if (name === 'python' || name === 'python3') {
+    const found = args[0] === '-m' && /^pip3?$/.test(args[1] ?? '') ? table('pip', args.slice(2)) : null;
+    return found && [found[0], ['-m', 'pip', ...found[1]]];
+  }
+  if (name === 'uv') {
+    const words = lead(args);
+    if (words[0] === 'pip' && words[1] === 'install') return table('pip', args.slice(args.indexOf('pip') + 1)) && ['dependencies', ['pip', 'install']];
+    return words[0] === 'add' ? ['dependencies', ['add']] : null;
+  }
+  if (INSTALLS[name]) {
+    const sub = lead(args)[0] ?? '';
+    if (PUBLISH.has(name) && sub === 'publish') return ['unclassified', [sub]];
+    // pip's -r and -e name a requirements file and a local project, not a package.
+    return INSTALLS[name]!.includes(sub) && operands(args, sub, PIP_FILES).length ? ['dependencies', [sub]] : null;
+  }
+  if (CONTAINERS.has(name)) {
+    const words = lead(args, new Set(['-H', '--host', '--context', '-c', '--config', '-l', '--log-level', '--profile', '-p']));
+    const kind = words.slice(0, MANAGED.has(words[0] ?? '') ? 2 : 1);
+    const verb = kind[kind.length - 1];
+    return verb === undefined || READS.has(verb) || (kind.length === 1 && MANAGED.has(verb)) ? null : ['unclassified', kind];
+  }
+  if (name === 'kubectl' || name === 'helm') {
+    const [sub = ''] = lead(args, new Set(['-n', '--namespace', '--context', '--kube-context', '--kubeconfig']));
+    return (name === 'kubectl' ? ['apply', 'delete', 'run', 'exec', 'create', 'patch', 'replace', 'scale'] : ['install', 'upgrade', 'uninstall', 'delete', 'rollback']).includes(sub) ? ['unclassified', [sub]] : null;
+  }
+  if (name === 'orca') { const words = lead(args); return words[0] === 'orchestration' && words[1] === 'send' ? ['unclassified', ['orchestration', 'send']] : null; }
+  if (name === 'sendmail') return ['unclassified', []];
+  if (name === 'mail' || name === 'mailx') return args.some((w) => !w.startsWith('-')) ? ['unclassified', []] : null;
+  if (CLIENTS[name]) {
+    const writes = CLIENTS[name]!(args).filter((r) => !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
+    return writes.length ? [writes.map((r) => endpointAction(r.url)).find((a) => a !== 'unclassified') ?? 'unclassified', []] : null;
+  }
+  return null;
+}
+
+// The action key of a guard refusal category (hooks/guard/categories.mts), where one covers it.
+const COVERS: Record<string, string> = { [MERGE]: 'merge', [CLI_MERGE]: 'merge', [RELEASE]: 'release', [LABEL]: 'ownerLabels', [CLI_SETTINGS]: 'configEdits', ...Object.fromEntries([...REMOVALS].map((c) => [c, 'removals'])) };
+
+// The action of one shell call (its words, program first), or null for a read or a local step. category: the guard judge's category
+// of the call judged as without allowRemovals, which names merges, releases, removals, owner labels and settings on every tracker;
+// any other category the guard names is unclassified.
+export function actionOf(words: string[], category: string | null = null): Action | null {
+  const name = program(words[0] ?? '');
+  const args = words.slice(1);
+  const found = table(name, args);
+  const action = found && found[0] !== 'unclassified' ? found[0] : (category !== null && COVERS[category]) || found?.[0] || (category === null ? null : 'unclassified');
+  return action === null ? null : { kind: [name, ...(found?.[1] ?? lead(args).slice(0, 2))].join(' '), action };
+}
+
+const watcherDir = (env: NodeJS.ProcessEnv) => join(stateFolder(env), 'watcher');
+const FILE = /^actions-(\d{4}-\d{2}-\d{2})\.jsonl$/;
+
+// Appends one line per entry to the day's file, its command masked and cut to 500 characters.
+export function logActions(entries: ActionEntry[], env: NodeJS.ProcessEnv = process.env) {
+  if (!entries.length) return;
+  const at = new Date().toISOString();
+  try {
+    const dir = watcherDir(env);
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(join(dir, `actions-${at.slice(0, 10)}.jsonl`), entries.map((e) => `${JSON.stringify({ at, action: e.action, kind: e.kind, refused: e.refused, command: redact(e.command).slice(0, 500) })}\n`).join(''));
+  } catch {
+    // The log only observes: a write that fails drops these lines and changes no decision of the guard.
+  }
+}
+
+type Line = { at: string; action: string; kind: string; command: string };
+// The days with an action file in the watcher's folder, newest first, each with its lines; a line that does not parse is skipped.
+function days(env: NodeJS.ProcessEnv, from = '') {
+  const dir = watcherDir(env);
+  let names: string[] = [];
+  try { names = readdirSync(dir); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  return names.flatMap((n) => { const day = FILE.exec(n)?.[1]; return day && day >= from ? [day] : []; }).sort().reverse().map((day) => ({
+    day,
+    lines: readFileSync(join(dir, `actions-${day}.jsonl`), 'utf8').split('\n').flatMap((l): Line[] => { try { const v = JSON.parse(l); return typeof v?.action === 'string' && typeof v.kind === 'string' && typeof v.command === 'string' ? [v] : []; } catch { return []; } }),
+  }));
+}
+
+// The count of each action per day, newest first, for cedarloom overview.
+export const actionCounts = (env: NodeJS.ProcessEnv = process.env) => ({
+  days: days(env).map(({ day, lines }) => ({ day, counts: lines.reduce<Record<string, number>>((c, l) => ({ ...c, [l.action]: (c[l.action] ?? 0) + 1 }), {}) })),
+});
+
+// The owner notices of the unclassified kinds first seen since the last call: each names its kind, how often it was seen and up to
+// three masked commands. action-kinds.json keeps every kind noticed, for good (notices.json drops its ids after 90 days), and the day
+// read last, so a call reads only the files from that day on. A file that cannot be read or written throws and notices nothing.
+export function actionNotices(env: NodeJS.ProcessEnv = process.env): string[] {
+  const file = join(watcherDir(env), 'action-kinds.json');
+  let seen: { read: string; kinds: Record<string, string> } = { read: '', kinds: {} };
+  try { seen = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const now = new Date().toISOString();
+  const found = new Map<string, { count: number; examples: string[] }>();
+  for (const { lines } of days(env, seen.read).reverse()) for (const l of lines) {
+    if (l.action !== 'unclassified' || seen.kinds[l.kind] !== undefined) continue;
+    const kind = found.get(l.kind) ?? found.set(l.kind, { count: 0, examples: [] }).get(l.kind)!;
+    kind.count++;
+    if (kind.examples.length < 3 && !kind.examples.includes(l.command)) kind.examples.push(l.command);
+  }
+  for (const kind of found.keys()) seen.kinds[kind] = now;
+  seen.read = now.slice(0, 10);
+  mkdirSync(watcherDir(env), { recursive: true });
+  writeFileSync(`${file}.tmp`, JSON.stringify(seen));
+  renameSync(`${file}.tmp`, file);
+  return [...found].map(([kind, { count, examples }]) => escaped(`CedarLoom action log: a new unclassified kind \`${kind}\`, seen ${count} ${count === 1 ? 'time' : 'times'}: ${examples.map((e) => `\`${e.slice(0, 200)}\``).join(', ')}`));
+}
