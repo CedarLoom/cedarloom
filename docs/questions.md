@@ -52,7 +52,7 @@ On a public repository a question issue is public.
 |---|---|
 | `strict` | every worker question and every stop, with `cl:needs-human` |
 | `balanced`, `auto` | the same, less the defaults the level takes, which `cedarloom choices` lists |
-| `bypass` | only work you alone can do (secrets, settings, files the guard keeps from a worker) and the stops that stay yours; every other choice is a default in `cedarloom choices` |
+| `bypass` | only work you alone can do (secrets, settings, removals while `allowRemovals` is off, files the guard keeps from a worker) and the stops that stay yours; every other choice is a default in `cedarloom choices` |
 
 ## Here and away
 

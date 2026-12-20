@@ -295,6 +295,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: LandinHaus/workflows/actions/finish-release@ad3f8c6a16b9a28a3d2638d8731f9b058c7339b2 # v0.10.1
+      - uses: LandinHaus/workflows/actions/finish-release@dc2a77398bba1a7e590fe9a30ca3e3b76d1aedf3 # v0.11.0
         with:
           tag: v${{ needs.release.outputs.version }}

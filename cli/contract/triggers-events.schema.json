@@ -42,7 +42,8 @@
             "enum": [
               "issues",
               "repository",
-              "clock"
+              "clock",
+              "watcher"
             ]
           },
           "state": {

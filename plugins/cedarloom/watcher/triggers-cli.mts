@@ -23,6 +23,7 @@ import { dropUnstarted, startTriggered, triggerCursor } from './trigger-state.mt
 import { cloneOf, watchEntries } from './common.mts';
 import { newFlowRunId, startFlowRun } from './flow-runner.mts';
 import { flowHooks } from './issues.mts';
+import { runsEnded } from './trigger-runner.mts';
 
 const USAGE = 'usage: node watcher/triggers-cli.mts list|events [--json] | preview <file|-> [--json] | show|test|run <name> [--json]';
 
@@ -66,7 +67,7 @@ function cleanFilter(filter: TriggerSpec['filter']): TriggerRow['filter'] {
 const PREVIEW_DAYS = 7;
 
 // A draft trigger's matches, as a dry run that writes nothing: for a state event what holds now, for another what happened in the
-// last PREVIEW_DAYS days, through the provider that reports it; for a schedule no match but its next time.
+// last PREVIEW_DAYS days, through the provider that reports it, or the run journal for run.ended; for a schedule no match but its next time.
 function preview(source: string, repo: string | null, providers: { issues: string; repository: string }, now: Date) {
   let draft: unknown;
   try { draft = JSON.parse(readFileSync(source === '-' ? 0 : source, 'utf8')); } catch (e) {
@@ -81,7 +82,7 @@ function preview(source: string, repo: string | null, providers: { issues: strin
   }
   if (repo === null) throw new Error('no repository found here; run inside a git repository clone');
   const since = new Date(now.getTime() - PREVIEW_DAYS * 86_400_000).toISOString();
-  const matches = hosted(providers, standalone())[capability].triggerEvents(repo, spec.trigger as TriggerEvent, spec.filter ?? {}, since);
+  const matches = capability === 'watcher' ? runsEnded(repo, 'draft', spec.filter ?? {}, since).matches : hosted(providers, standalone())[capability].triggerEvents(repo, spec.trigger as TriggerEvent, spec.filter ?? {}, since);
   return { repo, trigger: spec.trigger, state, since: state ? null : since, matches, nextDue: null };
 }
 
@@ -242,17 +243,17 @@ function main(argv = process.argv.slice(2), env = process.env): void {
   if (row.builtin) throw new Error(`trigger ${name}: a default trigger; the watcher's read of labelled issues starts it for each labelled issue`);
   if (!row.enabled) throw new Error(`trigger ${name}: disabled`);
   if (!row.supported) throw new Error(`trigger ${name}: ${row.unsupportedReason ?? 'event not supported'}`);
+  const runId = newFlowRunId();
   const hold = readyHold(cfg.flow.points.ready.before, {
     repo,
-    issue: 0,
+    issue: null,
     title: name,
     labels: spec.filter?.labels ?? [],
     risk: 'routine',
-    branch: 'main',
+    branch: `cedarloom/${runId}`,
   });
   if (hold !== null) throw new Error(`trigger ${name}: held by ${hold}`);
   const at = now.toISOString();
-  const runId = newFlowRunId();
   const dedupKey = `manual:${runId}`;
   // Manual runs leave the trigger's event cursor untouched (null stays null) so unseen provider events are not skipped.
   const cursor = row.cursor;
