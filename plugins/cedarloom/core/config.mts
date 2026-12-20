@@ -248,11 +248,12 @@ type Layer = 'default' | 'user' | 'owner' | 'local' | 'project';
 // A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. sized: build's candidates for one
 // issue size each, kept out of candidates (buildFor).
 // byRisk: true when this role came from a per-risk-level map (models.build.<risk>, models.review.<risk>, models.verify.<risk>).
-type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; sized?: Sized[]; byRisk?: true };
+// shadowed: a reviewer a later layer (owner, local or project) sets too, which the list keeps once.
+type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; sized?: Sized[]; byRisk?: true; shadowed?: true };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
-export type Reviewer = Role | { command: string; run: string; layer: Layer; byRisk?: true };
+export type Reviewer = Role | { command: string; run: string; layer: Layer; byRisk?: true; shadowed?: true };
 type ModelLevels = { build: Record<Risk, Role>; review: Record<Risk, Reviewer[]>; verify: Record<Risk, Role> };
 // One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it; ignored, the
 // project config's keys this version does not know (projectErrors).
@@ -1643,7 +1644,11 @@ function resolveFull({ project = '.', repository, text, repo, env = process.env,
         for (const r of (isGrade(value) ? [value] : value).map((e) => {
           const item = reviewer(e, layer);
           return byRisk ? { ...item, byRisk: true as const } : item;
-        })) if (!list.some((s) => sameReviewer(s, r, agents, grades))) list.push(r);
+        })) {
+          const same = list.find((s) => sameReviewer(s, r, agents, grades));
+          if (same === undefined) list.push(r);
+          else if (layer !== 'default' && layer !== 'user') same.shadowed = true;
+        }
         if (layer === 'default') reviewDefaults[risk] = claudeOf(list).map(({ c }) => c);
       }
     }
