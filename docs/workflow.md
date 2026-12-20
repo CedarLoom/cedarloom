@@ -69,6 +69,36 @@ As a flow template, the default and the critical flow are one template, Build, `
 
 Three more templates sit beside it, for `cedarloom flow` and your [triggers](watcher/config.md#flowtriggers). `builtin/maintain` audits the repository with the `maintain` skill and applies nothing: a done run files its findings as one plan issue for you (`cl:from-maintain`), as the [scheduled maintain run](watcher/scheduled.md) does. `builtin/backlog` grooms the backlog with the `backlog` skill, which files its own proposals as one plan issue; each of these two is one read-only skill step. `builtin/shape` plans, refines, splits and files a ticket, and the owner approves it before it is filed; its `split` step is optional and on by default: it runs `refine`'s split mode only on a size L ticket with independent deliverables, and S, M and any other L ticket pass it unchanged. A flow without the step stays valid: an L ticket then stays ready, with the proposed split in the run's report; a draft that fails the ready check (`text.mts ready`) ends the run with the outcome `refine`, for another round of shaping. Each skill, instruction or merge step of a template may name `modelRole`, the config's model role it runs on (`build`, `review`, `verify`, `light`, `judge`, `improve` or `analyze`, [Models](providers/models.md)), and its own `agent`, `model` and `effort`, which win over that role and are checked as a worker's start options are. The shape steps run on `build`, whose default grade is `standard`. A user template may name any agent; a project template names Claude models only, and what each step runs on, its own model else its role's, ranks at least the config's model of the role its review role runs on (`review` for a review or security review, `verify` for a recheck, else `build`), never a monitor role, as a project config's models do. `cedarloom flow show` prints what each skill, instruction or merge step runs on, and `cedarloom flow resolve` the skill each resolves to.
 
+A script step runs a registered script (`script`, with its `args`), or, in a builtin or user template, your own command: `run`, a program on PATH and its arguments, a list no shell splits, with `exits` mapping its exit codes to transitions (by default 0 is `ok`; a code not named fails the step). A project template that holds `run` fails validation, as a project's run step at a watcher point does: a cloned repository chooses no command that runs on your machine.
+
+```json
+{ "id": "lint", "kind": "script", "writeAccess": "read-only", "run": ["make", "lint"], "exits": { "0": "ok", "2": "findings" }, "transitions": { "ok": "review", "findings": "fix", "fail": "failed" } }
+```
+
+The watcher runs it as a point's run step: only the variables `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR` and `TZ` and an empty gh config, so no token comes in its environment; its input closed; in a process group of its own, which is killed at its end or after 5 minutes (a process that leaves the group is not, and on macOS keeps the sandbox's writes after the step's checks); at most 64 KiB of output. That is all that holds it back in a run without a sandbox: there it reads every file you can, the network, and the repository's code a build tool runs. In a run under the srt sandbox it runs in that sandbox with no network, writes only the worktree and its own home and temp folders, and gets the sandbox's host variables (such as `GH_HOST`), so it reaches no more than the run's workers. A run under a container sandbox refuses a template with a command step, and so does any run for a command that may write the workspace. A read-only command that changes the worktree fails its step, and one that changes the repository's git folder ends the run.
+
+### Variables
+
+A step's text, an instruction file and a command's arguments take `{{name}}` placeholders, one syntax with no expressions. Each variable has a trust class:
+
+| Placeholder | Value | Class |
+|---|---|---|
+| `{{repo}}` | `owner/name`, or `group/sub/project` | safe |
+| `{{issue}}` | the issue number | safe |
+| `{{branch}}`, `{{base}}` | the run's branch and base branch | safe |
+| `{{risk}}` | `routine`, `elevated` or `critical` | safe |
+| `{{run}}` | the run's id | safe |
+| `{{steps.<id>.outcome}}` | the transition an earlier step took | safe |
+| `{{steps.<id>.output}}` | the path of a file holding an earlier script or command step's output | safe path; the file's text is untrusted |
+| `{{steps.<id>.summary}}` | the summary an earlier worker wrote | untrusted |
+
+- A safe value is checked against its pattern when filled, and none starts with `-`. A command's argument takes safe variables only, each inside that one argument, as no shell splits it; a registered script's `args` take none.
+- A worker step's text and instruction file take every variable; an untrusted value goes in a fenced block headed as data, never instructions. An output is the path of a copy of the file, and a line after the text names such files as data, never instructions; the copy sits in a folder of the step's own beside the run's worktree, one per parallel branch and fanOut target. A sandboxed worker (srt, podman or docker) reads that folder and cannot write it; a worker in no sandbox, or on Orca, can, though no other step reads its copy. The watcher fails such a step on a session provider without the `read` capability. A command's output reaches a worker only as such a file: what the command prints, an issue's comments included, is data to it.
+- Issue and pull request text is no variable: workers get it only through their brief's trusted thread.
+- A step variable names a step of the same graph, or under a parallel step one that always runs before that parallel step; a parallel or fanOut step records none of its own, a script or command step no summary and a worker step no output. A run checks its placeholders again on the steps its risk keeps, from where it starts.
+- Every `{{...}}` is a placeholder, in text, instruction files and arguments alike: none holds such a pair literally.
+- Validation refuses an unknown placeholder, a step variable of a step that does not always run before, and an untrusted variable outside text, naming the step. A value missing at run time, or one its pattern refuses, fails the step before it runs. `cedarloom flow catalog` lists the variables with their class.
+
 ### Flow chains
 
 A flow chain runs two or three flows one after another on the same work, each as a run of its own: `<name>.chain.json` beside the templates, in the builtin or user folder, with `schemaVersion` 1, `id`, `name`, `description` and `chain`, the flow ids in order. Each link must be a builtin or user template, no chain, and the chain's id no template's. The built-in Full, `builtin/full`, is Shape, then Build: a change to either flow changes Full. A start on an issue that names a chain (a trigger's `flow`) starts a run of its first flow, which records the chain (`run.started` `chainOf` and `next`); a start of no issue, as `cedarloom triggers run` or a schedule's, is refused, as the chain has no issue to go on with.

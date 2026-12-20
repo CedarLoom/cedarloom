@@ -10800,6 +10800,11 @@ export interface components {
         layer: 'builtin' | 'user' | 'project';
         sha256: string;
       }[];
+      variables: {
+        name: string;
+        /** @enum {string} */
+        class: 'safe' | 'untrusted';
+      }[];
     };
     FlowShowResultInput: {
       id: string;
@@ -15799,6 +15804,11 @@ export interface components {
         /** @enum {string} */
         layer: 'builtin' | 'user' | 'project';
         sha256: string;
+      }[];
+      variables: {
+        name: string;
+        /** @enum {string} */
+        class: 'safe' | 'untrusted';
       }[];
     };
     FlowShowResult: {

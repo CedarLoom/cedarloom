@@ -143,6 +143,8 @@ export type JournalEventPayload =
       failure?: WorkerFailure | undefined;
       reason?: string | undefined;
       durationMs?: number | undefined;
+      // The summary a worker step's worker wrote, as checkSummary takes it: untrusted, a later step's text takes it as data.
+      summary?: string | undefined;
       // The issues of the run's repository a worker step's worker says it filed, 1 to MAX_FILED, as a chain's next run takes them once
       // the watcher checked each (watcher/issues.mts followChains).
       filed?: number[] | undefined;
@@ -327,6 +329,7 @@ export type StepState = StepPlace & {
   transition?: TransitionOutcome | undefined;
   selectedIndex?: number | undefined;
   failure?: WorkerFailure | undefined;
+  summary?: string | undefined;
   filed?: number[] | undefined;
   agent?: string | undefined;
   model?: string | undefined;
@@ -848,7 +851,7 @@ export type Stage = (typeof STAGES)[number];
 export const isStage = (value: unknown): value is Stage => (STAGES as readonly unknown[]).includes(value);
 
 // The longest handback summary a claim.released event holds.
-const MAX_SUMMARY = 2000;
+export const MAX_SUMMARY = 2000;
 // The most issues one step's worker may name as filed: a split files three parts at most, with room to spare.
 export const MAX_FILED = 10;
 // A list of filed issue numbers: 1 to MAX_FILED different positive whole numbers.
@@ -856,7 +859,7 @@ export function checkFiled(value: unknown): void {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_FILED || !value.every(isPosInt) || new Set(value).size !== value.length) throw new Error(`filed must list 1 to ${MAX_FILED} different issue numbers`);
 }
 
-// Throws unless value is a handback summary: text of at most MAX_SUMMARY characters with no control character but newline and tab.
+// Throws unless value is a handback summary or a worker step's summary: text of at most MAX_SUMMARY characters with no control character but newline and tab.
 export function checkSummary(value: unknown): void {
   if (typeof value !== 'string' || value.length > MAX_SUMMARY || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(value)) {
     throw new Error(`summary must be text of at most ${MAX_SUMMARY} characters, without control characters but newline and tab`);
@@ -960,6 +963,7 @@ export function validateJournalEvent(raw: unknown): JournalEvent {
       }
       if (raw['selectedIndex'] !== undefined && (!isNonNegInt(raw['selectedIndex']) || raw['transition'] === undefined)) throw new Error('step.ended.selectedIndex must be a non-negative safe integer, with a transition');
       if (raw['failure'] !== undefined && (!(WORKER_FAILURES as readonly unknown[]).includes(raw['failure']) || raw['transition'] !== 'fail')) throw new Error(`step.ended.failure must be one of ${WORKER_FAILURES.join(', ')}, with transition fail`);
+      if (raw['summary'] !== undefined) checkSummary(raw['summary']);
       if (raw['filed'] !== undefined) checkFiled(raw['filed']);
       checkPlace(raw, 'step.ended');
       return raw as JournalEvent;
@@ -1274,6 +1278,7 @@ export function applyEvent(state: RunState, event: JournalEvent): RunState {
         ...(event.transition !== undefined ? { transition: event.transition } : {}),
         ...(event.selectedIndex !== undefined ? { selectedIndex: event.selectedIndex } : {}),
         ...(event.failure !== undefined ? { failure: event.failure } : {}),
+        ...(event.summary !== undefined ? { summary: event.summary } : {}),
         ...(event.filed !== undefined ? { filed: event.filed } : {}),
       };
       const steps = [...state.steps.slice(0, idx), updated, ...state.steps.slice(idx + 1)];
