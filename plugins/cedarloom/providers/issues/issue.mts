@@ -25,9 +25,9 @@ type IssueRef = { repo: string; number: number; keyForm: boolean };
 // session: the label that marks an issue claimed.
 type LoadedProvider = { name: string; issues: IssueProvider; session: string };
 // owners: the owner's labels (core/config.mts hookSettings), which issue edit and split never add; null where the config was not
-// read, so they add no label. removalOk: resolves the target repository's own consent label (never another repository's). bypass:
-// ownerAsk is bypass, so a body edit needs no consent; removed records each one in the watcher log.
-type GuardPolicy = { guard: boolean; bypass: boolean; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void };
+// read, so they add no label. removalOk: resolves the target repository's own consent label (never another repository's). allowRemovals:
+// the config's resolved value: a body edit needs no consent; removed records each one in the watcher log.
+type GuardPolicy = { guard: boolean; allowRemovals: boolean; owners: OwnerLabels | null; removalOk?: (repo: string) => string | null; removed?: (repo: string, number: number, command: string) => void };
 type RunDeps = {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
@@ -132,8 +132,8 @@ function defaultProvider(cwd: string, env: NodeJS.ProcessEnv): (repo: string) =>
 
 function readGuardPolicy(cwd: string, env: NodeJS.ProcessEnv): GuardPolicy {
   const settings = hookSettings(cwd, env);
-  if (settings.error) return { guard: true, bypass: false, owners: null, removalOk: () => null };
-  return { guard: settings.features.guard, bypass: settings.bypass, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env) };
+  if (settings.error) return { guard: true, allowRemovals: false, owners: null, removalOk: () => null };
+  return { guard: settings.features.guard, allowRemovals: settings.allowRemovals, owners: settings.owners, removalOk: (repo) => removalOkFor(repo, env), removed: (repo, number, command) => logRemoval(repo, String(number), command, env) };
 }
 
 // Reads a regular file without hanging on a FIFO or special device.
@@ -152,25 +152,25 @@ function readInputFile(path: string): string {
 
 function checkGitLabBody(body: string, policy: GuardPolicy) {
   if (!policy.guard) return;
-  const blocked = quickCategory(body, policy.bypass);
+  const blocked = quickCategory(body, policy.allowRemovals);
   if (blocked) throw new BadInput(`refused by guard: ${blocked}`);
 }
 
 function checkBodyEdit(name: string, issues: IssueProvider, target: IssueRef, body: string, policy: GuardPolicy) {
   if (!policy.guard) return;
   if (name === 'gitlab') checkGitLabBody(body, policy);
-  if (policy.bypass) {
+  if (policy.allowRemovals) {
     policy.removed?.(target.repo, target.number, 'cedarloom issue edit --body');
     return;
   }
   if (name !== 'github') {
-    throw new BadInput(`refused by guard: ${name} issue body edits require ownerAsk bypass in the user config`);
+    throw new BadInput(`refused by guard: ${name} issue body edits require allowRemovals in the user config`);
   }
   const existing = issues.view(target.repo, target.number);
   const consent = policy.owners === null ? null : (policy.removalOk ? policy.removalOk(target.repo) : removalOkFor(target.repo));
   if (consent !== null && existing.labels.some((l) => l.name.toLowerCase() === consent)) return;
   if (doneItems(body).length < doneItems(existing.body).length) {
-    throw new BadInput('refused by guard: body edit drops Done when items without the owner\'s consent label (removalOk) or ownerAsk bypass');
+    throw new BadInput('refused by guard: body edit drops Done when items without the owner\'s consent label (removalOk) or allowRemovals');
   }
 }
 
@@ -308,7 +308,7 @@ function splitCommand(rest: string[], getProvider: (repo: string) => LoadedProvi
   if (name === 'gitlab') {
     for (const draft of drafts) {
       checkGitLabBody(draft.body, policy);
-      if (policy.guard && policy.bypass && quickCategory(draft.body, false)) policy.removed?.(parent.repo, parent.number, 'cedarloom issue split');
+      if (policy.guard && policy.allowRemovals && quickCategory(draft.body, false)) policy.removed?.(parent.repo, parent.number, 'cedarloom issue split');
     }
   }
   // Confirm the parent issue exists before creating child issues so a typo leaves no orphan issues behind.

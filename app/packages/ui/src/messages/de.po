@@ -557,7 +557,7 @@ msgstr "{name} herunterladen"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, trends {Verlauf je Woche} phases {Zeit je Phase} owner {Ihre Zeit, getrennt von der Zeit der Agenten} steps {Schritte ihrer Läufe} verdicts {Urteile der Reviews} artifacts {Dateien ihrer Läufe} templates {Läufe je Vorlage} other {{section}}}"
+msgstr "{section, select, models {Modelle ihrer Läufe} trends {Verlauf je Woche} phases {Zeit je Phase} owner {Ihre Zeit, getrennt von der Zeit der Agenten} steps {Schritte ihrer Läufe} verdicts {Urteile der Reviews} artifacts {Dateien ihrer Läufe} templates {Läufe je Vorlage} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -1682,6 +1682,10 @@ msgstr "Nicht gesetzt"
 #. js-lingui-explicit-id
 msgid "ui.settings.held"
 msgstr "{held, select, set {In dieser Konfiguration gesetzt.} hidden {In dieser Konfiguration gesetzt; der Wert ist geheim und bleibt verborgen.} other {In dieser Konfiguration nicht gesetzt.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.settings.resolved"
+msgstr "Ergibt: {value}."
 
 #. js-lingui-explicit-id
 msgid "ui.settings.decided"
@@ -3375,6 +3379,70 @@ msgstr "Ziel: {goal}"
 #. js-lingui-explicit-id
 msgid "ui.task.live.done"
 msgstr "Fertig, wenn"
+
+#. js-lingui-explicit-id
+msgid "ui.model.choice"
+msgstr "{scope, select, task {Alle Schritte} build {Bau} review {Review} other {Prüfung}}: {value}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.class"
+msgstr "Modelle der Risikoklasse"
+
+#. js-lingui-explicit-id
+msgid "ui.model.current"
+msgstr "Vorgabe {texts}, gesetzt {from, select, app {in der App} other {über die CLI}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.pick"
+msgstr "{kind, select, model {Modell} other {Aufwand}} für {issue}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.placeholder"
+msgstr "{kind, select, model {Modell} other {Aufwand}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.loading"
+msgstr "Auswahl wird gelesen…"
+
+#. js-lingui-explicit-id
+msgid "ui.model.none"
+msgstr "Keine Auswahl, die ihre Risikoklasse erlaubt"
+
+#. js-lingui-explicit-id
+msgid "ui.model.reading"
+msgstr "Vorgabe wird gelesen…"
+
+#. js-lingui-explicit-id
+msgid "ui.model.unread"
+msgstr "Vorgabe nicht gelesen"
+
+#. js-lingui-explicit-id
+msgid "ui.model.not-waiting"
+msgstr "Sein Modell wird gesetzt, während es auf den Start wartet, in der Warteschlange"
+
+#. js-lingui-explicit-id
+msgid "ui.model.set"
+msgstr "Setzen"
+
+#. js-lingui-explicit-id
+msgid "ui.model.clear"
+msgstr "Entfernen"
+
+#. js-lingui-explicit-id
+msgid "ui.model.open"
+msgstr "Modell von {issue}: {label}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.default"
+msgstr "Klassenstandard"
+
+#. js-lingui-explicit-id
+msgid "ui.model.source"
+msgstr "{from, select, class {Risikoklasse} label {Label von {by}} cli {CLI} other {App}}"
+
+#. js-lingui-explicit-id
+msgid "ui.model.ignored"
+msgstr "Ignoriert"
 
 #. js-lingui-explicit-id
 msgid "ui.hold.action"

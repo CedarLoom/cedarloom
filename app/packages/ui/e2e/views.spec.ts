@@ -1674,6 +1674,7 @@ test('the Queue view renders a sortable, filterable table with state pills', asy
     'Risk',
     'State',
     'Age',
+    'Model',
     'Move',
   ]);
   await table.getByRole('button', { name: 'Priority' }).click();
@@ -3168,6 +3169,7 @@ const settingsRead = {
   schema: settingsSchema,
   repo: 'acme/app',
   sources: { merge: 'user' },
+  resolved: { allowRemovals: false },
   values: {
     user: { merge: false, workerPermissionMode: 'auto', watch: { logDays: 30 } },
     owner: {},

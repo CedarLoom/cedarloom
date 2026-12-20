@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { startTime } from '../core/lock.mts';
 import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
@@ -127,7 +128,7 @@ test('mishap top and status: top ranks by Seen and filters by status; status rew
   assert.deepEqual(readdirSync(folder).sort(), ['flaky-test.md', 'lost-branch.md', 'slow-ci.md', 'stale-docs.md']);
 });
 
-test('mishap lock: add and status wait while the cause file is locked, then both writes stay; a stale lock is taken over', async () => {
+test('mishap lock: add and status wait while the cause file is locked, then both writes stay; a lock whose holder no longer runs is taken over', async () => {
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
   const folder = join(root, 'state', 'cedarloom', 'mishaps');
   mkdirSync(folder, { recursive: true });
@@ -142,7 +143,8 @@ test('mishap lock: add and status wait while the cause file is locked, then both
     child.on('close', (status) => done({ status, stderr }));
   });
   // Another run holds the cause: both runs wait, and the file stays as it was.
-  writeFileSync(`${file}.lock`, '');
+  // This process is the live holder: its pid and start time, as core/lock.mts writes them.
+  writeFileSync(`${file}.lock`, `${process.pid}\n${startTime(process.pid)}\nholder\n`);
   const runs = [run('add', '--slug', 'flaky-test', '--cost', '2 retries', '--who', 'reviewer'), run('status', 'flaky-test', 'accepted')];
   await new Promise((r) => setTimeout(r, 1500));
   assert.equal(readFileSync(file, 'utf8'), before);
@@ -151,9 +153,9 @@ test('mishap lock: add and status wait while the cause file is locked, then both
   const today = new Date().toISOString().slice(0, 10);
   assert.equal(readFileSync(file, 'utf8'), before.replace('- Status: new\n', `- Status: accepted ${today}\n`) + `- ${today} reviewer: 2 retries\n`);
   assert.equal(existsSync(`${file}.lock`), false);
-  // A lock a crashed run left, older than 30 seconds, is removed and the run goes on.
-  writeFileSync(`${file}.lock`, '');
-  utimesSync(`${file}.lock`, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  // A lock a crashed run left, whose process is gone, is removed and the run goes on.
+  const gone = spawnSync(process.execPath, ['-e', '']);
+  writeFileSync(`${file}.lock`, `${gone.pid}\nstart\nholder\n`);
   const late = await run('status', 'flaky-test', 'declined');
   assert.equal(late.status, 0, late.stderr);
   assert.match(readFileSync(file, 'utf8'), new RegExp(`^- Status: declined ${today}$`, 'm'));

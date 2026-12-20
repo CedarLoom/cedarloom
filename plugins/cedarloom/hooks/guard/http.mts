@@ -292,7 +292,7 @@ function target(url: string): { host: string; path: string; query: string } | nu
 }
 
 // The category of an HTTP client call (its program and words after it), or null: the first refused request's, each judged by GitHub's
-// API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: ownerAsk is bypass.
+// API alone where it claims the URL, else by each API whose endpoint the URL is. command: the whole tool command; allow: allowRemovals.
 export const httpCategory = (program: string, args: string[], command: string, allow: boolean) => judged(CLIENTS[program]?.(args) ?? [], command, allow);
 
 // The category of an az call's rest command (az rest), or null for any other az command.

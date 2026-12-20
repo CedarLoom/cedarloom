@@ -20,6 +20,7 @@ const runOf = (steps: Run['steps']): Run => ({
   trigger: null,
   agent: null,
   headSha: null,
+  models: null,
   steps,
   verdicts: [],
   artifacts: [],
