@@ -15,7 +15,7 @@ type Schemas = components['schemas'];
 const NOW = Date.parse('2026-11-19T18:00:00Z');
 const hoursAgo = (hours: number): string => new Date(NOW - hours * 3_600_000).toISOString();
 
-const pullBase = { checks: 'pending', mergeState: 'blocked', review: null, watcher: null };
+const pullBase = { checks: 'pending', botChecks: [], mergeState: 'blocked', review: null, watcher: null };
 const overview: Schemas['WatcherOverview'] = {
   since: hoursAgo(24),
   health: { running: true, pid: 4242, polled: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },

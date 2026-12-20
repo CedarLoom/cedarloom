@@ -328,7 +328,14 @@ export const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url
 export const configFileOf = (error: string) => /^(\/[^:\n]+\.json): /.exec(error)?.[1] ?? null;
 // The loader's JSON.
 export const loader = (args: string[], input?: string) => JSON.parse(exec(process.execPath, [LOADER, ...args, '--json'], input)) as Config;
-export const comment = (repo: string, n: number, body: string) => trackerOf(repo).commentPullRequest(repo, n, agentPost(body));
+// A comment on pull request n.
+export const comment = (repo: string, n: number, body: string) => repositoryOf(repo).commentPullRequest(repo, n, agentPost(body));
+// What a label goes on: an issue, through its tracker, or a pull request, through the repository provider, as GitLab and Azure DevOps
+// number a merge or pull request apart from the issues.
+export type Item = 'issue' | 'pull request';
+const labels = (repo: string, on: Item) => on === 'issue'
+  ? { add: (n: number, name: string) => trackerOf(repo).addLabel(repo, n, name), remove: (n: number, name: string) => trackerOf(repo).removeLabel(repo, n, name) }
+  : { add: (n: number, name: string) => repositoryOf(repo).addPullRequestLabel(repo, n, name), remove: (n: number, name: string) => repositoryOf(repo).removePullRequestLabel(repo, n, name) };
 // The owner steps that notify: a needs-human label, a green pull request held for the owner's merge, a red default branch's owner
 // issue or a fix of it held for the owner's merge, and a failed step on a pull request.
 export type OwnerStep = 'needs-human' | 'owner merge' | 'red default branch' | 'step failed';
@@ -337,7 +344,7 @@ export const pending: string[] = [];
 // Queues one notice of an owner step on issue or pull request n of repo, once per kind and number, remembered in notices.json (the
 // time of each, dropped after 90 days): the kind, owner/repo#n and its link, no other repository text. A notices.json that cannot be
 // read or written queues nothing, and is logged.
-export function ownerStep(step: OwnerStep, repo: string, n: number) {
+export function ownerStep(step: OwnerStep, repo: string, n: number, on: Item) {
   const id = `${step} ${key(repo, n)}`;
   let all: Record<string, string>;
   try { all = readJson<Record<string, string>>(NOTICES, {}); } catch (e) { log(`notices.json not read, ${id} not noticed: ${message(e)}`, 'error'); return; }
@@ -347,10 +354,10 @@ export function ownerStep(step: OwnerStep, repo: string, n: number) {
   all[id] = new Date().toISOString();
   try { writeJson(NOTICES, all); } catch (e) { log(`notices.json not written, ${id} not noticed: ${message(e)}`, 'error'); return; }
   // An outside tracker's issue has no page of the repository provider.
-  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n}${mappedOf(repo) ? '' : ` ${repositoryOf(repo).webUrl(repo, { kind: 'issue', number: n })}`}`);
+  pending.push(`CedarLoom owner step, ${step}: ${repo}#${n}${mappedOf(repo) ? '' : ` ${repositoryOf(repo).webUrl(repo, { kind: on === 'issue' ? 'issue' : 'pullRequest', number: n })}`}`);
 }
 // The REST call creates the label when the repository has none of that name.
-export const label = (repo: string, n: number, step: OwnerStep = 'needs-human') => { trackerOf(repo).addLabel(repo, n, labelsOf(repo).needsHuman); ownerStep(step, repo, n); };
+export const label = (repo: string, n: number, on: Item, step: OwnerStep = 'needs-human') => { labels(repo, on).add(n, labelsOf(repo).needsHuman); ownerStep(step, repo, n, on); };
 // Why the watcher labelled a pull request needs-human: the line it logged for it and, for a worker it stopped past its usage cap, that
 // cap's metric, else null.
 type Owned = { reason: string; cap: Metric | null };
@@ -363,21 +370,21 @@ const owned = (change: (all: Record<string, Owned>) => void) => {
   try { writeJson(OWNED, all); } catch (e) { log(`owner.json not written: ${message(e)}`, 'error'); }
 };
 // A pull request goes to the owner: needs-human, then its reason in owner.json.
-export const ownerLabel = (repo: string, n: number, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-human') => {
-  label(repo, n, step);
+export const ownerLabel = (repo: string, n: number, on: Item, reason: string, cap: Metric | null = null, step: OwnerStep = 'needs-human') => {
+  label(repo, n, on, step);
   owned((all) => { all[key(repo, n)] = { reason, cap }; });
 };
-export const unlabel = (repo: string, n: number) => trackerOf(repo).removeLabel(repo, n, labelsOf(repo).needsHuman);
+export const unlabel = (repo: string, n: number, on: Item) => labels(repo, on).remove(n, labelsOf(repo).needsHuman);
 // The watcher lifts needs-human: the label, then its reason in owner.json. The `cap` command's removal leaves owner.json to the
 // watcher, whose next label of that pull request replaces the reason.
-export const ownerLift = (repo: string, n: number) => {
-  unlabel(repo, n);
+export const ownerLift = (repo: string, n: number, on: Item) => {
+  unlabel(repo, n, on);
   owned((all) => { delete all[key(repo, n)]; });
 };
-export const addLabel = (repo: string, n: number, name: string) => trackerOf(repo).addLabel(repo, n, name);
-// Removes label name from issue n; one it does not have is no error.
-export function dropLabel(repo: string, n: number, name: string) {
-  try { trackerOf(repo).removeLabel(repo, n, name); } catch (e) {
+export const addLabel = (repo: string, n: number, on: Item, name: string) => labels(repo, on).add(n, name);
+// Removes label name from n; one it does not have is no error.
+export function dropLabel(repo: string, n: number, on: Item, name: string) {
+  try { labels(repo, on).remove(n, name); } catch (e) {
     if (!/HTTP 404|HTTP 410/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
   }
 }
@@ -489,7 +496,7 @@ const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'] as co
 // handled: the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
-export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[] };
+export type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; reviewBots?: string[] };
 export type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
 // caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
 // configs: each repository's config as its default branch sets it, by its name in lower case, read once per poll (committedConfig).

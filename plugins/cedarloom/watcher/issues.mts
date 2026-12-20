@@ -27,7 +27,7 @@ import { headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPo
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { listRuns, MAX_CHAIN_DEPTH, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickAt, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
 import { FlowNotFoundError } from '../core/flows.mts';
 import { filedPlan } from './runs.mts';
 import { redRunEnded } from './red.mts';
@@ -299,7 +299,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // write access to the repository, or the watcher, pushes a branch there.
       const labels = item.labels.map((l) => l.name);
       let picked: Selected;
-      try { picked = pickTemplate(cfg.flow, { risk: freshRisk, repo, paths: [], labels }); } catch (e) {
+      try { picked = pickTemplate(cfg.flow, { risk: freshRisk, repo, paths: [], labels }, pickAt(clone(), base, repo)); } catch (e) {
         if (e instanceof FlowValidationError) return hold(`not started: ${e.message}`);
         throw e;
       }
@@ -319,7 +319,7 @@ function pollTracker(repo: string, home: string, clone: () => string, base: stri
       // Task records hold the repository's own issues only, as a build's do.
       if (inside) record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, ref(n));
       let claim = '';
-      try { addLabel(home, n, names.session); if (inside) dropLabel(home, n, ready); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
+      try { addLabel(home, n, 'issue', names.session); if (inside) dropLabel(home, n, 'issue', ready); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
       started.push(n);
       board(blockersRead, started);
       return note(poll, ref(n), `flow run ${runId} of ${template} ${continues ? 'continues' : 'started on'} ${trustedBrief.branch}${claim}`);
@@ -361,7 +361,7 @@ export function pollShape(repo: string, clone: () => string, base: string, cfg: 
     if (run.status === 'ended') { note(poll, at, `no shape run: flow run ${runId} ended ${run.outcome ?? ''} at its start: ${run.reason ?? ''}`); continue; }
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, at);
     let claim = '';
-    try { addLabel(repo, n, names.session); dropLabel(repo, n, label); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
+    try { addLabel(repo, n, 'issue', names.session); dropLabel(repo, n, 'issue', label); } catch (e) { claim = `; claim not labelled, the run holds it: ${message(e)}`; }
     note(poll, at, `flow run ${runId} of ${template} started on ${branch}${claim}`);
   }
 }
@@ -405,7 +405,7 @@ export function releaseStaleClaims(repo: string, cfg: Config, poll: Poll) {
       const labelled = labelTimes(repo, n)('labeled', names.session);
       const beat = labelled === null ? null : claimOf(tracker.comments(repo, n, false), labelled)?.at ?? null;
       if (!staleClaim({ tracked: false, labelled, beat, hours: cfg.sessionHours, now: Date.now() })) continue;
-      dropLabel(repo, n, names.session);
+      dropLabel(repo, n, 'issue', names.session);
       tracker.comment(repo, n, staleComment(cfg.sessionHours, names.session, `${repo}#${n}`));
       log(`${repo}#${n}: ${names.session} removed, no worker or flow run on it and no heartbeat for ${cfg.sessionHours} hours`);
     } catch (e) { log(`${repo}#${n}: claim not released: ${message(e)}`, 'warn'); }
@@ -510,7 +510,7 @@ function bodyToOwner(repo: string, n: number, item: Post & { editors?: Editor[] 
   const why = `its body is by ${by}, whose text does not count, or was edited by an account whose text does not`;
   // needs-human first: a failed call keeps the label, so the next poll tries again, and needs-human alone already holds it.
   toOwner(repo, n, `No CedarLoom worker started for this issue: ${why}`, ready, queued, null);
-  dropLabel(repo, n, ready);
+  dropLabel(repo, n, 'issue', ready);
   return `${why}; labelled ${labelsOf(repo).needsHuman}`;
 }
 // One comment per body version on each issue whose body fails the ready check, its problems fenced: an edited body is checked again on
@@ -616,7 +616,7 @@ export function flowEnded(state: RunState, again = false) {
     if (again) return;
     try { unsettled(state.runId, false); } catch (e) { log(`${repo} flow run ${state.runId}: its chain's next run not recorded, so none starts: ${message(e)}`, 'error'); }
     // A run a trigger started took no label: the claim holds its issue from a ready start until its next run takes it.
-    try { addLabel(repo, issue!, labelsOf(repo).session); } catch (e) { log(`${repo}#${issue!}: flow run ${state.runId}: its chain's claim not labelled: ${message(e)}`, 'warn'); }
+    try { addLabel(repo, issue!, 'issue', labelsOf(repo).session); } catch (e) { log(`${repo}#${issue!}: flow run ${state.runId}: its chain's claim not labelled: ${message(e)}`, 'warn'); }
     return;
   }
   if (issue === null && state.trigger !== null) return triggerRunEnded(state, null, again);
@@ -657,8 +657,8 @@ export function flowEnded(state: RunState, again = false) {
       log(`${home}#${issue}: flow run ${state.runId} ${failure} without a pull request, retried once by needsHuman ${ask}`);
       return;
     }
-    dropLabel(home, issue, labelsOf(home).session);
-    if (state.tracker === null) dropLabel(home, issue, label);
+    dropLabel(home, issue, 'issue', labelsOf(home).session);
+    if (state.tracker === null) dropLabel(home, issue, 'issue', label);
     const why = `Flow run ${state.runId} of ${state.template} ended ${state.outcome}`;
     if (!['done', 'merged', 'proposals-only'].includes(state.outcome ?? '')) {
       const said = again && trackerOf(home).comments(home, issue, false).some((p) => byAgent(p.body) && p.body?.startsWith(`${why};`));
@@ -708,7 +708,7 @@ export function followChains(repo: string, clone: () => string, base: string, cf
     }
     if (waits) continue;
     try {
-      if (!openFlowRuns().some((r) => r.issue === own && issueHome(r).toLowerCase() === repo.toLowerCase())) dropLabel(repo, own, labels.session);
+      if (!openFlowRuns().some((r) => r.issue === own && issueHome(r).toLowerCase() === repo.toLowerCase())) dropLabel(repo, own, 'issue', labels.session);
       unsettled(parent.runId, true);
     } catch (e) { note(poll, at, `flow run ${parent.runId}: its chain's end not settled, tried again next poll: ${message(e)}`, 'warn'); }
   }
@@ -738,7 +738,7 @@ function startLink(repo: string, n: number, item: Item, parent: RunState, clone:
     const child = startFlowRun({ repo, clone: clone(), base, branch, issue: n, body: item.body, risk, labels, continues: headOf({ repo, branch }) !== null, taskKeys: [key(repo, n)], template: next, links: { of: parent.chainOf!, next: parent.next.slice(1) }, chain: { parentRunId: parent.runId, depth: parent.chainDepth + 1 }, sandbox: poll.cfg.sandbox, files: [], config: cfg }, flowHooks);
     record({ event: 'claimed', at: new Date().toISOString(), repo, issue: n, pr: null }, `${repo}#${n}`);
     const { session, ready } = labelsOf(repo);
-    try { addLabel(repo, n, session); dropLabel(repo, n, ready); } catch (e) { note(poll, `${repo}#${n}`, `claim not labelled, the run holds it: ${message(e)}`, 'warn'); }
+    try { addLabel(repo, n, 'issue', session); dropLabel(repo, n, 'issue', ready); } catch (e) { note(poll, `${repo}#${n}`, `claim not labelled, the run holds it: ${message(e)}`, 'warn'); }
     note(poll, `${repo}#${n}`, `flow run ${child} of ${next} started on ${branch}, after flow run ${parent.runId} of chain ${parent.chainOf!}`);
     return true;
   } catch (e) {
@@ -783,7 +783,7 @@ function linkHold(repo: string, n: number, item: Item, cfg: Config, deferred: st
 // A run that ended escalated after its pull request opened, or failed on a failing verdict, as after a review of a head a follow-up
 // moved found what its fix rounds did not fix, leaves the pull request to you: the poll merges nothing its verdicts failed.
 function leavePullRequest(state: RunState) {
-  if (state.repo !== null && state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(state.repo, state.pr, labelsOf(state.repo).needsHuman);
+  if (state.repo !== null && state.pr !== null && (state.outcome === 'escalated' || (state.outcome === 'failed' && state.verdicts.at(-1)?.verdict === 'fail'))) addLabel(state.repo, state.pr, 'pull request', labelsOf(state.repo).needsHuman);
 }
 // The end of a flow run a user trigger started (trigger-runner.mts), which took none of the labels a ready or shape run takes: its pull
 // request goes to you as an issue run's does (leavePullRequest), and a run of an issue (home's issue, null for a pull request's or a

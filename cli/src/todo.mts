@@ -58,7 +58,8 @@ export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): 
 }
 // A check of a pull request's head as the repository provider gives it (the plugin's repository contract): workflow null for a commit
 // status, conclusion null while pending.
-export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string };
+// by: who wrote it, read where the provider says (the plugin's Check); pulls.json's list read leaves it out.
+export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by?: string | null };
 // A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
 type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
 // A pull request that may be a needs-human step, or a merge step whatever merge says (ownersMerge): no session label on it, and the
@@ -70,7 +71,8 @@ const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>, l: Labels) => !labelled
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
 // its checks in the plugin's neutral shape and updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
 // sensitivePaths: those that hold the repository's merges, as the poll wrote them (none where its sensitivePaths row does not ask).
-type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; prs: Pr[] };
+// reviewBots: the review bots' logins of its config (reviewBots.logins).
+type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; reviewBots?: string[]; prs: Pr[] };
 type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
 const isCheck = (c: unknown): c is PrCheck => isObject(c) && typeof c['name'] === 'string' && (c['workflow'] === null || typeof c['workflow'] === 'string')
@@ -100,6 +102,7 @@ export function readPolledPulls(): PolledPulls | null {
     const bucket: PolledBucket = { repo, polled: entry['polled'], prs: [] };
     if (typeof entry['merge'] === 'boolean') bucket.merge = entry['merge'];
     if (Array.isArray(entry['sensitivePaths']) && entry['sensitivePaths'].every((s) => typeof s === 'string')) bucket.sensitivePaths = entry['sensitivePaths'];
+    if (Array.isArray(entry['reviewBots']) && entry['reviewBots'].every((s) => typeof s === 'string')) bucket.reviewBots = entry['reviewBots'];
     fresh.set(repo.toLowerCase(), bucket);
   }
   const invalid = new Set<string>();
@@ -675,8 +678,9 @@ export type MergeStep = { target: string; head: string; base: string; watcher: b
 // A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether the host still
 // computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
 export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
-// The watcher's own code: its folder, and the repository and issue providers it reads and merges through.
-const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/providers/repository/', 'plugins/cedarloom/providers/issues/'];
+// The watcher's own code: its folder and the folders it loads, those besides its own owner-only (plugins/cedarloom/core/policy.mts, which
+// the CLI does not import: a test holds the two together).
+export const WATCHER_CODE = ['plugins/cedarloom/watcher/', 'plugins/cedarloom/core/', 'plugins/cedarloom/providers/'];
 // A merge of the watcher's own code restarts the watcher, so those merge after the others.
 const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];
 // Waits for the host's merge state: at most this many reads again, each after a pause.

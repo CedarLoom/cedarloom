@@ -48,6 +48,7 @@
       "title": "Add the export",
       "url": "https://github.com/acme/site/pull/20",
       "checks": "pending",
+      "botChecks": [],
       "mergeState": "blocked",
       "review": null,
       "watcher": "skip: its follow-up worker runs",

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { create } from '../skills/setup/scripts/labels.mts';
+import { create, missing } from '../skills/setup/scripts/labels.mts';
 
 test('labels: create returns the commands that failed', () => {
   const gh = (args) => {
@@ -15,4 +17,11 @@ test('labels: create returns the commands that failed', () => {
 test('labels: create refuses a label outside the set before running gh', () => {
   const gh = () => assert.fail('gh ran');
   assert.throws(() => create('acme/app', ['cl:plan', 'cl:ready-for-agent'], gh), /not a CedarLoom label: cl:ready-for-agent/);
+});
+
+test('labels: missing lists none on a tracker that makes a label once an item carries it, which lists its labels all the same', () => {
+  mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ repos: { 'acme/jira': { providers: { issues: 'jira' } } } }));
+  assert.deepEqual(missing('acme/jira', JSON.stringify(['bug'])), []);
+  assert.ok(missing('acme/app', JSON.stringify(['bug'])).some((l) => l.name === 'cl:plan'));
 });

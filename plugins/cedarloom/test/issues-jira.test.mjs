@@ -178,7 +178,6 @@ test('jira Cloud (/rest/api/3, Basic auth, ADF) reads and writes', () => withEnv
       assert.deepEqual(cachedComments, firstComments);
       assert.equal(calls[5].headers['If-None-Match'], '"cmt-v1"');
       assert.equal(p.comment('PROJ', 123, 'Hello'), 'https://your-domain.atlassian.net/browse/PROJ-123?focusedCommentId=10001');
-      assert.throws(() => p.commentPullRequest('PROJ', 123, 'Hi'), /no pull requests/);
       const events = [
         { event: 'labeled', label: 'cl:ready', actor: 'cat@example.com', at: '2026-03-21T10:00:00.000+0000' },
         { event: 'moved', label: null, actor: 'cat@example.com', at: '2026-03-28T15:30:00.000+0000', to: 'Done' },
@@ -218,6 +217,18 @@ test('jira Data Center (/rest/api/2, Bearer token, plain text body)', () => with
     assert.equal(calls[1].body.fields.description, 'Plain markdown body');
   },
 ));
+
+test('jira labelNames: Cloud lists every label by page, Data Center none', () => {
+  const page = (startAt, values, isLast) => JSON.stringify({ status: 200, headers: {}, body: JSON.stringify({ startAt, maxResults: 1000, total: 3, isLast, values }) });
+  withEnv({ JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' }, () => {
+    const { run, calls } = replay([page(0, ['bug', 'cl:ready'], false), page(2, ['triage'], true)]);
+    assert.deepEqual(jiraIssues(run).labelNames('PROJ'), ['bug', 'cl:ready', 'triage']);
+    assert.deepEqual(calls.map((c) => c.url), ['https://your-domain.atlassian.net/rest/api/3/label?startAt=0&maxResults=1000', 'https://your-domain.atlassian.net/rest/api/3/label?startAt=2&maxResults=1000']);
+  });
+  withEnv({ JIRA_URL: 'https://jira.internal.example', JIRA_EMAIL: undefined, JIRA_API_TOKEN: 'dc-pat' }, () => {
+    assert.equal(jiraIssues(replay([]).run).labelNames('OPS'), null);
+  });
+});
 
 test('jira inventory and solved', () => withEnv(
   { JIRA_URL: 'https://your-domain.atlassian.net', JIRA_EMAIL: 'bot@example.com', JIRA_API_TOKEN: 'tok' },
