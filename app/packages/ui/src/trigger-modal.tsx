@@ -347,11 +347,22 @@ const BuiltinForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => 
       </Stack>
     );
   }
-  const isProject = draft.scope === 'project';
-  const clock = draft.trigger === 'schedule';
   return (
     <Stack gap="sm">
       <FormHead {...props} fields={fields} failed={null} />
+      <RunDefaultFields {...props} fields={fields} />
+      {error?.field === 'form' && <Failed message={error.message} focus />}
+    </Stack>
+  );
+};
+
+// A run trigger's own fields: its time (with its zone) or count, limits and models, as the layer may set them.
+const RunDefaultFields = (props: ModalProps & { draft: TriggerDraft; fields: FieldProps }): ReactNode => {
+  const { draft, error, fields } = props;
+  const isProject = draft.scope === 'project';
+  const clock = draft.trigger === 'schedule';
+  return (
+    <>
       {clock && (isProject ? <ProjectSchedule {...fields} base={props.base} /> : <ScheduleFields {...fields} />)}
       {clock && !isProject && <TimezoneField {...fields} />}
       {!clock && <CountField {...fields} error={errorOn(error, 'count')} />}
@@ -363,8 +374,7 @@ const BuiltinForm = (props: ModalProps & { draft: TriggerDraft }): ReactNode => 
       />
       {!isProject && <ModelsField {...fields} />}
       {draft.scope === 'user' && <PrecheckField {...fields} />}
-      {error?.field === 'form' && <Failed message={error.message} focus />}
-    </Stack>
+    </>
   );
 };
 
