@@ -179,15 +179,18 @@ export function endRun(job: Job & { schedule: Run }, s: Status): string {
   if (job.stopped || s.status !== 'done' || !summary) return `no plan filed${reason ? `: ${reason}` : ''}`;
   const first = summary.split('\n')[0]!.slice(0, 300);
   if (!PLANS[job.schedule]) return `done, its plan issue is its report: ${first}`;
-  try {
-    const out = fileRunPlan({ repo: job.repo, run: job.schedule, drafts: s.result?.drafts ?? [], gh: budget, now: new Date() });
-    // An added item labels the plan issue needs-human (plan.mts).
-    const plan = out.added.length && out.plan ? repositoryOf(job.repo).parseWebUrl(out.plan) : undefined;
-    if (plan?.kind === 'issue') ownerStep('needs-human', job.repo, plan.number);
-    else if (out.added.length) log(`${job.repo}: the plan ${escaped(out.plan ?? '')} names no issue, so no owner step is noticed`, 'warn');
-    const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
-    return [first, filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
-  } catch (e) { return `plan not filed: ${message(e)}`; }
+  try { return `${first}; ${filedPlan(job.repo, job.schedule, s.result?.drafts ?? [])}`; } catch (e) { return `${first}; plan not filed: ${message(e)}`; }
+}
+// Files run's drafts in repo as its plan issue, or adds them to its open plan (schedules.mts fileRunPlan), and says what it filed; an
+// added item is the owner's step. A filing that fails throws.
+export function filedPlan(repo: string, run: Run, drafts: unknown[]): string {
+  const out = fileRunPlan({ repo, run, drafts, gh: budget, now: new Date() });
+  // An added item labels the plan issue needs-human (plan.mts).
+  const plan = out.added.length && out.plan ? repositoryOf(repo).parseWebUrl(out.plan) : undefined;
+  if (plan?.kind === 'issue') ownerStep('needs-human', repo, plan.number);
+  else if (out.added.length) log(`${repo}: the plan ${escaped(out.plan ?? '')} names no issue, so no owner step is noticed`, 'warn');
+  const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
+  return [filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
 }
 // A leftover run as leftover.json records it: its kind, the suite and model of a bench run and its process (pid and start time, as
 // plain.mts reads them).

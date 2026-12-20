@@ -40,8 +40,8 @@ import { GATE_LOG, POINT_FILES } from '../../core/point-step.mts';
 // started there are those created since.
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; gitDir: string; branch: string; given?: string } & ({ agent: Agent; sandbox: string; account?: string; app?: string } | { script: true });
 // rerun: why a red fix's build worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
-// analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
-// where the file holds them.
+// analysis's issue drafts (watcher/analyze.mts checks each) or the plan items of a scheduled maintain run or a builtin/maintain flow
+// run's step (schedules.mts fileRunPlan), only where the file holds them.
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: Question | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[]; selectedIndex?: number };
 
 export const RESULT = '.cedarloom/result.json';
@@ -213,8 +213,9 @@ export function readResult(worktree: string, origin: () => string): Result | nul
 // The brief every worker reads from its worktree, where each agent reads without asking; its prompt names it.
 export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
-// The worktree files of a job, which each start puts in the git folder's info/exclude, so commits and cleanup's count leave them out.
-export const EXCLUDED = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG, PR_FIELDS];
+// The worktree files of a job, which each start puts in the git folder's info/exclude, so commits and cleanup's count leave them out;
+// with the local folders the maintain and backlog skills keep, which they then add no line for.
+export const EXCLUDED = [RESULT, BRIEF, VERDICTS, POINT_FILES, GATE_LOG, PR_FIELDS, '.cedarloom/knowledge/', '.cedarloom/backlog/'];
 // The text of the brief file at path; a blank one starts no worker, which would idle on it. Every provider reads its brief here.
 export function readBrief(path: string) {
   const text = readFileSync(path, 'utf8');

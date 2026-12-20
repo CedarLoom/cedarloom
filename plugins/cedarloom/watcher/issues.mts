@@ -27,7 +27,8 @@ import { headOf, labelTimes, ownerIssue, RETRY, RETRY_BRANCH, retryOnce, retryPo
 import { issueText, type Handled } from './alerts.mts';
 import { readyHold } from './start-points.mts';
 import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
-import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickTemplate, redOf, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, CANCELLED, isFlowRun, issueHome, openFlowRuns, pickTemplate, redOf, runDrafts, runFilesOf, startFlowRun } from './flow-runner.mts';
+import { filedPlan } from './runs.mts';
 import { redRunEnded } from './red.mts';
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
@@ -575,12 +576,25 @@ function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string
 // The issue of a flow run, once the run ends (flow-runner.mts), as settle leaves a build worker's: it loses cl:session and the label that
 // started the run, the shape label for a shape run (its branch shape/<n>, whatever its template) and else the ready label, and goes to the
 // owner unless the run ended done, merged or with proposals only. The comment names the run, whose journal says why: a reason can hold
-// this machine's paths.
+// this machine's paths. A done builtin/maintain run first files its drafts as its plan issue.
 // again: a later poll's settlement of an end whose tracker call failed (settleFlowRuns). It takes no retry, as the first try settled that,
 // and posts no second owner comment where the first try posted it before its label failed.
 export function flowEnded(state: RunState, again = false) {
   const { repo, issue } = state;
   if (repo === null) return;
+  // A done builtin/maintain run's drafts go to the owner as its plan issue, as a scheduled maintain run's do; filed again, an item its
+  // open plan holds is skipped.
+  if (state.template === 'builtin/maintain' && state.outcome === 'done') {
+    // Drafts that cannot be read are read no better on a later poll: the end settles without a plan. A filing that fails on the
+    // tracker leaves the end unsettled, so a later poll files again.
+    let drafts: unknown[] | null = null;
+    try { drafts = runDrafts(state); } catch (e) { log(`${repo} flow run ${state.runId}: its drafts not read, so no plan filed: ${message(e)}`, 'warn'); }
+    if (drafts !== null) try { log(`${repo} flow run ${state.runId}: ${filedPlan(repo, 'maintain', drafts)}`); } catch (e) {
+      log(`${repo} flow run ${state.runId}: its plan not filed, tried again next poll: ${message(e)}`, 'warn');
+      if (!again) try { unsettled(state.runId, false); } catch (f) { log(`${repo} flow run ${state.runId}: its unsettled end not recorded, so it is not tried again: ${message(f)}`, 'error'); }
+      return;
+    }
+  }
   if (issue === null && state.trigger !== null) return triggerRunEnded(state, null, again);
   if (issue === null) {
     let red: ReturnType<typeof redOf>;

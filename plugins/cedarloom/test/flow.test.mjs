@@ -596,7 +596,7 @@ test('flow: the shape template stays valid without its optional split step', (t)
 test('flow: loadFlowById loads each shipped template and a user or project template for its layer, and refuses a linked project template or one a project may not run', (t) => {
   const root = makeDir(t);
   const env = { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state') };
-  for (const id of ['builtin/default', 'builtin/shape', 'builtin/deliver']) {
+  for (const id of ['builtin/default', 'builtin/shape', 'builtin/deliver', 'builtin/maintain', 'builtin/backlog']) {
     const { template, layer } = loadFlowById(id, { project: null, env });
     assert.deepEqual([template.id, layer], [id, 'builtin']);
   }
