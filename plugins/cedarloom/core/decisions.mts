@@ -273,4 +273,4 @@ export const needsDecisionAsk = (ask: Record<Risk, Answer>, risk: Risk): boolean
 
 // Fail-closed approval check: only explicit approval answers approve a settled group decision change.
 export const isApprovedDecisionAnswer = (answer: string | undefined): boolean =>
-  answer !== undefined && /^(?:approve\b|yes\b|allow\b|accept\b|a$)/i.test(answer.trim());
+  answer !== undefined && /^(?:approve\b|yes\b|allow\b|accept\b|a(?:\.(?:\s|$)|$))/i.test(answer.trim());
