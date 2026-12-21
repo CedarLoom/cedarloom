@@ -193,7 +193,7 @@ function start(argv: string[]) {
     if (process.platform !== 'linux') throw refusal(`refused start: srt: runs a terminal worker on Linux only, as on ${process.platform} it would reach every terminal of the user: use the plain session provider for a sandboxed worker there`);
     boxed = sandboxOf(worker, name, plugins, values['repo'] as string);
     excluded.push(...(boxed.box.excluded ?? []));
-    return { clone: true, provider: boxed.credentials!.provider };
+    return { clone: true, provider: boxed.credentials!.git.provider };
   });
 }
 

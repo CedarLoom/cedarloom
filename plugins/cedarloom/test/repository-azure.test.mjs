@@ -96,6 +96,7 @@ test('azure repository: links cover Services, Services with org URL, multi-segme
   // 3. Azure DevOps Server with multi-segment collection path
   withEnv({ AZURE_DEVOPS_ORG_URL: 'https://tfs.example.com/tfs/DefaultCollection' }, () => {
     assert.equal(azureLinks.cloneUrl('web/app'), 'https://tfs.example.com/tfs/DefaultCollection/web/_git/app');
+    assert.equal(azureLinks.origin(), 'https://tfs.example.com');
     assert.equal(azureLinks.parseRepository(azureLinks.cloneUrl('web/app')), 'web/app');
     assert.equal(azureLinks.parseRepository('https://user@tfs.example.com/tfs/DefaultCollection/web/_git/app'), 'web/app');
     assert.equal(azureLinks.parseRepository('ssh://tfs.example.com:22/tfs/DefaultCollection/web/_git/app'), 'web/app');
@@ -177,6 +178,7 @@ test('azure repository: exercises all RepositoryProvider operations against offi
     // Links (5)
     assert.equal(call('webUrl', repo, { kind: 'pullRequest', number: 22 }), 'https://dev.azure.com/acme/web/_git/app/pullrequest/22');
     assert.equal(call('cloneUrl', repo), 'https://dev.azure.com/acme/web/_git/app');
+    assert.equal(call('origin'), 'https://dev.azure.com');
     assert.equal(call('closingLine', repo, 42), 'Fixes #42');
     assert.equal(call('parseRepository', 'https://dev.azure.com/acme/web/_git/app'), repo);
     assert.deepEqual(call('parseWebUrl', 'https://dev.azure.com/acme/web/_git/app/pullrequest/22'), { repo, kind: 'pullRequest', number: 22 });

@@ -154,6 +154,7 @@ test('gitea: every RepositoryProvider operation keeps the contract against docum
   for (const [op, args, expected] of [
     ['webUrl', ['acme/app', { kind: 'pullRequest', number: 12 }], 'https://gitea.example.com/acme/app/pulls/12'],
     ['cloneUrl', ['acme/app'], 'https://gitea.example.com/acme/app.git'],
+    ['origin', [], 'https://gitea.example.com'],
     ['closingLine', ['acme/app', 12], 'Closes acme/app#12'],
     ['parseRepository', ['https://gitea.example.com/acme/app.git'], 'acme/app'],
     ['parseWebUrl', ['https://gitea.example.com/acme/app/pulls/12'], { repo: 'acme/app', kind: 'pullRequest', number: 12 }],

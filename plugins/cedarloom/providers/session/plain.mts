@@ -322,6 +322,7 @@ function prepareJob({ repo, from, merge, beside, root, excluded, clone }: { repo
   const rawOrigin = clone ? git(repo, 'remote', 'get-url', 'origin') : '';
   if (credentialed(rawOrigin)) throw refusal('refused start: the origin URL of the clone carries a user name or password, which the sandboxed worker would read: remove it from the URL');
   const origin = clone ? sandboxOrigin(repo, rawOrigin, clone.provider) : rawOrigin;
+  if (clone) refuseOtherOrigin(origin, clone.provider);
   // The checkout's top folder as git resolves it, never a subfolder --repo may name.
   const top = git(repo, 'rev-parse', '--show-toplevel');
   // The job folder first, private, before git makes anything in it; then the slot, which git takes as the empty folder it is.
@@ -431,6 +432,7 @@ function adoptJob({ repo, worktree, root, excluded, clone }: { repo: string; wor
   const origin = https(raw);
   if (!foreign && origin !== https(git(repo, 'remote', 'get-url', 'origin'))) throw new Error(`--worktree ${worktree}: its origin is not ${repo}'s`);
   if (clone && credentialed(raw)) throw refusal('refused start: the origin URL of the worktree carries a user name or password, which the sandboxed worker would read: remove it from the URL');
+  if (clone) refuseOtherOrigin(origin, clone.provider);
   if (origin !== raw) git(worktree, 'remote', 'set-url', 'origin', origin);
   const job = randomUUID();
   const dir = join(root, job);
@@ -488,7 +490,7 @@ const PLUGIN = fileURLToPath(new URL('../../', import.meta.url));
 // A sandboxed worker's credentials: its tokens and signing key, held in memory only, and gh with the owner's git identity. Read with
 // them from the user config: the hosts its sandboxDomains adds, the network its sandboxNetwork names, and the real folders a worker
 // writes (workerFolders). app: what run renews a GitHub App's token with, for a workers.tokens.github of the app form.
-type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[]; provider: string; app?: App };
+type Credentials = { tokens: Tokens; key: Buffer; git: NonNullable<SandboxJob['git']>; domains: string[]; network: string | null; writable: string[]; app?: App };
 // A GitHub App's client ID and private key (PEM), the REST API base it mints at, the owner/repo its tokens are limited to, when the
 // current token expires (ms since the epoch), and the proxy variables of start, which run's own environment (runEnv) leaves out and its
 // renewal mints with. Only start's and run's memory holds it: run gets it on its stdin.
@@ -638,7 +640,7 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
   // The repository's providers come from its entry in the user config's repos section, by origin's owner/repo; never from its project config.
   try { resolved = resolveConfig({ project: repo, skipProject: true, env: process.env }); } catch (e) { throw refuse(`the user config: ${(e as Error).message}`); }
   const gh = executable('gh');
-  if (!gh) throw refuse('gh is in no absolute folder of PATH, and a sandboxed worker pushes with it');
+  if (!gh) throw refuse('gh is in no absolute folder of PATH, and a sandboxed worker runs it');
   const { readable, writable } = workerFolders(box, repo, [...programs, gh], folders, resolved.watch);
   const deadline = Date.now() + COMMANDS_MS;
   const secret = (key: string, source: Source) => readSecret(key, source, { readable, writable }, deadline, refuse);
@@ -676,7 +678,7 @@ function readCredentials(box: SandboxProvider, own: AgentToken, repo: string, pr
   const [name, email] = [config('user.name'), config('user.email')];
   if (!name || !email) throw refuse(`git config user.name and user.email must be set for ${repo}: a sandboxed worker commits as that identity`);
   known = [tokens.agent.value, ...Object.values(tokens.providers)];
-  return { tokens, key, git: { gh, name, email }, domains: resolved.sandboxDomains, network: resolved.sandboxNetwork, writable, provider: resolved.providers.repository, ...(app ? { app } : {}) };
+  return { tokens, key, git: { gh, name, email, provider: resolved.providers.repository, origin: links(resolved.providers.repository).origin() }, domains: resolved.sandboxDomains, network: resolved.sandboxNetwork, writable, ...(app ? { app } : {}) };
 }
 
 type SshDestination = { dest: string; user: string; port?: string; path: string };
@@ -713,6 +715,17 @@ function resolveSshHost(sshDest: { dest: string; port?: string }, deadline: numb
   } catch (e) {
     throw refuse(`ssh -G could not resolve origin's ssh destination ${sshDest.dest}: ${(e as Error).message.split('\n')[0] ?? ''}`);
   }
+}
+
+// A sandboxed worker on another host than GitHub pushes over https to its provider's origin alone (srt.mts gitEnv), so a clone whose
+// origin is no https URL there is refused at its start, not at its push.
+function refuseOtherOrigin(url: string, provider: string) {
+  if (provider === 'github') return;
+  const want = links(provider).origin();
+  let at = '';
+  try { const parsed = new URL(url); if (parsed.protocol === 'https:') at = parsed.origin; } catch { /* no URL: refused below */ }
+  if (!want.startsWith('https:')) throw refusal(`refused start: a sandboxed worker pushes over https alone, and ${provider}'s host is ${want}: name an https host in its host variable`);
+  if (at !== want) throw refusal(`refused start: a sandboxed worker pushes over https to ${want} alone, and the origin of the clone is ${url}: set an https origin on that host`);
 }
 
 // The origin URL a sandboxed worker's repository of its own takes for url, the origin of repo's clone under the repository provider:
@@ -1142,7 +1155,7 @@ function start(argv: string[]) {
     boxed = sandboxOf(worker, values['sandbox'], plugins, values['repo'] as string);
     // The sandbox's own leftovers stay out of the worker's commits and the salvage, as the result and brief do.
     excluded.push(...(boxed.box.excluded ?? []));
-    return cloned({ sandbox: boxed.box.name }) ? { clone: true, provider: boxed.credentials!.provider } : false;
+    return cloned({ sandbox: boxed.box.name }) ? { clone: true, provider: boxed.credentials!.git.provider } : false;
   });
 }
 

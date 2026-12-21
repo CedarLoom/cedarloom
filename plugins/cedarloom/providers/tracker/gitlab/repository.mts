@@ -82,6 +82,7 @@ const path = (page: Page) => {
 export const gitlabLinks: RepositoryLinks = {
   webUrl: (repo, page) => `${base()}/${repo}/-/${path(page)}`,
   cloneUrl: (repo) => `${base()}/${repo}.git`,
+  origin: () => baseUrl().url.origin,
   // GitLab closes an issue of another project by its full path too.
   closingLine: (repo, n) => `Closes ${repo}#${n}`,
   // A URL with a scheme or the scp form [user@]host:path on GitLab's host, whose path below the base URL's is group/project.

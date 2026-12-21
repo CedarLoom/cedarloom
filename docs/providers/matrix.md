@@ -17,10 +17,10 @@ Each cell says how the provider supports the row:
 
 | Cells | GitHub | GitLab | Gitea | Forgejo | Azure DevOps |
 | --- | --- | --- | --- | --- | --- |
-| native | 91 | 83 | 82 | 81 | 79 |
+| native | 91 | 84 | 83 | 82 | 80 |
 | emulated | 0 | 3 | 0 | 0 | 2 |
 | host lacks | 0 | 1 | 4 | 7 | 7 |
-| not built | 1 | 5 | 6 | 4 | 4 |
+| not built | 1 | 4 | 5 | 3 | 3 |
 | n/a | 0 | 0 | 0 | 0 | 0 |
 
 ### Repository operations
@@ -157,10 +157,9 @@ Each cell says how the provider supports the row:
 | A self-hosted instance, through the host variable | native, `GH_HOST` | native, `GITLAB_HOST` | native, `GITEA_HOST` | native, `FORGEJO_HOST` | native, `AZURE_DEVOPS_ORG_URL` |
 | Stacked pull requests merge in order | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) | not built ([#2519](https://github.com/CedarLoom/cedarloom/issues/2519)) |
 | A review bot's threads and comments are told apart | native | native | native | native | native |
-| A worker in the srt sandbox pushes its branch | native | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) | not built ([#2524](https://github.com/CedarLoom/cedarloom/issues/2524)) |
+| A worker in the srt sandbox pushes its branch | native | native | native | native | native |
 
 - Stacked pull requests merge in order on GitHub ([docs](https://docs.github.com/en/pull-requests/get-started/about-stacked-prs)), GitLab ([docs](https://docs.gitlab.com/user/project/merge_requests/reviews/stacked_merge_requests/)), Gitea, Forgejo, Azure DevOps: not built, no stack is recognized or merged in order, [#2519](https://github.com/CedarLoom/cedarloom/issues/2519).
-- A worker in the srt sandbox pushes its branch on GitLab, Gitea, Forgejo, Azure DevOps: not built, the srt sandbox sets git's credential helper for GitHub alone, [#2524](https://github.com/CedarLoom/cedarloom/issues/2524).
 
 ## Issue providers
 

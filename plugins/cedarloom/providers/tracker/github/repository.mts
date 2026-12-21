@@ -230,6 +230,7 @@ const path = (page: Page) => {
 export const githubLinks: RepositoryLinks = {
   webUrl: (repo, page) => `https://${host()}/${repo}/${path(page)}`,
   cloneUrl: (repo) => `https://${host()}/${repo}.git`,
+  origin: () => `https://${host()}`,
   closingLine: (repo, n) => `Closes ${repo}#${n}`,
   // As gh reads a remote: a URL with a scheme, or the scp form [user@]host:path, whose path is exactly owner/repo once the slashes
   // around it and a .git suffix are dropped. An scp host without a dot, or gh's host with a -suffix, is an ssh alias of it.

@@ -82,6 +82,7 @@ test('gitlab links: a remote URL or page link names its project only on GitLab\'
   process.env.GITLAB_HOST = 'https://git.example.com/gitlab';
   delete process.env.GITLAB_SUBFOLDER;
   assert.equal(gitlabLinks.cloneUrl('g/p'), 'https://git.example.com/gitlab/g/p.git');
+  assert.equal(gitlabLinks.origin(), 'https://git.example.com');
   assert.equal(gitlabLinks.closingLine('g/p', 9), 'Closes g/p#9');
   for (const [page, expected] of [
     [{ kind: 'issue', number: 3 }, 'https://git.example.com/gitlab/g/p/-/issues/3'],
@@ -115,6 +116,7 @@ test('gitlab: every RepositoryProvider operation keeps the contract against docu
   for (const [op, args, expected] of [
     ['webUrl', ['o/r', { kind: 'issue', number: 1 }], 'https://gitlab.example.com/o/r/-/issues/1'],
     ['cloneUrl', ['o/r'], 'https://gitlab.example.com/o/r.git'],
+    ['origin', [], 'https://gitlab.example.com'],
     ['closingLine', ['o/r', 1], 'Closes o/r#1'],
     ['parseRepository', ['https://gitlab.example.com/o/r.git'], 'o/r'],
     ['parseWebUrl', ['https://gitlab.example.com/o/r/-/issues/1'], { repo: 'o/r', kind: 'issue', number: 1 }],
