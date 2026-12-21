@@ -265,3 +265,44 @@ test('github permission: URL-encodes valid logins, maps missing-user 404 to none
     assert.equal(refusing.permission('o/r', bad), 'none', JSON.stringify(bad));
   }
 });
+
+test('github stacks: a pull request joins the stack of the one below it, or makes one with it', () => {
+  for (const [listed, path, body] of [
+    [[], 'repos/o/r/stacks', { pull_requests: [4, 5] }],
+    [[{ number: 7, open: false, pull_requests: [] }, { number: 8, open: true, pull_requests: [{ number: 4 }] }], 'repos/o/r/stacks/8/add', { pull_requests: [5] }],
+  ]) {
+    const calls = [];
+    github((args, input) => { calls.push({ args, input }); return calls.length === 1 ? JSON.stringify(listed) : '{}'; }).stackPullRequest('o/r', 4, 5);
+    assert.deepEqual(calls[0].args.slice(0, 2), ['api', 'repos/o/r/stacks?pull_request=4']);
+    assert.deepEqual(calls[1].args.slice(0, 4), ['api', '-X', 'POST', path]);
+    assert.deepEqual(JSON.parse(calls[1].input), body);
+  }
+  // Already in the stack: nothing to send.
+  const again = [];
+  github((args) => { again.push(args); return JSON.stringify([{ number: 8, open: true, pull_requests: [{ number: 4 }, { number: 5 }] }]); }).stackPullRequest('o/r', 4, 5);
+  assert.equal(again.length, 1);
+});
+
+test('github stacks: the asynchronous merge pins the head, reads a pending result and tells merged, queued, pending or failed', () => {
+  const merge = (...answers) => {
+    const calls = [];
+    const repo = github((args) => {
+      calls.push(args);
+      const answer = answers.shift();
+      if (answer instanceof Error) throw answer;
+      return JSON.stringify(answer);
+    });
+    return { calls, result: () => repo.mergeStack('o/r', 5, 'a'.repeat(40)) };
+  };
+  const direct = merge({ status: 'merged', details: { message: 'x', sha: 'b' } });
+  assert.equal(direct.result(), 'merged');
+  assert.deepEqual(direct.calls[0].slice(0, 4), ['api', 'repos/o/r/pulls/5/merge-async', '-H', 'X-GitHub-Api-Version: 2026-03-10']);
+  assert.ok(direct.calls[0].join(' ').includes(`-f sha=${'a'.repeat(40)} -f merge_method=squash -f merge_action=default`));
+  assert.equal(merge({ status: 'enqueued', details: { message: 'queued' } }).result(), 'queued');
+  const slow = merge({ status: 'pending', details: { uuid: 'u1' } }, { status: 'merged', details: { sha: 'b' } });
+  assert.equal(slow.result(), 'merged');
+  assert.equal(slow.calls[1][1], 'repos/o/r/pulls/5/merge-async/u1');
+  assert.equal(merge(Object.assign(new Error('gh failed'), { stderr: 'gh: Conflict (HTTP 409)' })).result(), 'pending');
+  assert.throws(merge({ status: 'pending', details: { uuid: 'u1' } }, { status: 'failed', details: { message: 'not linear' } }).result, /merge of #5 failed: not linear/);
+  assert.throws(merge(Object.assign(new Error('gh failed'), { stderr: 'gh: Forbidden (HTTP 403)' })).result, /gh failed/);
+});

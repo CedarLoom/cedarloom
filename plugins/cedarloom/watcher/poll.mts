@@ -9,7 +9,7 @@ import { addedDependencies, isManifest, manifestChanges } from './merge-checks.m
 import { FlowValidationError, RISKS, type PointStep, type Risk } from '../core/flow.mts';
 import { type Selected } from '../core/flow-select.mts';
 import { inActiveHours } from '../core/triggers.mts';
-import { hookFreeGit } from '../core/git.mts';
+import { gitSigns, hookFreeGit } from '../core/git.mts';
 import { listRuns, readJournal, reduceRun, type RunState } from '../core/journal.mts';
 import { freshness, holdsHuman, ruleHashOf, standing, ownerCleared, type Standing } from '../core/verdict.mts';
 import { budget, unguarded } from '../core/registry.mts';
@@ -25,7 +25,7 @@ import { type Taken } from './choices.mts';
 import { limitsOf, sessionOf } from '../shared/order.mts';
 import { applied, capOf, keysOf } from './caps.mts';
 import { claimRun, gateDecision, type GateHolder, ownerGate, takeMoved, unsandboxed } from './run-journal.mts';
-import { alertsOf, isFlowRun, issueHome, mergeHead, openFlowRuns, pickAt, pickTemplate, redOf, startFlowRun } from './flow-runner.mts';
+import { alertsOf, isFlowRun, issueHome, mergeHead, openFlowRuns, pickAt, pickTemplate, redOf, stackParent, startFlowRun } from './flow-runner.mts';
 import { holdLine, mergeHolds, MERGE_HELD, verifiedTree, type Hold } from './merge-before.mts';
 import { onOf } from '../shared/metrics.mts';
 import { grade, GRADE_HIGH, gradeComment, inHours, revertRate, type Graded } from '../core/grade.mts';
@@ -41,6 +41,7 @@ import { chose, closeOutside, defaulted, issueState, isTaken, labelEvents, label
 import { failedLogs, failedRuns, fixRed, holdsRed, markRed, newestRuns, pollWorkflows, type RedFix, redLine, redRun, rerunAll, rerunLogs, withLogs } from './red.mts';
 import { factsOf, flowHooks, followChains, ownerAdded, pollIssues, pollShape, releaseStaleClaims } from './issues.mts';
 import { labelRisk } from './ready.mts';
+import { stacksOn } from './stack.mts';
 import { fireTriggers } from './trigger-runner.mts';
 import { pollAnalyze } from './runs.mts';
 import { sameRepo } from '../shared/repository.mts';
@@ -145,8 +146,9 @@ function baseLinks(repo: string, baseTip: string): [string, () => string][] | st
 }
 // Merges pr pinned to the head the gate judged, never with --admin or --auto; where its base requires a merge queue (queue), enqueues it
 // pinned to that head, and the queue merges it later by its own merge method; not where a take landed since the poll's read (taken).
-// The review bots (bots) are never waited on (withoutBots). Returns what happened.
-export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => []): string {
+// The review bots (bots) are never waited on (withoutBots). A part of a stack (stacked) merges by the asynchronous merge, which the legacy
+// merge endpoints cannot do for one, and which queues it where the base has a merge queue. Returns what happened.
+export function merge(repo: string, n: number, head: string, base: string, queue: boolean, taken: () => boolean, release: (now: Pick<Pr, 'headRefName' | 'title' | 'labels'>) => Release = () => null, bots: () => string[] = () => [], stacked = false): string {
   // Read again: a check can turn red after the list was read (merge.mts does the same).
   const now = repositoryOf(repo).pullRequest(repo, n);
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
@@ -163,10 +165,16 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   let failed = '';
   // The head the queue entry holds, null for none.
   let queued: string | null = null;
+  // The asynchronous merge of a stack's part still runs: it ends by itself, merged or not.
+  let running = false;
   try {
-    if (queue) {
-      // An auto-merge already on is not the queue's: off first, so a later head of the author's is not enqueued by it unjudged.
-      if (now.autoMerge) repositoryOf(repo).disableAutoMerge(repo, n);
+    // An auto-merge already on is not the gate's: off first, so a later head of the author's is not merged or enqueued by it unjudged.
+    if ((stacked || queue) && now.autoMerge) repositoryOf(repo).disableAutoMerge(repo, n);
+    if (stacked) {
+      const result = repositoryOf(repo).mergeStack(repo, n, head);
+      if (result === 'queued') queued = head;
+      else if (result === 'pending') running = true;
+    } else if (queue) {
       queued = repositoryOf(repo).enqueuePullRequest(repo, n, head);
       if (queued === null) failed = 'the merge queue gave no entry';
     } else repositoryOf(repo).mergePullRequest(repo, n, head);
@@ -192,6 +200,7 @@ export function merge(repo: string, n: number, head: string, base: string, queue
   if (after.state === 'MERGED') return `merged ${head}`;
   // Queued: merging, which the queue finishes or takes back; GitHub reports its merge state UNKNOWN meanwhile, so decide waits.
   if (queued === head) return `queued ${head}`;
+  if (running) return `pending ${head}`;
   if (queued !== null) {
     // Its head moved: GitHub may have taken it out already, so a failed dequeue is said, not hidden.
     let out = 'taken out again';
@@ -421,13 +430,6 @@ function holdsTip(clone: string, pr: Pr, tip: string): boolean {
     throw e;
   }
   return true;
-}
-// Whether git is configured to sign commits (commit.gpgsign = true). git commit-tree is plumbing and ignores commit.gpgsign without -S.
-export function gitSigns(git: (...args: string[]) => string): boolean {
-  try { return git('config', '--type=bool', '--get', 'commit.gpgsign').trim() === 'true'; } catch (e) {
-    if ((e as { status?: number }).status === 1) return false;
-    throw e;
-  }
 }
 // Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed whenever the base's
 // rules require it or git has commit.gpgsign enabled; fence runs right before the push and throws to hold it. Returns the pushed
@@ -1186,6 +1188,12 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       } else if (d.action === 'merge' && merged) {
         line = 'wait: green, a merge of this repository ran this poll, judged against its base on the next poll';
       } else if (d.action === 'merge') {
+        // A part of a stack, one a run stacked on the part below or one with a run's part on it, merges by the asynchronous merge, which takes
+        // every open part below it too: so only once the part below merged, never while it is open (a retarget by hand, say).
+        const parents = flowRuns.flatMap((r) => stackParent(r) ?? []);
+        const stacked = stacksOn(cfg) && (parents.length > 0 || runsOf(poll).some((r) => r.status === 'open' && isFlowRun(r.runId) && sameRepo(r.repo, repo) && stackParent(r) === pr.number));
+        const lower = parents.at(-1);
+        if (lower !== undefined && repositoryOf(repo).pullRequest(repo, lower).state !== 'MERGED') throw new NextPoll(`not merged: the part below it, #${lower}, has not merged`);
         const tip = baseTipOf(repo, base);
         // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
         if (tip !== defaultHead?.oid) throw new NextPoll(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
@@ -1258,10 +1266,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const taken = [hold.taken, graded?.grade === 'high' && !approvedHigh ? why : null, holds.length ? `merge.before ${holds.map(holdLine).join('; ')}` : null].filter((s) => s !== null).join('; ') || null;
             // Set first: a merge can land and the read after it fail. An enqueue moves no base, so the next pull request enqueues too.
             merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins);
+            line = merge(repo, pr.number, pr.headRefOid, base, queue, takenNow, releaseFor, () => cfg.reviewBots.logins, stacked);
             if (line === 'skip: taken' || line.startsWith('queued ')) merged = false;
             // Queued, the merge is the queue's: what is said after a merge is said now; the pull request stays open until it lands.
-            const entered = line.startsWith('queued ');
+            const entered = line.startsWith('queued ') || line.startsWith('pending ');
             if (entered) enqueued.set(at, pr.headRefOid);
             if (line.startsWith('merged ')) {
               mergedNumbers.add(pr.number);
@@ -1491,7 +1499,8 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
     if (!Array.isArray(list) || !list.every((x) => typeof x === 'string')) throw new Error('not a list of run IDs');
     settled = new Set(list);
   } catch (e) { note(poll, `${repo} flow run outside issues`, `none closed: ${OUTSIDE_CLOSED} not read: ${message(e)}`, 'warn'); }
-  const outside = (r: RunState) => settled !== null && r.tracker !== null && r.issue !== null && !settled.has(r.runId);
+  // A stacked part's issue too: GitHub's closing keyword may not reach a pull request that was opened on another part's branch.
+  const outside = (r: RunState) => settled !== null && (r.tracker !== null || stackParent(r) !== null) && r.issue !== null && !settled.has(r.runId);
   const due = runsOf(poll).filter((r) => isFlowRun(r.runId) && sameRepo(r.repo, repo) && r.pr !== null && !open.has(r.pr) && (event(r) || outside(r)));
   if (!due.length) return;
   if (due.some(event)) {
@@ -1506,7 +1515,7 @@ export function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName
       const { state, closedAt, mergedAt } = repositoryOf(repo).pullRequest(repo, n);
       if (state === 'OPEN') continue;
       if (outside(r) && state === 'MERGED') {
-        closeOutside({ tracker: r.tracker!, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
+        closeOutside({ tracker: r.tracker ?? repo, issue: r.issue! }, repositoryOf(repo).webUrl(repo, { kind: 'pullRequest', number: n }));
         settled!.add(r.runId);
         // Only the runs still kept stay listed.
         const kept = new Set(runsOf(poll).map((x) => x.runId));

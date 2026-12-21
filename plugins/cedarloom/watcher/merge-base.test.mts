@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { hookFreeGit } from '../core/git.mts';
-import { gitSigns, mergeBase } from './poll.mts';
+import { gitSigns, hookFreeGit } from '../core/git.mts';
+import { mergeBase } from './poll.mts';
 
 const HEAD_OID = 'a'.repeat(40);
 const BASE_OID = 'b'.repeat(40);

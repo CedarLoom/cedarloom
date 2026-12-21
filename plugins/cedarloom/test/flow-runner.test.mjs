@@ -855,6 +855,50 @@ test('flow runner merged gate: the gate opens the run\'s pull request and waits 
   assert.match(forged.state.reason, /is no merge of main/);
 });
 
+test('flow runner stacked part: once the part below it squash-merged, its gate rebases the run\'s branch onto the default branch and records the push; a conflict fails the run', async () => {
+  const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
+  // A run stacked on pull request 5, whose branch lower holds lower.txt; the run's commit changes own.txt, or lower.txt where conflict. Then
+  // pull request 5 merged by a squash that gave main lower.txt with other text; gives the run's state after its gate read that.
+  const stacked = async (conflict) => {
+    const c = clone(), origin = join(root, `origin-${n}`);
+    // The restack commits as whoever the clone's config names.
+    git(c, 'config', 'user.name', 't');
+    git(c, 'config', 'user.email', 't@t');
+    git(origin, 'checkout', '-q', '-b', 'lower');
+    writeFileSync(join(origin, 'lower.txt'), 'one\n');
+    git(origin, 'add', '.');
+    git(origin, 'commit', '-q', '-m', 'lower');
+    const lowerHead = git(origin, 'rev-parse', 'HEAD');
+    git(origin, 'checkout', '-q', 'main');
+    git(c, 'fetch', '-q', 'origin');
+    const s = start('merged', { clone: c, base: 'lower', stack: 5 });
+    gh({ origin, branch: s.branch, checks: [] });
+    const runId = startFlowRun(s), tree = flowWorktree(runId);
+    writeFileSync(join(tree, conflict ? 'lower.txt' : 'own.txt'), 'own\n');
+    git(tree, 'add', '.');
+    git(tree, 'commit', '-q', '-m', 'Change own');
+    assert.equal((await advanceFlowRun(runId)).pr, 7);
+    writeFileSync(join(origin, 'lower.txt'), 'squashed\n');
+    git(origin, 'add', '.');
+    git(origin, 'commit', '-q', '-m', 'lower (#5)');
+    git(origin, 'update-ref', 'refs/pull/5/head', lowerHead);
+    const merged = { number: 5, url: 'https://github.com/o/r/pull/5', state: 'MERGED', author: { login: 'me' }, body: '', headRefName: 'lower', headRefOid: lowerHead, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeStateStatus: 'CLEAN', reviewDecision: '', autoMergeRequest: null, createdAt: '2026-12-01T00:00:00Z', closedAt: null, mergedAt: '2026-12-01T00:00:00Z', mergeCommit: null };
+    gh({ origin, branch: s.branch, checks: [], answers: [['pr view 5', merged]] });
+    return { runId, tree, origin, branch: s.branch, state: await advanceFlowRun(runId) };
+  };
+  const pushes = (runId) => readJournal(runId).events.filter((e) => e.event === 'pr.pushed').map((e) => e.headSha);
+  const clean = await stacked(false);
+  const [first, second] = pushes(clean.runId);
+  assert.equal(pushes(clean.runId).length, 2);
+  assert.equal(git(clean.origin, 'rev-parse', clean.branch), second);
+  assert.equal(git(clean.origin, 'log', '--format=%s', `${git(clean.origin, 'rev-parse', 'main')}..${second}`), 'Change own');
+  assert.equal(git(clean.tree, 'rev-parse', 'HEAD'), second);
+  assert.notEqual(first, second);
+  const conflicted = await stacked(true);
+  assert.equal(conflicted.state.outcome, 'failed');
+  assert.match(conflicted.state.reason, /restacking pull request #7 onto #5 conflicts in lower\.txt/);
+});
+
 test('flow runner pull request body: the build step\'s worker gives the title and fields of the run\'s pull request, which the watcher fills into the repository\'s template in its clone and opens the pull request with, and a later text becomes its body once; none, or fields the template check refuses, fail the step, and a worker that reports the issue done writes none', async () => {
   const git = (dir, ...args) => execFileSync(gitProgram(), ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim();
   const risk = ['Alignment: low - as the issue asks.', 'Impact: low - one file.', 'Verification: low - tested.', 'Door: two-way - a revert undoes it.', 'Error detection: low - tests fail.'];
