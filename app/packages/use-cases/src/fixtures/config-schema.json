@@ -5129,7 +5129,7 @@
                         "routine": "builtin/build",
                         "elevated": "builtin/build"
                       },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated)."
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
                     },
                     "issues": {
                       "type": "integer",
@@ -7972,7 +7972,7 @@
                         "routine": "builtin/build",
                         "elevated": "builtin/build"
                       },
-                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated)."
+                      "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
                     },
                     "issues": {
                       "type": "integer",
@@ -10734,7 +10734,7 @@
                 "routine": "builtin/build",
                 "elevated": "builtin/build"
               },
-              "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated)."
+              "description": "The flow template or chain id a batch follows, one for every class or one per class (routine, elevated); a class that names none follows flow.default."
             },
             "issues": {
               "type": "integer",
