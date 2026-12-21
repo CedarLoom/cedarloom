@@ -16,8 +16,8 @@ import {
   tasksView,
   flow,
   kaizenAnswers,
-  usageAnswer,
 } from './fixtures.ts';
+import { usageAnswer } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {

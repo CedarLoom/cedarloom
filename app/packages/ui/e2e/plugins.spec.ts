@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, viewWith, machine, accessibleInBoth, extensionFixture, extensions } from './fixtures.ts';
+import { target, viewWith, machine, accessibleInBoth } from './fixtures.ts';
 import { postsOf } from './posts.ts';
+import { extensionFixture, extensions } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
-import { target, type Answers, viewWith, machine, dashboards, accessibleInBoth, stats } from './fixtures.ts';
+import { target, type Answers, viewWith, machine, dashboards, accessibleInBoth } from './fixtures.ts';
+import { stats } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {

@@ -10,10 +10,8 @@ import {
   accessibleIn,
   accessibleInBoth,
   inBothSchemes,
-  featuresOf,
-  settingsRead,
-  usageAnswer,
 } from './fixtures.ts';
+import { featuresOf, settingsRead, usageAnswer } from './view-fixtures.ts';
 
 const served = appServer();
 test.beforeAll(() => {
