@@ -3,3 +3,7 @@
 import { reap } from '../core/leftovers.mts';
 
 export const stopAfter = (t, folder) => t.after(() => { reap(folder); });
+
+// Ends the process group a job's recorded worker leads: a session runner and what it started. No pid, or one that is gone, is no group
+// (kill(-0) would end the test runner's own).
+export const killGroup = (pid) => { if (pid) try { process.kill(-pid, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') throw e; } };
