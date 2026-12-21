@@ -114,6 +114,7 @@ export const changesWith = async (page: Page, answers: Answers, path = '/changes
     'GET /api/attention': () => [200, { marks: [] }],
     'GET /api/cli/compat': () => [200, { status: 'ok', version: '0.12.0', app: '0.12.0' }],
     'GET /api/runs': () => [200, { runs: [], findings: [] }],
+    'POST /api/metrics': () => [200, {}],
     ...answers,
   };
   await page.route('**/api/**', async (route) => {

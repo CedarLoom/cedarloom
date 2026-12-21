@@ -3406,7 +3406,48 @@ export interface paths {
       };
     };
     put?: never;
-    post?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['ClientMeasureInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['MetricsRecorded'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
     delete?: never;
     options?: never;
     head?: never;
@@ -7259,6 +7300,19 @@ export interface components {
       };
       change?: string;
     };
+    ClientMeasureInput:
+      | {
+          /** @constant */
+          kind: 'render';
+          view: string;
+          ms: number;
+        }
+      | {
+          /** @constant */
+          kind: 'error';
+          message: string;
+        };
+    MetricsRecordedInput: Record<string, never>;
     ConfigCompareInput: {
       rows: {
         agent: string;
@@ -12267,6 +12321,19 @@ export interface components {
       };
       change?: string;
     };
+    ClientMeasure:
+      | {
+          /** @constant */
+          kind: 'render';
+          view: string;
+          ms: number;
+        }
+      | {
+          /** @constant */
+          kind: 'error';
+          message: string;
+        };
+    MetricsRecorded: Record<string, never>;
     ConfigCompare: {
       rows: {
         agent: string;

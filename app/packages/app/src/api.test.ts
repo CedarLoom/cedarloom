@@ -70,7 +70,14 @@ const served = async (begun: (notes: string) => void = () => undefined) => {
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId };
   const project = { storeDir: () => storeDir, clock, node: '26.13.0', required: '>=26' };
   const machine = { ...idleMachine, exec };
-  const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(root, 'ui') });
+  const app = await buildServer({
+    session,
+    log: () => undefined,
+    project,
+    machine,
+    ui: join(root, 'ui'),
+    metrics: { record: () => undefined },
+  });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
   return { app, notes, root, storeDir };
@@ -398,7 +405,14 @@ const outside = async (lists: (clone: string) => (Executed | null)[]) => {
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newChangeId: () => 'u1' };
   const project = { storeDir, clock, node: '26.13.0', required: '>=26' };
   const machine = { ...idleMachine, exec };
-  const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(base, 'ui') });
+  const app = await buildServer({
+    session,
+    log: () => undefined,
+    project,
+    machine,
+    ui: join(base, 'ui'),
+    metrics: { record: () => undefined },
+  });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
   // Every file of the state folder and the clone's .claude folder with its bytes.
