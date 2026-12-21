@@ -156,13 +156,16 @@ function specs(manifest: Manifest): Map<string, string[]> {
 // A spec's source: the registry for a version, range or tag; else the spec itself (an npm: alias, git, github:, a URL, file:, link:,
 // workspace:, an owner/repo shorthand, a tarball or folder by its path), or unread.
 const source = (spec: string): string => (spec !== '' && !/[:/\\]/.test(spec) && !/^\.|\.(tgz|tar|tar\.gz)$/i.test(spec) ? 'registry' : spec);
-// The package.json files among files (a comparison's files) that add a dependency at the head, as "<path> <names>": a name in a
+// A package name as npm's registry holds one, which actions.dependencies' lists match.
+const PACKAGE = /^(@[a-z0-9._~-]+\/)?[a-z0-9._~-]+$/;
+// The package.json files among files (a comparison's files) that add a dependency at the head, each with the names it adds and plain,
+// those of them that name a registry package by its name and fetch it from the registry at every spec: a name in a
 // dependency section of the head that no dependency section of the base names, or whose spec's source changed to one other than the
 // registry. A file gone at the head adds none, and one that does not parse is manifestChanges's; a renamed one is compared with its old
 // path's base. read(path) gives each side's text, null where that side has no regular file of the path.
 // shortcut: npm manifests only; other ecosystems' manifests (go.mod, Cargo.toml, requirements.txt) add dependencies unnoticed, until a
 // reader for each is worth its parser.
-export function addedDependencies(files: ChangedFile[], read: Sides): string[] {
+export function addedDependencies(files: ChangedFile[], read: Sides): { path: string; names: string[]; plain: string[] }[] {
   return files.filter((f) => f.status !== 'removed' && isManifest(f.path)).flatMap(({ path, previousPath }) => {
     // A renamed manifest adds what its old path's base did not name.
     const [base, head] = [read(previousPath ?? path).base, read(path).head];
@@ -170,7 +173,8 @@ export function addedDependencies(files: ChangedFile[], read: Sides): string[] {
     if (before === null || after === null || head === null) return [];
     const known = specs(before);
     const moved = (spec: string, base: string[]): boolean => source(spec) !== 'registry' && !base.some((b) => source(b) === source(spec));
-    const added = [...specs(after)].filter(([name, all]) => !known.has(name) || all.some((spec) => moved(spec, known.get(name) ?? []))).map(([name]) => name);
-    return added.length ? [`${path} ${added.join(', ')}`] : [];
+    const added = [...specs(after)].filter(([name, all]) => !known.has(name) || all.some((spec) => moved(spec, known.get(name) ?? [])));
+    const plain = added.filter(([name, all]) => PACKAGE.test(name) && all.every((spec) => source(spec) === 'registry')).map(([name]) => name);
+    return added.length ? [{ path, names: added.map(([name]) => name), plain }] : [];
   });
 }
