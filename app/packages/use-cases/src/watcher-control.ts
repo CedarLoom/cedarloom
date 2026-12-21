@@ -237,7 +237,7 @@ const PROJECT_FIELDS =
   'pullRequests(states: MERGED, first: 30, orderBy: {field: UPDATED_AT, direction: DESC}) ' +
   '{ nodes { number title url mergedAt baseRefName author { login } } } ' +
   // The newest tags, compared with the default branch's head: the commits since the latest release's tag among them.
-  'refs(refPrefix: "refs/tags/", first: 20, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) ' +
+  'refs(refPrefix: "refs/tags/", first: 10, orderBy: {field: TAG_COMMIT_DATE, direction: DESC}) ' +
   '{ nodes { name compare(headRef: "HEAD") { aheadBy } } } }';
 
 // GitHub's answer of each repository by its alias, null where it found none.
@@ -284,7 +284,7 @@ const ProjectsRead = z.object({
 
 type Found = NonNullable<z.infer<typeof ProjectsRead>['data'][string]>;
 
-// The latest pull request merged into the default branch among those read, which GitHub orders by last update.
+// The latest pull request merged into the default branch among the 30 last updated; null when none of them is.
 const latestMergedOf = (found: Found): ProjectStates['projects'][number]['latestMerged'] => {
   const onDefault = found.pullRequests.nodes.filter((pull) => pull.baseRefName === found.defaultBranchRef?.name);
   const latest = onDefault.toSorted((a, b) => b.mergedAt.localeCompare(a.mergedAt))[0];
@@ -316,8 +316,18 @@ const projectOf = async (
   };
 };
 
-// Git as the app runs it in a clone: its configuration cannot start an fsmonitor, and a read takes no index lock a worker's commit would meet.
-const GIT_READ = ['--no-optional-locks', '-c', 'core.fsmonitor=false'];
+// Git as the app runs it in a clone: its configuration starts no fsmonitor, replace refs or commit-graph file bends
+// what it reads, and a read takes no index lock that a worker's commit would meet.
+const GIT_READ = [
+  '--no-optional-locks',
+  '--no-replace-objects',
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  'core.commitGraph=false',
+  '-c',
+  'submodule.recurse=false',
+];
 
 // What `git` printed for a read of the clone, null where it is missing, failed or was stopped at its limit.
 const readGit = async (exec: Exec, args: readonly string[]): Promise<string | null> => {
@@ -343,6 +353,8 @@ const syncOf = async (exec: Exec): Promise<{ behind: number | null; ahead: numbe
 // The checked-out branch's name and what the clone holds locally, without a network call; null where Git is missing, says
 // it is no working tree or was stopped at its limit.
 const cloneState = async (exec: Exec): Promise<ProjectStates['projects'][number]['clone']> => {
+  // `git status` runs a clean filter of the clone's configuration, which no flag turns off: such a clone is not read.
+  if ((await readGit(exec, ['config', '--get-regexp', '^filter\\..*\\.(clean|process)$'])) !== null) return null;
   const status = await readGit(exec, ['status', '--porcelain']);
   if (status === null) return null;
   const branch = await readGit(exec, ['branch', '--show-current']);
