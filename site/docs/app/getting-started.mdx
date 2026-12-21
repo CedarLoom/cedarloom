@@ -48,3 +48,5 @@ Outside the project, the app keeps one change store per project in its state fol
 - The state folder is `CEDARLOOM_STATE_DIR` when it is set, else `cedarloom` in `XDG_STATE_HOME`, else `~/.local/state/cedarloom` on Linux and macOS and `%LOCALAPPDATA%\cedarloom` on Windows.
 - Each project has a folder in it named by the first 16 hex digits of the SHA-256 of the project's real path, such as `~/.local/state/cedarloom/12183021ea22b532/`.
 - That folder holds `runs.sqlite`, the changes and their steps; `backups/<change>/`, the files a change replaced or deleted, which undo puts back; and `lock.sqlite`, which lets one process change the store at a time.
+
+The state folder also holds `app-metrics.jsonl`, the app's record of how it performs: its startup time, each API route's latency, each view's render time and each error the page throws, one JSON line each, the newest 2000 to 4000 kept. Nothing leaves the machine; [`cedarloom health`](../../../cli/README.md#cedarloom-health---json) reads it for its `app` area.
