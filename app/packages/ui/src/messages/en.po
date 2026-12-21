@@ -3747,3 +3747,15 @@ msgstr "An exit code is a number from 0 to 255."
 #. js-lingui-explicit-id
 msgid "ui.flows.edit.exit-taken"
 msgstr "Another row has this exit code."
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-title"
+msgstr "Live output: {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-label"
+msgstr "Live output of step {step}"
+
+#. js-lingui-explicit-id
+msgid "ui.runs.live-log-waiting"
+msgstr "Waiting for output."

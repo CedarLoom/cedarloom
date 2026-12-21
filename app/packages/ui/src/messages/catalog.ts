@@ -691,6 +691,9 @@ export const MESSAGE_IDS = [
   'ui.runs.field',
   'ui.runs.findings',
   'ui.runs.freshness',
+  'ui.runs.live-log-label',
+  'ui.runs.live-log-title',
+  'ui.runs.live-log-waiting',
   'ui.runs.progress',
   'ui.runs.running',
   'ui.runs.step-status',
@@ -1645,6 +1648,9 @@ export interface MessagePlaceholders {
   'ui.runs.field': 'field';
   'ui.runs.findings': 'raised' | 'taken';
   'ui.runs.freshness': 'current' | 'tree';
+  'ui.runs.live-log-label': 'step';
+  'ui.runs.live-log-title': 'step';
+  'ui.runs.live-log-waiting': never;
   'ui.runs.progress': 'step';
   'ui.runs.running': 'step';
   'ui.runs.step-status': 'status';

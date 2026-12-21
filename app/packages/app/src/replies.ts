@@ -13,6 +13,7 @@ const STATUS: Partial<Record<Code, number>> = {
   'config.refused': 409,
   'config.scope': 409,
   'artifact.unknown': 404,
+  'run.unknown': 404,
   'extension.unknown': 404,
   'project.clone-unknown': 404,
   'extension.unapproved': 409,
