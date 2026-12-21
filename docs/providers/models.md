@@ -64,6 +64,16 @@ A pick tries the routes in this order and takes the first that is configured, se
 
 An OpenCode worker of a graded build runs the grade's first open model a route takes ([Start order](../watcher/start-order.md#candidate-order)). Each OpenCode session searches the routes once when it starts, and its model line names the route's OpenCode model, such as `openrouter/z-ai/glm-5.3`, for each graded role, and the agent's default model where no model of the grade has a route.
 
+## Extension batch providers
+
+An approved extension may provide a batch provider: its manifest declares it with `"capability": "batch"` ([Extensions](../../site/docs/extensions.mdx)), and a judge candidate names it as `{ "agent": "opencode", "model": "<extension id>/<provider>/<Hugging Face repo id>" }`, four parts where a built-in batch provider's model has three. A four-part model counts as one only where an installed extension's manifest declares that batch provider, so a hosted OpenCode model of four parts stays no batch judge. The judge then sends all of a pass's prompts to its `run` subcommand at once, as it does to the `colab` batch provider ([Monitor](../monitor.md#rubric-scores)). Core checks what `run` takes and prints against its schema, `providers/batch/extension.schema.json`, published as `cli/contract/providers/batch.schema.json`:
+
+| Subcommand | Argument | Prints |
+|---|---|---|
+| `run` | the path of a file (mode `600`, removed after the run) holding `{"model", "prompts"}`: the Hugging Face repo id and the prompts | `{"answers"}`: one per prompt, in their order, each `{"text", "tokens"}` (`tokens` as `{"input", "output", "cacheWrite"}`, or `null` where unread) or `{"error"}` |
+
+Core refuses answers whose count is not the prompts'. A run stops after 3 hours and may print up to 64 MiB; an interrupt stops the run, and its input file, which holds the judge's transcripts, goes with it. The judge's transcripts reach the extension's code, in the `ext run` environment. The providers layer reaches it only as a child process: `providers/batch/extension.mts` runs `extensions/batch.mts`, with the prompts on its stdin, which verifies the extension's approval and folder first.
+
 ## Sources
 
 Parameters and licences come from each model card linked above. The API ids come from [OpenRouter's catalog as models.dev lists it](https://models.dev/api.json), [DeepSeek's models](https://api-docs.deepseek.com/quick_start/pricing), [Kimi K3.1 Pro's card](https://huggingface.co/moonshotai/Kimi-K3.1-Pro), [Z.ai GLM-5.3](https://docs.z.ai/guides/llm/glm-5.3) and [GLM-5.3-Flash](https://docs.z.ai/guides/llm/glm-5.3-flash), [MiniMax's models](https://platform.minimax.io/docs/guides/models-intro), [Alibaba Cloud Model Studio](https://www.alibabacloud.com/help/en/model-studio/compatibility-of-openai-with-dashscope) and [Mistral's models](https://docs.mistral.ai/getting-started/models/models_overview/).
