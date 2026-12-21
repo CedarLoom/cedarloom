@@ -61,7 +61,7 @@ jobs:
                 IFS=$'\t' read -r tag published <<< "$newest"
                 tagged=$(gh api "repos/$REPO/commits/$tag" --jq .sha)
                 # ISO 8601 UTC times compare as strings.
-                if [ "$tagged" = "$RUN_SHA" ] && [[ ! "$published" < "$RUN_STARTED" ]]; then deploy=true; fi
+                if [ -n "$RUN_STARTED" ] && [ "$tagged" = "$RUN_SHA" ] && [[ ! "$published" < "$RUN_STARTED" ]]; then deploy=true; fi
               fi ;;
           esac
           [ "$deploy" = true ] || [ "$deploy" = false ] || { echo "::error::no deploy decision for $EVENT"; exit 1; }
