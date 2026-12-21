@@ -37,7 +37,7 @@ import { appendEvent, atPlace, checkFiled, MAX_SUMMARY, foldRunToIndexes, type J
 import { DEFAULT_STEP_SKILL, formatStepSkillBrief, resolveStepSkill, validateSkillName } from '../core/skill-resolve.mts';
 import { freshness, parseVerdict, ruleHashOf, type Standing, standing, type Verdict, VERDICTS } from '../core/verdict.mts';
 import { flowOf, unbound } from './run-journal.mts';
-import { classModels, overrideBelow, type OverrideStep, type RunModels } from '../core/model-override.mts';
+import { classModels, overrideBelow, overrideStep, overrideSteps, REVIEWS, type OverrideStep, type RunModels } from '../core/model-override.mts';
 import { branchKey, headChecks, type Candidate, type Cleaned, cleaned, cloneOf, committedConfig, type Config, type Job, labelsOf, live, log, message, missingJob, note, ownerLift, ownRepository, type Poll, readJobs, repoConfig, type Role, repositoryOf, sameLabel, type Status, trackerOf, WORKER, writeJobs } from './common.mts';
 import { isTaken, withBot } from './ends.mts';
 import { cachedThreshold, FOOTPRINT_REASON, footprintBetween } from './footprint.mts';
@@ -428,9 +428,6 @@ function addWorktree(clone: string, base: string, tree: string, sandbox: string,
   }
   return { head, continued, origin };
 }
-
-// The roles whose agent step ends by the standing of the run's verdicts (reviewStanding): valid approved, a fail findings.
-const REVIEWS = new Set(['review', 'recheck', 'securityReview']);
 
 // Why this runner cannot run step yet, or null; inBranch: the step is inside a parallel branch, whose pull request steps and gates would
 // read or push a worktree other than the run's. sandbox: the run's sandbox, which a command step runs in (runCommand).
@@ -1227,6 +1224,9 @@ export function pickTemplate(flow: Flow, input: SelectInput, at: PickAt): Select
 // The steps a plan runs that check a write: its reviews, fixes, rechecks and specs by role, and its gates by kind.
 const checks = (plan: FlowPlan) => new Set(plan.steps.flatMap((s) => (s.kind === 'gate' ? [`gate ${s.gateKind}`] : isAgentStep(s) && s.role ? [s.role] : [])));
 
+// The step roles a run of the repository whose config is flow takes an override on: those of the plan of the template pickTemplate picks.
+export const flowOverrideSteps = (flow: Flow, input: SelectInput, at: PickAt): OverrideStep[] => overrideSteps(compileFlow(pickable(pickTemplate(flow, input, at).template, flow, at).template, flow, input.risk));
+
 // Whether template a runs looser than template b under flow's floor: a looser gate for a risk class, more follow-ups, or a plan of a class
 // that lacks a kind of check b's plan of that class runs (a template that does not compile at a class b compiles at is looser).
 function looserThan(a: string, b: string, flow: Flow, at: PickAt): boolean {
@@ -1493,13 +1493,6 @@ export function mayEndDone(job: Job & { flow: NonNullable<Job['flow']> }, s: Pic
 
 // Whether a step's worker is the build a retry starts again: an agent step's of the build role on the build role's candidates.
 const retried = ({ step }: AgentStep) => isAgentStep(step) && step.role === 'build' && step.agent === undefined && (step.modelRole ?? 'build') === 'build';
-
-// The step role of an override (model-override.mts) a step runs under: its modelRole where that is one, else by its role a review's or
-// security review's review, a recheck's verify, any other's build.
-const overrideStep = (step: AgentFlowStep | MergeFlowStep): OverrideStep | null => {
-  const role = step.modelRole ?? (step.role === 'recheck' ? 'verify' : REVIEWS.has(step.role ?? '') ? 'review' : 'build');
-  return role === 'build' || role === 'review' || role === 'verify' ? role : null;
-};
 
 // The candidates a step runs on: a fanOut target's agent, model and effort; an agent or merge step's own; the run's model override of its
 // step role (run.started.models, overrideStep); else those of its modelRole,

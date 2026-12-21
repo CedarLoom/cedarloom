@@ -707,25 +707,38 @@ describe('the model override routes', () => {
   it("model routes: set as the app's and clear run only with the session and CSRF value, an issue and choice texts", async () => {
     const overrides = {
       overrides: { 'acme/site#12': { from: 'app', at: '2026-12-18T09:30:00.000Z', texts: ['model:build:frontier'] } },
+      grades: { 'acme/site#12': { claude: { frontier: ['opus'] } } },
     };
     const { send, ran, post } = await served({
-      'cedarloom model set acme/site#12 model:build:frontier --app --json': JSON.stringify(overrides),
-      'cedarloom model clear acme/site#12 --json': JSON.stringify({ overrides: {} }),
+      'cedarloom model set acme/site#12 model:build:frontier --app --expect none --json': JSON.stringify(overrides),
+      'cedarloom model clear acme/site#12 --expect 2026-12-18T09:30:00.000Z --json': JSON.stringify({
+        overrides: {},
+        grades: {},
+      }),
+      'cedarloom model set acme/site#12 model:build:codex/gpt-6.2-sol effort:review:max --app --expect none --json':
+        JSON.stringify(overrides),
     });
-    expect(await send('POST', '/api/models', { issue: 'acme/site#12', texts: ['model:build:frontier'] })).toEqual([
-      200,
-      overrides,
-    ]);
-    expect(await send('POST', '/api/models', { issue: 'acme/site#12', texts: [] })).toEqual([200, { overrides: {} }]);
-    const body = { issue: 'acme/site#12', texts: ['model:frontier'] };
-    expect(await post('/api/models', body, { host: HOST })).toEqual([401, { code: 'session.cookie', params: {} }]);
-    const texts = ['--help', 'model:opus --cli', 'model:claude/opus', 'size:frontier', 'model:test:frontier'];
     expect(
-      await Promise.all(texts.map((text) => send('POST', '/api/models', { issue: 'acme/site#12', texts: [text] }))),
+      await send('POST', '/api/models', { issue: 'acme/site#12', texts: ['model:build:frontier'], expect: 'none' }),
+    ).toEqual([200, overrides]);
+    expect(
+      await send('POST', '/api/models', { issue: 'acme/site#12', texts: [], expect: '2026-12-18T09:30:00.000Z' }),
+    ).toEqual([200, { overrides: {}, grades: {} }]);
+    // A target the CLI stored, an agent's model, is kept by an edit of another step.
+    const kept = ['model:build:codex/gpt-6.2-sol', 'effort:review:max'];
+    expect((await send('POST', '/api/models', { issue: 'acme/site#12', texts: kept, expect: 'none' }))[0]).toBe(200);
+    const body = { issue: 'acme/site#12', texts: ['model:frontier'], expect: 'none' };
+    expect(await post('/api/models', body, { host: HOST })).toEqual([401, { code: 'session.cookie', params: {} }]);
+    const texts = ['--help', 'model:opus --cli', 'size:frontier', 'model:-frontier'];
+    expect(
+      await Promise.all(
+        texts.map((text) => send('POST', '/api/models', { issue: 'acme/site#12', texts: [text], expect: 'none' })),
+      ),
     ).toEqual(texts.map(() => [400, { code: 'api.bad-fields', params: { issues: ['texts.0'] } }]));
     expect(ran).toEqual([
-      'cedarloom model set acme/site#12 model:build:frontier --app --json',
-      'cedarloom model clear acme/site#12 --json',
+      'cedarloom model set acme/site#12 model:build:frontier --app --expect none --json',
+      'cedarloom model clear acme/site#12 --expect 2026-12-18T09:30:00.000Z --json',
+      'cedarloom model set acme/site#12 model:build:codex/gpt-6.2-sol effort:review:max --app --expect none --json',
     ]);
   });
 });
