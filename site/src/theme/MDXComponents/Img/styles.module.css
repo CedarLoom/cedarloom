@@ -1,0 +1,43 @@
+.zoom {
+  cursor: zoom-in;
+}
+
+/* Full viewport, so a click on the dialog itself is a click outside the image; the image keeps its natural size and the dialog scrolls. */
+.viewer {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  padding: 3.5rem 1rem 1rem;
+  border: 0;
+  background: transparent;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.viewer::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.viewer img {
+  display: block;
+  max-width: none;
+  margin: 0 auto;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--ifm-global-radius);
+  background: var(--cl-surface);
+}
+
+.close {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  font: inherit;
+  cursor: pointer;
+}
