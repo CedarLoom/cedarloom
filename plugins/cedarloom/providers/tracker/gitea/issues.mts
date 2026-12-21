@@ -2,7 +2,7 @@
 // One implementation serves both provider names (`gitea` and `forgejo`).
 import type { Run } from '../contract.mts';
 import type { Blocker, ClosingPullRequest, IssueEvent, IssueInventory, IssueProvider, LabelHistory, ListedIssue, IssuePost, SolvedIssue, SolvedPullRequest } from '../contract.mts';
-import { trackerEvents } from '../issue-events.mts';
+import { issueMatch, trackerEvents } from '../issue-events.mts';
 import { UNKNOWN_EDITOR } from '../contract.mts';
 import { conditionalGet, firstErrorLine, httpError, httpRunner, isNotFound, json, nextLink, parseSearch } from '../http.mts';
 
@@ -32,6 +32,8 @@ type GiteaTimelineEvent = {
   body?: string;
   created_at: string;
   user?: GiteaUser;
+  assignee?: GiteaUser;
+  removed_assignee?: boolean;
   label?: GiteaLabel | null;
   ref_action?: string;
   ref_issue?: { number?: number; state?: string; pull_request?: unknown; repository?: { full_name?: string } | null } | null;
@@ -91,6 +93,8 @@ function timelineEvents(entries: GiteaTimelineEvent[]): IssueEvent[] {
       events.push({ event: 'closed', label: null, actor, at: e.created_at });
     } else if (e.type === 'reopen') {
       events.push({ event: 'reopened', label: null, actor, at: e.created_at });
+    } else if (e.type === 'assignees' && !e.removed_assignee && e.assignee?.login) {
+      events.push({ event: 'assigned', label: null, actor, at: e.created_at, to: e.assignee.login });
     }
   }
   return events.sort((a, b) => a.at.localeCompare(b.at));
@@ -552,7 +556,12 @@ export const giteaIssues = (run: Run = httpRunner(), flavor: 'gitea' | 'forgejo'
     },
 
     questionRead: () => { throw new Error('questionRead is unsupported on Gitea and Forgejo: cedarloom answer reads questions on GitHub'); },
-    triggerEvents: (...ask) => trackerEvents(() => issues, 'Gitea and Forgejo')(...ask),
+    // issue.matched by the trigger's search text (the host's q), within the repository's open issues.
+    triggerEvents: (...ask) => trackerEvents(() => issues, 'Gitea and Forgejo', (repo, query) => {
+      if (query.trim() === '' || query.length > 256 || /[\u0000-\u001f]/.test(query)) throw new Error(`issue.matched: the Gitea or Forgejo query is no search text of 1 to 256 characters: ${query}`);
+      const q = new URLSearchParams({ state: 'open', type: 'issues', q: query, limit: '50' });
+      return getPages<GiteaIssue>(`/repos/${repoPath(repo)}/issues?${q.toString()}`, 100).map((i) => issueMatch(`issue:${i.number}`, i.updated_at, i.number, i.title, i.html_url));
+    })(...ask),
 
     events: (repo, n, cached) => timelineEvents(getPages<GiteaTimelineEvent>(`/repos/${repoPath(repo)}/issues/${n}/timeline?limit=50`, undefined, cached)),
     timeline: (repo, n) => timelineEvents(getPages<GiteaTimelineEvent>(`/repos/${repoPath(repo)}/issues/${n}/timeline?limit=50`)),

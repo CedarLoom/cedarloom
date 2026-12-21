@@ -57,7 +57,7 @@ import {
 } from '@cedarloom/core';
 import { z } from 'zod';
 import { BenchDryRun, BenchList } from '../src/bench.ts';
-import { ListedJobs, WatchList } from '../src/watcher.ts';
+import { ListedJobs, WatchList } from '../src/watcher-control.ts';
 
 const KEPT = 'Kept by hand: the fields readers outside this repository read.';
 

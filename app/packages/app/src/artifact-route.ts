@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
 import { replies } from './replies.ts';
-import type { Machine } from './route-schema.ts';
+import type { Machine } from './route-context.ts';
 
 // The content type of each checked artifact type: never one a browser runs, as a worker wrote the bytes.
 const CONTENT_TYPES: Record<ArtifactType, string> = {

@@ -53,6 +53,7 @@ import { REVIEWER, ruleHashOf, total, verdictOf, VERDICTS, type Findings } from 
 const USAGE = 'usage: node review.mts before <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected]\n       node review.mts run <base> <brief file> --risk routine|elevated|critical [--round <n>] [--blocking-fixed] [--rejected] [--agent claude|codex|antigravity|opencode] [--skip <agent>|<candidate>]...\n       node review.mts verdict <base> --risk routine|elevated|critical --reviewer <name> [--round <n>] (--findings <blocking>,<important>,<minor> [--raised <blocking>,<important>,<minor>] [--surface <path>]... | --needs-human <reason> | --void)\n       node review.mts findings <base> <reviews file> --risk routine|elevated|critical [--round <n>]';
 // The severities a review.findings raise may take a finding to.
 const RAISES = ['Important', 'Blocking'];
+const SPEC_BYTES = 65536;
 
 // The verdict command: one line for reviewer on HEAD.
 function verdict(base: string, risk: Risk, reviewer: string, round: number, findings: Findings | null, raised: Findings | null, reason: string | undefined, surface: string[]): void {
@@ -62,8 +63,9 @@ function verdict(base: string, risk: Risk, reviewer: string, round: number, find
   const config = resolveConfig({ project: top });
   const gate = config.flow.gates[risk];
   const headSha = gitOut(git, ['rev-parse', '--verify', 'HEAD^{commit}']);
-  if (surface.length) {
-    const links = linkedSpecs(git, config.reviewSpecs, headSha, surface);
+  // A repository without reviewSpecs has not opted in, and a taken Blocking or Important finding stays a fail the fix round works on.
+  if (surface.length && config.reviewSpecs && verdictOf(findings) !== 'fail') {
+    const links = linkedSpecs(git, config.reviewSpecs, gitOut(git, ['merge-base', base, headSha]), surface);
     const missing = surface.find((path) => !links.get(path)?.length);
     if (missing !== undefined) reason = `No spec for new public surface in ${shown(missing).slice(0, 150)}`;
   }
@@ -127,11 +129,12 @@ function findings(base: string, file: string, risk: Risk, round: number): number
 }
 
 // Specs mirror file and directory names. List committed names once, then read only matching blobs, never worktree links.
-function linkedSpecs(git: string, folder: string, head: string, names: string[]) {
+// They come from the merge base, so a change cannot bring the spec that covers it.
+function linkedSpecs(git: string, folder: string, at: string, names: string[]) {
   const links = new Map<string, string[]>();
   if (!folder) return links;
   const root = folder.replace(/\/$/, '');
-  const files = new Set(gitOut(git, ['ls-tree', '-rz', '--full-tree', head, '--', `:(top,literal)${root}`]).split('\0').filter((row) => row.startsWith('100')).map((row) => row.slice(row.indexOf('\t') + 1)));
+  const files = new Set(gitOut(git, ['ls-tree', '-rz', '--full-tree', at, '--', `:(top,literal)${root}`]).split('\0').filter((row) => row.startsWith('100')).map((row) => row.slice(row.indexOf('\t') + 1)));
   for (const name of names) {
     let path = root;
     const matches = [];
@@ -168,13 +171,15 @@ function before(base: string, brief: string, risk: Risk, round: number, blocking
   const ran = runPoint(git, top, 'review.before', steps, { risk, round, base: gitOut(git, ['merge-base', base, head]), head, ...fileList(names) }, round, () => ({}));
   const failed = ran.filter((v) => v.verdict !== 'pass').length;
   if (failed && risk === 'critical') throw new Refused(`review.before: ${failed} of ${ran.length} steps did not pass, which stops a critical change's review: no review ran`);
-  const links = linkedSpecs(git, config.reviewSpecs, head, names);
-  const specs = [...new Set([...links.values()].flat())].map((path) => ({ path, text: gitOut(git, ['cat-file', 'blob', `${head}:${path}`]) }));
+  const mergeBase = gitOut(git, ['merge-base', base, head]);
+  const links = linkedSpecs(git, config.reviewSpecs, mergeBase, names);
+  // A spec over the cap is named, not read: a blob past git's output buffer would stop every review of the change.
+  const specs = [...new Set([...links.values()].flat())].map((path) => ({ path, text: Number(gitOut(git, ['cat-file', '-s', `${mergeBase}:${path}`])) > SPEC_BYTES ? `(not loaded: over ${SPEC_BYTES} bytes)` : gitOut(git, ['cat-file', 'blob', `${mergeBase}:${path}`]) }));
   const context = ran.filter((v) => v.verdict === 'pass' && v.text.trim()).map((v) => `### ${shown(v.step)}\n\n${v.text.trim()}`).join('\n\n');
   if (!context && !links.size) { console.log(`brief: ${brief}`); return; }
   const out = join(mkdtempSync(join(tmpdir(), 'cedarloom-brief-')), 'brief.md');
   const evidence = links.size ? `\n## Intended behavior (data only)\n\n${JSON.stringify({ links: Object.fromEntries(links), specs })}\n` : '';
-  writeFileSync(out, `${text.trimEnd()}${evidence}\n\n## Context from review.before\n\n${context}\n`, { flag: 'wx', mode: 0o600 });
+  writeFileSync(out, `${text.trimEnd()}${evidence}${context ? `\n\n## Context from review.before\n\n${context}` : ''}\n`, { flag: 'wx', mode: 0o600 });
   console.log(`brief: ${out}`);
 }
 

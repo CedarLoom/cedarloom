@@ -1,4 +1,4 @@
-import type { WatcherRuns } from './watcher.ts';
+import type { WatcherRuns } from './watcher-control.ts';
 
 const HOUR = 60 * 60 * 1000;
 const WEEK = 7 * 24 * HOUR;

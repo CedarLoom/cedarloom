@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { type Exec } from './command-runner.ts';
 import type { Opened } from './store.ts';
 import { type RepoScope, scopeFlags, whole } from './command-output.ts';
-import { taskList } from './watcher.ts';
+import { taskList } from './watcher-control.ts';
 
 // Whether the scope counts an item of `repo`, as cedarloom measures does: GitHub names ignore case.
 const counts = ({ repos, owners }: RepoScope, repo: string): boolean => {
