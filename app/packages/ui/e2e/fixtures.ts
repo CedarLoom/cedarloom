@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
-import { AttentionMark, TaskRecords } from '@cedarloom/core';
+import { TaskRecords } from '@cedarloom/core';
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
 
 /** The URL of the app server the running spec file started. */
@@ -385,24 +385,6 @@ export const homeTasks = [
   endedTask('failed', '2026-11-10T06:00:00.000Z'),
 ];
 
-// The owner's marks as `cedarloom attention` keeps them: GET lists them, POST marks entries seen or resolved or restores
-// them, each at the test's clock; `sent` keeps each POST's body.
-export const marksStore = (markedAt: string): { answers: Answers; sent: unknown[] } => {
-  let marks: { id: string; state: string; at: string }[] = [];
-  const sent: unknown[] = [];
-  const post = (request: Request): Reply => {
-    const { action, ids } = AttentionMark.parse(request.postDataJSON());
-    sent.push({ action, ids });
-    const kept = marks.filter(({ id }) => !ids.includes(id));
-    marks =
-      action === 'restore'
-        ? kept
-        : [...kept, ...ids.map((id) => ({ id, state: action === 'seen' ? 'seen' : 'resolved', at: markedAt }))];
-    return [200, { marks }];
-  };
-  return { answers: { 'GET /api/attention': () => [200, { marks }], 'POST /api/attention': post }, sent };
-};
-
 // Keeps the address window.open gets on the page's body, opening nothing.
 export const stubOpen = async (page: Page): Promise<void> => {
   await page.evaluate(() => {
@@ -411,16 +393,6 @@ export const stubOpen = async (page: Page): Promise<void> => {
       return null;
     };
   });
-};
-
-// The path of each POST the page sends from now on, but the session's own.
-export const postedPaths = (page: Page): string[] => {
-  const paths: string[] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'POST' && !request.url().endsWith('/api/session'))
-      paths.push(new URL(request.url()).pathname);
-  });
-  return paths;
 };
 
 export const said =
@@ -757,15 +729,6 @@ export const stats = (label: string, value: number): Reply => [
   200,
   { kind: 'stat', data: { stats: [{ label, value }] } },
 ];
-
-// The path and body of each POST the page sends, in order.
-export const postsOf = (page: Page): unknown[] => {
-  const sent: unknown[] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'POST') sent.push([new URL(request.url()).pathname, request.postDataJSON()]);
-  });
-  return sent;
-};
 
 // Three watched repositories of two organizations, GitHub's read of two of them and the cost rows of one.
 const projectRepos = [
