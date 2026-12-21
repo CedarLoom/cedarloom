@@ -106,6 +106,9 @@ test('guard: a call whose program, command, route, method or options the shell h
     ['$HOME/bin/tool --version', '"$HOME"/bin/tool --version', UNREAD],
     ["script -qc'curl -X PUT https://api.github.com/repos/o/r/pulls/6/merge' /dev/null", "script -qc'curl https://api.github.com/repos/o/r/pulls/6' /dev/null", /refused a merge/],
     ['echo merge 5 | xargs --max-ar 2 gh pr', 'echo 5 | xargs --max-ar 1 gh pr view', UNREAD],
+    ['echo 5 | xargs -- gh pr merge', 'echo 5 | xargs -- gh pr view', /refused a merge/],
+    ["script -Oc.log -c 'gh pr merge 5' /dev/null", "script -Oc.log -c 'gh pr view 5' /dev/null", /refused a merge/],
+    ['X+=1 gh pr merge 5', 'X+=1 gh pr view 5', /refused a merge/],
     ["gh api -X POST -H 'X-HTTP-Method-Override: DELETE' -H 'X-HTTP-Method-Override: GET' repos/o/r/issues/6/labels/cl:risk:critical", "gh api -X POST -H 'X-HTTP-Method-Override: GET' repos/o/r/issues/6/labels/cl:risk:critical", /refused a change that sets an owner's label/],
     ['X=$(dirname $(dirname $(dirname $(pwd))))', 'X=1', null],
     // Option values and xargs forms that hide a command word.

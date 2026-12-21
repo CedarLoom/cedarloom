@@ -73,11 +73,19 @@ function xargsOption(word: string, next: string | undefined): { take: number; re
   }
   return { take: 1 };
 }
-// The shell line a flock or script -c option (also bundled, -qc) gives, or null.
-const dashC = (word: string, next: string | undefined) => {
-  const m = /^(?:-[A-Za-z]*?c(.*)|--command(?:=(.*))?)$/s.exec(word);
-  return m ? (m[1] || m[2] || next) ?? '' : null;
-};
+// The shell line a flock or script -c option gives (also bundled after switches, -qc), or null. A bundle ends at a letter that takes
+// a value (DASH_C_VALUES, from util-linux's option strings): the rest is its value.
+const DASH_C_VALUES: Record<string, string> = { script: 'EIOBTmot', flock: 'wE' };
+function dashC(name: string, word: string, next: string | undefined) {
+  const long = /^--command(?:=(.*))?$/s.exec(word);
+  if (long) return long[1] ?? next ?? '';
+  if (!/^-[^-]/.test(word)) return null;
+  for (let k = 1; k < word.length; k++) {
+    if (word[k] === 'c') return word.slice(k + 1) || (next ?? '');
+    if (DASH_C_VALUES[name]?.includes(word[k]!)) return null;
+  }
+  return null;
+}
 // Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES), or ext.mts (EXT_FILES).
 const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
 const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
@@ -95,7 +103,7 @@ const SCRIPT_CALL = 'cedarloom skill config write';
 const NPM_BOOL = new Set(['-y', '--yes', '--no', '-s', '--silent', '-q', '--quiet', '--verbose', '--offline', '--prefer-offline', '--prefer-online', '--ws', '--workspaces', '--include-workspace-root']);
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
-const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\+?=/;
 // Programs that run no file or text they are given as commands: a here-document body fed to one is data, and a line made of them
 // only runs no body. node and python run their own code, which the guard does not read; git does with -c or --config-env.
 const SAFE = new Set(['cat', 'tee', 'gh', 'git', 'jq', 'node', 'python', 'python3', 'cd', 'mkdir', 'echo', 'printf', 'true', 'false', 'test', 'ls', 'rm', 'mv', 'cp', 'touch', 'chmod', 'head', 'tail', 'wc', 'grep', 'diff']);
@@ -489,10 +497,15 @@ function unwrap(words: string[]): string[] | string {
     else if (takes) {
       i++;
       while (i < words.length && ((words[i] ?? '').startsWith('-') || (name === 'env' && ASSIGNMENT.test(words[i] ?? '')) || (name === 'timeout' && /^\d/.test(words[i] ?? '')))) {
+        // -- ends a wrapper's options.
+        if (words[i] === '--') {
+          i++;
+          break;
+        }
         const split = /^(?:-S|--split-string)(?:=?(.+))?$/.exec(words[i] ?? '');
         // env appends the words after the split string to it.
         if (name === 'env' && split) return [split[1] ?? words[++i] ?? '', ...words.slice(i + 1)].join(' ');
-        const line = name === 'flock' || name === 'script' ? dashC(words[i] ?? '', words[i + 1]) : null;
+        const line = name === 'flock' || name === 'script' ? dashC(name, words[i] ?? '', words[i + 1]) : null;
         if (line !== null) return line;
         if (name === 'xargs') {
           const option = xargsOption(words[i] ?? '', words[i + 1]);
@@ -508,7 +521,7 @@ function unwrap(words: string[]): string[] | string {
       if (name === 'watch') return words.slice(i).join(' ');
       if (name === 'flock' || name === 'script') {
         i++;
-        const line = dashC(words[i] ?? '', words[i + 1]);
+        const line = dashC(name, words[i] ?? '', words[i + 1]);
         if (line !== null) return line;
       }
     } else break;
@@ -787,7 +800,6 @@ const COMMAND_WORDS: Record<string, number> = { gh: 2, glab: 2, gt: 2, fj: 2, te
 const OPTION_VALUES: Record<string, Set<string>> = { gh: new Set(['-R', '--repo']), glab: new Set(['-R', '--repo']), gt: new Set(['-R', '--repo', '--host', '--remote', '--cwd']), tea: new Set(['-r', '--repo', '-l', '--login', '-R', '--remote']), git: GIT_VALUES };
 // The command words of the calls that only read, whatever options they get.
 const READS = new Set(['view', 'list', 'ls', 'status', 'diff', 'checks', 'show', 'search', 'watch']);
-
 // SHELL_UNREAD for a call the shell builds in a form no judge reads, else null:
 // - a program an unquoted expansion fills in, which may hold a whole command line;
 // - before a host CLI's last command word, a word the shell may split, or a command word it fills in (an option the guard does not know
