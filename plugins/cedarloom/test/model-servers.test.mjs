@@ -51,6 +51,10 @@ test('model-server routing: each server stops on the first poll with no routine 
   syncPools(p, SERVERS, [{ job: 'job-1', modelServer: 'colab' }], () => true, true, [{ id: 'gpu', ref: 'gpu-ext/vllm' }, { id: 'old', ref: 'old-ext/vllm' }]);
   assert.deepEqual(Object.keys(p).sort(), ['colab', 'gpu', 'old@old-ext/vllm']);
   assert.deepEqual([p.colab.up, p.colab.activeJob, p.gpu.up, p.gpu.ref, p['old@old-ext/vllm'].up], [true, 'job-1', true, 'gpu-ext/vllm', true]);
+  // After a restart, a server the config no longer names keeps the live job on its id.
+  const restarted = noPools();
+  syncPools(restarted, {}, [{ job: 'job-4', modelServer: 'old' }], () => true, false, [{ id: 'old', ref: 'old-ext/vllm' }]);
+  assert.equal(restarted['old@old-ext/vllm'].activeJob, 'job-4');
   const stops = [];
   const stop = (id, ok = true) => () => { stops.push(id); return ok ? { ok: true } : { ok: false, reason: 'no answer' }; };
   assert.deepEqual(reapIdle({ pool: p.colab, running: 1, stop: stop('colab') }), { action: 'kept', reason: 'a routine job runs on it' });

@@ -172,7 +172,8 @@ export function syncPools(
     delete pools[key];
     if (pool.up) pools[`${key}@${pool.ref}`] = pool;
   }
-  for (const { id, ref } of onDisk) if (refOf(id) !== ref) pools[`${id}@${ref}`] ??= emptyPool(ref, true);
+  // A watcher that starts with such a server has started no job yet: the live job on the id, if any, may be the server's own.
+  for (const { id, ref } of onDisk) if (refOf(id) !== ref) pools[`${id}@${ref}`] ??= { ...emptyPool(ref, true), activeJob: jobs.find((j) => j.modelServer === id && !j.handled && isLive(j))?.job ?? null };
   for (const id of [COLAB, ...Object.keys(servers)]) {
     const ref = refOf(id)!;
     const retired = `${id}@${ref}`;
