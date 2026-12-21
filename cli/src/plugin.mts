@@ -239,6 +239,14 @@ export function agentIn(doc: unknown, file: string): PluginAgent {
   throw new Error(`pluginAgent in ${file}: must be one of ${Object.keys(PLUGIN_AGENTS).join(', ')}`);
 }
 export const pluginInstall = () => installOf(pluginAgent());
+// The hosts of the plugin among the agents the user config names (agents, claude by default), each of which needs its own install:
+// a worker loads its host's plugin. An unreadable user config names none here; pluginAgent reports it.
+export function configuredHosts(): PluginAgent[] {
+  let doc: unknown;
+  try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { return []; }
+  const agents = isObject(doc) && Array.isArray(doc['agents']) ? doc['agents'] : ['claude'];
+  return (Object.keys(PLUGIN_AGENTS) as PluginAgent[]).filter((h) => agents.includes(h));
+}
 // Help prints it in place of the agent when the user config cannot name one.
 export const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}, claude by default)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
 // What brings the command and agent's plugin at version to one version. cedarloom update brings the command and every installed

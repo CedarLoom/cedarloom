@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { gate, started } from './process.mts';
 import { type Command, HOUR, isObject, LOGIN, REPO, same, Usage } from './command.mts';
-import { below, configIn, scriptIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync } from './plugin.mts';
+import { below, configIn, scriptIn, configsOf, enabledOf, entryNames, host, hostEach, type Labels, labelsFor, labelsOf, MARKETPLACE, PLUGIN, pluginInstall, REPO_SOURCE, repoConfigOf, type Resolved, resolving, stateFolder, versionOf, watcherAsync, configuredHosts, installOf, onPath, PLUGIN_AGENTS, type PluginAgent, VERSION } from './plugin.mts';
 
 // A repository an owner owns, as the repository provider lists it.
 export type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
@@ -438,6 +438,11 @@ const TODO_KINDS: Kind[] = [
       const have = versionOf(own.version);
       return !have || below(have, latest) ? `${PLUGIN} ${own.version} is installed, ${latest.join('.')} is released` : null;
     },
+  },
+  {
+    // A host the user config's agents name, with its CLI, whose install is missing or at another version: its workers load it.
+    id: 'host-plugin', targets: async () => configuredHosts().filter((h) => onPath(PLUGIN_AGENTS[h].program)), command: async () => ['cedarloom', 'update'],
+    open: async (h) => { const at = installOf(h as PluginAgent)?.version; return at === VERSION ? null : `${PLUGIN} ${VERSION} is not installed in ${PLUGIN_AGENTS[h as PluginAgent].name}${at ? ` (${at} is)` : ''}, which the agents of your config name`; },
   },
   {
     id: 'watcher', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'start'],

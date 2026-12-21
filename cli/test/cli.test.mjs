@@ -1117,6 +1117,16 @@ test('cli: todo names the unmet rule and the unresolved review threads of a bloc
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-human').map((s) => s.reason), ['labelled cl:needs-human: blocked: 5 unresolved review thread(s); the rules require thread resolution']);
 });
 
+test('cli: todo names a host the user config\'s agents name, with its CLI, that lacks the plugin at this version', () => {
+  const { home, cli } = setup(JSON.stringify({ agents: ['claude', 'codex'] }));
+  fakeHost(home, hostAnswer, {});
+  const bin = join(home, 'host-bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const steps = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: join(home, 'codex-home') })('todo', '--json').stdout).steps.filter((s) => s.kind === 'host-plugin');
+  assert.deepEqual(steps.map((s) => [s.target, s.command]), [['codex', ['cedarloom', 'update']]]);
+});
+
 test('cli: todo keeps each run\'s head repository in run-heads.json, so a run the host answers once still counts as the repository\'s own', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const host = fakeHost(home, hostAnswer, { open: { 'o/r': [openPr('o/r', 21, 'CLEAN')] }, heads: { 21: 'o/r' } });
