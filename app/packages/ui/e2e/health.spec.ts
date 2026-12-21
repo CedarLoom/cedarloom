@@ -122,7 +122,7 @@ test('the health view lists the failing checks first, meters each scope against 
   const panel = page.getByRole('main');
   const table = (index: number) => panel.getByRole('table').nth(index);
   await expect(panel).toContainText('Running, process 4242');
-  await expect(panel).toContainText('Checks2 of 3 pass1 failed, 0 warnings');
+  await expect(panel).toContainText('Checks1 of 2 pass1 failed, 0 warnings');
   await expect(table(0).getByRole('row')).toHaveText([/^Check/, /^disk.*free disk 12 GiB/]);
   await expect(table(1).locator('tbody tr')).toHaveText([
     'host1 of an automatic cap2 of 10',
@@ -148,10 +148,10 @@ test('the health view lists the failing checks first, meters each scope against 
   await expect(table(3).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
   await expect(table(4).locator('tbody tr')).toHaveText(['2026-11-19unclassified3', '2026-11-19merge1']);
   await expect(table(5).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
-  await expect(panel.getByText('2 checks passed or gave advice')).toBeVisible();
+  await expect(panel.getByText('1 check passed or gave advice')).toBeVisible();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
   await inBothSchemes(page, 'health');
-  await panel.getByText('2 checks passed or gave advice').click();
+  await panel.getByText('1 check passed or gave advice').click();
   await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
 });
 
@@ -328,7 +328,8 @@ test('a failed read asks again on Try again, says what it reads while it is slow
   await expect(panel.getByRole('alert')).toHaveCount(0);
   // The button left with the alert; the focus waits in the main content.
   await expect(panel).toBeFocused();
-  await expect(panel.getByRole('status')).toHaveCount(1);
+  // The loader of the checks and that of the tile that counts them.
+  await expect(panel.getByRole('status')).toHaveCount(2);
   await expect(panel).not.toContainText('Reading the checks of cedarloom doctor');
   await page.clock.runFor(2000);
   await expect(panel).toContainText('Reading the checks of cedarloom doctor');
