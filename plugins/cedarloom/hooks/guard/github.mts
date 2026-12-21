@@ -194,16 +194,25 @@ export const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.t
 
 // The values a gh or glab call gives an option, by its short and long name: -x v, -x=v, -xv, --name v and --name=v, also after
 // switches bundled before it (bools, the command's one-letter switches: -yx v, -yxv).
+// A word after a value option that starts with - is read as that option's value and as an option too, and words after -- are read: another
+// option of the call (-t) may take it as its value, which the guard does not know.
 export function optionValues(args: string[], short: string, long: string, bools = ''): string[] {
   const out: string[] = [];
   const bundled = short ? new RegExp(`^-[${bools}]*${short}`) : null;
+  const take = (i: number) => {
+    const next = args[i + 1] ?? '';
+    out.push(next);
+    return next.startsWith('-') ? i : i + 1;
+  };
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';
-    if (a === '--') break;
     const at = a.startsWith('--') ? null : bundled?.exec(a);
-    if (a === `--${long}`) out.push(args[++i] ?? '');
+    if (a === `--${long}`) i = take(i);
     else if (a.startsWith(`--${long}=`)) out.push(a.slice(long.length + 3));
-    else if (at) out.push(at[0].length === a.length ? (args[++i] ?? '') : a.slice(at[0].length).replace(/^=/, ''));
+    else if (at) {
+      if (at[0].length === a.length) i = take(i);
+      else out.push(a.slice(at[0].length).replace(/^=/, ''));
+    }
   }
   return out;
 }

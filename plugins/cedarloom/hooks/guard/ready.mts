@@ -6,7 +6,7 @@ import { optionValues, ghRequest, pathParts, positionals } from './github.mts';
 // repo, n: the repository and issue number, null where unread; created: a new issue; unread: the labels the issue has cannot be read
 // (a label rename, a number or flag the guard does not know).
 export type ReadyRef = { repo: string | null; n: string | null; created: boolean; unread: boolean };
-export const UNREAD: ReadyRef = { repo: null, n: null, created: false, unread: true };
+export const UNREAD_REF: ReadyRef = { repo: null, n: null, created: false, unread: true };
 
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const plainRepo = (values: string[]) => (values.length === 1 && REPO.test(values[0]!) ? values[0]!.toLowerCase() : null);
@@ -28,13 +28,14 @@ function operandsOf(args: string[], values: string[], bools: string[]): string[]
 
 // gh issue's options by command, from gh 2.106.1; one that is not listed leaves the issue unread.
 const EDIT = { values: ['-R', '--repo', '-b', '--body', '-F', '--body-file', '-m', '--milestone', '-t', '--title', '--add-label', '--remove-label', '--add-assignee', '--remove-assignee', '--add-project', '--remove-project'], bools: ['--remove-milestone'] };
-// The issue of a gh issue edit word: a number, #number or an issue URL of github.com or gh's host, as gh reads one; any other word is unread.
+// The issue of a gh issue edit word: a number, #number or an issue URL of gh's host, as gh reads one; any other word is unread.
 function issueWord(word: string, repo: string | null): ReadyRef {
   const [, n] = /^#?([1-9]\d*)$/.exec(word) ?? [];
   if (n) return { repo, n, created: false, unread: false };
   const [, host, at, number] = /^https:\/\/([^/]+)\/([\w.-]+\/[\w.-]+)\/issues\/([1-9]\d*)$/.exec(word) ?? [];
+  // The labels are read from gh's host (readyTargets), so a URL of another host is unread.
   const gh = (process.env['GH_HOST'] || 'github.com').toLowerCase();
-  return host && at && number && [gh, 'github.com'].includes(host.toLowerCase()) ? { repo: at.toLowerCase(), n: number, created: false, unread: false } : { repo, n: null, created: false, unread: true };
+  return host && at && number && host.toLowerCase() === gh ? { repo: at.toLowerCase(), n: number, created: false, unread: false } : { repo, n: null, created: false, unread: true };
 }
 
 // The targets of one gh call (its words after gh), read as the judge read it: each reading of the words that finds an issue edit or
@@ -57,13 +58,13 @@ export function ghReadyRefs(args: string[]): ReadyRef[] {
     const n = /^[1-9]\d*$/.test(parts[4] ?? '') ? parts[4]! : null;
     return [{ repo: at, n, created: parts.length === 4, unread: parts.length === 4 ? input : n === null }];
   });
-  return found.length ? found : [UNREAD];
+  return found.length ? found : [UNREAD_REF];
 }
 
 const HASH = /^([\w.-]+\/[\w.-]+)#([1-9]\d*)$/;
 const issueRef = (word: string | undefined): ReadyRef => {
   const [, repo, n] = HASH.exec(word ?? '') ?? [];
-  return repo && n ? { repo: repo.toLowerCase(), n, created: false, unread: false } : UNREAD;
+  return repo && n ? { repo: repo.toLowerCase(), n, created: false, unread: false } : UNREAD_REF;
 };
 // The targets of one cedarloom call: ready <ref>, issue edit <ref> --add-label, and issue split <ref> <file>... --label, whose new
 // issues belong to the parent's repository.
@@ -72,11 +73,11 @@ export function cedarloomReadyRefs(args: string[]): ReadyRef[] {
   if (group === 'ready') return [issueRef(operandsOf(args.slice(1), [], [])?.[0])];
   if (group === 'issue' && sub === 'edit') {
     const operands = operandsOf(args.slice(2), ['--title', '--body', '--body-file', '--add-label', '--remove-label', '--milestone'], ['--clear-milestone', '--json']);
-    return [operands?.length === 1 ? issueRef(operands[0]) : UNREAD];
+    return [operands?.length === 1 ? issueRef(operands[0]) : UNREAD_REF];
   }
   if (group === 'issue' && sub === 'split') {
     const parent = issueRef(operandsOf(args.slice(2), ['--label'], ['--chain', '--block-parent', '--json'])?.[0]);
     return [{ repo: parent.repo, n: null, created: true, unread: false }];
   }
-  return [UNREAD];
+  return [UNREAD_REF];
 }

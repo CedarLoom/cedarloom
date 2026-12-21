@@ -1062,6 +1062,8 @@ test('guard: the ready label passes only where every layer answers other than as
   // The labels API, the other label forms and cedarloom's own commands count too.
   const forms = ['gh api repos/o/r/issues/5/labels -f "labels[]=cl:ready-for-agent"', 'gh issue edit 5 -R o/r --add-label "bug,cl:ready-for-agent"', 'gh issue edit 5 -R o/r --add-label=CL:Ready-For-Agent', 'cedarloom ready o/r#5', 'cedarloom issue edit o/r#5 --add-label cl:ready-for-agent', `curl -X POST -d '{"labels":["cl:ready-for-agent"]}' https://api.github.com/repos/o/r/issues/5/labels`];
   for (const command of forms) assert.match(await strict(command) ?? '', /refused (an addition of the ready label|a call)/, command);
+  // An option that takes the next word, even one that starts with -, hides no label option after it.
+  for (const command of ['gh issue edit 5 -R o/r -t --add-label --add-label cl:ready-for-agent', 'gh issue edit 5 -R o/r -m -- --add-label cl:ready-for-agent', 'gh issue create -R o/r -t -l -l cl:ready-for-agent']) assert.match(await strict(command) ?? '', /refused an addition of the ready label/, command);
   assert.equal(await critical(forms[0]), null);
   assert.equal(await critical('cedarloom ready o/r#5'), null);
   for (const command of ['cedarloom ready o/r#7', 'cedarloom ready 5', 'cedarloom issue split o/r#5 a.md --label cl:ready-for-agent', 'cedarloom ready o/r#5 --now']) assert.match(await critical(command) ?? '', READY, command);
@@ -1106,7 +1108,7 @@ test('guard: the ready label passes only where every layer answers other than as
   // A removal that passes beside the ready label is still logged.
   const both = removalGuard(issues, { needsHuman: 'never' });
   assert.equal(await both('gh issue edit 5 -R o/r --add-label cl:ready-for-agent --body-file /dev/null'), null);
-  assert.match(both.log(), /removal or body edit passed by actions\.removals/);
+  assert.match(both.log(), /o\/r#5: .*--body-file/);
   // With the user config left out every label is refused, the ready label too, and the refusal names the config.
   const home = mkdtempSync(join(tmpdir(), 'guard-ready-config-'));
   mkdirSync(join(home, 'cedarloom'));

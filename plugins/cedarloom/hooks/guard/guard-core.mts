@@ -17,7 +17,7 @@ import { actionOf, type ActionEntry, logActions } from './action-log.mts';
 import { OPERATIONS } from '../../providers/call.mts';
 import { CALL_WRITE, CLI_EXT_APPROVE, CLI_MERGE, CLI_MODEL, CLI_SETTINGS, CONFIG_EDIT, OWNER_FILE, FILLED, GIT_ALIAS, LABEL, LABEL_UNREAD, NEXT, READY, RELAXED, REMOVAL, REMOVALS, BODY, SHELL_UNREAD, SPLIT, TOKEN, held, passingFor, shown } from './categories.mts';
 import { consented, dispatchAllowed, firstRefused, ghCategory, optionValues, ownerLabel, ownerLabels, ownersRead, readyLabel, riskLabelIn, runGh } from './github.mts';
-import { cedarloomReadyRefs, ghReadyRefs, UNREAD, type ReadyRef } from './ready.mts';
+import { cedarloomReadyRefs, ghReadyRefs, UNREAD_REF, type ReadyRef } from './ready.mts';
 import { azCategory } from './azure.mts';
 import { fjCategory, gtCategory, teaCategory } from './gitea.mts';
 import { acliCategory } from './jira.mts';
@@ -788,7 +788,7 @@ function readyCall(words: string[]): { refs: ReadyRef[]; record: boolean } {
   const [name = '', ...args] = words;
   if (program(name) === 'gh') return { refs: ghReadyRefs(args), record: true };
   if (program(name) === 'cedarloom') return { refs: cedarloomReadyRefs(args), record: args[0] !== 'issue' };
-  return { refs: [UNREAD], record: true };
+  return { refs: [UNREAD_REF], record: true };
 }
 // The refs as targets with the labels each issue has, read once with gh: a new issue has none, one gh cannot show has none read.
 function readyTargets(refs: ReadyRef[]): ReadyTarget[] {
