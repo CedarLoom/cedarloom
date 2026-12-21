@@ -720,6 +720,11 @@ test('flow runner checks gate app: a check its base branch binds to an app passe
   assert.deepEqual([waiting.outcome, waiting.steps.at(-1).status], [null, 'running']);
   const other = await run(bound, [status, fromApp(1)]);
   assert.deepEqual([other.outcome, other.steps.at(-1).status], [null, 'running']);
+  // The bound app's own failed run is not hidden by a newer green run of the name from another app.
+  const failedRun = { ...fromApp(15368), conclusion: 'FAILURE', startedAt: '2026-12-01T10:00:00Z' };
+  const newer = { ...fromApp(1), startedAt: '2026-12-01T10:05:00Z' };
+  const hidden = await run(bound, [failedRun, newer]);
+  assert.notEqual(hidden.steps.at(-1).transition, 'approved');
   const passed = await run(bound, [status, fromApp(15368)]);
   assert.deepEqual([passed.outcome, passed.steps.at(-1).transition], ['done', 'approved']);
   // Classic protection binds by app_id; -1 and null take any source.

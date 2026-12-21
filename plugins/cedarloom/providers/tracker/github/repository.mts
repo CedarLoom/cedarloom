@@ -315,7 +315,7 @@ export const github = (run: Run): RepositoryProvider => {
           ...(classic.enforcement_level === 'off' ? [] : classic.contexts ?? []),
         ])],
         // An app id above 0 binds the check to that app; null and -1 (classic protection's "any source") bind none.
-        bound: [...required, ...classics.map((c) => ({ context: c.context, app: c.app_id ?? null }))].flatMap((c) => (c.app !== null && c.app > 0 ? [{ check: c.context, app: c.app }] : [])),
+        bound: [...new Map([...required, ...classics.map((c) => ({ context: c.context, app: c.app_id ?? null }))].flatMap((c) => (c.app !== null && c.app > 0 ? [[`${c.app}\n${c.context}`, { check: c.context, app: c.app }] as const] : [])))].map(([, b]) => b),
       };
     },
     // GitHub answers 404 for a repository without a release.

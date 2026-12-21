@@ -47,6 +47,7 @@ import { replies, type Text, withoutBots } from './watch.mts';
 import { QUESTION, QUESTION_SHAPE } from '../core/question.mts';
 import { outsideTrust, threadText, workerRules } from './ready.mts';
 import type { Status } from '../providers/session/contract.mts';
+import type { Check } from '../providers/tracker/contract.mts';
 import { refOf } from './queue.mts';
 import { size } from '../skills/workflow/scripts/text.mts';
 import { checkStates } from '../core/merge.mts';
@@ -1098,15 +1099,19 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       return { all, checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
     const reported = all.map((c) => c.name);
-    const rules = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? ''));
-    // A check the base branch binds to an app counts from that app's check run alone, not from a commit status of its name.
-    const missing = [...rules.checks.filter((name) => !reported.includes(name)), ...(rules.bound ?? []).filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
+    const rules = read(`the rules of ${baseBranch}`, () => provider.pullRequestRules(repo, baseBranch ?? '')), bound = rules.bound ?? [];
+    // A check the base branch binds to an app counts from that app's check run alone, not from a commit status of its name, and that run
+    // judges it, not a newer run of the same name from another source.
+    // shortcut: a commit status written by the bound app counts at GitHub and not here (a status holds no app id); read its creator's slug once such an app reports by status.
+    const onApp = (c: Check) => bound.some((b) => b.check === c.name && b.app === c.appId);
+    const missing = [...rules.checks.filter((name) => !reported.includes(name) && !bound.some((b) => b.check === name)), ...bound.filter((b) => !all.some((c) => c.name === b.check && c.appId === b.app)).map((b) => `${b.check} from app ${b.app}`)];
+    const judged = [...checks, ...checkStates(all.filter(onApp))];
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
-      throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
+      throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were not` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
     }
-    if (checks.some((c) => c.state === 'pending')) return STEP_PENDING;
-    if (checks.every((c) => c.state === 'green')) return restand(state, step, push.headSha) ?? { outcome: 'approved' };
+    if (judged.some((c) => c.state === 'pending')) return STEP_PENDING;
+    if (judged.every((c) => c.state === 'green')) return restand(state, step, push.headSha) ?? { outcome: 'approved' };
     // A failed check is the pull request follow-ups' (poll.mts) until the poll hands the pull request to the owner.
     return pr.labels.some((l) => sameLabel(l.name, labelsOf(repo).needsHuman)) ? { outcome: 'rejected' } : STEP_PENDING;
   }
