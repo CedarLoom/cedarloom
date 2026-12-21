@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { BODY, fill, LABEL, PLAN_UNREAD, program, READY, REMOVAL, SPLIT } from './categories.mts';
-import { repositoryFolder } from './git-push.mts';
+import { sessionFolder } from './git-push.mts';
 import { optionValues, ownerLabel, readyLabel, riskLabelIn } from './github.mts';
 
 type Action = { approved?: unknown; kind?: unknown; reason?: unknown; body?: unknown; add?: string[]; remove?: string[] };
@@ -32,7 +32,7 @@ export function backlogCategory(args: string[], allow: boolean): string | null {
   if (!applies(args)) return null;
   let actions: Action[];
   try {
-    const plan = JSON.parse(readFileSync(resolve(repositoryFolder([]), planOf(args)), 'utf8')) as { actions: Action[] };
+    const plan = JSON.parse(readFileSync(resolve(sessionFolder(), planOf(args)), 'utf8')) as { actions: Action[] };
     actions = plan.actions.filter((a) => a.approved === true);
   } catch {
     return PLAN_UNREAD;
