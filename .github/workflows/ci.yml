@@ -330,15 +330,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'merge_group' && 0 || 2 }}
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '2' }}
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'HEAD^1' }}
           RELEASE_PR: ${{ startsWith(github.head_ref, 'release-please--') }}
         run: |
-          if [ "$EVENT" != schedule ] && git diff --quiet "$BASE" HEAD -- app cli/contract package.json pnpm-workspace.yaml pnpm-lock.yaml \
-            .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/ci.yml; then
+          # git diff --quiet exits 0 for no change and 1 for a change; any other code (a base the clone lacks) fails the job.
+          rc=1
+          if [ "$EVENT" != schedule ]; then
+            rc=0
+            git diff --quiet "$BASE" HEAD -- app cli/contract package.json pnpm-workspace.yaml pnpm-lock.yaml \
+              .github/tools .github/actions/app-setup .github/dependency-review-config.json .github/scripts/check.mjs .github/workflows/ci.yml || rc=$?
+          fi
+          [ "$rc" -le 1 ] || exit "$rc"
+          if [ "$rc" -eq 0 ]; then
             echo app=false >> "$GITHUB_OUTPUT"
           else
             echo app=true >> "$GITHUB_OUTPUT"
