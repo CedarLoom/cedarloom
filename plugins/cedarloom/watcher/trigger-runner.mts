@@ -19,7 +19,7 @@ import { isFlowRun, issueHome, newFlowRunId, openFlowRuns, startFlowRun, type Fl
 import { listRuns, MAX_CHAIN_DEPTH, type RunState } from '../core/journal.mts';
 import { CHANGE_PAGE, issueChange, mergesSince } from './schedules.mts';
 import { background, backgroundRun } from './background.mts';
-import { type Config, homeOf, type Job, key, labelsOf, log, message, namesOf, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf, trackersOf } from './common.mts';
+import { type Config, homeOf, type Job, key, labelsOf, log, message, namesOf, note, type Poll, repositoryOf, type Role, sameLabel, trackerOf, trackersOf, watched } from './common.mts';
 import { FlowValidationError, issueRisk } from '../core/flow.mts';
 import { headOf, withBot } from './ends.mts';
 import { flowHooks, taskRisk } from './issues.mts';
@@ -150,7 +150,7 @@ const subjectless = (name: string, spec: TriggerSpec, m: Due) =>
   `Flow trigger ${name} fired on ${spec.trigger}: ${m.subject === null ? (m.cursor === undefined ? `${spec.at ?? ''} came due at ${m.at}` : `${spec.count ?? 1} merges came to the default branch, up to ${m.cursor}`) : /^https:\/\/\S+$/.test(m.subject.url) ? m.subject.url : m.key}\n`;
 
 // The branch a trigger's run of issue or pull request n starts on, where it continues no pull request's head branch.
-const triggerBranch = (trigger: string, stem: string) => `cedarloom/${trigger}-${stem}`;
+const triggerBranch = (trigger: string, n: number, tracker: string | null) => (tracker === null ? `cedarloom/${trigger}-${n}` : `cedarloom/${trigger}/${branchStem(tracker, n)}`);
 
 // What the triggers read and start through: the events of a capability's provider, an issue and a pull request read again, a
 // branch's head on origin (null where it is not there), and a flow run's start.
@@ -162,7 +162,7 @@ export type TriggerIo = {
   head: (repo: string, branch: string) => string | null;
   start: (start: FlowStart) => void;
   // The outside trackers (providers.issueMap) whose issues build in repo, each with its entry.
-  trackers: (repo: string) => [string, TrackerEntry][];
+  trackers: (poll: Poll, repo: string) => [string, TrackerEntry][];
   // The default branch's head and its newest commits; null for a branch with no commit.
   history: (repo: string) => { oid: string; history: { oid: string; bot: boolean }[] } | null;
   // The room of a role's candidates under the worker cap and their usage room (starts.mts admitted).
@@ -181,7 +181,14 @@ const IO: TriggerIo = {
   pull: (repo, n) => repositoryOf(repo).pullRequest(repo, n),
   head: (repo, branch) => headOf({ repo, branch }),
   start: (start) => { startFlowRun(start, flowHooks); },
-  trackers: (repo) => trackersOf(repo),
+  // A key that is a watched repository too is held, as the queue holds it.
+  trackers: (poll, repo) => {
+    const mapped = trackersOf(repo);
+    if (!mapped.length) return [];
+    const own = new Set(watched(poll.cfg, poll).map(([r]) => r.toLowerCase()));
+    for (const [tracker] of mapped.filter(([t]) => own.has(t.toLowerCase()))) note(poll, `${tracker} triggers`, 'held: it is both a watched repository and a providers.issueMap key', 'warn');
+    return mapped.filter(([tracker]) => !own.has(tracker.toLowerCase()));
+  },
   history: (repo) => repositoryOf(repo).defaultBranch(repo, [])?.head ?? null,
   room: (poll, role) => admitted(poll, role),
   precheck: (run, cwd) => runPrecheck(run, cwd),
@@ -220,16 +227,18 @@ export function fireTriggers(repo: string, clone: () => string, base: string, cf
   let branch: ReturnType<TriggerIo['history']> | undefined;
   for (const [name, spec] of Object.entries(cfg.flow.triggers).sort(([a], [b]) => a.localeCompare(b))) {
     if ((LABEL_TRIGGERS as readonly string[]).includes(name) || !spec.enabled) continue;
+    // The prechecks a trigger runs this poll, over the repository and each outside tracker.
+    const prechecks = { ran: 0 };
     // Logged each poll: the trigger fires again only once it no longer fails.
-    const go = (home: string, issues: string) => () => { try { return fire(repo, home, issues, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), all, { ...io, history: () => (branch ??= io.history(repo)), start: (start) => { io.start(start); runs = undefined; } }); } catch (e) { log(`${home} trigger ${name}: not fired: ${message(e)}`, 'warn'); return `held: not fired: ${message(e)}`; } };
+    const go = (home: string, issues: string) => () => { try { return fire(repo, home, issues, name, spec, clone, base, cfg, writes, poll, now, () => startsOf(name), all, prechecks, { ...io, history: () => (branch ??= io.history(repo)), start: (start) => { io.start(start); runs = undefined; } }); } catch (e) { log(`${home} trigger ${name}: not fired: ${message(e)}`, 'warn'); return `held: not fired: ${message(e)}`; } };
     if (background(spec)) io.later(poll, repo, `trigger ${name}`, go(repo, cfg.providers.issues));
     else go(repo, cfg.providers.issues)();
     // An issue event fires on the issues of each outside tracker that builds in repo too, each with its own cursor.
-    if (TRIGGER_EVENTS[spec.trigger].capability === 'issues') for (const [tracker, { issues }] of io.trackers(repo)) go(tracker, issues)();
+    if (TRIGGER_EVENTS[spec.trigger].capability === 'issues') for (const [tracker, { issues }] of io.trackers(poll, repo)) go(tracker, issues)();
   }
 }
 
-function fire(repo: string, home: string, issues: string, name: string, spec: TriggerSpec, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, now: Date, startsOf: () => Date[], runs: () => RunState[], io: TriggerIo): string | null {
+function fire(repo: string, home: string, issues: string, name: string, spec: TriggerSpec, clone: () => string, base: string, cfg: Config, writes: (login: string | undefined) => boolean, poll: Poll, now: Date, startsOf: () => Date[], runs: () => RunState[], prechecks: { ran: number }, io: TriggerIo): string | null {
   const at = `${home} trigger ${name}`;
   // An outside tracker's issue event: home is the tracker, whose cursor, started keys and claim the run counts by; repo is where it builds.
   const outside = home !== repo, byKey = outside && !home.includes('/');
@@ -239,6 +248,8 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
   const subject = SUBJECTS[category];
   const support = eventSupport(spec, { issues, repository: cfg.providers.repository });
   if (!support.supported) return said(`held: ${support.reason ?? `its provider does not report ${spec.trigger}`}`);
+  // An issue.matched query is written in its provider's language: another tracker's provider cannot read the repository's.
+  if (outside && spec.trigger === 'issue.matched' && issues !== cfg.providers.issues) return said(`held: its query is written for ${cfg.providers.issues}, which ${issues} does not read`);
   if (!inActiveHours(spec, now)) return said(`held: outside its activeHours ${spec.activeHours ?? ''}`);
   const pair = outside ? null : runPair(name);
   const shared = pairStart(repo, name);
@@ -267,7 +278,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
   const matches = read.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const started = startedKeys(home, name);
   const recent = startsOf();
-  let last = cursor, held: string | null = null, fired = false, prechecked = 0;
+  let last = cursor, held: string | null = null, fired = false;
   const later = (m: Due) => { const t = m.cursor ?? m.at; if (m.cursor !== undefined || last === null || Date.parse(t) > Date.parse(last)) last = t; };
   // An event that starts no run passes, with a start of it that failed before, so it holds back no other event.
   const pass = (m: Due, where: string, why: string, level: 'info' | 'warn') => { dropUnstarted(home, name, m.key); note(poll, where, `no run: ${why}`, level); later(m); };
@@ -301,7 +312,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
       : { body: subjectless(name, spec, m), title: `trigger ${name}`, labels: [], branch: `cedarloom/${runId}` };
     if ('hold' in found) { held = said(`held: ${found.hold}`); break; }
     if ('skip' in found) { pass(m, where, found.skip, depth !== null && depth > MAX_CHAIN_DEPTH ? 'warn' : 'info'); continue; }
-    const branch = found.branch ?? triggerBranch(name, outside ? branchStem(home, n!) : `${n}`);
+    const branch = found.branch ?? triggerBranch(name, n!, outside ? home : null);
     // A run of no subject takes the default risk class: its text is the watcher's own, with the provider's link in it.
     const risk = n === null ? (parent === null && subject === undefined ? 'elevated' : issueRisk(found.body)) : taskRisk(repo, !outside && (subject !== 'pull-request' || namesOf(repo).issues === 'github'), n, found.body, found.labels, poll);
     // The trigger's models take the build step, which must not run below its floor where floored (critical work).
@@ -318,7 +329,7 @@ function fire(repo: string, home: string, issues: string, name: string, spec: Tr
     // The precheck, last: exit 1 skips the event with no session, marked passed so a later read passes it; exit 0 starts it, and so does
     // any other end (fails open). At most MAX_PRECHECKS a poll, as each may take PRECHECK_MS and the poll waits for it.
     if (spec.precheck !== undefined) {
-      if (prechecked++ >= MAX_PRECHECKS) { held = said(`held: ${MAX_PRECHECKS} prechecks ran this poll`); break; }
+      if (prechecks.ran++ >= MAX_PRECHECKS) { held = said(`held: ${MAX_PRECHECKS} prechecks ran this poll`); break; }
       const checked = io.precheck(spec.precheck, clone());
       note(poll, where, checked.status === 0 ? 'precheck run' : checked.status === 1 ? 'precheck skip' : `precheck error: ${checked.error ?? `exit ${checked.status}`}, so it runs`, checked.status === 0 || checked.status === 1 ? 'info' : 'warn');
       if (checked.status === 1) { dropUnstarted(home, name, m.key); passEvent(home, name, m.key); later(m); continue; }

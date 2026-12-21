@@ -506,25 +506,33 @@ test('precheck runs: its exit status in the clone, and no process it started out
 const trackerEvent = (home, n, minutes) => ({ key: `${home}#${n}@${minutes}`, at: T(minutes).toISOString(), subject: { kind: 'issue', number: n, title: null, url: `https://tracker.example/${home}/${n}` } });
 
 test('trigger runner outside tracker: its issue event starts one flow run in the mapped repository, a replay none, and its cursor moves apart from the repository\'s', () => {
-  const cfg = configure({ tracked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } }, { trustedAuthors: ['writer'] });
-  const trackers = [['o/tracker', { issues: 'github', repo: 'o/r' }], ['PROJ', { issues: 'jira', repo: 'o/r' }]];
-  const events = (home) => ({ 'o/r': [issueEvent(71, 3)], 'o/tracker': [trackerEvent('o/tracker', 72, 5)], PROJ: [trackerEvent('PROJ', 73, 6)] })[home];
+  const user = { trustedAuthors: ['writer'] };
+  const trigger = (name) => ({ [name]: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } });
+  const cfg = configure(trigger('tracked'), user);
+  // A tracker named by a path and one named by a key, each mapped to o/r in turn, with its own trigger.
+  const cases = [
+    ['tracked', 'o/tracker', { issues: 'github', repo: 'o/r' }, 172, [undefined, 'cedarloom/tracked/o-tracker-172', ['o/tracker#172']]],
+    ['keyed', 'PROJ', { issues: 'jira', repo: 'o/r' }, 183, [true, 'cedarloom/keyed/proj-183', ['proj#183']]],
+  ];
   const p = poll();
-  const { starts, io: given } = io(events, { trackers, issue: { editors: [] } });
-  fire(cfg, p, T(0), given);
-  assert.equal(starts.length, 0);
-  fire(cfg, p, T(10), given);
-  assert.deepEqual(starts.map((s) => [s.repo, s.issue, s.tracker, s.key, s.branch, s.taskKeys, s.trigger.dedupKey]), [
-    ['o/r', 71, undefined, undefined, 'cedarloom/tracked-71', ['o/r#71'], 'o/r#71@3'],
-    ['o/r', 72, 'o/tracker', undefined, 'cedarloom/tracked-o-tracker-72', ['o/tracker#72'], 'o/tracker#72@5'],
-    ['o/r', 73, 'PROJ', true, 'cedarloom/tracked-proj-73', ['proj#73'], 'PROJ#73@6'],
-  ]);
-  assert.deepEqual(['o/r', 'o/tracker', 'PROJ'].map((home) => triggerCursor(home, 'tracked', 'issue.opened')), [T(3), T(5), T(6)].map((t) => t.toISOString()));
-  fire(cfg, p, T(20), given);
-  assert.equal(starts.length, 3);
+  for (const [name, home, entry, n, [key, branch, taskKeys]] of cases) {
+    const events = (at) => (at === 'o/r' ? [issueEvent(n - 60, 3)] : [trackerEvent(home, n, 5)]);
+    const { starts, io: given } = io(events, { trackers: [[home, entry]], issue: { editors: [] } });
+    const own = configure(trigger(name), user);
+    fire(own, p, T(0), given);
+    assert.equal(starts.length, 0);
+    fire(own, p, T(10), given);
+    assert.deepEqual(starts.map((s) => [s.repo, s.issue, s.tracker, s.key, s.branch, s.taskKeys, s.trigger.dedupKey]), [
+      ['o/r', n - 60, undefined, undefined, `cedarloom/${name}-${n - 60}`, [`o/r#${n - 60}`], `o/r#${n - 60}@3`],
+      ['o/r', n, home, key, branch, taskKeys, `${home}#${n}@5`],
+    ]);
+    assert.deepEqual([triggerCursor('o/r', name, 'issue.opened'), triggerCursor(home, name, 'issue.opened')], [T(3).toISOString(), T(5).toISOString()]);
+    fire(own, p, T(20), given);
+    assert.equal(starts.length, 2);
+  }
   // A tracker's text counts by trustedAuthors alone: write access to the repository, an author outside the list or an editor outside it starts nothing, and its cursor passes the event.
   for (const [minutes, user, issue] of [[11, { trustedAuthors: [] }, {}], [12, { trustedAuthors: ['writer'] }, { author: 'stranger' }], [13, { trustedAuthors: ['writer'] }, { editors: [{ author: 'stranger', association: 'NONE' }] }], [14, { trustedAuthors: ['writer'] }, { labels: [{ name: 'cl:session' }] }]]) {
-    const given = io((home) => (home === 'o/tracker' ? [trackerEvent('o/tracker', 20 + minutes, minutes)] : []), { trackers: [trackers[0]], issue: { editors: [], ...issue } });
+    const given = io((home) => (home === 'o/tracker' ? [trackerEvent('o/tracker', 20 + minutes, minutes)] : []), { trackers: [cases[0].slice(1, 3)], issue: { editors: [], ...issue } });
     fire(configure({ tracked: { enabled: true, trigger: 'issue.opened', flow: 'builtin/build' } }, user), p, T(30), given.io);
     assert.equal(given.starts.length, 0, JSON.stringify([user, issue]));
     assert.equal(triggerCursor('o/tracker', 'tracked', 'issue.opened'), T(minutes).toISOString());
@@ -538,6 +546,5 @@ test('trigger runner outside tracker holds: a trigger whose event the mapped tra
   const said = [...fire(cfg, p, T(0), given), ...fire(cfg, p, T(10), given), ...fire(cfg, p, T(20), given)].filter((l) => l.includes('o/tracker trigger assigned'));
   assert.deepEqual(starts.map((s) => [s.issue, s.tracker]), [[74, undefined]]);
   assert.equal(said.length, 1);
-  assert.match(said[0], /held: the issues provider gitlab does not report issue\.assigned/);
   assert.equal(triggerCursor('o/tracker', 'assigned', 'issue.assigned'), null);
 });

@@ -81,7 +81,7 @@ Your local queue lists issues of the watched repositories, and of the [outside t
 
 ### Outside trackers (experimental)
 
-A queued issue of another tracker, a Jira project, a Linear team or another repository's issues, builds in the watched repository `providers.issueMap` maps its key to ([Providers](../providers/index.md)). Only the queue starts its issues: the watcher reads no ready labels there.
+A queued issue of another tracker, a Jira project, a Linear team or another repository's issues, builds in the watched repository `providers.issueMap` maps its key to ([Providers](../providers/index.md)). The queue starts its issues, and the repository's [issue triggers](config.md#flowtriggers) fire on their events; the watcher reads no ready labels there.
 
 - **Entry.** `PROJ-42` for a key, `owner/tracker#42` for a tracker path. `queue add` refuses a key the map does not hold. An entry whose key is not mapped, maps to a repository not watched, or is also a watched repository is held with that reason.
 - **Read.** Its issue, blockers and comments come from the tracker's issue provider; the worker is briefed with the issue's reference and builds on a branch named after it, such as `feat/proj-42-<title>`. A blocker outside the watched repositories and mapped trackers holds the entry.
