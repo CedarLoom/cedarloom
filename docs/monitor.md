@@ -207,6 +207,10 @@ With `features.kaizen` on in the user config, off by default ([Features](plugins
 
 With no proposal, the step reports each cause's reason and files nothing.
 
+## History
+
+Each write command of the `cedarloom` command ([CLI](../cli/README.md)) adds one JSON line to `actions.jsonl` in the watcher's state folder once it ended, written as `tasks.jsonl` is: `at`, `actor` (`cli`, or `app` with `CEDARLOOM_ACTOR=app`), `command`, `target`, `repo`, `outcome` (`ok` or `refused`), `reason` and, for a config write, `config` (`scope`, `key`, `before`, `after`, `redacted`). `cedarloom history [--json] [--since <time>] [--repo <owner/repo>]` lists them newest first, merged with the events of `tasks.jsonl` and the lines of `choices.jsonl`.
+
 ## Choices
 
 Each default the [watcher](watcher/index.md) takes in place of asking you, at `needsHuman` `"elevated"`, `"critical"` or `"never"` ([Needs human](watcher/config.md#needs-human)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; only the comments after a merge past sensitive paths or weakened tests, and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](../cli/README.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
