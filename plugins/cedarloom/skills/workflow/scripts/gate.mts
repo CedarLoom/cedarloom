@@ -31,15 +31,13 @@ import { parseArgs } from 'node:util';
 import { branchDiffs, gitProgram, hookFreeGit, program } from '../../../core/git.mts';
 import { gitEnv, plainFile, Refused, resolveConfig } from '../../../core/config.mts';
 import { POINTS, RISKS, type PointStep, type Risk } from '../../../core/flow.mts';
-import { fileList, GATE_LOG, runStep, stepsHash, writeKept, writePoint } from '../../../core/point-step.mts';
+import { fileList, GATE_LOG, GATE_RUN, runStep, stepsHash, writeKept, writePoint } from '../../../core/point-step.mts';
 import { TEST_FILE } from '../../../core/test-files.mts';
 import { MAX_ARTIFACT_BYTES } from '../../../core/journal.mts';
 import { help } from '../../../core/help.mts';
 import { blockedPaths } from '../../../core/owner-paths.mts';
 
 const USAGE = 'usage: node gate.mts --risk routine|elevated|critical [--changed <base>] [--red-tests] -- <gate command>, or node gate.mts --stop';
-// The checkout's record of the process group a running gate command leads.
-const GATE_RUN = '.cedarloom/gate.run';
 const STOP_WAIT_MS = 5000;
 // A line naming an error or a failure, a node:test cross among them; a passed test's line is none, whatever its name.
 const FAILING = /\b(?:errors?|fail(?:s|ed|ing|ures?)?|not ok)\b|\u2716/i;
@@ -95,22 +93,36 @@ function gitOut(git: string, args: string[]): string {
 
 // Runs the gate command in cwd with its output to the new file log, printed first. A failed gate prints its failing lines (those naming
 // an error or a failure, else its last 40) when show says so. Returns how it ended and its exit code.
-async function runGate(command: string, args: string[], cwd: string, log: string, show: boolean): Promise<{ code: number; how: string }> {
+async function runGate(command: string, args: string[], cwd: string, log: string, show: boolean): Promise<{ code: number; how: string; signaled: boolean }> {
   // Read back through this descriptor, never by the path, which could name another file by then.
   const fd = openSync(log, 'wx+');
   // Printed first, so a call stopped before the gate ends still names its log.
   console.log(`gate: log ${log}`);
+  const closed = () => closeSync(fd);
   // A gate named by a path, such as ./gradlew, runs from cwd; a bare name is looked up on PATH.
-  const child = spawn(command.includes('/') ? command : found(command), args, { cwd, env: gitEnv(), stdio: ['ignore', fd, fd], detached: true, windowsHide: true });
-  // A gate that outlasts GATE_MS ends with its group; the record names the group until the gate ends, for --stop.
-  const timer = setTimeout(() => endGroup(child.pid!), GATE_MS);
-  let record: () => void;
-  try { record = recordRun(child); } catch (e) { clearTimeout(timer); endGroup(child.pid!); throw e; }
-  const r = await new Promise<Ended>((done) => {
+  let child: ChildProcess;
+  try { child = spawn(command.includes('/') ? command : found(command), args, { cwd, env: gitEnv(), stdio: ['ignore', fd, fd], detached: true, windowsHide: true }); } catch (e) { closed(); throw e; }
+  const result = new Promise<Ended>((done) => {
     child.once('error', (error) => done({ status: null, signal: null, error }));
     child.once('close', (status, signal) => done({ status, signal }));
   });
+  // A gate that outlasts GATE_MS ends with its group.
+  const timer = setTimeout(() => endGroup(child.pid!), GATE_MS);
+  let record = () => {};
+  // The gate group is in a session of its own, so the signals that end this call must end it too.
+  const onSignal = () => { endGroup(child.pid!, true); record(); process.exit(1); };
+  const signals = ['SIGTERM', 'SIGINT', 'SIGHUP'] as const;
+  for (const signal of signals) process.once(signal, onSignal);
+  try { record = recordRun(child); } catch (e) {
+    clearTimeout(timer);
+    for (const signal of signals) process.off(signal, onSignal);
+    endGroup(child.pid!, true);
+    closed();
+    throw e;
+  }
+  const r = await result;
   clearTimeout(timer);
+  for (const signal of signals) process.off(signal, onSignal);
   record();
   const code = r.status ?? 1;
   if (code !== 0 && show) {
@@ -128,8 +140,8 @@ async function runGate(command: string, args: string[], cwd: string, log: string
       writeKept(git, gitOut(git, ['rev-parse', '--show-toplevel']).trim(), GATE_LOG, tail(fd, MAX_ARTIFACT_BYTES));
     } catch (e) { console.log(`gate: log not kept at ${GATE_LOG}: ${shown((e as Error).message)}`); }
   }
-  closeSync(fd);
-  return { code, how: ended(r) };
+  closed();
+  return { code, how: ended(r), signaled: r.signal !== null };
 }
 
 // How a child ended: its exit code, the signal that ended it, or the error that kept it from running.
@@ -155,12 +167,12 @@ function recordRun(child: ChildProcess): () => void {
 // Whether the process group pgid has a process left.
 const running = (pgid: number) => { try { process.kill(-pgid, 0); return true; } catch { return false; } };
 
-// Ends the process group pgid: SIGTERM, then SIGKILL for what is left after STOP_WAIT_MS, which a caller that ends first does not
-// reach unless wait is set. False where no such group runs.
+// Ends the process group pgid: SIGTERM, then SIGKILL for what is left after STOP_WAIT_MS (waited for here when wait is set, else by a
+// timer that keeps the call alive). False where no such group runs.
 function endGroup(pgid: number, wait = false): boolean {
   try { process.kill(-pgid, 'SIGTERM'); } catch { return false; }
   const kill = () => { try { process.kill(-pgid, 'SIGKILL'); } catch { /* ended */ } };
-  if (!wait) { setTimeout(kill, STOP_WAIT_MS).unref(); return true; }
+  if (!wait) { setTimeout(kill, STOP_WAIT_MS); return true; }
   for (let waited = 0; running(pgid) && waited < STOP_WAIT_MS; waited += 100) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
   kill();
   return true;
@@ -171,14 +183,17 @@ function stop(): number {
   const git = gitProgram();
   if (!git) throw new Refused('git not found on PATH');
   const file = join(gitOut(git, ['rev-parse', '--show-toplevel']).trim(), GATE_RUN);
+  let text = '';
   let group: unknown;
-  try { group = (JSON.parse(readFileSync(file, 'utf8')) as { group?: unknown }).group; } catch { group = undefined; }
-  // shortcut: a record left by a gate that died with its group may name a pid another process group has since taken; the record goes with the gate's end, so this needs a kill -9 of gate.mts and a pid reuse, add a start time then.
+  try { text = readFileSync(file, 'utf8'); group = (JSON.parse(text) as { group?: unknown }).group; } catch { group = undefined; }
+  // shortcut: a record left by a gate.mts that a SIGKILL ended may name a pid another process group has since taken; add the group's start time to the record then.
   if (!Number.isInteger(group) || (group as number) <= 1 || !endGroup(group as number, true)) {
+    rmSync(file, { force: true });
     console.log('gate: no run to stop in this checkout');
     return 0;
   }
-  rmSync(file, { force: true });
+  // The run's own end may have written the next stage's record meanwhile: remove only the one read.
+  try { if (readFileSync(file, 'utf8') === text) rmSync(file); } catch { /* gone */ }
   console.log(`gate: stopped the run of group ${String(group)}`);
   return 0;
 }
@@ -228,7 +243,7 @@ async function main(): Promise<number> {
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-gate-'));
   const gate = await runGate(command, args, '.', join(folder, 'gate.log'), true);
   console.log(`gate: ${gate.how}`);
-  if (gate.code !== 0) return gate.code;
+  if (gate.code !== 0 || gate.signaled) return gate.code || 1;
   const tested = values['red-tests'] ? await redTests(git, base, command, args, folder) : 0;
   if (tested !== 0 && tested !== 3) return tested;
   return prBefore(git, base, risk, cfg.flow.points.pr.before) ? 1 : tested;
@@ -284,6 +299,7 @@ async function redTests(git: string, base: string, command: string, args: string
       copyFileSync(f, join(tree, f));
     }
     const red = await runGate(command, args, tree, join(folder, 'red-tests.log'), false);
+    if (red.signaled) { console.log(`red tests: the run was ended (${red.how})`); return 1; }
     if (red.code === 0) {
       console.log(`red tests: the gate passes on the merge base ${at.slice(0, 7)} with the branch's test files ${named}: they catch nothing`);
       return 1;
@@ -291,6 +307,7 @@ async function redTests(git: string, base: string, command: string, args: string
     for (const f of tests) rmSync(join(tree, f), { force: true });
     free(tree, 'checkout', at, '--', '.');
     const bare = await runGate(command, args, tree, join(folder, 'merge-base.log'), false);
+    if (bare.signaled) { console.log(`red tests: the run was ended (${bare.how})`); return 1; }
     if (bare.code !== 0) {
       console.log(`red tests: the gate fails on the bare merge base ${at.slice(0, 7)} too (${bare.how}), so it cannot judge the branch's test files ${named}`);
       return 3;

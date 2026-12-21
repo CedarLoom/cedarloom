@@ -163,7 +163,7 @@ export const KINDS: Record<string, Kind> = {
       merge: { about: `the merge risk the watcher grades the merge by, ${MERGE_RISK_FORM}`, items: [5, 5], words: 30 },
     },
     render: (v, closingLine) => blocks(
-      `## Summary\n\n${text(v, 'summary')}\n\n${beforeAfter(rows(v, 'changes'))}${text(v, 'ui') === 'yes' ? '\n\nUI change: add before and after screenshots here.' : ''}`,
+      `## Summary\n\n${text(v, 'summary')}\n\n${text(v, 'ui') === 'yes' ? `${rows(v, 'changes').length ? `${beforeAfter(rows(v, 'changes'))}\n\n` : ''}UI change: add before and after screenshots here.` : beforeAfter(rows(v, 'changes'))}`,
       `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => { const [repo = '', n = ''] = ref.split('#'); return closingLine(repo, Number(n)); }), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
       `## Done when\n\n${bullets(rows(v, 'done').map((row) => `**${row['status'] === 'met' ? 'Met' : 'Not met'}:** ${row['item']} ${row['evidence']}`)) || 'None'}`,
       `## Risk\n\n${text(v, 'risk')}`,
