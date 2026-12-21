@@ -62,10 +62,13 @@ export async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): 
 export type PrCheck = { name: string; workflow: string | null; state: 'pending' | 'completed'; conclusion: string | null; runId: number | null; startedAt: string; completedAt: string; url: string; by?: string | null };
 // A pull request as todo reads it: files, the paths of its changed files the read gives, of changedFiles in all.
 type Pr = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; checks: PrCheck[]; headRefOid: string; files: { path: string }[]; changedFiles: number; createdAt?: string | null };
+// The head branch of a release pull request of release-please or changesets (RELEASE_PROVIDERS in the plugin's watcher/watch.mts): the
+// watcher leaves it to the owner unless actions.release passes it, whatever repository config the provider has.
+const RELEASE_BRANCH = /^(?:release-please--|changeset-release\/)/;
 // A pull request that may be a needs-human step, or a merge step whatever merge says (ownersMerge): no session label on it, and the
-// needs-human label, or no draft (as mergeable needs) from a fork or release-please.
+// needs-human label, or no draft (as mergeable needs) from a fork or a release pull request (RELEASE_BRANCH).
 const isOwnersStep = (pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>, l: Labels) =>
-  !labelled(pr, l.session) && (labelled(pr, l.needsHuman) || (!pr.isDraft && (pr.isCrossRepository || pr.headRefName.startsWith('release-please--'))));
+  !labelled(pr, l.session) && (labelled(pr, l.needsHuman) || (!pr.isDraft && (pr.isCrossRepository || RELEASE_BRANCH.test(pr.headRefName))));
 // Any other pull request without a session label and no draft is a merge step only where merge is off.
 const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>, l: Labels) => !labelled(pr, l.session) && !pr.isDraft;
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its listed fields,
@@ -335,7 +338,7 @@ export function allGreen(checks: PrCheck[]) {
 // As the watcher merges: open, no draft, no session label on it, every check green (a head with none passes) and the host's merge state CLEAN.
 const mergeable = (pr: Pr, l: Labels) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, l.session) && pr.mergeStateStatus === 'CLEAN' && (!pr.checks.length || allGreen(pr.checks));
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
-const ownersMerge = (pr: Pr, l: Labels) => (labelled(pr, l.needsHuman) ? `labelled ${l.needsHuman}` : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
+const ownersMerge = (pr: Pr, l: Labels) => (labelled(pr, l.needsHuman) ? `labelled ${l.needsHuman}` : pr.isCrossRepository ? 'from a fork' : RELEASE_BRANCH.test(pr.headRefName) ? 'a release pull request' : null);
 // The cedarloom.json of each repository's default branch, as the watcher reads it: null where it has none or the repository has no
 // commits; an Error where it is not read, or the host gives no whole text of it.
 export async function cedarloomFiles(repos: string[]): Promise<Map<string, string | null | Error>> {
@@ -364,14 +367,14 @@ function repoConfig(repo: string): Promise<Resolved> {
 const mergeOn = async (repo: string) => (await repoConfig(repo)).merge;
 // The changed files that bring a removed needs-human label back: the watcher's merge gate labels a pull request again while it changes one
 // (heldFiles in the plugin's watcher/watch.mts, through its script). null where it never does: no label, from a fork or
-// release-please, or merge off.
+// a release pull request, or merge off.
 // shortcut: the changed files by path, and no links of the base followed; read them as the watcher does (the comparison and the base's
 // tree) once a missed hold shows.
 const heldFiles = new Map<Pr, Promise<string[] | null>>();
 function comesBack(repo: string, pr: Pr): Promise<string[] | null> {
   let files = heldFiles.get(pr);
   if (!files) heldFiles.set(pr, files = (async () => {
-    if (!labelled(pr, (await labelsFor(repo)).needsHuman) || pr.isCrossRepository || pr.headRefName.startsWith('release-please--')) return null;
+    if (!labelled(pr, (await labelsFor(repo)).needsHuman) || pr.isCrossRepository || RELEASE_BRANCH.test(pr.headRefName)) return null;
     const { merge, sensitivePaths, answers, ownerPaths } = await repoConfig(repo);
     // The config's sensitive paths hold only where some risk class of the sensitivePaths row asks (the plugin's levelFor).
     const held = Object.values(answers['sensitivePaths'] ?? {}).includes('ask') ? sensitivePaths : [];
