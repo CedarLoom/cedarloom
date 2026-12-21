@@ -1,7 +1,7 @@
 import { PassThrough } from 'node:stream';
 import { type RunLog, RunLogParams, type RunShow } from '@cedarloom/core';
 import { type Exec, runLog, runShow } from '@cedarloom/use-cases';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
 import { replies } from './replies.ts';
@@ -9,6 +9,12 @@ import type { Machine } from './route-context.ts';
 
 // How often an open live-log stream checks the run and tails new output from the last offset.
 const POLL_MS = 1000;
+// Backoff sent when the stream stops due to an unexpected error, matching events-route.ts.
+const RETRY_MS = 60_000;
+// Upper bound on concurrent live-log streams so tabs cannot multiply child-process polling unboundedly.
+const MAX_STREAMS = 16;
+// Maximum chunks drained after a run ends so a malformed mock cannot loop forever.
+const MAX_FINAL_CHUNKS = 64;
 
 const STREAM = z.string().meta({
   description:
@@ -19,14 +25,34 @@ const logFrame = ({ step, text, next }: Pick<RunLog, 'step' | 'text' | 'next'>):
   `event: log\ndata: ${JSON.stringify({ step, text, next })}\n\n`;
 
 const endFrame = (outcome: string | null): string => `event: end\ndata: ${JSON.stringify({ outcome })}\n\n`;
-
-const runningStepOf = (state: RunShow['state']): string | null =>
-  state.steps.findLast(({ status }) => status === 'running')?.step ?? null;
+const retryFrame = `retry: ${String(RETRY_MS)}\n\n`;
 
 const exitCodeOf = (refusal: { code: string; params: Record<string, unknown> }): number | null =>
   refusal.code === 'command.failed' && typeof refusal.params['exitCode'] === 'number'
     ? refusal.params['exitCode']
     : null;
+
+const disconnected = (req: FastifyRequest, reply: FastifyReply): boolean =>
+  req.raw.destroyed || reply.raw.destroyed || reply.raw.closed;
+
+// Writes one frame to `stream` and waits for drain under backpressure, aborting if the stream closes.
+const writeFrame = (stream: PassThrough, frame: string, closed: () => boolean): Promise<boolean> => {
+  if (closed() || stream.destroyed || stream.writableEnded) return Promise.resolve(false);
+  if (stream.write(frame)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const done = (ok: boolean): void => {
+      stream.off('drain', onDrain);
+      stream.off('close', onClose);
+      stream.off('error', onClose);
+      resolve(ok);
+    };
+    const onDrain = (): void => done(!closed() && !stream.destroyed);
+    const onClose = (): void => done(false);
+    stream.once('drain', onDrain);
+    stream.once('close', onClose);
+    stream.once('error', onClose);
+  });
+};
 
 interface TailCursor {
   step: string | null;
@@ -36,7 +62,6 @@ interface TailCursor {
 interface StreamContext {
   exec: Exec;
   runId: string;
-  pollMs: number;
   stream: PassThrough;
   cursor: TailCursor;
   closed: () => boolean;
@@ -48,15 +73,29 @@ const handleLogFailure = (
   ctx: StreamContext,
   refusal: { code: string; params: Record<string, unknown> },
   retried: boolean,
-): 'retry' | 'ok' | 'stop' => {
+): 'retry' | 'idle' | 'stop' => {
   const code = exitCodeOf(refusal);
   if (code === 2 && ctx.cursor.offset > 0 && !retried) return 'retry';
-  if (code === 1) return 'ok';
+  if (code === 1) return 'idle';
   ctx.log(refusal);
   return 'stop';
 };
 
-const tailChunk = async (ctx: StreamContext, retried = false): Promise<'ok' | 'stop'> => {
+const emitChunk = async (ctx: StreamContext, chunk: RunLog): Promise<'more' | 'idle' | 'stop'> => {
+  const advanced = chunk.next > ctx.cursor.offset;
+  ctx.cursor.step = chunk.step;
+  ctx.cursor.offset = chunk.next;
+  if (chunk.text.length === 0) return 'idle';
+  const wrote = await writeFrame(ctx.stream, logFrame(chunk), ctx.closed);
+  if (!wrote) return 'stop';
+  return advanced ? 'more' : 'idle';
+};
+
+const stepRotated = (cursor: TailCursor, step: string): boolean =>
+  cursor.step !== null && step !== cursor.step && cursor.offset > 0;
+
+// Reads one chunk from `cedarloom run log`, resetting to offset 0 when the run moves to a new worker step.
+const tailChunk = async (ctx: StreamContext, retried = false): Promise<'more' | 'idle' | 'stop'> => {
   const read = await runLog(ctx.exec, ctx.runId, ctx.cursor.offset);
   if (ctx.closed()) return 'stop';
   if (!read.ok) {
@@ -65,15 +104,22 @@ const tailChunk = async (ctx: StreamContext, retried = false): Promise<'ok' | 's
     ctx.cursor.offset = 0;
     return tailChunk(ctx, true);
   }
-  const rotated = ctx.cursor.step !== null && read.value.step !== ctx.cursor.step && ctx.cursor.offset > 0;
-  if (rotated && !retried) {
+  if (!retried && stepRotated(ctx.cursor, read.value.step)) {
     ctx.cursor.step = read.value.step;
     ctx.cursor.offset = 0;
     return tailChunk(ctx, true);
   }
-  ctx.cursor.step = read.value.step;
-  ctx.cursor.offset = read.value.next;
-  if (read.value.text.length > 0) ctx.stream.write(logFrame(read.value));
+  return emitChunk(ctx, read.value);
+};
+
+// Drains remaining chunks after a run ends so output larger than one 1 MiB read is not truncated.
+const drainFinal = async (ctx: StreamContext): Promise<'ok' | 'stop'> => {
+  for (let i = 0; i < MAX_FINAL_CHUNKS; i += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- each chunk starts at the next offset returned by the previous read
+    const status = await tailChunk(ctx);
+    if (status === 'stop') return 'stop';
+    if (status === 'idle') return 'ok';
+  }
   return 'ok';
 };
 
@@ -85,7 +131,7 @@ const fetchState = async (ctx: StreamContext, known?: RunShow['state']): Promise
     if (shown.refusal.code === 'run.unknown') ctx.stop(endFrame(null));
     else {
       ctx.log(shown.refusal);
-      ctx.stop();
+      ctx.stop(retryFrame);
     }
     return null;
   }
@@ -101,24 +147,16 @@ interface StartTailOptions {
   log: (error: unknown) => void;
 }
 
-const syncStep = (cursor: TailCursor, state: RunShow['state']): void => {
-  const currentStep = runningStepOf(state);
-  if (currentStep !== null && cursor.step !== null && currentStep !== cursor.step) {
-    cursor.step = currentStep;
-    cursor.offset = 0;
-  }
-};
-
 const runTick = async (ctx: StreamContext, schedule: () => void, known?: RunShow['state']): Promise<void> => {
   const state = await fetchState(ctx, known);
   if (state === null || ctx.closed()) return;
-  syncStep(ctx.cursor, state);
-  if ((await tailChunk(ctx)) === 'stop') {
-    ctx.stop();
+  if (state.endedAt !== null) {
+    const drained = await drainFinal(ctx);
+    ctx.stop(drained === 'ok' ? endFrame(state.outcome) : retryFrame);
     return;
   }
-  if (state.endedAt !== null) {
-    ctx.stop(endFrame(state.outcome));
+  if ((await tailChunk(ctx)) === 'stop') {
+    ctx.stop(retryFrame);
     return;
   }
   schedule();
@@ -140,27 +178,30 @@ const startTail = ({
     closed = true;
     clearTimeout(timer);
     active.delete(stop);
-    if (!stream.writableEnded) stream.end(finalFrame);
+    if (!stream.destroyed && !stream.writableEnded) stream.end(finalFrame);
   };
   active.add(stop);
+  stream.once('close', () => stop());
+  stream.on('error', () => stop());
   stream.write(': open\n\n');
 
   const ctx: StreamContext = {
     exec,
     runId,
-    pollMs,
     stream,
-    cursor: { step: runningStepOf(initial), offset: 0 },
+    cursor: { step: null, offset: 0 },
     closed: () => closed,
     stop,
     log,
   };
   const fail = (error: unknown): void => {
     log(error);
-    stop();
+    stop(retryFrame);
   };
   const next = (): void => {
+    if (closed) return;
     timer = setTimeout(() => void runTick(ctx, next).catch(fail), pollMs);
+    timer.unref();
   };
   void runTick(ctx, next, initial).catch(fail);
   return { stream, stop };
@@ -179,18 +220,40 @@ export const liveLogRoutes = (
 ): void => {
   const { refuse } = replies(version);
   const active = new Set<() => void>();
+  let inflight = 0;
+  let closing = false;
   app.addHook('onClose', async () => {
+    closing = true;
     for (const stop of active) stop();
   });
   const schema = {
     params: RunLogParams,
     response: { 200: { content: { 'text/event-stream': { schema: STREAM } } }, ...ERRORS },
   };
-  app.get<{ Params: RunLogParams }>('/api/live/runs/:runId/log', { schema }, async ({ params: { runId } }, reply) => {
-    const initial = await runShow(exec, runId);
+  app.get<{ Params: RunLogParams }>('/api/live/runs/:runId/log', { schema }, async (req, reply) => {
+    if (active.size + inflight >= MAX_STREAMS) {
+      return refuse(reply, { code: 'run.streams-busy', params: { limit: MAX_STREAMS } });
+    }
+    inflight += 1;
+    let initial: Awaited<ReturnType<typeof runShow>>;
+    try {
+      initial = await runShow(exec, req.params.runId);
+    } finally {
+      inflight -= 1;
+    }
+    if (disconnected(req, reply)) {
+      reply.hijack();
+      return reply;
+    }
     if (!initial.ok) return refuse(reply, initial.refusal);
-    const { stream, stop } = startTail({ exec, runId, initial: initial.value, pollMs, active, log });
+    if (closing) {
+      const ended = new PassThrough();
+      ended.end(`: open\n\n${retryFrame}`);
+      return reply.header('content-type', 'text/event-stream').send(ended);
+    }
+    const { stream, stop } = startTail({ exec, runId: req.params.runId, initial: initial.value, pollMs, active, log });
     reply.raw.once('close', () => stop());
+    if (disconnected(req, reply)) stop();
     return reply.header('content-type', 'text/event-stream').send(stream);
   });
 };

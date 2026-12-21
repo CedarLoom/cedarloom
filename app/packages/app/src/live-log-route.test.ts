@@ -124,21 +124,30 @@ it('live-log guard: refuses an invalid runId with 400 api.bad-fields', async () 
   expect([reply.statusCode, reply.json()]).toEqual([400, { code: 'api.bad-fields', params: { issues: ['runId'] } }]);
 });
 
-it('live-log route: answers 404 run.unknown for an unknown run', async () => {
+it('live-log route: answers 404 run.unknown for a missing run and 502 for other run show failures', async () => {
   const server = await listeningFull(async (_cmd, args) => {
-    if (args[0] === 'run' && args[1] === 'show') return fail(1, 'run missing: not found\n');
-    return fail(1, 'unexpected');
+    if (args[2] === 'missing') return fail(1, 'run missing: not found\n');
+    return fail(1, 'permission denied reading journal\n');
   });
-  const reply = await server.app.inject({
+  const missing = await server.app.inject({
     method: 'GET',
     url: '/api/live/runs/missing/log',
     headers: { host: server.host, cookie: server.cookie },
   });
-  expect([reply.statusCode, reply.json()]).toEqual([404, { code: 'run.unknown', params: { run: 'missing' } }]);
+  expect([missing.statusCode, missing.json()]).toEqual([404, { code: 'run.unknown', params: { run: 'missing' } }]);
+
+  const denied = await server.app.inject({
+    method: 'GET',
+    url: '/api/live/runs/denied/log',
+    headers: { host: server.host, cookie: server.cookie },
+  });
+  expect(denied.statusCode).toBe(502);
+  expect(denied.json()).toMatchObject({ code: 'command.failed' });
 });
 
-it('live-log route: streams new log text from the last offset as events and stops when the run ends', async () => {
+it('live-log route: streams advancing log chunks from the last offset and stops when the run ends', async () => {
   let showCalls = 0;
+  let logCalls = 0;
   const offsets: string[] = [];
   const open = await listeningFast(async (_cmd, args) => {
     if (args[0] === 'run' && args[1] === 'show') {
@@ -148,11 +157,11 @@ it('live-log route: streams new log text from the last offset as events and stop
         : ok(runState('run-1', 'build', '2026-12-19T10:05:00.000Z', 'done'));
     }
     if (args[0] === 'run' && args[1] === 'log') {
-      const from = args[4] ?? '';
-      offsets.push(from);
-      if (from === '0') return ok({ runId: 'run-1', step: 'build', text: 'line one\n', next: 9 });
-      if (from === '9') return ok({ runId: 'run-1', step: 'build', text: '', next: 9 });
-      return ok({ runId: 'run-1', step: 'build', text: 'line two\n', next: 18 });
+      logCalls += 1;
+      offsets.push(args[4] ?? '');
+      if (logCalls === 1) return ok({ runId: 'run-1', step: 'build', text: 'line one\n', next: 9 });
+      if (logCalls === 2) return ok({ runId: 'run-1', step: 'build', text: 'line two\n', next: 18 });
+      return ok({ runId: 'run-1', step: 'build', text: '', next: 18 });
     }
     return fail(1, 'unexpected');
   });
@@ -162,32 +171,37 @@ it('live-log route: streams new log text from the last offset as events and stop
 
   expect(response.statusCode).toBe(200);
   expect(response.headers['content-type']).toBe('text/event-stream');
-  expect(offsets).toEqual(['0', '9', '9']);
+  expect(offsets).toEqual(['0', '9', '18']);
   expect(body).toBe(
     ': open\n\n' +
       'event: log\ndata: {"step":"build","text":"line one\\n","next":9}\n\n' +
+      'event: log\ndata: {"step":"build","text":"line two\\n","next":18}\n\n' +
       'event: end\ndata: {"outcome":"done"}\n\n',
   );
 });
 
-it('live-log route: waits while a step has no output yet and resets offset on a new step', async () => {
-  let showCalls = 0;
-  let logCalls = 0;
-  const seen: string[][] = [];
+it('live-log route: does not replay on non-worker steps and resets offset when a new worker step appears', async () => {
+  const showReplies = [
+    ok(runState('run-2', 'build')),
+    ok(runState('run-2', 'gate')),
+    ok(runState('run-2', 'review')),
+    ok(runState('run-2', 'review', '2026-12-19T10:10:00.000Z', 'done')),
+  ];
+  const logReplies = [
+    ok({ runId: 'run-2', step: 'build', text: 'building\n', next: 9 }),
+    // During the non-worker gate step, log-tail reads the previous worker at EOF and emits nothing.
+    ok({ runId: 'run-2', step: 'build', text: '', next: 9 }),
+    // When the review worker starts, offset 9 is past EOF -> exit 2 triggers retry from 0.
+    fail(2, '--from 9 is past the end of the output\n'),
+    ok({ runId: 'run-2', step: 'review', text: 'reviewing\n', next: 10 }),
+    ok({ runId: 'run-2', step: 'review', text: '', next: 10 }),
+  ];
+  const offsets: string[] = [];
   const open = await listeningFast(async (_cmd, args) => {
-    if (args[0] === 'run' && args[1] === 'show') {
-      showCalls += 1;
-      if (showCalls <= 2) return ok(runState('run-2', 'build'));
-      if (showCalls === 3) return ok(runState('run-2', 'review'));
-      return ok(runState('run-2', 'review', '2026-12-19T10:10:00.000Z', 'done'));
-    }
-    if (args[0] === 'run' && args[1] === 'log') {
-      logCalls += 1;
-      seen.push([...args]);
-      if (logCalls === 1) return fail(1, 'run run-2: the worker of step build has no output yet\n');
-      if (logCalls === 2) return ok({ runId: 'run-2', step: 'build', text: 'building\n', next: 9 });
-      if (logCalls === 3) return ok({ runId: 'run-2', step: 'review', text: 'reviewing\n', next: 10 });
-      return ok({ runId: 'run-2', step: 'review', text: 'all good\n', next: 19 });
+    if (args[1] === 'show') return showReplies.shift() ?? fail(1, 'unexpected show');
+    if (args[1] === 'log') {
+      offsets.push(args[4] ?? '');
+      return logReplies.shift() ?? fail(1, 'unexpected log');
     }
     return fail(1, 'unexpected');
   });
@@ -195,28 +209,40 @@ it('live-log route: waits while a step has no output yet and resets offset on a 
   const response = await open('run-2');
   const body = await readAll(response);
 
-  expect(seen.map((a) => a[4])).toEqual(['0', '0', '0', '10']);
-  expect(body).toContain('event: log\ndata: {"step":"build","text":"building\\n","next":9}\n\n');
-  expect(body).toContain('event: log\ndata: {"step":"review","text":"reviewing\\n","next":10}\n\n');
-  expect(body).toContain('event: log\ndata: {"step":"review","text":"all good\\n","next":19}\n\n');
-  expect(body).toContain('event: end\ndata: {"outcome":"done"}\n\n');
+  expect(offsets).toEqual(['0', '9', '9', '0', '10']);
+  expect(body).toBe(
+    ': open\n\n' +
+      'event: log\ndata: {"step":"build","text":"building\\n","next":9}\n\n' +
+      'event: log\ndata: {"step":"review","text":"reviewing\\n","next":10}\n\n' +
+      'event: end\ndata: {"outcome":"done"}\n\n',
+  );
 });
 
-it('live-log route: sets Cache-Control: no-store and streams an ended run through the full server', async () => {
+it('live-log route: drains multi-chunk ended runs and sends retry backoff on unexpected stream errors', async () => {
+  let logCalls = 0;
   const server = await listeningFull(async (_cmd, args) => {
-    if (args[0] === 'run' && args[1] === 'show') {
-      return ok(runState('run-done', 'build', '2026-12-19T10:05:00.000Z', 'done'));
+    if (args[2] === 'run-done') {
+      if (args[1] === 'show') return ok(runState('run-done', 'build', '2026-12-19T10:05:00.000Z', 'done'));
+      logCalls += 1;
+      if (logCalls === 1) return ok({ runId: 'run-done', step: 'build', text: 'part 1\n', next: 7 });
+      if (logCalls === 2) return ok({ runId: 'run-done', step: 'build', text: 'part 2\n', next: 14 });
+      return ok({ runId: 'run-done', step: 'build', text: '', next: 14 });
     }
-    if (args[0] === 'run' && args[1] === 'log') {
-      return ok({ runId: 'run-done', step: 'build', text: 'final line\n', next: 11 });
-    }
-    return fail(1, 'unexpected');
+    if (args[1] === 'show') return ok(runState('run-err', 'build'));
+    return null;
   });
-  const response = await server.open('run-done');
-  const body = await readAll(response);
-  expect(response.statusCode).toBe(200);
-  expect(response.headers['cache-control']).toBe('no-store');
-  expect(response.headers['content-type']).toBe('text/event-stream');
-  expect(body).toContain('event: log\ndata: {"step":"build","text":"final line\\n","next":11}\n\n');
-  expect(body).toContain('event: end\ndata: {"outcome":"done"}\n\n');
+
+  const doneRes = await server.open('run-done');
+  const doneBody = await readAll(doneRes);
+  expect(doneRes.headers['cache-control']).toBe('no-store');
+  expect(doneBody).toBe(
+    ': open\n\n' +
+      'event: log\ndata: {"step":"build","text":"part 1\\n","next":7}\n\n' +
+      'event: log\ndata: {"step":"build","text":"part 2\\n","next":14}\n\n' +
+      'event: end\ndata: {"outcome":"done"}\n\n',
+  );
+
+  const errRes = await server.open('run-err');
+  const errBody = await readAll(errRes);
+  expect(errBody).toBe(': open\n\nretry: 60000\n\n');
 });
