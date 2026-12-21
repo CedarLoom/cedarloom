@@ -16,7 +16,6 @@ function fixture(overrides = {}) {
       repo: 'CedarLoom/skills',
       marketplace: 'cedarloom-skills',
       bundle: 'cedarloom-skills',
-      skills: ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'spec'],
     }),
     'plugins/cedarloom/.claude-plugin/plugin.json': JSON.stringify({
       dependencies: [{ name: 'cedarloom-skills', marketplace: 'cedarloom-skills', version: '~0.1.0' }],
@@ -32,7 +31,6 @@ function fixture(overrides = {}) {
       "const SKILLS_MARKETPLACE = 'cedarloom-skills';",
       "const SKILLS_BUNDLE = 'cedarloom-skills';",
       "const SKILLS_VERSION_DEFAULT = '0.1.0';",
-      "const SKILLS_NAMES = ['audit', 'backlog', 'kaizen', 'maintain', 'refine', 'research', 'scout', 'spec'] as const;",
       '',
     ].join('\n'),
     ...overrides,
@@ -70,19 +68,17 @@ test('skillsVersionIssues reports drift in plugin.json, package.json, and CLI pi
       "const SKILLS_MARKETPLACE = 'cedarloom-skills';",
       "const SKILLS_BUNDLE = 'cedarloom-skills';",
       "const SKILLS_VERSION_DEFAULT = '0.2.0';",
-      "const SKILLS_NAMES = ['audit'] as const;",
       '',
     ].join('\n'),
   });
   try {
     const issues = skillsVersionIssues(dir);
-    assert.equal(issues.length, 6);
+    assert.equal(issues.length, 5);
     assert.ok(issues.some((i) => i.includes('plugin.json')));
     assert.ok(issues.some((i) => i.includes('plugins/cedarloom/package.json')));
     assert.ok(issues.some((i) => i.startsWith('package.json:')));
     assert.ok(issues.some((i) => i.includes('SKILLS_REPO')));
     assert.ok(issues.some((i) => i.includes('SKILLS_VERSION_DEFAULT')));
-    assert.ok(issues.some((i) => i.includes('SKILLS_NAMES')));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

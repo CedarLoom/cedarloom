@@ -52,7 +52,7 @@ const NONBLOCK = constants.O_NONBLOCK ?? 0;
 
 const STEP_OUTCOMES = ['ok', 'failed', 'skipped', 'stopped'] as const;
 const GATE_DECISIONS = ['approved', 'rejected', 'deferred'] as const;
-const PROPOSAL_ORIGINS = ['backlog', 'kaizen', 'maintain'] as const;
+const PROPOSAL_ORIGINS = ['backlog', 'kaizen'] as const;
 const TASK_KINDS = ['build', 'follow-up', 'conflict', 'review', 'fix', 'schedule'] as const;
 const TASK_OUTCOMES = ['closed', 'failed', 'question', 'refused', 'stopped', 'timed out', 'stalled', 'capped', 'limit', 'taken'] as const;
 const WAIT_CAUSES = ['owner', 'limit', 'unwatched', 'ci'] as const;

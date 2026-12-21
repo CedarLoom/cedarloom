@@ -1016,24 +1016,8 @@ msgid "ui.theme"
 msgstr "{scheme, select, dark {Dunkles Design} other {Helles Design}}"
 
 #. js-lingui-explicit-id
-msgid "ui.board.column"
-msgstr "{column, select, ready {Bereit} progress {In Arbeit} review {Review} done {Erledigt} other {{column}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.count"
-msgstr "{count, plural, one {# Karte} other {# Karten}}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.blocked"
-msgstr "Blockiert ({count})"
-
-#. js-lingui-explicit-id
 msgid "ui.board.blocked-by"
 msgstr "Blockiert durch {blocker}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.position"
-msgstr "Start {position}"
 
 #. js-lingui-explicit-id
 msgid "ui.board.size"
@@ -1054,18 +1038,6 @@ msgstr "{next, select, null {Nächster Start: keiner} other {Nächster Start: {n
 #. js-lingui-explicit-id
 msgid "ui.board.steps"
 msgstr "{count, plural, one {# Schritt für Sie} other {# Schritte für Sie}}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.follow-ups"
-msgstr "{count, select, null {Nacharbeiten nicht gezählt} other {{count, plural, one {# Nacharbeit} other {# Nacharbeiten}}}}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.needs-owner"
-msgstr "Wartet auf Sie: {reason}"
-
-#. js-lingui-explicit-id
-msgid "ui.board.columns"
-msgstr "Spalten des Boards"
 
 #. js-lingui-explicit-id
 msgid "ui.board.done-more"
@@ -1701,7 +1673,7 @@ msgstr "{state, select, running {Läuft} planned {Geplanter Stopp} down {Ausgefa
 
 #. js-lingui-explicit-id
 msgid "ui.uptime.reason"
-msgstr "{key, select, stop {cedarloom stop} update {Update} restart {Neustart} handover {Supervisor-Übergabe} shutdown {System-Herunterfahren} no_work {Keine Arbeit} unknown {Geplanter Stopp} other {{reason}}}"
+msgstr "{key, select, stop {cedarloom stop} update {Update} restart {Neustart} handover {Supervisor-Übergabe} shutdown {System-Herunterfahren} unknown {Geplanter Stopp} other {{reason}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.uptime.planned.heading"
@@ -2537,11 +2509,11 @@ msgstr "Nächster Start:"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.empty"
-msgstr "Keine offenen Vorschläge. Die Backlog-, Kaizen- und Wartungsläufe des Watchers legen sie hier ab."
+msgstr "Keine offenen Vorschläge. Die Backlog- und Kaizen-Läufe des Watchers legen sie hier ab."
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.origin"
-msgstr "{origin, select, backlog {Aus einem Backlog-Lauf} kaizen {Aus Kaizen} maintain {Aus einem Wartungslauf} other {Aus {origin}}}"
+msgstr "{origin, select, backlog {Aus einem Backlog-Lauf} kaizen {Aus Kaizen} other {Aus {origin}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.proposals.removal"
@@ -3282,7 +3254,7 @@ msgstr "Suche"
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.field.query-hint"
-msgstr "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), JQL von Jira oder ein IssueFilter von Linear als JSON."
+msgstr "Eine Abfrage in der Sprache des Issue-Trackers: die Suchsyntax von GitHub (is:open label:bug), ein GitLab-Filter als JSON, der Suchtext von Gitea, WIQL von Azure Boards, JQL von Jira oder ein IssueFilter von Linear als JSON."
 
 #. js-lingui-explicit-id
 msgid "ui.triggers.preview.title"
