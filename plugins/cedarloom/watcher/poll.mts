@@ -620,7 +620,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
   const ownerAccount = () => (account ??= repositoryOf(repo).ownerAccount(repo));
   // A rules read that fails (a plan without rulesets, say) names no team, as for the signature rule.
   let required: RequiredReviewer[] = [];
-  try { required = keptBranchRules(repositoryOf(repo), repo, pr.baseRefName).requiredReviewers; } catch (e) {
+  try { required = keptBranchRules(repositoryOf(repo), repositoryOf(repo).login(), repo, pr.baseRefName).requiredReviewers; } catch (e) {
     note(poll, `${at} rules`, `not read, taken as no required reviewers: ${message(e)}`, 'warn');
   }
   // A team that cannot be read is left out and logged, as in ownersOf.
@@ -808,9 +808,10 @@ export function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Each base branch's rules, kept a day (branch-rules.mts) and asked once per poll, only for a decision that needs them; a failed read
   // throws each time it is asked.
   const ruleReads = new Map<string, BranchRules | { failed: unknown }>();
+  let actor: string | undefined;
   const rulesOf = (branch: string): BranchRules => {
     if (!ruleReads.has(branch)) {
-      try { ruleReads.set(branch, keptBranchRules(repositoryOf(repo), repo, branch)); } catch (e) { ruleReads.set(branch, { failed: e }); }
+      try { ruleReads.set(branch, keptBranchRules(repositoryOf(repo), actor ??= repositoryOf(repo).login(), repo, branch)); } catch (e) { ruleReads.set(branch, { failed: e }); }
     }
     const read = ruleReads.get(branch)!;
     if ('failed' in read) throw read.failed;

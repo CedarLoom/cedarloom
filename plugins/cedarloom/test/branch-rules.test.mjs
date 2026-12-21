@@ -1,34 +1,53 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { keptBranchRules } from '../watcher/branch-rules.mts';
 
-test('branch rules kept: a read within a day takes the kept rules, an older one and one after a failed read ask the host again', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'branch-rules-')), 'branch-rules.json');
+const H = 3_600_000;
+const at = Date.parse('2026-12-21T10:00:00Z');
+const provider = (asked, fail = () => false) => ({
+  cloneUrl: (repo) => `https://git.example.com/${repo}.git`,
+  branchRules: (repo, branch) => {
+    asked.push(`${repo} ${branch}`);
+    if (fail()) throw new Error('HTTP 502');
+    return { signedCommits: asked.length > 1 };
+  },
+});
+
+test('branch rules kept: a read within a day takes the kept rules of its login; an older one, a future one and one after a failed read ask the host again', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'branch-rules.json');
   const asked = [];
   let fail = false;
-  const provider = {
-    cloneUrl: (repo) => `https://git.example.com/${repo}.git`,
-    login: () => 'worker-bot',
-    branchRules: (repo, branch) => {
-      asked.push(`${repo} ${branch}`);
-      if (fail) throw new Error('HTTP 502');
-      return { signedCommits: asked.length > 1, requiredChecks: ['ci'] };
-    },
-  };
-  const at = Date.parse('2026-12-21T10:00:00Z');
-  assert.equal(keptBranchRules(provider, 'o/r', 'main', at, file).signedCommits, false);
-  assert.equal(keptBranchRules(provider, 'O/R', 'main', at + 23 * 3_600_000, file).signedCommits, false);
+  const host = provider(asked, () => fail);
+  assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at, file).signedCommits, false);
+  assert.equal(keptBranchRules(host, 'worker-bot', 'O/R', 'main', at + 23 * H, file).signedCommits, false);
   assert.deepEqual(asked, ['o/r main']);
-  assert.equal(keptBranchRules(provider, 'o/r', 'main', at + 25 * 3_600_000, file).signedCommits, true);
+  // Another login reads its own rules; an expired read is asked again and drops the other expired entry.
+  assert.equal(keptBranchRules(host, 'owner', 'o/r', 'main', at + 1 * H, file).signedCommits, true);
+  assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at + 25 * H, file).signedCommits, true);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {
-    'https://git.example.com/o/r.git worker-bot main': { at: '2026-12-22T11:00:00.000Z', rules: { signedCommits: true, requiredChecks: ['ci'] } },
+    '["https://git.example.com/o/r.git","worker-bot","main"]': { at: '2026-12-22T11:00:00.000Z', rules: { signedCommits: true } },
   });
+  // A read kept in this clock's future is asked again, and the newer read stays.
+  assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'main', at + 2 * H, file).signedCommits, true);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8'))['["https://git.example.com/o/r.git","worker-bot","main"]'].at, '2026-12-22T11:00:00.000Z');
   fail = true;
-  assert.throws(() => keptBranchRules(provider, 'o/r', 'release', at, file), /HTTP 502/);
+  assert.throws(() => keptBranchRules(host, 'worker-bot', 'o/r', 'release', at, file), /HTTP 502/);
   fail = false;
-  assert.equal(keptBranchRules(provider, 'o/r', 'release', at, file).signedCommits, true);
-  assert.deepEqual(asked, ['o/r main', 'o/r main', 'o/r release', 'o/r release']);
+  assert.equal(keptBranchRules(host, 'worker-bot', 'o/r', 'release', at, file).signedCommits, true);
+  assert.deepEqual(asked, ['o/r main', 'o/r main', 'o/r main', 'o/r main', 'o/r release', 'o/r release']);
+});
+
+test('branch rules kept: an entry without rules is read again', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'branch-rules-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'branch-rules.json');
+  writeFileSync(file, JSON.stringify({ '["https://git.example.com/o/r.git","worker-bot","main"]': { at: '2026-12-21T09:00:00.000Z' } }));
+  const asked = [];
+  assert.deepEqual(keptBranchRules(provider(asked), 'worker-bot', 'o/r', 'main', at, file), { signedCommits: false });
+  assert.deepEqual(asked, ['o/r main']);
 });

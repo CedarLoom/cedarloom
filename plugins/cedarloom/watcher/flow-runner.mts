@@ -1098,7 +1098,7 @@ function pullRequestGate(runId: string, state: RunState, step: Extract<LeafFlowS
       const all = headChecks(repo, push.headSha, provider.commitChecks(repo, push.headSha));
       return { reported: all.map((c) => c.name), checks: checkStates(withoutBots(all, () => repoConfig(repo)?.cfg.reviewBots.logins ?? [], () => all).checks) };
     });
-    const missing = read(`the rules of ${baseBranch}`, () => keptBranchRules(provider, repo, baseBranch ?? '').requiredChecks).filter((name) => !reported.includes(name));
+    const missing = read(`the rules of ${baseBranch}`, () => keptBranchRules(provider, login, repo, baseBranch ?? '').requiredChecks).filter((name) => !reported.includes(name));
     if (!reported.length || missing.length) {
       if (Date.now() - Date.parse(push.at) < FIRST_CHECK_MS) return STEP_PENDING;
       throw new Error(`${missing.length ? `the required checks ${missing.join(', ')} were` : 'no check was'} reported on ${push.headSha} ${FIRST_CHECK_MS / 60_000} minutes after its push`);
