@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
   claudeDependencyPluginDirs,
@@ -136,15 +136,27 @@ test('skillScript: a host plugin install and CEDARLOOM_SKILLS_DIR run in place, 
   assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), null);
 
   // OpenCode: the package only under node_modules; the copy holds the scripts folder whole and is made once.
-  const nodeModules = join(startDir, 'node_modules', '@cedarloom', 'skills');
-  writePackage(nodeModules);
-  const copy = join(root, 'state', 'cedarloom', 'skills', '9.9.9', 'kaizen', 'scripts');
-  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), join(copy, 'mishap.mts'));
+  // As pnpm lays it out: a symlink to a folder of the package store.
+  const store = join(root, 'store', 'skills');
+  writePackage(store);
+  mkdirSync(join(startDir, 'node_modules', '@cedarloom'), { recursive: true });
+  symlinkSync(store, join(startDir, 'node_modules', '@cedarloom', 'skills'));
+  const [copied] = [skillScript('kaizen', 'mishap.mts', { env, startDir })];
+  const copy = join(dirname(dirname(copied)), 'scripts');
+  assert.match(copied, /state\/cedarloom\/skills\/9\.9\.9-[0-9a-f]{8}\/kaizen\/scripts\/mishap\.mts$/);
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), copied);
   assert.equal(readFileSync(join(copy, 'lib', 'git.mts'), 'utf8'), 'export {};\n');
   writeFileSync(join(copy, 'marker'), '');
   skillScript('kaizen', 'mishap.mts', { env, startDir });
   assert.equal(existsSync(join(copy, 'marker')), true);
   assert.equal(skillScript('kaizen', 'absent.mts', { env, startDir }), null);
+  // A skill without a scripts folder gives null and leaves no copy; a copy that lost its script is made again.
+  writeSkill(store, 'research');
+  assert.equal(skillScript('research', 'x.mts', { env, startDir }), null);
+  assert.equal(existsSync(join(dirname(dirname(copy)), 'research')), false);
+  rmSync(join(copy, 'mishap.mts'));
+  assert.equal(skillScript('kaizen', 'mishap.mts', { env, startDir }), copied);
+  assert.equal(existsSync(copied), true);
 
   // A Claude Code host plugin install comes before node_modules and runs in place.
   const claude = join(root, 'claude-cedarloom-skills');
